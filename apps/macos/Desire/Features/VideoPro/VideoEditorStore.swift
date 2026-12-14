@@ -980,6 +980,23 @@ final class VideoEditorStore: ObservableObject {
         commit(next)
     }
 
+    /// 图片序列导入（v0.9.23 ⑤-2）：按帧率逐帧追加为 still 片段；返回 (数量, 缺号,
+    /// 是否截断)。一次 commit = 一步撤销。
+    @discardableResult
+    func addImageSequence(folder: URL, fps: Double) -> (count: Int, missing: [Int], truncated: Bool)? {
+        let analysis = ImageSequenceCore.analyze(urls: ImageSequenceCore.imageURLs(in: folder),
+                                                 fps: fps)
+        let usable = analysis.frames.filter { Self.imageSize(at: $0) != nil }
+        guard !usable.isEmpty,
+              let track = project.tracks.first(where: { $0.kind == .video }),
+              let next = TimelineCore.appendImageSequence(project, trackID: track.id,
+                                                          frames: usable,
+                                                          fps: analysis.fps) else { return nil }
+        addSourceFiles(usable)
+        commit(next)
+        return (usable.count, analysis.missing, analysis.truncated)
+    }
+
     /// 分割全部轨道（播放头处）。
     func splitAllTracks() {
         pushUndo()

@@ -27526,6 +27526,64 @@ func testLinkedClipCore() {
 }
 testLinkedClipCore()
 
+func testImageSequenceCore() {
+    func url(_ name: String) -> URL { URL(fileURLWithPath: "/tmp/seq/\(name)") }
+    check("图片序列：末尾编号与前缀",
+          ImageSequenceCore.trailingNumber(of: "frame_00010")?.prefix == "frame_"
+            && ImageSequenceCore.trailingNumber(of: "frame_00010")?.number == 10
+            && ImageSequenceCore.trailingNumber(of: "photo") == nil)
+    check("图片序列：自然排序（数字按数值）",
+          ImageSequenceCore.naturalCompare("b2.png", "b10.png")
+            && !ImageSequenceCore.naturalCompare("b10.png", "b2.png")
+            && ImageSequenceCore.naturalCompare("frame_00002.png", "frame_00010.png"))
+    let unordered = [url("frame_00003.png"), url("frame_00001.png"), url("frame_00002.png")]
+    let numbered = ImageSequenceCore.analyze(urls: unordered, fps: 10)
+    check("图片序列：编号一致按编号排",
+          numbered.frames.map(\.lastPathComponent)
+            == ["frame_00001.png", "frame_00002.png", "frame_00003.png"]
+            && numbered.numbered && numbered.missing.isEmpty)
+    let gap = ImageSequenceCore.analyze(urls: [url("frame_00005.png"), url("frame_00001.png")])
+    check("图片序列：缺号告警但不拒绝",
+          gap.frames.map(\.lastPathComponent) == ["frame_00001.png", "frame_00005.png"]
+            && gap.missing == [2, 3, 4])
+    let mixed = ImageSequenceCore.analyze(urls: [url("b10.png"), url("a.png"), url("b2.png")])
+    check("图片序列：前缀不一致退回自然排序",
+          !mixed.numbered
+            && mixed.frames.map(\.lastPathComponent) == ["a.png", "b2.png", "b10.png"])
+    check("图片序列：帧率 1–60 校验",
+          ImageSequenceCore.isValidFPS(1) && ImageSequenceCore.isValidFPS(60)
+            && !ImageSequenceCore.isValidFPS(0) && !ImageSequenceCore.isValidFPS(61)
+            && ImageSequenceCore.clampedFPS(nil) == ImageSequenceCore.defaultFPS)
+    let many = (1...(ImageSequenceCore.maxFrames + 1)).map { url(String(format: "f_%05d.png", $0)) }
+    let capped = ImageSequenceCore.analyze(urls: many, fps: 24)
+    check("图片序列：上限 600 帧且标记截断",
+          capped.frames.count == ImageSequenceCore.maxFrames
+            && capped.truncated && capped.totalFound == ImageSequenceCore.maxFrames + 1)
+    var project = TimelineCore.Project()
+    let trackID = project.tracks[1].id
+    project.tracks[1].clips = [TimelineCore.Clip(start: 0, duration: 1.5,
+                                                 sourceURL: url("existing.mp4"))]
+    let frames = [url("a_1.png"), url("a_2.png"), url("a_3.png")]
+    if let appended = TimelineCore.appendImageSequence(project, trackID: trackID,
+                                                       frames: frames, fps: 10) {
+        let clips = appended.tracks[1].clips
+        check("图片序列：等长首尾相接追加到轨末",
+              clips.count == 4
+                && abs(clips[1].start - 1.5) < 0.001
+                && abs(clips[2].start - 1.6) < 0.001
+                && abs(clips[3].start - 1.7) < 0.001
+                && abs(clips[1].duration - 0.1) < 0.001
+                && clips[1].still && clips[2].still && clips[3].still)
+        check("图片序列：非法帧率被拒",
+              TimelineCore.appendImageSequence(project, trackID: trackID,
+                                               frames: frames, fps: 0) == nil)
+    } else {
+        check("图片序列：等长首尾相接追加到轨末", false)
+        check("图片序列：非法帧率被拒", false)
+    }
+}
+testImageSequenceCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

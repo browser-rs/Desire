@@ -11263,6 +11263,28 @@
         }
       }
     },
+    "Append a folder of numbered PNG/JPG frames as equal-length still clips": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append a folder of numbered PNG/JPG frames as equal-length still clips"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把一个文件夹里的 PNG/JPG 帧按等长静帧片段追加到时间线"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把一個檔案夾裡的 PNG/JPG 幀按等長靜幀片段追加到時間線"
+          }
+        }
+      }
+    },
     "Append number": {
       "localizations": {
         "en": {
@@ -41955,6 +41977,28 @@
         }
       }
     },
+    "Frames are appended to the first video track at this frame rate (1–60 fps).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames are appended to the first video track at this frame rate (1–60 fps)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帧会按这个帧率追加到第一条视频轨（1–60 fps）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幀會按這個幀率追加到第一條影片軌（1–60 fps）。"
+          }
+        }
+      }
+    },
     "Free memory by suspending tabs you've switched away from.": {
       "extractionState": "stale",
       "localizations": {
@@ -47102,6 +47146,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "匯入檔案…"
+          }
+        }
+      }
+    },
+    "Import Image Sequence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Image Sequence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入图片序列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入圖片序列"
+          }
+        }
+      }
+    },
+    "Import Image Sequence…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Image Sequence…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入图片序列…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入圖片序列…"
           }
         }
       }

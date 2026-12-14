@@ -63,6 +63,44 @@ enum VideoProCommands {
                 var imageBody = body
                 imageBody["track"] = "video"
                 return try await addClip(imageBody, store: store)
+            case "addimagesequence":
+                // 图片序列导入（v0.9.23 ⑤-2）：目录里的 png/jpg/jpeg 按编号/自然序
+                // 等长追加到第一条视频轨。
+                let rawFolder = (body["folder"] as? String) ?? (body["path"] as? String) ?? ""
+                let folder = URL(fileURLWithPath: (rawFolder as NSString).expandingTildeInPath)
+                var isDirectory: ObjCBool = false
+                guard !rawFolder.isEmpty,
+                      FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory),
+                      isDirectory.boolValue else {
+                    return ["error": "addimagesequence needs an existing folder"]
+                }
+                if let requested = Self.number(body["fps"]),
+                   !ImageSequenceCore.isValidFPS(requested) {
+                    return ["error": "fps must be 1–60"]
+                }
+                let fps = Self.number(body["fps"]) ?? ImageSequenceCore.defaultFPS
+                let analysis = ImageSequenceCore.analyze(
+                    urls: ImageSequenceCore.imageURLs(in: folder), fps: fps)
+                guard !analysis.frames.isEmpty else {
+                    return ["error": "no png/jpg images in folder"]
+                }
+                let usable = analysis.frames.filter { VideoEditorStore.imageSize(at: $0) != nil }
+                guard !usable.isEmpty else {
+                    return ["error": "no decodable images in folder"]
+                }
+                guard let track = store.project.tracks.first(where: { $0.kind == .video }),
+                      let next = TimelineCore.appendImageSequence(store.project,
+                                                                  trackID: track.id,
+                                                                  frames: usable,
+                                                                  fps: analysis.fps) else {
+                    return ["error": "addimagesequence rejected (no video track or bad fps)"]
+                }
+                store.addSourceFiles(usable)
+                store.commit(next)
+                return ["ok": true, "count": usable.count, "fps": analysis.fps,
+                        "frameDuration": 1.0 / analysis.fps,
+                        "missing": analysis.missing, "truncated": analysis.truncated,
+                        "numbered": analysis.numbered, "totalFound": analysis.totalFound]
             case "addtext":
                 guard let text = body["text"] as? String, !text.isEmpty else {
                     return ["error": "addtext needs text"]

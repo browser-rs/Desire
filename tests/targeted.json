@@ -2288,6 +2288,18 @@
           "timeout": 240
         }
       ]
+    },
+    "video-image-sequence": {
+      "what": "VideoPro 图片序列导入（v0.9.23 ⑤-2）：编号/自然排序、缺号告警、等长片段、一次撤销、fps 校验、导出帧",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-image-sequence-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

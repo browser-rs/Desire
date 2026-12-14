@@ -222,6 +222,11 @@ struct MultiTrackEditorView: View {
                     sideButton(String(localized: "Add Media…"), icon: "plus.rectangle.on.rectangle") {
                         addMedia()
                     }
+                    sideButton(String(localized: "Import Image Sequence…"),
+                               icon: "photo.on.rectangle.angled",
+                               help: String(localized: "Append a folder of numbered PNG/JPG frames as equal-length still clips")) {
+                        importImageSequence()
+                    }
                     sideButton(String(localized: "Add Text"), icon: "textformat") {
                         store.addTextClip()
                     }
@@ -1215,6 +1220,27 @@ struct MultiTrackEditorView: View {
     }
 
     // MARK: - 面板
+
+    /// 图片序列导入（v0.9.23 ⑤-2）：选文件夹 + 帧率（默认 24）。
+    private func importImageSequence() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Import Image Sequence")
+        alert.informativeText = String(localized: "Frames are appended to the first video track at this frame rate (1–60 fps).")
+        alert.addButton(withTitle: String(localized: "Import"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 80, height: 24))
+        field.stringValue = "24"
+        alert.accessoryView = field
+        guard alert.runModal() == .alertFirstButtonReturn,
+              let fps = Double(field.stringValue),
+              ImageSequenceCore.isValidFPS(fps) else { return }
+        _ = store.addImageSequence(folder: folder, fps: fps)
+    }
 
     private func addMedia() {
         let panel = NSOpenPanel()

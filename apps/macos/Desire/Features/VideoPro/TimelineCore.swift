@@ -932,6 +932,27 @@ nonisolated enum TimelineCore {
         return (updated, still.id)
     }
 
+    /// 图片序列（v0.9.23 ⑤-2）：把 frames 以 1/fps 的等长 still 片段首尾相接，
+    /// 追加到指定视频轨末尾（一次返回新工程 = 调用方一步撤销）。
+    static func appendImageSequence(_ project: Project, trackID: UUID, frames: [URL],
+                                    fps: Double) -> Project? {
+        guard let index = project.tracks.firstIndex(where: { $0.id == trackID }),
+              project.tracks[index].kind == .video,
+              !frames.isEmpty, fps >= 1, fps <= 60 else { return nil }
+        var updated = project
+        var start = updated.tracks[index].clips.map(\.end).max() ?? 0
+        let duration = 1.0 / fps
+        for url in frames {
+            var clip = Clip(start: start, duration: duration, sourceURL: url,
+                            label: url.lastPathComponent, speed: 1, volume: 0)
+            clip.isStill = true
+            updated.tracks[index].clips.append(clip)
+            start += duration
+        }
+        updated.tracks[index].clips.sort { $0.start < $1.start }
+        return updated
+    }
+
     /// 按 id 原位改片段（任意字段），返回新工程；找不到 → nil。构图层等
     /// "改一两个字段"的入口都走它，避免每个字段写一个 set 函数。
     static func updateClip(in project: Project, clipID: UUID,

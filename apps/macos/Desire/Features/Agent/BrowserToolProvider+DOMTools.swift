@@ -3786,7 +3786,7 @@ extension BrowserToolProvider {
                 }
                 // 邮件（v0.9.4 可选轨道 ⑫）：EML 是 MIME；MSG 是 Outlook 复合文档。
                 // textutil 都不认，只走随包 Rust 提取器。
-                if ext == "eml" || ext == "msg" || ext == "mbox" {
+                if ext == "eml" || ext == "emlx" || ext == "msg" || ext == "mbox" {
                     guard FileManager.default.fileExists(atPath: fileURL.path) else {
                         return Self.fail("File not found: \(fileURL.path)")
                     }
@@ -3818,7 +3818,7 @@ extension BrowserToolProvider {
                     return Self.fail("File not found: \(fileURL.path)")
                 }
                 // docx / odt 走 Rust 扩展（quick-xml / ODF）；失败回退 textutil。
-                if ext == "docx" || ext == "odt",
+                if ["docx", "docm", "dotx", "odt"].contains(ext),
                    let value = try? await SidecarClient.run(
                        "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
                    let text = value["text"] as? String, !text.isEmpty {
@@ -3853,7 +3853,7 @@ extension BrowserToolProvider {
                 return reason
             case .granted(let fileURL):
                 // pptx 走 Rust 扩展（quick-xml：形状文本 / 表格 / 备注）；失败回退旧解析。
-                if fileURL.pathExtension.lowercased() == "pptx",
+                if ["pptx", "pptm", "ppsx", "potx", "potm"].contains(fileURL.pathExtension.lowercased()),
                    let value = try? await SidecarClient.run(
                        "document",
                        args: ["path": fileURL.path, "maxChars": charCap,

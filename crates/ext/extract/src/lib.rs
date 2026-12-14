@@ -90,12 +90,12 @@ impl Extension for Document {
     let mut attachments: Option<Vec<EmailAttachment>> = None;
     // 各格式的附加字段（表单条数 / 字幕条数…）：merge 进结果，主流程保持一条。
     let (kind, text, sheets, slide_count, extra) = match extension.as_str() {
-      "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => {
+      "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" | "xltx" | "xltm" => {
         let (text, sheets) = spreadsheet(file, max_rows, max_cols)?;
         ("spreadsheet", text, Some(sheets), 0, None)
       }
-      "docx" => ("docx", docx(file)?, None, 0, None),
-      "pptx" => {
+      "docx" | "docm" | "dotx" | "dotm" => ("docx", docx(file)?, None, 0, None),
+      "pptx" | "pptm" | "ppsx" | "potx" | "potm" => {
         let (text, count) = pptx(file, max_slides, include_notes)?;
         ("pptx", text, None, count, None)
       }
@@ -107,6 +107,11 @@ impl Extension for Document {
       "epub" => ("epub", epub(file)?, None, 0, None),
       "eml" => {
         let (text, list) = eml_parts(file)?;
+        attachments = Some(list);
+        ("email", text, None, 0, None)
+      }
+      "emlx" => {
+        let (text, list) = emlx_parts(file)?;
         attachments = Some(list);
         ("email", text, None, 0, None)
       }
@@ -144,7 +149,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, html, mhtml, eml, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };
@@ -1863,7 +1868,33 @@ fn email_part_text(headers: &[(String, String)], body: &[u8]) -> String {
 fn eml_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtError> {
   let bytes =
     std::fs::read(path).map_err(|error| ExtError::Failed(format!("read eml: {error}")))?;
-  let (raw_headers, body) = split_headers_body(&bytes);
+  Ok(eml_message_parts(&bytes))
+}
+
+/// Apple Mail .emlx（v0.9.24 ⑫-1）：首行字节数 + RFC 822 邮件 + 尾部 plist；
+/// 截出邮件主体后复用 eml 解析（头/正文/附件）。坏首行回退整文件按 eml 读。
+fn emlx_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtError> {
+  let bytes =
+    std::fs::read(path).map_err(|error| ExtError::Failed(format!("read emlx: {error}")))?;
+  let message = emlx_message_bytes(&bytes);
+  Ok(eml_message_parts(&message))
+}
+
+fn emlx_message_bytes(bytes: &[u8]) -> Vec<u8> {
+  let Some(newline) = bytes.iter().position(|b| *b == b'\n') else {
+    return bytes.to_vec();
+  };
+  let first = String::from_utf8_lossy(&bytes[..newline]);
+  let length: usize = first.trim().parse().unwrap_or(0);
+  let start = newline + 1;
+  if length == 0 || start + length > bytes.len() {
+    return bytes.to_vec();
+  }
+  bytes[start..start + length].to_vec()
+}
+
+fn eml_message_parts(bytes: &[u8]) -> (String, Vec<EmailAttachment>) {
+  let (raw_headers, body) = split_headers_body(bytes);
   let headers = parse_headers(raw_headers);
   let subject = decode_header(header_value(&headers, "subject").unwrap_or(""));
   let from = decode_header(header_value(&headers, "from").unwrap_or(""));
@@ -1871,11 +1902,11 @@ fn eml_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtError> {
   let date = decode_header(header_value(&headers, "date").unwrap_or(""));
   let body = email_body(&headers, body, 0).unwrap_or_default();
   let mut attachments = Vec::new();
-  collect_eml_attachments(&headers, split_headers_body(&bytes).1, 0, &mut attachments);
-  Ok((
+  collect_eml_attachments(&headers, split_headers_body(bytes).1, 0, &mut attachments);
+  (
     email_markdown(&subject, &from, &to, &date, &body),
     attachments,
-  ))
+  )
 }
 
 #[cfg(test)]
@@ -2695,6 +2726,20 @@ abc=0Adef\r\n\
     assert!(text.contains("# Title"), "{text}");
     assert!(text.contains("Hello 世界"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn emlx_extracts_body_and_attachments() {
+    let path = temp_path("emlx");
+    let message = attachment_eml().replacen("Subject: files", "Subject: Emlx Report", 1);
+    let emlx = format!("{}\n{}{}", message.len(), message,
+      "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>flags</key><integer>1</integer></dict></plist>");
+    std::fs::write(&path, emlx).unwrap();
+    let (text, attachments) = emlx_parts(&path).unwrap();
+    assert!(text.contains("# Emlx Report"), "{text}");
+    assert!(text.contains("body"), "{text}");
+    assert!(!attachments.is_empty(), "{attachments:?}");
+    let _ = std::fs::remove_file(&path);
   }
 
   fn attachment_eml() -> &'static str {

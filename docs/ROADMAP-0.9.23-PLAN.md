@@ -667,6 +667,8 @@ schema 插在 `sheetData` 之后）；公式规则不求值（只存不渲染）
      ScrollView 后实拍 481pt，降噪/噪声门/阈值/区域/EQ/压缩器/限制器全部可见
      （`cf87fcef`）。
   3. ⑧-3 PPTX 窄窗：900pt 窗口下按钮收进「更多」，颜色/显示备注/导出 PDF 正常。
+- 另：任务卡 DAG 依赖 chip/「等待依赖完成」与条件格式 sheet 实拍正常；变体对比 sheet、
+  任务编辑器、划词设置页仍未成图（设置页在标签页内是 unsupported URL，需菜单开设置窗）。
 - 回归：`image-crop` 14/14、`video-audio-fx` 23/23、harness 7209/0、Debug 零警告。
 
 ### ⑧-2 PSD / 帧动画接 cropRect（P2）

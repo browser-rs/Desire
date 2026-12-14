@@ -510,6 +510,7 @@ final class AutomationServer {
         ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count)", example: "…/workflow/list")
         ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive values via values map)", params: ["id?/name?", "values?:{stepId:value}"], example: #"-d '{"name":"login flow","values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/workflow/edit", "Edit a workflow's steps (v0.9.21 ③-1): op=update {step, selectors|value|url|note|sensitive} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key, url?/selectors?/value?/note?}", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"update","step":"<uuid>","value":"new"}'"#)
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
         ep("GET", "/workflow/schedules", "Scheduled workflows (off-screen replay, no model)", example: "…/workflow/schedules")
         ep("POST", "/workflow/template", "Create a generic workflow from the template library (url defaults to the active tab)", params: ["template:dismiss-banners|load-more|expand-read-more", "url?:string"], example: #"-d '{"template":"load-more"}'"#)
@@ -1624,6 +1625,8 @@ case ("GET", "/state"):
                 return try Self.json(await Self.workflowRun(body: body))
             case ("POST", "/workflow/delete"):
                 return try Self.json(Self.workflowDelete(id: Self.string(body, "id") ?? ""))
+            case ("POST", "/workflow/edit"):
+                return try Self.json(Self.workflowEdit(body: body))
             case ("POST", "/workflow/offer"):
                 return try Self.json(Self.workflowOffer(body: body))
             case ("GET", "/workflow/schedules"):
@@ -10154,6 +10157,49 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("sitecontrols-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "host": host,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "workflowedit" {
+            // 工作流步骤编辑器（v0.9.21 ③-1）：夹具工作流一步一类型，数据在 init 里备好
+            // （离屏宿主的 .task 不触发），动作全部 no-op——只看布局。
+            let fixture = Workflow(
+                name: "Sample flow", host: "example.com",
+                startURL: "https://example.com/",
+                steps: [
+                    Workflow.Step(kind: .navigate, url: "https://example.com/login",
+                                  note: "Open the login page"),
+                    Workflow.Step(kind: .click, selectors: ["text:Sign in", "#login"],
+                                  note: "Click sign in"),
+                    Workflow.Step(kind: .input, selectors: ["#email"],
+                                  value: "alice@example.com", note: "Type the email"),
+                    Workflow.Step(kind: .key, value: "Enter", note: "Submit"),
+                ])
+            let size = NSSize(width: max(420, width ?? 560), height: max(420, height ?? 560))
+            let hostView = NSHostingView(
+                rootView: AnyView(WorkflowStepEditorSheet(workflow: fixture, onClose: { _ in }))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("workflowedit-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "steps": fixture.steps.count,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "downloadhistory" {

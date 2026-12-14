@@ -2116,6 +2116,18 @@
           "timeout": 240
         }
       ]
+    },
+    "workflow-edit": {
+      "what": "工作流步骤编辑（v0.9.21 ③-1）：录制一个三步工作流（click / input / select）→ 改第 2 步的值并由 /workflow/list 读回、回放真的用上新值 → 非法选择器被拒且文档不变 → 移动 / 超界移动被拒 → 重启后顺序仍在 → 删除一步 → 标敏感清空值且再填值被拒 → 插入 navigate 步后回放先到新 URL 并把剩下的步骤走完；编辑面板离屏快照。E2E 会退出并重启开发实例，不占前台",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-edit-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

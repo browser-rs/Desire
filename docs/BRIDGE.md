@@ -103,6 +103,19 @@ curl -s -X POST $B/elements/add -d '{"selector":"nav","pattern":"example.com"}'
 curl -s "$B/site-settings?host=example.com"
 ```
 
+## 工作流（录制 / 回放 / 步骤编辑）
+
+```bash
+curl -s $B/workflow/list                                         # 每条带 stepDetails（id/kind/selectors/value/url/note/sensitive）
+curl -s -X POST $B/workflow/start -d '{}'                        # 在选中标签上开始录制
+curl -s -X POST $B/workflow/stop -d '{"name":"login flow"}'      # 停止并保存
+curl -s -X POST $B/workflow/run -d '{"name":"login flow"}'       # 回放（敏感值用 values 映射，stepId → 值）
+curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"update","step":"<uuid>","value":"new"}'   # 改值 / 选择器 / URL / 备注 / 敏感
+curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"move","from":2,"to":0}'                   # 移动
+curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"delete","step":"<uuid>"}'                 # 删除（至少留一步）
+curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"insert","index":0,"kind":"navigate","url":"https://example.com/"}'   # 只能插 navigate/waitFor/key
+```
+
 ## 弹窗（v0.9.21 ①-1）
 
 ```bash

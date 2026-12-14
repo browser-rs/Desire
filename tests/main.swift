@@ -9318,6 +9318,87 @@ func testWorkflowLogic() {
 }
 testWorkflowLogic()
 
+func testWorkflowEditCore() {
+    let input = Workflow.Step(kind: .input, selectors: ["#email"], value: "old@example.com")
+    let click = Workflow.Step(kind: .click, selectors: ["text:Sign in"])
+    let navigate = Workflow.Step(kind: .navigate, url: "https://example.com/login")
+    let sensitive = Workflow.Step(kind: .input, selectors: ["#password"],
+                                  value: "should-be-dropped", sensitive: true)
+    let steps = [navigate, click, input, sensitive]
+
+    // 选择器：只留合法的、去重、保序。
+    eq("步骤编辑：选择器过滤去重",
+       WorkflowEditCore.validSelectors([" #a ", "#a", "text: Sign in", "text:", "", "a\u{0}b"]),
+       ["#a", "text: Sign in"])
+    check("步骤编辑：改选择器——全非法拒绝",
+          WorkflowEditCore.updated(click, selectors: ["text:", "  "]) == .failure(.invalidSelector))
+    check("步骤编辑：改选择器——空数组拒绝（click 必须有选择器）",
+          WorkflowEditCore.updated(click, selectors: []) == .failure(.invalidSelector))
+    if case .success(let renamed) = WorkflowEditCore.updated(click, selectors: ["#go", "text:Go"]) {
+        eq("步骤编辑：合法选择器保留", renamed.selectors, ["#go", "text:Go"])
+    } else {
+        check("步骤编辑：合法选择器保留", false)
+    }
+
+    // URL：navigate 必须有、且是 http(s)。
+    check("步骤编辑：navigate 缺 URL 拒绝", WorkflowEditCore.updated(navigate, url: "  ") == .failure(.missingURL))
+    check("步骤编辑：navigate 非 http(s) 拒绝",
+          WorkflowEditCore.updated(navigate, url: "file:///tmp/x") == .failure(.invalidURL))
+    if case .success(let moved) = WorkflowEditCore.updated(navigate, url: " https://example.com/home ") {
+        check("步骤编辑：navigate 改 URL", moved.url == "https://example.com/home")
+    } else {
+        check("步骤编辑：navigate 改 URL", false)
+    }
+
+    // 敏感：标上就清值；敏感步不能再填值。
+    if case .success(let marked) = WorkflowEditCore.updated(input, sensitive: true) {
+        check("步骤编辑：标敏感清空值", marked.sensitive && marked.value == nil)
+    } else {
+        check("步骤编辑：标敏感清空值", false)
+    }
+    check("步骤编辑：敏感步骤填值拒绝",
+          WorkflowEditCore.updated(sensitive, value: "x") == .failure(.sensitiveValue))
+    if case .success(let cleared) = WorkflowEditCore.updated(input, value: "  ") {
+        check("步骤编辑：空值 = 清空", cleared.value == nil)
+    } else {
+        check("步骤编辑：空值 = 清空", false)
+    }
+
+    // 移动 / 删除 / 插入。
+    check("步骤编辑：移动越界拒绝", WorkflowEditCore.moved(steps, from: 0, to: 9) == .failure(.indexOutOfRange))
+    if case .success(let same) = WorkflowEditCore.moved(steps, from: 2, to: 2) {
+        check("步骤编辑：原位移动不变", same.map(\.id) == steps.map(\.id))
+    } else {
+        check("步骤编辑：原位移动不变", false)
+    }
+    if case .success(let reordered) = WorkflowEditCore.moved(steps, from: 1, to: 0) {
+        check("步骤编辑：移动一步", reordered.map(\.id) == [click.id, navigate.id, input.id, sensitive.id])
+    } else {
+        check("步骤编辑：移动一步", false)
+    }
+    check("步骤编辑：删到 0 步拒绝", WorkflowEditCore.deleted([click], at: 0) == .failure(.lastStep))
+    if case .success(let two) = WorkflowEditCore.deleted(steps, at: 3) {
+        check("步骤编辑：删一步", two.count == 3 && !two.contains { $0.id == sensitive.id })
+    } else {
+        check("步骤编辑：删一步", false)
+    }
+    check("步骤编辑：手工插入 click 拒绝",
+          WorkflowEditCore.inserted(steps, at: 0, step: .init(kind: .click, selectors: ["#x"]))
+              == .failure(.kindNotInsertable))
+    check("步骤编辑：插入位越界拒绝",
+          WorkflowEditCore.inserted(steps, at: 9, step: navigate) == .failure(.indexOutOfRange))
+    check("步骤编辑：插入的 navigate 缺 URL 拒绝",
+          WorkflowEditCore.inserted(steps, at: 0, step: .init(kind: .navigate))
+              == .failure(.missingURL))
+    if case .success(let withWait) = WorkflowEditCore.inserted(
+        steps, at: 1, step: .init(kind: .waitFor, selectors: ["text:Loading"])) {
+        check("步骤编辑：插入 wait 步", withWait.count == 5 && withWait[1].kind == .waitFor)
+    } else {
+        check("步骤编辑：插入 wait 步", false)
+    }
+}
+testWorkflowEditCore()
+
 func testMemoryFactFilter() {
     let a = MemoryFact(content: "偏好宋体阅读", category: "preference",
                        pinned: true, scope: "global", source: "阅读会话")

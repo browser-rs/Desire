@@ -283,6 +283,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/TaskFailureClassify.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryImport.swift
   apps/macos/Desire/Features/Workflows/Workflow.swift
+  apps/macos/Desire/Features/Workflows/WorkflowEditCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowSkillExport.swift
   apps/macos/Desire/Features/Agent/SkillVars.swift
   apps/macos/Desire/Features/Browsing/TextParagraphize.swift

@@ -6176,6 +6176,38 @@
         }
       }
     },
+    "A navigate step needs a URL.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导航步骤要填 URL。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導覽步驟要填 URL。"
+          }
+        }
+      }
+    },
+    "A navigate step needs an http(s) URL.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导航步骤只接受 http(s) URL。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導覽步驟只接受 http(s) URL。"
+          }
+        }
+      }
+    },
     "A periodic check-in where the model itself decides whether anything needs your attention — it stays silent unless something is worth a ping. Skipped while a turn runs or during quiet hours.": {
       "localizations": {
         "en": {
@@ -6260,6 +6292,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "近 7 天的確定性回顧（對話/用量/記憶/待辦/技能），不經模型；以 routine 通知與會話備註送達。"
+          }
+        }
+      }
+    },
+    "A workflow holds at most 200 steps.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个工作流最多 200 步。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一個工作流最多 200 個步驟。"
+          }
+        }
+      }
+    },
+    "A workflow needs at least one step.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流至少要保留一步。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流至少要保留一個步驟。"
           }
         }
       }
@@ -29437,6 +29501,22 @@
         }
       }
     },
+    "Delete this step": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这一步"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除這一步"
+          }
+        }
+      }
+    },
     "Delete watch": {
       "localizations": {
         "en": {
@@ -33272,6 +33352,22 @@
         }
       }
     },
+    "Edit steps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑步骤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯步驟"
+          }
+        }
+      }
+    },
     "Edit with Desire": {
       "localizations": {
         "en": {
@@ -34936,6 +35032,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "每 6 小時"
+          }
+        }
+      }
+    },
+    "Every click / input / select step needs at least one valid selector.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个点击 / 输入 / 选择步骤至少要有一个合法选择器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每個點擊 / 輸入 / 選擇步驟至少要有一個合法選擇器。"
           }
         }
       }
@@ -46595,6 +46707,22 @@
         }
       }
     },
+    "Insert step": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插入步骤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插入步驟"
+          }
+        }
+      }
+    },
     "Inspect Element": {
       "comment": "Keyboard shortcut",
       "extractionState": "stale",
@@ -55362,6 +55490,22 @@
         }
       }
     },
+    "Navigate": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟頁面"
+          }
+        }
+      }
+    },
     "Navigate to ~/Library/Safari/ and select Bookmarks.plist": {
       "localizations": {
         "en": {
@@ -63282,6 +63426,22 @@
         }
       }
     },
+    "Only navigate / wait / key steps can be added by hand — clicks and typing come from recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手动添加导航 / 等待 / 按键步骤——点击与输入仍靠录制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動新增導覽 / 等待 / 按鍵步驟——點擊與輸入仍靠錄製。"
+          }
+        }
+      }
+    },
     "Only on %@": {
       "localizations": {
         "en": {
@@ -69409,6 +69569,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "點「產生」建立 UUID"
+          }
+        }
+      }
+    },
+    "Press a key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按一个键"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按一個鍵"
           }
         }
       }
@@ -91425,6 +91601,22 @@
         }
       }
     },
+    "That position is out of range.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个位置越界了。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個位置超出範圍了。"
+          }
+        }
+      }
+    },
     "That wall time does not exist in the source time zone (daylight-saving gap).": {
       "localizations": {
         "en": {
@@ -99944,6 +100136,22 @@
         }
       }
     },
+    "Wait for the page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等页面出现"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等頁面出現"
+          }
+        }
+      }
+    },
     "Waiting": {
       "localizations": {
         "en": {
@@ -102665,6 +102873,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "YAML → JSON"
+          }
+        }
+      }
+    },
+    "You can only insert navigate / wait / key steps by hand.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手动插入导航 / 等待 / 按键步骤。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動插入導覽 / 等待 / 按鍵步驟。"
           }
         }
       }
@@ -126124,6 +126348,38 @@
         }
       }
     },
+    "Sensitive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感"
+          }
+        }
+      }
+    },
+    "Sensitive steps never store a value — the user types it before replay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感步骤不保存值——回放前由你输入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感步驟不儲存值——回放前由你輸入。"
+          }
+        }
+      }
+    },
     "Share Image…": {
       "extractionState": "manual",
       "localizations": {
@@ -128226,6 +128482,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "置頂"
+          }
+        }
+      }
+    },
+    "Selectors (one per line, tried in order)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择器（每行一个，按顺序尝试）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇器（每行一個，依序嘗試）"
           }
         }
       }
@@ -131376,6 +131648,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "每次無人值守運行都會記錄消耗的 token 與模型；任務卡顯示今日與近 30 天用量和估算費用，還可設每日 token 預算，超了自動停到明天。"
+          }
+        }
+      }
+    },
+    "Select a step to edit it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选中一步再改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選取一個步驟再改。"
           }
         }
       }
@@ -142312,6 +142600,22 @@
         }
       }
     },
+    "click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點擊"
+          }
+        }
+      }
+    },
     "multiple paragraphs — first paragraph only": {
       "localizations": {
         "en": {
@@ -142352,6 +142656,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "合併儲存格"
+          }
+        }
+      }
+    },
+    "navigate": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导航"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導覽"
           }
         }
       }
@@ -142418,6 +142738,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "欄位"
+          }
+        }
+      }
+    },
+    "select": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇"
           }
         }
       }
@@ -148924,6 +149260,22 @@
         }
       }
     },
+    "input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入"
+          }
+        }
+      }
+    },
     "turned off": {
       "localizations": {
         "zh-Hans": {
@@ -148952,6 +149304,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "useTools 用來按需載入更多工具。停用後，Agent 每個回合只能用開局帶的那幾個工具。"
+          }
+        }
+      }
+    },
+    "wait": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待"
           }
         }
       }

@@ -10,6 +10,7 @@ struct WorkflowPanel: View {
 
     @State private var newName = ""
     @State private var runTarget: Workflow?
+    @State private var editTarget: Workflow?
     @State private var results: [WorkflowPlayer.StepResult] = []
     @State private var note: String?
 
@@ -58,6 +59,12 @@ struct WorkflowPanel: View {
         .sheet(item: $runTarget) { workflow in
             WorkflowRunSheet(workflow: workflow) { stepResults in
                 results = stepResults
+            }
+        }
+        .sheet(item: $editTarget) { workflow in
+            // 编辑器只改步骤：关掉后刷新列表（name / 定时不变）。
+            WorkflowStepEditorSheet(workflow: workflow) { _ in
+                editTarget = nil
             }
         }
     }
@@ -152,6 +159,15 @@ struct WorkflowPanel: View {
             .help("Suggest this workflow when you visit \(workflow.host)")
             Button(String(localized: "Run")) { beginRun(workflow) }
                 .controlSize(.small)
+            // 步骤编辑（v0.9.21 ③-1）：改选择器 / 值 / URL，移动、删除、插入。
+            Button {
+                editTarget = workflow
+            } label: {
+                Image(systemName: "pencil")
+            }
+            .controlSize(.small)
+            .help(String(localized: "Edit steps"))
+            .accessibilityIdentifier("workflow.edit.\(workflow.id.uuidString)")
             // 转为技能（v0.8.20 旗舰）：回放步骤序列转 SKILL.md（敏感字段转 vars）。
             Button {
                 convertToSkill(workflow)

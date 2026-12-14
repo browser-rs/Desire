@@ -1,0 +1,431 @@
+import SwiftUI
+
+/// 工作流步骤编辑器（v0.9.21 ③-1）：步骤列表 + 上下移 / 删除 / 插入，下方改选中步的
+/// 字段。所有改动先落在局部草稿上，保存时整份交给 `WorkflowStore.replaceSteps`——
+/// 校验不过整份不落盘（不会出现"改了一半"的工作流）。
+struct WorkflowStepEditorSheet: View {
+    @Environment(\.appAccent) private var appAccent: Color
+    let workflow: Workflow
+    /// 保存成功回新值；取消回 nil。
+    var onClose: (Workflow?) -> Void
+
+    @ObservedObject private var store = WorkflowStore.shared
+    @State private var steps: [Workflow.Step]
+    @State private var selected: UUID?
+    @State private var errorMessage: String?
+    @State private var insertKind: Workflow.Step.Kind = .navigate
+    /// 列表内容实际高度（量出来的）：行高随字号 / 备注行数变，估常数会留空档。
+    @State private var listContentHeight: CGFloat = 0
+
+    init(workflow: Workflow, onClose: @escaping (Workflow?) -> Void) {
+        self.workflow = workflow
+        self.onClose = onClose
+        _steps = State(initialValue: workflow.steps)
+        _selected = State(initialValue: workflow.steps.first?.id)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            stepList
+            Divider()
+            detailEditor
+            // 富余的高度给这里：不加 Spacer 的话 VStack 把多出来的空间居中摊给每个子块，
+            // 列表与详情之间会凭空多出半屏空白（离屏快照实踩）。
+            Spacer(minLength: 0)
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 4)
+            }
+            Divider()
+            footer
+        }
+        .frame(width: 560, height: 560)
+        .accessibilityIdentifier("workflow.edit.sheet")
+    }
+
+    // MARK: - Header / footer
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "list.bullet.rectangle")
+                .foregroundStyle(appAccent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(workflow.name)
+                    .font(.system(size: 13, weight: .semibold))
+                Text("\(workflow.host) · \(String(localized: "\(steps.count) step(s)"))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach([Workflow.Step.Kind.navigate, .waitFor, .key], id: \.rawValue) { kind in
+                    Button(kind.label) {
+                        insert(kind)
+                    }
+                }
+            } label: {
+                Label(String(localized: "Insert step"), systemImage: "plus")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Only navigate / wait / key steps can be added by hand — clicks and typing come from recording"))
+            Spacer()
+            Button(String(localized: "Cancel")) {
+                onClose(nil)
+            }
+            .keyboardShortcut(.cancelAction)
+            Button(String(localized: "Save")) {
+                save()
+            }
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(12)
+    }
+
+    // MARK: - Steps list
+
+    private var stepList: some View {
+        // 用 ScrollView + VStack 而不是 List：离屏快照（/panel/snapshot）里 List 画不出来
+        // （NSTableView 系依赖窗口，截图实踩成整块空白）。
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
+                    row(index, step)
+                        .padding(.horizontal, 10)
+                        .background(selectionHighlight(step))
+                        .contentShape(Rectangle())
+                        .onTapGesture { selected = step.id }
+                    if index < steps.count - 1 {
+                        Divider().opacity(0.5)
+                    }
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                listContentHeight = height
+            }
+        }
+        // 贴着内容长（最多 240）：短工作流不留下半屏空盒子。
+        .frame(height: min(max(listContentHeight, 40), 240))
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+        )
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("workflow.edit.steps")
+    }
+
+    private func selectionHighlight(_ step: Workflow.Step) -> Color {
+        selected == step.id ? appAccent.opacity(0.12) : .clear
+    }
+
+    private func row(_ index: Int, _ step: Workflow.Step) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon(step.kind))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text("#\(index + 1) \(step.kind.label)")
+                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    if step.sensitive {
+                        Text(String(localized: "Sensitive"))
+                            .font(.system(size: 9, weight: .medium))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.orange.opacity(0.18)))
+                            .foregroundStyle(.orange)
+                    }
+                }
+                Text(summary(step))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button { move(index, by: -1) } label: {
+                Image(systemName: "chevron.up")
+            }
+            .buttonStyle(.borderless)
+            .disabled(index == 0)
+            .help(String(localized: "Move up"))
+            Button { move(index, by: 1) } label: {
+                Image(systemName: "chevron.down")
+            }
+            .buttonStyle(.borderless)
+            .disabled(index == steps.count - 1)
+            .help(String(localized: "Move down"))
+            Button { delete(index) } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .disabled(steps.count <= 1)
+            .help(String(localized: "Delete this step"))
+        }
+        .padding(.vertical, 1)
+        .accessibilityIdentifier("workflow.edit.step.\(index)")
+    }
+
+    private func summary(_ step: Workflow.Step) -> String {
+        if let note = step.note, !note.isEmpty { return note }
+        switch step.kind {
+        case .navigate: return step.url ?? ""
+        case .key: return step.value ?? ""
+        default: return step.selectors.first ?? ""
+        }
+    }
+
+    private func icon(_ kind: Workflow.Step.Kind) -> String {
+        switch kind {
+        case .navigate: "arrow.right.circle"
+        case .click: "cursorarrow.click"
+        case .input: "character.cursor.ibeam"
+        case .select: "list.bullet"
+        case .key: "keyboard"
+        case .waitFor: "hourglass"
+        }
+    }
+
+    // MARK: - Detail editor
+
+    @ViewBuilder
+    private var detailEditor: some View {
+        if let index = selectedIndex {
+            let step = steps[index]
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text("#\(index + 1) \(step.kind.label)")
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                    Toggle(String(localized: "Sensitive"), isOn: sensitiveBinding())
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .help(String(localized: "Sensitive steps never store a value — the user types it before replay"))
+                }
+                if step.kind == .navigate {
+                    field(String(localized: "URL"), text: textBinding(\.url, fallback: ""))
+                        .disabled(false)
+                }
+                if [.click, .input, .select, .waitFor].contains(step.kind) {
+                    selectorsField
+                }
+                if [.input, .select, .key].contains(step.kind) {
+                    field(String(localized: "Value"), text: textBinding(\.value, fallback: ""))
+                        .disabled(step.sensitive)
+                }
+                field(String(localized: "Note"), text: textBinding(\.note, fallback: ""))
+            }
+            .padding(12)
+            // 贴内容高：VStack 有多余空间时会把子块居中，详情区会被拉开半屏空档。
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("workflow.edit.detail")
+        } else {
+            Text(String(localized: "Select a step to edit it."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(12)
+        }
+    }
+
+    private var selectorsField: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(String(localized: "Selectors (one per line, tried in order)"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            TextEditor(text: selectorsBinding())
+                .font(.system(size: 11, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .frame(height: 60)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color(nsColor: .textBackgroundColor).opacity(0.5))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
+                )
+                .accessibilityIdentifier("workflow.edit.selectors")
+        }
+    }
+
+    private func field(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            TextField("", text: text)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 11.5))
+        }
+    }
+
+    // MARK: - Bindings（按 id 定位，数组变动不会越界）
+
+    private var selectedIndex: Int? {
+        guard let selected else { return nil }
+        return steps.firstIndex { $0.id == selected }
+    }
+
+    private func textBinding(_ keyPath: WritableKeyPath<Workflow.Step, String?>,
+                             fallback: String) -> Binding<String> {
+        Binding(
+            get: { selectedIndex.map { steps[$0][keyPath: keyPath] ?? fallback } ?? fallback },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                steps[index][keyPath: keyPath] = value.isEmpty ? nil : value
+                errorMessage = nil
+            })
+    }
+
+    private func selectorsBinding() -> Binding<String> {
+        Binding(
+            get: { selectedIndex.map { steps[$0].selectors.joined(separator: "\n") } ?? "" },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                steps[index].selectors = value
+                    .split(separator: "\n")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                errorMessage = nil
+            })
+    }
+
+    private func sensitiveBinding() -> Binding<Bool> {
+        Binding(
+            get: { selectedIndex.map { steps[$0].sensitive } ?? false },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                switch WorkflowEditCore.updated(steps[index], sensitive: value) {
+                case .success(let step):
+                    steps[index] = step
+                    errorMessage = nil
+                case .failure(let failure):
+                    errorMessage = message(failure)
+                }
+            })
+    }
+
+    // MARK: - Actions
+
+    private func move(_ index: Int, by delta: Int) {
+        switch WorkflowEditCore.moved(steps, from: index, to: index + delta) {
+        case .success(let next):
+            steps = next
+            errorMessage = nil
+        case .failure(let failure):
+            errorMessage = message(failure)
+        }
+    }
+
+    private func delete(_ index: Int) {
+        switch WorkflowEditCore.deleted(steps, at: index) {
+        case .success(let next):
+            steps = next
+            if let selected, !next.contains(where: { $0.id == selected }) {
+                self.selected = next.indices.contains(index - 1) ? next[index - 1].id : next.first?.id
+            }
+            errorMessage = nil
+        case .failure(let failure):
+            errorMessage = message(failure)
+        }
+    }
+
+    private func insert(_ kind: Workflow.Step.Kind) {
+        let step: Workflow.Step
+        switch kind {
+        case .navigate:
+            step = Workflow.Step(kind: .navigate, url: workflow.startURL,
+                                 note: String(localized: "Navigate"))
+        case .waitFor:
+            step = Workflow.Step(kind: .waitFor, note: String(localized: "Wait for the page"))
+        default:
+            step = Workflow.Step(kind: .key, value: "Enter",
+                                 note: String(localized: "Press a key"))
+        }
+        let index = selectedIndex.map { $0 + 1 } ?? steps.count
+        switch WorkflowEditCore.inserted(steps, at: index, step: step) {
+        case .success(let next):
+            steps = next
+            selected = step.id
+            errorMessage = nil
+        case .failure(let failure):
+            errorMessage = message(failure)
+        }
+    }
+
+    private func save() {
+        let prepared = steps.map { step -> Workflow.Step in
+            var copy = step
+            if copy.kind != .key {
+                copy.selectors = WorkflowEditCore.validSelectors(copy.selectors)
+            }
+            return copy
+        }
+        if let failure = store.replaceSteps(workflow.id, steps: prepared) {
+            errorMessage = message(failure)
+            return
+        }
+        onClose(store.workflows.first { $0.id == workflow.id })
+    }
+
+    private func message(_ failure: WorkflowEditCore.Failure) -> String {
+        switch failure {
+        case .indexOutOfRange: String(localized: "That position is out of range.")
+        case .invalidSelector: String(localized: "Every click / input / select step needs at least one valid selector.")
+        case .missingURL: String(localized: "A navigate step needs a URL.")
+        case .invalidURL: String(localized: "A navigate step needs an http(s) URL.")
+        case .sensitiveValue: String(localized: "Sensitive steps never store a value — the user types it before replay")
+        case .kindNotInsertable: String(localized: "You can only insert navigate / wait / key steps by hand.")
+        case .tooManySteps: String(localized: "A workflow holds at most 200 steps.")
+        case .lastStep: String(localized: "A workflow needs at least one step.")
+        }
+    }
+}
+
+extension Workflow.Step.Kind {
+    /// 界面上的类型名（面板 / 编辑器 / 桥回执共用）。
+    var label: String {
+        switch self {
+        case .navigate: String(localized: "navigate")
+        case .click: String(localized: "click")
+        case .input: String(localized: "input")
+        case .select: String(localized: "select")
+        case .key: String(localized: "key")
+        case .waitFor: String(localized: "wait")
+        }
+    }
+}
+
+#Preview {
+    WorkflowStepEditorSheet(
+        workflow: Workflow(name: "Sample flow", host: "example.com",
+                           startURL: "https://example.com/",
+                           steps: [
+                               Workflow.Step(kind: .navigate, url: "https://example.com/login",
+                                             note: "Open the login page"),
+                               Workflow.Step(kind: .click, selectors: ["text:Sign in", "#login"],
+                                             note: "Click sign in"),
+                               Workflow.Step(kind: .input, selectors: ["#email"],
+                                             value: "alice@example.com", note: "Type the email"),
+                           ]),
+        onClose: { _ in })
+}

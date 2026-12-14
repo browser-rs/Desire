@@ -843,6 +843,7 @@ extension AutomationServer {
                                        "sensitive": step.sensitive]
              if let value = step.value { row["value"] = value }
              if let url = step.url { row["url"] = url }
+             if let note = step.note { row["note"] = note }
              return row
          }]
         row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
@@ -882,6 +883,59 @@ extension AutomationServer {
                      "ok": $0.ok,
                      "message": $0.message] as [String: Any]
                 }]
+    }
+
+    /// 步骤编辑（v0.9.21 ③-1）：四种操作都过 `WorkflowEditCore` 的校验；失败回原因、
+    /// 不动文档（桥与编辑器界面同一套语义）。
+    static func workflowEdit(body: [String: Any]) throws -> [String: Any] {
+        guard let workflow = resolveWorkflow(body) else { return ["error": "workflow not found"] }
+        let store = WorkflowStore.shared
+        let op = Self.string(body, "op") ?? ""
+        let stepID = Self.string(body, "step").flatMap { UUID(uuidString: $0) }
+        var failure: WorkflowEditCore.Failure?
+        switch op {
+        case "update":
+            guard let stepID else { return ["error": "step id required"] }
+            failure = store.updateStep(
+                workflow.id, stepID: stepID,
+                selectors: body["selectors"] as? [String],
+                value: Self.string(body, "value"),
+                url: Self.string(body, "url"),
+                note: Self.string(body, "note"),
+                sensitive: body["sensitive"] as? Bool)
+        case "move":
+            guard let from = body["from"] as? Int, let to = body["to"] as? Int else {
+                return ["error": "from / to required"]
+            }
+            failure = store.moveStep(workflow.id, from: from, to: to)
+        case "delete":
+            if let stepID {
+                failure = store.deleteStep(workflow.id, stepID: stepID)
+            } else if let index = body["index"] as? Int, workflow.steps.indices.contains(index) {
+                failure = store.deleteStep(workflow.id, stepID: workflow.steps[index].id)
+            } else {
+                return ["error": "step id or index required"]
+            }
+        case "insert":
+            guard let index = body["index"] as? Int else { return ["error": "index required"] }
+            guard let rawKind = Self.string(body, "kind"),
+                  let kind = Workflow.Step.Kind(rawValue: rawKind) else {
+                return ["error": "kind required (navigate|waitFor|key)"]
+            }
+            let step = Workflow.Step(kind: kind,
+                                     selectors: body["selectors"] as? [String] ?? [],
+                                     value: Self.string(body, "value"),
+                                     url: Self.string(body, "url"),
+                                     note: Self.string(body, "note"))
+            failure = store.insertStep(workflow.id, at: index, step: step)
+        default:
+            return ["error": "unknown op '\(op)' (update|move|delete|insert)"]
+        }
+        if let failure { return ["error": failure.rawValue] }
+        guard let updated = store.workflows.first(where: { $0.id == workflow.id }) else {
+            return ["error": "workflow not found"]
+        }
+        return ["ok": true, "workflow": workflowSummary(updated)]
     }
 
     static func workflowDelete(id: String) throws -> [String: Any] {

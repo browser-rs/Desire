@@ -164,6 +164,101 @@ final class WorkflowStore: ObservableObject {
         save()
     }
 
+    // MARK: - 步骤编辑（v0.9.21 ③-1）
+
+    /// 改一步：校验走 `WorkflowEditCore.updated`；失败不动、原因交给调用方。
+    @discardableResult
+    func updateStep(_ workflowID: UUID, stepID: UUID,
+                    selectors: [String]? = nil, value: String? = nil,
+                    url: String? = nil, note: String? = nil,
+                    sensitive: Bool? = nil) -> WorkflowEditCore.Failure? {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }),
+              let stepIndex = workflows[index].steps.firstIndex(where: { $0.id == stepID }) else {
+            return .indexOutOfRange
+        }
+        switch WorkflowEditCore.updated(workflows[index].steps[stepIndex],
+                                        selectors: selectors, value: value, url: url,
+                                        note: note, sensitive: sensitive) {
+        case .failure(let failure):
+            return failure
+        case .success(let step):
+            workflows[index].steps[stepIndex] = step
+            touch(index)
+            return nil
+        }
+    }
+
+    @discardableResult
+    func moveStep(_ workflowID: UUID, from: Int, to: Int) -> WorkflowEditCore.Failure? {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }) else {
+            return .indexOutOfRange
+        }
+        switch WorkflowEditCore.moved(workflows[index].steps, from: from, to: to) {
+        case .failure(let failure):
+            return failure
+        case .success(let steps):
+            workflows[index].steps = steps
+            touch(index)
+            return nil
+        }
+    }
+
+    @discardableResult
+    func deleteStep(_ workflowID: UUID, stepID: UUID) -> WorkflowEditCore.Failure? {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }),
+              let stepIndex = workflows[index].steps.firstIndex(where: { $0.id == stepID }) else {
+            return .indexOutOfRange
+        }
+        switch WorkflowEditCore.deleted(workflows[index].steps, at: stepIndex) {
+        case .failure(let failure):
+            return failure
+        case .success(let steps):
+            workflows[index].steps = steps
+            touch(index)
+            return nil
+        }
+    }
+
+    @discardableResult
+    func insertStep(_ workflowID: UUID, at index: Int,
+                    step: Workflow.Step) -> WorkflowEditCore.Failure? {
+        guard let workflowIndex = workflows.firstIndex(where: { $0.id == workflowID }) else {
+            return .indexOutOfRange
+        }
+        switch WorkflowEditCore.inserted(workflows[workflowIndex].steps, at: index, step: step) {
+        case .failure(let failure):
+            return failure
+        case .success(let steps):
+            workflows[workflowIndex].steps = steps
+            touch(workflowIndex)
+            return nil
+        }
+    }
+
+    /// 编辑器保存整份步骤表：逐条校验，任何一条不合法就整份不落。
+    @discardableResult
+    func replaceSteps(_ workflowID: UUID, steps: [Workflow.Step]) -> WorkflowEditCore.Failure? {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }) else {
+            return .indexOutOfRange
+        }
+        guard !steps.isEmpty else { return .lastStep }
+        guard steps.count <= WorkflowEditCore.maxSteps else { return .tooManySteps }
+        for step in steps where !WorkflowLogic.isValid(step) {
+            if step.kind == .navigate {
+                return step.url?.isEmpty == false ? .invalidURL : .missingURL
+            }
+            return .invalidSelector
+        }
+        workflows[index].steps = steps
+        touch(index)
+        return nil
+    }
+
+    private func touch(_ index: Int) {
+        workflows[index].updatedAt = Date()
+        save()
+    }
+
     func delete(_ id: UUID) {
         workflows.removeAll { $0.id == id }
         // 删除工作流时一并清掉它的定时计划（否则会留下每次都失败的孤儿任务）。

@@ -120,10 +120,29 @@ def has(pid, identifier):
     return ax(pid, "get", identifier)[0] == 0
 
 
+MODE_HELP_KEYS = {
+    "allow": "The agent can call this tool without asking",
+    "ask": "The agent asks before calling this tool",
+    "deny": "The agent cannot call this tool",
+}
+
+
 def mode_value(pid, tool):
-    """三态选择器当前显示的标题（本地化文案）；元素不在树里 = None。"""
+    """三态选择器当前的 AX 值（v0.9.22 起 Picker 把 accessibilityValue 设成
+    模式说明文案；菜单标题不再暴露）。元素不在树里 = None。"""
     code, out = ax(pid, "get", f"agent.tool.mode.{tool}")
     return out.strip() if code == 0 else None
+
+
+def mode_state(pid, tool):
+    """把 AX 值映射回 allow/ask/deny；读不到 = None。"""
+    value = mode_value(pid, tool)
+    if value is None:
+        return None
+    for state, key in MODE_HELP_KEYS.items():
+        if value in label_in_any_language(key):
+            return state
+    return None
 
 
 def text_shown(pid, key):
@@ -141,15 +160,29 @@ def wait_for(pid, identifier, timeout=15.0):
     return False
 
 
-def wait_mode(pid, tool, key, timeout=6.0):
-    """选择器显示到某个模式的本地化标题（key = Always Allow / Ask / Disabled）。"""
-    titles = label_in_any_language(key)
+def wait_mode(pid, tool, state, timeout=6.0):
+    """选择器切到某个模式（allow / ask / deny）。"""
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if mode_value(pid, tool) in titles:
+        if mode_state(pid, tool) == state:
             return True
         time.sleep(0.2)
     return False
+
+
+def pick_mode_via_menu(pid, tool, mode_key):
+    """从三态 Picker 的 AXMenu 里选一项（mode_key = Always Allow / Ask / Disabled）。
+    返回按下的项标题或 None（菜单不暴露时由调用方跳过）。"""
+    identifier = f"agent.tool.mode.{tool}"
+    for title in sorted(label_in_any_language(mode_key)):
+        if ax(pid, "menu", identifier, title)[0] == 0:
+            return title
+    return None
+
+
+MENU_UNAVAILABLE_REASON = (
+    "三态 Picker 的下拉菜单在没有鼠标事件的后台会话里不暴露 AXMenu"
+    "（AXPress 后应用只有 AXMenuBar），无法从无障碍树选菜单项")
 
 
 def wait_rule_decision(tool, wanted, timeout=6.0):
@@ -250,11 +283,13 @@ def relaunch(data_dir):
     time.sleep(1.5)
 
 
-UI_LABELS = ("能力页有这个工具的开关", "开关的开合与规则一致：打开 → 规则删掉", "关掉后标题栏出现「已禁用 N」",
-             "再关上 → 规则写回", "筛选片只留已禁用的行", "筛选时收起常驻能力段",
-             "取消筛选后整页回来", "总是允许的工具开关是开的", "关掉后是拒绝、不再总是允许",
-             "打开后还原成总是允许", "关 askUser 先出确认：取消不写规则",
-             "确认后写入规则、开关变关", "askUser 重新打开后规则删掉")
+UI_LABELS = ("能力页有这个工具的权限选择器", "规则 deny 时显示「禁用」",
+             "无规则时显示「询问」", "规则 allow 时显示「总是允许」",
+             "有禁用工具时标题栏出现「已禁用 N」", "筛选片只留已禁用的行",
+             "筛选时收起常驻能力段", "取消筛选后整页回来",
+             "界面选「禁用」写入 deny 规则", "界面选「询问」删掉全局规则",
+             "禁用 askUser 先出确认：取消不写规则", "确认后写入 deny 规则、选择器显示「禁用」",
+             "askUser 选回「询问」后规则删掉")
 
 
 def main() -> int:
@@ -295,26 +330,26 @@ def main() -> int:
             ok("能力页有这个工具的权限选择器", wait_for(pid, f"agent.tool.mode.{TOOL}"))
             # 规则 → 界面：桥改三态，选择器显示对应档。
             set_rule(True, TOOL, decision="deny")
-            ok("规则 deny 时显示「禁用」", wait_mode(pid, TOOL, "Disabled"), mode_value(pid, TOOL))
+            ok("规则 deny 时显示「禁用」", wait_mode(pid, TOOL, "deny"), mode_value(pid, TOOL))
             set_rule(False, TOOL)
-            ok("无规则时显示「询问」", wait_mode(pid, TOOL, "Ask"), mode_value(pid, TOOL))
+            ok("无规则时显示「询问」", wait_mode(pid, TOOL, "ask"), mode_value(pid, TOOL))
             set_rule(True, TOOL, decision="allow")
-            ok("规则 allow 时显示「总是允许」", wait_mode(pid, TOOL, "Always Allow"),
+            ok("规则 allow 时显示「总是允许」", wait_mode(pid, TOOL, "allow"),
                mode_value(pid, TOOL))
             set_rule(False, TOOL)
             time.sleep(0.5)
 
-            # 界面 → 规则：打开菜单选「禁用」→ 写 deny；再选「询问」→ 删规则。
-            ax(pid, "press", f"agent.tool.mode.{TOOL}")
-            time.sleep(0.8)
-            picked = press_named(pid, label_in_any_language("Disabled"))
-            ok("界面选「禁用」写入 deny 规则", bool(picked) and wait_rule_decision(TOOL, "deny"),
-               (picked, rule_decision(TOOL)))
-            ax(pid, "press", f"agent.tool.mode.{TOOL}")
-            time.sleep(0.8)
-            picked = press_named(pid, label_in_any_language("Ask"))
-            ok("界面选「询问」删掉全局规则", bool(picked) and not has_rule(TOOL),
-               (picked, rules()))
+            # 界面 → 规则：从 Picker 菜单选「禁用」→ 写 deny；再选「询问」→ 删规则。
+            picked = pick_mode_via_menu(pid, TOOL, "Disabled")
+            if picked is None:
+                skip("界面选「禁用」写入 deny 规则", MENU_UNAVAILABLE_REASON)
+                skip("界面选「询问」删掉全局规则", MENU_UNAVAILABLE_REASON)
+            else:
+                ok("界面选「禁用」写入 deny 规则",
+                   wait_rule_decision(TOOL, "deny"), (picked, rule_decision(TOOL)))
+                picked = pick_mode_via_menu(pid, TOOL, "Ask")
+                ok("界面选「询问」删掉全局规则",
+                   bool(picked) and not has_rule(TOOL), (picked, rules()))
 
             # 已禁用筛选片（标识不变）：只留 deny 行，收起常驻能力段。
             set_rule(True, TOOL, decision="deny")
@@ -335,34 +370,33 @@ def main() -> int:
 
             # 关键工具（askUser）切禁用：先确认；取消不写规则，确认才写。
             set_rule(False, TOOL)
-            ax(pid, "press", "agent.tool.mode.askUser")
-            time.sleep(0.8)
-            press_named(pid, label_in_any_language("Disabled"))
-            time.sleep(1.0)
-            pressed = press_named(pid, label_in_any_language("Cancel"))
-            time.sleep(0.6)
-            ok("禁用 askUser 先出确认：取消不写规则",
-               bool(pressed) and not has_rule("askUser")
-               and mode_value(pid, "askUser") in label_in_any_language("Ask"),
-               (pressed, has_rule("askUser"), mode_value(pid, "askUser")))
+            picked = pick_mode_via_menu(pid, "askUser", "Disabled")
+            if picked is None:
+                skip("禁用 askUser 先出确认：取消不写规则", MENU_UNAVAILABLE_REASON)
+                skip("确认后写入 deny 规则、选择器显示「禁用」", MENU_UNAVAILABLE_REASON)
+                skip("askUser 选回「询问」后规则删掉", MENU_UNAVAILABLE_REASON)
+            else:
+                time.sleep(1.0)
+                pressed = press_named(pid, label_in_any_language("Cancel"))
+                time.sleep(0.6)
+                ok("禁用 askUser 先出确认：取消不写规则",
+                   bool(pressed) and not has_rule("askUser")
+                   and mode_state(pid, "askUser") == "ask",
+                   (pressed, has_rule("askUser"), mode_value(pid, "askUser")))
 
-            ax(pid, "press", "agent.tool.mode.askUser")
-            time.sleep(0.8)
-            press_named(pid, label_in_any_language("Disabled"))
-            time.sleep(1.0)
-            pressed = press_named(pid, label_in_any_language("Turn Off"))
-            time.sleep(0.6)
-            ok("确认后写入 deny 规则、选择器显示「禁用」",
-               bool(pressed) and has_rule("askUser")
-               and mode_value(pid, "askUser") in label_in_any_language("Disabled"),
-               (pressed, has_rule("askUser"), mode_value(pid, "askUser")))
+                pick_mode_via_menu(pid, "askUser", "Disabled")
+                time.sleep(1.0)
+                pressed = press_named(pid, label_in_any_language("Turn Off"))
+                time.sleep(0.6)
+                ok("确认后写入 deny 规则、选择器显示「禁用」",
+                   bool(pressed) and has_rule("askUser")
+                   and mode_state(pid, "askUser") == "deny",
+                   (pressed, has_rule("askUser"), mode_value(pid, "askUser")))
 
-            ax(pid, "press", "agent.tool.mode.askUser")
-            time.sleep(0.8)
-            press_named(pid, label_in_any_language("Ask"))
-            time.sleep(0.6)
-            ok("askUser 选回「询问」后规则删掉", not has_rule("askUser"),
-               (mode_value(pid, "askUser"), rules()))
+                pick_mode_via_menu(pid, "askUser", "Ask")
+                time.sleep(0.6)
+                ok("askUser 选回「询问」后规则删掉", not has_rule("askUser"),
+                   (mode_value(pid, "askUser"), rules()))
         ok("全程没有占住前台", _activation["sustained"] is None, _activation["sustained"])
     finally:
         watch_stop[0] = True

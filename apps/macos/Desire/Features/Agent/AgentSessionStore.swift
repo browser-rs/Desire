@@ -5846,6 +5846,20 @@ class AgentSessionStore: ObservableObject {
             turnApprovalRemaining[grant] = nil
         }
 
+        // DPP 逐动作拒绝（v0.9.23 ⑩）：per-action deny 压过 allow/站点授权——
+        // 在放行检查之前直接拒绝（并记审计）。
+        if toolCall.function.name == "pageAction",
+           let host = peekDPPActionHost(for: toolCall.id),
+           let actionName = dppActionName(for: toolCall),
+           DPPActionApprovals.shared.denies(host: host,
+                                            frameHost: dppActionFrameHost(for: toolCall.id),
+                                            actionName: actionName) {
+            ApprovalPolicyStore.shared.recordHistory(
+                toolName: "pageAction",
+                decision: "denied (site deny: \(host) × \(actionName))", source: "dpp site deny")
+            return .denied
+        }
+
         // DPP 逐动作放行（0.6.7）：用户在审批卡上对「本站 × 此动作」的点名
         // 授权——优先于访问等级与 danger/outbound 升级（deny 仍前置）。
         // 例外：含 mcp 步骤的动作不参与本表（页面请求宿主侧能力不静默执行）。

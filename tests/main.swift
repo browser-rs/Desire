@@ -27944,6 +27944,48 @@ func testReadingListCacheCore() {
 }
 testReadingListCacheCore()
 
+func testDPPActionApprovalCore() {
+    let base: [DPPActionApprovalCore.Entry] = []
+    let allowed = DPPActionApprovalCore.allowing(base, host: "Shop.Example", frameHost: nil,
+                                                 actionName: "submit")
+    check("DPP 审批：allow 记录可放行且 host 小写归一",
+          allowed.count == 1 && allowed[0].host == "shop.example"
+            && DPPActionApprovalCore.allows(allowed, host: "shop.example", frameHost: nil,
+                                            actionName: "submit")
+            && !DPPActionApprovalCore.denies(allowed, host: "shop.example", frameHost: nil,
+                                             actionName: "submit"))
+    check("DPP 审批：未记录默认不放行",
+          !DPPActionApprovalCore.allows(base, host: "shop.example", frameHost: nil,
+                                        actionName: "submit")
+            && DPPActionApprovalCore.decision(of: base, host: "shop.example", frameHost: nil,
+                                              actionName: "submit") == nil)
+    let denied = DPPActionApprovalCore.denying(allowed, host: "shop.example", frameHost: nil,
+                                               actionName: "submit")
+    check("DPP 审批：deny 替换 allow 且压过 allow",
+          denied.count == 1 && denied[0].decision == "deny"
+            && DPPActionApprovalCore.denies(denied, host: "shop.example", frameHost: nil,
+                                            actionName: "submit")
+            && !DPPActionApprovalCore.allows(denied, host: "shop.example", frameHost: nil,
+                                             actionName: "submit")
+            && DPPActionApprovalCore.allowing(denied, host: "shop.example", frameHost: nil,
+                                              actionName: "submit") == denied)
+    let framed = DPPActionApprovalCore.allowing(denied, host: "shop.example",
+                                                frameHost: "iframe.example", actionName: "submit")
+    check("DPP 审批：frameHost 维度独立，另一来源不被 deny 波及",
+          framed.count == 2
+            && DPPActionApprovalCore.allows(framed, host: "shop.example",
+                                            frameHost: "iframe.example", actionName: "submit")
+            && DPPActionApprovalCore.denies(framed, host: "shop.example", frameHost: nil,
+                                            actionName: "submit"))
+    let revoked = DPPActionApprovalCore.revoking(framed, host: "shop.example", frameHost: nil,
+                                                 actionName: "submit")
+    check("DPP 审批：revoke 只移除匹配项",
+          revoked.count == 1
+            && DPPActionApprovalCore.allows(revoked, host: "shop.example",
+                                            frameHost: "iframe.example", actionName: "submit"))
+}
+testDPPActionApprovalCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

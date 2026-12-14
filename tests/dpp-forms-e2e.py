@@ -92,11 +92,44 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def check_action_approvals():
+    """v0.9.23 ⑩：逐动作 deny 持久化且压过 allow。"""
+    host, action = "dpp-deny.test", "submit"
+    try:
+        call("POST", "/dpp/action-approvals/revoke", {"host": host, "action": action})
+        call("POST", "/dpp/action-approvals/allow", {"host": host, "action": action})
+        rules = call("GET", "/dpp/action-approvals").get("rules") or []
+        entry = next((r for r in rules if r.get("host") == host and r.get("action") == action), {})
+        ok("逐动作审批：allow 记录（decision=allow）",
+           entry.get("decision") == "allow", str(entry))
+        denied = call("POST", "/dpp/action-approvals/deny", {"host": host, "action": action})
+        rules = call("GET", "/dpp/action-approvals").get("rules") or []
+        entry = next((r for r in rules if r.get("host") == host and r.get("action") == action), {})
+        ok("逐动作审批：deny 替换 allow（decision=deny）",
+           denied.get("ok") is True and entry.get("decision") == "deny", str(entry))
+        call("POST", "/dpp/action-approvals/allow", {"host": host, "action": action})
+        rules = call("GET", "/dpp/action-approvals").get("rules") or []
+        entry = next((r for r in rules if r.get("host") == host and r.get("action") == action), {})
+        ok("逐动作审批：deny 压过后续 allow（仍是 deny）",
+           entry.get("decision") == "deny", str(entry))
+        call("POST", "/dpp/action-approvals/revoke", {"host": host, "action": action})
+        rules = call("GET", "/dpp/action-approvals").get("rules") or []
+        ok("逐动作审批：revoke 清掉 deny",
+           not any(r.get("host") == host and r.get("action") == action for r in rules),
+           str(rules[:2]))
+    finally:
+        try:
+            call("POST", "/dpp/action-approvals/revoke", {"host": host, "action": action})
+        except Exception:
+            pass
+
+
 def main() -> int:
     guard_single_dev_instance()
     if not instance_data_dir():
         print("✗ 需要封闭实例（--data-dir）：DPP 表单抽取要真实标签页")
         return 2
+    check_action_approvals()
 
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()

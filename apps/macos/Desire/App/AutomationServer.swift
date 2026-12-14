@@ -1190,6 +1190,10 @@ final class AutomationServer {
         ep("GET", "/dpp/events/budget", "Per-host DPP event turn/token budget for today", example: "…/dpp/events/budget")
         ep("POST", "/dpp/events/simulate", "Deliver a synthetic DPP event through the normal mode/debounce/rate/approval pipeline (debug a site's draft/auto setup)", params: ["host:string", "name:string", "detail?:object"], example: #"-d '{"host":"example.com","name":"price-drop","detail":{"price":"99"}}'"#)
         ep("POST", "/dpp/mode", "Set the DPP event automation mode for a host", params: ["host:string", "mode:string(off|draft|auto)"], example: #"-d '{"host":"example.com","mode":"draft"}'"#)
+        ep("GET", "/dpp/action-approvals", "Per-action DPP approvals (host × action; decision allow|deny; deny wins)", example: "…/dpp/action-approvals")
+        ep("POST", "/dpp/action-approvals/allow", "Allow a DPP page action for a host (does not override an existing deny)", params: ["host:string", "action:string"], example: #"-d '{"host":"a.b","action":"submit"}'"#)
+        ep("POST", "/dpp/action-approvals/deny", "Deny a DPP page action for a host (v0.9.23 ⑩: persisted; checked before allow/site grants)", params: ["host:string", "action:string"], example: #"-d '{"host":"a.b","action":"submit"}'"#)
+        ep("POST", "/dpp/action-approvals/revoke", "Revoke a DPP action approval/deny by id or host+action", params: ["id?:uuid", "host?:string", "action?:string"], example: #"-d '{"host":"a.b","action":"submit"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
         ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
         ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files or a minimal PPTX (format=pptx: note/table → text slides, diagrams → one image slide per block): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png|pptx", "perBlock?:bool", "width?:int (default 1280)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
@@ -3344,7 +3348,8 @@ case ("GET", "/state"):
                 // DPP 逐动作放行清单（0.6.7）：host × action 的用户授权。
                 return try Self.json([
                     "rules": DPPActionApprovals.shared.all().map { r in
-                        ["id": r.id.uuidString, "host": r.host, "action": r.actionName]
+                        ["id": r.id.uuidString, "host": r.host, "action": r.actionName,
+                         "decision": r.decision ?? "allow"]
                     }
                 ])
             case ("POST", "/dpp/action-approvals/allow"):
@@ -3353,6 +3358,14 @@ case ("GET", "/state"):
                 }
                 DPPActionApprovals.shared.allow(host: host, frameHost: nil, actionName: action)
                 return try Self.json(["ok": true, "host": host, "action": action])
+            case ("POST", "/dpp/action-approvals/deny"):
+                // 逐动作拒绝（v0.9.23 ⑩）：deny 压过 allow。
+                guard let host = Self.string(body, "host"), let action = Self.string(body, "action") else {
+                    return try Self.json(["error": "host and action required"])
+                }
+                DPPActionApprovals.shared.deny(host: host, frameHost: nil, actionName: action)
+                return try Self.json(["ok": true, "host": host, "action": action,
+                                      "decision": "deny"])
             case ("POST", "/dpp/action-approvals/revoke"):
                 if let ruleID = Self.string(body, "id").flatMap(UUID.init) {
                     DPPActionApprovals.shared.revoke(ruleID: ruleID)

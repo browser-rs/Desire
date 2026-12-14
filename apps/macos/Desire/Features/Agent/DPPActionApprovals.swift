@@ -22,6 +22,8 @@ final class DPPActionApprovals {
         var actionName: String
         var createdAt: Date
         var frameHost: String?
+        /// "allow" | "deny"（v0.9.23 ⑩）；旧数据缺键 = nil（按 allow 处理）。
+        var decision: String? = nil
 
         var key: String { Self.key(host: host, frameHost: frameHost, actionName: actionName) }
 
@@ -45,18 +47,47 @@ final class DPPActionApprovals {
 
     func all() -> [Rule] { ordered }
 
+    private func entries() -> [DPPActionApprovalCore.Entry] {
+        ordered.map {
+            .init(host: $0.host, frameHost: $0.frameHost, actionName: $0.actionName,
+                  decision: $0.decision ?? "allow")
+        }
+    }
+
+    /// 允许放行：deny 压过 allow（v0.9.23 ⑩）。
     func allows(host: String, frameHost: String?, actionName: String) -> Bool {
-        rulesByKey[Rule.key(host: host, frameHost: frameHost, actionName: actionName)] != nil
+        DPPActionApprovalCore.allows(entries(), host: host, frameHost: frameHost,
+                                     actionName: actionName)
+    }
+
+    /// 是否有显式 per-action deny。
+    func denies(host: String, frameHost: String?, actionName: String) -> Bool {
+        DPPActionApprovalCore.denies(entries(), host: host, frameHost: frameHost,
+                                     actionName: actionName)
     }
 
     func allow(host: String, frameHost: String?, actionName: String) {
         let key = Rule.key(host: host, frameHost: frameHost, actionName: actionName)
-        if rulesByKey[key] == nil {
-            rulesByKey[key] = Rule(id: UUID(), host: host.lowercased(),
-                                   actionName: actionName, createdAt: Date(),
-                                   frameHost: frameHost?.lowercased())
-            save()
+        // deny 压过 allow：已有 deny 时不做任何改动。
+        if let existing = rulesByKey[key] {
+            if existing.decision == "deny" { return }
+            return
         }
+        rulesByKey[key] = Rule(id: UUID(), host: host.lowercased(),
+                               actionName: actionName, createdAt: Date(),
+                               frameHost: frameHost?.lowercased(), decision: "allow")
+        save()
+    }
+
+    /// 逐动作拒绝（v0.9.23 ⑩）：替换已有 allow；闸门在 allow 之前检查。
+    func deny(host: String, frameHost: String?, actionName: String) {
+        let key = Rule.key(host: host, frameHost: frameHost, actionName: actionName)
+        let existing = rulesByKey[key]
+        rulesByKey[key] = Rule(id: existing?.id ?? UUID(), host: host.lowercased(),
+                               actionName: actionName,
+                               createdAt: existing?.createdAt ?? Date(),
+                               frameHost: frameHost?.lowercased(), decision: "deny")
+        save()
     }
 
     func revoke(host: String, frameHost: String?, actionName: String) {

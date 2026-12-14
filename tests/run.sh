@@ -424,6 +424,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/PDFCompressCore.swift
   apps/macos/Desire/Features/Browsing/SelectionActionCore.swift
   apps/macos/Desire/Features/ReadingList/ReadingListCacheCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPActionApprovalCore.swift
   apps/macos/Desire/Features/Agent/AgentInbox.swift
   apps/macos/Desire/Features/Browsing/SessionArchive.swift
   apps/macos/Desire/Features/Agent/DocumentText.swift

@@ -131,6 +131,23 @@ final class WorkflowStore: ObservableObject {
         return workflow
     }
 
+    /// 从点击账本草稿保存一条工作流（v0.9.24 ③-1）：同名追加序号。
+    @discardableResult
+    func addDraft(name: String, host: String, startURL: String,
+                  steps: [Workflow.Step], now: Date = Date()) -> Workflow {
+        var workflow = Workflow(name: name, host: host, startURL: startURL,
+                                createdAt: now, updatedAt: now, steps: steps)
+        let base = workflow.name
+        var suffix = 2
+        while workflows.contains(where: { $0.name == workflow.name }) {
+            workflow.name = "\(base) \(suffix)"
+            suffix += 1
+        }
+        workflows.insert(workflow, at: 0)
+        save()
+        return workflow
+    }
+
     func workflows(forURL url: String) -> [Workflow] {
         workflows.filter { WorkflowLogic.matchesSite($0, url: url) }
     }

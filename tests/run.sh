@@ -426,6 +426,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/XlsxConditionalCore.swift
   apps/macos/Desire/Features/Tools/PDFCompressCore.swift
   apps/macos/Desire/Features/Browsing/SelectionActionCore.swift
+  apps/macos/Desire/Features/Browsing/PageClickLedgerCore.swift
   apps/macos/Desire/Features/ReadingList/ReadingListCacheCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPActionApprovalCore.swift
   apps/macos/Desire/Features/Agent/AgentInbox.swift

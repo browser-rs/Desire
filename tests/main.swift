@@ -28395,6 +28395,54 @@ func testAgentMessageSearchV2() {
 }
 testAgentMessageSearchV2()
 
+
+func testPageClickLedgerCore() {
+    check("点击账本：URL 归一化去 query/fragment",
+          PageClickLedgerCore.normalizedURL("https://Example.COM/a/b/?x=1#f") == "https://example.com/a/b"
+          && PageClickLedgerCore.normalizedURL("about:blank") == nil)
+    let raw = PageClickLedgerCore.Entry(selector: "#go", tag: "BUTTON", role: "button",
+                                        text: String(repeating: "x", count: 120), href: "javascript:void(0)",
+                                        url: "https://a.example/p?q=1", at: 1000)
+    let clean = PageClickLedgerCore.sanitized(raw)
+    check("点击账本：清洗截断与非法链接丢弃",
+          clean?.text.count == 80 && clean?.href == nil && clean?.url == "https://a.example/p"
+          && PageClickLedgerCore.sanitized(.init(selector: "", tag: "a", role: "", text: "x",
+                                                  href: nil, url: "https://a.example", at: 1)) == nil)
+    var list: [PageClickLedgerCore.Entry] = []
+    list = PageClickLedgerCore.appended(list, entry: raw)
+    list = PageClickLedgerCore.appended(list, entry: PageClickLedgerCore.Entry(
+        selector: "#go", tag: "button", role: "", text: "again", href: nil, url: "https://a.example/p", at: 1100))
+    check("点击账本：300ms 内同选择器去重", list.count == 1)
+    list = PageClickLedgerCore.appended(list, entry: PageClickLedgerCore.Entry(
+        selector: "#go", tag: "button", role: "", text: "later", href: nil, url: "https://a.example/p", at: 1500))
+    check("点击账本：超过 300ms 不去重", list.count == 2)
+    var many: [PageClickLedgerCore.Entry] = []
+    for i in 0..<40 {
+        many = PageClickLedgerCore.appended(many, entry: .init(selector: "#b\(i)", tag: "button", role: "",
+                                                               text: "b", href: nil, url: "https://a.example/p",
+                                                               at: Double(i * 1000)))
+    }
+    check("点击账本：环上限 30", many.count == 30 && many.first?.selector == "#b10")
+    let entries: [PageClickLedgerCore.Entry] = [
+        .init(selector: "#one", tag: "button", role: "", text: "One", href: nil,
+              url: "https://a.example/p1", at: 1),
+        .init(selector: "a:nth-of-type(1)", tag: "a", role: "", text: "Next",
+              href: "https://a.example/p2", url: "https://a.example/p1", at: 2),
+        .init(selector: "text-only-nth", tag: "button", role: "", text: "Two", href: nil,
+              url: "https://a.example/p2", at: 3),
+    ]
+    let draft = PageClickLedgerCore.draft(from: entries, name: "My flow")
+    check("点击账本：草稿在换页处插 navigate 并生成 click 步骤",
+          draft?.name == "My flow" && draft?.host == "a.example"
+          && draft?.startURL == "https://a.example/p1"
+          && draft?.steps.filter { $0.kind == .navigate }.count == 2
+          && draft?.steps.filter { $0.kind == .click }.count == 3
+          && draft?.steps.contains { $0.kind == .click && $0.selectors.contains("text:One") } == true)
+    check("点击账本：空账本无草稿",
+          PageClickLedgerCore.draft(from: [], name: "") == nil)
+}
+testPageClickLedgerCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

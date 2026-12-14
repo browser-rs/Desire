@@ -1023,6 +1023,7 @@ class TabManager: ObservableObject {
         AppState.live?.tabGroupStore.removeTabFromAll(tab.id)
         // 页面操作账本（v0.9.22 ③-1）：关标签即清（内存账本不跨标签/不落盘）。
         PageEditLedgerStore.shared.drop(tabID: tab.id)
+        PageClickLedgerStore.shared.drop(tabID: tab.id)
         // 懒建挂起标签（批 1B）没有 webview——无媒体可停、无页面可清，
         // 直接跳过（否则关闭动作反而会触发一次创建）。
         guard tab.browser.hasLiveWebView else { return }

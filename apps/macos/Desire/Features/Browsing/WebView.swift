@@ -1391,6 +1391,7 @@ struct WebView: NSViewRepresentable {
             "readerContent", "hoverLink", "middleClickLink", "selectionAI",
             "workflowEvent", "scrollPosition",
             "elementPicker", "videoAdBlocked", "otpDetect", "pagePerf", "superDragLink",
+            "pageClick",
             "cookieGuardHandled", "pageContextMenu", "mediaPipelineEvent",
             // "devConsole"/"netEntry" 不在此列：DevToolsRecorder（0.7.5）
             // 在 webview 创建时独占注册——这里 remove-before-add 会把记录
@@ -2010,6 +2011,12 @@ try {
                     trusted: (dict["trusted"] as? NSNumber)?.boolValue ?? true)
                 PageContextMenu.show(info)
                 return
+            } else if message.name == "pageClick", let dict = message.body as? [String: Any],
+                      let wv = message.webView {
+                if let tabID = PageEditLedgerStore.tabID(for: wv) {
+                    PageClickLedgerStore.shared.record(
+                        dict, tabID: tabID, fallbackURL: wv.url?.absoluteString)
+                }
             } else if message.name == "superDragLink", let dict = message.body as? [String: Any] {
                 // 超级拖拽（0.7.13，默认关）：链接上按下时上报 URL，mouseUp 由
                 // MouseGestureStore 判定拖动距离后开后台标签。

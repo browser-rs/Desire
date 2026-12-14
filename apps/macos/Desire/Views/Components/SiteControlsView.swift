@@ -58,6 +58,8 @@ struct SiteControlsView: View {
     @ObservedObject private var agentMemory = AgentMemoryStore.shared
     /// 页面操作账本（v0.9.22 ③-1）：面板例外，直接观察 store。
     @ObservedObject private var pageEdits = PageEditLedgerStore.shared
+    /// 点击账本（v0.9.24 ③-1）：面板例外，直接观察 store。
+    @ObservedObject private var pageClicks = PageClickLedgerStore.shared
     /// 全局自动播放档（视频平台默认豁免的解析基准）。
     let globalAutoPlay: AutoPlayPolicy
     /// 当前页缩放（Tab.applyPageZoom 的真实值，1.0 = 100%）。
@@ -84,6 +86,10 @@ struct SiteControlsView: View {
     /// 本页编辑批次数（demo 优先，快照用）。
     private var editCount: Int {
         demoEditCount ?? tabID.map { pageEdits.batches(for: $0).count } ?? 0
+    }
+
+    private var clickCount: Int {
+        tabID.map { pageClicks.count(for: $0) } ?? 0
     }
 
     var body: some View {
@@ -180,6 +186,9 @@ struct SiteControlsView: View {
             }
             if editCount > 0 {
                 pageEditRow
+            }
+            if clickCount > 0 {
+                clickLedgerRow
             }
             permissionBlockToggle(.clipboardRead,
                                   help: "Stop this site from reading your clipboard (WebKit already requires a user gesture)")
@@ -474,6 +483,35 @@ struct SiteControlsView: View {
                 .accessibilityIdentifier("site.pageedits.redo")
         }
         .help("Edits the agent made to this page — kept across navigation within this tab")
+    }
+
+    /// 「N click(s) · Save as Workflow · Clear」（v0.9.24 ③-1）：点击账本只放内存，
+    /// 按用户确认保存为可回放工作流。
+    private var clickLedgerRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "cursorarrow.click")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+            Text("\(clickCount) click(s)")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button(String(localized: "Save as Workflow")) {
+                guard let tabID, let draft = PageClickLedgerCore.draft(
+                    from: pageClicks.entries(for: tabID), name: "") else { return }
+                WorkflowStore.shared.addDraft(name: draft.name, host: draft.host,
+                                              startURL: draft.startURL, steps: draft.steps)
+            }
+            .controlSize(.small)
+            .accessibilityIdentifier("site.clicks.saveworkflow")
+            Button(String(localized: "Clear")) {
+                if let tabID { pageClicks.clear(tabID: tabID) }
+            }
+            .controlSize(.small)
+            .accessibilityIdentifier("site.clicks.clear")
+        }
+        .help("Recent clicks in this tab — kept across navigation within this tab, memory only")
     }
 
     /// 「已拦截 N 个弹窗 · 本站始终允许」（v0.9.21 ①-1）：站点规则 deny 时改成 allow；

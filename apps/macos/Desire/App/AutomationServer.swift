@@ -1081,6 +1081,9 @@ final class AutomationServer {
         ep("POST", "/page/continue-insecure", "Equivalent of the error page's 'Continue to the HTTP address' button (HTTPS-only mode)", params: ["index?:int"], example: #"-d '{}'"#)
         ep("POST", "/page/undo-edit", "Undo the most recent Agent form edits in a tab (fillForm/type/select); returns restored/skipped/conflicts", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
         ep("GET", "/page/edits", "Page edit ledger for a tab (v0.9.22): batches recorded across navigation; values are masked", params: ["index?:int"], example: "…/page/edits?index=0")
+        ep("GET", "/page/clicks", "Click ledger for a tab (v0.9.24 ③-1): recent main-frame clicks (selector/tag/text/link/page URL), memory-only across navigation", params: ["index?:int"], example: "…/page/clicks?index=0")
+        ep("POST", "/page/clicks/draft", "Turn the tab's click ledger into a saved workflow draft (click steps + navigate on URL change; v0.9.24 ③-1)", params: ["index?:int", "name?:string"], example: "-d '{\"index\":0,\"name\":\"Checkout clicks\"}'")
+        ep("POST", "/page/clicks/clear", "Clear a tab's click ledger (v0.9.24 ③-1)", params: ["index?:int"], example: "-d '{\"index\":0}'")
         ep("GET", "/page/edits/stack", "Undo/redo depth of a tab's page edit journals (page + agent worlds)", params: ["index?:int"], example: "…/page/edits/stack?index=0")
         ep("POST", "/page/edits/undo", "Undo the most recent page edit batches (same as /page/undo-edit; works across navigation)", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
         ep("POST", "/page/edits/redo", "Redo (or re-apply after navigation) the most recent page edit batches", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
@@ -5027,6 +5030,13 @@ case ("GET", "/state"):
                     index: Self.index(body), steps: redoSteps))
             case ("POST", "/page/edits/clear"):
                 return try await Self.json(Self.pageEditClear(index: Self.index(body)))
+            case ("GET", "/page/clicks"):
+                return try Self.json(Self.pageClickList(index: Self.index(query)))
+            case ("POST", "/page/clicks/draft"):
+                return try Self.json(await Self.pageClickDraft(
+                    index: Self.index(body), name: Self.string(body, "name")))
+            case ("POST", "/page/clicks/clear"):
+                return try Self.json(Self.pageClickClear(index: Self.index(body)))
             case ("POST", "/page/continue-insecure"):
                 // 错误页"继续访问 HTTP 地址"按钮的桥等价（v0.8.80 严格 HTTPS-only 的 E2E）。
                 guard let tab = Self.shared.resolveIndex(Self.index(body)),
@@ -13702,5 +13712,38 @@ extension AutomationServer {
             "enabled": AppPrefs.defaults.bool(forKey: "smoothScroll.enabled"),
             "durationMs": rawMs > 0 ? min(800, max(120, rawMs)) : 280,
         ]
+    }
+}
+
+
+extension AutomationServer {
+    static func pageClickList(index: Int?) -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        let entries = PageClickLedgerStore.shared.entries(for: tab.id)
+        return ["ok": true, "count": entries.count, "entries": entries.map { entry in
+            ["selector": entry.selector, "tag": entry.tag, "role": entry.role,
+             "text": entry.text, "href": entry.href ?? "",
+             "url": entry.url, "at": entry.at]
+        }]
+    }
+
+    static func pageClickDraft(index: Int?, name: String?) async -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        let entries = PageClickLedgerStore.shared.entries(for: tab.id)
+        guard let draft = PageClickLedgerCore.draft(from: entries, name: name ?? "") else {
+            return ["error": "no clicks recorded in this tab"]
+        }
+        let workflow = await MainActor.run {
+            WorkflowStore.shared.addDraft(name: draft.name, host: draft.host,
+                                          startURL: draft.startURL, steps: draft.steps)
+        }
+        return ["ok": true, "id": workflow.id.uuidString, "name": workflow.name,
+                "host": draft.host, "steps": draft.steps.count, "skipped": draft.skipped]
+    }
+
+    static func pageClickClear(index: Int?) -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        PageClickLedgerStore.shared.clear(tabID: tab.id)
+        return ["ok": true, "count": 0]
     }
 }

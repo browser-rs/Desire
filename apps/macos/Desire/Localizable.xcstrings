@@ -160467,6 +160467,50 @@
           }
         }
       }
+    },
+    "Recent clicks in this tab — kept across navigation within this tab, memory only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent clicks in this tab — kept across navigation within this tab, memory only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本标签页最近的点击——标签页内跨导航保留，仅存内存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本分頁最近的點擊——分頁內跨導覽保留，僅存記憶體。"
+          }
+        }
+      }
+    },
+    "Save as Workflow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as Workflow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存为工作流"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存為工作流程"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -64,6 +64,9 @@ enum UserScriptLoader {
         add("page-edit-journal", at: .atDocumentStart, mainFrameOnly: true,
             world: WebView.agentToolWorld,
             prefix: "window.__desirePageEditWorld = 'agentTool';")
+        // 点击账本（v0.9.24 ③-1）：主框架页面点击摘要（选择器/可见文本/链接），
+        // 宿主按标签页内存保留；不记输入值、跳过密码/支付/验证码。
+        add("page-click-ledger", at: .atDocumentStart, mainFrameOnly: true)
         // GPC（v0.8.95 件 6）：默认关；开启后每个 frame 在文档起点声明
         // navigator.globalPrivacyControl = true（规范定义的 JS 属性）。
         if AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl") {

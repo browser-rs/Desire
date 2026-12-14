@@ -2274,6 +2274,17 @@
         }
       ]
     },
+    "click-ledger": {
+      "what": "点击账本（v0.9.24 ③-1）：点击入账、密码框跳过、跨导航保留、草稿换页 navigate+click、清空",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/click-ledger-e2e.py"
+          ]
+        }
+      ]
+    },
     "agent-find": {
       "what": "会话查找 2.0（v0.9.24 ②-2）：正文/思考/工具参数/工具结果/引用命中、字段优先级、snippet、无命中为空",
       "checks": [

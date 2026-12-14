@@ -444,6 +444,21 @@ unlink 后独立 → 保存重开 link 仍在）；离屏快照。
 
 **依赖与顺序**：批 B；图片序列（⑤-2）之前。
 
+**已落地（2026-12-14，623357c7）**，与设计契约的出入与验收数字：
+- 模型：`Clip.linkID`（Optional；旧工程缺键安全）；复制/分离音频副本清 linkID。
+- 纯逻辑：`LinkedClipCore`（移动/左裁/右裁共用位移与裁量，钳到组内最紧约束）。
+- 行为：move/trim 整组联动（先整组摘出再落位，组内不挡冲突）；split 成对分裂
+  （跨越切点的成员一起切——左段留原组，右段共享一个新 linkID）；delete/deleteClips
+  带上同组全部成员。**未联动**：rippleDelete/smartCut/removeTimelineRange 与
+  freezeFrame 插入（它们各自有整轨搬移语义，按单轨处理；契约的"删除"落在
+  deleteClip/deleteClips 与右键删除/批量删除）。
+- 界面：片段右键「Link Clips」（多选 ≥2）/「Unlink」+ 联动片段角上的链环角标。
+- 桥：`/video/edit` 的 `link {ids}` / `unlink {id}`，`state` 每片段回 `linkID`。
+- **验收数字**：harness **7139/0**（新增 16 条）；`video-linked-clips` E2E
+  **17/17**（含保存重开 link 仍在、导出帧可用）；Debug 零警告、video-pro-actions
+  55/55。
+- **没有自动覆盖的**：右键菜单/角标观感；ripple/freeze 与联动组的交互（见上）。
+
 ### ⑤-2 图片序列导入（P2）
 
 **用户场景**：渲染出来的 PNG 序列（frame_00001.png …）想当视频素材用；现在只能一张张
@@ -472,6 +487,16 @@ unlink 后独立 → 保存重开 link 仍在）；离屏快照。
 菜单隐藏。
 
 **依赖与顺序**：批 B；可裁剪。
+
+**已落地（2026-12-14，5dcc5b93）**：
+- `ImageSequenceCore`（Foundation-only）：扫描/编号解析/自然排序/缺号/600 上限/
+  帧率 1–60 校验（默认 24）；`TimelineCore.appendImageSequence` 等长 still 追加。
+- 桥 `addimagesequence {folder, fps?}`；Store `addImageSequence(folder:fps:)`；
+  素材栏「导入图片序列…」（选文件夹 + 帧率输入框）。
+- **验收数字**：harness **7148/0**（新增 9 条）；`video-image-sequence` E2E
+  **11/11**；本地化 7409 键三语齐；Debug 零警告。
+- **没有自动覆盖的**：素材栏按钮与帧率输入框的观感；损坏图片跳过只由命令的
+  `imageSize` 过滤保证（E2E 未造坏图）。
 
 ---
 

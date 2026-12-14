@@ -764,4 +764,34 @@ extension AutomationServer {
                 "bytes": (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0]
     }
 
+
+    /// `POST /documents/email/attachments`（v0.9.23 ⑫-1）：把 .eml/.msg/.mbox 的
+    /// 附件落到目录（消毒命名/重名 -1/不覆盖）；返回每条 name/size/path。
+    static func saveEmailAttachmentsEndpoint(_ body: [String: Any]) async -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty,
+              let dir = Self.string(body, "dir") ?? Self.string(body, "outputDir")
+                ?? Self.string(body, "attachmentsDir"), !dir.isEmpty else {
+            return ["ok": false, "error": "path and dir are required"]
+        }
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let target = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath)
+        guard ["eml", "msg", "mbox"].contains(source.pathExtension.lowercased()) else {
+            return ["ok": false, "error": "path must be an .eml, .msg or .mbox file"]
+        }
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            return ["ok": false, "error": "file not found: \(source.path)"]
+        }
+        do {
+            let value = try await SidecarClient.run(
+                "document",
+                args: ["path": source.path, "maxChars": 1_000,
+                       "attachmentsDir": target.path],
+                timeout: 60)
+            let list = (value["attachments"] as? [[String: Any]]) ?? []
+            return ["ok": true, "dir": target.path, "count": list.count,
+                    "attachments": list]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
 }

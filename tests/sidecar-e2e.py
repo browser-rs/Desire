@@ -272,6 +272,42 @@ def main():
               r.get("ok") is True and text.startswith("# 保存的页面")
               and "# 标题" in text and "Hello 世界" in text, text[:240])
 
+    # email attachments（v0.9.23 ⑫-1）：attachmentsDir 落盘（消毒命名/重名 -1/不覆盖）
+    with tempfile.TemporaryDirectory() as tmp:
+        mail = os.path.join(tmp, "mail.eml")
+        with open(mail, "w", encoding="utf-8") as handle:
+            handle.write(
+                "From: a@example.com\nSubject: files\nMIME-Version: 1.0\n"
+                "Content-Type: multipart/mixed; boundary=\"b\"\n\n"
+                "--b\nContent-Type: text/plain\n\nbody\n"
+                "--b\nContent-Type: application/octet-stream; name=\"report.txt\"\n"
+                "Content-Disposition: attachment; filename=\"../evil/report.txt\"\n"
+                "Content-Transfer-Encoding: base64\n\naGVsbG8gYXR0YWNobWVudCE=\n--b--\n")
+        out_dir = os.path.join(tmp, "out")
+        r = call("/sidecar/run", {"command": "document", "args": {
+            "path": mail, "attachmentsDir": out_dir}}, timeout=30)
+        items = (r.get("result") or {}).get("attachments") or []
+        saved = items[0].get("path") if items else ""
+        check("document attachmentsDir 落盘（消毒文件名）",
+              r.get("ok") is True and len(items) == 1
+              and os.path.basename(saved or "") == "report.txt"
+              and os.path.exists(saved or "")
+              and open(saved, "rb").read() == b"hello attachment!", (r, saved))
+        r2 = call("/sidecar/run", {"command": "document", "args": {
+            "path": mail, "attachmentsDir": out_dir}}, timeout=30)
+        items2 = (r2.get("result") or {}).get("attachments") or []
+        saved2 = items2[0].get("path") if items2 else ""
+        check("document 重名不覆盖（追加 -1）",
+              os.path.basename(saved2 or "") == "report-1.txt"
+              and os.path.exists(saved2 or "")
+              and open(saved, "rb").read() == b"hello attachment!"
+              and open(saved2, "rb").read() == b"hello attachment!", (saved, saved2))
+        r3 = call("/sidecar/run", {"command": "document", "args": {"path": mail}}, timeout=30)
+        items3 = (r3.get("result") or {}).get("attachments") or []
+        check("document 不带 attachmentsDir 时只列名（无 path）",
+              r3.get("ok") is True and len(items3) == 1
+              and "path" not in items3[0], items3)
+
     # xlsx：最小工作簿（inlineStr），验证 calamine 路径
     with tempfile.TemporaryDirectory() as tmp:
         xlsx = os.path.join(tmp, "sample.xlsx")

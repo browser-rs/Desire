@@ -3737,6 +3737,31 @@ extension BrowserToolProvider {
             // 审批走默认 sideEffect；dryRun 只预览 mailto 与校验结果。
             return await composeEmailTool(args: args)
 
+        case "saveEmailAttachments":
+            // 邮件附件落盘（v0.9.23 ⑫-1）：eml/msg/mbox → 目录（消毒命名/不覆盖）。
+            guard let mailPath = args["path"] as? String, !mailPath.isEmpty else {
+                return Self.fail("Missing path")
+            }
+            let rawDir = (args["dir"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? "email-attachments"
+            guard let mailValue = try? await Self.saveEmailAttachments(
+                path: mailPath, dir: rawDir) else {
+                return Self.fail("Could not save e-mail attachments (need a local .eml/.msg/.mbox inside the workspace)")
+            }
+            if let error = mailValue["error"] as? String { return Self.fail(error) }
+            let list = (mailValue["attachments"] as? [[String: Any]]) ?? []
+            guard !list.isEmpty else {
+                return "No attachments found in \(URL(fileURLWithPath: mailPath).lastPathComponent)"
+            }
+            let lines = list.prefix(50).map { item -> String in
+                let name = item["name"] as? String ?? "attachment"
+                let size = (item["size"] as? NSNumber)?.intValue ?? 0
+                let saved = item["path"] as? String ?? ""
+                return "- \(name) (\(size) B) → \(saved)"
+            }
+            return "Saved \(list.count) attachment(s) to \(mailValue["dir"] as? String ?? rawDir):\n"
+                + lines.joined(separator: "\n")
+
         case "readDocument":
             // Word/RTF 富文本取文（textutil）。表格/PDF/扫描件各有专门工具。
             guard let docPath = args["path"] as? String, !docPath.isEmpty else { return Self.fail("Missing path") }
@@ -5813,6 +5838,40 @@ extension BrowserToolProvider {
 
     /// 邮件附件清单（v0.9.5 件 ⑫）：sidecar 的 `document` 对 eml/msg 返回
     /// `attachments:[{name,size}]`；这里只做回执排版（最多 50 条）。
+    /// 邮件附件落盘（v0.9.23 ⑫-1）：解析路径 + 目录（工作区相对）→ sidecar
+    /// 的 attachmentsDir。返回 sidecar 结果原样（含 attachments[{name,size,path}]）。
+    static func saveEmailAttachments(path: String, dir: String) async throws -> [String: Any] {
+        let fileURL: URL
+        switch AgentWorkspace.shared.resolve(path, write: false) {
+        case .denied(let reason):
+            return ["error": reason]
+        case .granted(let resolved):
+            fileURL = resolved
+        }
+        let ext = fileURL.pathExtension.lowercased()
+        guard ["eml", "msg", "mbox"].contains(ext) else {
+            return ["error": "saveEmailAttachments needs an .eml, .msg or .mbox file"]
+        }
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return ["error": "File not found: \(fileURL.path)"]
+        }
+        let outURL: URL
+        switch AgentWorkspace.shared.resolve(dir, write: true) {
+        case .denied(let reason):
+            return ["error": reason]
+        case .granted(let resolved):
+            outURL = resolved
+        }
+        let value = try await SidecarClient.run(
+            "document",
+            args: ["path": fileURL.path, "maxChars": 1_000,
+                   "attachmentsDir": outURL.path],
+            timeout: 60)
+        var result = value
+        result["dir"] = outURL.path
+        return result
+    }
+
     private static func emailAttachmentSummary(_ value: [String: Any]) -> String {
         guard let list = value["attachments"] as? [[String: Any]], !list.isEmpty else {
             return ""

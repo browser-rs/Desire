@@ -610,6 +610,7 @@ final class AutomationServer {
         ep("POST", "/documents/presentation/reexport", "Re-export a .pptx preserving slide images to a new file (never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck-out.pptx"}'"#)
         ep("POST", "/documents/presentation/export-pdf", "Render visible slides (text + images, viewer layout) to PDF or self-contained HTML (v0.9.22 ⑦-2; never overwrites)", params: ["path:string", "output:string", "format?:pdf|html", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck.pdf"}'"#)
         ep("GET", "/documents/xlsx/conditional", "Conditional-formatting rules of an .xlsx sheet (type/sqref/colors/thresholds/fill)", params: ["path:string", "sheet?:int"], example: "…/documents/xlsx/conditional?path=/tmp/book.xlsx")
+        ep("POST", "/documents/email/attachments", "Save attachments of an .eml/.msg/.mbox into a directory (v0.9.23 ⑫-1: sanitized filenames, duplicates get -1/-2, existing files never overwritten; returns name/size/path per attachment)", params: ["path:string", "dir:string (or outputDir/attachmentsDir)"], example: #"-d '{"path":"/tmp/mail.eml","dir":"/tmp/attachments"}'"#)
         ep("POST", "/documents/xlsx/conditional", "Write conditional formatting into an .xlsx (v0.9.23 ⑦-1): add rules (colorScale {sqref, colors[]}; dataBar {sqref, colors:[hex]}; iconSet {sqref, iconSet}; cellIs {sqref, operator, value, fill}; top10 {sqref, rank?, fill}; expression {sqref, formulas:[…], fill}) and/or remove existing rules by index; unknown existing rules are preserved; .bak + zip check; output optional", params: ["path:string", "sheet?:int", "add?:[rule]", "remove?:[int]", "output?:string"], example: #"-d '{"path":"/tmp/book.xlsx","add":[{"type":"cellIs","sqref":"D1:D10","operator":"greaterThan","value":"100","fill":"FFC6EFCE"}]}'"#)
         ep("POST", "/documents/presentation/image-slide", "Append a full-slide PNG/JPEG to a new copy of an existing .pptx; other parts stay byte-identical (never overwrites)", params: ["path:string", "imagePath:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/photo.png","output":"/tmp/deck-plus.pptx"}'"#)
         ep("POST", "/documents/presentation/structure", "Slide structure on a COPY of a .pptx: op=reorder|duplicate|delete|hide|show; slides are 1-based presentation order ([from,to] for reorder); duplicates share media and skip notes; never overwrites", params: ["path:string", "output:string", "op:string", "slides?:array"], example: #"-d '{"path":"in.pptx","output":"out.pptx","op":"reorder","slides":[3,1]}'"#)
@@ -4118,6 +4119,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.exportPresentationEndpoint(body))
             case ("GET", "/documents/xlsx/conditional"):
                 return try Self.json(Self.xlsxConditional(query))
+            case ("POST", "/documents/email/attachments"):
+                return try Self.json(await Self.saveEmailAttachmentsEndpoint(body))
             case ("POST", "/documents/xlsx/conditional"):
                 return try Self.json(Self.xlsxConditionalWrite(body))
             case ("POST", "/documents/presentation/export-pdf"):

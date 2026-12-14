@@ -128,6 +128,44 @@ def main() -> int:
         ok("mboxrd 转义还原且不留 >", "From escaped line" in text
            and ">From escaped line" not in text, text[:400])
         ok("mbox 附件清单", "note.pdf" in text and "Attachments (1)" in text, text[-240:])
+
+        # ---- v0.9.23 ⑫-1：附件落盘（桥 + saveEmailAttachments 工具）----
+        out_dir = folder / "attachments"
+        saved = call("POST", "/documents/email/attachments",
+                     {"path": str(eml), "dir": str(out_dir)})
+        atts = saved.get("attachments") or []
+        saved_path = pathlib.Path((atts[0].get("path") if atts else "") or "")
+        ok("桥：eml 附件落盘（report.pdf 5 字节）",
+           saved.get("ok") is True and saved.get("count") == 1
+           and atts and atts[0].get("name") == "report.pdf"
+           and atts[0].get("size") == 5
+           and saved_path.is_file() and saved_path.read_bytes() == b"HELLO",
+           (saved, saved_path))
+
+        rel_dir = str(out_dir.relative_to(workspace))
+        tool = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "saveEmailAttachments",
+            "args": {"path": rel, "dir": rel_dir},
+        }]})
+        tool_text = tool.get("text") or ""
+        ok("工具：saveEmailAttachments 保存并列路径",
+           "Saved 1 attachment(s)" in tool_text and "report.pdf" in tool_text,
+           tool_text[:260])
+        ok("工具：重名不覆盖（追加 -1）",
+           (out_dir / "report-1.pdf").is_file()
+           and (out_dir / "report.pdf").read_bytes() == b"HELLO"
+           and (out_dir / "report-1.pdf").read_bytes() == b"HELLO",
+           sorted(p.name for p in out_dir.iterdir()))
+
+        mbox_dir = folder / "mbox-attachments"
+        mbox_saved = call("POST", "/documents/email/attachments",
+                          {"path": str(mbox), "dir": str(mbox_dir)})
+        mbox_atts = mbox_saved.get("attachments") or []
+        ok("桥：mbox 附件也落盘（note.pdf）",
+           mbox_saved.get("ok") is True and mbox_saved.get("count") == 1
+           and mbox_atts and mbox_atts[0].get("name") == "note.pdf"
+           and pathlib.Path(mbox_atts[0].get("path") or "").is_file(),
+           mbox_saved)
     finally:
         import shutil
         shutil.rmtree(folder, ignore_errors=True)

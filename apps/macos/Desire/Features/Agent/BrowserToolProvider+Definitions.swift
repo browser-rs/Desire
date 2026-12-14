@@ -2777,6 +2777,14 @@ extension BrowserToolProvider {
                     "params": AgentJSONSchemaValue(type: "string", description: "JSON object with the action's parameters, e.g. {\"points\":[[10,20],[40,60]],\"size\":12,\"color\":\"#ff0000\"}. Include \"file\" or \"session\" to target a specific open editor."),
                 ], required: ["action"])
             )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "saveEmailAttachments",
+                description: "Save all attachments of a local .eml/.msg/.mbox e-mail into a directory (v0.9.23 ⑫-1). Filenames are sanitized (path components, traversal and control characters removed), duplicates get -1/-2 suffixes and existing files are never overwritten. Returns each attachment's name, size and saved path. Asks for approval.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "path": AgentJSONSchemaValue(type: "string", description: "Path to the .eml, .msg or .mbox file (workspace-relative or absolute within the whitelist)"),
+                    "dir": AgentJSONSchemaValue(type: "string", description: "Output directory (workspace-relative; default: email-attachments)"),
+                ], required: ["path"])
+            )),
                 ]
     }()
 

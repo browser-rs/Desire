@@ -258,6 +258,7 @@ runToolboxTool
 runWorkflow
 saveAsPDF
 saveDPPAdapter
+saveEmailAttachments
 saveJobTemplate
 savePageAsMarkdown
 savePageAssets

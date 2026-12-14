@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::io::Read;
 
 use base64::Engine as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use desire_ext::{Context, Effect, ExtError, Extension, Spec};
 
@@ -70,6 +70,14 @@ impl Extension for Document {
       .unwrap_or(60)
       .clamp(1, 500) as usize;
     let include_notes = args.get("notes").and_then(Value::as_bool).unwrap_or(true);
+    // v0.9.23 ⑫-1：可选 attachmentsDir —— 把 eml/msg/mbox 的附件落盘到该目录
+    // （名字消毒、拒绝 .. 与控制字符、重名追加 -1、不覆盖既有文件）。
+    let attachments_dir = args
+      .get("attachmentsDir")
+      .and_then(Value::as_str)
+      .map(str::trim)
+      .filter(|dir| !dir.is_empty())
+      .map(PathBuf::from);
     let file = Path::new(path);
     if !file.is_file() {
       return Err(ExtError::Failed(format!("file not found: {path}")));
@@ -148,8 +156,11 @@ impl Extension for Document {
     if slide_count > 0 {
       result["slideCount"] = json!(slide_count);
     }
-    if let Some(attachments) = attachments {
-      result["attachments"] = serde_json::to_value(attachments).unwrap_or(Value::Array(vec![]));
+    if let Some(mut list) = attachments {
+      if let Some(dir) = attachments_dir.as_deref() {
+        write_email_attachments(dir, &mut list)?;
+      }
+      result["attachments"] = serde_json::to_value(list).unwrap_or(Value::Array(vec![]));
     }
     if let Some(extra) = extra.and_then(|value| value.as_object().cloned()) {
       for (key, value) in extra {
@@ -160,11 +171,72 @@ impl Extension for Document {
   }
 }
 
-/// 邮件附件清单（v0.9.5 件 ⑫）：只列名与字节大小，不解码落盘。
+/// 邮件附件清单（v0.9.5 件 ⑫；v0.9.23 ⑫-1 加 attachmentsDir 落盘）：
+/// 默认只列名与字节大小；`path` 仅在写了 attachmentsDir 时出现。
+/// `data` 只在进程内用于落盘，不参与 JSON。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 struct EmailAttachment {
   name: String,
   size: u64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  path: Option<String>,
+  #[serde(skip)]
+  data: Vec<u8>,
+}
+
+/// 附件文件名消毒：去路径成分（`..`/`/`/`\`）、控制字符与冒号，折叠 `.`，
+/// 为空或只剩点/过长时退回 attachment-N。
+fn sanitize_attachment_name(raw: &str, index: usize) -> String {
+  let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+  let cleaned: String = base
+    .chars()
+    .filter(|ch| !ch.is_control() && !matches!(ch, '/' | '\\' | ':' | '\0'))
+    .collect();
+  let trimmed = cleaned.trim().trim_matches('.').trim();
+  if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+    return format!("attachment-{}", index + 1);
+  }
+  trimmed.chars().take(120).collect()
+}
+
+/// 重名 / 已存在文件 → 在扩展名前追加 -1、-2…（绝不覆盖既有文件）。
+fn unique_attachment_path(dir: &Path, name: &str) -> PathBuf {
+  let first = dir.join(name);
+  if !first.exists() {
+    return first;
+  }
+  let (stem, extension) = match name.rsplit_once('.') {
+    Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => (stem, format!(".{ext}")),
+    _ => (name, String::new()),
+  };
+  let mut counter = 1usize;
+  loop {
+    let candidate = dir.join(format!("{stem}-{counter}{extension}"));
+    if !candidate.exists() {
+      return candidate;
+    }
+    counter += 1;
+  }
+}
+
+/// 把附件字节写到目录（v0.9.23 ⑫-1）：逐个消毒命名 + 去重 + 不覆盖。
+fn write_email_attachments(
+  dir: &Path,
+  attachments: &mut [EmailAttachment],
+) -> Result<(), ExtError> {
+  std::fs::create_dir_all(dir)
+    .map_err(|error| ExtError::Failed(format!("could not create attachments dir: {error}")))?;
+  for (index, attachment) in attachments.iter_mut().enumerate() {
+    if attachment.data.is_empty() {
+      continue;
+    }
+    let safe = sanitize_attachment_name(&attachment.name, index);
+    let target = unique_attachment_path(dir, &safe);
+    std::fs::write(&target, &attachment.data)
+      .map_err(|error| ExtError::Failed(format!("could not write attachment: {error}")))?;
+    attachment.path = Some(target.to_string_lossy().into_owned());
+  }
+  Ok(())
 }
 
 /// HTML 取文（v0.9.18 ⑫）：容错标签扫描，跳过脚本/导航噪声，输出 Markdown。
@@ -1695,10 +1767,13 @@ fn collect_eml_attachments(
     .filter(|name| !name.trim().is_empty())
     .unwrap_or_else(|| format!("attachment-{}", out.len() + 1));
   let transfer = header_value(headers, "content-transfer-encoding").unwrap_or("8bit");
-  let size = decode_transfer(body, transfer).len() as u64;
+  let decoded = decode_transfer(body, transfer);
+  let size = decoded.len() as u64;
   out.push(EmailAttachment {
     name: name.trim().to_string(),
     size,
+    path: None,
+    data: decoded,
   });
 }
 
@@ -1999,6 +2074,7 @@ fn collect_msg_attachments(
   struct Group {
     name: Option<(u8, String)>,
     size: Option<String>,
+    data: Option<String>,
   }
   let paths: Vec<String> = compound
     .walk()
@@ -2020,6 +2096,7 @@ fn collect_msg_attachments(
     let group = groups.entry(parent).or_insert(Group {
       name: None,
       size: None,
+      data: None,
     });
     let priority = match tag {
       "3707" => Some(0),
@@ -2038,6 +2115,10 @@ fn collect_msg_attachments(
     }
     if tag.eq_ignore_ascii_case("0E20") {
       group.size = Some(path.clone());
+    }
+    // 附件字节（v0.9.23 ⑫-1）：PT_BINARY 3701 流（…37010102）。
+    if tag.eq_ignore_ascii_case("3701") && name.ends_with("0102") {
+      group.data = Some(path.clone());
     }
   }
   let mut out: Vec<EmailAttachment> = Vec::new();
@@ -2066,9 +2147,17 @@ fn collect_msg_attachments(
         }
       })
       .unwrap_or(0);
+    let data = group
+      .data
+      .as_deref()
+      .and_then(|path| msg_stream_path(compound, path))
+      .unwrap_or_default();
+    let size = if size > 0 { size } else { data.len() as u64 };
     out.push(EmailAttachment {
       name: name.trim().to_string(),
       size,
+      path: None,
+      data,
     });
   }
   out
@@ -2606,5 +2695,69 @@ abc=0Adef\r\n\
     assert!(text.contains("# Title"), "{text}");
     assert!(text.contains("Hello 世界"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  fn attachment_eml() -> &'static str {
+    "From: a@example.com\nSubject: files\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=\"b\"\n\n--b\nContent-Type: text/plain; charset=utf-8\n\nbody\n--b\nContent-Type: application/octet-stream; name=\"report.txt\"\nContent-Disposition: attachment; filename=\"../evil/report.txt\"\nContent-Transfer-Encoding: base64\n\naGVsbG8gYXR0YWNobWVudCE=\n--b\nContent-Type: text/plain; name=\"report.txt\"\nContent-Disposition: attachment; filename=\"report.txt\"\n\nsecond file\n--b--\n"
+  }
+
+  #[test]
+  fn attachments_dir_writes_sanitized_unique_files_without_overwrite() {
+    let root = std::env::temp_dir().join(format!(
+      "desire-extract-attach-{}",
+      std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mail = root.join("mail.eml");
+    std::fs::write(&mail, attachment_eml()).unwrap();
+    let dir = root.join("out");
+    let (_, mut attachments) = eml_parts(&mail).unwrap();
+    assert_eq!(attachments.len(), 2);
+    assert!(attachments[0].path.is_none());
+    write_email_attachments(&dir, &mut attachments).unwrap();
+    let first = PathBuf::from(attachments[0].path.clone().unwrap());
+    assert_eq!(first.file_name().unwrap().to_str().unwrap(), "report.txt");
+    assert_eq!(std::fs::read(&first).unwrap(), b"hello attachment!");
+    let second = PathBuf::from(attachments[1].path.clone().unwrap());
+    assert_eq!(second.file_name().unwrap().to_str().unwrap(), "report-1.txt");
+    assert_eq!(std::fs::read(&second).unwrap(), b"second file");
+    // 第二次落盘：既有文件不覆盖，追加 -2 / -3。
+    let (_, mut again) = eml_parts(&mail).unwrap();
+    write_email_attachments(&dir, &mut again).unwrap();
+    let again_first = PathBuf::from(again[0].path.clone().unwrap());
+    assert_eq!(again_first.file_name().unwrap().to_str().unwrap(), "report-2.txt");
+    assert_eq!(std::fs::read(&first).unwrap(), b"hello attachment!");
+    let _ = std::fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn attachment_name_sanitization_rejects_traversal_and_controls() {
+    assert_eq!(sanitize_attachment_name("../../etc/passwd", 0), "passwd");
+    assert_eq!(sanitize_attachment_name("bad\u{0007}name\n.txt", 0), "badname.txt");
+    assert_eq!(sanitize_attachment_name("..", 4), "attachment-5");
+    assert_eq!(sanitize_attachment_name("a:b.txt", 0), "ab.txt");
+    assert_eq!(sanitize_attachment_name("...", 1), "attachment-2");
+    let long = "x".repeat(300);
+    assert_eq!(sanitize_attachment_name(&long, 0).chars().count(), 120);
+  }
+
+  #[test]
+  fn attachments_json_omits_path_and_data_without_dir() {
+    let root = std::env::temp_dir().join(format!(
+      "desire-extract-attach-json-{}",
+      std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mail = root.join("mail.eml");
+    std::fs::write(&mail, attachment_eml()).unwrap();
+    let (_, attachments) = eml_parts(&mail).unwrap();
+    let value = serde_json::to_value(&attachments).unwrap();
+    assert!(value[0].get("path").is_none());
+    assert!(value[0].get("data").is_none());
+    assert_eq!(value[0]["name"], "../evil/report.txt");
+    assert_eq!(value[0]["size"], 17);
+    let _ = std::fs::remove_dir_all(&root);
   }
 }

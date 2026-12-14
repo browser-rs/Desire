@@ -1,0 +1,102 @@
+import SwiftUI
+
+/// 逐帧动画导出弹层（v0.9.21 ⑥-1）：格式（GIF / APNG）、帧顺序、每帧时长、循环次数。
+/// 只收集参数——渲染与编码在 `FrameAnimationExport`，选路径在调用方。
+struct FrameAnimationSheet: View {
+    let visibleLayers: Int
+    var onCancel: () -> Void
+    var onExport: (FrameAnimationCore.Format, FrameAnimationCore.FrameOrder, Double, Int) -> Void
+
+    @State private var format: FrameAnimationCore.Format = .gif
+    @State private var order: FrameAnimationCore.FrameOrder = .bottomUp
+    @State private var frameDuration = 0.1
+    @State private var loopForever = true
+    @State private var loopCount = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "square.stack.3d.up")
+                    .foregroundStyle(.secondary)
+                Text(String(localized: "Frame animation"))
+                    .font(.system(size: 13, weight: .semibold))
+            }
+
+            // 标签放上面：分段控件的标题贴着第一段很挤（截图实踩）。
+            VStack(alignment: .leading, spacing: 3) {
+                // 不与工具页那个"格式化"动作的键重名（"Format" 在那里是动词）。
+                Text(String(localized: "Image format"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Picker("", selection: $format) {
+                    Text("GIF").tag(FrameAnimationCore.Format.gif)
+                    Text("APNG").tag(FrameAnimationCore.Format.apng)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(String(localized: "Frame order"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Picker("", selection: $order) {
+                    Text(String(localized: "Bottom to top")).tag(FrameAnimationCore.FrameOrder.bottomUp)
+                    Text(String(localized: "Top to bottom")).tag(FrameAnimationCore.FrameOrder.topDown)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+            }
+
+            HStack(spacing: 8) {
+                Text(String(localized: "Frame duration"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Slider(value: $frameDuration, in: 0.02...1, step: 0.01)
+                Text(String(format: "%.2f s", frameDuration))
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(width: 52, alignment: .trailing)
+            }
+
+            HStack(spacing: 8) {
+                Toggle(String(localized: "Loop forever"), isOn: $loopForever)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                if !loopForever {
+                    Stepper(value: $loopCount, in: 1...1000) {
+                        Text(String(localized: "Loop count: \(loopCount)"))
+                            .font(.system(size: 11))
+                    }
+                }
+            }
+
+            Text(String(localized: "\(visibleLayers) visible layer(s) → \(visibleLayers) frame(s)"))
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+            Text(String(localized: "GIF is limited to 256 colors; APNG keeps full color and transparency."))
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Spacer()
+                Button(String(localized: "Cancel")) { onCancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button(String(localized: "Export")) {
+                    onExport(format, order, frameDuration, loopForever ? 0 : loopCount)
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .disabled(visibleLayers == 0)
+                .accessibilityIdentifier("image.anim.export")
+            }
+        }
+        .padding(14)
+        .frame(width: 380)
+        .accessibilityIdentifier("image.anim.sheet")
+    }
+}
+
+#Preview {
+    FrameAnimationSheet(visibleLayers: 3, onCancel: {}, onExport: { _, _, _, _ in })
+}

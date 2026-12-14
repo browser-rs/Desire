@@ -267,6 +267,18 @@ final class ImageEditorDocument: ObservableObject {
         return image ?? composite()
     }
 
+    /// 逐帧动画的一帧（v0.9.21 ⑥-1）：只把指定图层画到画布上——不叠加其它层、不含实时
+    /// 预览；组不可见的成员返回 nil（不算一帧）。不改文档、不进撤销历史。
+    func frameComposite(layerID: UUID) -> CGImage? {
+        guard let layer = layers.first(where: { $0.id == layerID }) else { return nil }
+        if let groupID = layer.groupID, let group = groups[groupID], !group.isVisible {
+            return nil
+        }
+        return ImageEditorRaster.composite(layers: [layer], bitmaps: bitmaps,
+                                           size: canvasSize, masks: masks,
+                                           format: pixelFormat)
+    }
+
     /// 导出/保存用：不含实时预览（预览只是面板里的草稿）。
     func flattened(over backdrop: CGColor?) -> CGImage? {
         let savedAdjust = previewAdjust

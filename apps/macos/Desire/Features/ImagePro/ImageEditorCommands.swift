@@ -1243,6 +1243,33 @@ enum ImageEditorCommands {
                     return ["error": "No image on the clipboard (or provide path/base64)"]
                 }
                 return ["ok": true, "layer": id.uuidString]
+            case "exportanimation":
+                // 逐帧动画（v0.9.21 ⑥-1）：可见图层逐帧导出 GIF / APNG。
+                guard let path = body["path"] as? String, !path.isEmpty else {
+                    return ["error": "exportanimation needs path"]
+                }
+                guard let format = FrameAnimationCore.Format(
+                    rawValue: ((body["format"] as? String) ?? "gif").lowercased()) else {
+                    return ["error": "format must be gif|apng"]
+                }
+                let order = FrameAnimationCore.FrameOrder(
+                    rawValue: ((body["order"] as? String) ?? "bottomup").lowercased()) ?? .bottomUp
+                let frameDuration = Self.number(body["frameDuration"])
+                    ?? Self.number(body["duration"]) ?? 0.1
+                let loop = Int(Self.number(body["loop"]) ?? 0)
+                do {
+                    let result = try FrameAnimationExport.export(
+                        document: document, format: format, order: order,
+                        frameDuration: frameDuration, loop: loop,
+                        to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+                    return ["ok": true, "path": result.url.path,
+                            "format": result.format.rawValue, "frames": result.frames,
+                            "width": result.width, "height": result.height,
+                            "frameDuration": result.frameDuration, "loop": result.loop,
+                            "usedFFmpeg": result.usedFFmpeg]
+                } catch {
+                    return ["error": error.localizedDescription]
+                }
             case "export":
                 guard let path = body["path"] as? String, !path.isEmpty else {
                     return ["error": "export needs path"]
@@ -2174,7 +2201,19 @@ enum ImageEditorCommands {
             let moved = document.distributeSelectedLayers(axis)
             return ["ok": true, "moved": moved, "selected": document.selectedLayerIDs.count]
         case "visible":
-            guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
+            // 默认管当前图层；给了 id（uuid 或名字）就点名——桥上的检查要能逐个隐藏。
+            let requested = (body["id"] as? String).flatMap { raw -> UUID? in
+                raw.isEmpty ? nil : document.layers.first(where: {
+                    $0.id.uuidString.lowercased() == raw.lowercased()
+                        || $0.name.lowercased() == raw.lowercased()
+                })?.id
+            }
+            if let raw = body["id"] as? String, !raw.isEmpty, requested == nil {
+                return ["error": "No layer matches '\(raw)'"]
+            }
+            guard let id = requested ?? document.activeLayer?.id else {
+                return ["error": "No active layer"]
+            }
             document.setLayerVisible(id, visible: body["visible"] as? Bool ?? true)
             return ["ok": true]
         case "opacity":

@@ -2128,6 +2128,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-animation": {
+      "what": "逐帧动画导出（v0.9.21 ⑥-1）：三个可见图层各填一色 → 导出 GIF，用 tools/animprobe 从产物字节读回三帧、每帧 0.12 秒、无限循环、尺寸不变；隐藏一层导出 APNG（两帧、循环 2 次）；全部隐藏时被拒且不落文件；动图 WebP 与越界时长被拒；导出弹层离屏快照。不占前台，锁屏下也跑",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-animation-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

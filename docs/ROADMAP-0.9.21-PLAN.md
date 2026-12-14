@@ -124,7 +124,7 @@
 | ④-1 | **作业链：看得见 + 断了能续（旗舰）** | P1 | `job-chain` 55、E82、`tools`（已落地） |
 | ④-2 | 触发器补件：订阅关键词 + 任务时区 | P2 | `task-triggers` +4 |
 | ⑤-1 | 音频降噪 | P1 | `video-audio-fx` 23（+5，已落地） |
-| ⑥-1 | 帧动画导出 | P1 | `image-animation` ~5 |
+| ⑥-1 | 帧动画导出 | P1 | `image-animation` 9（已落地） |
 | ⑦-1 | 上版三处界面入口（幻灯片右键 / PDF 安全 / Markdown ⌘F）+ 修正上版 PPTX 隐藏标记的位置 | P0 小改 ×3 | `ui-tails` 74、`pptx-slides` 23（已落地） |
 | ⑦-2 | DOCX 词句级格式 | P1 | `docx-edit` +6 |
 | ⑧-1 | 子进程等待超时 | P0 | `process-timeout` |
@@ -671,7 +671,29 @@ PNG 帧序列 + 逐帧延时 → ImageIO，有 ffmpeg 先调色；已进 harness
 **风险与回退**：帧数 × 全尺寸位图的内存 → 沿用大图护栏（超限拒绝，不宣称自动分块）；
 GIF 调色质量取决于有没有 ffmpeg（编码器已处理回落）。回退 = 格式选项不显示，命令保留。
 
-**依赖与顺序**：批 E，⑤-1 之后。
+**已落地（2026-12-14）**，与设计契约的出入：
+- 纯逻辑 `FrameAnimationCore`：帧 = 可见图层（组不可见的成员不算）；顺序 bottomUp（图层列表
+  顺序）/ topDown；每帧时长 0.02–10 秒、循环 0–1000（0 = 无限）、最多 120 帧；GIF 的厘秒
+  延时四舍五入并抬到 2（浏览器把 < 2 当 10）。
+- 渲染：`ImageEditorDocument.frameComposite(layerID:)` 只把指定图层画到画布上（不叠加其它
+  层、不含实时预览、组不可见返回 nil、不进撤销历史）。导出服务 `FrameAnimationExport`：
+  GIF 复用 `GIFEncoder`（有 ffmpeg 先调色，同既有口径）；APNG 用 ImageIO 多帧 PNG + APNG
+  延时/循环字典；两者都先写 `.partial` 成功才改名。
+- **动图 WebP 不提供**：实测本机 `CGImageDestinationCopyTypeIdentifiers` 里根本没有
+  org.webmproject.webp（静帧 WebP 走的是 UTType.webP 那条既有路径），契约里"不成立就只交
+  GIF"之外还多了 APNG（ImageIO 支持，实测两帧可读回）。
+- 命令 `exportanimation {format, order, frameDuration, loop, path}`；`layer op:"visible"`
+  现在可以点名 `id`（此前只认当前层——桥上的检查要逐个隐藏，E2E 抓到）。
+- 界面：导出菜单「导出逐帧动画…」→ 弹层（格式 / 帧顺序 / 每帧时长 / 无限循环或次数 /
+  「N 个可见图层 → N 帧」/ GIF 256 色提示）→ 保存面板；离屏快照名 `imageanimation`。
+
+**验收数字**：harness +7（计划/边界/厘秒取整）；E2E `image-animation` 9/9：GIF 三帧、每帧
+0.12 秒、无限循环、尺寸不变（从产物字节读回——`tools/animprobe.swift`）；隐藏一层后 APNG
+两帧、循环 2 次；全部隐藏被拒且不落文件；动图 WebP 与越界时长被拒；导出弹层离屏快照目检。
+
+**没有自动覆盖的**：帧的**画面内容**顺序（E2E 只断言帧数与时间；顺序由 harness 的计划断言
+覆盖）；真机超大画布的内存（沿用大图护栏，未压测）；GIF 调色质量取决于本机有没有 ffmpeg
+（既有编码器的口径）。
 
 ---
 
@@ -1017,7 +1039,7 @@ harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后�
 | ④-1 | +25（已落地） | `job-chain` 55（含界面段 9 条）、`tools` 三项 | E82 53/53（已落地） | 链卡片与续跑确认截图已目检；「取消任务链」按钮与链段内滚动没有自动断言（见 ④-1 的落地记录） |
 | ④-2 | ~8 | `task-triggers` +4 | — | — |
 | ⑤-1 | +5（已落地） | `video-audio-fx` 23（+5，已落地） | — | 听感 / 噪声门 / >10 秒的底噪没有自动覆盖（见 ⑤-1 的落地记录） |
-| ⑥-1 | ~5 | `image-animation` ~5 | — | 导出对话框 |
+| ⑥-1 | +7（已落地） | `image-animation` 9（已落地） | — | 导出弹层离屏快照已目检；帧内容顺序与大画布内存没有自动覆盖（见 ⑥-1 的落地记录） |
 | ⑦-1 | +16（隐藏标记的纯函数） | `ui-tails` 74、`pptx-slides` +11（已落地） | — | 三处整窗截图已目检；隐藏标记按规范文档核对，没有在 PowerPoint / Keynote 里实际打开验证 |
 | ⑦-2 | ~10 | `docx-edit` +6 | — | — |
 | ⑧-1 | 不收（要起子进程） | `process-timeout` | — | — |

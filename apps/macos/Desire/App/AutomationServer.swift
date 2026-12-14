@@ -10159,6 +10159,36 @@ case ("GET", "/state"):
             return ["path": path, "host": host,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "imageanimation" {
+            // 逐帧动画导出弹层（v0.9.21 ⑥-1）：动作 no-op，只看布局。
+            let size = NSSize(width: max(320, width ?? 380), height: max(260, height ?? 320))
+            let hostView = NSHostingView(
+                rootView: AnyView(FrameAnimationSheet(
+                    visibleLayers: 3, onCancel: {}, onExport: { _, _, _, _ in }))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("imageanimation-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "workflowedit" {
             // 工作流步骤编辑器（v0.9.21 ③-1）：夹具工作流一步一类型，数据在 init 里备好
             // （离屏宿主的 .task 不触发），动作全部 no-op——只看布局。

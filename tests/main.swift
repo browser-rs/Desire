@@ -9399,6 +9399,44 @@ func testWorkflowEditCore() {
 }
 testWorkflowEditCore()
 
+func testFrameAnimationCore() {
+    let a = UUID(), b = UUID(), c = UUID(), hidden = UUID()
+    let layers = [(id: a, visible: true), (id: b, visible: true),
+                  (id: hidden, visible: false), (id: c, visible: true)]
+    func plan(_ order: FrameAnimationCore.FrameOrder,
+              _ duration: Double = 0.1, loop: Int = 0,
+              rows: [(id: UUID, visible: Bool)] = layers)
+        -> Result<FrameAnimationCore.Plan, FrameAnimationCore.Failure> {
+        FrameAnimationCore.plan(layers: rows, order: order,
+                                frameDuration: duration, loop: loop, format: .gif)
+    }
+    if case .success(let bottomUp) = plan(.bottomUp) {
+        eq("逐帧动画：隐藏图层不算帧、自下而上", bottomUp.layerIDs, [a, b, c])
+    } else {
+        check("逐帧动画：隐藏图层不算帧、自下而上", false)
+    }
+    if case .success(let topDown) = plan(.topDown) {
+        eq("逐帧动画：自上而下", topDown.layerIDs, [c, b, a])
+    } else {
+        check("逐帧动画：自上而下", false)
+    }
+    check("逐帧动画：全隐藏拒绝",
+          plan(.bottomUp, rows: [(id: a, visible: false)]) == .failure(.noVisibleLayers))
+    let many = (0..<121).map { _ in (id: UUID(), visible: true) }
+    check("逐帧动画：超过 120 帧拒绝", plan(.bottomUp, rows: many) == .failure(.tooManyFrames))
+    check("逐帧动画：时长越界拒绝",
+          plan(.bottomUp, 0.001) == .failure(.invalidDuration)
+              && plan(.bottomUp, 11) == .failure(.invalidDuration))
+    check("逐帧动画：循环次数越界拒绝",
+          plan(.bottomUp, loop: -1) == .failure(.invalidLoop)
+              && plan(.bottomUp, loop: 1_001) == .failure(.invalidLoop))
+    check("逐帧动画：厘秒延时四舍五入并抬到 2",
+          FrameAnimationCore.delayCentiseconds(0.1) == 10
+              && FrameAnimationCore.delayCentiseconds(0.05) == 5
+              && FrameAnimationCore.delayCentiseconds(0.001) == 2)
+}
+testFrameAnimationCore()
+
 func testMemoryFactFilter() {
     let a = MemoryFact(content: "偏好宋体阅读", category: "preference",
                        pinned: true, scope: "global", source: "阅读会话")

@@ -26,6 +26,8 @@ struct ImageEditorView: View {
     @AppStorage("imagePro.didShowProTipV1", store: AppPrefs.defaults) private var didShowProTip = false
     @State private var inspectorDragStart: Double?
     @State private var showExportSheet = false
+    /// 逐帧动画导出弹层（v0.9.21 ⑥-1）。
+    @State private var showFrameAnimationSheet = false
     @State private var showPrintSheet = false
     @State private var showAI = false
     @State private var showTextStyle = false
@@ -427,6 +429,7 @@ struct ImageEditorView: View {
                 Button(String(localized: "Export as HEIF…")) { export(as: "heic") }
                 Button(String(localized: "Export as TIFF…")) { export(as: "tiff") }
                 Button(String(localized: "Export as PSD…")) { export(as: "psd") }
+                Button(String(localized: "Export Frame Animation…")) { showFrameAnimationSheet = true }
                 Divider()
                 Button(String(localized: "Export and Add to VideoPro")) { exportToVideoPro() }
                 Divider()
@@ -439,6 +442,16 @@ struct ImageEditorView: View {
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .help(String(localized: "Export"))
+            .sheet(isPresented: $showFrameAnimationSheet) {
+                FrameAnimationSheet(
+                    visibleLayers: session.document.layers.filter(\.isVisible).count,
+                    onCancel: { showFrameAnimationSheet = false },
+                    onExport: { format, order, duration, loop in
+                        showFrameAnimationSheet = false
+                        exportFrameAnimation(format: format, order: order,
+                                             frameDuration: duration, loop: loop)
+                    })
+            }
             .popover(isPresented: $showExportSheet, arrowEdge: .bottom) {
                 ImageExportOptionsSheet(format: $exportFormat, quality: $exportQuality,
                                         scale: $exportScale, profile: $exportProfile,
@@ -1365,6 +1378,28 @@ struct ImageEditorView: View {
         guard session.export(format: "png", to: url, quality: exportQuality, scale: exportScale) else { return }
         Task { @MainActor in
             await CreativeHandoffActions.perform(.videoPro, asset: .init(title: name, fileURL: url))
+        }
+    }
+
+    /// 逐帧动画导出（v0.9.21 ⑥-1）：先选格式/时长/循环，再选保存位置。
+    private func exportFrameAnimation(format: FrameAnimationCore.Format,
+                                      order: FrameAnimationCore.FrameOrder,
+                                      frameDuration: Double, loop: Int) {
+        let panel = NSSavePanel()
+        let stem = session.fileURL.map { $0.deletingPathExtension().lastPathComponent }
+            ?? session.displayName
+        panel.nameFieldStringValue = stem + "." + format.fileExtension
+        panel.allowedContentTypes = [format == .gif ? .gif : .png]
+        let response = panel.runModal()
+        guard response == .OK, let url = panel.url else { return }
+        do {
+            let result = try FrameAnimationExport.export(
+                document: session.document, format: format, order: order,
+                frameDuration: frameDuration, loop: loop, to: url)
+            session.flash(String(format: String(localized: "Exported %lld frame(s) as %@"),
+                                 result.frames, format.rawValue.uppercased()))
+        } catch {
+            session.flash(String(localized: "Frame animation export failed: \(error.localizedDescription)"))
         }
     }
 

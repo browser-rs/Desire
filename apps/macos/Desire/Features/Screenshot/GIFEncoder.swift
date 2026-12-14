@@ -111,11 +111,19 @@ nonisolated enum GIFEncoder {
         process.standardError = stderr
         process.standardOutput = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            try? FileManager.default.removeItem(at: output)
+            throw error
+        }
         let message = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         let quantized = (0..<frames.count).map { output.appendingPathComponent(String(format: "q_%05d.png", $0)) }
         guard process.terminationStatus == 0, quantized.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else {
+            // 调色失败这条路上调用方拿不到目录句柄（encode 的 defer 只在赋值之后生效）——
+            // 在这里清掉，别在临时目录里漏空目录（2026-12-14 harness 抓到 8 个）。
+            try? FileManager.default.removeItem(at: output)
             throw EncodeError.ffmpegFailed(Int(process.terminationStatus),
                                            message.trimmingCharacters(in: .whitespacesAndNewlines))
         }

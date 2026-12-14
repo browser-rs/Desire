@@ -699,6 +699,22 @@ class AgentPreferenceStore: ObservableObject {
         return store
     }
 
+    /// 模型覆盖视图（v0.9.24 ②-1）：同端点/同密钥，只把 `model` 换成调用方
+    /// 指定的值；detached 实例不写全局档案/偏好。空模型或没有活动档案 → nil。
+    func modelOverridePreferences(_ rawModel: String) -> AgentPreferenceStore? {
+        let trimmed = rawModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let profile = activeProfile else { return nil }
+        var copy = profile
+        copy.model = trimmed
+        let store = AgentPreferenceStore(skipKeyStateRefresh: true)
+        store.isDetachedView = true
+        store.profiles = [copy]
+        store.activateProfile(id: copy.id)
+        // 自动路由按模型决策，覆盖模型时退回云档案直连（与模型名语义一致）。
+        store.providerKind = providerKind == .routing ? .cloud : providerKind
+        return store
+    }
+
     /// 备用档案视图（failover 用）：语义同 bypassPreferences——没配置/档案
     /// 不存在/没 Key → nil（宁可如实报错，不做半吊子切换）。
     func fallbackPreferences() -> AgentPreferenceStore? {

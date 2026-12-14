@@ -1044,7 +1044,7 @@ final class AutomationServer {
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
         ep("GET", "/agent/crew", "Tab Crew status (per-subtask progress + reports)", example: "…/agent/crew")
         ep("POST", "/agent/crew/cancel", "Cancel the whole crew (or one subtask)", params: ["index?:int"], example: "-d '{}'")
-        ep("POST", "/agent/crew-dispatch", "Dispatch a crew (objective + subtasks); MCP crewDispatch maps here", params: ["objective:string", "tasks:array", "isolated?:bool (ephemeral container, wiped on settle)"], example: "-d '{\"objective\":\"compare\",\"tasks\":[{\"url\":\"https://a\",\"instruction\":\"price of X\"}]}'")
+        ep("POST", "/agent/crew-dispatch", "Dispatch a crew (objective + subtasks); MCP crewDispatch maps here", params: ["objective:string", "tasks:array[{url?,instruction,dependsOn?,persona?,model?}] (persona = roster name/id, tab mode only)", "isolated?:bool (ephemeral container, wiped on settle)", "windowMode?:bool (persona/model rejected in window mode)"], example: "-d '{\"objective\":\"compare\",\"tasks\":[{\"url\":\"https://a\",\"instruction\":\"price of X\",\"persona\":\"Researcher\",\"model\":\"cheap-model\"}]}'")
         ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat, +monthlyDay 1–28) | onceAt:ISO-8601 (one-time; disables itself after firing)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)", "dailyTokenBudget?:int (v0.9.1: skip runs after today's usage reaches this)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/timezone", "Set a task's time zone (v0.9.21 ④-2): IANA identifier like Asia/Shanghai; empty = this Mac; unknown identifiers fall back to this Mac (valid=false)", params: ["name:string", "timeZone:string"], example: #"-d '{"name":"nightly","timeZone":"Asia/Shanghai"}'"#)
@@ -6818,6 +6818,10 @@ case ("GET", "/state"):
                     ]
                     if let url = t.url { row["url"] = url }
                     if let tabID = t.tabID { row["tabId"] = tabID.uuidString }
+                    if let persona = t.personaName { row["persona"] = persona }
+                    if let tone = t.personaTone { row["personaTone"] = tone }
+                    if let model = t.modelOverride { row["modelOverride"] = model }
+                    if let model = t.model { row["model"] = model }
                     if let r = t.result { row["result"] = String(r.prefix(2000)) }
                     return row
                 }
@@ -6833,8 +6837,28 @@ case ("GET", "/state"):
             case ("POST", "/agent/crew-dispatch"):
                 let objective = Self.string(body, "objective") ?? "research task"
                 let raw = body["tasks"] as? [[String: Any]] ?? []
-                let tasks = raw.map { t -> (url: String?, instruction: String, dependsOn: Int?) in
-                    (t["url"] as? String, t["instruction"] as? String ?? "", t["dependsOn"] as? Int)
+                let roster = AgentRosterStore.shared.personas.map {
+                    AgentRoleCore.Persona(id: $0.id, name: $0.name, tone: $0.tone)
+                }
+                var tasks: [AgentCrewStore.TaskSpec] = []
+                for (i, t) in raw.enumerated() {
+                    let persona: AgentRoleCore.Persona?
+                    switch AgentRoleCore.resolvePersona(t["persona"] as? String, roster: roster) {
+                    case .success(let resolved): persona = resolved
+                    case .failure(let error):
+                        return try Self.json(["error": "tasks[\(i)]: \(error.message)"])
+                    }
+                    let model: String?
+                    switch AgentRoleCore.validateModel(t["model"] as? String) {
+                    case .success(let resolved): model = resolved
+                    case .failure(let error):
+                        return try Self.json(["error": "tasks[\(i)]: \(error.message)"])
+                    }
+                    tasks.append(AgentCrewStore.TaskSpec(
+                        url: t["url"] as? String,
+                        instruction: t["instruction"] as? String ?? "",
+                        dependsOn: t["dependsOn"] as? Int,
+                        persona: persona, model: model))
                 }
                 guard let app = AppState.live, let tm = try tabManager else {
                     return try Self.json(["error": "app/tab manager not ready"])
@@ -6842,7 +6866,8 @@ case ("GET", "/state"):
                 let surface = WindowToolSurface(app: app, tabManager: tm)
                 let isolated = body["isolated"] as? Bool ?? false
                 return try Self.json(["result": AgentCrewStore.shared.dispatch(
-                    objective: objective, tasks: tasks, surface: surface, isolated: isolated)])
+                    objective: objective, tasks: tasks, surface: surface, isolated: isolated,
+                    windowMode: (body["windowMode"] as? Bool) ?? false)])
             case ("POST", "/agent/crew/cancel"):
                 if let idx = body["index"] as? Int {
                     return try Self.json(["ok": true, "result": AgentCrewStore.shared.cancel(taskIndex: idx)])

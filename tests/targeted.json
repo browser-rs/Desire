@@ -2254,6 +2254,26 @@
         }
       ]
     },
+    "agent-roles": {
+      "what": "子代理角色化（v0.9.24 ②-1 旗舰）：角色名册人设 + 模型覆盖进入子代理请求，主会话不被改写；未知人设报错并列出名单（E92）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E92"
+          ],
+          "timeout": 300
+        },
+        {
+          "run": [
+            "python3",
+            "tests/agent-roles-e2e.py"
+          ]
+        }
+      ]
+    },
     "agent-json": {
       "what": "会话 JSON 导出/导入（v0.9.23 ②-2）：id 全重映射、工具调用/引用/候选保留、同一文件导两次不串、坏格式拒收且不产生会话",
       "checks": [

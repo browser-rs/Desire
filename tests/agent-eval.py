@@ -361,31 +361,34 @@ c.addEventListener('click', function(ev) {
                        and isinstance(m.get("content"), str)
                        and m["content"].startswith("[重复任务")
                        for m in round_msgs)
-        REQUESTS.append({"model": model, "system": system_text[:160], "lastUser": mode_text[:64],
-                         "lastUserFull": mode_text,
-                         "imageParts": image_parts, "visionLabels": vision_labels,
-                         "editCalls": edit_calls,
-                         "tools": len(_tools),
-                         "chars": len(json.dumps(_tools, ensure_ascii=False, separators=(",", ":"))),
-                         "scoped": "SCOPED TOOLS" in system_text,
-                         "has_useTools": "useTools" in _tool_names,
-                         "preload": _preload,
-                         "alreadyLoadedNote": "技能正文已在上方加载" in system_text})
+        # 绑定本次请求的记录对象：并行子代理/标题/记忆请求在不同线程并发时，
+        # REQUESTS[-1] 会改到别的请求上（E92 实测），所以后续字段都写局部引用。
+        record = {"model": model, "system": system_text[:160], "lastUser": mode_text[:64],
+                  "lastUserFull": mode_text,
+                  "imageParts": image_parts, "visionLabels": vision_labels,
+                  "editCalls": edit_calls,
+                  "tools": len(_tools),
+                  "chars": len(json.dumps(_tools, ensure_ascii=False, separators=(",", ":"))),
+                  "scoped": "SCOPED TOOLS" in system_text,
+                  "has_useTools": "useTools" in _tool_names,
+                  "preload": _preload,
+                  "alreadyLoadedNote": "技能正文已在上方加载" in system_text}
+        REQUESTS.append(record)
         # E89 多候选（v0.9.23 ②-1）：跟随轮里历史助手正文带的是不是所选版。
         if "EVAL-VARIANTS-FOLLOWUP" in mode_text:
             _history = " ".join((m.get("content") or "") for m in msgs_all[:last_user_idx]
                                 if m.get("role") == "assistant")
-            REQUESTS[-1]["variantHistoryA"] = "VARIANT-A" in _history
-            REQUESTS[-1]["variantHistoryB"] = "VARIANT-B" in _history
+            record["variantHistoryA"] = "VARIANT-A" in _history
+            record["variantHistoryB"] = "VARIANT-B" in _history
         # 工具开关（E83，v0.9.21 ②-1）：这几个请求另记工具表里的名字、系统提示词
         # `<tools>` 索引段里有没有被测工具（listBackgroundTasks）——断言"关掉后模型
         # 看不见它"。挑它是因为三条同时成立：常驻（开着时每个请求都带）、只读、
         # 在它那一组的索引样本里（后台任务组按名字排第 5）；listSkills 就不在索引里。
         if "TOOLGATE" in mode_text:
             _index = system_text.split("<tools>", 1)[-1].split("</tools>", 1)[0] if "<tools>" in system_text else ""
-            REQUESTS[-1]["gateTools"] = _tool_names
-            REQUESTS[-1]["gateIndexed"] = "listBackgroundTasks" in _index
-            REQUESTS[-1]["gatePhase"] = (re.search(r"TOOLGATE-(\d)", mode_text) or [None, "1"])[1]
+            record["gateTools"] = _tool_names
+            record["gateIndexed"] = "listBackgroundTasks" in _index
+            record["gatePhase"] = (re.search(r"TOOLGATE-(\d)", mode_text) or [None, "1"])[1]
         # 诊断（CI E6 超时用）：分支输入落盘 + stderr（CI 日志可见）。
         import sys as _sys
         _tool_ids = [m.get("toolCallId") or m.get("tool_call_id") for m in round_msgs if m.get("role") == "tool"]
@@ -417,6 +420,68 @@ c.addEventListener('click', function(ev) {
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
             self.close_connection = True
+
+        # E92 子代理 / crew 角色化（v0.9.24 ②-1）：主回合派两个带 persona/model 的
+        # 并行子代理；子代理请求应带各自的人设块与覆盖模型，主请求仍是主模型且无人设。
+        if "EVAL-ROLE" in mode_text:
+            def _tool_text():
+                parts = []
+                for m in round_msgs:
+                    if m.get("role") == "tool":
+                        c = m.get("content")
+                        parts.append(c if isinstance(c, str) else json.dumps(c, ensure_ascii=False))
+                return " ".join(parts)
+            record["roleSystem"] = system_text
+            record["roleToolText"] = _tool_text()[:1200]
+            if "EVAL-ROLE-SUB-1" in mode_text or "EVAL-ROLE-SUB-2" in mode_text:
+                record["roleSub"] = ("1" if "EVAL-ROLE-SUB-1" in mode_text else "2")
+                _write_plain("SUBAGENT-REPORT-OK", "chatcmpl-role-sub")
+                return
+            record["roleMain"] = True
+            if "EVAL-ROLE-BAD" in mode_text:
+                if not has_tool:
+                    call = {"index": 0, "id": "call_role_bad", "type": "function",
+                            "function": {"name": "spawnSubagent",
+                                         "arguments": json.dumps({"task": "EVAL-ROLE-SUB-BAD task",
+                                                                  "persona": "GhostPersonaE92"})}}
+                    chunk = {"id": "chatcmpl-role", "object": "chat.completion.chunk",
+                             "created": int(time.time()), "model": model,
+                             "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
+                                          "finish_reason": None}]}
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                    done = {"id": "chatcmpl-role", "object": "chat.completion.chunk",
+                            "created": int(time.time()), "model": model,
+                            "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                    self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush(); self.close_connection = True
+                    return
+                _write_plain("EVAL-ROLE-BAD-DONE", "chatcmpl-role-bad")
+                return
+            if not has_tool:
+                tasks = [
+                    {"task": "EVAL-ROLE-SUB-1 alpha research", "maxSteps": 3,
+                     "persona": "E92Researcher", "model": "cheap-e92-a"},
+                    {"task": "EVAL-ROLE-SUB-2 beta writing", "maxSteps": 3,
+                     "persona": "E92Writer", "model": "cheap-e92-b"},
+                ]
+                call = {"index": 0, "id": "call_role_1", "type": "function",
+                        "function": {"name": "spawnSubagent",
+                                     "arguments": json.dumps({"tasks": tasks}, ensure_ascii=False)}}
+                chunk = {"id": "chatcmpl-role", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-role", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            _write_plain("EVAL-ROLE-DONE", "chatcmpl-role-done")
+            return
 
         # 附件扫描（v0.9.20 H0 / E77）：在整份请求体里找附件块带来的编号——
         # 编号只可能来自 `<attachment>` 块（提示词里没有它）。
@@ -3515,6 +3580,89 @@ def case_quote():
           (user.get("content") or "")[:120])
     check("E87 消息上带着引用摘要",
           (user.get("quoted") or {}).get("excerpt") == marker, user.get("quoted"))
+
+
+
+def case_subagent_roles():
+    """E92 子代理角色化（v0.9.24 ②-1）：名册加两个带语气的人设；主回合
+    spawnSubagent 并行两任务各带 persona+model → 两个子代理请求各自带对应人设块
+    与覆盖模型；主请求仍是当前模型、不带子代理人设；返回头带角色/模型标签；
+    未知人设返回 Error 与可用名单且不派发子代理。"""
+    ensure_full_access()
+    created = []
+    roster = bridge("GET", "/agent/roster")
+    existing = {p.get("name"): p.get("id") for p in (roster.get("personas") or [])}
+    # 清掉上次残留
+    for name in ("E92Researcher", "E92Writer"):
+        if name in existing and existing[name]:
+            bridge("POST", "/agent/roster", body={"action": "remove", "id": existing[name]})
+    for name, tone in (("E92Researcher", "E92严谨核验"), ("E92Writer", "E92简洁")):
+        added = bridge("POST", "/agent/roster", body={"action": "add", "name": name, "tone": tone})
+        pid = added.get("persona", {}).get("id") or added.get("id")
+        if pid:
+            created.append(pid)
+    try:
+        check("E92 名册加两个人设", len(created) == 2, created)
+        new_agent_conversation()
+        run_case("EVAL-ROLE go")
+        deadline = time.time() + 90
+        answer = ""
+        while time.time() < deadline:
+            msgs = bridge("GET", "/agent/messages").get("messages") or []
+            assistant = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+            answer = assistant.get("content") or ""
+            if "EVAL-ROLE-DONE" in answer:
+                break
+            time.sleep(0.5)
+        check("E92 主回合完成", "EVAL-ROLE-DONE" in answer, answer[:120])
+        reqs = list(result_requests())
+        subs = {r.get("roleSub"): r for r in reqs if r.get("roleSub")}
+        check("E92 两个子代理请求都发出", set(subs) == {"1", "2"}, list(subs))
+        r1 = subs.get("1", {})
+        r2 = subs.get("2", {})
+        check("E92 子代理 1 用覆盖模型", r1.get("model") == "cheap-e92-a", r1.get("model"))
+        check("E92 子代理 2 用覆盖模型", r2.get("model") == "cheap-e92-b", r2.get("model"))
+        sys1 = r1.get("roleSystem") or ""
+        sys2 = r2.get("roleSystem") or ""
+        check("E92 子代理 1 系统提示带人设名与语气",
+              "E92Researcher" in sys1 and "E92严谨核验" in sys1, sys1[:200])
+        check("E92 子代理 2 系统提示带人设名与语气",
+              "E92Writer" in sys2 and "E92简洁" in sys2, sys2[:200])
+        check("E92 子代理 1 不带另一人设", "E92Writer" not in sys1)
+        mains = [r for r in reqs if r.get("roleMain")]
+        check("E92 主请求存在", bool(mains))
+        # 两次主请求：工具调用前（空结果）+ 工具结果回来后（带子代理报告）。
+        main = next((r for r in mains if r.get("roleToolText")), mains[-1] if mains else {})
+        check("E92 主请求不带子代理人设",
+              "E92Researcher" not in (main.get("roleSystem") or "")
+              and "E92Writer" not in (main.get("roleSystem") or ""))
+        check("E92 主回合结果带角色/模型标签",
+              "[Subagent 1 · E92Researcher · cheap-e92-a]" in (main.get("roleToolText") or "")
+              and "[Subagent 2 · E92Writer · cheap-e92-b]" in (main.get("roleToolText") or ""),
+              (main.get("roleToolText") or "")[:300])
+        # 未知人设：Error + 名单，不派发子代理
+        before_subs = len([r for r in reqs if r.get("roleSub")])
+        run_case("EVAL-ROLE-BAD go")
+        deadline = time.time() + 45
+        bad_tool = ""
+        while time.time() < deadline:
+            reqs2 = list(result_requests())
+            bad = [r for r in reqs2 if r.get("roleMain")
+                   and "EVAL-ROLE-BAD" in (r.get("lastUserFull") or "")
+                   and r.get("roleToolText")]
+            if bad:
+                bad_tool = bad[0].get("roleToolText") or ""
+                break
+            time.sleep(0.4)
+        check("E92 未知人设返回 Error 并列出可用名单",
+              "Error:" in bad_tool and "Unknown persona" in bad_tool
+              and "E92Researcher" in bad_tool, bad_tool[:300])
+        after_subs = len([r for r in result_requests() if r.get("roleSub")])
+        check("E92 未知人设不派发子代理", after_subs == before_subs,
+              f"{before_subs} → {after_subs}")
+    finally:
+        for pid in created:
+            bridge("POST", "/agent/roster", body={"action": "remove", "id": pid})
 
 
 def case_answer_variants():
@@ -7139,6 +7287,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E84 page-ledger", case_page_ledger),
         ("E87 quote", case_quote),
         ("E89 answer-variants", case_answer_variants),
+        ("E92 subagent-roles", case_subagent_roles),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

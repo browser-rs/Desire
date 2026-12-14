@@ -1792,6 +1792,22 @@ struct CrewProgressStrip: View {
                         .font(.system(size: 10.5))
                         .lineLimit(1)
                         .foregroundStyle(t.state == .cancelled ? .secondary : .primary)
+                    if let persona = t.personaName, !persona.isEmpty {
+                        Text(persona)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                            .accessibilityLabel(Text("Role \(persona)"))
+                    }
+                    if let model = t.modelOverride, !model.isEmpty {
+                        Text(model)
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .accessibilityLabel(Text("Model \(model)"))
+                    }
                     if t.state == .running, let step = t.currentStep {
                         Text(step)
                             .font(.system(size: 10))

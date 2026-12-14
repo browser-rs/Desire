@@ -810,6 +810,29 @@ extension BrowserToolProvider {
 
         // --- Tab Crew (0.3.1) ---
         case "crewDispatch":
+            let roster = AgentRosterStore.shared.personas.map {
+                AgentRoleCore.Persona(id: $0.id, name: $0.name, tone: $0.tone)
+            }
+            func crewTask(_ t: [String: Any], index: Int)
+                -> (spec: AgentCrewStore.TaskSpec?, error: String?) {
+                let persona: AgentRoleCore.Persona?
+                switch AgentRoleCore.resolvePersona(t["persona"] as? String, roster: roster) {
+                case .success(let resolved): persona = resolved
+                case .failure(let error):
+                    return (nil, "tasks[\(index)]: \(error.message)")
+                }
+                let model: String?
+                switch AgentRoleCore.validateModel(t["model"] as? String) {
+                case .success(let resolved): model = resolved
+                case .failure(let error):
+                    return (nil, "tasks[\(index)]: \(error.message)")
+                }
+                return (AgentCrewStore.TaskSpec(
+                    url: t["url"] as? String,
+                    instruction: t["instruction"] as? String ?? "",
+                    dependsOn: t["dependsOn"] as? Int,
+                    persona: persona, model: model), nil)
+            }
             // 预设（v0.8.20 查缺补漏：Preset 存储此前无工具入口）：
             // preset = 用命名配置派发；saveAs = 把本次配置存成预设。
             if let presetName = args["preset"] as? String, !presetName.isEmpty {
@@ -817,18 +840,27 @@ extension BrowserToolProvider {
                     let available = AgentCrewStore.presets.map(\.name).joined(separator: ", ")
                     return Self.fail("No crew preset named '\(presetName)'\(available.isEmpty ? " — none saved yet" : " (available: \(available))")")
                 }
-                let tasks: [(url: String?, instruction: String, dependsOn: Int?)] =
-                    preset.tasksJSON.map {
-                        (url: $0["url"], instruction: $0["instruction"] ?? "", dependsOn: nil)
-                    }
+                var tasks: [AgentCrewStore.TaskSpec] = []
+                for (i, row) in preset.tasksJSON.enumerated() {
+                    var dict: [String: Any] = ["instruction": row["instruction"] ?? ""]
+                    if let url = row["url"] { dict["url"] = url }
+                    if let persona = row["persona"] { dict["persona"] = persona }
+                    if let model = row["model"] { dict["model"] = model }
+                    let parsed = crewTask(dict, index: i)
+                    if let message = parsed.error { return Self.fail(message) }
+                    if let spec = parsed.spec { tasks.append(spec) }
+                }
                 return AgentCrewStore.shared.dispatch(
                     objective: preset.objective, tasks: tasks,
                     surface: surface, windowMode: preset.windowMode, compare: preset.compare)
             }
             let objective = args["objective"] as? String ?? "research task"
             let rawTasks = args["tasks"] as? [[String: Any]] ?? []
-            let tasks = rawTasks.map { t -> (url: String?, instruction: String, dependsOn: Int?) in
-                (t["url"] as? String, t["instruction"] as? String ?? "", t["dependsOn"] as? Int)
+            var tasks: [AgentCrewStore.TaskSpec] = []
+            for (i, t) in rawTasks.enumerated() {
+                let parsed = crewTask(t, index: i)
+                if let message = parsed.error { return Self.fail(message) }
+                if let spec = parsed.spec { tasks.append(spec) }
             }
             let isolated = args["isolated"] as? Bool ?? false
             let windowMode = args["windowMode"] as? Bool ?? false
@@ -839,6 +871,8 @@ extension BrowserToolProvider {
                     tasksJSON: tasks.map { t in
                         var row: [String: String] = ["instruction": t.instruction]
                         if let url = t.url { row["url"] = url }
+                        if let persona = t.persona?.name { row["persona"] = persona }
+                        if let model = t.model { row["model"] = model }
                         return row
                     },
                     compare: compare, windowMode: windowMode))

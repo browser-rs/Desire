@@ -27986,6 +27986,49 @@ func testDPPActionApprovalCore() {
 }
 testDPPActionApprovalCore()
 
+
+func testAgentRoleCore() {
+    let roster: [AgentRoleCore.Persona] = [
+        .init(id: UUID(uuidString: "11111111-1111-1111-1111-111111111111"), name: "Researcher", tone: "严谨核验"),
+        .init(id: UUID(uuidString: "22222222-2222-2222-2222-222222222222"), name: "Writer", tone: "简洁"),
+    ]
+    check("角色：nil/空 = 无角色", (try? AgentRoleCore.resolvePersona(nil, roster: roster).get()) == .some(nil)
+          && (try? AgentRoleCore.resolvePersona("   ", roster: roster).get()) == .some(nil))
+    check("角色：按名解析且大小写不敏感/trim",
+          (try? AgentRoleCore.resolvePersona(" researcher ", roster: roster).get())?.name == "Researcher")
+    check("角色：按 UUID 解析",
+          (try? AgentRoleCore.resolvePersona("22222222-2222-2222-2222-222222222222", roster: roster).get())?.name == "Writer")
+    if case .failure(.unknownPersona(let raw, let available)) = AgentRoleCore.resolvePersona("X", roster: roster) {
+        check("角色：未知名称报错并列出可用名单", raw == "X" && available == ["Researcher", "Writer"])
+    } else {
+        check("角色：未知名称报错并列出可用名单", false)
+    }
+    if case .failure(.unknownPersona(_, let available)) = AgentRoleCore.resolvePersona("X", roster: []) {
+        check("角色：空名册提示名单为空", available.isEmpty)
+    } else {
+        check("角色：空名册提示名单为空", false)
+    }
+    check("角色：模型空 = 跟随", (try? AgentRoleCore.validateModel(nil).get()) == .some(nil)
+          && (try? AgentRoleCore.validateModel("  ").get()) == .some(nil))
+    check("角色：模型 trim 合法", (try? AgentRoleCore.validateModel(" cheap/model-1 ").get()) == .some("cheap/model-1"))
+    check("角色：模型超长被拒",
+          { if case .failure(.invalidModel) = AgentRoleCore.validateModel(String(repeating: "a", count: 121)) { return true }; return false }())
+    check("角色：模型控制字符被拒",
+          { if case .failure(.invalidModel) = AgentRoleCore.validateModel("abc\nxyz") { return true }; return false }()
+          && { if case .failure(.invalidModel) = AgentRoleCore.validateModel("abc\txyz") { return true }; return false }())
+    check("角色：personaBlock 与主会话同格式",
+          AgentRoleCore.personaBlock(name: "Researcher", tone: "严谨") == "<persona>\nYour name is Researcher. Tone and style: 严谨\n</persona>")
+    check("角色：空 personaBlock 为空", AgentRoleCore.personaBlock(name: " ", tone: "").isEmpty)
+    let p = roster[0]
+    check("角色：结果头含角色与模型",
+          AgentRoleCore.resultHeader(index: 1, persona: p, model: "cheap", label: "x") == "[Subagent 1 · Researcher · cheap]")
+    check("角色：结果头无角色回旧格式",
+          AgentRoleCore.resultHeader(index: 2, persona: nil, model: nil, label: "查资料") == "[Subagent 2: 查资料]")
+    check("角色：只有模型也带标签",
+          AgentRoleCore.resultHeader(index: 3, persona: nil, model: "cheap", label: "x") == "[Subagent 3 · cheap]")
+}
+testAgentRoleCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

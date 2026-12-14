@@ -719,12 +719,16 @@ extension BrowserToolProvider {
                 name: "spawnSubagent", description: "Delegate SELF-CONTAINED sub-task(s) to fresh sub-agents (own context window, same tools/approvals; only final reports return — for deep research, multi-page extraction or long verification that would flood this conversation). Single: task. PARALLEL: tasks (up to 3 × {task,maxSteps}) run simultaneously in own tabs. Each prompt must be complete (goal, pages, what to report). Subagents cannot ask the user or spawn subagents. isolated=true = ephemeral container (cookies/sessions wiped — dirty scraping).",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "task": AgentJSONSchemaValue(type: "string", description: "Single-task mode: complete sub-task instructions"),
-                    "tasks": AgentJSONSchemaValue(type: "array", description: "Parallel mode: [{\"task\": ..., \"maxSteps\": 10}] — up to 3 run concurrently, each in its own tab", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
+                    "tasks": AgentJSONSchemaValue(type: "array", description: "Parallel mode: [{\"task\": ..., \"maxSteps\": 10, \"persona\": ..., \"model\": ...}] — up to 3 run concurrently, each in its own tab", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
                         "task": AgentJSONSchemaValue(type: "string", description: "Complete sub-task instructions"),
                         "maxSteps": AgentJSONSchemaValue(type: "number", description: "Max steps for this subagent (default 10, cap 12)"),
+                        "persona": AgentJSONSchemaValue(type: "string", description: "Optional roster persona name or id for this task (overrides the top-level persona; empty = no persona)"),
+                        "model": AgentJSONSchemaValue(type: "string", description: "Optional model id override for this task (same provider/credentials; overrides top-level model)"),
                     ]))),
                     "maxSteps": AgentJSONSchemaValue(type: "number", description: "Single-task mode: max tool-loop steps (default 10, cap 15)"),
                     "isolated": AgentJSONSchemaValue(type: "boolean", description: "Run in an ephemeral container: cookies/sessions wiped when the task finishes. Use for scraping that would pollute login state or parallel-account work"),
+                    "persona": AgentJSONSchemaValue(type: "string", description: "Optional roster persona name or id for the subagent(s): name + tone apply to this delegation only (the main agent/window persona is unchanged). Unknown names return the available list"),
+                    "model": AgentJSONSchemaValue(type: "string", description: "Optional model id override for the subagent(s), same provider profile and credentials as the main agent; omit = main model"),
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -2454,13 +2458,15 @@ extension BrowserToolProvider {
             // --- Tab Crew (0.3.1) ---
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "crewDispatch",
-                description: "Dispatch a crew: split a research/comparison task into 2-6 INDEPENDENT subtasks, each worked on its own tab by a worker agent. Use for parallel research (multi-site comparison, multi-engine search). Each subtask: {url: start URL, instruction: focused self-contained goal for the worker, dependsOn?: earlier task index — that task must finish done before this one starts; if it fails this one is skipped (use for pipelines like collect-then-summarize)}. Workers are read-only (navigate+read tools only) and return short factual reports. Pass preset:<name> to dispatch a saved preset (skips objective/tasks), or saveAs:<name> to store this config as a preset.",
+                description: "Dispatch a crew: split a research/comparison task into 2-6 INDEPENDENT subtasks, each worked on its own tab by a worker agent. Use for parallel research (multi-site comparison, multi-engine search). Each subtask: {url: start URL, instruction: focused self-contained goal for the worker, dependsOn?: earlier task index — that task must finish done before this one starts; if it fails this one is skipped (use for pipelines like collect-then-summarize), persona?: roster persona name/id, model?: model override}. Workers are read-only (navigate+read tools only) and return short factual reports. Pass preset:<name> to dispatch a saved preset (skips objective/tasks), or saveAs:<name> to store this config as a preset. persona/model are tab-mode features (windowMode rejects them).",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "objective": AgentJSONSchemaValue(type: "string", description: "Short task name shown to the user"),
                     "tasks": AgentJSONSchemaValue(type: "array", description: "2-6 subtasks", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
                         "url": AgentJSONSchemaValue(type: "string", description: "Start URL for this worker's tab"),
                         "instruction": AgentJSONSchemaValue(type: "string", description: "Focused, self-contained instruction (the worker sees only this)"),
                         "dependsOn": AgentJSONSchemaValue(type: "number", description: "Optional earlier task index this task waits on (0-based within this crew); predecessor must finish done"),
+                        "persona": AgentJSONSchemaValue(type: "string", description: "Optional roster persona name or id for this worker (tab mode only); adds its name/tone to the worker prompt"),
+                        "model": AgentJSONSchemaValue(type: "string", description: "Optional model id override for this worker (tab mode only; same provider/credentials as the leader)"),
                     ]))),
                     "isolated": AgentJSONSchemaValue(type: "boolean", description: "Run all worker tabs in an ephemeral container — cookies/sessions wiped when the crew settles. Use for scraping that must not touch the user's login state"),
                     "isolation": AgentJSONSchemaValue(type: "string", description: "crew (default: one shared ephemeral container) or worker (each worker gets its own ephemeral container — parallel tasks never share cookies)"),

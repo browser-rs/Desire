@@ -4427,6 +4427,15 @@ class AgentSessionStore: ObservableObject {
         var currentTool: String?
     }
 
+    /// One delegated subagent job, optionally carrying a roster persona and a
+    /// model override for the current provider profile (v0.9.24 ②-1).
+    private struct SubagentJob {
+        let task: String
+        let maxSteps: Int
+        let persona: AgentRoleCore.Persona?
+        let model: String?
+    }
+
     /// Currently running subagents.
     @Published private(set) var runningSubagents: [SubagentProgress] = []
 
@@ -4482,40 +4491,90 @@ class AgentSessionStore: ObservableObject {
         // 任务级隔离（一次性容器）：isolated = true 时子代理标签跑在临时容器里，
         // 完成后擦除该容器的全部 Cookie/会话数据——脏活不污染用户登录态。
         let isolated = args["isolated"] as? Bool ?? false
+        let roster = AgentRosterStore.shared.personas.map {
+            AgentRoleCore.Persona(id: $0.id, name: $0.name, tone: $0.tone)
+        }
+        // 顶层 persona/model 是默认值，tasks[i] 可覆盖（v0.9.24 ②-1）。
+        let topPersona: AgentRoleCore.Persona?
+        switch AgentRoleCore.resolvePersona(args["persona"] as? String, roster: roster) {
+        case .success(let persona): topPersona = persona
+        case .failure(let error): return "Error: \(error.message)"
+        }
+        let topModel: String?
+        switch AgentRoleCore.validateModel(args["model"] as? String) {
+        case .success(let model): topModel = model
+        case .failure(let error): return "Error: \(error.message)"
+        }
+        func role(for item: [String: Any])
+            -> (persona: AgentRoleCore.Persona?, model: String?, error: String?) {
+            var persona = topPersona
+            if let raw = item["persona"] as? String {
+                if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    persona = nil
+                } else {
+                    switch AgentRoleCore.resolvePersona(raw, roster: roster) {
+                    case .success(let resolved): persona = resolved
+                    case .failure(let error): return (nil, nil, error.message)
+                    }
+                }
+            }
+            var model = topModel
+            if item["model"] != nil {
+                switch AgentRoleCore.validateModel(item["model"] as? String) {
+                case .success(let resolved): model = resolved
+                case .failure(let error): return (persona, nil, error.message)
+                }
+            }
+            return (persona, model, nil)
+        }
 
-        // Fan-out: "tasks": [{task, maxSteps}, …] — one tab + one loop each.
+        // Fan-out: "tasks": [{task, maxSteps, persona?, model?}, …] — one tab + one loop each.
         if let rawJobs = args["tasks"] as? [[String: Any]], rawJobs.count > 1 {
-            let jobs = rawJobs.prefix(3).compactMap { item -> (task: String, maxSteps: Int)? in
+            var jobs: [SubagentJob] = []
+            for (index, item) in rawJobs.prefix(3).enumerated() {
                 guard let t = (item["task"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      !t.isEmpty else { return nil }
-                return (t, max(3, min(item["maxSteps"] as? Int ?? 10, 12)))
+                      !t.isEmpty else { continue }
+                let resolved = role(for: item)
+                if let message = resolved.error {
+                    return "Error: tasks[\(index)]: \(message)"
+                }
+                jobs.append(SubagentJob(task: t, maxSteps: max(3, min(item["maxSteps"] as? Int ?? 10, 12)),
+                                        persona: resolved.persona, model: resolved.model))
             }
             guard !jobs.isEmpty else { return "Error: No valid tasks in the tasks array" }
-            return await runParallelSubagents(jobs: Array(jobs), isolated: isolated)
+            return await runParallelSubagents(jobs: jobs, isolated: isolated)
         }
 
         guard let task = (args["task"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !task.isEmpty else {
-            return "Missing task"
+            return "Error: Missing task"
         }
         let maxSteps = max(3, min(args["maxSteps"] as? Int ?? 10, 15))
         // 隔离的单任务也走专属标签路径（临时容器随完成擦除）；
         // 非隔离保持原语义：在当前标签页的上下文里干活。
         if isolated {
-            return await runParallelSubagents(jobs: [(task: task, maxSteps: maxSteps)], isolated: true)
+            return await runParallelSubagents(
+                jobs: [SubagentJob(task: task, maxSteps: maxSteps,
+                                   persona: topPersona, model: topModel)],
+                isolated: true)
         }
         let progress = SubagentProgress(label: Self.progressLabel(task), maxSteps: maxSteps)
         runningSubagents.append(progress)
         defer { runningSubagents.removeAll { $0.id == progress.id } }
-        return await runSubagentLoop(
-            task: task, maxSteps: maxSteps, webView: nil, progressID: progress.id
+        let report = await runSubagentLoop(
+            task: task, maxSteps: maxSteps, webView: nil, progressID: progress.id,
+            persona: topPersona, model: topModel
         )
+        if topPersona != nil || topModel != nil {
+            return "\(AgentRoleCore.resultHeader(index: 1, persona: topPersona, model: topModel, label: ""))\n\(report)"
+        }
+        return report
     }
 
     /// Parallel dispatch: a dedicated tab per job, reports joined in
     /// dispatch order. Each child acts in its OWN tab's webview so they
     /// never click each other's pages; tabs stay open for inspection.
-    private func runParallelSubagents(jobs: [(task: String, maxSteps: Int)],
+    private func runParallelSubagents(jobs: [SubagentJob],
                                       isolated: Bool = false) async -> String {
         guard let tabManager = toolProvider.surface?.tabManager else {
             return "Tab manager unavailable — cannot open per-subagent tabs"
@@ -4573,7 +4632,8 @@ class AgentSessionStore: ObservableObject {
                 group.addTask { @MainActor in
                     let report = await self.runSubagentLoop(
                         task: job.task, maxSteps: job.maxSteps,
-                        webView: webView, progressID: progressID
+                        webView: webView, progressID: progressID,
+                        persona: job.persona, model: job.model
                     )
                     return (index: i, report: report)
                 }
@@ -4584,23 +4644,39 @@ class AgentSessionStore: ObservableObject {
         }
 
         return zip(jobs.indices, reports).map { i, piece in
-            "[Subagent \(i + 1): \(Self.progressLabel(jobs[i].task))]\n\(piece.report)"
+            let header = AgentRoleCore.resultHeader(
+                index: i + 1, persona: jobs[i].persona, model: jobs[i].model,
+                label: Self.progressLabel(jobs[i].task))
+            return "\(header)\n\(piece.report)"
         }.joined(separator: "\n\n---\n\n")
     }
 
     /// One subagent's model→tools→model loop. Runs on the main actor; all
     /// parallelism comes from interleaving at await points.
     private func runSubagentLoop(
-        task: String, maxSteps: Int, webView: WKWebView?, progressID: UUID
+        task: String, maxSteps: Int, webView: WKWebView?, progressID: UUID,
+        persona: AgentRoleCore.Persona? = nil, model: String? = nil
     ) async -> String {
         let pageContext = await fetchCompactPageContext()
         if let pageContext, !pageContext.isEmpty {
             registerInjectionHits(InjectionGuardCore.scan(pageContext))
         }
+        // 角色覆盖只作用于这次子代理：窗口绑定的人设/全局档案不被改写。
+        let rolePrefs: AgentPreferenceStore = model.flatMap {
+            preference.modelOverridePreferences($0)
+        } ?? preference
+        let roleName = persona?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let roleTone = persona?.tone.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let promptName: String? = persona != nil
+            ? (roleName.isEmpty ? nil : roleName)
+            : (preference.agentName.isEmpty ? nil : preference.agentName)
+        let promptTone: String? = persona != nil
+            ? (roleTone.isEmpty ? nil : roleTone)
+            : (preference.agentPersona.isEmpty ? nil : preference.agentPersona)
         let composed = AgentPromptBuilder.compose(.init(
             identity: Self.subagentIdentity,
-            agentName: preference.agentName.isEmpty ? nil : preference.agentName,
-            agentPersona: preference.agentPersona.isEmpty ? nil : preference.agentPersona,
+            agentName: promptName,
+            agentPersona: promptTone,
             outputRules: preference.outputRules,
             answerLength: preference.answerLength,
             memoryBlock: nil,
@@ -4640,13 +4716,13 @@ class AgentSessionStore: ObservableObject {
             while true {
                 var receivedAny = false
                 do {
-                    let active = makeActiveProvider()
+                    let active = makeProvider(for: rolePrefs)
                     // No recursion: the subagent cannot spawn subagents.
                     // 停摆看门狗（2026-11-15）：子代理挂死不再拖住主回合。
                     let stream = AgentStreamWatchdog.wrap(active.provider.stream(
                         messages: subMessages,
                         tools: AgentToolSchemaSlimming.slimmed(Self.subagentToolDefs),
-                        prefs: preference
+                        prefs: rolePrefs
                     ))
                     for try await event in stream {
                         receivedAny = true

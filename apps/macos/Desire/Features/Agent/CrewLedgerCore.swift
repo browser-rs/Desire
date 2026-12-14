@@ -20,6 +20,10 @@ nonisolated struct CrewSnapshot: Codable, Identifiable, Equatable {
         var startedAt: Date?
         var finishedAt: Date?
         var model: String?
+        /// 角色化（v0.9.24 ②-1）：请求的人设名/语气与模型覆盖；旧快照缺键安全。
+        var personaName: String? = nil
+        var personaTone: String? = nil
+        var modelOverride: String? = nil
         var promptTokens: Int
         var completionTokens: Int
 

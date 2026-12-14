@@ -437,6 +437,7 @@ SOURCES=(
   apps/macos/Desire/Features/Translation/BilingualParsing.swift
   apps/macos/Desire/Features/Browsing/PaletteSearch.swift
   apps/macos/Desire/Features/Agent/AgentMessageSearch.swift
+  apps/macos/Desire/Features/Agent/AgentRoleCore.swift
   apps/macos/Desire/Features/History/HistoryGrouping.swift
   apps/macos/Desire/Features/Agent/SkillDistill.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryConflict.swift

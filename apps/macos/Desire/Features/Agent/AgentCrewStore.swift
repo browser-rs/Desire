@@ -91,17 +91,27 @@ final class AgentCrewStore: ObservableObject {
         /// 依赖编排（v0.8.16）：前序任务下标——done 才派发，failed/cancelled
         /// 级联跳过。只允许引用更早的下标（校验在 dispatch 入口）。
         var dependsOn: Int?
+        /// 角色化（v0.9.24 ②-1）：tab 模式 worker 的人设（名/语气）与模型覆盖；
+        /// 主会话与全局档案不被改写。windowMode 不支持（dispatch 拒绝）。
+        var personaName: String? = nil
+        var personaTone: String? = nil
+        var modelOverride: String? = nil
         /// 运行耗时（秒）——done/failed 落定时写，crew 摘要与审计用。
         var durationSeconds: Double? {
             guard let startedAt else { return nil }
             return (finishedAt ?? Date()).timeIntervalSince(startedAt)
         }
 
-        init(index: Int, instruction: String, url: String?, tabID: UUID?) {
+        init(index: Int, instruction: String, url: String?, tabID: UUID?,
+             personaName: String? = nil, personaTone: String? = nil,
+             modelOverride: String? = nil) {
             self.index = index
             self.instruction = instruction
             self.url = url
             self.tabID = tabID
+            self.personaName = personaName
+            self.personaTone = personaTone
+            self.modelOverride = modelOverride
         }
     }
 
@@ -147,7 +157,9 @@ final class AgentCrewStore: ObservableObject {
                         String($0.prefix(CrewLedgerCore.resultSummaryLimit))
                     },
                     startedAt: task.startedAt, finishedAt: task.finishedAt,
-                    model: task.model, promptTokens: task.promptTokens,
+                    model: task.model, personaName: task.personaName,
+                    personaTone: task.personaTone, modelOverride: task.modelOverride,
+                    promptTokens: task.promptTokens,
                     completionTokens: task.completionTokens)
             })
     }
@@ -248,8 +260,26 @@ final class AgentCrewStore: ObservableObject {
 
     // MARK: - Dispatch (crewDispatch tool)
 
+    /// One crew subtask spec (v0.9.24 ②-1 adds persona/model).
+    struct TaskSpec {
+        var url: String?
+        var instruction: String
+        var dependsOn: Int?
+        var persona: AgentRoleCore.Persona? = nil
+        var model: String? = nil
+
+        init(url: String?, instruction: String, dependsOn: Int? = nil,
+             persona: AgentRoleCore.Persona? = nil, model: String? = nil) {
+            self.url = url
+            self.instruction = instruction
+            self.dependsOn = dependsOn
+            self.persona = persona
+            self.model = model
+        }
+    }
+
     @discardableResult
-    func dispatch(objective: String, tasks: [(url: String?, instruction: String, dependsOn: Int?)],
+    func dispatch(objective: String, tasks: [TaskSpec],
                   surface: BrowserToolSurface, isolated: Bool = false,
                   workerIsolation: Bool = false,
                   windowMode: Bool = false, compare: Bool = false) -> String {
@@ -269,6 +299,9 @@ final class AgentCrewStore: ObservableObject {
             }
         }
         if windowMode {
+            if tasks.contains(where: { $0.persona != nil || $0.model != nil }) {
+                return "Error: persona/model are not supported with windowMode=true — use tab mode for role-based crew workers"
+            }
             return dispatchAcrossWindows(objective: objective, tasks: tasks)
         }
 
@@ -300,7 +333,10 @@ final class AgentCrewStore: ObservableObject {
                            containerID: workerContainer)
             let tab = manager.tabs.last
             let worker = WorkerTask(index: i, instruction: t.instruction,
-                                    url: t.url, tabID: tab?.id)
+                                    url: t.url, tabID: tab?.id,
+                                    personaName: t.persona?.name,
+                                    personaTone: t.persona?.tone,
+                                    modelOverride: t.model)
             worker.dependsOn = t.dependsOn
             workers.append(worker)
         }
@@ -337,7 +373,7 @@ final class AgentCrewStore: ObservableObject {
     /// 工具作用域与档案；真正的并行回合）。没有其他窗口时返回失败说明，
     /// 模型可退回默认标签模式。本窗不参与（领队回合正占着它）。
     private func dispatchAcrossWindows(objective: String,
-                                       tasks: [(url: String?, instruction: String, dependsOn: Int?)]) -> String {
+                                       tasks: [TaskSpec]) -> String {
         let myStore = AgentScheduler.shared.deliveryTarget
         let candidates = AgentScheduler.shared.liveSessions().filter { entry in
             guard let store = entry.store, store !== myStore else { return false }
@@ -533,12 +569,19 @@ final class AgentCrewStore: ObservableObject {
         let skillsNote = SkillStore.shared.skills.prefix(12)
             .map { "- \($0.name): \($0.description)" }
             .joined(separator: "\n")
+        // 角色化（v0.9.24 ②-1）：只覆盖本 worker 的提示与模型视图。
+        let roleBlock = AgentRoleCore.personaBlock(name: worker.personaName ?? "",
+                                                   tone: worker.personaTone ?? "")
+        let rolePrefs: AgentPreferenceStore = worker.modelOverride.flatMap {
+            surface.agentPreference.modelOverridePreferences($0)
+        } ?? surface.agentPreference
         var transcript: [AgentMessage] = [
             AgentMessage(role: .system, content: """
             You are a focused web-research worker for the Desire browser.
             Complete the given subtask using the available tools
             (\(toolsNote)), then reply with a concise final report:
             key facts + source URLs. Budget: at most 8 tool calls.
+            \(roleBlock)
             \(memoryBlock ?? "")
             \(skillsNote.isEmpty ? "" : "Installed skills (load with useSkill when matching):\n\(skillsNote)")
             """),
@@ -568,7 +611,7 @@ final class AgentCrewStore: ObservableObject {
                 // 走用户配置的 provider(routing/Ollama/cloud)——旧的
                 // AgentService facade 写死云端,无 API key 的配置必然失败。
                 // 停摆看门狗（2026-11-15）：worker 挂死由看门狗掐断，槽位不空转。
-                for try await event in AgentStreamWatchdog.wrap(surface.agentPreference.provider.stream(messages: transcript, tools: toolDefs, prefs: surface.agentPreference)) {
+                for try await event in AgentStreamWatchdog.wrap(rolePrefs.provider.stream(messages: transcript, tools: toolDefs, prefs: rolePrefs)) {
                     if worker.state == .cancelled { break }
                     switch event {
                     case .text(let chunk):
@@ -818,7 +861,10 @@ final class AgentCrewStore: ObservableObject {
                 tabID = manager.tabs.last?.id
             }
             let worker = WorkerTask(index: task.index, instruction: task.instruction,
-                                    url: task.url, tabID: tabID)
+                                    url: task.url, tabID: tabID,
+                                    personaName: task.personaName,
+                                    personaTone: task.personaTone,
+                                    modelOverride: task.modelOverride)
             worker.dependsOn = task.dependsOn
             worker.model = task.model
             worker.promptTokens = task.promptTokens
@@ -868,6 +914,10 @@ final class AgentCrewStore: ObservableObject {
         guard let c = crew else { return "No crew has been dispatched" }
         let lines = c.tasks.map { t -> String in
             var line = "[\(t.index)] \(t.state.rawValue.uppercased()) — \(t.instruction.prefix(70))"
+            var tags: [String] = []
+            if let name = t.personaName, !name.isEmpty { tags.append(name) }
+            if let model = t.modelOverride ?? t.model, !model.isEmpty { tags.append(model) }
+            if !tags.isEmpty { line += " [\(tags.joined(separator: " · "))]" }
             if t.totalTokens > 0 {
                 line += String(format: " [%d tokens%@]", t.totalTokens,
                                t.model.map { " · \($0)" } ?? "")

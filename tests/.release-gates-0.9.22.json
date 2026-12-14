@@ -1,21 +1,21 @@
 {
-  "commit": "278734ec0fc538743588f3079fbd5538362467e4",
+  "commit": "8981a32a5ba2b0800c86fc811e42178a85b576df",
   "gates": {
     "190": {
-      "detail": "",
-      "status": "skipped"
+      "detail": "ALL PASS（190 项）",
+      "status": "passed"
     },
     "agentEval": {
-      "detail": "",
-      "status": "skipped"
+      "detail": "评估结果：259/259 通过",
+      "status": "passed"
     },
     "harness": {
       "detail": "",
       "status": "skipped"
     },
     "perf": {
-      "detail": "",
-      "status": "skipped"
+      "detail": "7/7",
+      "status": "passed"
     },
     "releaseBuild": {
       "detail": "增量 Release 构建零警告",
@@ -26,8 +26,8 @@
       "status": "passed"
     }
   },
-  "generatedAt": "2026-12-14T21:09:29+0800",
-  "logDir": "/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.22-20261214-205903",
+  "generatedAt": "2026-12-14T21:16:33+0800",
+  "logDir": "/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.22-20261214-210947",
   "scope": "默认闸门 = releaseBuild + smoke（全自动）；harness 由 release.sh 跑；190/agentEval/perf 按需 --only 点名",
   "signing": "Release: CODE_SIGNING_ALLOWED=NO（正式签名在云端）；Debug（按需闸门）: adhoc（calendars、apple-events、disable-library-validation）",
   "version": "0.9.22"

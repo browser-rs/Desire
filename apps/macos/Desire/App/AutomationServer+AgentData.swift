@@ -1987,4 +1987,58 @@ extension AutomationServer {
         )
         return ["ok": true]
     }
+
+    // MARK: - 划词动作（v0.9.23 ③-1）
+
+    @MainActor
+    static func selectionActionsPayload() -> [String: Any] {
+        let rows: [[String: Any]] = SelectionActionStore.shared.actions.map { action in
+            ["id": action.id, "title": action.title, "symbol": action.symbol,
+             "prompt": action.prompt, "enabled": action.enabled, "order": action.order,
+             "isBuiltin": action.isBuiltin]
+        }
+        return ["ok": true, "actions": rows, "max": SelectionActionCore.maxActions]
+    }
+
+    @MainActor
+    static func selectionActionsWrite(_ body: [String: Any]) -> [String: Any] {
+        let store = SelectionActionStore.shared
+        let op = (Self.string(body, "action") ?? "").lowercased()
+        let id = Self.string(body, "id") ?? ""
+        var failure: String?
+        switch op {
+        case "setenabled", "enable", "disable":
+            let enabled = (body["enabled"] as? Bool) ?? (op == "enable")
+            failure = store.setEnabled(enabled, id: id)
+        case "update", "edit":
+            guard let current = store.action(id: id) else {
+                return ["ok": false, "error": "no such action"]
+            }
+            var updated = current
+            if let title = Self.string(body, "title") { updated.title = title }
+            if let symbol = Self.string(body, "symbol") { updated.symbol = symbol }
+            if let prompt = Self.string(body, "prompt") { updated.prompt = prompt }
+            if let enabled = body["enabled"] as? Bool { updated.enabled = enabled }
+            failure = store.update(updated)
+        case "add", "addcustom":
+            failure = store.addCustom(title: Self.string(body, "title") ?? "",
+                                      symbol: Self.string(body, "symbol") ?? "",
+                                      prompt: Self.string(body, "prompt") ?? "")
+        case "remove", "delete":
+            failure = store.remove(id: id)
+        case "move":
+            let index = (body["index"] as? Int) ?? (body["to"] as? Int) ?? -1
+            guard index >= 0 else {
+                return ["ok": false, "error": "move needs index (0-based)"]
+            }
+            failure = store.move(id: id, toIndex: index)
+        case "reset":
+            store.resetDefaults()
+        default:
+            return ["ok": false,
+                    "error": "action must be setEnabled | update | add | remove | move | reset"]
+        }
+        if let failure { return ["ok": false, "error": failure] }
+        return selectionActionsPayload()
+    }
 }

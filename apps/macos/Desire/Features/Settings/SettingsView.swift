@@ -35,6 +35,7 @@ struct SettingsView: View {
         case network
         case autofill
         case toolbar
+        case selectionActions
         case keyboardShortcuts
         case batchDownloads
         case search
@@ -59,6 +60,7 @@ struct SettingsView: View {
             case .network: "network"
             case .autofill: "doc.text.fill"
             case .toolbar: "slider.horizontal.3"
+            case .selectionActions: "text.cursor"
             case .keyboardShortcuts: "keyboard"
             case .batchDownloads: "square.stack.3d.up"
             case .search: "text.magnifyingglass"
@@ -81,6 +83,7 @@ struct SettingsView: View {
             case .network: "Network"
             case .autofill: "Autofill"
             case .toolbar: "Toolbar"
+            case .selectionActions: "Selection Actions"
             case .keyboardShortcuts: "Keyboard Shortcuts"
             case .batchDownloads: "Batch Downloads"
             case .search: "Search & Index"
@@ -266,6 +269,8 @@ struct SettingsView: View {
             FormAutofillSettingsView(store: formAutofillStore)
         case .toolbar:
             ToolbarSettingsSection()
+        case .selectionActions:
+            SelectionActionsSettingsSection()
         case .keyboardShortcuts:
             KeyboardShortcutsEditorView(store: shortcutStore)
         case .batchDownloads:

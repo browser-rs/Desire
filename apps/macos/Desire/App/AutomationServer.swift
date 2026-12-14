@@ -894,6 +894,8 @@ final class AutomationServer {
         ep("GET", "/agent/variants", "Answer variants of one turn (per user message; count/active/variants with id/index/model/usage; regenerate produces up to 4)", params: ["userMessage?:uuid (default: last user message)", "window?:uuid"], example: "…/agent/variants")
         ep("POST", "/agent/variants/select", "Pick one answer variant for a turn (variantID or 1-based index; not while a turn is running)", params: ["userMessage?:uuid", "variantID?:uuid", "index?:int"], example: #"-d '{"index":2}'"#)
         ep("POST", "/agent/regenerate", "Regenerate the last answer (the old answer is kept as a variant, up to 4 per turn)", example: "-d '{}'")
+        ep("GET", "/selection/actions", "Selection-bar actions (v0.9.23 ③-1: id/title/symbol/prompt/enabled/order/isBuiltin; default 8, max 12)", example: "…/selection/actions")
+        ep("POST", "/selection/actions", "Edit selection-bar actions: setEnabled {id, enabled} | update {id, title?, symbol?, prompt?, enabled?} | add {title, symbol?, prompt} | remove {id} | move {id, index} | reset; prompts use {selection}", params: ["action:string"], example: #"-d '{"action":"add","title":"Meeting notes","prompt":"Summarize as meeting notes:\\n{selection}"}'"#)
         ep("GET", "/agent/conversations/json", "Conversation export as JSON (desire-conversation/1: messages incl. tool calls/quote/variants/usage; id omitted = live session)", params: ["id?:uuid"], example: "…/agent/conversations/json")
         ep("POST", "/agent/conversations/import", "Import a conversation JSON export as a new conversation (ids remapped; switches the live session; 20 MB / 5,000 messages)", params: ["json:string"], example: #"-d '{"json":"{…export…}"}'"#)
         ep("GET", "/agent/plan", "Plan mode state (on/once/blocked) and the pending plan card content", example: "…/agent/plan")
@@ -6142,6 +6144,10 @@ case ("GET", "/state"):
                 #endif
             case ("GET", "/agent/messages"):
                 return try Self.json(Self.agentMessages(window: Self.string(query, "window")))
+            case ("GET", "/selection/actions"):
+                return try Self.json(Self.selectionActionsPayload())
+            case ("POST", "/selection/actions"):
+                return try Self.json(Self.selectionActionsWrite(body))
             case ("GET", "/agent/variants"):
                 return try Self.json(Self.agentVariants(
                     userMessage: Self.string(query, "userMessage"),

@@ -2324,6 +2324,17 @@
           "timeout": 240
         }
       ]
+    },
+    "selection-actions": {
+      "what": "划词动作自定义（v0.9.23 ③-1）：默认 8 条、禁用/改标题提示词、新增自定义（{selection}）、排序、上限 12、内置不可删、至少一条启用、reset",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/selection-actions-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

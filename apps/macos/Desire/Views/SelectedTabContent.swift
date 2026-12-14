@@ -355,9 +355,27 @@ struct SelectedTabContent: View {
         )
     }
 
+    /// 划词自定义动作 / 改过提示词的内置动作（v0.9.23 ③-1）：{selection} 替换后
+    /// 作为用户消息发给 Agent（不拼系统提示词）。
+    private func runSelectionAction(_ action: SelectionActionCore.Action,
+                                    selection: SelectionAIInfo) {
+        let prompt = SelectionActionCore.render(prompt: action.prompt, selection: selection.text)
+        content.aiSession.addSelectedTextContext(selection.text)
+        content.aiSession.sendMessage(prompt, recordHistory: true)
+        showAgentPanel = true
+        AgentPanelVisibilityStore.shared.record(key: content.tabManager.sessionKey, shown: true)
+        tab.browser.selectionAI = nil
+    }
+
     private func selectionAIBar(_ selection: SelectionAIInfo) -> some View {
         SelectionAIBar(
             onExplain: {
+                // 改过提示词（v0.9.23 ③-1）→ 走模板消息；否则就地卡旁路流式。
+                if let action = SelectionActionStore.shared.action(id: "explain"),
+                   action.prompt != SelectionActionCore.defaults.first(where: { $0.id == "explain" })?.prompt {
+                    runSelectionAction(action, selection: selection)
+                    return
+                }
                 // 就地卡（v0.7.25）：解释/翻译不再烧回合——旁路流式贴划词处；
                 // 需要多轮/工具时才走「追问」进面板。
                 assistModel.run(selection.text)
@@ -365,6 +383,11 @@ struct SelectedTabContent: View {
                 tab.browser.selectionAI = nil
             },
             onTranslate: {
+                if let action = SelectionActionStore.shared.action(id: "translate"),
+                   action.prompt != SelectionActionCore.defaults.first(where: { $0.id == "translate" })?.prompt {
+                    runSelectionAction(action, selection: selection)
+                    return
+                }
                 assistModel.run(selection.text, mode: .translate)
                 assistAnchor = CGPoint(x: selection.viewportX, y: selection.viewportY)
                 tab.browser.selectionAI = nil
@@ -412,6 +435,10 @@ struct SelectedTabContent: View {
                     assistAnchor = CGPoint(x: selection.viewportX, y: selection.viewportY)
                     tab.browser.selectionAI = nil
                 }
+            },
+            actions: SelectionActionStore.shared.visibleActions,
+            onCustomAction: { action in
+                runSelectionAction(action, selection: selection)
             }
         )
     }

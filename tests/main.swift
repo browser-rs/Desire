@@ -27833,6 +27833,67 @@ func testPDFCompressCore() {
 }
 testPDFCompressCore()
 
+func testSelectionActionCore() {
+    let defaults = SelectionActionCore.defaultActions()
+    check("划词动作：默认 8 条且 id/顺序固定",
+          defaults.map(\.id) == ["search", "copy", "excerpt", "explain", "translate",
+                                 "rewrite", "ask", "highlight"]
+            && defaults.allSatisfy { $0.isBuiltin && $0.enabled && $0.order == defaults.firstIndex(of: $0)! })
+    check("划词动作：默认 explain/translate/rewrite 提示词带占位符",
+          defaults.filter { ["explain", "translate", "rewrite"].contains($0.id) }
+            .allSatisfy { $0.prompt.contains(SelectionActionCore.placeholder) })
+    var actions = defaults
+    actions[0].enabled = false
+    check("划词动作：validate 通过合法列表", SelectionActionCore.validate(actions) == nil)
+    check("划词动作：空列表被拒",
+          SelectionActionCore.validate([])?.contains("at least one") == true)
+    actions[0].enabled = true
+    var disabled = actions
+    for i in disabled.indices { disabled[i].enabled = false }
+    check("划词动作：全禁用被拒",
+          SelectionActionCore.validate(disabled)?.contains("enabled") == true)
+    var longTitle = defaults
+    longTitle[0].title = String(repeating: "a", count: 21)
+    check("划词动作：标题超过 20 字被拒",
+          SelectionActionCore.validate(longTitle)?.contains("20") == true)
+    var longPrompt = defaults
+    longPrompt[0].prompt = String(repeating: "p", count: 2001)
+    check("划词动作：提示词超过 2000 字被拒",
+          SelectionActionCore.validate(longPrompt)?.contains("2000") == true)
+    var duplicate = defaults
+    duplicate[1].id = duplicate[0].id
+    check("划词动作：重复 id 被拒",
+          SelectionActionCore.validate(duplicate)?.contains("Duplicate") == true)
+    let many = (0..<13).map { index in
+        SelectionActionCore.Action(id: "x\(index)", title: "T\(index)", symbol: "star",
+                                   prompt: "{selection}", enabled: true, order: index)
+    }
+    check("划词动作：超过 12 条被拒",
+          SelectionActionCore.validate(many)?.contains("12") == true)
+
+    var shuffled = defaults
+    shuffled[0].order = 99
+    shuffled[1].order = 2
+    shuffled[2].order = 3
+    let normalized = SelectionActionCore.normalized(shuffled)
+    check("划词动作：按 order 排序并重排 0…n-1",
+          normalized.map(\.order) == Array(0..<normalized.count)
+            && normalized.last?.id == "search" && normalized.first?.id == "copy",
+          "\(normalized.map(\.id))")
+    var hidden = defaults
+    hidden[1].enabled = false
+    check("划词动作：visible 只留启用项",
+          SelectionActionCore.visible(hidden).map(\.id) ==
+            ["search", "excerpt", "explain", "translate", "rewrite", "ask", "highlight"])
+    check("划词动作：{selection} 替换",
+          SelectionActionCore.render(prompt: "总结：{selection}（结束）", selection: "重要文字")
+            == "总结：重要文字（结束）")
+    check("划词动作：没有占位符时附在末尾",
+          SelectionActionCore.render(prompt: "请总结这段", selection: "重要文字")
+            == "请总结这段\n\n重要文字")
+}
+testSelectionActionCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

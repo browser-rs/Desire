@@ -4563,6 +4563,72 @@
         }
       }
     },
+    "Action prompt must be 1–2000 characters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action prompt must be 1–2000 characters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作提示词需为 1–2000 个字符。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動作提示詞需為 1–2000 個字元。"
+          }
+        }
+      }
+    },
+    "Action title must be 1–20 characters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action title must be 1–20 characters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作标题需为 1–20 个字符。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動作標題需為 1–20 個字元。"
+          }
+        }
+      }
+    },
+    "Actions shown next to selected text. Prompts use {selection} for the selected text; actions beyond five fold into More.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions shown next to selected text. Prompts use {selection} for the selected text; actions beyond five fold into More."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选中文字旁显示的动作。提示词用 {selection} 代表所选文字；超过五个的动作收进「更多」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選取文字旁顯示的動作。提示詞用 {selection} 代表所選文字；超過五個的動作收進「更多」。"
+          }
+        }
+      }
+    },
     "Add a rule": {
       "localizations": {
         "en": {
@@ -9699,6 +9765,28 @@
         }
       }
     },
+    "Action id is required.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action id is required."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作 id 不能为空。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動作 id 不能為空。"
+          }
+        }
+      }
+    },
     "Adapter is alive": {
       "localizations": {
         "zh-Hans": {
@@ -12870,6 +12958,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "至少需要兩個變體。"
+          }
+        }
+      }
+    },
+    "At most 12 selection actions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At most 12 selection actions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "划词动作最多 12 个。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "劃詞動作最多 12 個。"
           }
         }
       }
@@ -17349,6 +17459,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "內建"
+          }
+        }
+      }
+    },
+    "Built-in actions can be disabled but not deleted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in actions can be disabled but not deleted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置动作可以禁用但不能删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內建動作可以停用但不能刪除。"
           }
         }
       }
@@ -30615,6 +30747,28 @@
         }
       }
     },
+    "Delete action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete action"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除動作"
+          }
+        }
+      }
+    },
     "Delete highlight": {
       "localizations": {
         "en": {
@@ -33735,6 +33889,28 @@
         }
       }
     },
+    "Duplicate action id.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate action id."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作 id 重复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動作 id 重複。"
+          }
+        }
+      }
+    },
     "drop.halffull": {
       "extractionState": "manual",
       "localizations": {
@@ -34595,6 +34771,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "編輯市場來源"
+          }
+        }
+      }
+    },
+    "Edit Selection Action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Selection Action"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑划词动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯劃詞動作"
           }
         }
       }
@@ -36026,6 +36224,28 @@
         }
       }
     },
+    "Explain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解释"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解釋"
+          }
+        }
+      }
+    },
     "Export Conversation as JSON": {
       "localizations": {
         "en": {
@@ -37278,6 +37498,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "解釋 5 段 cron 表達式並列出接下來幾次執行"
+          }
+        }
+      }
+    },
+    "Explain the selected text:\n{selection}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain the selected text:\n{selection}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解释所选文字：\n{selection}"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解釋所選文字：\n{selection}"
           }
         }
       }
@@ -50778,6 +51020,50 @@
         }
       }
     },
+    "Keep at least one selection action enabled.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep at least one selection action enabled."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少保持一个划词动作启用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少保持一個劃詞動作啟用。"
+          }
+        }
+      }
+    },
+    "Keep at least one selection action.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep at least one selection action."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少保留一个划词动作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少保留一個劃詞動作。"
+          }
+        }
+      }
+    },
     "Keep text (structure only, limited savings)": {
       "localizations": {
         "en": {
@@ -57301,6 +57587,28 @@
         }
       }
     },
+    "More selection actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More selection actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多划词动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多劃詞動作"
+          }
+        }
+      }
+    },
     "More site-scoped decisions": {
       "localizations": {
         "en": {
@@ -57524,6 +57832,28 @@
         }
       }
     },
+    "Move action up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move action up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上移动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上移動作"
+          }
+        }
+      }
+    },
     "Move down": {
       "localizations": {
         "en": {
@@ -57690,6 +58020,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "軌道上移"
+          }
+        }
+      }
+    },
+    "Move action down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move action down"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下移动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下移動作"
           }
         }
       }
@@ -73650,6 +74002,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "提示詞"
+          }
+        }
+      }
+    },
+    "Prompt (use {selection})": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt (use {selection})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示词（用 {selection}）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示詞（用 {selection}）"
           }
         }
       }
@@ -130009,6 +130383,28 @@
         }
       }
     },
+    "SF Symbol": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SF Symbol"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SF Symbol 图标名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SF Symbol 圖示名"
+          }
+        }
+      }
+    },
     "Save Image As…": {
       "extractionState": "manual",
       "localizations": {
@@ -153290,6 +153686,28 @@
         }
       }
     },
+    "Reset to Defaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Defaults"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复默认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復預設"
+          }
+        }
+      }
+    },
     "Review Form Fill": {
       "localizations": {
         "zh-Hans": {
@@ -153334,6 +153752,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "改寫回應"
+          }
+        }
+      }
+    },
+    "Rewrite the selected text more clearly:\n{selection}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rewrite the selected text more clearly:\n{selection}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把所选文字改写得更清晰：\n{selection}"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把所選文字改寫得更清晰：\n{selection}"
           }
         }
       }
@@ -153394,6 +153834,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "儲存失敗：無法原地更新此活頁簿。請用「匯出為 xlsx（僅值）」。"
+          }
+        }
+      }
+    },
+    "Selection Actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selection Actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "划词动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "劃詞動作"
           }
         }
       }
@@ -153636,6 +154098,28 @@
         }
       }
     },
+    "Translate the selected text:\n{selection}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate the selected text:\n{selection}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译所选文字：\n{selection}"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯所選文字：\n{selection}"
+          }
+        }
+      }
+    },
     "Undo Duplicate Merge": {
       "localizations": {
         "zh-Hans": {
@@ -153768,6 +154252,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "請填 A1 風格範圍（例如 A1:A10）。"
+          }
+        }
+      }
+    },
+    "Use {selection} where the selected text should go.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use {selection} where the selected text should go."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 {selection} 标记所选文字插入的位置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 {selection} 標記所選文字插入的位置。"
           }
         }
       }

@@ -4611,6 +4611,28 @@
         }
       }
     },
+    "Depends on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depends on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依赖任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依賴任務"
+          }
+        }
+      }
+    },
     "•": {
       "localizations": {
         "en": {
@@ -40594,6 +40616,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已觸發事件（最近 %lld）"
+          }
+        }
+      }
+    },
+    "Fires only after every dependency succeeded in this cycle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fires only after every dependency succeeded in this cycle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次周期内所有依赖都成功后才投递"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次週期內所有依賴都成功後才投遞"
           }
         }
       }
@@ -152596,6 +152640,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "用已開啟的符合分頁驗證此適配器"
+          }
+        }
+      }
+    },
+    "Waiting for dependencies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for dependencies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待依赖完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待依賴完成"
           }
         }
       }

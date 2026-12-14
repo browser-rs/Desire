@@ -27321,6 +27321,85 @@ func testMonthlyOnceSchedule() {
 }
 testMonthlyOnceSchedule()
 
+func testTaskDAGCore() {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    let nodes = [
+        TaskDAGCore.Node(name: "A"),
+        TaskDAGCore.Node(name: "B"),
+        TaskDAGCore.Node(name: "C", dependsOn: ["A", "B"]),
+    ]
+    check("DAG：菱形依赖无环", !TaskDAGCore.hasCycle(nodes: nodes))
+    check("DAG：合法依赖通过校验",
+          TaskDAGCore.validationError(task: "C", dependencies: ["A", "B"], nodes: nodes) == nil)
+    check("DAG：自指被拒",
+          TaskDAGCore.validationError(task: "A", dependencies: ["A"], nodes: nodes)?
+            .contains("itself") == true)
+    check("DAG：未知任务被拒",
+          TaskDAGCore.validationError(task: "A", dependencies: ["Z"], nodes: nodes)?
+            .contains("Z") == true)
+    check("DAG：超过 5 个前驱被拒",
+          TaskDAGCore.validationError(
+            task: "C", dependencies: ["A", "B", "D", "E", "F", "G"],
+            nodes: nodes + [.init(name: "D"), .init(name: "E"),
+                            .init(name: "F"), .init(name: "G")])?
+            .contains("too many") == true)
+    check("DAG：dependsOn 成环被拒",
+          TaskDAGCore.validationError(
+            task: "A", dependencies: ["B"],
+            nodes: [TaskDAGCore.Node(name: "A"),
+                    TaskDAGCore.Node(name: "B", dependsOn: ["A"])])?
+            .contains("loop") == true)
+    check("DAG：环检测覆盖 chainTo 混用",
+          TaskDAGCore.hasCycle(nodes: [
+            TaskDAGCore.Node(name: "A", dependsOn: ["B"]),
+            TaskDAGCore.Node(name: "B", chainTo: "A"),
+          ]))
+    let runs = [
+        TaskDAGCore.RunSummary(task: "A", at: t0.addingTimeInterval(5), success: true),
+        TaskDAGCore.RunSummary(task: "B", at: t0.addingTimeInterval(6), success: true),
+    ]
+    check("DAG：全部成功 → satisfied",
+          TaskDAGCore.verdict(dependencies: ["A", "B"], runs: runs, since: t0,
+                              now: t0.addingTimeInterval(10), deadline: nil) == .satisfied)
+    check("DAG：缺一个 → waiting 列出缺的",
+          TaskDAGCore.verdict(dependencies: ["A", "B"], runs: Array(runs.prefix(1)), since: t0,
+                              now: t0.addingTimeInterval(10), deadline: nil) == .waiting(["B"]))
+    check("DAG：前驱已投递未结束 → waiting",
+          TaskDAGCore.verdict(dependencies: ["A"], runs: [
+            TaskDAGCore.RunSummary(task: "A", at: t0.addingTimeInterval(2), success: nil),
+          ], since: t0, now: t0.addingTimeInterval(3), deadline: nil) == .waiting(["A"]))
+    check("DAG：前驱失败 → failed(名字)",
+          TaskDAGCore.verdict(dependencies: ["A", "B"], runs: [
+            TaskDAGCore.RunSummary(task: "A", at: t0.addingTimeInterval(5), success: true),
+            TaskDAGCore.RunSummary(task: "B", at: t0.addingTimeInterval(5), success: false),
+          ], since: t0, now: t0.addingTimeInterval(10), deadline: nil) == .failed("B"))
+    check("DAG：周期边界之前的成功不算",
+          TaskDAGCore.verdict(dependencies: ["A"], runs: [
+            TaskDAGCore.RunSummary(task: "A", at: t0.addingTimeInterval(-10), success: true),
+          ], since: t0, now: t0.addingTimeInterval(10), deadline: nil) == .waiting(["A"]))
+    check("DAG：超过周期 → timedOut",
+          TaskDAGCore.verdict(dependencies: ["A"], runs: [], since: t0,
+                              now: t0.addingTimeInterval(100),
+                              deadline: t0.addingTimeInterval(50)) == .timedOut)
+    check("DAG：渲染按任务名替换输出",
+          TaskDAGCore.render(prompt: "合并 {{prev.A.output}} 与 {{prev.B.output}} / {{prev.C.output}}",
+                             outputs: [("A", "alpha"), ("B", "beta")])
+            == "合并 alpha 与 beta / {{prev.C.output}}")
+    let long = String(repeating: "x", count: TaskDAGCore.outputLimit + 10)
+    check("DAG：超长输出截断",
+          TaskDAGCore.render(prompt: "{{prev.A.output}}", outputs: [("A", long)]).count
+            == TaskDAGCore.outputLimit)
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let start = calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 9))!
+    let deadlineDaily = TaskDAGCore.deadline(rule: .daily(hour: 9, minute: 0),
+                                             pendingSince: start, calendar: calendar)
+    check("DAG：等待超时 = 下一应跑时刻",
+          deadlineDaily == calendar.date(from: DateComponents(year: 2026, month: 3,
+                                                              day: 2, hour: 9)))
+}
+testTaskDAGCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

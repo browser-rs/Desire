@@ -55,6 +55,13 @@ extension AutomationServer {
                 row["feedDropped"] = dropped
             }
             row["lastTriggeredAt"] = t.lastTriggeredAt.map { $0.timeIntervalSince1970 } ?? NSNull()
+            if let deps = t.dependsOn, !deps.isEmpty {
+                row["dependsOn"] = deps
+                row["dependencyState"] = t.pendingSince != nil ? "waiting" : "idle"
+                if let pendingSince = t.pendingSince {
+                    row["pendingSince"] = pendingSince.timeIntervalSince1970
+                }
+            }
             let today = AgentScheduler.shared.spendToday(for: t.name)
             let month = AgentScheduler.shared.spend(for: t.name)
             row["todayTokens"] = today.totalTokens
@@ -99,7 +106,19 @@ extension AutomationServer {
 
     static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil, trigger: [String: Any]? = nil,
                    timeZone: String? = nil, monthlyDay: Int? = nil,
-                   onceAt: String? = nil) throws -> [String: Any] {
+                   onceAt: String? = nil, dependsOn: [String]? = nil) throws -> [String: Any] {
+        // 多前驱依赖（v0.9.23 ④-2）：创建后校验并写入；失败把刚建的任务删掉。
+        func applyDependencies(_ payload: inout [String: Any]) -> [String: Any]? {
+            guard let dependsOn, !dependsOn.isEmpty else { return nil }
+            let result = AgentScheduler.shared.setDependencies(from: name, to: dependsOn)
+            if result.hasPrefix("Error:") {
+                _ = AgentScheduler.shared.remove(named: name)
+                payload = ["error": String(result.dropFirst("Error: ".count))]
+                return payload
+            }
+            payload["dependsOn"] = AgentScheduler.shared.dependencies(of: name)
+            return nil
+        }
         // 事件触发（v0.9.19 ④-1）：folder（目录路径）或 deeplink（触发名）。
         let parsedTrigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
             guard let trigger,
@@ -179,6 +198,7 @@ extension AutomationServer {
             var payload: [String: Any] = ["ok": true, "name": name,
                                           "jobTemplate": jobTemplate]
             if let targetID { payload["target"] = targetID.uuidString }
+            if let failure = applyDependencies(&payload) { return failure }
             return payload
         }
         if let builtin {
@@ -200,6 +220,7 @@ extension AutomationServer {
             }
             var payload: [String: Any] = ["ok": true, "name": name, "builtin": builtin]
             if let targetID { payload["target"] = targetID.uuidString }
+            if let failure = applyDependencies(&payload) { return failure }
             return payload
         }
         // 多窗口联动：window = 调度器注册 id（见 GET /agent/windows）；缺省 =
@@ -222,6 +243,7 @@ extension AutomationServer {
         if let parsedTrigger { AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id) }
         var payload: [String: Any] = ["ok": true, "name": name]
         if let targetID { payload["target"] = targetID.uuidString }
+        if let failure = applyDependencies(&payload) { return failure }
         return payload
     }
 

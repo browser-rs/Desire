@@ -74,6 +74,11 @@ final class AgentScheduler: ObservableObject {
         /// 任务时区（v0.9.21 ④-2）：IANA 标识（如 Asia/Shanghai）；nil = 本机。
         /// 非法标识回退本机。旧文件缺键 = nil。
         var timeZone: String? = nil
+        /// 多前驱依赖（v0.9.23 ④-2）：本次周期内这些任务全部成功才投递；
+        /// nil/空 = 老路径（按时间或 chainTo）。旧文件缺键 = nil。
+        var dependsOn: [String]? = nil
+        /// 等待依赖的起始时刻（非 nil = 等待中；随任务落盘，重启后仍等待）。
+        var pendingSince: Date? = nil
 
         /// 事件触发配置：文件夹监控或 `desire://task/<name>` 深链。
         struct TaskTrigger: Codable, Equatable {
@@ -345,6 +350,7 @@ final class AgentScheduler: ObservableObject {
             case .once(let at): row["onceAt"] = ISO8601DateFormatter().string(from: at)
             }
             if let chain = task.chainTo { row["chainTo"] = chain }
+            if let deps = task.dependsOn, !deps.isEmpty { row["dependsOn"] = deps }
             if let template = task.jobTemplate { row["jobTemplate"] = template }
             if let budget = task.dailyTokenBudget { row["dailyTokenBudget"] = budget }
             if task.deferInQuietHours == true { row["deferQuiet"] = true }
@@ -397,6 +403,9 @@ final class AgentScheduler: ObservableObject {
                 setDailyTokenBudget(budget, for: task.id)
             }
             if let chain = row["chainTo"] as? String { setChain(from: name, to: chain) }
+            if let deps = row["dependsOn"] as? [String], !deps.isEmpty {
+                setDependencies(from: name, to: deps)
+            }
             if row["deferQuiet"] as? Bool == true { setQuietDeferral(named: name, true) }
             added += 1
         }
@@ -816,12 +825,69 @@ final class AgentScheduler: ObservableObject {
                 if current == name { return "Error: chain would form a loop through \(name)" }
                 cursor = tasks.first(where: { $0.name == current })?.chainTo
             }
+            // 与 dependsOn 混用时也防环（v0.9.23 ④-2）：把两套边合起来看。
+            let nodes = chainNodes.map { node -> TaskDAGCore.Node in
+                let deps = tasks.first(where: { $0.name == node.name })?.dependsOn ?? []
+                return TaskDAGCore.Node(name: node.name, dependsOn: deps,
+                                        chainTo: node.name == name ? chainedName : node.chainTo)
+            }
+            if TaskDAGCore.hasCycle(nodes: nodes) {
+                return "Error: chain would form a loop through \(name)"
+            }
         }
         guard let idx = tasks.firstIndex(where: { $0.name == name }) else { return "Error: gone" }
         tasks[idx].chainTo = chainedName
         save()
         return chainedName.map { "Chained: \(name) → \($0) (fires after a successful run)" }
             ?? "Chain removed from \(name)"
+    }
+
+    /// 设置多前驱依赖（v0.9.23 ④-2）：nil/空 = 清空回老路径。
+    @discardableResult
+    func setDependencies(from name: String, to dependencies: [String]?) -> String {
+        guard tasks.contains(where: { $0.name == name }) else {
+            return "Error: no task named \(name)"
+        }
+        let trimmed = (dependencies ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard let idx = tasks.firstIndex(where: { $0.name == name }) else {
+            return "Error: gone"
+        }
+        if trimmed.isEmpty {
+            tasks[idx].dependsOn = nil
+            tasks[idx].pendingSince = nil
+            save()
+            return "Dependencies cleared for \(name)"
+        }
+        let nodes = chainNodes.map { node -> TaskDAGCore.Node in
+            let deps = tasks.first(where: { $0.name == node.name })?.dependsOn ?? []
+            return TaskDAGCore.Node(name: node.name, dependsOn: deps, chainTo: node.chainTo)
+        }
+        if let error = TaskDAGCore.validationError(task: name, dependencies: trimmed,
+                                                   nodes: nodes) {
+            return "Error: \(error)"
+        }
+        tasks[idx].dependsOn = trimmed
+        tasks[idx].pendingSince = nil
+        save()
+        return "Dependencies set for \(name): \(trimmed.joined(separator: ", "))"
+    }
+
+    /// E2E/调试（v0.9.23 ④-2）：追加一条运行记录（驱动 DAG 判定；不投递）。
+    @discardableResult
+    func seedRun(taskName: String, success: Bool?, status: String, output: String?,
+                 at: Date = Date()) -> UUID {
+        let record = RunRecord(id: UUID(), taskName: taskName, firedAt: at, finishedAt: at,
+                               status: status, success: success, error: nil, attempts: 1,
+                               prompt: nil, output: output, catchUp: nil, scheduledFor: nil)
+        recordRun(record)
+        return record.id
+    }
+
+    /// 依赖任务名（面板/桥共用的当前视图）。
+    func dependencies(of name: String) -> [String] {
+        tasks.first(where: { $0.name == name })?.dependsOn ?? []
     }
 
     /// 锁屏期间挂起，解锁后（15s 内）重投；任务被删/禁用就放弃。
@@ -977,7 +1043,8 @@ final class AgentScheduler: ObservableObject {
                          promptOverride: String? = nil,
                          chainPreviousTask: String? = nil,
                          chainPreviousOutput: String? = nil,
-                         catchUp: Bool = false, scheduledFor: Date? = nil) {
+                         catchUp: Bool = false, scheduledFor: Date? = nil,
+                         dagOutputs: [(task: String, output: String)]? = nil) {
         let taskIndex = tasks.firstIndex(where: { $0.id == task.id })
         let basePrompt = promptOverride ?? task.prompt
         let packsBlock = ContextPackStore.shared.promptBlock(
@@ -1073,6 +1140,10 @@ final class AgentScheduler: ObservableObject {
             // 链上下文（v0.8.81 批 5）：命令模板的参数也支持 {{prev.*}}；
             // 没有链上下文时逐字节保持原参数。
             let renderedArgs = template.args.map { arg in
+                // DAG 输出合并（v0.9.23 ④-2）：按 dependsOn 顺序各自的输出。
+                if let dagOutputs {
+                    return TaskDAGCore.render(prompt: arg, outputs: dagOutputs)
+                }
                 guard let chainPreviousTask, let chainPreviousOutput else { return arg }
                 return TaskChainTemplate.render(prompt: arg,
                                                 previousTask: chainPreviousTask,
@@ -1450,6 +1521,11 @@ final class AgentScheduler: ObservableObject {
         let catchUpEnabled = AppPrefs.defaults.object(forKey: "agent.catchUpMissedRuns") as? Bool ?? true
         for idx in tasks.indices where tasks[idx].isEnabled {
             let task = tasks[idx]
+            // DAG 任务（v0.9.23 ④-2）：到点只标记等待，由协调器按前驱结果投递。
+            if let deps = task.dependsOn, !deps.isEmpty {
+                if evaluateDAGTask(index: idx, now: now) { firedAny = true }
+                continue
+            }
             let decision = ScheduleDue.evaluate(
                 rule: Self.scheduleRule(for: task.recurrence),
                 createdAt: task.createdAt,
@@ -1479,6 +1555,78 @@ final class AgentScheduler: ObservableObject {
         }
         if firedAny { save() }
         return firedNames
+    }
+
+    /// DAG 协调器（v0.9.23 ④-2）：返回是否有状态变化（需要 save）。
+    /// 到点 → `pendingSince` 标记等待；每次判定都看前驱在**本周期**（边界 =
+    /// `lastFiredAt ?? createdAt`）里的最新运行：
+    /// - 全部成功 → 按 dependsOn 顺序渲染 `{{prev.<task>.output}}` 后投递；
+    /// - 任一失败 → 记一条 skipped run（`skipped (dependency failed (<task>))`）；
+    /// - 等到本任务的下一应跑时刻还没齐 → 超时跳过（`skipped (dependency timed out)`）。
+    private func evaluateDAGTask(index idx: Int, now: Date) -> Bool {
+        let task = tasks[idx]
+        guard let deps = task.dependsOn, !deps.isEmpty else { return false }
+        let calendar = Self.calendar(forTimeZone: task.timeZone)
+        let rule = Self.scheduleRule(for: task.recurrence)
+        var pending = task.pendingSince
+        if pending == nil {
+            let catchUpEnabled = AppPrefs.defaults.object(forKey: "agent.catchUpMissedRuns") as? Bool ?? true
+            let decision = ScheduleDue.evaluate(
+                rule: rule, createdAt: task.createdAt, lastFiredAt: task.lastFiredAt,
+                now: now, calendar: calendar, catchUpEnabled: catchUpEnabled)
+            guard decision.isDue else { return false }
+            // 等待窗口从"发现到点"这一刻起算（补跑迟到数小时也不会一上来就超时）。
+            pending = now
+            tasks[idx].pendingSince = pending
+            tasks[idx].lastResult = "waiting for dependencies"
+        }
+        guard let cycleStart = pending else { return false }
+        let boundary = task.lastFiredAt ?? task.createdAt
+        let summaries = runs.map {
+            TaskDAGCore.RunSummary(task: $0.taskName, at: $0.firedAt, success: $0.success)
+        }
+        let deadline = TaskDAGCore.deadline(rule: rule, pendingSince: cycleStart,
+                                            calendar: calendar)
+        switch TaskDAGCore.verdict(dependencies: deps, runs: summaries, since: boundary,
+                                   now: now, deadline: deadline) {
+        case .waiting:
+            if tasks[idx].lastResult != "waiting for dependencies" {
+                tasks[idx].lastResult = "waiting for dependencies"
+            }
+            return true
+        case .failed(let dep):
+            finishDAGSkipped(index: idx, reason: "dependency failed (\(dep))", now: now)
+            return true
+        case .timedOut:
+            finishDAGSkipped(index: idx, reason: "dependency timed out", now: now)
+            return true
+        case .satisfied:
+            var outputs: [(task: String, output: String)] = []
+            for dep in deps {
+                let latest = runs
+                    .filter { $0.taskName == dep && $0.firedAt >= boundary && $0.success == true }
+                    .max { $0.firedAt < $1.firedAt }
+                outputs.append((dep, latest?.output ?? ""))
+            }
+            let rendered = TaskDAGCore.render(prompt: task.prompt, outputs: outputs)
+            tasks[idx].pendingSince = nil
+            tasks[idx].lastFiredAt = now
+            Self.log.info("task DAG: '\(task.name, privacy: .public)' deps satisfied → deliver")
+            deliver(task: tasks[idx], promptOverride: rendered, catchUp: false,
+                    scheduledFor: cycleStart, dagOutputs: outputs)
+            return true
+        }
+    }
+
+    private func finishDAGSkipped(index idx: Int, reason: String, now: Date) {
+        let task = tasks[idx]
+        tasks[idx].pendingSince = nil
+        tasks[idx].lastFiredAt = now
+        tasks[idx].lastResult = "skipped (\(reason))"
+        recordRun(RunRecord(id: UUID(), taskName: task.name, firedAt: now, finishedAt: now,
+                            status: "skipped", success: nil, error: reason, attempts: 1,
+                            prompt: nil, catchUp: false, scheduledFor: nil))
+        Self.log.info("task '\(task.name, privacy: .public)' skipped: \(reason, privacy: .public)")
     }
 
     /// 面板日历/桥用：从 `after` 起该任务的下一次运行（不含补跑语义）。

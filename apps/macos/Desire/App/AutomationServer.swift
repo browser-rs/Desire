@@ -1031,6 +1031,8 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/forecast", "Read-only next-run forecast for one scheduled task: median tokens/USD from recent successful runs, today's remaining budget and whether the next run may exceed it", params: ["name:string"], example: #"-d '{"name":"daily digest"}'"#)
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
         ep("POST", "/agent/tasks/evaluate", "Run the due-check now (E2E/debug; optional now=ISO-8601 simulates the clock); returns fired task names", params: ["now?:ISO-8601"], example: #"-d '{"now":"2026-12-15T09:01:00Z"}'"#)
+        ep("POST", "/agent/tasks/dependencies", "Set a task's dependency list (all must succeed in the cycle before it fires; max 5; no cycles)", params: ["name:string", "dependsOn:[string]"], example: #"-d '{"name":"report","dependsOn":["fetchA","fetchB"]}'"#)
+        ep("POST", "/agent/tasks/runs/seed", "Append a run record for a task (E2E/debug: drive dependency verdicts without delivering)", params: ["name:string", "success?:bool", "status?:string", "output?:string", "at?:ISO-8601"], example: #"-d '{"name":"fetchA","success":true,"output":"ok"}'"#)
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
         ep("GET", "/agent/crew", "Tab Crew status (per-subtask progress + reports)", example: "…/agent/crew")
         ep("POST", "/agent/crew/cancel", "Cancel the whole crew (or one subtask)", params: ["index?:int"], example: "-d '{}'")
@@ -6877,7 +6879,8 @@ case ("GET", "/state"):
                     trigger: body["trigger"] as? [String: Any],
                     timeZone: Self.string(body, "timeZone"),
                     monthlyDay: body["monthlyDay"] as? Int,
-                    onceAt: Self.string(body, "onceAt")
+                    onceAt: Self.string(body, "onceAt"),
+                    dependsOn: body["dependsOn"] as? [String]
                 ))
             case ("GET", "/agent/tasks/triggers"):
                 return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary])
@@ -6896,6 +6899,42 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "name": name,
                                       "timeZone": resolved.identifier,
                                       "valid": resolved.valid])
+            case ("POST", "/agent/tasks/dependencies"):
+                guard let name = Self.string(body, "name"), !name.isEmpty else {
+                    return try Self.json(["error": "missing name"])
+                }
+                let deps = body["dependsOn"] as? [String] ?? []
+                let result = AgentScheduler.shared.setDependencies(from: name, to: deps)
+                if result.hasPrefix("Error:") {
+                    return try Self.json(["error": String(result.dropFirst("Error: ".count))])
+                }
+                return try Self.json(["ok": true, "name": name,
+                                      "dependsOn": AgentScheduler.shared.dependencies(of: name),
+                                      "result": result])
+            case ("POST", "/agent/tasks/runs/seed"):
+                // E2E/调试（v0.9.23 ④-2）：追加一条运行记录驱动 DAG 判定（不投递）。
+                guard let name = Self.string(body, "name"), !name.isEmpty else {
+                    return try Self.json(["error": "missing name"])
+                }
+                let success = body["success"] as? Bool
+                let status = Self.string(body, "status")
+                    ?? (success == true ? "success" : success == false ? "failed" : "delivered")
+                let output = Self.string(body, "output")
+                let at: Date
+                if let raw = Self.string(body, "at"), !raw.isEmpty {
+                    let formatter = ISO8601DateFormatter()
+                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    guard let parsed = formatter.date(from: raw)
+                        ?? ISO8601DateFormatter().date(from: raw) else {
+                        return try Self.json(["error": "at must be ISO-8601"])
+                    }
+                    at = parsed
+                } else {
+                    at = Date()
+                }
+                let id = AgentScheduler.shared.seedRun(taskName: name, success: success,
+                                                       status: status, output: output, at: at)
+                return try Self.json(["ok": true, "id": id.uuidString, "name": name])
             case ("POST", "/agent/tasks/evaluate"):
                 // 立即跑一次到点判定（E2E/调试）：可传 now 模拟时刻；返回本次触发的任务名。
                 let rawNow = Self.string(body, "now")

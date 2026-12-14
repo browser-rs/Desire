@@ -2264,6 +2264,18 @@
           ]
         }
       ]
+    },
+    "task-dag": {
+      "what": "任务 DAG / 多前驱依赖（v0.9.23 ④-2）：等待/满足/失败跳过/超时跳过、校验（自指/未知/上限/环）、重启后 pending 仍在",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/task-dag-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

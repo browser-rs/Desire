@@ -503,6 +503,8 @@ private struct AgentTaskEditorSheet: View {
     @State private var minuteText = "0"
     @State private var dayText = "1"
     @State private var onceDate = Date().addingTimeInterval(3600)
+    /// 多前驱依赖（v0.9.23 ④-2）：勾选的已存在任务名。
+    @State private var selectedDeps: Set<String> = []
     @State private var failureText: String?
     /// 夜间窗口（v0.8.19）：免打扰时段顺延到窗口结束。
     @State private var deferQuiet = false
@@ -590,6 +592,28 @@ private struct AgentTaskEditorSheet: View {
                           text: $taskTimeZone)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12))
+
+                if !store.tasks.isEmpty {
+                    Text("Depends on")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Menu {
+                        ForEach(store.tasks.map(\.name), id: \.self) { candidate in
+                            Toggle(candidate, isOn: Binding(
+                                get: { selectedDeps.contains(candidate) },
+                                set: { isOn in
+                                    if isOn { selectedDeps.insert(candidate) }
+                                    else { selectedDeps.remove(candidate) }
+                                }))
+                        }
+                    } label: {
+                        Text(selectedDeps.isEmpty
+                             ? String(localized: "None")
+                             : selectedDeps.sorted().joined(separator: ", "))
+                            .font(.system(size: 12))
+                    }
+                    .help(String(localized: "Fires only after every dependency succeeded in this cycle"))
+                }
 
                 Picker(String(localized: "Interval"), selection: $scheduleKind) {
                     Text("Minutes").tag("minutes")
@@ -733,6 +757,15 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
         }()
         if let task = store.add(name: name, prompt: prompt, recurrence: recurrence,
                                 trigger: trigger) {
+            if !selectedDeps.isEmpty {
+                let result = store.setDependencies(from: task.name,
+                                                   to: Array(selectedDeps).sorted())
+                if result.hasPrefix("Error:") {
+                    store.remove(task.id)
+                    failureText = String(result.dropFirst("Error: ".count))
+                    return
+                }
+            }
             store.setQuietDeferral(named: name, deferQuiet)
             store.setTimeZone(taskTimeZone, for: task.id)
             dismiss()
@@ -890,6 +923,18 @@ private struct AgentTaskCard: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.secondary.opacity(0.10)))
+                if let deps = task.dependsOn, !deps.isEmpty {
+                    Label(deps.joined(separator: ", "), systemImage: "arrow.triangle.merge")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(task.pendingSince != nil ? AnyShapeStyle(.orange)
+                                                                  : AnyShapeStyle(.secondary))
+                        .help(String(localized: "Fires only after every dependency succeeded in this cycle"))
+                    if task.pendingSince != nil {
+                        Text(String(localized: "Waiting for dependencies"))
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.orange)
+                    }
+                }
                 if let zone = task.timeZone, !zone.isEmpty {
                     let resolved = TaskCalendar.resolvedTimeZone(zone)
                     Label(resolved.valid ? resolved.identifier

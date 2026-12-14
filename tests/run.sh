@@ -67,6 +67,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentSlashParsing.swift
   apps/macos/Desire/Features/Agent/AgentConversationExport.swift
   apps/macos/Desire/Features/Agent/AgentConversationCodec.swift
+  apps/macos/Desire/Features/Agent/TaskDAGCore.swift
   apps/macos/Desire/Features/Agent/SkillScanner.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryKB.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryModels.swift

@@ -7152,6 +7152,11 @@ case ("GET", "/state"):
                     decision: Self.string(body, "decision") ?? "",
                     host: Self.string(body, "host")
                 ))
+            case ("POST", "/approvals/policy/mode"):
+                return try Self.json(Self.setApprovalMode(
+                    toolName: Self.string(body, "tool") ?? "",
+                    mode: Self.string(body, "mode") ?? ""
+                ))
             case ("POST", "/approvals/policy/remove"):
                 return try Self.json(Self.removeApprovalPolicy(
                     toolName: Self.string(body, "tool") ?? "",

@@ -1861,10 +1861,26 @@ extension AutomationServer {
     }
 
     static func approvalPolicies() throws -> [String: Any] {
-        ["rules": ApprovalPolicyStore.shared.rules.map { r -> [String: Any] in
-            ["tool": r.toolName, "decision": r.decision.rawValue,
-             "host": r.host ?? ""]
+        let rules = ApprovalPolicyStore.shared.rules
+        return ["rules": rules.map { r -> [String: Any] in
+            let mode = (r.host == nil)
+                ? ToolGateCore.mode(of: r.toolName, rules: rules).rawValue
+                : r.decision.rawValue
+            return ["tool": r.toolName, "decision": r.decision.rawValue,
+                    "mode": mode, "host": r.host ?? ""]
         }]
+    }
+
+    /// 三态权限（v0.9.22 ②-1）：全局 allow / ask / deny；站点级规则不动。
+    static func setApprovalMode(toolName: String, mode: String) throws -> [String: Any] {
+        guard let parsed = ToolGateCore.Mode(rawValue: mode) else {
+            return ["error": "mode must be allow | ask | deny"]
+        }
+        guard !toolName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return ["error": "missing tool"]
+        }
+        ApprovalPolicyStore.shared.setToolMode(toolName, parsed)
+        return ["ok": true, "tool": toolName, "mode": parsed.rawValue]
     }
 
     static func addApprovalPolicy(toolName: String, decision: String,

@@ -50,6 +50,48 @@ nonisolated enum ToolGateCore {
         names.filter { !disabled.contains($0) }
     }
 
+    /// 能力页上的三态（v0.9.22 ②-1）：总是允许 / 询问 / 禁用。
+    /// "询问" = 没有全局规则；站点级规则不参与这里的显示。
+    enum Mode: String, CaseIterable, Hashable {
+        case allow
+        case ask
+        case deny
+    }
+
+    /// 当前全局模式（同名多条时最后一条生效，与 `effectiveRule` 同口径）。
+    static func mode(of toolName: String, rules: [ApprovalPolicy]) -> Mode {
+        guard let rule = rules.last(where: { $0.toolName == toolName && $0.host == nil }) else {
+            return .ask
+        }
+        switch rule.decision {
+        case .allow: return .allow
+        case .deny: return .deny
+        }
+    }
+
+    /// 三态落到全局规则上（站点级规则不动）。ask = 删除全局规则（回到每次询问）。
+    static func settingMode(_ rules: [ApprovalPolicy], toolName: String,
+                            mode: Mode) -> [ApprovalPolicy] {
+        var next = rules
+        let name = toolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return next }
+        if mode == .ask {
+            next.removeAll { $0.toolName == name && $0.host == nil }
+            return next
+        }
+        let decision: ApprovalPolicy.Decision = mode == .allow ? .allow : .deny
+        if let index = next.lastIndex(where: { $0.toolName == name && $0.host == nil }) {
+            guard next[index].decision != decision || next[index].suspendedDecision != nil else {
+                return next
+            }
+            next[index].decision = decision
+            next[index].suspendedDecision = nil
+        } else {
+            next.append(ApprovalPolicy(toolName: name, decision: decision))
+        }
+        return next
+    }
+
     /// 关掉它之前要不要先问一句。
     static func needsConfirmation(_ toolName: String) -> Bool {
         criticalTools.contains(toolName)

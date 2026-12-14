@@ -10838,6 +10838,31 @@ func testToolGateCore() {
     } else {
         check("审批规则：旧文件缺 suspendedDecision 解码为 nil", false)
     }
+
+    // 三态（v0.9.22 ②-1）：总是允许 / 询问 / 禁用。
+    let askBase: [ApprovalPolicy] = []
+    check("三态：无规则 = 询问", ToolGateCore.mode(of: "click", rules: askBase) == .ask)
+    let allowRules = ToolGateCore.settingMode(askBase, toolName: "click", mode: .allow)
+    check("三态：allow 写全局 allow", ToolGateCore.mode(of: "click", rules: allowRules) == .allow)
+    let askRules = ToolGateCore.settingMode(allowRules, toolName: "click", mode: .ask)
+    check("三态：ask 删除全局规则",
+          askRules.isEmpty && ToolGateCore.mode(of: "click", rules: askRules) == .ask)
+    let denyRules = ToolGateCore.settingMode(allowRules, toolName: "click", mode: .deny)
+    check("三态：allow → deny 改同一条",
+          ToolGateCore.mode(of: "click", rules: denyRules) == .deny && denyRules.count == 1)
+    check("三态：站点规则不参与显示", ToolGateCore.mode(
+        of: "click",
+        rules: [ApprovalPolicy(toolName: "click", host: "a.test", decision: .allow)]) == .ask)
+    let siteAndGlobal = ToolGateCore.settingMode(
+        [ApprovalPolicy(toolName: "click", host: "a.test", decision: .deny)],
+        toolName: "click", mode: .ask)
+    check("三态：ask 只删全局、站点规则保留",
+          siteAndGlobal.count == 1 && siteAndGlobal[0].host == "a.test"
+            && siteAndGlobal[0].decision == .deny)
+    check("三态：同值幂等",
+          ToolGateCore.settingMode(allowRules, toolName: "click", mode: .allow) == allowRules)
+    check("三态：空工具名忽略",
+          ToolGateCore.settingMode(allowRules, toolName: "  ", mode: .deny) == allowRules)
 }
 func testApprovalPolicyHost() {
     let globalAllow = ApprovalPolicy(toolName: "click", decision: .allow)

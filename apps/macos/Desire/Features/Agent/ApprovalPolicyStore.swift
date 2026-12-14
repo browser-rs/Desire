@@ -98,6 +98,14 @@ final class ApprovalPolicyStore: ObservableObject {
         saveRules()
     }
 
+    /// 能力页三态（v0.9.22 ②-1）：总是允许 / 询问 / 禁用。
+    func setToolMode(_ toolName: String, _ mode: ToolGateCore.Mode) {
+        let next = ToolGateCore.settingMode(rules, toolName: toolName, mode: mode)
+        guard next != rules else { return }
+        rules = next
+        saveRules()
+    }
+
     // MARK: - History
 
     func recordHistory(toolName: String, decision: String, source: String,

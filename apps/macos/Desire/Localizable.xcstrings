@@ -131276,6 +131276,38 @@
         }
       }
     },
+    "The agent can call this tool without asking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 可以直接调用此工具，不再询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 可以直接呼叫此工具，不再詢問"
+          }
+        }
+      }
+    },
+    "The agent cannot call this tool": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 不能调用此工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 不能呼叫此工具"
+          }
+        }
+      }
+    },
     "Trust removed.": {
       "localizations": {
         "zh-Hans": {
@@ -151326,6 +151358,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %lld 頁——演講者備註"
+          }
+        }
+      }
+    },
+    "The agent asks before calling this tool": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 调用此工具前会先询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 呼叫此工具前會先詢問"
           }
         }
       }

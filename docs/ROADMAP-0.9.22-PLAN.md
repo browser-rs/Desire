@@ -281,6 +281,19 @@ Desire 只有手动清理。
 
 **依赖与顺序**：批 B；与 ③-1 无依赖。
 
+**已落地（2026-12-14）**：
+- `ToolGateCore.Mode`（allow/ask/deny）+ `mode(of:rules:)` + `settingMode`（ask = 删全局
+  规则；站点级规则不动）；`ApprovalPolicyStore.setToolMode`；能力页行尾从 Toggle 换成
+  菜单式 Picker（标识 `agent.tool.mode.<tool>`，AXValue = 当前档文案）；关键工具切禁用
+  仍走确认框。桥 `GET /approvals/policy` 每行补 `mode` + `POST /approvals/policy/mode`。
+- **验收数字**：harness **7029/0**（新增 8 条三态断言）；E2E `agent-tool-toggle` 8/8
+  + 界面段 13 项跳过（屏幕锁定——**未验**）；`agent-eval E83` 53/53（两态语义未回退）。
+  Debug 零警告；新增 3 条三语键。
+- **与计划的出入**：没有单独新增 E86——E83 已覆盖 deny/allow 的工具表与硬调，三态迁移由
+  harness + E2E 覆盖；站点×工具三态按开放问题 4 留到下一版。
+- **没有自动覆盖的**：Picker 菜单项的真实点击（锁屏，界面段整体跳过）；「总是允许」的
+  对话级效果（E83 只验工具表；allow 后不弹审批的模型回合没有新 eval）。
+
 ### ②-2 消息引用（P2）
 
 **用户场景**：长对话里想问"你刚才第二条说的那个方案，换成 X 会怎样"——现在只能重新描述

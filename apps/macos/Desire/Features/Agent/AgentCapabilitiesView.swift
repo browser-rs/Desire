@@ -248,7 +248,7 @@ struct AgentCapabilitiesView: View {
             isPresented: $showDisableConfirm, titleVisibility: .visible
         ) {
             Button(String(localized: "Turn Off"), role: .destructive) {
-                if let name = pendingDisable { approvalStore.setToolEnabled(name, false) }
+                if let name = pendingDisable { approvalStore.setToolMode(name, .deny) }
                 pendingDisable = nil
             }
             Button(String(localized: "Cancel"), role: .cancel) { pendingDisable = nil }
@@ -298,36 +298,54 @@ struct AgentCapabilitiesView: View {
             }
             StatusPill(text: risk.label, kind: risk.pillKind)
                 .padding(.top, 1)
-            // 工具开关（v0.9.21 ②-1）：关 = 全局 deny 规则；只能关、不能在这里"总是允许"。
-            Toggle("", isOn: Binding(
-                get: { !turnedOff },
-                set: { setToolEnabled(tool.function.name, $0) }))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
-                .accessibilityLabel(tool.function.name)
-                // 提示随状态变：关着的开关再写"禁用后…"是反的。
-                .help(turnedOff
-                      ? String(localized: "Turn on to let the agent call this tool again")
-                      : String(localized: "Turn off to keep the agent from calling this tool"))
-                .accessibilityHint(turnedOff
-                                   ? String(localized: "Turn on to let the agent call this tool again")
-                                   : String(localized: "Turn off to keep the agent from calling this tool"))
-                .accessibilityIdentifier("agent.tool.toggle.\(tool.function.name)")
+            // 工具权限三态（v0.9.22 ②-1）：总是允许 / 询问 / 禁用。
+            // 只动全局规则；站点级规则在站点弹层里单独管。
+            toolModePicker(tool.function.name)
                 .padding(.top, 2)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
 
-    /// 开关落到全局规则上（站点级规则不动）；会断沟通 / 断工具加载的先确认。
-    private func setToolEnabled(_ name: String, _ enabled: Bool) {
-        guard !enabled, ToolGateCore.needsConfirmation(name) else {
-            approvalStore.setToolEnabled(name, enabled)
+    /// 三态选择器（v0.9.22 ②-1）：选中值直接来自全局规则（同名多条取最后一条）。
+    @ViewBuilder
+    private func toolModePicker(_ name: String) -> some View {
+        let mode = ToolGateCore.mode(of: name, rules: approvalStore.rules)
+        Picker("", selection: Binding(
+            get: { ToolGateCore.mode(of: name, rules: approvalStore.rules) },
+            set: { setToolMode(name, $0) })) {
+            Text(String(localized: "Always Allow")).tag(ToolGateCore.Mode.allow)
+            Text(String(localized: "Ask")).tag(ToolGateCore.Mode.ask)
+            Text(String(localized: "Disabled")).tag(ToolGateCore.Mode.deny)
+        }
+        .pickerStyle(.menu)
+        .controlSize(.mini)
+        .labelsHidden()
+        .frame(width: 108, alignment: .trailing)
+        .accessibilityLabel(name)
+        .accessibilityValue(modeHelp(mode))
+        .accessibilityHint(modeHelp(mode))
+        .accessibilityIdentifier("agent.tool.mode.\(name)")
+        .help(modeHelp(mode))
+    }
+
+    private func modeHelp(_ mode: ToolGateCore.Mode) -> String {
+        switch mode {
+        case .allow: String(localized: "The agent can call this tool without asking")
+        case .ask: String(localized: "The agent asks before calling this tool")
+        case .deny: String(localized: "The agent cannot call this tool")
+        }
+    }
+
+    /// 三态落到全局规则上（站点级规则不动）；会断沟通 / 断工具加载的先确认。
+    private func setToolMode(_ name: String, _ mode: ToolGateCore.Mode) {
+        if mode == .deny, ToolGateCore.needsConfirmation(name),
+           ToolGateCore.mode(of: name, rules: approvalStore.rules) != .deny {
+            pendingDisable = name
+            showDisableConfirm = true
             return
         }
-        pendingDisable = name
-        showDisableConfirm = true
+        approvalStore.setToolMode(name, mode)
     }
 
     private func disableWarning(_ name: String) -> String {

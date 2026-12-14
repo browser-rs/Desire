@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- 工具权限从两态升级为三态（总是允许 / 询问 / 禁用）：能力页逐工具选择，桥 /approvals/policy/mode 同步（v0.9.22 ②-1）
+
 ### Fixed
 
 - 网络监控读体不再 clone 响应：fetch 读完响应体后 window.open / share / 全屏 / 播放的手势保留；没人读的响应在面板标「未被页面读取」（v0.9.22 ⑧-1）

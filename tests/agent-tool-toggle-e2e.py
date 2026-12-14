@@ -120,9 +120,9 @@ def has(pid, identifier):
     return ax(pid, "get", identifier)[0] == 0
 
 
-def toggle_value(pid, tool):
-    """开关的值：1 开、0 关；元素不在树里 = None。"""
-    code, out = ax(pid, "get", f"agent.tool.toggle.{tool}")
+def mode_value(pid, tool):
+    """三态选择器当前显示的标题（本地化文案）；元素不在树里 = None。"""
+    code, out = ax(pid, "get", f"agent.tool.mode.{tool}")
     return out.strip() if code == 0 else None
 
 
@@ -141,10 +141,21 @@ def wait_for(pid, identifier, timeout=15.0):
     return False
 
 
-def wait_toggle(pid, tool, wanted, timeout=6.0):
+def wait_mode(pid, tool, key, timeout=6.0):
+    """选择器显示到某个模式的本地化标题（key = Always Allow / Ask / Disabled）。"""
+    titles = label_in_any_language(key)
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if toggle_value(pid, tool) == wanted:
+        if mode_value(pid, tool) in titles:
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def wait_rule_decision(tool, wanted, timeout=6.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if rule_decision(tool) == wanted:
             return True
         time.sleep(0.2)
     return False
@@ -281,63 +292,77 @@ def main() -> int:
                 skip(label, why)
         else:
             call("POST", "/navigate", {"url": "desire://capabilities"})
-            ok("能力页有这个工具的开关", wait_for(pid, f"agent.tool.toggle.{TOOL}"))
-            ok("关着的时候开关是关的", toggle_value(pid, TOOL) == "0", toggle_value(pid, TOOL))
+            ok("能力页有这个工具的权限选择器", wait_for(pid, f"agent.tool.mode.{TOOL}"))
+            # 规则 → 界面：桥改三态，选择器显示对应档。
+            set_rule(True, TOOL, decision="deny")
+            ok("规则 deny 时显示「禁用」", wait_mode(pid, TOOL, "Disabled"), mode_value(pid, TOOL))
+            set_rule(False, TOOL)
+            ok("无规则时显示「询问」", wait_mode(pid, TOOL, "Ask"), mode_value(pid, TOOL))
+            set_rule(True, TOOL, decision="allow")
+            ok("规则 allow 时显示「总是允许」", wait_mode(pid, TOOL, "Always Allow"),
+               mode_value(pid, TOOL))
+            set_rule(False, TOOL)
+            time.sleep(0.5)
 
-            ax(pid, "press", f"agent.tool.toggle.{TOOL}")
-            opened = wait_toggle(pid, TOOL, "1")
-            ok("开关的开合与规则一致：打开 → 规则删掉", opened and not has_rule(TOOL),
-               (toggle_value(pid, TOOL), has_rule(TOOL)))
+            # 界面 → 规则：打开菜单选「禁用」→ 写 deny；再选「询问」→ 删规则。
+            ax(pid, "press", f"agent.tool.mode.{TOOL}")
+            time.sleep(0.8)
+            picked = press_named(pid, label_in_any_language("Disabled"))
+            ok("界面选「禁用」写入 deny 规则", bool(picked) and wait_rule_decision(TOOL, "deny"),
+               (picked, rule_decision(TOOL)))
+            ax(pid, "press", f"agent.tool.mode.{TOOL}")
+            time.sleep(0.8)
+            picked = press_named(pid, label_in_any_language("Ask"))
+            ok("界面选「询问」删掉全局规则", bool(picked) and not has_rule(TOOL),
+               (picked, rules()))
 
-            ax(pid, "press", f"agent.tool.toggle.{TOOL}")
-            closed = wait_toggle(pid, TOOL, "0")
+            # 已禁用筛选片（标识不变）：只留 deny 行，收起常驻能力段。
+            set_rule(True, TOOL, decision="deny")
+            time.sleep(0.8)
             chip = has(pid, "agent.tools.disabledChip")
-            ok("关掉后标题栏出现「已禁用 N」", closed and has_rule(TOOL) and chip,
-               (toggle_value(pid, TOOL), has_rule(TOOL), chip))
-            ok("再关上 → 规则写回", has_rule(TOOL))
-
+            ok("有禁用工具时标题栏出现「已禁用 N」", chip)
             ax(pid, "press", "agent.tools.disabledChip")
             time.sleep(0.8)
-            other_shown = has(pid, f"agent.tool.toggle.{SITE_TOOL}")
-            # 常驻能力那一段不是工具：筛选时收起，首屏直接就是被禁用的行。
+            other_shown = has(pid, f"agent.tool.mode.{SITE_TOOL}")
             abilities_shown = text_shown(pid, "Always-on abilities")
-            ok("筛选片只留已禁用的行", not other_shown and has(pid, f"agent.tool.toggle.{TOOL}"),
+            ok("筛选片只留已禁用的行", not other_shown and has(pid, f"agent.tool.mode.{TOOL}"),
                other_shown)
             ok("筛选时收起常驻能力段", not abilities_shown, abilities_shown)
             ax(pid, "press", "agent.tools.disabledChip")
             time.sleep(0.8)
             ok("取消筛选后整页回来", text_shown(pid, "Always-on abilities")
-               and has(pid, f"agent.tool.toggle.{SITE_TOOL}"))
+               and has(pid, f"agent.tool.mode.{SITE_TOOL}"))
 
-            # 原本"总是允许"的工具：关掉是拒绝、打开还原——开关不该顺手删掉放行。
-            set_rule(True, TOOL, decision="allow")
-            ok("总是允许的工具开关是开的", wait_toggle(pid, TOOL, "1"), toggle_value(pid, TOOL))
-            ax(pid, "press", f"agent.tool.toggle.{TOOL}")
-            ok("关掉后是拒绝、不再总是允许", wait_toggle(pid, TOOL, "0") and rule_decision(TOOL) == "deny",
-               (toggle_value(pid, TOOL), rule_decision(TOOL)))
-            ax(pid, "press", f"agent.tool.toggle.{TOOL}")
-            ok("打开后还原成总是允许", wait_toggle(pid, TOOL, "1") and rule_decision(TOOL) == "allow",
-               (toggle_value(pid, TOOL), rule_decision(TOOL)))
+            # 关键工具（askUser）切禁用：先确认；取消不写规则，确认才写。
             set_rule(False, TOOL)
-
-            # askUser：关掉会断沟通，先确认。
-            ax(pid, "press", "agent.tool.toggle.askUser")
+            ax(pid, "press", "agent.tool.mode.askUser")
+            time.sleep(0.8)
+            press_named(pid, label_in_any_language("Disabled"))
             time.sleep(1.0)
             pressed = press_named(pid, label_in_any_language("Cancel"))
             time.sleep(0.6)
-            ok("关 askUser 先出确认：取消不写规则", bool(pressed) and not has_rule("askUser")
-               and toggle_value(pid, "askUser") == "1", (pressed, has_rule("askUser"), toggle_value(pid, "askUser")))
+            ok("禁用 askUser 先出确认：取消不写规则",
+               bool(pressed) and not has_rule("askUser")
+               and mode_value(pid, "askUser") in label_in_any_language("Ask"),
+               (pressed, has_rule("askUser"), mode_value(pid, "askUser")))
 
-            ax(pid, "press", "agent.tool.toggle.askUser")
+            ax(pid, "press", "agent.tool.mode.askUser")
+            time.sleep(0.8)
+            press_named(pid, label_in_any_language("Disabled"))
             time.sleep(1.0)
             pressed = press_named(pid, label_in_any_language("Turn Off"))
             time.sleep(0.6)
-            ok("确认后写入规则、开关变关", bool(pressed) and has_rule("askUser")
-               and wait_toggle(pid, "askUser", "0"), (pressed, has_rule("askUser")))
+            ok("确认后写入 deny 规则、选择器显示「禁用」",
+               bool(pressed) and has_rule("askUser")
+               and mode_value(pid, "askUser") in label_in_any_language("Disabled"),
+               (pressed, has_rule("askUser"), mode_value(pid, "askUser")))
 
-            ax(pid, "press", "agent.tool.toggle.askUser")
-            ok("askUser 重新打开后规则删掉", wait_toggle(pid, "askUser", "1") and not has_rule("askUser"),
-               (toggle_value(pid, "askUser"), has_rule("askUser")))
+            ax(pid, "press", "agent.tool.mode.askUser")
+            time.sleep(0.8)
+            press_named(pid, label_in_any_language("Ask"))
+            time.sleep(0.6)
+            ok("askUser 选回「询问」后规则删掉", not has_rule("askUser"),
+               (mode_value(pid, "askUser"), rules()))
         ok("全程没有占住前台", _activation["sustained"] is None, _activation["sustained"])
     finally:
         watch_stop[0] = True

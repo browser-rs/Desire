@@ -1165,7 +1165,7 @@
       ]
     },
     "dpp-forms": {
-      "what": "DPP forms 实时值（v0.9.6 件 ⑩）：pageExtract 读输入/勾选/下拉当前值，显式 attr 仍读属性",
+      "what": "DPP forms 实时值（v0.9.6 件 ⑩）：pageExtract 读输入/勾选/下拉当前值，显式 attr 仍读属性；v0.9.21 ⑩ fillForm 的字段类型校验（email/tel/url/date/number/boolean；不声明不校验、命中就不填、多个错误一起报、页面值不变）",
       "checks": [
         {
           "run": [

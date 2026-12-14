@@ -147,6 +147,57 @@ def main() -> int:
         ok("下拉默认读实时值", "\"plan\":\"pro\"" in text, text[:600])
         ok("勾选状态读 checked", "\"terms\":true" in text, text[:600])
         ok("显式 prop 读 value", "\"password\":\"\"" in text, text[:600])
+
+        # ---- v0.9.21 ⑩：fillForm 的字段类型校验（先验值，命中就不填） ----
+        bad = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "fillForm",
+            "args": {"fields": [{"selector": "#email", "value": "not-an-email",
+                                 "kind": "text", "type": "email"}]},
+        }]})
+        after_bad = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "pageExtract", "args": {"view": "formFields"},
+        }]}).get("text") or ""
+        bad_text = bad.get("text") or ""
+        # /diag/tool-chain 的 ok 是"链跑完了"：步骤失败看文本里的 ✗ 与错误原因。
+        ok("类型不符被拒、页面值不变",
+           "✗" in bad_text and "expects email" in bad_text
+           and "\"email\":\"live@example.com\"" in after_bad,
+           bad_text[:260])
+
+        multi = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "fillForm",
+            "args": {"fields": [
+                {"selector": "#tel", "value": "abc", "kind": "text", "type": "tel"},
+                {"selector": "#date", "value": "2026/01/01", "kind": "text", "type": "date"},
+            ]},
+        }]})
+        message = multi.get("text") or ""
+        ok("多个类型错误一起报",
+           "✗" in message and message.count("expects") == 2, message[:300])
+
+        good = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "fillForm",
+            "args": {"fields": [{"selector": "#email", "value": "new@example.com",
+                                 "kind": "text", "type": "email"}]},
+        }]})
+        after_good = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "pageExtract", "args": {"view": "formFields"},
+        }]}).get("text") or ""
+        ok("类型合法时正常填入",
+           good.get("ok") is True and "\"email\":\"new@example.com\"" in after_good,
+           str(good)[:260] + " | " + after_good[:200])
+
+        untyped = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "fillForm",
+            "args": {"fields": [{"selector": "#email", "value": "plain text",
+                                 "kind": "text"}]},
+        }]})
+        after_untyped = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "pageExtract", "args": {"view": "formFields"},
+        }]}).get("text") or ""
+        ok("没声明类型不校验", untyped.get("ok") is True
+           and "\"email\":\"plain text\"" in after_untyped,
+           str(untyped)[:200] + " | " + after_untyped[:200])
     finally:
         try:
             call("POST", "/dpp/adapters/remove", {"name": "forms-e2e"})

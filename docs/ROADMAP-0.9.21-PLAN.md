@@ -855,6 +855,26 @@ run 选区、下划线显式 none、occurrence 只命中第 2 次、找不到/�
 没有透传。设计：`data-dpp-field` 提取结果带 `type`；填写时按类型校验，命中即失败让模型
 自查；`dpp-forms` 扩 +4；**不改协议、不升版本号**。
 
+**已落地（2026-12-14）**，与设计契约的出入：
+- 字段类型其实**已经透传**：`DesireProtocol.FieldSpec.type` 与页面侧 `data-dpp-field-type`
+  都在（`desire-protocol.js` 输出 `{selector, type}`），`getFormFields` 也回报输入框 type；
+  缺的是**填写时的校验**。
+- `FormFillPlan.Field.type: String?`（Optional）+ `validationErrors(fields:)`：email / tel /
+  url / date / number / boolean；未知类型透传不校验。date 先卡 `yyyy-MM-dd` 形状再解析——
+  DateFormatter 对分隔符很宽容（`2026/01/01` 也认，实测）。`fillForm` 在落任何一步之前
+  校验，命中即 `Error: ` 前缀报出每个字段的期望与实值（多个错误一起报），页面不被碰。
+- 工具的 `fields` 说明补了 `type`。协议与版本号未动。
+
+**验收数字**：harness +7（7009 / 0）：不声明不校验、邮箱、电话、链接、日期、未知类型；
+`dpp-forms` E2E 13/13（+4）：类型不符被拒且页面值不变、多个错误一起报、合法填入、未声明
+类型照填。
+
+**没有自动覆盖的**：`previewFormFill` / 采购意图读取那条路（不走 fillForm，本次没改）；
+DPP 适配器把 `data-dpp-field-type` 自动带进 fill 参数（字段类型在抽取结果里已有，模型可
+自己读；没有端到端的"自动按抽取类型校验"检查）。
+
+---
+
 ### ⑪ Website（发版日清单）
 
 版本号、下载链接、SHASUMS、What's New 截图、FAQ JSON-LD（`tools/check_faq_sync.py`）、

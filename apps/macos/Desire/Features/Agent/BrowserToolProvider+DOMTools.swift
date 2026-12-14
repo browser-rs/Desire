@@ -2306,7 +2306,14 @@ extension BrowserToolProvider {
                 }
                 let value = raw["value"] as? String ?? ""
                 let kind = FormFillPlan.Field.Kind(rawValue: raw["kind"] as? String ?? "text") ?? .text
-                fields.append(FormFillPlan.Field(selector: selector, value: value, kind: kind))
+                fields.append(FormFillPlan.Field(selector: selector, value: value, kind: kind,
+                                                 type: raw["type"] as? String))
+            }
+            // 类型校验（v0.9.21 ⑩）：声明了 type 的字段先验值，命中就不填——
+            // 邮箱 / 电话 / 链接 / 日期填错比不填更难收拾。
+            let typeErrors = FormFillPlan.validationErrors(fields: fields)
+            guard typeErrors.isEmpty else {
+                return Self.fail(typeErrors.joined(separator: "; "))
             }
             guard let stepsJSON = FormFillPlan.steps(fields: fields) else {
                 return Self.fail("No fillable fields after mapping")

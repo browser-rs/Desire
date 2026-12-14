@@ -6570,6 +6570,33 @@ func testXLSXWriter() {
     }
 }
 
+func testFormFieldTypeValidation() {
+    func field(_ selector: String, _ value: String, _ type: String?) -> FormFillPlan.Field {
+        FormFillPlan.Field(selector: selector, value: value, kind: .text, type: type)
+    }
+    check("字段类型：没声明类型不校验",
+          FormFillPlan.validationErrors(fields: [field("#a", "随便", nil)]).isEmpty)
+    eq("字段类型：邮箱合法通过",
+       FormFillPlan.validationErrors(fields: [field("#email", "a@b.co", "email")]).count, 0)
+    eq("字段类型：邮箱非法被拒",
+       FormFillPlan.validationErrors(fields: [field("#email", "not-an-email", "email")]).count, 1)
+    check("字段类型：电话非法被拒 / 合法通过",
+          FormFillPlan.validationErrors(fields: [field("#tel", "abc", "tel")]).count == 1
+              && FormFillPlan.validationErrors(
+                  fields: [field("#tel", "+86 138-0000-0000", "tel")]).isEmpty)
+    check("字段类型：链接要 http(s) 且带域名",
+          FormFillPlan.validationErrors(fields: [field("#url", "example.com", "url")]).count == 1
+              && FormFillPlan.validationErrors(
+                  fields: [field("#url", "https://example.com/x", "url")]).isEmpty)
+    check("字段类型：日期要 yyyy-MM-dd",
+          FormFillPlan.validationErrors(fields: [field("#d", "2026/01/01", "date")]).count == 1
+              && FormFillPlan.validationErrors(
+                  fields: [field("#d", "2026-01-01", "date")]).isEmpty)
+    check("字段类型：未知类型透传",
+          FormFillPlan.validationErrors(fields: [field("#x", "anything", "color")]).isEmpty)
+}
+testFormFieldTypeValidation()
+
 func testDocxRunFormatCore() {
     let base = #"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:color w:val="FF0000"/></w:rPr><w:t>前缀重点后缀</w:t></w:r></w:p><w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>World</w:t></w:r></w:p></w:body></w:document>"#
     // 单 run 内拆分。

@@ -2703,10 +2703,7 @@ abc=0Adef\r\n\
 
   #[test]
   fn attachments_dir_writes_sanitized_unique_files_without_overwrite() {
-    let root = std::env::temp_dir().join(format!(
-      "desire-extract-attach-{}",
-      std::process::id()
-    ));
+    let root = std::env::temp_dir().join(format!("desire-extract-attach-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let mail = root.join("mail.eml");
@@ -2720,13 +2717,19 @@ abc=0Adef\r\n\
     assert_eq!(first.file_name().unwrap().to_str().unwrap(), "report.txt");
     assert_eq!(std::fs::read(&first).unwrap(), b"hello attachment!");
     let second = PathBuf::from(attachments[1].path.clone().unwrap());
-    assert_eq!(second.file_name().unwrap().to_str().unwrap(), "report-1.txt");
+    assert_eq!(
+      second.file_name().unwrap().to_str().unwrap(),
+      "report-1.txt"
+    );
     assert_eq!(std::fs::read(&second).unwrap(), b"second file");
     // 第二次落盘：既有文件不覆盖，追加 -2 / -3。
     let (_, mut again) = eml_parts(&mail).unwrap();
     write_email_attachments(&dir, &mut again).unwrap();
     let again_first = PathBuf::from(again[0].path.clone().unwrap());
-    assert_eq!(again_first.file_name().unwrap().to_str().unwrap(), "report-2.txt");
+    assert_eq!(
+      again_first.file_name().unwrap().to_str().unwrap(),
+      "report-2.txt"
+    );
     assert_eq!(std::fs::read(&first).unwrap(), b"hello attachment!");
     let _ = std::fs::remove_dir_all(&root);
   }
@@ -2734,7 +2737,10 @@ abc=0Adef\r\n\
   #[test]
   fn attachment_name_sanitization_rejects_traversal_and_controls() {
     assert_eq!(sanitize_attachment_name("../../etc/passwd", 0), "passwd");
-    assert_eq!(sanitize_attachment_name("bad\u{0007}name\n.txt", 0), "badname.txt");
+    assert_eq!(
+      sanitize_attachment_name("bad\u{0007}name\n.txt", 0),
+      "badname.txt"
+    );
     assert_eq!(sanitize_attachment_name("..", 4), "attachment-5");
     assert_eq!(sanitize_attachment_name("a:b.txt", 0), "ab.txt");
     assert_eq!(sanitize_attachment_name("...", 1), "attachment-2");
@@ -2744,10 +2750,8 @@ abc=0Adef\r\n\
 
   #[test]
   fn attachments_json_omits_path_and_data_without_dir() {
-    let root = std::env::temp_dir().join(format!(
-      "desire-extract-attach-json-{}",
-      std::process::id()
-    ));
+    let root =
+      std::env::temp_dir().join(format!("desire-extract-attach-json-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let mail = root.join("mail.eml");

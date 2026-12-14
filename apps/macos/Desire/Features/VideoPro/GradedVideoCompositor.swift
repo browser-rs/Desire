@@ -53,6 +53,15 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
         var blend: TimelineCore.BlendMode = .normal
         /// 形状/主体蒙版（v0.9.16 ⑤-1）；nil = 无蒙版。
         var mask: ClipMaskCore.Mask? = nil
+        /// 去闪烁（v0.9.24 ⑤-1）：增益序列 + 采样/片段位置参数；nil = 无。
+        var deflickerGains: [Double]? = nil
+        var deflickerInterval: Double = 0.25
+        var deflickerSourceStart: Double = 0
+        var deflickerTimelineStart: Double = 0
+        var deflickerTimelineDuration: Double = 0
+        var deflickerSpeed: Double = 1
+        var deflickerFadeIn: Double = 0
+        var deflickerFadeOut: Double = 0
     }
 
     let timeRange: CMTimeRange
@@ -176,6 +185,30 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                 }
                 if let grade = layer.grade {
                     image = ColorGrading.apply(grade, lut: layer.lut, to: image)
+                }
+                // 去闪烁（v0.9.24 ⑤-1）：按片段内时间插值增益，淡入/淡出区间跳过；
+                // RGB 同乘保色相/饱和。
+                if let gains = layer.deflickerGains, !gains.isEmpty {
+                    let now = request.compositionTime.seconds
+                    let local = now - layer.deflickerTimelineStart
+                    let inFadeIn = layer.deflickerFadeIn > 0 && local < layer.deflickerFadeIn
+                    let inFadeOut = layer.deflickerFadeOut > 0
+                        && local > layer.deflickerTimelineDuration - layer.deflickerFadeOut
+                    if !inFadeIn, !inFadeOut {
+                        let sourceTime = layer.deflickerSourceStart + local * layer.deflickerSpeed
+                        let gain = DeflickerCore.gain(at: gains,
+                                                      sampleInterval: layer.deflickerInterval,
+                                                      sourceTime: sourceTime)
+                        if abs(gain - 1) > 0.0001 {
+                            let matrix = CIFilter.colorMatrix()
+                            matrix.inputImage = image
+                            matrix.rVector = CIVector(x: gain, y: 0, z: 0, w: 0)
+                            matrix.gVector = CIVector(x: 0, y: gain, z: 0, w: 0)
+                            matrix.bVector = CIVector(x: 0, y: 0, z: gain, w: 0)
+                            matrix.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+                            image = matrix.outputImage ?? image
+                        }
+                    }
                 }
                 let state = GradedCompositionInstruction.interpolate(layer.samples, tick: tick)
                 if state.opacity <= 0 { continue }

@@ -47,6 +47,8 @@ nonisolated enum TimelineCore {
         var keyframes: [Keyframe]?
         /// 调色（v0.8.89）：可选；nil = 不调色（走内置合成器）。中性参数一律归一为 nil。
         var colorGrade: ColorGrade?
+        /// 去闪烁（v0.9.24 ⑤-1）：nil = 不处理；gains 为分析结果（旧工程缺键安全）。
+        var deflicker: DeflickerSettings? = nil
         /// 绿幕抠像（v0.9.5 件 5-1）：nil = 不抠。参与自定义合成器判定。
         var chromaKey: ChromaKey?
         /// 音频处理链（v0.9.19 ⑤-1）：nil = 不处理（旧工程缺键安全）。
@@ -1949,6 +1951,22 @@ nonisolated enum TimelineCore {
         guard let (track, clip) = clip(project, withID: clipID) else { return nil }
         var updated = clip
         updated.colorGrade = ColorGrade.normalize(grade)
+        return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    /// 写去闪烁设置（v0.9.24 ⑤-1）；nil/strength≤0 清除。gains 由分析器写入。
+    static func setDeflicker(_ project: Project, clipID: UUID,
+                             settings: DeflickerSettings?) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID) else { return nil }
+        var updated = clip
+        if let settings, settings.strength > 0.001 {
+            var next = settings
+            next.strength = min(1, max(0, settings.strength))
+            next.sampleInterval = min(2, max(0.1, settings.sampleInterval))
+            updated.deflicker = next
+        } else {
+            updated.deflicker = nil
+        }
         return upsertClip(project, trackID: track.id, clip: updated)
     }
 

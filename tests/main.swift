@@ -28265,6 +28265,36 @@ func testWebhookTriggerCore() {
 }
 testWebhookTriggerCore()
 
+
+func testDeflickerCore() {
+    let samples = [0.50, 0.65, 0.50, 0.35, 0.50, 0.65, 0.50, 0.35]
+    let gains = DeflickerCore.gains(samples: samples, strength: 0.8)
+    check("去闪烁：增益数量与钳制",
+          gains.count == samples.count
+          && gains.allSatisfy { $0 >= 0.84 - 1e-9 && $0 <= 1.16 + 1e-9 })
+    check("去闪烁：暗帧提亮、亮帧压暗",
+          (gains[3] > 1.0) && (gains[1] < 1.0) && abs(gains[0] - 1.0) < 0.08)
+    let flat = DeflickerCore.gains(samples: [0.5, 0.5, 0.5, 0.5], strength: 1)
+    check("去闪烁：平稳输入增益≈1", flat.allSatisfy { abs($0 - 1) < 1e-9 })
+    check("去闪烁：强度 0 全 1", DeflickerCore.gains(samples: samples, strength: 0) == samples.map { _ in 1.0 })
+    check("去闪烁：静态/短输入跳过",
+          DeflickerCore.shouldSkip(samples: []) && DeflickerCore.shouldSkip(samples: [0.5, 0.5, 0.5])
+          && DeflickerCore.shouldSkip(samples: [0.5, 0.5002, 0.4999, 0.5])
+          && !DeflickerCore.shouldSkip(samples: samples))
+    let interpolated = DeflickerCore.gain(at: [1.0, 1.2], sampleInterval: 0.25, sourceTime: 0.125)
+    check("去闪烁：插值与越界", abs(interpolated - 1.1) < 1e-9
+          && DeflickerCore.gain(at: [0.9, 1.1], sampleInterval: 0.25, sourceTime: -1) == 0.9
+          && DeflickerCore.gain(at: [0.9, 1.1], sampleInterval: 0.25, sourceTime: 99) == 1.1
+          && DeflickerCore.gain(at: [], sampleInterval: 0.25, sourceTime: 1) == 1.0)
+    let summary = DeflickerCore.summarize(gains)
+    check("去闪烁：摘要", summary.minGain == gains.min() && summary.maxGain == gains.max())
+    let norm = DeflickerSettings.normalized(strength: 1.5, sampleInterval: 99)
+    check("去闪烁：设置规范化", norm?.strength == 1 && norm?.sampleInterval == 2
+          && DeflickerSettings.normalized(strength: 0) == nil
+          && DeflickerSettings(strength: 0.5, gains: [0.1, 3], sampleInterval: 0.25).clampedGains() == [0.8, 1.2])
+}
+testDeflickerCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

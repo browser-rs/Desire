@@ -2274,6 +2274,18 @@
         }
       ]
     },
+    "video-deflicker": {
+      "what": "VideoPro 去闪烁（v0.9.24 ⑤-1）：闪烁片分析写增益、导出帧亮度方差下降、工程保存重开保留、strength=0 清除、非法参数",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-deflicker-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "webhook-trigger": {
       "what": "Webhook 触发（v0.9.24 ④-1）：本机监听/任务 URL/POST 触发/节流 429/404/405/413/多任务隔离/轮换 token/停用停听",
       "checks": [

@@ -2132,9 +2132,11 @@ final class VideoEditorStore: ObservableObject {
         let graded = videoSorted.contains {
             $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal
                 || ($0.clip.chromaKey?.enabled ?? false)
+                || ($0.clip.deflicker?.gains?.isEmpty == false)
         } || textLayers.contains {
             $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal
                 || ($0.clip.chromaKey?.enabled ?? false)
+                || ($0.clip.deflicker?.gains?.isEmpty == false)
         }
         if graded {
             config.customVideoCompositorClass = GradedVideoCompositor.self
@@ -2233,7 +2235,15 @@ final class VideoEditorStore: ObservableObject {
                                                      width: $0.width, height: $0.height) },
             chromaCube: chromaCube,
             blend: clip.blend ?? .normal,
-            mask: clip.mask)
+            mask: clip.mask,
+            deflickerGains: clip.deflicker?.clampedGains(),
+            deflickerInterval: clip.deflicker?.sampleInterval ?? 0.25,
+            deflickerSourceStart: clip.sourceStart,
+            deflickerTimelineStart: clip.start,
+            deflickerTimelineDuration: clip.duration,
+            deflickerSpeed: clip.speed,
+            deflickerFadeIn: clip.clampedFadeIn,
+            deflickerFadeOut: clip.clampedFadeOut)
     }
 
     /// 裁切矩形（源像素、AVF 坐标：左上原点）；不裁 → nil。

@@ -337,6 +337,8 @@ enum VideoProCommands {
                 return try titleStyleOp(body, store: store)
             case "audiofx":
                 return try audioFX(body, store: store)
+            case "deflicker":
+                return try await deflickerOp(body, store: store)
             case "audionorm":
                 return try await audioNormOp(body, store: store)
             case "duck":
@@ -626,6 +628,10 @@ enum VideoProCommands {
                  "envelope": clip.volumeEnvelope.count,
                  "keyframes": keyframeDicts(clip),
                  "color": colorDict(clip.colorGrade),
+                 "deflicker": clip.deflicker.map { d -> [String: Any] in
+                     ["strength": d.strength, "gainCount": d.gains?.count ?? 0,
+                      "sampleInterval": d.sampleInterval]
+                 } ?? NSNull(),
                  "chroma": chromaDict(clip.chromaKey),
                  "mask": maskDict(clip.mask),
                  "title": titleStyleDict(clip.titleStyle),
@@ -1655,6 +1661,50 @@ enum VideoProCommands {
         }
         }
         return samples
+    }
+
+    /// 去闪烁（v0.9.24 ⑤-1）：strength>0 分析片段源亮度 → 写回增益序列；
+    /// strength=0 清除；静态画面跳过不改。
+    private static func deflickerOp(_ body: [String: Any], store: VideoEditorStore) async throws -> [String: Any] {
+        guard let id = Self.uuid(body["id"]) else { return ["error": "deflicker needs id"] }
+        guard let raw = Self.number(body["strength"]) else {
+            return ["error": "deflicker needs strength (0...1)"]
+        }
+        guard let (_, clip) = TimelineCore.clip(store.project, withID: id) else {
+            return ["error": "clip not found"]
+        }
+        let strength = min(1, max(0, raw))
+        if strength <= 0.001 {
+            guard let next = TimelineCore.setDeflicker(store.project, clipID: id, settings: nil) else {
+                return ["error": "clip not found"]
+            }
+            store.commit(next)
+            return ["ok": true, "id": id.uuidString, "cleared": true, "gainCount": 0]
+        }
+        guard let url = clip.sourceURL, !clip.still else {
+            return ["error": "deflicker needs a video clip with a source file"]
+        }
+        do {
+            let result = try await DeflickerAnalyzer.analyze(
+                url: url, sourceStart: clip.sourceStart,
+                sourceDuration: clip.duration * clip.effectiveAverageSpeed,
+                strength: strength)
+            if DeflickerCore.shouldSkip(samples: result.samples) {
+                return ["ok": true, "id": id.uuidString, "skipped": true,
+                        "reason": "brightness is stable; nothing to correct", "gainCount": 0]
+            }
+            let settings = DeflickerSettings(strength: strength, gains: result.gains,
+                                             sampleInterval: result.interval)
+            guard let next = TimelineCore.setDeflicker(store.project, clipID: id, settings: settings) else {
+                return ["error": "clip not found"]
+            }
+            store.commit(next)
+            let summary = DeflickerCore.summarize(result.gains)
+            return ["ok": true, "id": id.uuidString, "gainCount": result.gains.count,
+                    "min": summary.minGain, "max": summary.maxGain, "mean": summary.meanGain]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
     }
 
     private static func smartCutOp(_ body: [String: Any],

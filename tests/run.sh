@@ -580,6 +580,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/MulticamDriftCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamTimecodeCore.swift
   apps/macos/Desire/Features/VideoPro/VideoChromaCore.swift
+  apps/macos/Desire/Features/VideoPro/DeflickerCore.swift
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift
   apps/macos/Desire/Features/VideoPro/VideoScopeCore.swift

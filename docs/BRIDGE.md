@@ -126,6 +126,17 @@ curl -s "$B/popups/blocked?index=0"                              # 本页被拦�
 curl -s -X POST $B/popups/allow -d '{"host":"example.com"}'      # 本站始终允许（站点规则 allow，压过设置；不用刷新）
 ```
 
+## 演示文稿导出（v0.9.22 ⑦-2）
+
+```bash
+curl -s -X POST $B/documents/presentation/export-pdf \
+  -d '{"path":"/tmp/deck.pptx","output":"/tmp/deck.pdf"}'          # 查看器版式 + 图片 → PDF
+curl -s -X POST $B/documents/presentation/export-pdf \
+  -d '{"path":"/tmp/deck.pptx","output":"/tmp/deck.html","format":"html"}'  # 自包含 HTML
+```
+
+跳过隐藏页；图片按 data URI 内嵌（单张 ≤8MB，最多 40 张）；输出已存在则拒绝。
+
 ## 页面编辑账本（v0.9.22 ③-1）
 
 ```bash

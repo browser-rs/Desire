@@ -816,6 +816,15 @@ Excel 打开"。
 
 **依赖与顺序**：批 C；与 ⑦-1 独立。
 
+**已落地（2026-12-14）**：
+- `PresentationReaderCore.html` 接受 `imageData`（按 mediaPath，最多每页 3 张、单张 ≤8MB），
+  查看器 `exportPDF` 后台读图后传入；新增桥
+  `POST /documents/presentation/export-pdf {path,output,format:pdf|html}`（不覆盖、跳过隐藏页）。
+- **验收数字**：E2E `pptx-export-images` **9/9**（最小 PPTX 夹具：HTML 内嵌图片与 alt、
+  隐藏页不进导出、拒绝覆盖、PDF 有页对象与图片 XObject）；Debug 零警告。
+- **没有自动覆盖的**：真实 PowerPoint 复杂版式/多图的观感（只测查看器版式）；UI 的
+  NSSavePanel 导出路径（桥走同一 core）。
+
 ---
 
 ## 贯穿 ⑧：可靠性与质量
@@ -930,6 +939,11 @@ Menu 收纳其余）；AX 标识不变；900/1100 两档快照。
 **风险与回退**：菜单收纳后快捷键？这些按钮无快捷键，无影响。
 
 **依赖与顺序**：批 C（与 ⑦-2 同文件区，一起验证）。
+
+**已落地（2026-12-14）**：头部按宽度（<1020pt）切成两档——窄档保留「导出 PDF…」，
+「编辑文本 / 插入图片页 / 复制 Markdown / 导出 Markdown / 导出 PPTX」收进「更多」
+菜单（标识 `pptx.more`）；`onGeometryChange` 驱动。Debug 零警告。
+**没有自动覆盖的**：900pt 下的观感与菜单点按（锁屏，无查看器快照；只按代码路径）。
 
 ### ⑧-4 发布包 AppleDouble 清理（P2）
 

@@ -32,6 +32,59 @@ extension AutomationServer {
         }
     }
 
+    /// `POST /documents/presentation/export-pdf`（v0.9.22 ⑦-2）：按查看器版式把
+    /// 可见幻灯片（含图片）导出为 PDF 或自包含 HTML。`format=html` 时不渲染。
+    static func presentationExportRendered(_ body: [String: Any]) async -> [String: Any] {
+        guard let source = Self.string(body, "path"), !source.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "path and output are required"]
+        }
+        let format = (Self.string(body, "format") ?? "pdf").lowercased()
+        guard format == "pdf" || format == "html" else {
+            return ["ok": false, "error": "format must be pdf or html"]
+        }
+        let sourceURL = URL(fileURLWithPath: (source as NSString).expandingTildeInPath)
+        let outputURL = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        guard sourceURL.standardizedFileURL != outputURL.standardizedFileURL else {
+            return ["ok": false, "error": "output must differ from the source"]
+        }
+        guard !FileManager.default.fileExists(atPath: outputURL.path) else {
+            return ["ok": false, "error": "output already exists"]
+        }
+        guard case .success(let document) = PresentationReader.read(url: sourceURL,
+                                                                   maxSlides: 200) else {
+            return ["ok": false, "error": "could not read this .pptx"]
+        }
+        let slides = document.slides.filter { !$0.hidden }
+        var imageData: [String: PresentationReaderCore.ImagePayload] = [:]
+        for path in Array(Set(slides.flatMap { $0.images.map(\.mediaPath) })).prefix(40) {
+            guard let data = PresentationReader.mediaData(url: sourceURL, path: path),
+                  data.count <= 8 * 1_024 * 1_024 else { continue }
+            let ext = (path as NSString).pathExtension.lowercased()
+            let mime = ext == "png" ? "image/png"
+                : (ext == "gif" ? "image/gif"
+                   : (ext == "webp" ? "image/webp" : "image/jpeg"))
+            imageData[path] = PresentationReaderCore.ImagePayload(data: data, mime: mime)
+        }
+        let html = PresentationReaderCore.html(title: document.title, slides: slides,
+                                               includeNotes: (body["notes"] as? Bool) ?? true,
+                                               imageData: imageData)
+        if format == "html" {
+            do {
+                try html.data(using: .utf8)?.write(to: outputURL, options: .atomic)
+            } catch {
+                return ["ok": false, "error": "could not write the HTML"]
+            }
+            return ["ok": true, "path": outputURL.path, "format": format,
+                    "slides": slides.count, "images": imageData.count]
+        }
+        guard await DocumentConvert.renderHTMLToPDF(html, to: outputURL) else {
+            return ["ok": false, "error": "PDF export failed"]
+        }
+        return ["ok": true, "path": outputURL.path, "format": format,
+                "slides": slides.count, "images": imageData.count]
+    }
+
     /// `POST /documents/presentation/reexport`：把 PPTX 原样复制到新文件
     /// （E2E/自动化；不覆盖源）。v0.9.15 ⑦-2：查看器不编辑内存内容，原样复制
     /// 才能保证未编辑 slide 的 `<p:pic>`、rels、media 与主题逐字节一致。

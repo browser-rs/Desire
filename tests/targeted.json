@@ -2173,6 +2173,17 @@
           ]
         }
       ]
+    },
+    "pptx-export-images": {
+      "what": "PPTX 查看器版式导出 PDF/HTML 带图片、跳过隐藏页（v0.9.22 ⑦-2）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-export-images-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

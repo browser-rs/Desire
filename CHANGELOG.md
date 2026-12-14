@@ -8,6 +8,10 @@
 - 网络监控读体不再 clone 响应：fetch 读完响应体后 window.open / share / 全屏 / 播放的手势保留；没人读的响应在面板标「未被页面读取」（v0.9.22 ⑧-1）
 - 补齐 200+ 条中文/繁体界面文案（What's New、视频多轨、表单预览、作业/原生消息/图片透视等）；本地化闸门扩展到 LabeledContent/Toggle/Picker/Section/Menu、.help、无障碍标签与 String(localized:)，新增显式豁免表（v0.9.22 ⑧-2）
 - 定时任务可以跑多步作业链：jobTemplate 带 steps 时走 JobChainRunner，不再只执行第一步（v0.9.22 ④-1）
+- PPTX 查看器导出 PDF/HTML 现在带上幻灯片图片（此前导出把 imageData 置空、图片全丢）；新增桥 /documents/presentation/export-pdf（v0.9.22 ⑦-2）
+- PPTX 查看器在窄窗（<1020pt）把低频按钮收进「更多」菜单，默认 900pt 宽不再截断（v0.9.22 ⑧-3）
+
+
 
 
 

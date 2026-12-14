@@ -15,6 +15,8 @@ struct PresentationViewerView: View {
     @State private var loadError: String?
     @State private var isLoading = true
     @State private var includeNotes = true
+    /// 窄窗头部模式（v0.9.22 ⑧-3）：< 1020pt 时低频按钮收进菜单。
+    @State private var compactHeader = false
     @State private var flashNote: String?
     @State private var exporting = false
     /// 幻灯片文字编辑（v0.9.5 件 7-1）：只对 .pptx 开放。
@@ -131,29 +133,12 @@ struct PresentationViewerView: View {
             Toggle(String(localized: "Show Notes"), isOn: $includeNotes)
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
-            if fileURL.pathExtension.lowercased() == "pptx" {
-                Button(String(localized: "Edit Text…")) { showTextEditor = true }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(document == nil)
-                Button(String(localized: "Insert Image Slide…")) { insertImageSlide() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(document == nil || exporting)
+            // 窄窗收口（v0.9.22 ⑧-3）：默认 900pt 宽时六个文字按钮会被挤成截断。
+            if compactHeader {
+                compactActions
+            } else {
+                fullActions
             }
-            Button(String(localized: "Copy Markdown")) { copyMarkdown() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(document == nil)
-            Button(String(localized: "Export Markdown…")) { exportMarkdown() }
-                .accessibilityIdentifier("pptx-export-markdown")
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(document == nil)
-            Button(String(localized: "Export PPTX…")) { exportPPTX() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(document == nil || exporting)
             Button(String(localized: "Export PDF…")) { exportPDF() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -162,6 +147,62 @@ struct PresentationViewerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.bar)
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width < 1_020
+        } action: { compactHeader = $0 }
+    }
+
+    /// 宽窗：全部入口平铺。
+    @ViewBuilder
+    private var fullActions: some View {
+        if fileURL.pathExtension.lowercased() == "pptx" {
+            Button(String(localized: "Edit Text…")) { showTextEditor = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(document == nil)
+            Button(String(localized: "Insert Image Slide…")) { insertImageSlide() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(document == nil || exporting)
+        }
+        Button(String(localized: "Copy Markdown")) { copyMarkdown() }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(document == nil)
+        Button(String(localized: "Export Markdown…")) { exportMarkdown() }
+            .accessibilityIdentifier("pptx-export-markdown")
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(document == nil)
+        Button(String(localized: "Export PPTX…")) { exportPPTX() }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(document == nil || exporting)
+    }
+
+    /// 窄窗：低频入口收进「更多」菜单，导出 PDF 保持可见。
+    @ViewBuilder
+    private var compactActions: some View {
+        Menu {
+            if fileURL.pathExtension.lowercased() == "pptx" {
+                Button(String(localized: "Edit Text…")) { showTextEditor = true }
+                    .disabled(document == nil)
+                Button(String(localized: "Insert Image Slide…")) { insertImageSlide() }
+                    .disabled(document == nil || exporting)
+                Divider()
+            }
+            Button(String(localized: "Copy Markdown")) { copyMarkdown() }
+                .disabled(document == nil)
+            Button(String(localized: "Export Markdown…")) { exportMarkdown() }
+                .disabled(document == nil)
+            Button(String(localized: "Export PPTX…")) { exportPPTX() }
+                .disabled(document == nil || exporting)
+        } label: {
+            Label(String(localized: "More"), systemImage: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .controlSize(.small)
+        .accessibilityIdentifier("pptx.more")
     }
 
     private func slideCard(_ slide: PresentationSlide) -> some View {
@@ -507,9 +548,29 @@ struct PresentationViewerView: View {
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         exporting = true
         let visibleSlides = document.slides.filter { !$0.hidden }
-        let html = PresentationReaderCore.html(title: document.title, slides: visibleSlides,
-                                               includeNotes: includeNotes)
+        let title = document.title
+        let notes = includeNotes
+        let source = fileURL
         Task { @MainActor in
+            // 图片在后台读（unzip 走子进程；最多 40 张、单张 ≤ 8MB）——
+            // 与缩略图同一份 mediaData，不阻塞主线程。
+            let paths = Array(Set(visibleSlides.flatMap { $0.images.map(\.mediaPath) })).prefix(40)
+            let payloads = await Task.detached(priority: .userInitiated) {
+                () -> [String: PresentationReaderCore.ImagePayload] in
+                var out: [String: PresentationReaderCore.ImagePayload] = [:]
+                for path in paths {
+                    guard let data = PresentationReader.mediaData(url: source, path: path),
+                          data.count <= 8 * 1_024 * 1_024 else { continue }
+                    let ext = (path as NSString).pathExtension.lowercased()
+                    let mime = ext == "png" ? "image/png"
+                        : (ext == "gif" ? "image/gif"
+                           : (ext == "webp" ? "image/webp" : "image/jpeg"))
+                    out[path] = PresentationReaderCore.ImagePayload(data: data, mime: mime)
+                }
+                return out
+            }.value
+            let html = PresentationReaderCore.html(title: title, slides: visibleSlides,
+                                                   includeNotes: notes, imageData: payloads)
             let ok = await DocumentConvert.renderHTMLToPDF(html, to: dest)
             exporting = false
             flash(ok ? String(localized: "Exported → \(dest.lastPathComponent)")

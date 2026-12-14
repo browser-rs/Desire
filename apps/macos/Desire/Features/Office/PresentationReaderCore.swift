@@ -73,8 +73,16 @@ nonisolated enum PresentationReaderCore {
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// 供查看器/打印用的一页 HTML。
-    static func html(title: String, slides: [PresentationSlide], includeNotes: Bool) -> String {
+    /// 一页图片载荷（v0.9.22 ⑦-2）：导出 HTML/PDF 时把查看器里看得到的图带上。
+    struct ImagePayload: Sendable {
+        let data: Data
+        let mime: String
+    }
+
+    /// 供查看器/打印用的一页 HTML。`imageData` 按 mediaPath 给图片字节（缺省 =
+    /// 只导文字，老调用方行为不变）。
+    static func html(title: String, slides: [PresentationSlide], includeNotes: Bool,
+                     imageData: [String: ImagePayload] = [:]) -> String {
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "&", with: "&amp;")
                 .replacingOccurrences(of: "<", with: "&lt;")
@@ -86,6 +94,13 @@ nonisolated enum PresentationReaderCore {
             body += "<section class=\"slide\">"
             body += "<div class=\"num\">\(slide.index)</div>"
             body += "<h2>\(esc(slide.title.isEmpty ? "Slide \(slide.index)" : slide.title))</h2>"
+            // 图片（v0.9.22 ⑦-2）：查看器版式里的图跟着导出，不再丢。
+            for image in slide.images.prefix(3) {
+                guard let payload = imageData[image.mediaPath] else { continue }
+                let alt = esc(image.altText.isEmpty ? image.name : image.altText)
+                let b64 = payload.data.base64EncodedString()
+                body += "<img alt=\"\(alt)\" src=\"data:\(payload.mime);base64,\(b64)\">"
+            }
             if !slide.bullets.isEmpty {
                 body += "<ul>"
                 for bullet in slide.bullets {
@@ -109,6 +124,7 @@ nonisolated enum PresentationReaderCore {
         h2{font-size:16px;margin:0 0 8px}
         ul{margin:0;padding-left:18px}
         li{font-size:13px;line-height:1.55;margin:2px 0}
+        img{display:block;max-width:100%;max-height:280px;object-fit:contain;margin:8px 0;border-radius:6px}
         .notes{margin-top:10px;padding:8px 10px;border-radius:6px;background:rgba(128,128,128,.12);font-size:12px;line-height:1.5}
         </style></head><body><h1>\(esc(title.isEmpty ? "Presentation" : title))</h1>\(body)</body></html>
         """

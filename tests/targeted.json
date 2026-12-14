@@ -266,7 +266,7 @@
       ]
     },
     "sidecar": {
-      "what": "Rust 扩展宿主：包内二进制协议、桥握手 / 调用 / 覆盖兜底（不占前台）",
+      "what": "Rust 扩展宿主：包内二进制协议、桥握手 / 调用 / 覆盖兜底（不占前台）；document 的四类取文都在这里验——表格 / docx / pptx / odt / epub / html / mhtml / eml / msg，以及 v0.9.21 ⑫ 的字幕（srt/vtt/ass 带时间戳）、ipynb（单元格 + 文本输出、图片跳过）、ics（事件字段、折行与转义）、vcf（联系人字段、quoted-printable）",
       "checks": [
         {
           "run": [

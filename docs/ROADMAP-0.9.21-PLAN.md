@@ -132,7 +132,7 @@
 | ⑧-3 | 提醒 / 日历文件替身 | P1 | `reminders`（MUSCLE4 5/5，已落地） |
 | ⑧-4 | 后台实例不借用就拿不住前台（实施中新发现） | P0 | `focus-loan` +8（已落地） |
 | ⑩ | DPP forms 字段类型提示 | P2 | `dpp-forms` +4 |
-| ⑫ | Rust：字幕 / ipynb / ics·vcf 提取器 | P1 | `sidecar` +9 |
+| ⑫ | Rust：字幕 / ipynb / ics·vcf 提取器 | P1 | `sidecar` 55（+9，已落地） |
 
 ### 0.6 依赖顺序
 
@@ -758,6 +758,35 @@ Jupyter Notebook（`ipynb` → 单元格 Markdown + 代码 + 文本输出）、i
 `docs/MODULE-RUST-EXT.md`。硬规矩：Rust 推送后扫 `gh run list`；clippy 只在 CI 跑。
 裁剪顺序：ipynb → ics / vcf。
 
+**已落地（2026-12-14）**，与设计契约的出入：
+- `crates/ext/extract` 新增三个模块：`subtitles.rs`（srt/vtt/ass/ssa）、`notebook.rs`
+  （ipynb，nbformat 4 的 `cells` 与 3 的 `worksheets[0].cells`/`input` 都认）、`contacts.rs`
+  （ics + vcf）。分发表多一个"附加字段"出口：结果里带 `format`/`cues`、`cells`、
+  `events`、`cards`，主流程仍是 `(kind, text)` 一条。
+- 字幕：一条一行 `[起 → 止] 文本`；时间统一 `HH:MM:SS.mmm`；同一条被拆成多块（卡拉 OK /
+  滚动字幕）合并成一行并延长到后一块的结束；ASS 按 `[Events]` 的 `Format:` 列序取值
+  （`Text` 是最后一列、可以带逗号，按列数限分），`{\i1}` 与 `\N` 处理掉；VTT 的
+  `NOTE`/`STYLE`/`REGION` 块跳过、cue 设置忽略、`<v 张三>` 留成 `张三: `；GBK 系编码走
+  `decode_text`（与 CSV 同一条路）。上限：2000 条 × 每条 300 字符。
+- ipynb：markdown/raw 原样、代码套 ```` ```python ```` 围栏、输出取 stream /
+  execute_result / display_data 的 `text/plain` / error 的 `ename: evalue`，图片跳过；
+  上限：200 个单元格 × 4000 字符、每格最多 3 个输出块。
+- ics：`DTSTART/DTEND/DURATION` 按值格式出时间——带 `Z` 记 UTC、带 `TZID` 把时区名
+  如实附在后面（**不做时区换算**）、`VALUE=DATE` 出全天日期；SUMMARY/LOCATION/ORGANIZER/
+  ATTENDEE/RRULE/STATUS/CATEGORIES/DESCRIPTION 按字段列；折行按 RFC 接上（不留空格）。
+- vcf：FN（缺则 N 拼起来）/ORG/TITLE/NICKNAME/BDAY/TEL/EMAIL/ADR/URL/NOTE；TYPE 参数
+  括起来（cell / work / home）；vCard 2.1 的 quoted-printable 与 CHARSET 按
+  `encoding_rs` 解码、分组前缀（`item1.EMAIL`）与 `\;` `\,` 转义处理。上限：500 条。
+- Swift 侧：`readDocument` 把七种新扩展名路由到随包 `document`（textutil 不认它们），
+  工具描述列出格式；`AttachmentCore.kind(forExtension:)` 认这些扩展名（按 `.text`
+  原文带进制——附件层不解析，模型自己读）。
+- 没做的：`document` 没有暴露成独立的 Agent 工具（一直只有 `readDocument` 入口）；
+  真机大文件（几十 MB 的 vcf / 上千条事件）没压测过，上限是常量。
+
+**验收数字**：crate 单测 34/34（+11：字幕 5、ipynb 3、日历/联系人 3）；`scripts/check-rust.sh`
+绿（fmt / clippy `-D warnings` / 全工作区测试）；`sidecar` E2E 55/55（+9，新提取器 + 未知
+扩展名的格式清单）；harness +3（AttachmentCore 新类别）；Debug 构建零代码警告。
+
 ---
 
 ## 贯穿：可靠性与可发现性
@@ -948,7 +977,7 @@ harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后�
 | ⑧-3 | +22（纪律函数走替身） | `reminders`（MUSCLE4 5/5，已落地） | — | 真机 EventKit 路径没有自动覆盖（见 ⑧-3 的落地记录） |
 | ⑧-4 | — | `focus-loan` +8（已落地） | — | — |
 | ⑩ | 新增项 | `dpp-forms` +4 | — | — |
-| ⑫ | Rust 单元测试 | `sidecar` +9 | — | — |
+| ⑫ | Rust 单元测试 +11（已落地） | `sidecar` 55（+9，已落地） | — | 真机大文件没压测（见 ⑫ 的落地记录） |
 
 **登记**：新定向区进 `tests/targeted.json`（`check-targeted.py` 在 `tests/run.sh` 里校验引用）；
 E82 / E83 进 `tests/agent-eval.py` 的 CASES 并过 `check-eval-registry.py`；用户可见行为用

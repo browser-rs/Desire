@@ -3725,6 +3725,19 @@ extension BrowserToolProvider {
                     }
                     return Self.fail("No text extracted from .\(ext) — the packaged document extractor failed or the file is not a valid e-mail")
                 }
+                // 字幕 / 笔记本 / 日历与联系人（v0.9.21 ⑫）：都是纯文本格式，只走随包
+                // Rust 提取器（textutil 不认；笔记本要按单元格展开、联系人要解 QP）。
+                if ["srt", "vtt", "ass", "ssa", "ipynb", "ics", "vcf"].contains(ext) {
+                    guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                        return Self.fail("File not found: \(fileURL.path)")
+                    }
+                    if let value = try? await SidecarClient.run(
+                        "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
+                       let text = value["text"] as? String, !text.isEmpty {
+                        return "Document text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                    }
+                    return Self.fail("No text extracted from .\(ext) — the packaged document extractor failed or the file is not a valid \(ext) file")
+                }
                 guard DocumentText.supportedExtensions.contains(ext) else {
                     return Self.fail("Unsupported document type .\(ext) — readDocument handles \(DocumentText.supportedExtensions.sorted().joined(separator: "/")); PDF → readPdf, images → ocrImage, tables → readSpreadsheet")
                 }

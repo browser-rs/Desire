@@ -358,6 +358,109 @@ def main():
               r.get("ok") is True and "EPUB 章节" in text and "第一段正文" in text
               and "ignore()" not in text, text[:240])
 
+    # 字幕 / 笔记本 / 日历与联系人（v0.9.21 ⑫）：纯文本格式的三种提取器
+    with tempfile.TemporaryDirectory() as tmp:
+        srt = os.path.join(tmp, "ep01.srt")
+        with open(srt, "w", encoding="utf-8") as handle:
+            handle.write("1\r\n00:00:01,000 --> 00:00:03,500\r\n第一句\r\n续写\r\n\r\n"
+                         "2\r\n00:00:04,000 --> 00:00:06,000\r\n第二句\r\n")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": srt}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 SRT：时间归一到毫秒、多行并成一句",
+              r.get("ok") is True and result.get("kind") == "subtitles"
+              and result.get("format") == "srt" and result.get("cues") == 2
+              and "[00:00:01.000 → 00:00:03.500] 第一句 续写" in text, text[:200])
+
+        vtt = os.path.join(tmp, "ep02.vtt")
+        with open(vtt, "w", encoding="utf-8") as handle:
+            handle.write("WEBVTT\n\nNOTE 注释块\n\n00:01.500 --> 00:03.000 align:start\n"
+                         "<v 张三>Hello &amp; <i>world</i>\n")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": vtt}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 WebVTT：说话人保留、内联标签与 NOTE 去掉",
+              r.get("ok") is True and result.get("format") == "vtt"
+              and "张三: Hello & world" in text and "注释块" not in text
+              and "align:start" not in text, text[:200])
+
+        ass = os.path.join(tmp, "ep03.ass")
+        with open(ass, "w", encoding="utf-8") as handle:
+            handle.write("[Script Info]\nTitle: demo\n\n[Events]\n"
+                         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+                         "Dialogue: 0,0:00:01.00,0:00:03.50,Default,Alice,0,0,0,,{\\i1}Hello, world\\Nsecond\n")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": ass}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 ASS：按 Format 列取值、\\N 变空格、样式标签去掉",
+              r.get("ok") is True and result.get("format") == "ass"
+              and "Alice: Hello, world second" in text and "{\\i1}" not in text, text[:200])
+
+        ipynb = os.path.join(tmp, "analysis.ipynb")
+        with open(ipynb, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({
+                "nbformat": 4,
+                "metadata": {"kernelspec": {"language": "python"}},
+                "cells": [
+                    {"cell_type": "markdown", "source": ["# 结论\n", "说明"]},
+                    {"cell_type": "code", "source": "print(2 + 2)",
+                     "outputs": [
+                         {"output_type": "stream", "name": "stdout", "text": ["4\n"]},
+                         {"output_type": "display_data", "data": {"image/png": "iVBORw0KGgo="}},
+                     ]},
+                ],
+            }, ensure_ascii=False))
+        r = call("/sidecar/run", {"command": "document", "args": {"path": ipynb}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 ipynb：markdown / 代码 / 文本输出",
+              r.get("ok") is True and result.get("kind") == "notebook" and result.get("cells") == 2
+              and "# 结论" in text and "```python\nprint(2 + 2)\n```" in text
+              and "Output:\n```\n4\n```" in text, text[:240])
+        check("document 读 ipynb：图片输出不进正文", "iVBORw0KGgo" not in text, text[-120:])
+
+        ics = os.path.join(tmp, "meeting.ics")
+        with open(ics, "w", encoding="utf-8") as handle:
+            handle.write("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\n"
+                         "DTSTART;TZID=Asia/Shanghai:20240501T100000\r\n"
+                         "DTEND;TZID=Asia/Shanghai:20240501T110000\r\n"
+                         "SUMMARY:周会\r\nLOCATION:会议室 A\r\n"
+                         "ATTENDEE:mailto:bob@example.com\r\n"
+                         "DESCRIPTION:讨论\\,排期\\n下一步\r\n 续写\r\n"
+                         "END:VEVENT\r\nEND:VCALENDAR\r\n")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": ics}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 ics：事件时间 / 地点 / 参与人",
+              r.get("ok") is True and result.get("kind") == "calendar" and result.get("events") == 1
+              and "2024-05-01 10:00 (Asia/Shanghai)" in text and "会议室 A" in text
+              and "bob@example.com" in text, text[:260])
+        check("document 读 ics：折行接上、转义还原",
+              "讨论,排期 下一步续写" in text, text[:260])
+
+        vcf = os.path.join(tmp, "contacts.vcf")
+        with open(vcf, "w", encoding="utf-8") as handle:
+            handle.write("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:张三\r\nORG:Acme;研发\r\n"
+                         "TEL;TYPE=cell:+86 138 0000 0000\r\nEMAIL;TYPE=work:z@example.com\r\n"
+                         "END:VCARD\r\nBEGIN:VCARD\r\nVERSION:2.1\r\n"
+                         "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=E6=9D=8E=E5=9B=9B\r\n"
+                         "END:VCARD\r\n")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": vcf}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 vcf：联系人字段与 quoted-printable",
+              r.get("ok") is True and result.get("kind") == "contacts" and result.get("cards") == 2
+              and "## 张三" in text and "Acme / 研发" in text
+              and "+86 138 0000 0000 (cell)" in text and "## 李四" in text, text[:260])
+
+        odd = os.path.join(tmp, "notes.xyz")
+        with open(odd, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": odd}}, timeout=30)
+        message = json.dumps(r, ensure_ascii=False)
+        check("document 对不认识的扩展名报出新增格式",
+              r.get("ok") is False and "ipynb" in message and "ics" in message, message[:240])
+
     # run：超时整组击杀 / 大输出留尾 / 沙箱两档（目标放在临时目录之外）
     marker = "/var/tmp/desire-run-marker-%d.txt" % os.getpid()
     if os.path.exists(marker):

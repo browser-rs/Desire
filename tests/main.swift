@@ -25934,6 +25934,11 @@ func testAttachmentCore() {
     eq("附件：表格", AttachmentCore.kind(forExtension: "xlsx"), .spreadsheet)
     eq("附件：演示", AttachmentCore.kind(forExtension: "pptx"), .presentation)
     eq("附件：纯文本", AttachmentCore.kind(forExtension: "md"), .text)
+    eq("附件：字幕（v0.9.21 ⑫）", AttachmentCore.kind(forExtension: "vtt"), .text)
+    eq("附件：Jupyter 笔记本（v0.9.21 ⑫）", AttachmentCore.kind(forExtension: "ipynb"), .text)
+    eq("附件：日历 / 联系人（v0.9.21 ⑫）",
+       AttachmentCore.kind(forExtension: "ICS") == .text
+           && AttachmentCore.kind(forExtension: "vcf") == .text, true)
     eq("附件：未知类型拒绝", AttachmentCore.kind(forExtension: "exe"), nil)
     let capped = AttachmentCore.capped(String(repeating: "x", count: 20), limit: 10)
     eq("附件：截断保留头部", capped.text.count, 10)

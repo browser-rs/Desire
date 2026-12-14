@@ -22,12 +22,13 @@
   `GET /sidecar/info`、`POST /sidecar/run`、`POST /sidecar/override`（测试用）。
 - **当前扩展**：`ping`（握手）、`fetch`（静态取页 + 正文抽取，`readURL` 先走它，正文
   过短或页面已开时回退离屏 webview）、`document`（xlsx/xlsb/xls/ods、docx、pptx、
-  csv/tsv 取文；docx 标题/表格/批注、pptx 备注按 rels 映射）。
+  csv/tsv 取文；docx 标题/表格/批注、pptx 备注按 rels 映射；v0.9.21 ⑫ 起还有字幕
+  srt/vtt/ass/ssa 带时间戳、`.ipynb` 按单元格展开、`.ics` 事件与 `.vcf` 联系人字段）。
 - **体积**（实测 aarch64）：默认 release 10.3MB → 裁符号 9.3MB → LTO + `opt-level=s`
   7.9MB（gzip 3.1MB）。二进制不变时差量成本为零；CI 构建日志会打印它的 sha256。
 - **验证**：`cargo fmt --check`、`cargo clippy -p desire-ext -p desire-tools -p
   desire-ext-fetch -p desire-ext-extract --all-targets -- -D warnings`、`cargo test`
-  同名四个包；`bash tests/run-targeted.sh --no-activate sidecar`（23 项，不占前台）。
+  同名四个包；`bash tests/run-targeted.sh --no-activate sidecar`（55 项，不占前台）。
 - **Rust 代码不进 app target** 的老规矩不变（进包的只有构建产物）。
 
 ### 批 2/3 补充（2026-12-06）

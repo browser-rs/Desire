@@ -14,8 +14,11 @@ use std::path::Path;
 
 use desire_ext::{Context, Effect, ExtError, Extension, Spec};
 
+mod contacts;
 mod html;
+mod notebook;
 mod rtf;
+mod subtitles;
 use serde_json::{Value, json};
 
 pub struct Document;
@@ -24,7 +27,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg) or CSV/TSV file as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -77,35 +80,58 @@ impl Extension for Document {
       .unwrap_or("")
       .to_ascii_lowercase();
     let mut attachments: Option<Vec<EmailAttachment>> = None;
-    let (kind, text, sheets, slide_count) = match extension.as_str() {
+    // 各格式的附加字段（表单条数 / 字幕条数…）：merge 进结果，主流程保持一条。
+    let (kind, text, sheets, slide_count, extra) = match extension.as_str() {
       "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => {
         let (text, sheets) = spreadsheet(file, max_rows, max_cols)?;
-        ("spreadsheet", text, Some(sheets), 0)
+        ("spreadsheet", text, Some(sheets), 0, None)
       }
-      "docx" => ("docx", docx(file)?, None, 0),
+      "docx" => ("docx", docx(file)?, None, 0, None),
       "pptx" => {
         let (text, count) = pptx(file, max_slides, include_notes)?;
-        ("pptx", text, None, count)
+        ("pptx", text, None, count, None)
       }
-      "html" | "htm" => ("html", html_document(file)?, None, 0),
-      "mhtml" | "mht" => ("mhtml", mhtml_document(file)?, None, 0),
-      "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0),
-      "odt" => ("odt", odt(file)?, None, 0),
-      "rtf" => ("rtf", rtf_document(file)?, None, 0),
-      "epub" => ("epub", epub(file)?, None, 0),
+      "html" | "htm" => ("html", html_document(file)?, None, 0, None),
+      "mhtml" | "mht" => ("mhtml", mhtml_document(file)?, None, 0, None),
+      "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0, None),
+      "odt" => ("odt", odt(file)?, None, 0, None),
+      "rtf" => ("rtf", rtf_document(file)?, None, 0, None),
+      "epub" => ("epub", epub(file)?, None, 0, None),
       "eml" => {
         let (text, list) = eml_parts(file)?;
         attachments = Some(list);
-        ("email", text, None, 0)
+        ("email", text, None, 0, None)
       }
       "msg" => {
         let (text, list) = outlook_msg_parts(file)?;
         attachments = Some(list);
-        ("email", text, None, 0)
+        ("email", text, None, 0, None)
+      }
+      "srt" | "vtt" | "ass" | "ssa" => {
+        let (format, text, cues) = subtitles::subtitles(file)?;
+        (
+          "subtitles",
+          text,
+          None,
+          0,
+          Some(json!({"format": format, "cues": cues})),
+        )
+      }
+      "ipynb" => {
+        let (text, cells) = notebook::notebook(file)?;
+        ("notebook", text, None, 0, Some(json!({"cells": cells})))
+      }
+      "ics" | "ifb" => {
+        let (text, events) = contacts::calendar(file)?;
+        ("calendar", text, None, 0, Some(json!({"events": events})))
+      }
+      "vcf" => {
+        let (text, cards) = contacts::contacts(file)?;
+        ("contacts", text, None, 0, Some(json!({"cards": cards})))
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, html, mhtml, eml, msg, csv, tsv)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, html, mhtml, eml, msg, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };
@@ -119,6 +145,11 @@ impl Extension for Document {
     }
     if let Some(attachments) = attachments {
       result["attachments"] = serde_json::to_value(attachments).unwrap_or(Value::Array(vec![]));
+    }
+    if let Some(extra) = extra.and_then(|value| value.as_object().cloned()) {
+      for (key, value) in extra {
+        result[key] = value;
+      }
     }
     Ok(result)
   }

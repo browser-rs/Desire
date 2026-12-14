@@ -1097,8 +1097,17 @@ bundleIdentifier/PID（文档化的线程安全读）；误判 → 主线程二�
 （`BrowserToolProvider+DOMTools.swift:1632` 调用 `recordPageEdit(tool: "pageAction")`），
 ③-1 落地后补一条 `dpp-forms` 断言（DPP 驱动的编辑可撤销/重做，敏感字段不记录）。
 无协议变更。
+**已落地（2026-12-14）**：`dpp-forms` 新增 2 条断言（填表进账本、账本不露原值），
+E2E **15/15**；DPP `pageAction` 与 `fillForm` 共用同一 journal/账本路径（本次用
+`fillForm` 驱动验证，未单独造 pageAction 夹具）。盘点结论：契约/Studio/spec/SDK/
+桥/测试无缺口，唯一待办仍是规范托管部署（用户手工）。
 
 ### ⑪ Website 定期更新
+
+**本版（2026-12-14）**：按 `docs/VERSION-PLANNING.md` §4.2 发版日清单执行——版本号/
+构建号、下载链接与 SHASUMS、What's New 0.9.22 亮点与截图、sitemap/llms.txt 对齐；
+DPP spec 无变更；FAQ 未改（不改则跳过 `check_faq_sync.py`）。**线上部署仍是手工步**
+（用户执行），本地只保证 `website/` 与当版 tag 对齐。
 
 发版日清单：版本号/构建号、下载链接与 SHASUMS、What's New（0.9.22 亮点 + 截图）、
 sitemap/llms.txt、FAQ JSON-LD（若改 FAQ，跑 `tools/check_faq_sync.py`）、DPP spec

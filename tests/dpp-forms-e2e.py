@@ -187,6 +187,16 @@ def main() -> int:
            good.get("ok") is True and "\"email\":\"new@example.com\"" in after_good,
            str(good)[:260] + " | " + after_good[:200])
 
+        # v0.9.22 ⑩：DPP/Agent 的填表走同一套 page journal——批次要进页面操作账本，
+        # 且账本只露选择器/类型，不露值。
+        edits = call("GET", "/page/edits")
+        rows = edits.get("edits") or []
+        summary = " ".join((r.get("summary") or "") for r in rows)
+        ok("DPP/Agent 填表进页面操作账本",
+           len(rows) >= 1 and "#email" in summary, edits)
+        ok("账本不露原值", "new@example.com" not in json.dumps(edits),
+           json.dumps(edits, ensure_ascii=False)[:240])
+
         untyped = call("POST", "/diag/tool-chain", {"steps": [{
             "tool": "fillForm",
             "args": {"fields": [{"selector": "#email", "value": "plain text",

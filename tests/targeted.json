@@ -2274,6 +2274,17 @@
         }
       ]
     },
+    "smooth-scroll": {
+      "what": "平滑滚动（v0.9.24 ①-2）：默认不注入、开启后新标签注入、滚轮渐变与目标累加、Ctrl/小增量不接管、关闭后不注入",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/smooth-scroll-e2e.py"
+          ]
+        }
+      ]
+    },
     "background-limits": {
       "what": "后台作业时限设置（v0.9.24 ④-2）：GET/POST、部分更新、越界/关系非法被拒、恢复默认",
       "checks": [

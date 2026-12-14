@@ -715,6 +715,8 @@ final class AutomationServer {
         ep("POST", "/settings/gpc", "Turn the Global Privacy Control signal on/off (applies to new tabs)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/settings/popup-block", "Block-pop-ups setting (v0.9.21 ①-1): engine blocks window.open without a user gesture; default off", example: "…/settings/popup-block")
         ep("POST", "/settings/popup-block", "Turn block-pop-ups on/off (applies to open tabs immediately)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/settings/smooth-scroll", "Smooth scrolling setting (v0.9.24 ①-2): enabled + durationMs (applies to newly opened tabs)", example: "…/settings/smooth-scroll")
+        ep("POST", "/settings/smooth-scroll", "Set smooth scrolling (enabled, durationMs 120–800; persisted)", params: ["enabled?:bool", "durationMs?:int"], example: #"-d '{"enabled":true,"durationMs":280}'"#)
         ep("GET", "/settings/background-limits", "Background job time limits (v0.9.24 ④-2): inactivity/hard wall-clock/approval seconds, ranges and defaults", example: "…/settings/background-limits")
         ep("POST", "/settings/background-limits", "Set background job time limits (seconds; validated; applies to new runs)", params: ["inactivitySeconds?:int", "hardMaxSeconds?:int", "approvalSeconds?:int"], example: #"-d '{"inactivitySeconds":600,"hardMaxSeconds":14400}'"#)
         ep("GET", "/settings/mouse-gestures", "Mouse gesture settings (v0.9.24 ①-1): enabled flags, trail→action mapping, known actions/defaults, how many tabs have super-drag wired", example: "…/settings/mouse-gestures")
@@ -3810,6 +3812,18 @@ case ("GET", "/state"):
                 guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
                 app.settings.blockGesturelessPopups = body["enabled"] as? Bool ?? false
                 return try Self.json(["ok": true, "enabled": app.settings.blockGesturelessPopups])
+            case ("GET", "/settings/smooth-scroll"):
+                return try Self.json(Self.smoothScrollState())
+            case ("POST", "/settings/smooth-scroll"):
+                if let enabled = body["enabled"] as? Bool {
+                    AppPrefs.defaults.set(enabled, forKey: "smoothScroll.enabled")
+                }
+                if let ms = body["durationMs"] as? Int {
+                    AppPrefs.defaults.set(min(800, max(120, ms)), forKey: "smoothScroll.durationMs")
+                }
+                var state = Self.smoothScrollState()
+                state["ok"] = true
+                return try Self.json(state)
             case ("GET", "/settings/background-limits"):
                 return try Self.json(Self.backgroundLimitsState())
             case ("POST", "/settings/background-limits"):
@@ -13671,6 +13685,18 @@ extension AutomationServer {
                                           BackgroundLimitsCore.hardMaxRange.upperBound],
                        "approvalSeconds": [BackgroundLimitsCore.approvalRange.lowerBound,
                                            BackgroundLimitsCore.approvalRange.upperBound]],
+        ]
+    }
+}
+
+
+extension AutomationServer {
+    /// `/settings/smooth-scroll` 状态载荷（v0.9.24 ①-2）。
+    static func smoothScrollState() -> [String: Any] {
+        let rawMs = AppPrefs.defaults.integer(forKey: "smoothScroll.durationMs")
+        return [
+            "enabled": AppPrefs.defaults.bool(forKey: "smoothScroll.enabled"),
+            "durationMs": rawMs > 0 ? min(800, max(120, rawMs)) : 280,
         ]
     }
 }

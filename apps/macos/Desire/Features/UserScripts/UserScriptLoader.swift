@@ -69,6 +69,13 @@ enum UserScriptLoader {
         if AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl") {
             add("gpc-signal", at: .atDocumentStart)
         }
+        // 平滑滚动（v0.9.24 ①-2）：默认关；只对新开标签注入。
+        if AppPrefs.defaults.bool(forKey: "smoothScroll.enabled") {
+            let rawMs = AppPrefs.defaults.integer(forKey: "smoothScroll.durationMs")
+            let ms = rawMs > 0 ? min(800, max(120, rawMs)) : 280
+            add("smooth-scroll", at: .atDocumentStart, mainFrameOnly: true,
+                prefix: "window.__desireSmoothScrollMs = \(ms);")
+        }
         // 大页面守护 + 性能快照数据面（0.6.4）：DOM 节点数 + long task 计数
         // 主框架 only（v0.8.84 批 2 第 4 件）：此前每个 iframe 都在 5s 遍历全 DOM
         // 并上报，且原生侧不辨帧——小 iframe 会覆盖大页面守护的数据。守护与

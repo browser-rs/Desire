@@ -349,6 +349,16 @@ struct GeneralSettingsSection: View {
                 }
             }
 
+            // MARK: - Scrolling
+
+            SettingsSection(
+                title: "Scrolling",
+                subtitle: "Optional smooth mouse-wheel scrolling. Off by default; trackpads stay native.",
+                icon: "scroll"
+            ) {
+                SmoothScrollSettingsEditor()
+            }
+
             // MARK: - Keyboard
 
             SettingsSection(

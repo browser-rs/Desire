@@ -61,6 +61,9 @@ struct DesireApp: App {
         // 封闭实例的第二道：窗口位置自动保存绕过 AppPrefs 直写真实偏好，在任何窗口
         // 出现之前掐断入口（HermeticWindowAutosave）。
         HermeticWindowAutosave.installIfNeeded()
+        // 退出时自动清除的补清（v0.9.22 ①-2）：正常退出应已清完，这里兜底
+        // （上次退出被强杀/超时才会留下标记）。
+        Task { await ClearOnQuitStore.shared.performPendingClearIfNeeded() }
         Log.app.info("launch phase: app init +\(Int(Date().timeIntervalSince(DesireApp.launchStart) * 1000), privacy: .public)ms")
         LaunchAudit.mark("app init")
         StartupMetric.anchorLaunch()
@@ -661,6 +664,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShutdownDiagnostics.capture(reason: "applicationShouldTerminate")
         TabSessionCoordinator.shared.prepareForTermination()
         ShutdownDiagnostics.capture(reason: "after session flush")
+        // 退出时自动清除浏览数据（v0.9.22 ①-2）：先写标记再延后终止，2 秒兜底；
+        // 没清完的标记留到下次启动。与云同步补推串行（都走 terminateLater）。
+        if ClearOnQuitStore.shared.isEnabled {
+            ClearOnQuitStore.shared.writePendingMarker()
+            Task { @MainActor in
+                _ = await ClearOnQuitStore.shared.performPendingClear()
+                if let syncStore = AppState.live?.syncStore, syncStore.needsQuitFlush {
+                    syncStore.flushOnQuit { NSApp.reply(toApplicationShouldTerminate: true) }
+                } else {
+                    NSApp.reply(toApplicationShouldTerminate: true)
+                }
+            }
+            return .terminateLater
+        }
         // 云同步退出前补推：有未上推的本地变更时延后终止，SyncStore 保证 5 秒内
         // 回调（期间 .terminateLater 挂起）；无脏域照常立即退出。
         if let syncStore = AppState.live?.syncStore, syncStore.needsQuitFlush {

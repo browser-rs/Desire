@@ -4563,6 +4563,38 @@
         }
       }
     },
+    "Cached files.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缓存文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取檔案。"
+          }
+        }
+      }
+    },
+    "Clear When Quitting": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出时清除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束時清除"
+          }
+        }
+      }
+    },
     "•": {
       "localizations": {
         "en": {
@@ -24484,6 +24516,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cookie"
+          }
+        }
+      }
+    },
+    "Cookies and site data": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cookies 与站点数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cookies 與網站資料"
           }
         }
       }
@@ -52342,6 +52390,22 @@
         }
       }
     },
+    "Local storage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地存储"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機儲存"
+          }
+        }
+      }
+    },
     "Local storage and databases stored by the sites you visit.": {
       "extractionState": "stale",
       "localizations": {
@@ -69657,6 +69721,22 @@
         }
       }
     },
+    "Per-tab storage.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个标签页的存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每個分頁的儲存。"
+          }
+        }
+      }
+    },
     "Percent of a value": {
       "localizations": {
         "en": {
@@ -76197,6 +76277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除轉場"
+          }
+        }
+      }
+    },
+    "Removes the selected data when Desire quits. If quitting is interrupted, the next launch finishes the job.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出 Desire 时清除所选数据；如果退出被中断，下次启动会补清。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束 Desire 時清除所選資料；如果結束被中斷，下次啟動會補清。"
           }
         }
       }
@@ -130316,6 +130412,22 @@
         }
       }
     },
+    "Site preferences kept on this Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在这台 Mac 上的站点偏好。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存在這台 Mac 上的網站偏好。"
+          }
+        }
+      }
+    },
     "Split at the middle": {
       "localizations": {
         "zh-Hans": {
@@ -131416,6 +131528,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本機 CA 已信任。"
+          }
+        }
+      }
+    },
+    "Session storage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话存储"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作階段儲存"
           }
         }
       }
@@ -151486,6 +151614,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "登入 Desire 帳戶（設定 ▸ 同步）——登入後遠端控制開關才會解鎖。"
+          }
+        }
+      }
+    },
+    "Site databases.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点数据库。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網站資料庫。"
           }
         }
       }

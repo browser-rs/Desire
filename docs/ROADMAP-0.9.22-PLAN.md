@@ -246,6 +246,19 @@ Desire 只有手动清理。
 
 **依赖与顺序**：批 E；与 ①-1 无关。
 
+**已落地（2026-12-14，退出前执行 + 下次启动补清）**：
+- `ClearOnQuitCore`（范围归一/标记编解码）+ `ClearOnQuitStore`（偏好、标记、removeData）；
+  `applicationShouldTerminate` 里写标记并走 `terminateLater`（2 秒兜底），没清完的标记
+  留到下次启动（`DesireApp.init` 兜底任务）；隐私设置新增「退出时清除」五项；
+  桥 `GET/POST /settings/clear-on-quit`、`GET /startup/pending-clear`。
+- **验收数字**：harness **7066/0**（新增 4 条范围/标记断言）；E2E `clear-on-quit`
+  **12/12**（持久 cookie + localStorage：带清理退出后清空、pending 标记无残留；不开
+  范围时两者保留）；Debug 零警告；新增 9 条三语键。
+- **边界（如实）**：只清默认 `WKWebsiteDataStore`（档案/容器的独立库不在本版）；正常
+  退出路径执行，强杀/超时才依赖下次启动兜底（`DesireApp.init` 的 Task 与首窗创建有
+  竞态，首窗内新建的数据可能早于清理）；会话 Cookie 本来就不跨重启，E2E 用 `max-age`
+  持久 Cookie 才测得出清理。
+
 ---
 
 ## 二、Agent 基础

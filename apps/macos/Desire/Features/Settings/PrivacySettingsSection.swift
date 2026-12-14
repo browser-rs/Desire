@@ -8,6 +8,7 @@ struct PrivacySettingsStoreSection: View {
     @ObservedObject var historyStore: HistoryStore
     @ObservedObject var privacyModeStore: PrivacyModeStore
     @ObservedObject var videoAdBlocker: VideoAdBlocker
+    @ObservedObject private var clearOnQuit = ClearOnQuitStore.shared
 
     @State private var showClearConfirm = false
     @State private var clearCookies = true
@@ -310,12 +311,53 @@ struct PrivacySettingsStoreSection: View {
                     .padding(.vertical, 10)
                 }
             }
+
+            // 退出时自动清除（v0.9.22 ①-2）：退出前执行；被强杀/超时则下次启动补清。
+            SettingsSection(
+                title: "Clear When Quitting",
+                subtitle: "Removes the selected data when Desire quits. If quitting is interrupted, the next launch finishes the job.",
+                icon: "power"
+            ) {
+                VStack(spacing: 0) {
+                    ForEach(Array(ClearOnQuitCore.Scope.allCases.enumerated()),
+                            id: \.offset) { index, scope in
+                        if index > 0 { SettingsRowDivider() }
+                        SettingsToggleRow(
+                            scope.title,
+                            subtitle: Self.clearOnQuitSubtitle(scope),
+                            systemImage: Self.clearOnQuitIcon(scope),
+                            isOn: Binding(
+                                get: { clearOnQuit.scopes.contains(scope) },
+                                set: { clearOnQuit.set(scope, enabled: $0) }))
+                    }
+                }
+            }
         }
         .alert("Clear Browsing Data", isPresented: $showClearConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Clear", role: .destructive) { clearBrowsingData() }
         } message: {
             Text("Selected browsing data will be cleared. This action cannot be undone.")
+        }
+    }
+
+    private static func clearOnQuitIcon(_ scope: ClearOnQuitCore.Scope) -> String {
+        switch scope {
+        case .cookies: "tray.full"
+        case .cache: "internaldrive"
+        case .localStorage: "externaldrive"
+        case .indexedDB: "cylinder.split.1x2"
+        case .sessionStorage: "rectangle.stack"
+        }
+    }
+
+    private static func clearOnQuitSubtitle(_ scope: ClearOnQuitCore.Scope) -> String {
+        switch scope {
+        case .cookies: String(localized: "Sign-out state for every site.")
+        case .cache: String(localized: "Cached files.")
+        case .localStorage: String(localized: "Site preferences kept on this Mac.")
+        case .indexedDB: String(localized: "Site databases.")
+        case .sessionStorage: String(localized: "Per-tab storage.")
         }
     }
 

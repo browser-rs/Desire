@@ -27045,6 +27045,26 @@ func testCrashRecoveryCore() {
 }
 testCrashRecoveryCore()
 
+func testClearOnQuitCore() {
+    check("退出清理：范围归一（去重/忽略未知/大小写）",
+          ClearOnQuitCore.normalized(["cookies", "COOKIES", "nope", "cache",
+                                      "localStorage", "LOCALSTORAGE"])
+            .map(\.rawValue) == ["cookies", "cache", "localStorage"])
+    let marker = ClearOnQuitCore.Marker(scopes: ["cookies", "localStorage"],
+                                        requestedAt: Date(timeIntervalSince1970: 100))
+    if let data = ClearOnQuitCore.encodeMarker(marker) {
+        check("退出清理：标记编解码往返", ClearOnQuitCore.decodeMarker(data) == marker)
+    } else {
+        check("退出清理：标记编解码往返", false)
+    }
+    check("退出清理：标记路径在 state/ 下",
+          ClearOnQuitCore.markerURL(root: URL(fileURLWithPath: "/tmp/x")).path
+            == "/tmp/x/state/pending-clear.json")
+    check("退出清理：空范围 = 关闭",
+          ClearOnQuitCore.normalized([]).isEmpty)
+}
+testClearOnQuitCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

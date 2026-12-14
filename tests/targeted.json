@@ -2228,6 +2228,17 @@
           ]
         }
       ]
+    },
+    "clear-on-quit": {
+      "what": "退出时自动清除 cookies/localStorage；不开范围保留（v0.9.22 ①-2）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/clear-on-quit-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

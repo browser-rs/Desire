@@ -25,6 +25,8 @@
 - VideoPro 音频噪声门：阈值以下压到 Range、attack/release/hold 可调，对白/播客预设带门限；渲染链路跨块保持状态（v0.9.22 ⑤-2）
 - ImagePro 非破坏裁剪：cropRect 只改文档级裁剪（导出/批量按它裁），可撤销、可重裁、工程保存往返；flattencrop 才真正改画布（v0.9.22 ⑥-1）
 - 上次没有正常退出时给出恢复提示（恢复了多少标签、可从新开始或不再提示）；桥 /startup/recovery 同步（v0.9.22 ①-1）
+- 退出时可自动清除浏览数据（Cookies/缓存/localStorage/IndexedDB/会话存储）：退出前执行、2 秒兜底，被中断则下次启动补清；隐私设置页与桥 /settings/clear-on-quit 同步（v0.9.22 ①-2）
+
 
 
 

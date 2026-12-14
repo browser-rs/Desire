@@ -383,6 +383,9 @@ final class AutomationServer {
         // Browsing
         ep("GET", "/diag/startup", "Launch diagnostics: window/managers, abnormal-exit flag, first-window ms, self-heal attempts", example: "…/diag/startup")
         ep("POST", "/diag/simulate-stall", "DEBUG-only: block the main thread for N seconds to exercise the health watchdog", params: ["seconds?:number"], example: "-d '{}'")
+        ep("GET", "/settings/clear-on-quit", "Clear-on-quit scopes (v0.9.22 ①-2): cookies/cache/localStorage/indexedDB/sessionStorage + pending marker", example: "…/settings/clear-on-quit")
+        ep("POST", "/settings/clear-on-quit", "Set clear-on-quit scopes (empty disables); applied at quit and on the next launch if quitting was interrupted", params: ["scopes?:array"], example: #"-d '{"scopes":["cookies","cache"]}'"#)
+        ep("GET", "/startup/pending-clear", "Whether a clear-on-quit marker is waiting for the next launch (v0.9.22 ①-2)", example: "…/startup/pending-clear")
         ep("GET", "/startup/recovery", "Crash-recovery prompt state (v0.9.22 ①-1): launchedAfterCrash / visible / tabCount / disabled", example: "…/startup/recovery")
         ep("POST", "/startup/recovery", "Resolve the crash-recovery prompt: freshStart | dismiss | disable", params: ["action:string"], example: #"-d '{"action":"dismiss"}'"#)
         ep("GET", "/state", "All tabs (index/title/url/incognito/selected/suspended/domNodes) + selected + window flags + startup (isolation gates) + agentWorkspace + downloads", example: #"{"tabs":[…],"selected":0}"#)
@@ -1311,6 +1314,19 @@ final class AutomationServer {
                 #else
                 return try Self.json(["error": "simulate-stall is debug-only"])
                 #endif
+case ("GET", "/settings/clear-on-quit"):
+    let store = ClearOnQuitStore.shared
+    return try Self.json(["scopes": store.scopes.map(\.rawValue),
+                          "enabled": store.isEnabled,
+                          "pending": store.hasPendingMarker])
+case ("POST", "/settings/clear-on-quit"):
+    ClearOnQuitStore.shared.setScopes(
+        (body["scopes"] as? [Any])?.compactMap { $0 as? String } ?? [])
+    let store = ClearOnQuitStore.shared
+    return try Self.json(["ok": true, "scopes": store.scopes.map(\.rawValue),
+                          "enabled": store.isEnabled])
+case ("GET", "/startup/pending-clear"):
+    return try Self.json(["pending": ClearOnQuitStore.shared.hasPendingMarker])
 case ("GET", "/startup/recovery"):
     return try Self.json(Self.startupRecovery())
 case ("POST", "/startup/recovery"):

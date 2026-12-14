@@ -1030,11 +1030,12 @@ final class AutomationServer {
         ep("GET", "/agent/tasks", "Scheduled agent tasks (with per-task next-run token/cost forecast when history exists)", example: "…/agent/tasks")
         ep("POST", "/agent/tasks/forecast", "Read-only next-run forecast for one scheduled task: median tokens/USD from recent successful runs, today's remaining budget and whether the next run may exceed it", params: ["name:string"], example: #"-d '{"name":"daily digest"}'"#)
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
+        ep("POST", "/agent/tasks/evaluate", "Run the due-check now (E2E/debug; optional now=ISO-8601 simulates the clock); returns fired task names", params: ["now?:ISO-8601"], example: #"-d '{"now":"2026-12-15T09:01:00Z"}'"#)
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
         ep("GET", "/agent/crew", "Tab Crew status (per-subtask progress + reports)", example: "…/agent/crew")
         ep("POST", "/agent/crew/cancel", "Cancel the whole crew (or one subtask)", params: ["index?:int"], example: "-d '{}'")
         ep("POST", "/agent/crew-dispatch", "Dispatch a crew (objective + subtasks); MCP crewDispatch maps here", params: ["objective:string", "tasks:array", "isolated?:bool (ephemeral container, wiped on settle)"], example: "-d '{\"objective\":\"compare\",\"tasks\":[{\"url\":\"https://a\",\"instruction\":\"price of X\"}]}'")
-        ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)", "dailyTokenBudget?:int (v0.9.1: skip runs after today's usage reaches this)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
+        ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat, +monthlyDay 1–28) | onceAt:ISO-8601 (one-time; disables itself after firing)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)", "dailyTokenBudget?:int (v0.9.1: skip runs after today's usage reaches this)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/timezone", "Set a task's time zone (v0.9.21 ④-2): IANA identifier like Asia/Shanghai; empty = this Mac; unknown identifiers fall back to this Mac (valid=false)", params: ["name:string", "timeZone:string"], example: #"-d '{"name":"nightly","timeZone":"Asia/Shanghai"}'"#)
         ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
@@ -6874,7 +6875,9 @@ case ("GET", "/state"):
                     dailyTokenBudget: body["dailyTokenBudget"] as? Int,
                     contextPackIDs: body["contextPackIDs"] as? [String],
                     trigger: body["trigger"] as? [String: Any],
-                    timeZone: Self.string(body, "timeZone")
+                    timeZone: Self.string(body, "timeZone"),
+                    monthlyDay: body["monthlyDay"] as? Int,
+                    onceAt: Self.string(body, "onceAt")
                 ))
             case ("GET", "/agent/tasks/triggers"):
                 return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary])
@@ -6893,6 +6896,23 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "name": name,
                                       "timeZone": resolved.identifier,
                                       "valid": resolved.valid])
+            case ("POST", "/agent/tasks/evaluate"):
+                // 立即跑一次到点判定（E2E/调试）：可传 now 模拟时刻；返回本次触发的任务名。
+                let rawNow = Self.string(body, "now")
+                let now: Date
+                if let rawNow, !rawNow.isEmpty {
+                    let formatter = ISO8601DateFormatter()
+                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    guard let parsed = formatter.date(from: rawNow)
+                        ?? ISO8601DateFormatter().date(from: rawNow) else {
+                        return try Self.json(["error": "now must be ISO-8601"])
+                    }
+                    now = parsed
+                } else {
+                    now = Date()
+                }
+                let fired = AgentScheduler.shared.evaluate(now: now)
+                return try Self.json(["ok": true, "fired": fired, "now": ISO8601DateFormatter().string(from: now)])
             case ("POST", "/agent/tasks/trigger"):
                 let triggerName = Self.string(body, "name") ?? ""
                 guard let task = AgentScheduler.shared.tasks.first(where: {

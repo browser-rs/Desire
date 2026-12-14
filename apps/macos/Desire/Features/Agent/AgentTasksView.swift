@@ -204,6 +204,10 @@ struct AgentTasksView: View {
         case .daily(let hour, let minute): .daily(hour: hour, minute: minute)
         case .weekly(let weekday, let hour, let minute):
             .weekly(weekday: weekday, hour: hour, minute: minute)
+        case .monthly(let day, let hour, let minute):
+            .monthly(day: day, hour: hour, minute: minute)
+        case .once(let at):
+            .once(at: at)
         }
     }
 
@@ -492,11 +496,13 @@ private struct AgentTaskEditorSheet: View {
 
     @State private var name = ""
     @State private var prompt = ""
-    /// false = 每 N 分钟；true = 每天 HH:MM。
-    @State private var isDaily = false
+    /// 节奏（v0.9.23 ④-1）：minutes / daily / monthly / once。
+    @State private var scheduleKind = "minutes"
     @State private var minutesText = "30"
     @State private var hourText = "9"
     @State private var minuteText = "0"
+    @State private var dayText = "1"
+    @State private var onceDate = Date().addingTimeInterval(3600)
     @State private var failureText: String?
     /// 夜间窗口（v0.8.19）：免打扰时段顺延到窗口结束。
     @State private var deferQuiet = false
@@ -585,15 +591,26 @@ private struct AgentTaskEditorSheet: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12))
 
-                Picker(String(localized: "Interval"), selection: $isDaily) {
-                    Text("Minutes").tag(false)
-                    Text("Daily").tag(true)
+                Picker(String(localized: "Interval"), selection: $scheduleKind) {
+                    Text("Minutes").tag("minutes")
+                    Text("Daily").tag("daily")
+                    Text("Monthly").tag("monthly")
+                    Text("Once").tag("once")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
-                if isDaily {
+                if scheduleKind == "daily" || scheduleKind == "monthly" {
                     HStack(spacing: 8) {
+                        if scheduleKind == "monthly" {
+                            TextField("1", text: $dayText)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 12))
+                                .frame(width: 44)
+                            Text("day")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
                         TextField("9", text: $hourText)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 12))
@@ -608,6 +625,15 @@ private struct AgentTaskEditorSheet: View {
                         Text("minute")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                } else if scheduleKind == "once" {
+                    HStack(spacing: 8) {
+                        DatePicker(selection: $onceDate,
+                                   displayedComponents: [.date, .hourAndMinute]) {
+                            Text("Run at")
+                        }
+                        .labelsHidden()
                         Spacer()
                     }
                 } else {
@@ -654,14 +680,29 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
 
     private func save() {
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
-        if isDaily {
+        switch scheduleKind {
+        case "daily", "monthly":
             guard let hour = Int(hourText), (0...23).contains(hour),
                   let minute = Int(minuteText), (0...59).contains(minute) else {
                 failureText = "0–23 / 0–59"
                 return
             }
-            recurrence = .daily(hour: hour, minute: minute)
-        } else {
+            if scheduleKind == "monthly" {
+                guard let day = Int(dayText), (1...28).contains(day) else {
+                    failureText = "1–28"
+                    return
+                }
+                recurrence = .monthly(day: day, hour: hour, minute: minute)
+            } else {
+                recurrence = .daily(hour: hour, minute: minute)
+            }
+        case "once":
+            guard onceDate.timeIntervalSinceNow > -60 else {
+                failureText = String(localized: "Pick a time in the future.")
+                return
+            }
+            recurrence = .once(at: onceDate)
+        default:
             guard let minutes = Int(minutesText), minutes >= 1 else {
                 failureText = "≥ 1"
                 return

@@ -27245,6 +27245,82 @@ func testAgentConversationCodec() {
 }
 testAgentConversationCodec()
 
+func testMonthlyOnceSchedule() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day,
+                                           hour: hour, minute: minute))!
+    }
+    let rule = ScheduleDue.Rule.monthly(day: 15, hour: 9, minute: 0)
+    let due = ScheduleDue.evaluate(rule: rule, createdAt: date(2026, 3, 1), lastFiredAt: nil,
+                                   now: date(2026, 3, 15, 9, 2), calendar: calendar)
+    check("每月：到点判定", due.isDue && !due.isCatchUp
+            && due.scheduledAt == date(2026, 3, 15, 9, 0))
+    let repeatSameMonth = ScheduleDue.evaluate(rule: rule, createdAt: date(2026, 3, 1),
+                                               lastFiredAt: date(2026, 3, 15, 9, 2),
+                                               now: date(2026, 3, 20), calendar: calendar)
+    check("每月：跑过就不重复", !repeatSameMonth.isDue)
+    let nextMonth = ScheduleDue.evaluate(rule: rule, createdAt: date(2026, 3, 1),
+                                         lastFiredAt: date(2026, 3, 15, 9, 2),
+                                         now: date(2026, 4, 15, 9, 0), calendar: calendar)
+    check("每月：跨月到点", nextMonth.isDue
+            && nextMonth.scheduledAt == date(2026, 4, 15, 9, 0))
+    let catchUp = ScheduleDue.evaluate(rule: rule, createdAt: date(2026, 3, 1), lastFiredAt: nil,
+                                       now: date(2026, 3, 16, 12, 0), calendar: calendar,
+                                       catchUpEnabled: true)
+    check("每月：宽限外算补跑", catchUp.isDue && catchUp.isCatchUp
+            && catchUp.scheduledAt == date(2026, 3, 15, 9, 0))
+    let noCatchUp = ScheduleDue.evaluate(rule: rule, createdAt: date(2026, 3, 1), lastFiredAt: nil,
+                                         now: date(2026, 3, 16, 12, 0), calendar: calendar,
+                                         catchUpEnabled: false)
+    check("每月：关补跑则错过不跑", !noCatchUp.isDue)
+    let nextYear = ScheduleDue.evaluate(rule: rule, createdAt: date(2026, 1, 1),
+                                        lastFiredAt: date(2026, 12, 15, 9, 1),
+                                        now: date(2027, 1, 15, 9, 0), calendar: calendar)
+    check("每月：跨年进位", nextYear.isDue
+            && nextYear.scheduledAt == date(2027, 1, 15, 9, 0))
+    let clampRule = ScheduleDue.Rule.monthly(day: 31, hour: 8, minute: 0)
+    let clamped = ScheduleDue.evaluate(rule: clampRule, createdAt: date(2028, 2, 1),
+                                       lastFiredAt: nil, now: date(2028, 2, 28, 8, 0),
+                                       calendar: calendar)
+    check("每月：31 钳到 28（闰年 2 月）", clamped.isDue
+            && clamped.scheduledAt == date(2028, 2, 28, 8, 0))
+
+    let once = ScheduleDue.Rule.once(at: date(2026, 12, 15, 15, 0))
+    let onTime = ScheduleDue.evaluate(rule: once, createdAt: date(2026, 12, 14),
+                                      lastFiredAt: nil, now: date(2026, 12, 15, 15, 1),
+                                      calendar: calendar)
+    check("一次性：准点到点", onTime.isDue && !onTime.isCatchUp
+            && onTime.scheduledAt == date(2026, 12, 15, 15, 0))
+    let fired = ScheduleDue.evaluate(rule: once, createdAt: date(2026, 12, 14),
+                                     lastFiredAt: date(2026, 12, 15, 15, 1),
+                                     now: date(2026, 12, 15, 15, 2), calendar: calendar)
+    check("一次性：只跑一次", !fired.isDue)
+    let missed = ScheduleDue.evaluate(rule: once, createdAt: date(2026, 12, 14),
+                                      lastFiredAt: nil, now: date(2026, 12, 15, 16, 0),
+                                      calendar: calendar, catchUpEnabled: true)
+    check("一次性：错过宽限不补（补跑开关也无效）", !missed.isDue)
+    let early = ScheduleDue.evaluate(rule: once, createdAt: date(2026, 12, 14),
+                                     lastFiredAt: nil, now: date(2026, 12, 15, 14, 59),
+                                     calendar: calendar)
+    check("一次性：未到点不跑", !early.isDue)
+
+    let upcomingMonthly = TaskCalendar.upcoming(rule: rule, after: date(2026, 3, 20),
+                                                count: 3, calendar: calendar)
+    check("每月：未来三次",
+          upcomingMonthly == [date(2026, 4, 15, 9, 0), date(2026, 5, 15, 9, 0),
+                              date(2026, 6, 15, 9, 0)], "\(upcomingMonthly)")
+    let upcomingOncePast = TaskCalendar.upcoming(rule: once, after: date(2026, 12, 15, 15, 1),
+                                                 count: 3, calendar: calendar)
+    check("一次性：过了就没有下一次", upcomingOncePast.isEmpty, "\(upcomingOncePast)")
+    let upcomingOnce = TaskCalendar.upcoming(rule: once, after: date(2026, 12, 14),
+                                             count: 3, calendar: calendar)
+    check("一次性：未来只有一次", upcomingOnce == [date(2026, 12, 15, 15, 0)],
+          "\(upcomingOnce)")
+}
+testMonthlyOnceSchedule()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -232,6 +232,10 @@ final class ScheduledWakeController: ObservableObject {
         case .daily(let hour, let minute): .daily(hour: hour, minute: minute)
         case .weekly(let weekday, let hour, let minute):
             .weekly(weekday: weekday, hour: hour, minute: minute)
+        case .monthly(let day, let hour, let minute):
+            .monthly(day: day, hour: hour, minute: minute)
+        case .once(let at):
+            .once(at: at)
         }
     }
 }

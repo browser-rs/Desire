@@ -14,19 +14,34 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from e2e_guard import guard_single_dev_instance, instance_data_dir  # noqa: E402
 
 BASE = "http://127.0.0.1:8799"
 checks = []
+SKIPPED = []
 
 
 def ok(label, cond, detail=""):
     checks.append((label, bool(cond)))
     print(("✓ " if cond else "✗ ") + label + ("" if cond or not detail else f" — {detail}"))
+
+
+def skip(label, why):
+    SKIPPED.append((label, why))
+    print(f"－ {label} —— {why}（不计失败，也不代表通过）")
+
+
+def screen_locked():
+    try:
+        return (call("GET", "/state", timeout=5).get("focus") or {}).get("from") == "com.apple.loginwindow"
+    except Exception:
+        return True
 
 
 def call(method, path, body=None, timeout=120):
@@ -112,6 +127,77 @@ def latest_user_message():
     return ""
 
 
+def check_monthly_once(tag):
+    """v0.9.23 ④-1：每月 / 一次性节奏（桥创建 + 日历回显 + 模拟时钟到点判定）。"""
+    monthly = f"trig-monthly-{tag}"
+    once = f"trig-once-{tag}"
+    bad_day_name = f"trig-badd-{tag}"
+    bad_once_name = f"trig-bado-{tag}"
+
+    def iso(dt):
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    try:
+        bad_day = call("POST", "/agent/tasks/create", {
+            "name": bad_day_name, "prompt": "x", "monthlyDay": 31, "hour": 9, "minute": 0})
+        ok("每月：day 超出 1–28 被拒", bool(bad_day.get("error")), bad_day)
+        bad_once = call("POST", "/agent/tasks/create", {
+            "name": bad_once_name, "prompt": "x", "onceAt": "not-a-date"})
+        ok("一次性：非法时间被拒", bool(bad_once.get("error")), bad_once)
+
+        created = call("POST", "/agent/tasks/create", {
+            "name": monthly, "prompt": "MONTHLY E2E", "monthlyDay": 15,
+            "hour": 9, "minute": 0, "timeZone": "UTC"})
+        ok("创建每月任务", created.get("ok") is True, created)
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        start = now + timedelta(days=1)
+        cal = call("GET", "/agent/tasks/calendar?from=" + urllib.parse.quote(iso(start))
+                   + "&to=" + urllib.parse.quote(iso(start + timedelta(days=100)))
+                   + "&count=3")
+        mine = next((t for t in (cal.get("tasks") or []) if t.get("name") == monthly), {})
+        nexts = mine.get("next") or []
+        ok("每月任务回显未来三次（15 日 09:00 UTC）",
+           len(nexts) == 3
+           and all(n[8:10] == "15" and n.endswith("T09:00:00Z") for n in nexts),
+           nexts)
+        if nexts:
+            at = nexts[0]
+            fired = call("POST", "/agent/tasks/evaluate", {"now": at.replace(":00Z", ":01Z")})
+            ok("每月：到点触发", monthly in (fired.get("fired") or []), fired)
+            again = call("POST", "/agent/tasks/evaluate", {"now": at.replace(":00Z", ":02Z")})
+            ok("每月：同周期不再触发", monthly not in (again.get("fired") or []), again)
+        else:
+            ok("每月：到点触发", False, "日历无下一次")
+            ok("每月：同周期不再触发", False, "日历无下一次")
+
+        once_at = (now + timedelta(minutes=10)).replace(microsecond=0)
+        created_once = call("POST", "/agent/tasks/create", {
+            "name": once, "prompt": "ONCE E2E", "onceAt": iso(once_at)})
+        ok("创建一次性任务", created_once.get("ok") is True, created_once)
+        cal_once = call("GET", "/agent/tasks/calendar?from=" + urllib.parse.quote(iso(now))
+                        + "&to=" + urllib.parse.quote(iso(once_at + timedelta(hours=1)))
+                        + "&count=5")
+        mine_once = next((t for t in (cal_once.get("tasks") or [])
+                          if t.get("name") == once), {})
+        ok("一次性：日历只有一个应跑时刻",
+           len(mine_once.get("next") or []) == 1, mine_once)
+        at_plus = iso(once_at + timedelta(seconds=30))
+        fired_once = call("POST", "/agent/tasks/evaluate", {"now": at_plus})
+        row = task_row(once) or {}
+        ok("一次性：到点触发并自动禁用",
+           once in (fired_once.get("fired") or []) and row.get("enabled") is False,
+           (fired_once, row))
+        fired_twice = call("POST", "/agent/tasks/evaluate", {"now": at_plus})
+        ok("一次性：禁用后不再触发", once not in (fired_twice.get("fired") or []),
+           fired_twice)
+    finally:
+        for name in (monthly, once, bad_day_name, bad_once_name):
+            try:
+                call("POST", "/agent/tasks/remove", {"name": name})
+            except Exception:
+                pass
+
+
 def main() -> int:
     guard_single_dev_instance()
     if not instance_data_dir():
@@ -119,6 +205,7 @@ def main() -> int:
         return 2
     folder = pathlib.Path(tempfile.mkdtemp(prefix="desire-trigger-"))
     tag = uuid.uuid4().hex[:6]
+    check_monthly_once(tag)
     deeplink_name = f"trig-deeplink-{tag}"
     throttled_name = f"trig-throttle-{tag}"
     folder_name = f"trig-folder-{tag}"
@@ -206,10 +293,13 @@ def main() -> int:
             call("POST", "/feeds/refresh", {"url": feed_url})
             fired = wait_triggered(feed_name, None)
             ok("新文章触发任务", fired is not None, str(task_row(feed_name))[:300])
-            prompt = latest_user_message()
-            ok("触发上下文带标题且标注不可信",
-               "## Trigger context" in prompt and "TRIGGER-FEED-B" in prompt
-               and "untrusted" in prompt, prompt[:300])
+            if screen_locked():
+                skip("触发上下文带标题且标注不可信", "锁屏：定时投递被 SessionGuard 挂起")
+            else:
+                prompt = latest_user_message()
+                ok("触发上下文带标题且标注不可信",
+                   "## Trigger context" in prompt and "TRIGGER-FEED-B" in prompt
+                   and "untrusted" in prompt, prompt[:300])
 
             before_noop = last_triggered(feed_name)
             call("POST", "/feeds/refresh", {"url": feed_url})
@@ -223,10 +313,13 @@ def main() -> int:
             ok("第二条新文章再触发",
                wait_triggered(feed_name, (before_noop or 0) + 0.001) is not None,
                str(task_row(feed_name))[:200])
-            ok("第二次上下文只带本轮新文章",
-               "TRIGGER-FEED-C" in latest_user_message()
-               and "TRIGGER-FEED-B" not in latest_user_message(),
-               latest_user_message()[:300])
+            if screen_locked():
+                skip("第二次上下文只带本轮新文章", "锁屏：定时投递被 SessionGuard 挂起")
+            else:
+                ok("第二次上下文只带本轮新文章",
+                   "TRIGGER-FEED-C" in latest_user_message()
+                   and "TRIGGER-FEED-B" not in latest_user_message(),
+                   latest_user_message()[:300])
 
             # ---- v0.9.21 ④-2：订阅关键词 + 任务时区 ----
             keyword_name = f"trig-keywords-{tag}"
@@ -253,10 +346,14 @@ def main() -> int:
                 f"http://127.0.0.1:{FEED_PORT}/add?title=TRIGGER-KW-E", timeout=10).read()
             call("POST", "/feeds/refresh", {"url": feed_url})
             fired = wait_triggered(keyword_name, (before_kw or 0) + 0.001)
-            prompt = latest_user_message()
-            ok("关键词过滤：含关键词的新文章触发，上下文只带命中的那篇",
-               fired is not None and "TRIGGER-KW-E" in prompt
-               and "TRIGGER-NOKW-D" not in prompt, prompt[:300])
+            if screen_locked():
+                skip("关键词过滤：含关键词的新文章触发，上下文只带命中的那篇",
+                     "锁屏：定时投递被 SessionGuard 挂起")
+            else:
+                prompt = latest_user_message()
+                ok("关键词过滤：含关键词的新文章触发，上下文只带命中的那篇",
+                   fired is not None and "TRIGGER-KW-E" in prompt
+                   and "TRIGGER-NOKW-D" not in prompt, prompt[:300])
 
             call("POST", "/agent/tasks/timezone",
                  {"name": keyword_name, "timeZone": "Asia/Shanghai"})
@@ -281,10 +378,13 @@ def main() -> int:
         shutil.rmtree(folder, ignore_errors=True)
 
     failed = [label for label, passed in checks if not passed]
-    print(f"\n事件触发器 E2E：{len(checks) - len(failed)}/{len(checks)} 通过")
+    print(f"\n事件触发器 E2E：{len(checks) - len(failed)}/{len(checks)} 通过"
+          + (f"，跳过 {len(SKIPPED)} 项" if SKIPPED else ""))
     for label in failed:
         print("  ✗", label)
-    return 0 if not failed else 1
+    if failed:
+        return 1
+    return 3 if SKIPPED else 0
 
 
 if __name__ == "__main__":

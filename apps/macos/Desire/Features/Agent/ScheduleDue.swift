@@ -17,6 +17,10 @@ nonisolated enum ScheduleDue {
         case everyMinutes(Int)
         case daily(hour: Int, minute: Int)
         case weekly(weekday: Int, hour: Int, minute: Int)
+        /// 每月（v0.9.23 ④-1）：day 1–28（避开月末歧义）。
+        case monthly(day: Int, hour: Int, minute: Int)
+        /// 一次性（v0.9.23 ④-1）：到点后由调度器禁用；**错过不补**。
+        case once(at: Date)
     }
 
     struct Decision: Equatable, Sendable {
@@ -102,6 +106,40 @@ nonisolated enum ScheduleDue {
             }
             return Decision(isDue: true, isCatchUp: catchUp,
                             scheduledAt: occurrence, missedCount: 1)
+
+        case .monthly(let day, let hour, let minute):
+            // 与每日/每周同语义：最近一次**已经到达**的本月时刻；已经跑过就等
+            // 下个月。跨月/跨年由 Calendar 处理（day 钳在 1–28，不会跳月）。
+            guard let occurrence = previousMonthlyOccurrence(day: day, hour: hour,
+                                                             minute: minute, now: now,
+                                                             calendar: calendar) else {
+                return Decision(isDue: false, isCatchUp: false, scheduledAt: nil, missedCount: 0)
+            }
+            guard last < occurrence else {
+                return Decision(isDue: false, isCatchUp: false, scheduledAt: occurrence,
+                                missedCount: 0)
+            }
+            let late = now.timeIntervalSince(occurrence)
+            let catchUp = late > graceSeconds
+            if catchUp, !catchUpEnabled {
+                return Decision(isDue: false, isCatchUp: false, scheduledAt: occurrence,
+                                missedCount: 1)
+            }
+            return Decision(isDue: true, isCatchUp: catchUp,
+                            scheduledAt: occurrence, missedCount: 1)
+
+        case .once(let at):
+            // 一次性：只在准点宽限内触发；错过不补（契约：一次性错过了就等用户
+            // 重新建；防止开机瞬间补跑一个早已过期的"明天 15:00"）。
+            guard last < at, now >= at else {
+                return Decision(isDue: false, isCatchUp: false, scheduledAt: at,
+                                missedCount: now >= at ? 1 : 0)
+            }
+            guard now.timeIntervalSince(at) <= graceSeconds else {
+                return Decision(isDue: false, isCatchUp: false, scheduledAt: at,
+                                missedCount: 1)
+            }
+            return Decision(isDue: true, isCatchUp: false, scheduledAt: at, missedCount: 1)
         }
     }
 
@@ -125,6 +163,27 @@ nonisolated enum ScheduleDue {
                                             to: todayAt) else { return nil }
         if candidate > now {
             guard let previous = calendar.date(byAdding: .day, value: -7,
+                                               to: candidate) else { return nil }
+            candidate = previous
+        }
+        return candidate
+    }
+
+    /// 最近一次**已经到达**的每月应跑时刻（本月还没到就退回上月）。
+    private static func previousMonthlyOccurrence(day: Int, hour: Int, minute: Int,
+                                                  now: Date,
+                                                  calendar: Calendar) -> Date? {
+        let clamped = min(28, max(1, day))
+        let parts = calendar.dateComponents([.year, .month], from: now)
+        guard var candidate = calendar.date(from: DateComponents(year: parts.year,
+                                                                  month: parts.month,
+                                                                  day: clamped,
+                                                                  hour: hour,
+                                                                  minute: minute)) else {
+            return nil
+        }
+        if candidate > now {
+            guard let previous = calendar.date(byAdding: .month, value: -1,
                                                to: candidate) else { return nil }
             candidate = previous
         }

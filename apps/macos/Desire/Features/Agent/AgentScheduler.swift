@@ -22,6 +22,10 @@ final class AgentScheduler: ObservableObject {
             case daily(hour: Int, minute: Int)
             /// 每周（0.7.15 运营复盘）：weekday 用 Calendar 口径 1=周日…7=周六。
             case weekly(weekday: Int, hour: Int, minute: Int)
+            /// 每月（v0.9.23 ④-1）：day 1–28（避开月末歧义），按任务时区。
+            case monthly(day: Int, hour: Int, minute: Int)
+            /// 一次性（v0.9.23 ④-1）：到点后自动禁用；错过不补。
+            case once(at: Date)
         }
 
         let id: UUID
@@ -103,6 +107,13 @@ final class AgentScheduler: ObservableObject {
                 let symbols = Calendar.current.weekdaySymbols
                 let day = symbols.indices.contains(weekday - 1) ? symbols[weekday - 1] : "\(weekday)"
                 return String(format: String(localized: "weekly on %@ at %02d:%02d"), day, hour, minute)
+            case .monthly(let day, let hour, let minute):
+                return String(format: String(localized: "monthly on day %02d at %02d:%02d"),
+                              min(28, max(1, day)), hour, minute)
+            case .once(let at):
+                return String(format: String(localized: "once at %@"),
+                              DateFormatter.localizedString(from: at, dateStyle: .medium,
+                                                            timeStyle: .short))
             }
         }
     }
@@ -330,6 +341,8 @@ final class AgentScheduler: ObservableObject {
             case .everyMinutes(let m): row["everyMinutes"] = m
             case .daily(let h, let m): row["daily"] = [h, m]
             case .weekly(let wd, let h, let m): row["weekly"] = [wd, h, m]
+            case .monthly(let d, let h, let m): row["monthly"] = [d, h, m]
+            case .once(let at): row["onceAt"] = ISO8601DateFormatter().string(from: at)
             }
             if let chain = task.chainTo { row["chainTo"] = chain }
             if let template = task.jobTemplate { row["jobTemplate"] = template }
@@ -358,6 +371,18 @@ final class AgentScheduler: ObservableObject {
                 recurrence = .daily(hour: pair[0], minute: pair[1])
             } else if let triple = row["weekly"] as? [Int], triple.count == 3 {
                 recurrence = .weekly(weekday: triple[0], hour: triple[1], minute: triple[2])
+            } else if let triple = row["monthly"] as? [Int], triple.count == 3 {
+                recurrence = .monthly(day: min(28, max(1, triple[0])),
+                                      hour: triple[1], minute: triple[2])
+            } else if let raw = row["onceAt"] as? String {
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                if let at = formatter.date(from: raw)
+                    ?? ISO8601DateFormatter().date(from: raw) {
+                    recurrence = .once(at: at)
+                } else {
+                    recurrence = nil
+                }
             } else {
                 recurrence = nil
             }
@@ -1418,8 +1443,10 @@ final class AgentScheduler: ObservableObject {
     /// 补跑（v0.8.81 批 3）：判定在 `ScheduleDue`（Foundation-only，可单测）。
     /// 每周任务整周关机后下次启动仍会补跑一次；每日/每周超过宽限的触发在
     /// `RunRecord.catchUp` 上标注，任务行显示"补跑"。
-    func evaluate(now: Date = Date()) {
+    @discardableResult
+    func evaluate(now: Date = Date()) -> [String] {
         var firedAny = false
+        var firedNames: [String] = []
         let catchUpEnabled = AppPrefs.defaults.object(forKey: "agent.catchUpMissedRuns") as? Bool ?? true
         for idx in tasks.indices where tasks[idx].isEnabled {
             let task = tasks[idx]
@@ -1432,8 +1459,13 @@ final class AgentScheduler: ObservableObject {
                 catchUpEnabled: catchUpEnabled)
             guard decision.isDue else { continue }
             tasks[idx].lastFiredAt = now
+            firedNames.append(task.name)
             deliver(task: task, catchUp: decision.isCatchUp,
                     scheduledFor: decision.scheduledAt)
+            // 一次性任务（v0.9.23 ④-1）：触发即禁用（留在列表可回看结果）。
+            if case .once = task.recurrence {
+                tasks[idx].isEnabled = false
+            }
             if decision.isCatchUp {
                 let at = decision.scheduledAt.map {
                     DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short)
@@ -1446,6 +1478,7 @@ final class AgentScheduler: ObservableObject {
             firedAny = true
         }
         if firedAny { save() }
+        return firedNames
     }
 
     /// 面板日历/桥用：从 `after` 起该任务的下一次运行（不含补跑语义）。
@@ -1486,6 +1519,10 @@ final class AgentScheduler: ObservableObject {
         case .daily(let hour, let minute): .daily(hour: hour, minute: minute)
         case .weekly(let weekday, let hour, let minute):
             .weekly(weekday: weekday, hour: hour, minute: minute)
+        case .monthly(let day, let hour, let minute):
+            .monthly(day: day, hour: hour, minute: minute)
+        case .once(let at):
+            .once(at: at)
         }
     }
 }

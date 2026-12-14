@@ -62,6 +62,37 @@ nonisolated enum TaskCalendar {
                 candidate = calendar.date(byAdding: .day, value: 7, to: candidate) ?? candidate
             }
             return out
+
+        case .monthly(let day, let hour, let minute):
+            // 每月（v0.9.23 ④-1）：day 钳在 1–28（不跳月）；本月时刻已过就
+            // 顺延到下月，再由 Calendar 逐月加（跨年自然进位）。
+            let clamped = min(28, max(1, day))
+            let parts = calendar.dateComponents([.year, .month], from: after)
+            guard var candidate = calendar.date(from: DateComponents(
+                year: parts.year, month: parts.month, day: clamped,
+                hour: hour, minute: minute)) else { return [] }
+            var guardCount = 0
+            while candidate <= after, guardCount < 2400 {
+                guard let next = calendar.date(byAdding: .month, value: 1, to: candidate) else {
+                    return []
+                }
+                candidate = next
+                guardCount += 1
+            }
+            guard candidate > after else { return [] }
+            var out: [Date] = []
+            for _ in 0..<count {
+                out.append(candidate)
+                guard let next = calendar.date(byAdding: .month, value: 1, to: candidate) else {
+                    break
+                }
+                candidate = next
+            }
+            return out
+
+        case .once(let at):
+            // 一次性：只有一个应跑时刻；已经过去就没有"下一次"。
+            return at > after ? [at] : []
         }
     }
 

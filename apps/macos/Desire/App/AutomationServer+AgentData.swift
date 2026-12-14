@@ -98,7 +98,8 @@ extension AutomationServer {
     }
 
     static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil, trigger: [String: Any]? = nil,
-                   timeZone: String? = nil) throws -> [String: Any] {
+                   timeZone: String? = nil, monthlyDay: Int? = nil,
+                   onceAt: String? = nil) throws -> [String: Any] {
         // 事件触发（v0.9.19 ④-1）：folder（目录路径）或 deeplink（触发名）。
         let parsedTrigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
             guard let trigger,
@@ -128,14 +129,28 @@ extension AutomationServer {
             return ["error": "feed trigger needs a subscribed feed — subscribe to it first"]
         }
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
-        if let minutes {
+        if let onceAt, !onceAt.isEmpty {
+            // 一次性（v0.9.23 ④-1）：ISO-8601 时刻。
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            guard let at = formatter.date(from: onceAt) ?? ISO8601DateFormatter().date(from: onceAt) else {
+                return ["error": "onceAt must be ISO-8601"]
+            }
+            recurrence = .once(at: at)
+        } else if let monthlyDay, let hour, let minute {
+            // 每月（v0.9.23 ④-1）：day 1–28（避开月末歧义）。
+            guard (1...28).contains(monthlyDay) else {
+                return ["error": "monthlyDay must be 1–28"]
+            }
+            recurrence = .monthly(day: monthlyDay, hour: hour, minute: minute)
+        } else if let minutes {
             recurrence = .everyMinutes(minutes)
         } else if let hour, let minute, let weekday {
             recurrence = .weekly(weekday: weekday, hour: hour, minute: minute)
         } else if let hour, let minute {
             recurrence = .daily(hour: hour, minute: minute)
         } else {
-            return ["error": "need minutes, or hour+minute (weekly adds weekday)"]
+            return ["error": "need minutes, hour+minute (weekly adds weekday; monthly adds monthlyDay), or onceAt"]
         }
         // E2E 回填：把 lastFiredAt 锚到过去，验证补跑判定（正常调用不传）。
         var seededLastFired: Date?

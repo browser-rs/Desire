@@ -71,6 +71,10 @@ final class ImageEditorDocument: ObservableObject {
     /// 非破坏裁剪（v0.9.22 ⑥-1）：文档级裁剪矩形（画布左上原点，内容坐标）。
     /// 不改位图、不改 canvasSize；导出/批量/帧动画按它裁，撤销可回、工程可存。
     @Published private(set) var cropRect: CGRect? = nil
+    /// 动图导入的帧序列（v0.9.24 ⑥-1）：非 nil 时帧动画导出按该顺序取帧（忽略可见性）。
+    @Published private(set) var frameSequence: [UUID]? = nil
+    /// 导入动图的源帧间隔（供帧动画面板预填；nil = 用面板默认）。
+    @Published private(set) var suggestedFrameAnimationDuration: Double? = nil
     @Published private(set) var isDirty = false
     /// 调整/滤镜的实时预览（不落库、不进历史；保存/导出不含预览）。
     @Published private(set) var previewAdjust: ImageAdjustParams?
@@ -284,6 +288,33 @@ final class ImageEditorDocument: ObservableObject {
         return ImageEditorRaster.composite(layers: [layer], bitmaps: bitmaps,
                                            size: canvasSize, masks: masks,
                                            format: pixelFormat)
+    }
+
+    /// 用多帧图替换文档（v0.9.24 ⑥-1）：每帧一个像素层（首帧可见，其余隐藏），
+    /// 帧顺序写入 `frameSequence` 供帧动画导出使用；普通编辑/撤销从该初始状态开始。
+    func importAnimatedFrames(_ frames: [CGImage], frameDuration: Double) {
+        guard let first = frames.first, frames.count > 1 else { return }
+        canvasSize = CGSize(width: first.width, height: first.height)
+        pixelFormat = ImagePixelFormat.inferred(from: first)
+        layers = frames.enumerated().map { index, _ in
+            ImageEditorLayer(id: UUID(), name: "Frame \(index + 1)", isVisible: index == 0)
+        }
+        bitmaps = [:]
+        masks = [:]
+        groups = [:]
+        for (index, image) in frames.enumerated() {
+            bitmaps[layers[index].id] = image
+        }
+        activeLayerID = layers[0].id
+        selectedLayerIDs = [layers[0].id]
+        frameSequence = layers.map(\.id)
+        suggestedFrameAnimationDuration = min(FrameAnimationCore.maxDuration,
+                                              max(FrameAnimationCore.minDuration, frameDuration))
+        originalImage = first
+        originalName = "Frame 1"
+        cropRect = nil
+        compositeCache = nil
+        revision += 1
     }
 
     /// 导出/保存用：不含实时预览（预览只是面板里的草稿）。

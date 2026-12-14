@@ -28295,6 +28295,45 @@ func testDeflickerCore() {
 }
 testDeflickerCore()
 
+
+func testAnimatedFrameImportCore() {
+    check("动图导入：延时众数",
+          abs(AnimatedFrameImportCore.modalDelay([0.1, 0.1, 0.2]) - 0.1) < 1e-9
+          && abs(AnimatedFrameImportCore.modalDelay([0.5, 0.04, 0.04]) - 0.04) < 1e-9
+          && abs(AnimatedFrameImportCore.modalDelay([]) - 0.1) < 1e-9
+          && abs(AnimatedFrameImportCore.modalDelay([99, 99]) - 10) < 1e-9
+          && abs(AnimatedFrameImportCore.modalDelay([0.001]) - 0.02) < 1e-9)
+    if case .success(let p) = AnimatedFrameImportCore.plan(frameCount: 3, delays: [0.1, 0.2, 0.1]) {
+        check("动图导入：计划命名与帧时长",
+              p.frameCount == 3 && p.names == ["Frame 1", "Frame 2", "Frame 3"]
+              && abs(p.frameDuration - 0.1) < 1e-9)
+    } else {
+        check("动图导入：计划命名与帧时长", false)
+    }
+    check("动图导入：空/超上限被拒",
+          { if case .failure(.empty) = AnimatedFrameImportCore.plan(frameCount: 0, delays: []) { return true }; return false }()
+          && { if case .failure(.tooManyFrames) = AnimatedFrameImportCore.plan(frameCount: 121, delays: []) { return true }; return false }()
+          && { if case .success = AnimatedFrameImportCore.plan(frameCount: 120, delays: []) { return true }; return false }())
+    let ids = (0..<3).map { _ in UUID() }
+    if case .success(let p) = FrameAnimationCore.planExplicit(
+        frameIDs: ids, order: .bottomUp, frameDuration: 0.1, loop: 0, format: .gif) {
+        check("显式帧序列：保持顺序", p.layerIDs == ids)
+    } else {
+        check("显式帧序列：保持顺序", false)
+    }
+    if case .success(let p) = FrameAnimationCore.planExplicit(
+        frameIDs: ids, order: .topDown, frameDuration: 0.1, loop: 0, format: .apng) {
+        check("显式帧序列：topDown 反向", p.layerIDs == ids.reversed())
+    } else {
+        check("显式帧序列：topDown 反向", false)
+    }
+    check("显式帧序列：空/超限/非法时长被拒",
+          { if case .failure = FrameAnimationCore.planExplicit(frameIDs: [], order: .bottomUp, frameDuration: 0.1, loop: 0, format: .gif) { return true }; return false }()
+          && { if case .failure = FrameAnimationCore.planExplicit(frameIDs: Array(repeating: UUID(), count: 121), order: .bottomUp, frameDuration: 0.1, loop: 0, format: .gif) { return true }; return false }()
+          && { if case .failure = FrameAnimationCore.planExplicit(frameIDs: ids, order: .bottomUp, frameDuration: 99, loop: 0, format: .gif) { return true }; return false }())
+}
+testAnimatedFrameImportCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

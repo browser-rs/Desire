@@ -2442,6 +2442,7 @@ enum ImageEditorCommands {
             "originalAvailable": document.originalImage != nil && document.hasEdits,
             "previewing": document.previewAdjust != nil || document.previewFilter != nil,
             "layers": layers,
+            "frameSequenceCount": document.frameSequence?.count ?? 0,
             // 多窗口会话清单：AI/脚本据此发现全部打开的编辑器，再用
             // session=<id> / file=<路径> 定向（缺省仍打 active）。
             "sessions": ImageEditorSession.liveSessions.map { s in

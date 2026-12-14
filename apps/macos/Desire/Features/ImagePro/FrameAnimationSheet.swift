@@ -4,14 +4,25 @@ import SwiftUI
 /// 只收集参数——渲染与编码在 `FrameAnimationExport`，选路径在调用方。
 struct FrameAnimationSheet: View {
     let visibleLayers: Int
+    var suggestedDuration: Double? = nil
     var onCancel: () -> Void
     var onExport: (FrameAnimationCore.Format, FrameAnimationCore.FrameOrder, Double, Int) -> Void
 
     @State private var format: FrameAnimationCore.Format = .gif
     @State private var order: FrameAnimationCore.FrameOrder = .bottomUp
-    @State private var frameDuration = 0.1
+    @State private var frameDuration: Double
     @State private var loopForever = true
     @State private var loopCount = 3
+
+    init(visibleLayers: Int, suggestedDuration: Double? = nil,
+         onCancel: @escaping () -> Void,
+         onExport: @escaping (FrameAnimationCore.Format, FrameAnimationCore.FrameOrder, Double, Int) -> Void) {
+        self.visibleLayers = visibleLayers
+        self.suggestedDuration = suggestedDuration
+        self.onCancel = onCancel
+        self.onExport = onExport
+        _frameDuration = State(initialValue: min(1, max(0.02, suggestedDuration ?? 0.1)))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

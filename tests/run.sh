@@ -294,6 +294,7 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/CrashRecoveryCore.swift
   apps/macos/Desire/Features/Browsing/ClearOnQuitCore.swift
   apps/macos/Desire/Features/ImagePro/FrameAnimationCore.swift
+  apps/macos/Desire/Features/ImagePro/AnimatedFrameImportCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowSkillExport.swift
   apps/macos/Desire/Features/Agent/SkillVars.swift
   apps/macos/Desire/Features/Browsing/TextParagraphize.swift

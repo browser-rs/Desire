@@ -201,6 +201,40 @@ nonisolated enum ImageTransforms {
             forProposedRect: nil, context: nil, hints: nil)
     }
 
+    /// 多帧动图解码（v0.9.24 ⑥-1）：GIF/APNG 等多帧源返回全部帧与每帧延时；
+    /// 单帧/超过 120 帧/解码失败返回 nil（调用方按单帧或错误提示处理）。
+    static func animatedFrames(from url: URL) -> (frames: [CGImage], delays: [Double])? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let count = CGImageSourceGetCount(source)
+        guard count > 1, count <= AnimatedFrameImportCore.maxFrames else { return nil }
+        var frames: [CGImage] = []
+        var delays: [Double] = []
+        for index in 0..<count {
+            guard let image = CGImageSourceCreateImageAtIndex(
+                source, index, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else {
+                continue
+            }
+            frames.append(image)
+            let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+            let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            let png = props?[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+            let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+                ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double)
+                ?? (png?[kCGImagePropertyAPNGUnclampedDelayTime] as? Double)
+                ?? (png?[kCGImagePropertyAPNGDelayTime] as? Double)
+                ?? 0.1
+            delays.append(delay)
+        }
+        guard frames.count > 1 else { return nil }
+        return (frames, delays)
+    }
+
+    /// 动图帧数（>1 才返回；不解码整图）。
+    static func animatedFrameCount(from url: URL) -> Int {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return 0 }
+        return CGImageSourceGetCount(source)
+    }
+
     /// 降采样解码（v0.8.91 件 14）：走 ImageIO 的缩略图路径，长边先限定——解码时就
     /// 缩小，不先生成原尺寸位图；结果再对齐到目标尺寸。
     static func loadDownsampled(from url: URL, width: Int, height: Int) -> CGImage? {

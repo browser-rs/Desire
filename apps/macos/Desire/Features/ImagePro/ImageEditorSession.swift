@@ -138,6 +138,8 @@ final class ImageEditorSession: ObservableObject {
     @Published private(set) var downsampledFrom: String?
     /// PSD 导入警告（跳过调整层/智能对象等）：激活时 toast 一次。
     var pendingPSDNotice: String?
+    /// 动图导入提示（v0.9.24 ⑥-1）：激活时 toast 一次。
+    private var pendingAnimatedNotice: String?
 
     private var noteToken = 0
     private var draftTask: Task<Void, Never>?
@@ -173,6 +175,18 @@ final class ImageEditorSession: ObservableObject {
             if parsed.warnings.isEmpty == false {
                 pendingPSDNotice = String(localized: "\(parsed.warnings.count) PSD layer(s) skipped — unsupported layer type")
             }
+        } else if let animated = ImageTransforms.animatedFrames(from: fileURL) {
+            let plan = try? AnimatedFrameImportCore.plan(
+                frameCount: animated.frames.count, delays: animated.delays,
+                sourceName: resolved).get()
+            let duration = plan?.frameDuration ?? 0.1
+            document = ImageEditorDocument(image: animated.frames[0], name: resolved)
+            document.importAnimatedFrames(animated.frames, frameDuration: duration)
+            pendingAnimatedNotice = String(localized: "Imported \(animated.frames.count) frames — use Frame Animation to export")
+        } else if ImageTransforms.animatedFrameCount(from: fileURL) > AnimatedFrameImportCore.maxFrames,
+                  let image = ImageTransforms.load(from: fileURL) {
+            document = ImageEditorDocument(image: image, name: resolved)
+            pendingAnimatedNotice = String(localized: "Animated image has more than 120 frames — opened the first frame only")
         } else if let image = ImageTransforms.load(from: fileURL) {
             // 未保存草稿优先：编辑器视图随标签切换销毁（SelectedTabContent 只挂
             // 当前标签），切回来时若无草稿恢复，3 秒防抖之前的修改就静默丢了。
@@ -305,6 +319,10 @@ final class ImageEditorSession: ObservableObject {
     func activate() {
         if let note = pendingPSDNotice {
             pendingPSDNotice = nil
+            flash(note)
+        }
+        if let note = pendingAnimatedNotice {
+            pendingAnimatedNotice = nil
             flash(note)
         }
         ImageEditorSession.active = self

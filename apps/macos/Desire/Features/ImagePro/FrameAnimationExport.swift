@@ -52,13 +52,23 @@ enum FrameAnimationExport {
                        loop: Int,
                        to url: URL) throws -> Result {
         let plan: FrameAnimationCore.Plan
-        switch FrameAnimationCore.plan(
-            layers: document.layers.map { ($0.id, $0.isVisible) },
-            order: order, frameDuration: frameDuration, loop: loop, format: format) {
-        case .failure(let failure):
-            throw Failure.plan(failure)
-        case .success(let success):
-            plan = success
+        // 动图导入的帧序列优先（v0.9.24 ⑥-1）：只保留仍存在的图层，不依赖可见性。
+        let existing = Set(document.layers.map(\.id))
+        let sequence = (document.frameSequence ?? []).filter { existing.contains($0) }
+        if sequence.count >= 2 {
+            switch FrameAnimationCore.planExplicit(
+                frameIDs: sequence, order: order, frameDuration: frameDuration,
+                loop: loop, format: format) {
+            case .failure(let failure): throw Failure.plan(failure)
+            case .success(let success): plan = success
+            }
+        } else {
+            switch FrameAnimationCore.plan(
+                layers: document.layers.map { ($0.id, $0.isVisible) },
+                order: order, frameDuration: frameDuration, loop: loop, format: format) {
+            case .failure(let failure): throw Failure.plan(failure)
+            case .success(let success): plan = success
+            }
         }
         var images: [CGImage] = []
         for (index, layerID) in plan.layerIDs.enumerated() {

@@ -160159,6 +160159,28 @@
           }
         }
       }
+    },
+    "Animated image has more than 120 frames — opened the first frame only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animated image has more than 120 frames — opened the first frame only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动图超过 120 帧——仅打开了第一帧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動圖超過 120 幀——僅開啟了第一幀"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

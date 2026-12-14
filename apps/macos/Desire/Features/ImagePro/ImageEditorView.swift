@@ -444,7 +444,9 @@ struct ImageEditorView: View {
             .help(String(localized: "Export"))
             .sheet(isPresented: $showFrameAnimationSheet) {
                 FrameAnimationSheet(
-                    visibleLayers: session.document.layers.filter(\.isVisible).count,
+                    visibleLayers: session.document.frameSequence?.count
+                        ?? session.document.layers.filter(\.isVisible).count,
+                    suggestedDuration: session.document.suggestedFrameAnimationDuration,
                     onCancel: { showFrameAnimationSheet = false },
                     onExport: { format, order, duration, loop in
                         showFrameAnimationSheet = false

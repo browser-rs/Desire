@@ -63,6 +63,21 @@ nonisolated struct FrameAnimationCore {
                              loop: loop, format: format))
     }
 
+    /// 显式帧序列计划（v0.9.24 ⑥-1）：按给定图层 id 顺序（topDown 反向），
+    /// 不依赖可见性；校验参数与帧数上限与 `plan` 同口径。
+    static func planExplicit(frameIDs: [UUID], order: FrameOrder, frameDuration: Double,
+                             loop: Int, format: Format) -> Result<Plan, Failure> {
+        guard frameDuration.isFinite, frameDuration >= minDuration, frameDuration <= maxDuration else {
+            return .failure(.invalidDuration)
+        }
+        guard loop >= 0, loop <= maxLoop else { return .failure(.invalidLoop) }
+        guard !frameIDs.isEmpty else { return .failure(.noVisibleLayers) }
+        guard frameIDs.count <= maxFrames else { return .failure(.tooManyFrames) }
+        let ordered = order == .bottomUp ? frameIDs : frameIDs.reversed()
+        return .success(Plan(layerIDs: Array(ordered), frameDuration: frameDuration,
+                             loop: loop, format: format))
+    }
+
     /// 一帧的延时（厘秒）：四舍五入并抬到 2 以上。
     static func delayCentiseconds(_ frameDuration: Double) -> Int {
         let clamped = min(max(frameDuration, minDuration), maxDuration)

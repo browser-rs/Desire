@@ -2274,6 +2274,18 @@
         }
       ]
     },
+    "image-animated-import": {
+      "what": "动图导入为帧序列（v0.9.24 ⑥-1）：3 帧 GIF 打开为 3 层+帧序列、仅首帧可见、帧动画导出 3 帧、普通 PNG 不受影响",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-animated-import-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "video-deflicker": {
       "what": "VideoPro 去闪烁（v0.9.24 ⑤-1）：闪烁片分析写增益、导出帧亮度方差下降、工程保存重开保留、strength=0 清除、非法参数",
       "checks": [

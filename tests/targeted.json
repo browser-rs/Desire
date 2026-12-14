@@ -2217,6 +2217,17 @@
           ]
         }
       ]
+    },
+    "crash-recovery": {
+      "what": "崩溃恢复提示：SIGKILL → 提示 → 从新开始；正常退出不提示（v0.9.22 ①-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/crash-recovery-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

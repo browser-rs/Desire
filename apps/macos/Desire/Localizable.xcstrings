@@ -28709,6 +28709,22 @@
         }
       }
     },
+    "Desire didn't quit normally — %lld tab(s) restored": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desire 上次没有正常退出——已恢复 %lld 个标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desire 上次沒有正常結束——已恢復 %lld 個分頁"
+          }
+        }
+      }
+    },
     "dataset: %lld row(s) · %lld page(s)": {
       "localizations": {
         "zh-Hans": {
@@ -31713,6 +31729,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件"
+          }
+        }
+      }
+    },
+    "Don't Ask Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再提示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再提示"
           }
         }
       }
@@ -151470,6 +151502,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %lld 頁——演講者備註"
+          }
+        }
+      }
+    },
+    "Start Fresh": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从新开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從新開始"
           }
         }
       }

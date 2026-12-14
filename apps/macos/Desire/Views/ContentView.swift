@@ -328,6 +328,8 @@ struct ContentView: View {
     @State var tearOutTimer: Timer?
     /// 更新检查器（更新横幅/手动检查共用）。
     @ObservedObject var updateChecker = UpdateChecker.shared
+    /// 崩溃恢复提示（v0.9.22 ①-1）。
+    @ObservedObject var crashRecovery = CrashRecoveryCenter.shared
 
     /// Payload for the auto-dismissing action toast (icon + localized text).
     struct StatusBarToast: Equatable {
@@ -777,6 +779,11 @@ struct ContentView: View {
         .overlay(alignment: .center) { shortcutOverlayButtons }
         .overlay(alignment: .bottom) { undoToastOverlay }
         .overlay(alignment: .bottom) { actionToastOverlay }
+        .overlay(alignment: .top) { crashRecoveryBanner }
+        .task {
+            try? await Task.sleep(for: .milliseconds(900))
+            crashRecovery.evaluateIfNeeded()
+        }
         .overlay {
             if showCommandPalette {
                 // Dimmed backdrop click = dismiss.

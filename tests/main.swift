@@ -27032,6 +27032,19 @@ func testAudioNoiseGate() {
 }
 testAudioNoiseGate()
 
+func testCrashRecoveryCore() {
+    check("崩溃提示：异常退出 + 有标签 → 提示",
+          CrashRecoveryCore.shouldPrompt(launchedAfterCrash: true, tabCount: 3, disabled: false))
+    check("崩溃提示：正常退出不提示",
+          !CrashRecoveryCore.shouldPrompt(launchedAfterCrash: false, tabCount: 3, disabled: false))
+    check("崩溃提示：没有恢复标签不提示",
+          !CrashRecoveryCore.shouldPrompt(launchedAfterCrash: true, tabCount: 0, disabled: false))
+    check("崩溃提示：不再提示后静默",
+          !CrashRecoveryCore.shouldPrompt(launchedAfterCrash: true, tabCount: 3, disabled: true))
+    check("崩溃提示：负数标签归零", CrashRecoveryCore.reportedTabCount(-3) == 0)
+}
+testCrashRecoveryCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

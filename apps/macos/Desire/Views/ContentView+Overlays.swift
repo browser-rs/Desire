@@ -90,6 +90,41 @@ extension ContentView {
         }
     }
 
+    /// 崩溃恢复提示（v0.9.22 ①-1）：上次异常退出且恢复了标签时出现在顶部；
+    /// 「从新开始」丢掉恢复的标签、开一个新标签页；「不再提示」写偏好。
+    var crashRecoveryBanner: some View {
+        Group {
+            if crashRecovery.visible {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.arrow.circlepath")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.orange)
+                    Text(String(format: String(localized: "Desire didn't quit normally — %lld tab(s) restored"),
+                                crashRecovery.tabCount))
+                        .font(.system(size: 12))
+                    Spacer(minLength: 12)
+                    Button(String(localized: "Start Fresh")) { crashRecovery.freshStart() }
+                        .controlSize(.small)
+                    Button(String(localized: "OK")) { crashRecovery.dismiss() }
+                        .controlSize(.small)
+                    Button(String(localized: "Don't Ask Again")) { crashRecovery.disable() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                .frame(maxWidth: 760)
+                .padding(.top, 8)
+                .accessibilityIdentifier("crash.recovery.banner")
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.overlaySpring, value: crashRecovery.visible)
+    }
+
     /// 常驻书签栏（可隐藏）。数据与书签面板/星标同源。
     @ViewBuilder
     func bookmarksBarSection(for tab: Tab) -> some View {

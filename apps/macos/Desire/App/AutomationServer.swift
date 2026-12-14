@@ -383,6 +383,8 @@ final class AutomationServer {
         // Browsing
         ep("GET", "/diag/startup", "Launch diagnostics: window/managers, abnormal-exit flag, first-window ms, self-heal attempts", example: "…/diag/startup")
         ep("POST", "/diag/simulate-stall", "DEBUG-only: block the main thread for N seconds to exercise the health watchdog", params: ["seconds?:number"], example: "-d '{}'")
+        ep("GET", "/startup/recovery", "Crash-recovery prompt state (v0.9.22 ①-1): launchedAfterCrash / visible / tabCount / disabled", example: "…/startup/recovery")
+        ep("POST", "/startup/recovery", "Resolve the crash-recovery prompt: freshStart | dismiss | disable", params: ["action:string"], example: #"-d '{"action":"dismiss"}'"#)
         ep("GET", "/state", "All tabs (index/title/url/incognito/selected/suspended/domNodes) + selected + window flags + startup (isolation gates) + agentWorkspace + downloads", example: #"{"tabs":[…],"selected":0}"#)
         ep("POST", "/navigate", "Navigate a tab", params: ["url:string (required)", "index?:int"], example: #"-d '{"url":"https://example.com"}'"#)
         ep("POST", "/video-speed", "Set video playback rate for the selected tab (persisted per page via video-speed.js)", params: ["rate:number (0.25-3)", "window?:uuid"], example: #"-d '{"rate":1.5}'"#)
@@ -1309,6 +1311,10 @@ final class AutomationServer {
                 #else
                 return try Self.json(["error": "simulate-stall is debug-only"])
                 #endif
+case ("GET", "/startup/recovery"):
+    return try Self.json(Self.startupRecovery())
+case ("POST", "/startup/recovery"):
+    return try Self.json(Self.startupRecoveryAction(body))
 case ("GET", "/state"):
                 // ?window=<sessionKey|UUID|windowNumber>：指定窗口读状态
                 // （自动化用自己那扇窗，不碰用户的前台窗口）。
@@ -7660,6 +7666,26 @@ case ("GET", "/state"):
             return tm.tabs.indices.contains(index) ? tm.tabs[index] : nil
         }
         return tm.selectedTab
+    }
+
+    /// 崩溃恢复提示（v0.9.22 ①-1）：状态与三个动作。
+    static func startupRecovery() -> [String: Any] {
+        let center = CrashRecoveryCenter.shared
+        return ["launchedAfterCrash": TabSessionCoordinator.shared.launchedAfterCrash,
+                "visible": center.visible,
+                "tabCount": center.tabCount,
+                "disabled": AppPrefs.defaults.bool(forKey: CrashRecoveryCore.disabledKey)]
+    }
+
+    static func startupRecoveryAction(_ body: [String: Any]) -> [String: Any] {
+        let center = CrashRecoveryCenter.shared
+        switch (Self.string(body, "action") ?? "").lowercased() {
+        case "freshstart": center.freshStart()
+        case "dismiss": center.dismiss()
+        case "disable": center.disable()
+        default: return ["error": "action must be freshStart | dismiss | disable"]
+        }
+        return startupRecovery()
     }
 
     static func index(_ body: [String: Any]) -> Int? {

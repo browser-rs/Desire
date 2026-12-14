@@ -31,6 +31,9 @@ enum FocusLoan {
     // 没借却被激活的记录（"/state.focus" 报出来，检查据此自证没占住用户的前台）。
     private static let foregroundAllowed = CommandLine.arguments.contains("--foreground-allowed")
     private static var strayObserver: (any NSObjectProtocol)?
+    /// 后台"我是不是最前"的探针（v0.9.22 ⑧-5）：主线程通知要等 AppKit 收完事件，
+    /// 实测占住 50–135ms；后台 20ms 轮询能把探测提前，归还动作仍跳主线程。
+    private static var strayTimer: DispatchSourceTimer?
     private static var strayCount = 0
     private static var strayUnreturned = 0
     private static var strayMillisecondsMax = 0
@@ -73,12 +76,31 @@ enum FocusLoan {
     /// 并记下这次占住了多久。启动器 `--activate` 会带 `--foreground-allowed`（那些检查本来就
     /// 要前台），那种实例不装。
     private static func startGuardingForeground() {
-        guard !foregroundAllowed, strayObserver == nil else { return }
+        guard !foregroundAllowed, strayObserver == nil, strayTimer == nil else { return }
+        // 兜底：主线程通知（AppKit 收完事件后到）。
         strayObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { _ in
             Task { @MainActor in await returnStrayForeground() }
         }
+        // 主探针：后台轮询前台 PID，抢在通知之前发现"自己成了最前"。
+        let timer = DispatchSource.makeTimerSource(
+            queue: DispatchQueue(label: "me.siwi.Desire.foreground-stray"))
+        timer.schedule(deadline: .now() + .milliseconds(20),
+                       repeating: .milliseconds(20), leeway: .milliseconds(5))
+        var wasSelf = false
+        timer.setEventHandler {
+            // NSWorkspace.shared 的 frontmostApplication 是文档化的线程安全读法。
+            let isSelf = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                == ProcessInfo.processInfo.processIdentifier
+            guard isSelf != wasSelf else { return }
+            wasSelf = isSelf
+            if isSelf {
+                Task { @MainActor in await returnStrayForeground() }
+            }
+        }
+        timer.resume()
+        strayTimer = timer
     }
 
     private static func returnStrayForeground() async {

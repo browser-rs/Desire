@@ -103,8 +103,12 @@ jobs:
           codesign --verify --strict "$SIDE"
           "$SIDE" info | grep -q '"protocol":1' || { echo "::error::sidecar handshake failed"; exit 1; }
           echo "sidecar arm64: $(lipo -archs "$SIDE") sha256=$(shasum -a 256 "$SIDE" | cut -d' ' -f1)"
-          ditto -c -k --keepParent "$APP" "Desire-v$V-macos-arm64.zip"
+          ditto -c -k --norsrc --keepParent "$APP" "Desire-v$V-macos-arm64.zip"
           shasum -a 256 "Desire-v$V-macos-arm64.zip" > "SHASUMS256-arm64.txt"
+          if unzip -l "Desire-v$V-macos-arm64.zip" | grep -q '/\._'; then
+            echo "::error::AppleDouble (._) entries in the arm64 zip — run dot_clean or keep --norsrc"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -176,8 +180,12 @@ jobs:
           codesign --verify --strict "$SIDE"
           "$SIDE" info | grep -q '"protocol":1' || { echo "::error::sidecar handshake failed"; exit 1; }
           echo "sidecar x86_64: $(lipo -archs "$SIDE") sha256=$(shasum -a 256 "$SIDE" | cut -d' ' -f1)"
-          ditto -c -k --keepParent "$APP" "Desire-v$V-macos-x86_64.zip"
+          ditto -c -k --norsrc --keepParent "$APP" "Desire-v$V-macos-x86_64.zip"
           shasum -a 256 "Desire-v$V-macos-x86_64.zip" > "SHASUMS256-x86_64.txt"
+          if unzip -l "Desire-v$V-macos-x86_64.zip" | grep -q '/\._'; then
+            echo "::error::AppleDouble (._) entries in the x86_64 zip — run dot_clean or keep --norsrc"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

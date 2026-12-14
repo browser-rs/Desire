@@ -1044,6 +1044,11 @@ Menu 收纳其余）；AX 标识不变；900/1100 两档快照。
 
 **依赖与顺序**：批 E；需要推送后看 CI。
 
+**已落地（2026-12-14）**：两处 `ditto -c -k` 加 `--norsrc`，压缩后 CI 断言
+`unzip -l | grep '/\._'` 零命中（命中即步失败）。**没有自动覆盖的**：真实发布包要到
+下一次云端发版才能验证（本地无法产出双架构包）；`--norsrc` 不改变签名封印，发布后
+仍按老规矩 `ditto -x -k` + `codesign --verify` 复核。
+
 ### ⑧-5 前台守卫的眼睛放后台线程（P2）
 
 **用户场景**：后台自动化实例被 AppKit 偶发激活后，要等主线程的
@@ -1066,6 +1071,12 @@ bundleIdentifier/PID（文档化的线程安全读）；误判 → 主线程二�
 回退 = 保留通知，timer 关掉。
 
 **依赖与顺序**：批 E（测试基建）。
+
+**已落地（2026-12-14）**：`startGuardingForeground` 增加后台 `DispatchSourceTimer`
+（20ms）读 `NSWorkspace.shared.frontmostApplication`，发现自己是前台就跳主线程归还；
+主线程 `didBecomeActive` 通知保留为兜底。`focus-loan` E2E 的 `maxStrayMs` 断言从
+<1000ms 收紧到 **<50ms**，25/25 通过。**没有自动覆盖的**：锁屏/输入法繁忙时的极端
+调度延迟（20ms 轮询仍可能被系统合并）。
 
 ### ⑧-6 v0.9.21 未验项收口（P0 欠账，非功能项）
 

@@ -2,6 +2,8 @@
 ### Changed
 
 - 工具权限从两态升级为三态（总是允许 / 询问 / 禁用）：能力页逐工具选择，桥 /approvals/policy/mode 同步（v0.9.22 ②-1）
+- 后台自动化实例的意外前台占用探测改到后台 20ms 轮询，占住时长从 50–135ms 降到 <50ms（v0.9.22 ⑧-5）
+
 
 ### Fixed
 
@@ -10,6 +12,8 @@
 - 定时任务可以跑多步作业链：jobTemplate 带 steps 时走 JobChainRunner，不再只执行第一步（v0.9.22 ④-1）
 - PPTX 查看器导出 PDF/HTML 现在带上幻灯片图片（此前导出把 imageData 置空、图片全丢）；新增桥 /documents/presentation/export-pdf（v0.9.22 ⑦-2）
 - PPTX 查看器在窄窗（<1020pt）把低频按钮收进「更多」菜单，默认 900pt 宽不再截断（v0.9.22 ⑧-3）
+- 发布包 zip 改用 ditto --norsrc 并在 CI 断言无 AppleDouble（._）条目：命令行 unzip 解包不再破坏签名封印（v0.9.22 ⑧-4）
+
 
 
 

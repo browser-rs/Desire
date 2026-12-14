@@ -122,7 +122,7 @@ def main() -> int:
         strays_after = stray.get("strayActivations")
         check("没借却被激活：实例立刻让出前台（最长一次占用 < 1 秒）",
               state(BASE).get("isActive") is False and strays_after == strays_before + 1
-              and stray.get("strayUnreturned") in (None, 0) and isinstance(longest, int) and longest < 1000,
+              and stray.get("strayUnreturned") in (None, 0) and isinstance(longest, int) and longest < 50,
               str(stray))
         check("没借却被激活：前台回到用户原来的应用", frontmost_bundle() == before,
               f"{frontmost_bundle()} vs {before}")

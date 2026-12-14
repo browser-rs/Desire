@@ -4,6 +4,27 @@ import Foundation
 /// 只回答“从 after 之后的 count 次应跑时刻”，不关心 lastFiredAt/补跑；
 /// 补跑仍由 `ScheduleDue` 判定。
 nonisolated enum TaskCalendar {
+    /// 任务时区（v0.9.21 ④-2）：IANA 标识 → 时区；nil / 非法 → 本机。
+    /// `valid == false` 时任务卡会标出"回退本机"。
+    static func resolvedTimeZone(_ raw: String?) -> (identifier: String, valid: Bool) {
+        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return (TimeZone.current.identifier, true)
+        }
+        guard let zone = TimeZone(identifier: trimmed) else {
+            return (TimeZone.current.identifier, false)
+        }
+        return (zone.identifier, true)
+    }
+
+    /// 按任务时区取日历（日/周任务的"每天 HH:MM"按这个时区算）。
+    static func calendar(forTimeZone raw: String?) -> Calendar {
+        var calendar = Calendar.current
+        calendar.timeZone = TimeZone(identifier: Self.resolvedTimeZone(raw).identifier)
+            ?? .current
+        return calendar
+    }
+
     static func upcoming(rule: ScheduleDue.Rule, after: Date, count: Int,
                          calendar: Calendar = .current) -> [Date] {
         guard count > 0 else { return [] }

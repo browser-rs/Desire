@@ -227,7 +227,49 @@ def main() -> int:
                "TRIGGER-FEED-C" in latest_user_message()
                and "TRIGGER-FEED-B" not in latest_user_message(),
                latest_user_message()[:300])
+
+            # ---- v0.9.21 ④-2：订阅关键词 + 任务时区 ----
+            keyword_name = f"trig-keywords-{tag}"
+            call("POST", "/agent/tasks/create", {
+                "name": keyword_name, "prompt": "KEYWORD TRIGGER E2E", "minutes": 1440,
+                "trigger": {"kind": "feed", "value": feed_url, "minIntervalSeconds": 0,
+                            "keywords": ["TRIGGER-KW"], "keywordMode": "any"},
+            })
+            row = task_row(keyword_name) or {}
+            trigger = row.get("trigger") or {}
+            ok("关键词触发任务：任务行带关键词",
+               trigger.get("keywords") == ["TRIGGER-KW"] and trigger.get("keywordMode") == "any",
+               str(trigger))
+            before_kw = last_triggered(keyword_name)
+            urllib.request.urlopen(
+                f"http://127.0.0.1:{FEED_PORT}/add?title=TRIGGER-NOKW-D", timeout=10).read()
+            call("POST", "/feeds/refresh", {"url": feed_url})
+            time.sleep(1.2)
+            row = task_row(f"{keyword_name}") or {}
+            ok("关键词过滤：不含关键词的新文章不触发，任务行记滤掉篇数",
+               last_triggered(keyword_name) == before_kw and row.get("feedDropped", 0) >= 1,
+               str(row)[:300])
+            urllib.request.urlopen(
+                f"http://127.0.0.1:{FEED_PORT}/add?title=TRIGGER-KW-E", timeout=10).read()
+            call("POST", "/feeds/refresh", {"url": feed_url})
+            fired = wait_triggered(keyword_name, (before_kw or 0) + 0.001)
+            prompt = latest_user_message()
+            ok("关键词过滤：含关键词的新文章触发，上下文只带命中的那篇",
+               fired is not None and "TRIGGER-KW-E" in prompt
+               and "TRIGGER-NOKW-D" not in prompt, prompt[:300])
+
+            call("POST", "/agent/tasks/timezone",
+                 {"name": keyword_name, "timeZone": "Asia/Shanghai"})
+            row = task_row(keyword_name) or {}
+            invalid = call("POST", "/agent/tasks/timezone",
+                           {"name": keyword_name, "timeZone": "Mars/Olympus"})
+            ok("任务时区：合法标识落盘、非法回退本机并标出",
+               row.get("timeZone") == "Asia/Shanghai" and row.get("timeZoneValid") is True
+               and invalid.get("valid") is False
+               and (task_row(keyword_name) or {}).get("timeZoneValid") is False,
+               f"{row.get('timeZone')} {invalid}")
         finally:
+            call("POST", "/agent/tasks/remove", {"name": f"trig-keywords-{tag}"})
             call("POST", "/agent/tasks/remove", {"name": feed_name})
             call("POST", "/agent/tasks/remove", {"name": f"trig-feed-bad-{tag}"})
             server.shutdown()

@@ -10960,6 +10960,22 @@
         }
       }
     },
+    "Any": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任一"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任一"
+          }
+        }
+      }
+    },
     "App": {
       "localizations": {
         "en": {
@@ -27531,6 +27547,22 @@
         }
       }
     },
+    "Daily / weekly times are read in this time zone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天 / 每周的时刻按这个时区算"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天 / 每週的時刻按這個時區算"
+          }
+        }
+      }
+    },
     "Daily At (HH:MM)": {
       "localizations": {
         "en": {
@@ -38906,6 +38938,22 @@
         }
       }
     },
+    "Filtered out %lld article(s)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已滤掉 %lld 篇"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已濾掉 %lld 篇"
+          }
+        }
+      }
+    },
     "Filter…": {
       "localizations": {
         "en": {
@@ -47781,6 +47829,38 @@
         }
       }
     },
+    "Keyword match": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关键词匹配"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關鍵字比對"
+          }
+        }
+      }
+    },
+    "Keywords (comma separated, empty = every article)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关键词（逗号分隔，留空 = 每篇都触发）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關鍵字（逗號分隔，留空 = 每篇都觸發）"
+          }
+        }
+      }
+    },
     "is what percent of": {
       "localizations": {
         "en": {
@@ -51113,6 +51193,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本地時間"
+          }
+        }
+      }
+    },
+    "Local time (unknown zone %@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机时间（未知时区 %@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機時間（未知時區 %@）"
           }
         }
       }
@@ -151894,6 +151990,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "影格檔案建立失敗。"
+          }
+        }
+      }
+    },
+    "Time zone (IANA, empty = this Mac)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时区（IANA，留空 = 本机）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時區（IANA，留空 = 本機）"
           }
         }
       }

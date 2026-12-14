@@ -34,9 +34,24 @@ extension AutomationServer {
             row["dailyTokenBudget"] = t.dailyTokenBudget ?? NSNull()
             // 事件触发（v0.9.19 ④-1）：Kind/value/lastTriggeredAt 给桥与设置页。
             if let trigger = t.trigger {
-                row["trigger"] = ["kind": trigger.kind.rawValue, "value": trigger.value,
-                                  "debounceSeconds": trigger.debounceSeconds ?? 5,
-                                  "minIntervalSeconds": trigger.minIntervalSeconds ?? 60]
+                var triggerRow: [String: Any] = [
+                    "kind": trigger.kind.rawValue, "value": trigger.value,
+                    "debounceSeconds": trigger.debounceSeconds ?? 5,
+                    "minIntervalSeconds": trigger.minIntervalSeconds ?? 60,
+                ]
+                if let keywords = trigger.keywords {
+                    triggerRow["keywords"] = keywords
+                    triggerRow["keywordMode"] = trigger.keywordMode ?? "any"
+                }
+                row["trigger"] = triggerRow
+            }
+            if let zone = t.timeZone, !zone.isEmpty {
+                let resolved = TaskCalendar.resolvedTimeZone(zone)
+                row["timeZone"] = resolved.identifier
+                row["timeZoneValid"] = resolved.valid
+            }
+            if let dropped = AgentScheduler.shared.feedDropCounts[t.id], dropped > 0 {
+                row["feedDropped"] = dropped
             }
             row["lastTriggeredAt"] = t.lastTriggeredAt.map { $0.timeIntervalSince1970 } ?? NSNull()
             let today = AgentScheduler.shared.spendToday(for: t.name)
@@ -81,7 +96,8 @@ extension AutomationServer {
         return ["tasks": tasks, "runs": runs]
     }
 
-    static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil, trigger: [String: Any]? = nil) throws -> [String: Any] {
+    static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil, trigger: [String: Any]? = nil,
+                   timeZone: String? = nil) throws -> [String: Any] {
         // 事件触发（v0.9.19 ④-1）：folder（目录路径）或 deeplink（触发名）。
         let parsedTrigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
             guard let trigger,
@@ -91,10 +107,19 @@ extension AutomationServer {
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return nil
             }
-            return AgentScheduler.ScheduledTask.TaskTrigger(
+            var step = AgentScheduler.ScheduledTask.TaskTrigger(
                 kind: kind, value: value.trimmingCharacters(in: .whitespacesAndNewlines),
                 debounceSeconds: trigger["debounceSeconds"] as? Int,
                 minIntervalSeconds: trigger["minIntervalSeconds"] as? Int)
+            // 订阅关键词（v0.9.21 ④-2）：只对 feed 有意义，别的类型静默忽略。
+            if kind == .feed {
+                let keywords = (trigger["keywords"] as? [String] ?? [])
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                step.keywords = keywords.isEmpty ? nil : keywords
+                step.keywordMode = (trigger["keywordMode"] as? String) ?? "any"
+            }
+            return step
         }()
         // 订阅源触发（v0.9.20 ④-1）：只接受已订阅的源，否则静默不触发。
         if let parsedTrigger, parsedTrigger.kind == .feed,
@@ -131,6 +156,7 @@ extension AutomationServer {
                 name: name, templateName: jobTemplate, recurrence: recurrence) else {
                 return ["error": "invalid name"]
             }
+            if let timeZone { AgentScheduler.shared.setTimeZone(timeZone, for: task.id) }
             if let targetID { AgentScheduler.shared.setTarget(targetID, for: task.id) }
             if let retries { AgentScheduler.shared.setRetryLimit(retries, for: task.id) }
             if let parsedTrigger { AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id) }
@@ -150,9 +176,11 @@ extension AutomationServer {
                 targetSessionID: targetID) != nil else {
                 return ["error": "invalid name"]
             }
-            if let task = AgentScheduler.shared.tasks.first(where: { $0.name == name }),
-               let parsedTrigger {
-                AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id)
+            if let task = AgentScheduler.shared.tasks.first(where: { $0.name == name }) {
+                if let parsedTrigger {
+                    AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id)
+                }
+                if let timeZone { AgentScheduler.shared.setTimeZone(timeZone, for: task.id) }
             }
             var payload: [String: Any] = ["ok": true, "name": name, "builtin": builtin]
             if let targetID { payload["target"] = targetID.uuidString }
@@ -167,6 +195,7 @@ extension AutomationServer {
             retryLimit: retries) else {
             return ["error": "invalid name or prompt"]
         }
+        if let timeZone { AgentScheduler.shared.setTimeZone(timeZone, for: task.id) }
         if let dailyTokenBudget {
             AgentScheduler.shared.setDailyTokenBudget(dailyTokenBudget, for: task.id)
         }

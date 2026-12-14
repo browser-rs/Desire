@@ -6660,6 +6660,55 @@ func testDocxRunFormatCore() {
 }
 testDocxRunFormatCore()
 
+func testFeedKeywordsAndTaskTimeZone() {
+    let items = [
+        (title: "Rust 1.90 released", link: "a", summary: "编译器改进"),
+        (title: "Cooking tonight", link: "b", summary: "weeknight recipes"),
+        (title: "WebKit news", link: "c", summary: "Rust bindings for WebKit"),
+    ]
+    eq("关键词过滤：空关键词全留",
+       EventTriggerCore.filterFeedItems(items, keywords: nil, mode: .any).kept.count, 3)
+    let any = EventTriggerCore.filterFeedItems(items, keywords: ["rust"], mode: .any)
+    check("关键词过滤：any 命中标题或摘要",
+          any.kept.map(\.title) == ["Rust 1.90 released", "WebKit news"] && any.dropped == 1,
+          "\(any.kept.map(\.title)) dropped=\(any.dropped)")
+    let all = EventTriggerCore.filterFeedItems(items, keywords: ["rust", "webkit"], mode: .all)
+    check("关键词过滤：all 要求每个都出现",
+          all.kept.map(\.title) == ["WebKit news"] && all.dropped == 2,
+          "\(all.kept.map(\.title)) dropped=\(all.dropped)")
+    let upper = EventTriggerCore.filterFeedItems(items, keywords: ["  RUST  "], mode: .any)
+    check("关键词过滤：大小写与空白不敏感", upper.kept.count == 2, "\(upper.kept.count)")
+    let none = EventTriggerCore.filterFeedItems(items, keywords: ["python"], mode: .any)
+    check("关键词过滤：全被滤掉时 dropped 全量", none.kept.isEmpty && none.dropped == 3)
+
+    // 时区：同一时刻的"每天 09:00"按任务时区换算。
+    var shanghai = Calendar(identifier: .gregorian)
+    shanghai.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+    let daily = ScheduleDue.Rule.daily(hour: 9, minute: 0)
+    let utcMidnight = Date(timeIntervalSince1970: 1_767_225_600)  // 2026-01-01T00:00:00Z
+    let shanghaiRun = TaskCalendar.upcoming(rule: daily, after: utcMidnight,
+                                            count: 1, calendar: shanghai).first
+    eq("任务时区：上海 09:00 = 01:00Z",
+       Int(shanghaiRun?.timeIntervalSince1970 ?? 0), 1_767_229_200)
+    // 夏令时边界：纽约 2026-03-08 春季拨快，09:00 本地从 14:00Z 变成 13:00Z。
+    var newYork = Calendar(identifier: .gregorian)
+    newYork.timeZone = TimeZone(identifier: "America/New_York")!
+    let beforeDST = Date(timeIntervalSince1970: 1_772_884_800)   // 2026-03-07T12:00:00Z
+    let runs = TaskCalendar.upcoming(rule: daily, after: beforeDST, count: 2, calendar: newYork)
+    eq("任务时区：纽约跨夏令时的两次 09:00",
+       runs.map { Int($0.timeIntervalSince1970) }, [1_772_892_000, 1_772_974_800])
+    // 非法标识回退本机；合法返回规范标识。
+    let invalid = TaskCalendar.resolvedTimeZone("Mars/Olympus")
+    check("任务时区：非法标识回退本机并标出不合法",
+          !invalid.valid && invalid.identifier == TimeZone.current.identifier)
+    let valid = TaskCalendar.resolvedTimeZone("Asia/Shanghai")
+    check("任务时区：合法标识原样返回", valid.valid && valid.identifier == "Asia/Shanghai")
+    check("任务时区：未设置 = 本机且合法",
+          TaskCalendar.resolvedTimeZone(nil).valid
+              && TaskCalendar.resolvedTimeZone(nil).identifier == TimeZone.current.identifier)
+}
+testFeedKeywordsAndTaskTimeZone()
+
 func testDocxParagraphCore() {
     let xml = """
     <w:document xmlns:w="w"><w:body>\

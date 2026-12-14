@@ -59,6 +59,32 @@ nonisolated enum EventTriggerCore {
         return lines.joined(separator: "\n")
     }
 
+    /// 订阅关键词过滤（v0.9.21 ④-2）：标题 + 摘要里找关键词，大小写不敏感；
+    /// 关键词空 = 全留。any = 命中任一，all = 每个都要出现。返回（留下的、滤掉的篇数）。
+    static func filterFeedItems(_ items: [(title: String, link: String?, summary: String?)],
+                                keywords rawKeywords: [String]?,
+                                mode: KeywordMode) -> (kept: [(title: String, link: String?, summary: String?)],
+                                                       dropped: Int) {
+        let keywords = (rawKeywords ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !keywords.isEmpty else { return (items, 0) }
+        var kept: [(title: String, link: String?, summary: String?)] = []
+        for item in items {
+            let haystack = (item.title + " " + (item.summary ?? "")).lowercased()
+            let matched = keywords.map { haystack.contains($0.lowercased()) }
+            let passes = mode == .all ? matched.allSatisfy { $0 } : matched.contains(true)
+            if passes { kept.append(item) }
+        }
+        return (kept, items.count - kept.count)
+    }
+
+    /// 关键词模式：任一命中 / 全部命中。
+    enum KeywordMode: String, CaseIterable, Equatable {
+        case any
+        case all
+    }
+
     static func shouldFire(lastTriggeredAt: Date?, now: Date,
                            minInterval: TimeInterval) -> Bool {
         guard let last = lastTriggeredAt else { return true }

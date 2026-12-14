@@ -503,6 +503,11 @@ private struct AgentTaskEditorSheet: View {
     /// 事件触发（v0.9.19 ④-1 / v0.9.20 ④-1）："" = 仅按时间；否则 folder/deeplink/feed。
     @State private var triggerKind = ""
     @State private var triggerValue = ""
+    /// 订阅关键词与匹配模式（v0.9.21 ④-2，只在 feed 触发器下显示）。
+    @State private var triggerKeywords = ""
+    @State private var triggerKeywordMode = "any"
+    /// 任务时区（IANA；空 = 本机）。
+    @State private var taskTimeZone = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -563,6 +568,22 @@ private struct AgentTaskEditorSheet: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 12))
                 }
+                if triggerKind == "feed" {
+                    TextField(String(localized: "Keywords (comma separated, empty = every article)"),
+                              text: $triggerKeywords)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                    Picker(String(localized: "Keyword match"), selection: $triggerKeywordMode) {
+                        Text(String(localized: "Any")).tag("any")
+                        Text(String(localized: "All")).tag("all")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+                TextField(String(localized: "Time zone (IANA, empty = this Mac)"),
+                          text: $taskTimeZone)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
 
                 Picker(String(localized: "Interval"), selection: $isDaily) {
                     Text("Minutes").tag(false)
@@ -658,11 +679,21 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             guard let kind else { return nil }
             let value = triggerValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !value.isEmpty else { return nil }
-            return .init(kind: kind, value: value)
+            var step = AgentScheduler.ScheduledTask.TaskTrigger(kind: kind, value: value)
+            if kind == .feed {
+                let keywords = triggerKeywords
+                    .split(separator: ",")
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                step.keywords = keywords.isEmpty ? nil : keywords
+                step.keywordMode = triggerKeywordMode
+            }
+            return step
         }()
-        if store.add(name: name, prompt: prompt, recurrence: recurrence,
-                     trigger: trigger) != nil {
+        if let task = store.add(name: name, prompt: prompt, recurrence: recurrence,
+                                trigger: trigger) {
             store.setQuietDeferral(named: name, deferQuiet)
+            store.setTimeZone(taskTimeZone, for: task.id)
             dismiss()
         }
     }
@@ -818,6 +849,21 @@ private struct AgentTaskCard: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.secondary.opacity(0.10)))
+                if let zone = task.timeZone, !zone.isEmpty {
+                    let resolved = TaskCalendar.resolvedTimeZone(zone)
+                    Label(resolved.valid ? resolved.identifier
+                              : String(localized: "Local time (unknown zone \(zone))"),
+                          systemImage: "globe")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .help(String(localized: "Daily / weekly times are read in this time zone"))
+                }
+                if let dropped = store.feedDropCounts[task.id], dropped > 0 {
+                    Label(String(localized: "Filtered out \(dropped) article(s)"),
+                          systemImage: "line.3.horizontal.decrease.circle")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
                 targetMenu
                 retryMenu
                 budgetMenu

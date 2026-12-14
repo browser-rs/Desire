@@ -67,6 +67,9 @@ final class AgentScheduler: ObservableObject {
         var trigger: TaskTrigger? = nil
         /// 最近一次事件触发时间（节流依据；与调度用的 lastFiredAt 分开）。
         var lastTriggeredAt: Date? = nil
+        /// 任务时区（v0.9.21 ④-2）：IANA 标识（如 Asia/Shanghai）；nil = 本机。
+        /// 非法标识回退本机。旧文件缺键 = nil。
+        var timeZone: String? = nil
 
         /// 事件触发配置：文件夹监控或 `desire://task/<name>` 深链。
         struct TaskTrigger: Codable, Equatable {
@@ -83,6 +86,11 @@ final class AgentScheduler: ObservableObject {
             var debounceSeconds: Int? = nil
             /// 最小触发间隔（秒；默认 60，钳 0–86400）。
             var minIntervalSeconds: Int? = nil
+            /// 订阅关键词（v0.9.21 ④-2）：feed 触发时先按标题 / 摘要过滤，空 = 不过滤。
+            /// 旧文件缺键 = nil（synthicized Optional 解码）。
+            var keywords: [String]? = nil
+            /// 关键词模式：any（默认）/ all。
+            var keywordMode: String? = nil
         }
 
         var recurrenceText: String {
@@ -1387,6 +1395,7 @@ final class AgentScheduler: ObservableObject {
                 createdAt: task.createdAt,
                 lastFiredAt: task.lastFiredAt,
                 now: now,
+                calendar: Self.calendar(forTimeZone: task.timeZone),
                 catchUpEnabled: catchUpEnabled)
             guard decision.isDue else { continue }
             tasks[idx].lastFiredAt = now
@@ -1410,7 +1419,32 @@ final class AgentScheduler: ObservableObject {
     func upcomingRuns(for task: ScheduledTask, after: Date = Date(),
                       count: Int = 5) -> [Date] {
         TaskCalendar.upcoming(rule: Self.scheduleRule(for: task.recurrence),
-                              after: after, count: count)
+                              after: after, count: count,
+                              calendar: Self.calendar(forTimeZone: task.timeZone))
+    }
+
+    /// 按任务时区取日历（解析在 `TaskCalendar.resolvedTimeZone`，纯逻辑里可单测）。
+    nonisolated static func calendar(forTimeZone raw: String?) -> Calendar {
+        TaskCalendar.calendar(forTimeZone: raw)
+    }
+
+    /// 订阅关键词过滤后剩下的篇数之外，被滤掉的篇数（任务卡显示）。
+    @Published var feedDropCounts: [UUID: Int] = [:]
+
+    func noteFeedDrops(taskID: UUID, count: Int) {
+        if count > 0 {
+            feedDropCounts[taskID] = count
+        } else {
+            feedDropCounts.removeValue(forKey: taskID)
+        }
+    }
+
+    /// 任务时区（桥 / 任务卡共用；nil = 本机）。
+    func setTimeZone(_ raw: String?, for taskID: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        tasks[index].timeZone = trimmed.isEmpty ? nil : trimmed
+        save()
     }
 
     nonisolated private static func scheduleRule(for recurrence: ScheduledTask.Recurrence) -> ScheduleDue.Rule {

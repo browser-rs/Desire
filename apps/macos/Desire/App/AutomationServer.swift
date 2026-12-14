@@ -1024,6 +1024,7 @@ final class AutomationServer {
         ep("POST", "/agent/crew-dispatch", "Dispatch a crew (objective + subtasks); MCP crewDispatch maps here", params: ["objective:string", "tasks:array", "isolated?:bool (ephemeral container, wiped on settle)"], example: "-d '{\"objective\":\"compare\",\"tasks\":[{\"url\":\"https://a\",\"instruction\":\"price of X\"}]}'")
         ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)", "dailyTokenBudget?:int (v0.9.1: skip runs after today's usage reaches this)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
+        ep("POST", "/agent/tasks/timezone", "Set a task's time zone (v0.9.21 ④-2): IANA identifier like Asia/Shanghai; empty = this Mac; unknown identifiers fall back to this Mac (valid=false)", params: ["name:string", "timeZone:string"], example: #"-d '{"name":"nightly","timeZone":"Asia/Shanghai"}'"#)
         ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
         ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink/feed) with armed state and last fire time", example: "…/agent/tasks/triggers")
         ep("POST", "/agent/tasks/trigger", "Fire a task now via the event path (force defaults true)", params: ["name:string", "force?:bool"], example: #"-d '{"name":"nightly"}'"#)
@@ -6796,10 +6797,26 @@ case ("GET", "/state"):
                     builtin: Self.string(body, "builtin"),
                     dailyTokenBudget: body["dailyTokenBudget"] as? Int,
                     contextPackIDs: body["contextPackIDs"] as? [String],
-                    trigger: body["trigger"] as? [String: Any]
+                    trigger: body["trigger"] as? [String: Any],
+                    timeZone: Self.string(body, "timeZone")
                 ))
             case ("GET", "/agent/tasks/triggers"):
                 return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary])
+            case ("POST", "/agent/tasks/timezone"):
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let raw = Self.string(body, "timeZone") else {
+                    return try Self.json(["error": "missing name/timeZone"])
+                }
+                guard let task = AgentScheduler.shared.tasks.first(where: {
+                    $0.name.lowercased() == name.lowercased()
+                }) else {
+                    return try Self.json(["error": "no such task"])
+                }
+                let resolved = TaskCalendar.resolvedTimeZone(raw)
+                AgentScheduler.shared.setTimeZone(raw.isEmpty ? nil : raw, for: task.id)
+                return try Self.json(["ok": true, "name": name,
+                                      "timeZone": resolved.identifier,
+                                      "valid": resolved.valid])
             case ("POST", "/agent/tasks/trigger"):
                 let triggerName = Self.string(body, "name") ?? ""
                 guard let task = AgentScheduler.shared.tasks.first(where: {

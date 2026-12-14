@@ -118,13 +118,22 @@ final class TaskTriggerCenter: ObservableObject {
     /// 一次——上下文只带标题/链接/摘要（不可信块），正文由 Agent 自己按需读。
     func feedDidUpdate(feedURL: String, newItems: [FeedItem]) {
         guard !newItems.isEmpty else { return }
-        let context = EventTriggerCore.feedContext(
-            newItems.map { (title: $0.title, link: $0.link, summary: $0.summary) },
-            feedURL: feedURL)
-        guard !context.isEmpty else { return }
+        let rows = newItems.map { (title: $0.title, link: $0.link, summary: $0.summary) }
         for task in AgentScheduler.shared.tasks where task.isEnabled {
             guard let trigger = task.trigger, trigger.kind == .feed,
                   trigger.value.caseInsensitiveCompare(feedURL) == .orderedSame else { continue }
+            // 关键词过滤（v0.9.21 ④-2）：先筛再组上下文；全被滤掉就不投递、
+            // 也不占节流（下一批命中关键词的文章照常能触发）。
+            let mode = EventTriggerCore.KeywordMode(rawValue: trigger.keywordMode ?? "any") ?? .any
+            let filtered = EventTriggerCore.filterFeedItems(
+                rows, keywords: trigger.keywords, mode: mode)
+            AgentScheduler.shared.noteFeedDrops(taskID: task.id, count: filtered.dropped)
+            guard !filtered.kept.isEmpty else {
+                Self.log.info("feed filtered out \(filtered.dropped, privacy: .public) item(s) for \(task.name, privacy: .public)")
+                continue
+            }
+            let context = EventTriggerCore.feedContext(filtered.kept, feedURL: feedURL)
+            guard !context.isEmpty else { continue }
             fire(taskID: task.id, kind: .feed, context: context)
         }
     }

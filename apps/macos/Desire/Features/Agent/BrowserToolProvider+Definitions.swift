@@ -645,6 +645,9 @@ extension BrowserToolProvider {
                     "prompt": AgentJSONSchemaValue(type: "string", description: "Full prompt re-sent at each firing (must be self-contained)"),
                     "everyMinutes": AgentJSONSchemaValue(type: "string", description: "Interval in minutes (>= 5), e.g. \"30\""),
                     "dailyAt": AgentJSONSchemaValue(type: "string", description: "Daily time \"HH:MM\" 24h, e.g. \"09:00\""),
+                    "timeZone": AgentJSONSchemaValue(type: "string", description: "IANA time zone for daily/weekly runs (e.g. Asia/Shanghai); default: this Mac. Unknown identifiers fall back to this Mac"),
+                    "keywords": AgentJSONSchemaValue(type: "array", description: "Feed-triggered tasks only: only fire for new articles whose title/summary contains these words"),
+                    "keywordMode": AgentJSONSchemaValue(type: "string", description: "any (default) or all — how keywords combine"),
                 ], required: ["name", "prompt"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

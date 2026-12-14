@@ -2824,7 +2824,29 @@ extension BrowserToolProvider {
                 return Self.fail("Provide everyMinutes (>= 5) or dailyAt (\"HH:MM\")")
             }
             if let task = AgentScheduler.shared.add(name: name, prompt: prompt, recurrence: recurrence) {
-                return "Scheduled '\(task.name)' (\(task.recurrenceText)). It runs while the app is open; manage tasks in Settings → Agent → Scheduled Tasks."
+                var notes: [String] = []
+                if let timeZone = args["timeZone"] as? String,
+                   !timeZone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let resolved = TaskCalendar.resolvedTimeZone(timeZone)
+                    AgentScheduler.shared.setTimeZone(timeZone, for: task.id)
+                    notes.append(resolved.valid
+                        ? "time zone \(resolved.identifier)"
+                        : "unknown time zone '\(timeZone)' — using \(resolved.identifier)")
+                }
+                if let keywords = args["keywords"] as? [String], !keywords.isEmpty {
+                    // 关键词只对订阅源触发的任务有意义；scheduleTask 不建触发器。
+                    if var trigger = AgentScheduler.shared.tasks.first(where: { $0.id == task.id })?.trigger,
+                       trigger.kind == .feed {
+                        trigger.keywords = keywords
+                        trigger.keywordMode = (args["keywordMode"] as? String) ?? "any"
+                        AgentScheduler.shared.setTrigger(trigger, for: task.id)
+                        notes.append("keywords \(keywords.joined(separator: ", ")) (\(trigger.keywordMode ?? "any"))")
+                    } else {
+                        notes.append("keywords ignored (scheduleTask creates no feed trigger — add one in Settings)")
+                    }
+                }
+                let suffix = notes.isEmpty ? "" : " " + notes.joined(separator: " · ") + "."
+                return "Scheduled '\(task.name)' (\(task.recurrenceText)).\(suffix) It runs while the app is open; manage tasks in Settings → Agent → Scheduled Tasks."
             }
             return Self.fail("Failed to schedule '\(name)' (empty fields?)")
 

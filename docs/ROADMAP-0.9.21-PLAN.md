@@ -598,7 +598,30 @@ agent-eval E82 53/53；`tools` 三项全过。链卡片（运行 / 已中断含�
 
 **风险与回退**：关键词太窄会漏触发——任务卡如实显示滤掉篇数。回退 = 不填即旧行为。
 
-**依赖与顺序**：批 F 末尾；容量不足先裁本条。
+**已落地（2026-12-14）**，与设计契约的出入：
+- 触发器：`TaskTrigger.keywords: [String]?` + `keywordMode`（"any"/"all"，Optional，旧文件缺键
+  = nil）；纯逻辑 `EventTriggerCore.filterFeedItems`（标题 + 摘要、大小写不敏感、空关键词全留；
+  any / all）。`TaskTriggerCenter.feedDidUpdate` 先按任务过滤再组上下文：全被滤掉就不投递、
+  也不占节流；滤掉篇数记在 `AgentScheduler.feedDropCounts`，任务卡显示「已滤掉 N 篇」。
+- 时区：任务级 `timeZone: String?`（IANA）。解析与日历放在**纯逻辑** `TaskCalendar`
+  （`resolvedTimeZone` / `calendar(forTimeZone:)`——放 Scheduler 里 harness 编不到）；
+  `ScheduleDue.evaluate` 与 `upcomingRuns` 都按任务时区的日历算"每天 HH:MM"。非法标识
+  回退本机并在任务行 / 卡片标出（`timeZoneValid=false`）。
+- 桥：`/agent/tasks/create` 收 `timeZone` 与 `trigger.keywords/keywordMode`；任务行带
+  keywords / timeZone / timeZoneValid / feedDropped；新增 `POST /agent/tasks/timezone`。
+- 工具 `scheduleTask` 增 `timeZone` / `keywords` / `keywordMode`（keywords 只对已有 feed
+  触发器的任务生效，否则在回执里说明忽略）。
+- 界面：创建表单多了订阅关键词（feed 触发器下）、匹配模式与任务时区输入；任务卡显示时区
+  与回退标记、滤掉篇数。
+
+**验收数字**：harness +10（7002 / 0）：关键词 any / all / 空 / 大小写与空白 / 全滤掉；
+上海 09:00 = 01:00Z；纽约跨 2026-03-08 夏令时的两次 09:00（14:00Z → 13:00Z）；非法标识
+回退本机、合法原样、未设置 = 本机。`task-triggers` E2E 24/24（+4）：任务行带关键词、不含
+关键词的新文章不触发并记滤掉篇数、含关键词的触发且上下文只带命中的那篇、任务时区合法落盘
+与非法回退标出。
+
+**没有自动覆盖的**：关键词触发与节流的组合（"被滤掉不占节流"按代码路径论证，E2E 只验了
+滤掉时没触发）；任务卡上新加的两行（时区 / 滤掉篇数）没有离屏快照或 AX 断言。
 
 ---
 

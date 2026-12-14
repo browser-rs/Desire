@@ -32,6 +32,38 @@ extension AutomationServer {
         }
     }
 
+    /// `GET /documents/xlsx/conditional`（v0.9.22 ⑦-1）：条件格式规则清单
+    /// （颜色/阈值/操作符；只读，写回不在本版）。
+    static func xlsxConditional(_ query: [String: String]) -> [String: Any] {
+        guard let path = Self.string(query, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard url.pathExtension.lowercased() == "xlsx" else {
+            return ["ok": false, "error": "path must be an .xlsx"]
+        }
+        let sheet = max(1, Int(Self.string(query, "sheet") ?? "") ?? 1)
+        guard let data = SpreadsheetReader.readXLSX(from: url, sheetIndex: sheet,
+                                                    maxRows: 200, maxCols: 40) else {
+            return ["ok": false, "error": "could not read this workbook"]
+        }
+        let rules: [[String: Any]] = data.conditional.map { rule in
+            var row: [String: Any] = [
+                "type": rule.type, "priority": rule.priority, "sqref": rule.sqref,
+                "colors": rule.colors, "formulas": rule.formulas,
+                "thresholds": rule.thresholds.map { ["type": $0.type, "value": $0.value ?? ""] },
+            ]
+            if let fill = rule.fill { row["fill"] = fill }
+            if let op = rule.operatorName { row["operator"] = op }
+            if let icon = rule.iconSet { row["iconSet"] = icon }
+            if let rank = rule.rank { row["rank"] = rank }
+            if rule.percent { row["percent"] = true }
+            if rule.bottom { row["bottom"] = true }
+            return row
+        }
+        return ["ok": true, "sheet": data.name, "rules": rules]
+    }
+
     /// `POST /documents/presentation/export-pdf`（v0.9.22 ⑦-2）：按查看器版式把
     /// 可见幻灯片（含图片）导出为 PDF 或自包含 HTML。`format=html` 时不渲染。
     static func presentationExportRendered(_ body: [String: Any]) async -> [String: Any] {

@@ -27,6 +27,8 @@ nonisolated enum SpreadsheetReader {
         var rowNumbers: [Int] = []
         /// 结构（v0.9.19 ⑦-1）：合并/列宽/冻结/行高/超链接；空 = nil。
         var structure: SpreadsheetStructureCore.Structure? = nil
+        /// 条件格式（v0.9.22 ⑦-1）：只读渲染用；空 = 无规则。
+        var conditional: [XlsxConditionalCore.Rule] = []
     }
 
     /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
@@ -103,10 +105,15 @@ nonisolated enum SpreadsheetReader {
             sheetXML: String(decoding: sheetXML, as: UTF8.self),
             relsXML: unzipEntry(url, "xl/worksheets/_rels/sheet\(index).xml.rels")
                 .map { String(decoding: $0, as: UTF8.self) })
+        let stylesXML = unzipEntry(url, "xl/styles.xml")
+            .map { String(decoding: $0, as: UTF8.self) }
+        let conditional = XlsxConditionalCore.parse(
+            sheetXML: String(decoding: sheetXML, as: UTF8.self), stylesXML: stylesXML)
         return Sheet(name: name, rows: rows, truncatedRows: truncated,
                      formulas: formulas, displayRows: displayRows, date1904: date1904,
                      rowNumbers: Array(parsed.rowNumbers.prefix(maxRows)),
-                     structure: structure.isEmpty ? nil : structure)
+                     structure: structure.isEmpty ? nil : structure,
+                     conditional: conditional)
     }
 
     /// 结构（v0.9.19 ⑦-1）：只解析、不判断空。

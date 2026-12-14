@@ -49,6 +49,9 @@ struct SpreadsheetViewerView: View {
     @State private var sheetDisplayRows: [Int: [[String]]] = [:]
     /// 每表结构（v0.9.19 ⑦-1）：合并/列宽/行高/冻结/超链接。
     @State private var sheetStructures: [Int: SpreadsheetStructureCore.Structure?] = [:]
+    /// 条件格式（v0.9.22 ⑦-1）：规则 + 整表数值（min/max/前 N 项求值用）。
+    @State private var sheetConditional: [Int: [XlsxConditionalCore.Rule]] = [:]
+    @State private var sheetConditionalValues: [Int: [Double]] = [:]
     /// 用公式文本替代缓存值显示。
     @State private var showFormulas = false
     @State private var dirtySheets: Set<Int> = []
@@ -171,6 +174,12 @@ struct SpreadsheetViewerView: View {
                 sheetFormulas[activeSheetIndex] = sheet.formulas
                 sheetRowNumbers[activeSheetIndex] = sheet.rowNumbers
                 sheetStructures[activeSheetIndex] = sheet.structure
+                sheetConditional[activeSheetIndex] = sheet.conditional
+                let numericValues = sheet.rows.flatMap { row in
+                    row.compactMap { XlsxConditionalCore.number($0) }
+                }
+                sheetConditionalValues[activeSheetIndex] =
+                    Array(numericValues.prefix(200_000))
                 if let display = sheet.displayRows {
                     sheetDisplayRows[activeSheetIndex] = display
                 } else {
@@ -828,6 +837,7 @@ struct SpreadsheetViewerView: View {
         let isEditing = editingCell == .init(row: row, col: col)
         let formula = formulaAt(row: row, col: col)
         let link = hyperlink(row: row, col: col)
+        let conditional = conditionalStyle(row: row, col: col, raw: value)
         let display = showFormulas
             ? (formula.map { "=" + $0.text } ?? value)
             : displayValue(row: row, col: col, raw: value)
@@ -851,6 +861,11 @@ struct SpreadsheetViewerView: View {
                             .font(.system(size: 8, weight: .bold, design: .monospaced))
                             .foregroundStyle(appAccent)
                     }
+                    if let icon = conditional?.icon {
+                        Image(systemName: icon)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -858,7 +873,24 @@ struct SpreadsheetViewerView: View {
         .padding(.vertical, 4)
         .frame(width: width ?? columnWidth(col), alignment: .leading)
         .help(link?.target ?? "")
-        .background(isCellSelected(row: row, col: col) ? appAccent.opacity(0.18) : Color.clear)
+        .background {
+            ZStack {
+                if let fill = conditional?.fill {
+                    Color(hex: fill).opacity(0.50)
+                }
+                if let bar = conditional?.dataBar {
+                    GeometryReader { proxy in
+                        Rectangle()
+                            .fill(Color(hex: bar.color).opacity(0.35))
+                            .frame(width: proxy.size.width * bar.fraction)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if isCellSelected(row: row, col: col) {
+                    appAccent.opacity(0.18)
+                }
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
             if let link, !link.internalLink, let url = URL(string: link.target) {
@@ -876,6 +908,15 @@ struct SpreadsheetViewerView: View {
             selectedRow = row
             handleCellTap(row: row, col: col)
         }
+    }
+
+    /// 条件格式样式（v0.9.22 ⑦-1）：按物理行列求值；无规则/非数值 = nil。
+    private func conditionalStyle(row: Int, col: Int,
+                                  raw: String) -> XlsxConditionalCore.Style? {
+        guard let rules = sheetConditional[activeSheetIndex], !rules.isEmpty else { return nil }
+        return XlsxConditionalCore.style(
+            forRow: physicalRow(row), col: col + 1, value: raw,
+            rules: rules, values: sheetConditionalValues[activeSheetIndex] ?? [])
     }
 
     /// 位置索引 → 物理行号（v0.9.19 F8）。

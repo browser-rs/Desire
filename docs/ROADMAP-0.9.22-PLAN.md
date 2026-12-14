@@ -774,6 +774,22 @@ Excel 打开"。
 
 **依赖与顺序**：批 C；与 ⑦-2 独立。
 
+**已落地（2026-12-14，只读渲染；写回顺延）**：
+- 纯逻辑 `XlsxConditionalCore`：解析 `conditionalFormatting`（colorScale / dataBar /
+  iconSet / cellIs / top10 / expression）与 `styles.xml` 的 dxf 填充；sqref 多段解码；
+  按 priority 取第一条命中规则；色阶线性插值（3 色分两段）、数据条比例、图标集箭头、
+  cellIs 比较、top10 排名；非数值/无范围/未知类型不猜样式。进 harness。
+- 阅读器 `Sheet.conditional`；查看器单元格背景色 / 数据条 / 图标；桥
+  `GET /documents/xlsx/conditional`。
+- **验收数字**：harness **7049/0**（新增 9 条条件格式断言）；E2E `xlsx-conditional`
+  **7/7**（最小 xlsx 夹具：四条规则类型/颜色/阈值/操作符/dxf 填充/priority 排序）；
+  Debug 零警告。
+- **与计划的出入（按范围守卫的可裁剪项）**：**写回没有做**（计划允许"先只读渲染，
+  写回顺延"）；主题色（`theme="…"`）无调色板时不硬编码，返回无色；表达式与复杂
+  公式不求值。
+- **没有自动覆盖的**：查看器里的真实像素观感（数据条/图标在窄列的排布）；写回
+  （本版不做）。
+
 ### ⑦-2 PPTX 查看器导出带图（P1）
 
 **用户场景**：在 Desire 里看一份带图的 PPT，点「导出 PDF」给同事——导出的 PDF 里图片全

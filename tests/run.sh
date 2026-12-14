@@ -415,6 +415,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PDFPageSpec.swift
   apps/macos/Desire/Features/Agent/SpreadsheetReader.swift
   apps/macos/Desire/Features/Agent/SpreadsheetNumberFormatCore.swift
+  apps/macos/Desire/Features/Agent/XlsxConditionalCore.swift
   apps/macos/Desire/Features/Agent/AgentInbox.swift
   apps/macos/Desire/Features/Browsing/SessionArchive.swift
   apps/macos/Desire/Features/Agent/DocumentText.swift

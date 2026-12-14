@@ -2184,6 +2184,17 @@
           ]
         }
       ]
+    },
+    "xlsx-conditional": {
+      "what": "XLSX 条件格式解析：色阶/数据条/图标集/cellIs + dxf 填充（v0.9.22 ⑦-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/xlsx-conditional-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

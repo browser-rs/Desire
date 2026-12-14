@@ -26912,6 +26912,53 @@ func testQuotedMessage() {
 }
 testQuotedMessage()
 
+func testXlsxConditionalCore() {
+    check("条件格式：A1/B3 解码",
+          XlsxConditionalCore.decodeCell("A1")?.row == 1
+            && XlsxConditionalCore.decodeCell("$B$3")?.col == 2
+            && XlsxConditionalCore.decodeCell("AA10")?.col == 27)
+    let ranges = XlsxConditionalCore.decodeRanges("A1:A3 C5:$D$6")
+    check("条件格式：多段 sqref 解码与包含判定",
+          ranges.count == 2 && ranges[0].contains(row: 2, col: 1)
+            && !ranges[0].contains(row: 4, col: 1)
+            && ranges[1].contains(row: 6, col: 4))
+
+    let styles = #"<styleSheet><dxfs count="1"><dxf><fill><patternFill><fgColor rgb="FFC6EFCE"/></patternFill></fill></dxf></dxfs></styleSheet>"#
+    let sheet = #"""
+    <worksheet><conditionalFormatting sqref="A1:A3"><cfRule type="colorScale" priority="2"><colorScale><cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/><color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting><conditionalFormatting sqref="B1:B3"><cfRule type="dataBar" priority="3"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting><conditionalFormatting sqref="C1:C3"><cfRule type="iconSet" priority="4"><iconSet iconSet="3Arrows"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule></conditionalFormatting><conditionalFormatting sqref="D1:D3"><cfRule type="cellIs" priority="1" operator="greaterThan" dxfId="0"><formula>100</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="E1"><cfRule type="expression" priority="5"><formula>E1&gt;0</formula></cfRule></conditionalFormatting></worksheet>
+    """#
+    let rules = XlsxConditionalCore.parse(sheetXML: sheet, stylesXML: styles)
+    check("条件格式：解析 5 条规则并按 priority 排序",
+          rules.count == 5 && rules.first?.type == "cellis"
+            && rules.first?.fill == "C6EFCE", "\(rules.map(\.type))")
+    let values: [Double] = [0, 50, 100]
+    let low = XlsxConditionalCore.style(forRow: 1, col: 1, value: "0", rules: rules, values: values)
+    let high = XlsxConditionalCore.style(forRow: 3, col: 1, value: "100", rules: rules, values: values)
+    check("条件格式：色阶两端取对应颜色",
+          low?.fill == "F8696B" && high?.fill == "63BE7B",
+          "low=\(low?.fill ?? "nil") high=\(high?.fill ?? "nil")")
+    let bar = XlsxConditionalCore.style(forRow: 2, col: 2, value: "50", rules: rules, values: values)
+    check("条件格式：数据条比例与颜色",
+          abs((bar?.dataBar?.fraction ?? -1) - 0.5) < 0.001 && bar?.dataBar?.color == "638EC6",
+          String(describing: bar))
+    let iconUp = XlsxConditionalCore.style(forRow: 3, col: 3, value: "100", rules: rules, values: values)
+    let iconDown = XlsxConditionalCore.style(forRow: 1, col: 3, value: "0", rules: rules, values: values)
+    check("条件格式：图标集按阈值取上下箭头",
+          iconUp?.icon == "arrow.up.circle.fill" && iconDown?.icon == "arrow.down.circle.fill",
+          "\(iconUp?.icon ?? "nil")/\(iconDown?.icon ?? "nil")")
+    let cellIs = XlsxConditionalCore.style(forRow: 1, col: 4, value: "101", rules: rules, values: values)
+    let notMatch = XlsxConditionalCore.style(forRow: 1, col: 4, value: "99", rules: rules, values: values)
+    check("条件格式：cellIs 大于 100 才上 dxf 填充",
+          cellIs?.fill == "C6EFCE" && notMatch == nil, String(describing: cellIs))
+    check("条件格式：非数值不匹配 / 无范围不匹配",
+          XlsxConditionalCore.style(forRow: 1, col: 1, value: "abc", rules: rules, values: values) == nil
+            && XlsxConditionalCore.style(forRow: 9, col: 9, value: "50", rules: rules, values: values) == nil)
+    check("条件格式：表达式规则解析但不猜样式",
+          rules.contains { $0.type == "expression" && $0.sqref == "E1" }
+            && XlsxConditionalCore.style(forRow: 1, col: 5, value: "50", rules: rules, values: values) == nil)
+}
+testXlsxConditionalCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

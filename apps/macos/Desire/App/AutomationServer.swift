@@ -601,6 +601,7 @@ final class AutomationServer {
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/reexport", "Re-export a .pptx preserving slide images to a new file (never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck-out.pptx"}'"#)
         ep("POST", "/documents/presentation/export-pdf", "Render visible slides (text + images, viewer layout) to PDF or self-contained HTML (v0.9.22 ⑦-2; never overwrites)", params: ["path:string", "output:string", "format?:pdf|html", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck.pdf"}'"#)
+        ep("GET", "/documents/xlsx/conditional", "Conditional-formatting rules of an .xlsx sheet (v0.9.22 ⑦-1: type/sqref/colors/thresholds; read-only)", params: ["path:string", "sheet?:int"], example: "…/documents/xlsx/conditional?path=/tmp/book.xlsx")
         ep("POST", "/documents/presentation/image-slide", "Append a full-slide PNG/JPEG to a new copy of an existing .pptx; other parts stay byte-identical (never overwrites)", params: ["path:string", "imagePath:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/photo.png","output":"/tmp/deck-plus.pptx"}'"#)
         ep("POST", "/documents/presentation/structure", "Slide structure on a COPY of a .pptx: op=reorder|duplicate|delete|hide|show; slides are 1-based presentation order ([from,to] for reorder); duplicates share media and skip notes; never overwrites", params: ["path:string", "output:string", "op:string", "slides?:array"], example: #"-d '{"path":"in.pptx","output":"out.pptx","op":"reorder","slides":[3,1]}'"#)
         ep("POST", "/documents/presentation/replace-image", "Replace one existing slide picture with a PNG/JPEG in a new .pptx; slide XML (xfrm/crop) stays untouched, source is never modified", params: ["path:string", "imagePath:string", "output:string", "slide?:int (default 1)", "picture?:int (0-based, default 0)", "name?:string (picture name instead of index)"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/logo.png","output":"/tmp/deck-out.pptx","slide":2}'"#)
@@ -4065,6 +4066,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.readPresentationEndpoint(body))
             case ("POST", "/documents/presentation/export"):
                 return try Self.json(Self.exportPresentationEndpoint(body))
+            case ("GET", "/documents/xlsx/conditional"):
+                return try Self.json(Self.xlsxConditional(query))
             case ("POST", "/documents/presentation/export-pdf"):
                 return try Self.json(await Self.presentationExportRendered(body))
             case ("POST", "/documents/presentation/reexport"):

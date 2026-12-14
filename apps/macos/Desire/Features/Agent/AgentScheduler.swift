@@ -412,7 +412,8 @@ final class AgentScheduler: ObservableObject {
     @discardableResult
     func addBuiltin(name: String, recurrence: ScheduledTask.Recurrence,
                     kind: String = "weeklyReport",
-                    targetSessionID: UUID? = nil) -> ScheduledTask? {
+                    targetSessionID: UUID? = nil,
+                    trigger: ScheduledTask.TaskTrigger? = nil) -> ScheduledTask? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty,
               ["weeklyReport", "dailyBrief", "promotionMentionScan", "bookmarkLinkCheck"].contains(kind)
@@ -433,7 +434,7 @@ final class AgentScheduler: ObservableObject {
         } else {
             displayPrompt = "（内置）周报流水线：汇总 → 上板 → 可选备忘录"
         }
-        let task = ScheduledTask(
+        var task = ScheduledTask(
             id: UUID(),
             name: trimmedName,
             prompt: displayPrompt,
@@ -447,6 +448,8 @@ final class AgentScheduler: ObservableObject {
             profileID: OffscreenProfileContext.current().profileID,
             containerID: OffscreenProfileContext.current().containerID
         )
+        // 事件触发（v0.9.22 ③-2）：工作流也能被文件夹/订阅/深链拉起来。
+        task.trigger = trigger
         tasks.append(task)
         save()
         return task
@@ -455,10 +458,12 @@ final class AgentScheduler: ObservableObject {
     /// 工作流定时（v0.8.1）：同一条工作流只保留一个计划（再次排程 = 更新）。
     @discardableResult
     func scheduleWorkflow(_ workflow: Workflow,
-                          recurrence: ScheduledTask.Recurrence) -> ScheduledTask? {
+                          recurrence: ScheduledTask.Recurrence,
+                          trigger: ScheduledTask.TaskTrigger? = nil) -> ScheduledTask? {
         removeWorkflowSchedule(workflow.id)
         return addBuiltin(name: workflow.name, recurrence: recurrence,
-                          kind: "workflow:\(workflow.id.uuidString)")
+                          kind: "workflow:\(workflow.id.uuidString)",
+                          trigger: trigger)
     }
 
     func workflowSchedule(for workflowID: UUID) -> ScheduledTask? {
@@ -1010,6 +1015,34 @@ final class AgentScheduler: ObservableObject {
                     error: message, attempts: attempts,
                     catchUp: catchUp, scheduledFor: scheduledFor))
                 if let i = taskIndex { tasks[i].lastResult = message }
+                return
+            }
+            // 链模板（v0.9.22 ④-1）：steps 非空时走 JobChainRunner——此前这里只跑
+            // 第一步的命令，多步链被静默吞掉。单命令模板保持原路径。
+            if let steps = template.steps, !steps.isEmpty {
+                let title = "chain: \(template.name) (\(steps.count) steps)"
+                recordRun(RunRecord(
+                    id: runID, taskName: task.name, firedAt: Date(),
+                    finishedAt: nil, status: "delivered", success: nil,
+                    error: nil, attempts: attempts, prompt: title,
+                    catchUp: catchUp, scheduledFor: scheduledFor))
+                if let i = taskIndex { tasks[i].lastResult = title }
+                Task { @MainActor in
+                    let result = await JobChainRunner.shared.start(
+                        template: template, conversationID: nil)
+                    if case .failure(let error) = result {
+                        let failed = RunRecord(
+                            id: UUID(), taskName: task.name, firedAt: Date(),
+                            finishedAt: Date(), status: "failed", success: false,
+                            error: error.message, attempts: attempts, prompt: title)
+                        self.recordRun(failed)
+                        self.notifyRunFailure(failed)
+                        if let i = self.tasks.firstIndex(where: { $0.id == task.id }) {
+                            self.tasks[i].lastResult = error.message
+                        }
+                        self.save()
+                    }
+                }
                 return
             }
             // 链上下文（v0.8.81 批 5）：命令模板的参数也支持 {{prev.*}}；

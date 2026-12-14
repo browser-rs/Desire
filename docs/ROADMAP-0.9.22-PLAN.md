@@ -488,6 +488,18 @@ Desire 只有手动清理。
 
 **依赖与顺序**：批 B；与 ④-1 共享 `TaskTrigger` 归一化。
 
+**已落地（2026-12-14）**：
+- `addBuiltin(..., trigger:)` / `scheduleWorkflow(..., trigger:)` 把 `TaskTrigger` 写进
+  内置任务；桥 `/workflow/schedule` 接受 `{trigger:{kind,value,…}}`，工具
+  `scheduleWorkflow` 接受 `triggerKind/triggerValue/triggerMinIntervalSeconds`；
+  `/agent/tasks` 行回显 trigger（已有字段）。
+- **验收数字**：E2E `job-triggers` **6/6 结构检查通过、2 项跳过（锁屏：定时投递被
+  SessionGuard 挂起）**——排程回执带 trigger、任务行带 trigger、强制触发被接受；
+  **offscreen 回放真的点到 /hit 这一条没验**（等解锁后补跑）。
+- **与计划的出入**：WorkflowPanel 的排程菜单没加触发器编辑 UI（只做了桥/工具/设置页
+  显示）；触发的执行路径与定时工作流共用 `deliverBuiltin`，代码路径未经本次实跑。
+
+
 ---
 
 ## 四、浏览器替人干活
@@ -533,6 +545,17 @@ UI/桥 → E2E。
 失败风暴 → 任务重试策略；循环触发 → 链成功后不再回投任务（防环）。回退 = Picker 不显示。
 
 **依赖与顺序**：批 B；与 ④-2、③-2 同批。
+
+**已落地（2026-12-14）**：
+- `deliver` 的 jobTemplate 分支：`template.steps` 非空时改走
+  `JobChainRunner.start(template:conversationID:)`（此前只启动第一步的命令、多步链被
+  静默吞掉）；启动失败写 RunRecord + 失败通知；单命令模板保持原路径。
+  `/agent/tasks` 行补 `jobTemplate`。
+- **验收数字**：E2E `job-triggers` 的链段：模板保存、任务绑定、强制触发被接受
+  **3/3 结构通过**；"链跑完两步"因锁屏被 SessionGuard 挂起而**跳过（未验）**。
+- **没有自动覆盖的**：解锁后的真实链推进（等环境）；任务编辑器里的链选择 UI 未加
+  （桥 `jobTemplate` 已有）。
+
 
 ### ④-2 作业链步骤补强（P2）
 

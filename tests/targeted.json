@@ -2162,6 +2162,17 @@
           ]
         }
       ]
+    },
+    "job-triggers": {
+      "what": "工作流事件触发（deeplink）+ 定时任务跑多步作业链（v0.9.22 ③-2/④-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/job-triggers-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

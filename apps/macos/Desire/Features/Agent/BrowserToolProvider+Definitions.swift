@@ -667,6 +667,9 @@ extension BrowserToolProvider {
                     "name": AgentJSONSchemaValue(type: "string", description: "Optional scheduled-task name (default: workflow name)"),
                     "everyMinutes": AgentJSONSchemaValue(type: "string", description: "Interval in minutes (>= 5), e.g. \"60\""),
                     "dailyAt": AgentJSONSchemaValue(type: "string", description: "Daily time \"HH:MM\" 24h, e.g. \"09:00\""),
+                    "triggerKind": AgentJSONSchemaValue(type: "string", description: "Optional event trigger: folder | deeplink | feed"),
+                    "triggerValue": AgentJSONSchemaValue(type: "string", description: "folder = absolute path; deeplink = trigger name; feed = feed URL"),
+                    "triggerMinIntervalSeconds": AgentJSONSchemaValue(type: "number", description: "Minimum seconds between trigger runs (default 60)"),
                 ], required: ["workflow"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

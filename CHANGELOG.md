@@ -7,12 +7,16 @@
 
 - 网络监控读体不再 clone 响应：fetch 读完响应体后 window.open / share / 全屏 / 播放的手势保留；没人读的响应在面板标「未被页面读取」（v0.9.22 ⑧-1）
 - 补齐 200+ 条中文/繁体界面文案（What's New、视频多轨、表单预览、作业/原生消息/图片透视等）；本地化闸门扩展到 LabeledContent/Toggle/Picker/Section/Menu、.help、无障碍标签与 String(localized:)，新增显式豁免表（v0.9.22 ⑧-2）
+- 定时任务可以跑多步作业链：jobTemplate 带 steps 时走 JobChainRunner，不再只执行第一步（v0.9.22 ④-1）
+
 
 
 ### Added
 
 - 页面操作账本：Agent 改过的表单/正文跨导航保留，可撤销、可重做，审计面板与站点弹层可见改了哪些字段（v0.9.22 ③-1）
 - 消息引用：气泡上可引用某条消息再问，引用块只进请求副本、落盘正文保持干净；桥 /agent/send 支持 quote，导出为 blockquote（v0.9.22 ②-2）
+- 工作流也能被事件触发：文件夹 / 订阅 / 深链触发器可以直接拉起已录制的工作流（桥与 scheduleWorkflow 工具都接受 trigger）（v0.9.22 ③-2）
+
 
 
 

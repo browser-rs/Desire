@@ -2923,10 +2923,20 @@ extension BrowserToolProvider {
             } else {
                 return Self.fail("Provide everyMinutes (>= 5) or dailyAt (\"HH:MM\")")
             }
-            guard let task = AgentScheduler.shared.scheduleWorkflow(workflow, recurrence: recurrence) else {
+            var trigger: AgentScheduler.ScheduledTask.TaskTrigger? = nil
+            if let kindRaw = args["triggerKind"] as? String,
+               let kind = AgentScheduler.ScheduledTask.TaskTrigger.Kind(rawValue: kindRaw),
+               let value = args["triggerValue"] as? String, !value.isEmpty {
+                trigger = AgentScheduler.ScheduledTask.TaskTrigger(
+                    kind: kind, value: value,
+                    minIntervalSeconds: args["triggerMinIntervalSeconds"] as? Int)
+            }
+            guard let task = AgentScheduler.shared.scheduleWorkflow(
+                workflow, recurrence: recurrence, trigger: trigger) else {
                 return Self.fail("Could not schedule workflow \"\(workflow.name)\"")
             }
-            return "Scheduled \"\(workflow.name)\" (\(task.recurrenceText)). It replays off-screen without the model; manage in Settings → Agent → Scheduled Tasks."
+            let triggerNote = trigger.map { " Trigger: \($0.kind.rawValue) \($0.value)." } ?? ""
+            return "Scheduled \"\(workflow.name)\" (\(task.recurrenceText)).\(triggerNote) It replays off-screen without the model; manage in Settings → Agent → Scheduled Tasks."
 
         case "listPageWatches":
             // 页面监视（确定性、无模型成本）：文本 diff + 可选的数值盯梢。

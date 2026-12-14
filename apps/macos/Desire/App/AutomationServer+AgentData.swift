@@ -31,6 +31,7 @@ extension AutomationServer {
             row["chainPath"] = AgentScheduler.shared.chainPath(startingAt: t.name)
             row["retries"] = t.retryLimit ?? NSNull()
             row["builtin"] = t.builtin ?? NSNull()
+            row["jobTemplate"] = t.jobTemplate ?? NSNull()
             row["dailyTokenBudget"] = t.dailyTokenBudget ?? NSNull()
             // 事件触发（v0.9.19 ④-1）：Kind/value/lastTriggeredAt 给桥与设置页。
             if let trigger = t.trigger {
@@ -824,11 +825,26 @@ extension AutomationServer {
         } else {
             return ["error": "provide everyMinutes (>= 5) or dailyAt (HH:MM)"]
         }
-        guard let task = AgentScheduler.shared.scheduleWorkflow(workflow, recurrence: recurrence) else {
+        // 事件触发（v0.9.22 ③-2）：{kind: folder|deeplink|feed, value, debounceSeconds?, minIntervalSeconds?}
+        var trigger: AgentScheduler.ScheduledTask.TaskTrigger? = nil
+        if let row = body["trigger"] as? [String: Any],
+           let kindRaw = row["kind"] as? String,
+           let kind = AgentScheduler.ScheduledTask.TaskTrigger.Kind(rawValue: kindRaw),
+           let value = row["value"] as? String,
+           !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            trigger = AgentScheduler.ScheduledTask.TaskTrigger(
+                kind: kind, value: value,
+                debounceSeconds: row["debounceSeconds"] as? Int,
+                minIntervalSeconds: row["minIntervalSeconds"] as? Int)
+        }
+        guard let task = AgentScheduler.shared.scheduleWorkflow(
+            workflow, recurrence: recurrence, trigger: trigger) else {
             return ["error": "could not schedule workflow"]
         }
-        return ["ok": true, "workflowID": workflow.id.uuidString,
-                "name": task.name, "recurrence": task.recurrenceText]
+        var result: [String: Any] = ["ok": true, "workflowID": workflow.id.uuidString,
+                                     "name": task.name, "recurrence": task.recurrenceText]
+        if let trigger { result["trigger"] = ["kind": trigger.kind.rawValue, "value": trigger.value] }
+        return result
     }
 
     static func workflowUnschedule(body: [String: Any]) -> [String: Any] {

@@ -1,6 +1,6 @@
 # v0.9.24 规划稿（2026-12-15）—— 分得清 · 连得上 · 修得精
 
-> **状态**：实施中（2026-12-15 用户「开始」，开放问题 1–9 按默认值拍板）。**基线**：v0.9.23 发版提交 `70523636`（构建 **664**；云端 release run
+> **状态**：实施完成（2026-12-15；未发版，等待用户「发」；顺延：⑤-2 GIF/APNG 导出、⑥-2 自动对齐旋转缩放；⑧-1 欠账见文末）。**基线**：v0.9.23 发版提交 `70523636`（构建 **664**；云端 release run
 > `49386264307` 全绿后由云端创建 tag `v0.9.23`，tag 只存在于远端）。开发分支 `feat/v0.9.24`
 > （自 main `70523636` 开出；发版前只提交不推送）。
 > **主题**：① 鼠标手势自定义 + 平滑滚动；② **子代理 / crew 角色化（旗舰）** + 会话查找 2.0；
@@ -1071,6 +1071,44 @@ Rust 改动后 `bash scripts/check-rust.sh` 并在推送后 `gh run list` 看 CI
 - 本地化闸门：本版新文案多，必须跑 `check-localization-coverage.py`。
 - Website 发版日清单（⑪）在发版当天逐项核；DPP 文档校正（⑩）随收口提交。
 - 只在用户说「发」之后调度；runner 固定 `xcode-27`；`gh` 用 `/opt/homebrew/bin`。
+
+---
+
+## 落地汇总（2026-12-15）
+
+**落地提交**：②-1 `144119c7`、⑦-1 `e20a2acf`、⑦-2 `942746ca`、①-1 `a1d95048`、
+④-1 `eaadc87c`、⑤-1 `a0e99088`、⑥-1 `d3c1fb2e`、④-2 `6b74a8cf`、①-2 `04e4b676`、
+②-2 `2c56044e`、③-1 `7bd15fc5`、⑫-1 `c0391dc4`（另含 v0.9.23 发版回填
+`5da071f7` 合并 `main` 的 merge commit `e2ed3435`）。
+
+**验收数字（落地时）**：
+- ②-1 agent-roles：E92 **55/55**、`agent-roles-e2e` **7/7**；harness 新增 AgentRoleCore 用例。
+- ⑦-1 表格结构：`SpreadsheetStructureOps` harness 12 条；桥写回沿用 `xlsx-structure-e2e`；
+  UI sheet 目检待补（无界面 E2E，见欠账）。
+- ⑦-2 DOCX 段落增删：`docx-paragraph-ops` **21/21**；harness 新增结构操作 12 条。
+- ①-1 鼠标手势：`mouse-gestures` **16/16**；harness 新增 MouseGestureCore 用例；设置页录制 UI 已接线。
+- ④-1 Webhook：`webhook-trigger` **14/14**；harness 新增 WebhookTriggerCore 用例；Rust 无改动。
+- ⑤-1 去闪烁：`video-deflicker` **13/13**；harness 新增 DeflickerCore 用例（3 点加权平滑 0.25/0.5/0.25）。
+- ⑥-1 动图导入：`image-animated-import` **7/7**；harness 新增 AnimatedFrameImportCore + planExplicit 用例。
+- ④-2 后台时限：`background-limits` **8/8**；harness 新增 BackgroundLimitsCore 用例。
+- ①-2 平滑滚动：`smooth-scroll` **12/12**（时长基准缓动；触控板小增量/Ctrl 不接管）。
+- ②-2 会话查找 2.0：`agent-find` **8/8**；harness 新增字段/优先级/snippet 用例。
+- ③-1 点击账本：`click-ledger` **7/7**；harness 新增 PageClickLedgerCore 用例；URL 保留非默认端口。
+- ⑫-1 Rust 提取：`cargo test -p desire-ext-extract` **39/39**（+emlx）；Swift readDocument/readPresentation 路由同步。
+- 本地化：7571 键三语齐全、无死键；What's New 0.9.24（30 个版本记录，6 条亮点三语）；CHANGELOG
+  `[Unreleased]` 12 条 Added；Debug 构建零警告（最终全量构建见发版前）。
+
+**裁剪 / 顺延（按 §0.2 可裁剪顺序）**：
+- ⑤-2 片段导出 GIF/APNG：顺延下一版（本版时间/上下文容量优先保 ⑤-1/⑥-1 与七主题主机件）。
+- ⑥-2 自动对齐旋转/缩放：顺延下一版。
+- ⑧-1 欠账：E90/E91 未写（已在 `check-eval-registry.py` 登记 UNUSED 并注明）；任务编辑器 sheet /
+  划词设置页 / 新 sheet 观感部分未成图（锁屏/设置窗口限制，不假称已验证）；网站发版日清单待发版执行。
+- ⑩ DPP：盘点无核心变更，仅更新 `DPP-PROTOCOL.md` §8 过期行与 `DPP-IMPLEMENTATION-STATUS.md`。
+- ⑪ Website：发版日清单待执行。
+- ⑫-1：crate 单测 39/39 通过；`sidecar-e2e.py` / `email-extract-e2e.py` 未追加 emlx 桥级断言（欠账）。
+
+**未做 / 注意**：显式帧序列导出只对 `frameSequence` 生效；点击账本只记主框架；Webhook 为独立
+回环监听（非自动化桥）；平滑滚动只对新开标签生效；去闪烁按 0.25s 采样（极高频率闪烁可能欠采样）。
 
 ---
 

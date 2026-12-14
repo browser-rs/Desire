@@ -31,7 +31,7 @@
 - ⬜ forms profile 字段语义标注（data-dpp-field 支持 type=email/tel/date 等类型提示）
 - ✅ monitor profile 变化阈值事件（`on: text-change` + `compare: {gt|lt|eq}`，DPPEventCore，v0.9.0）
 
-### 三期（状态对账，2026-12-12）
+### 三期（状态对账，2026-12-12；v0.9.24 盘点：无核心变更）
 - ✅ well-known 登录态指引 + 测试账号声明（v0.8.8 / v0.9.0）
 - ✅ MCP 联动：`run: {"mcp": {"server": …, "tool": …, "args": …}}`，风险下限 dangerous
 - ✅ 跨源 iframe 穿透（v0.9.20 ③-1）：通用工具的 `frame` 参数 + `listFrames` 直接对

@@ -736,7 +736,7 @@ SDK `expose()` 同一套协议格式），由第三方为热门站点编写。�
 | 限制 | 原因 | 计划 |
 |---|---|---|
 | ~~跨源 iframe 不可穿透~~ ✅ 已交付 | `frame:` 前缀 + 宿主 frame API 跨源查询（per-frame 提取/动作） | — |
-| infinite 分页只滚 window | 容器内滚动的站点无效（静默返回已收集部分） | 按需 |
+| ~~infinite 分页只滚 window~~ ✅ 已交付 | 条目的可滚动祖先容器优先，window 兜底（`BrowserToolProvider+DOMTools.swift`） | — |
 | ~~L1 属性扫描不进 shadow DOM/iframe~~ ✅ 已交付 | desire-protocol.js L1 递归收集 open shadowRoot（`>>>` 跨边界选择器）+ 同源 iframe 自动搜索 | — |
 | well-known 仅同源 http(s) 页面 | 经页面内 fetch；file:// 等协议跳过 | 设计内 |
 | ~~审批白名单粒度 = 工具名~~ ✅ 已交付 | per-(host, action) 审批已上线（0b9c594） | — |

@@ -1,3 +1,20 @@
+## [Unreleased]
+### Added
+
+- **子代理 / crew 角色化（v0.9.24 ②-1）**：`spawnSubagent` 与 `crewDispatch` 支持按名/id 指定人设（名字+语气）并覆盖模型（同一服务档案内）；未知人设报 `Error:` 并列出可用名单；主会话窗口人设不被改写，结果头带角色/模型标签。crew 预设保留角色字段；windowMode 不支持角色。
+- **会话查找 2.0（v0.9.24 ②-2）**：查找范围扩到思考过程、引用摘录、工具调用名/参数与工具结果，命中显示字段与片段；归档命中显示字段/片段（最多 20 条）。
+- **点击账本（v0.9.24 ③-1）**：按标签页内存记录最近 30 次主框架点击（选择器/文本/链接 host+path），跨导航保留、不记录输入值与密码/支付/验证码区域；站点面板可存为工作流草稿（换页自动插 navigate）或清空；桥 `/page/clicks`、`/page/clicks/draft`、`/page/clicks/clear`。
+- **Webhook 触发（v0.9.24 ④-1）**：任务可设 Webhook 触发器——本机 127.0.0.1 监听（默认 8797，占用回退 8796/8795）、每任务独立 token（可轮换）、请求体 ≤16KB 作为 UNTRUSTED 上下文；任务编辑器和任务卡显示 URL 与复制；桥 `/agent/tasks/webhook/rotate`、`/agent/tasks/triggers` 增加 webhook 状态/URL。
+- **后台作业时限设置（v0.9.24 ④-2）**：设置 ▸ 通用 ▸ Background 可调无进展超时、作业最长时限与审批等待超时（写入既有偏好键，读取时钳制异常旧值）；桥 `/settings/background-limits`。
+- **视频去闪烁（v0.9.24 ⑤-1）**：VideoPro 片段可分析逐帧亮度闪烁并写回增益序列，合成器逐帧应用（±20%×强度、3 点加权平滑、淡入淡出跳过）；桥/工具动作 `deflicker {id, strength}`，state 输出摘要，工程保存保留。
+- **动图导入为帧序列（v0.9.24 ⑥-1）**：打开 GIF/APNG 多帧图时每帧成为图层（首帧可见）并写入帧序列，帧动画导出按该序列出帧（上限 120 帧）；普通静态图路径不变。
+- **表格结构编辑进查看器（v0.9.24 ⑦-1）**：xlsx 查看器新增「结构…」sheet：按选区合并/取消合并、列宽与清除、行高与清除、冻结行列、添加/移除超链接；原地写回（.bak + unzip -t）并刷新显示；有未保存单元格编辑时要求先保存。
+- **DOCX 段落插入与删除（v0.9.24 ⑦-2）**：editDocument 新增 `docxOps`（insertBefore/insertAfter/delete，仅顶层纯文本正文段，批量原子）、桥 `/documents/docx/paragraph-ops`，段落编辑 sheet 提供在上方/下方插入与删除；插入复制锚点 pPr、写前 .bak、写后重读/zip 校验。
+- **鼠标手势自定义（v0.9.24 ①-1）**：设置 ▸ 手势可编辑轨迹→动作映射（12 个动作：前进/后退/刷新/新建/关闭/重开关闭标签/滚到顶底/缩放/复制 URL），支持右键拖拽录制与恢复默认；超级拖拽 handler 无条件挂到所有标签，打开开关后已有标签立即生效；桥 `/settings/mouse-gestures`、`/diag/mouse-gesture`。
+- **平滑滚动（v0.9.24 ①-2）**：可选设置（默认关，对新开标签生效）——只平滑鼠标滚轮，时长 180/280/400ms 三档；触控板小增量、Ctrl+滚轮、输入框、内层滚动容器与 reduced-motion 保持原生。
+- **递增的格式提取（v0.9.24 ⑫-1）**：Rust extract 新增 Apple Mail `.emlx`（首行长度+尾部 plist 剥离后复用 eml 解析）与 OOXML 宏/模板家族（.docm/.dotx/.dotm、.pptm/.ppsx/.potx/.potm、.xltx/.xltm）；readDocument/readPresentation 路由同步。
+
+
 ## [v0.9.23] - 2026-12-15
 ### Fixed
 

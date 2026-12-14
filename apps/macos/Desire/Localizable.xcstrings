@@ -160511,6 +160511,270 @@
           }
         }
       }
+    },
+    "Roles for every helper": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roles for every helper"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给每个帮手一个角色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "給每個幫手一個角色"
+          }
+        }
+      }
+    },
+    "Subagents and crew workers can take a roster persona and a model override — the researcher can run on a cheaper model while your main conversation keeps its own voice.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subagents and crew workers can take a roster persona and a model override — the researcher can run on a cheaper model while your main conversation keeps its own voice."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子代理与 crew 成员可指定名册人设并覆盖模型——研究员可以跑在更便宜的模型上，主会话保持自己的口吻。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子代理與 crew 成員可指定名冊人設並覆寫模型——研究員可以跑在更便宜的模型上，主會話保持自己的口吻。"
+          }
+        }
+      }
+    },
+    "Webhooks that start a task": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhooks that start a task"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Webhook 启动任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Webhook 啟動任務"
+          }
+        }
+      }
+    },
+    "A task can listen on a loopback URL with its own secret token: POST any payload up to 16KB to trigger it, rotate the token anytime, and the body arrives fenced as untrusted context.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task can listen on a loopback URL with its own secret token: POST any payload up to 16KB to trigger it, rotate the token anytime, and the body arrives fenced as untrusted context."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务可监听本机回环地址并拥有独立密钥地址：向它 POST 最多 16KB 的任意内容即可触发，token 可随时轮换，请求体作为不可信上下文送入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務可監聽本機回環位址並擁有獨立密鑰網址：向它 POST 最多 16KB 的任意內容即可觸發，token 可隨時輪換，請求體作為不可信上下文送入。"
+          }
+        }
+      }
+    },
+    "Gestures you design, scrolling you tune": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestures you design, scrolling you tune"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手势自己设计，滚动自己调"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手勢自己設計，捲動自己調"
+          }
+        }
+      }
+    },
+    "Map any right-drag trail to twelve actions — back, reload, zoom, scroll, reopen tab, copy URL — with a recorder in Settings. Optional smooth scrolling animates mouse-wheel steps while trackpads stay native.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map any right-drag trail to twelve actions — back, reload, zoom, scroll, reopen tab, copy URL — with a recorder in Settings. Optional smooth scrolling animates mouse-wheel steps while trackpads stay native."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在设置里录制任意右键拖拽轨迹并映射到 12 种动作——后退、刷新、缩放、滚动、重开标签、复制地址等。可选平滑滚动让鼠标滚轮有缓动，触控板保持原生。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在設定裡錄製任意右鍵拖曳軌跡並對應到 12 種動作——後退、重新整理、縮放、捲動、重開分頁、複製網址等。可選平滑捲動讓滑鼠滾輪有緩動，觸控板保持原生。"
+          }
+        }
+      }
+    },
+    "Steadier video, animated images": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steadier video, animated images"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频更稳，动图可编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片更穩，動圖可編輯"
+          }
+        }
+      }
+    },
+    "VideoPro can analyze flicker in a clip and apply per-frame brightness correction. Opening an animated GIF or APNG brings every frame in as its own layer, ready for frame-animation export.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro can analyze flicker in a clip and apply per-frame brightness correction. Opening an animated GIF or APNG brings every frame in as its own layer, ready for frame-animation export."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 可分析片段闪烁并逐帧校正亮度。打开 GIF/APNG 动图时每一帧都成为独立图层，可直接做帧动画导出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 可分析片段閃爍並逐幀校正亮度。開啟 GIF/APNG 動圖時每一幀都成為獨立圖層，可直接做影格動畫匯出。"
+          }
+        }
+      }
+    },
+    "Structure edits for tables and documents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Structure edits for tables and documents"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格与文档的结构编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格與文件的结构編輯"
+          }
+        }
+      }
+    },
+    "Merge cells, set widths and heights, freeze panes and add links from the spreadsheet viewer. DOCX editing can insert or delete plain body paragraphs, with backups before every write.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge cells, set widths and heights, freeze panes and add links from the spreadsheet viewer. DOCX editing can insert or delete plain body paragraphs, with backups before every write."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在表格查看器里合并/取消合并、设列宽行高、冻结窗格、加超链接；DOCX 编辑可插入或删除顶层正文段落，每次写入前自动备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在表格檢視器裡合併/取消合併、設欄寬列高、凍結窗格、加超連結；DOCX 編輯可插入或刪除頂層正文段落，每次寫入前自動備份。"
+          }
+        }
+      }
+    },
+    "Find and replay what happened": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find and replay what happened"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找得到经过，也留得住操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找得到經過，也留得住操作"
+          }
+        }
+      }
+    },
+    "Search a conversation across message text, reasoning, tool arguments, results and quotes. Recent clicks in a tab stay across navigation and can become a replayable workflow draft.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search a conversation across message text, reasoning, tool arguments, results and quotes. Recent clicks in a tab stay across navigation and can become a replayable workflow draft."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话查找覆盖正文、思考、工具参数/结果与引用。标签页内最近的点击跨导航保留，并可存成可回放的工作流草稿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會話查找涵蓋正文、思考、工具參數/結果與引用。分頁內最近的點擊跨導覽保留，並可存成可回放的工作流程草稿。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

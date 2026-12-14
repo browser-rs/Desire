@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.24", highlights: [
+            .init(icon: "person.2.badge.gearshape",
+                  title: String(localized: "Roles for every helper"),
+                  detail: String(localized: "Subagents and crew workers can take a roster persona and a model override — the researcher can run on a cheaper model while your main conversation keeps its own voice.")),
+            .init(icon: "webhook",
+                  title: String(localized: "Webhooks that start a task"),
+                  detail: String(localized: "A task can listen on a loopback URL with its own secret token: POST any payload up to 16KB to trigger it, rotate the token anytime, and the body arrives fenced as untrusted context.")),
+            .init(icon: "computermouse",
+                  title: String(localized: "Gestures you design, scrolling you tune"),
+                  detail: String(localized: "Map any right-drag trail to twelve actions — back, reload, zoom, scroll, reopen tab, copy URL — with a recorder in Settings. Optional smooth scrolling animates mouse-wheel steps while trackpads stay native.")),
+            .init(icon: "wand.and.stars",
+                  title: String(localized: "Steadier video, animated images"),
+                  detail: String(localized: "VideoPro can analyze flicker in a clip and apply per-frame brightness correction. Opening an animated GIF or APNG brings every frame in as its own layer, ready for frame-animation export.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Structure edits for tables and documents"),
+                  detail: String(localized: "Merge cells, set widths and heights, freeze panes and add links from the spreadsheet viewer. DOCX editing can insert or delete plain body paragraphs, with backups before every write.")),
+            .init(icon: "magnifyingglass.circle",
+                  title: String(localized: "Find and replay what happened"),
+                  detail: String(localized: "Search a conversation across message text, reasoning, tool arguments, results and quotes. Recent clicks in a tab stay across navigation and can become a replayable workflow draft.")),
+        ]),
         .init(version: "0.9.23", highlights: [
             .init(icon: "square.stack.3d.down.right",
                   title: String(localized: "Answers that keep their alternatives"),

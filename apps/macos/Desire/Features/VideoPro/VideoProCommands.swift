@@ -579,6 +579,8 @@ enum VideoProCommands {
                  "audioFX": clip.audioFX.map { fx -> [String: Any] in
                      ["eqBands": fx.eq.count,
                       "compressor": fx.compressor != nil,
+                      "denoise": fx.denoise != nil,
+                      "gate": fx.gate != nil,
                       "limiterCeilingDB": fx.limiterCeilingDB ?? NSNull()]
                  } ?? NSNull(),
                  "speedRampTo": clip.speedRampTo ?? NSNull(),
@@ -2323,6 +2325,8 @@ enum VideoProCommands {
                     return ["id": clip.id.uuidString, "label": clip.label,
                             "eqBands": fx.eq.count,
                             "compressor": fx.compressor != nil,
+                            "denoise": fx.denoise != nil,
+                            "gate": fx.gate != nil,
                             "limiterCeilingDB": fx.limiterCeilingDB ?? NSNull()]
                 }
             }

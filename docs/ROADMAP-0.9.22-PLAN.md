@@ -686,6 +686,16 @@ UI/桥 → E2E。
 
 **依赖与顺序**：批 D；复用 ⑤-1 的渲染管线改动。
 
+**已落地（2026-12-14）**：
+- `AudioFXSettings.Gate`（threshold/attack/release/hold/range，Optional + 手写解码）+
+  `AudioDSPCore.GateProcessor`（逐采样包络 + hold，状态跨块）；接在降噪之后、EQ 之前；
+  渲染服务按块喂同一个 processor；对白/播客预设带门限；检查器开关 + 阈值/Range 滑杆；
+  `/video/edit` 的 audioFX 摘要补 `denoise`/`gate`。
+- **验收数字**：harness **7057/0**（新增 8 条门限断言：信号保留、底噪压低、跨块连续、
+  hold、旧设置缺键、部分键默认、钳制）；E2E `video-noise-gate` **13/13**（3 段夹具：
+  低鸣段掉 ≥15dB、正弦段 ±3dB、旁路/清除回到对照）；Debug 零警告。
+- **没有自动覆盖的**：真实人声/呼吸声的听感与门限调参（合成夹具）；检查器滑杆的目测。
+
 ---
 
 ## 六、ImagePro

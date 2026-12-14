@@ -2195,6 +2195,17 @@
           ]
         }
       ]
+    },
+    "video-noise-gate": {
+      "what": "VideoPro 噪声门：底噪段压下、正弦保留、旁路/清除可回（v0.9.22 ⑤-2）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-noise-gate-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

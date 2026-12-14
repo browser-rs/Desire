@@ -3332,6 +3332,25 @@ private struct AudioFXEditor: View {
                     }
                 }
                 Divider()
+                // 噪声门（v0.9.22 ⑤-2）：阈值以下压到 Range，hold 防抖；导出时才渲染。
+                Toggle(String(localized: "Noise Gate"), isOn: Binding(
+                    get: { fx?.gate != nil },
+                    set: { on in apply { $0.gate = on ? .init() : nil } }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                if let gate = current.gate {
+                    AudioFXSlider(title: String(localized: "Threshold"),
+                                  value: gate.thresholdDB, range: -80 ... -20,
+                                  suffix: String(format: "%.0f dB", gate.thresholdDB)) { value in
+                        apply { $0.gate?.thresholdDB = value }
+                    }
+                    AudioFXSlider(title: String(localized: "Range"),
+                                  value: gate.rangeDB, range: -80 ... 0,
+                                  suffix: String(format: "%.0f dB", gate.rangeDB)) { value in
+                        apply { $0.gate?.rangeDB = value }
+                    }
+                }
+                Divider()
                 if !current.eq.isEmpty {
                     ForEach(Array(current.eq.enumerated()), id: \.offset) { index, band in
                         HStack(spacing: 6) {

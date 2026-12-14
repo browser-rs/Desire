@@ -151,6 +151,13 @@ actor AudioFXRenderService {
         // 处理块大小。
         var denoiser: AudioDSPCore.StreamingDenoise?
         var chain = settings
+        // 噪声门（v0.9.22 ⑤-2）：状态跨块，不能塞进按块的 AudioDSPCore.process。
+        var gateProcessor: AudioDSPCore.GateProcessor?
+        if let gate = settings.gate {
+            chain.gate = nil
+            gateProcessor = AudioDSPCore.GateProcessor(settings: gate, channels: 2,
+                                                       sampleRate: 48_000)
+        }
         if let denoise = settings.denoise, denoise.amount > 0 {
             chain.denoise = nil
             let noise = await Self.noiseSpectrum(asset: asset, track: track,
@@ -192,6 +199,10 @@ actor AudioFXRenderService {
             guard frames > 0 else { return true }
             var chunk = Array(queue.prefix(frames * 2))
             queue.removeFirst(frames * 2)
+            if var gate = gateProcessor {
+                chunk = gate.process(chunk)
+                gateProcessor = gate
+            }
             chunk = AudioDSPCore.process(samples: chunk, channels: 2, sampleRate: 48_000,
                                          settings: chain)
             let bytes = chunk.count * MemoryLayout<Float>.size

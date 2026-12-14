@@ -67,6 +67,11 @@ nonisolated enum AudioDSPCore {
             out = denoise(samples: out, channels: ch, sampleRate: sampleRate, settings: stage)
         }
 
+        // 0.5) 噪声门（v0.9.22 ⑤-2）：阈值以下压到 range，hold 防抖。
+        if let gate = settings.gate {
+            out = Self.gate(samples: out, channels: ch, sampleRate: sampleRate, settings: gate)
+        }
+
         // 1) EQ：串联所有带。
         let biquads = settings.eq.compactMap { biquad(for: $0, sampleRate: sampleRate) }
         if !biquads.isEmpty {
@@ -139,6 +144,68 @@ nonisolated enum AudioDSPCore {
             }
         }
         return out
+    }
+
+    // MARK: - 噪声门（v0.9.22 ⑤-2）
+
+    /// 流式噪声门：逐采样包络 + attack/release 平滑 + hold。状态跨块保留（渲染
+    /// 管线一次喂 640–8192 帧不等，不能每块重置）。
+    struct GateProcessor {
+        let channels: Int
+        let threshold: Double
+        let rangeGain: Double
+        let attackCoeff: Double
+        let releaseCoeff: Double
+        let holdSamples: Int
+        private var gain: [Double]
+        private var hold: [Int]
+
+        init(settings: AudioFXSettings.Gate, channels: Int, sampleRate: Double) {
+            let ch = max(1, channels)
+            self.channels = ch
+            self.threshold = pow(10, settings.thresholdDB / 20)
+            self.rangeGain = pow(10, settings.rangeDB / 20)
+            let attackSamples = max(1.0, settings.attackMs / 1000 * sampleRate)
+            let releaseSamples = max(1.0, settings.releaseMs / 1000 * sampleRate)
+            self.attackCoeff = exp(-1 / attackSamples)
+            self.releaseCoeff = exp(-1 / releaseSamples)
+            self.holdSamples = max(0, Int(settings.holdMs / 1000 * sampleRate))
+            self.gain = [Double](repeating: 1, count: ch)
+            self.hold = [Int](repeating: 0, count: ch)
+        }
+
+        mutating func process(_ input: [Float]) -> [Float] {
+            guard !input.isEmpty else { return input }
+            var out = input
+            let frames = input.count / channels
+            for frame in 0..<frames {
+                for channel in 0..<channels {
+                    let index = frame * channels + channel
+                    let level = abs(Double(input[index]))
+                    var target = rangeGain
+                    if level >= threshold {
+                        hold[channel] = holdSamples
+                        target = 1
+                    } else if hold[channel] > 0 {
+                        hold[channel] -= 1
+                        target = 1
+                    }
+                    // 开门用 attack、关门用 release（与压缩器同一口径）。
+                    let coeff = target > gain[channel] ? attackCoeff : releaseCoeff
+                    gain[channel] = coeff * gain[channel] + (1 - coeff) * target
+                    out[index] = Float(Double(input[index]) * gain[channel])
+                }
+            }
+            return out
+        }
+    }
+
+    /// 整段门限（harness / 非流式调用）。
+    static func gate(samples: [Float], channels: Int, sampleRate: Double,
+                     settings: AudioFXSettings.Gate) -> [Float] {
+        var processor = GateProcessor(settings: settings, channels: channels,
+                                      sampleRate: sampleRate)
+        return processor.process(samples)
     }
 
     // MARK: - 降噪（v0.9.21 ⑤-1）

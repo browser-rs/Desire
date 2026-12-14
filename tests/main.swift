@@ -26959,6 +26959,79 @@ func testXlsxConditionalCore() {
 }
 testXlsxConditionalCore()
 
+func testAudioNoiseGate() {
+    let sampleRate = 48_000.0
+    // 0 dBFS 正弦：门开着时基本原样通过（attack 很短）。
+    var loud = [Float]()
+    for i in 0..<24_000 {
+        loud.append(Float(sin(2 * Double.pi * 1_000 * Double(i) / sampleRate)))
+    }
+    let loudOut = AudioDSPCore.gate(samples: loud, channels: 1, sampleRate: sampleRate,
+                                    settings: .init(thresholdDB: -20, attackMs: 1,
+                                                    releaseMs: 50, holdMs: 0, rangeDB: -60))
+    let loudRMS = sqrt(loudOut.reduce(0) { $0 + Double($1 * $1) } / Double(max(1, loudOut.count)))
+    check("噪声门：阈值以上的信号保留", loudRMS > 0.6, "\(loudRMS)")
+
+    // 低于阈值的底噪 → 压到 range 以下（-20dB 噪声、-60dB range）。
+    let quiet = [Float](repeating: 0.05, count: 24_000)   // ≈ -26 dBFS
+    let quietOut = AudioDSPCore.gate(samples: quiet, channels: 1, sampleRate: sampleRate,
+                                     settings: .init(thresholdDB: -20, attackMs: 1,
+                                                     releaseMs: 20, holdMs: 0, rangeDB: -60))
+    let tailRMS = sqrt(quietOut.suffix(4_800).reduce(0) { $0 + Double($1 * $1) }
+                       / 4_800.0)
+    check("噪声门：阈值以下的底噪被压下去", tailRMS < 0.001, "\(tailRMS)")
+
+    // 流式：分两块喂与整段喂结果一致（状态跨块）。
+    var processor = AudioDSPCore.GateProcessor(
+        settings: .init(thresholdDB: -20, attackMs: 1, releaseMs: 20, holdMs: 0, rangeDB: -60),
+        channels: 1, sampleRate: sampleRate)
+    var streamed: [Float] = []
+    streamed += processor.process(Array(loud.prefix(12_000)))
+    streamed += processor.process(Array(loud.suffix(12_000)))
+    let streamedRMS = sqrt(streamed.reduce(0) { $0 + Double($1 * $1) }
+                           / Double(max(1, streamed.count)))
+    check("噪声门：跨块状态连续", abs(streamedRMS - loudRMS) < 0.05,
+          "\(streamedRMS) vs \(loudRMS)")
+
+    // hold：短促的静音间隙不关门。
+    var gate = AudioFXSettings.Gate(thresholdDB: -20, attackMs: 1, releaseMs: 20,
+                                    holdMs: 100, rangeDB: -80)
+    let gap = [Float](repeating: 0.02, count: 4_800)
+    let held = AudioDSPCore.gate(samples: [0.5] + gap + [0.5],
+                                 channels: 1, sampleRate: sampleRate, settings: gate)
+    check("噪声门：hold 期间不关门", held[1_500] > 0.015, "\(held[1_500])")
+    gate.holdMs = 0
+    let unheld = AudioDSPCore.gate(samples: [0.5] + gap + [0.5],
+                                   channels: 1, sampleRate: sampleRate, settings: gate)
+    check("噪声门：无 hold 时静音段被压低", abs(unheld[4_000]) < 0.001, "\(unheld[4_000])")
+
+    // 旧设置没有 gate 键 → nil；部分键用默认值。
+    let legacy = #"{"compressor":{"thresholdDB":-24}}"#
+    if let data = legacy.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(AudioFXSettings.self, from: data) {
+        check("噪声门：旧设置缺键安全", decoded.gate == nil)
+    } else {
+        check("噪声门：旧设置缺键安全", false)
+    }
+    let partial = #"{"gate":{"thresholdDB":-30}}"#
+    if let data = partial.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(AudioFXSettings.self, from: data) {
+        check("噪声门：部分键用默认值",
+              decoded.gate?.thresholdDB == -30 && decoded.gate?.rangeDB == -60
+                && decoded.gate?.releaseMs == 150)
+    } else {
+        check("噪声门：部分键用默认值", false)
+    }
+    let clamped = AudioFXSettings(gate: .init(thresholdDB: 10, attackMs: 0,
+                                              releaseMs: 9_999, holdMs: 9_999,
+                                              rangeDB: 5)).normalized()
+    check("噪声门：参数钳制",
+          clamped.gate?.thresholdDB == -20 && clamped.gate?.attackMs == 1
+            && clamped.gate?.releaseMs == 1_000 && clamped.gate?.holdMs == 500
+            && clamped.gate?.rangeDB == 0)
+}
+testAudioNoiseGate()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

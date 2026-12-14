@@ -22,6 +22,8 @@
 - 工作流也能被事件触发：文件夹 / 订阅 / 深链触发器可以直接拉起已录制的工作流（桥与 scheduleWorkflow 工具都接受 trigger）（v0.9.22 ③-2）
 - 作业链新增 Agent 提示词与本地通知步骤；命令步支持 attempts/retryOn；链停止时发通知（v0.9.22 ④-2）
 - XLSX 条件格式只读渲染：色阶 / 数据条 / 图标集 / 单元格比较（含 dxf 填充）在表格查看器里显示；新增桥 /documents/xlsx/conditional（写回顺延）（v0.9.22 ⑦-1）
+- VideoPro 音频噪声门：阈值以下压到 Range、attack/release/hold 可调，对白/播客预设带门限；渲染链路跨块保持状态（v0.9.22 ⑤-2）
+
 
 
 

@@ -62491,6 +62491,22 @@
         }
       }
     },
+    "Noise Gate": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "噪声门"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雜訊閘"
+          }
+        }
+      }
+    },
     "Non-activating overlay": {
       "localizations": {
         "en": {

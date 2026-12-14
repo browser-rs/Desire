@@ -77,6 +77,34 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
         }
     }
 
+    /// 噪声门（v0.9.22 ⑤-2）：阈值以下压到 rangeDB，hold 防抖；接在降噪之后、EQ 之前。
+    /// 编解码手写：旧工程没有这个键，缺了就 nil（不门限）。
+    struct Gate: Codable, Equatable, Sendable {
+        var thresholdDB: Double = -45
+        var attackMs: Double = 5
+        var releaseMs: Double = 150
+        var holdMs: Double = 80
+        var rangeDB: Double = -60
+
+        init(thresholdDB: Double = -45, attackMs: Double = 5, releaseMs: Double = 150,
+             holdMs: Double = 80, rangeDB: Double = -60) {
+            self.thresholdDB = thresholdDB
+            self.attackMs = attackMs
+            self.releaseMs = releaseMs
+            self.holdMs = holdMs
+            self.rangeDB = rangeDB
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            thresholdDB = try container.decodeIfPresent(Double.self, forKey: .thresholdDB) ?? -45
+            attackMs = try container.decodeIfPresent(Double.self, forKey: .attackMs) ?? 5
+            releaseMs = try container.decodeIfPresent(Double.self, forKey: .releaseMs) ?? 150
+            holdMs = try container.decodeIfPresent(Double.self, forKey: .holdMs) ?? 80
+            rangeDB = try container.decodeIfPresent(Double.self, forKey: .rangeDB) ?? -60
+        }
+    }
+
     /// 预设（UI 与桥共用；`op:"preset"` 直接展开）。
     enum Preset: String, CaseIterable, Codable, Sendable {
         case vocal
@@ -91,17 +119,20 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
     var compressor: Compressor? = nil
     /// 降噪（v0.9.21 ⑤-1）：nil = 不降噪；默认关（音乐 / 非平稳噪声会有伪影）。
     var denoise: Denoise? = nil
+    /// 噪声门（v0.9.22 ⑤-2）：nil = 不门限；默认关。
+    var gate: Gate? = nil
     /// 峰值天花板（dBFS）；nil = 不限制。
     var limiterCeilingDB: Double? = nil
     /// 旁路：参数保留但不生效（检查器“启用”反选）。
     var bypassed: Bool = false
 
     init(eq: [EQBand] = [], compressor: Compressor? = nil,
-         denoise: Denoise? = nil,
+         denoise: Denoise? = nil, gate: Gate? = nil,
          limiterCeilingDB: Double? = nil, bypassed: Bool = false) {
         self.eq = eq
         self.compressor = compressor
         self.denoise = denoise
+        self.gate = gate
         self.limiterCeilingDB = limiterCeilingDB
         self.bypassed = bypassed
     }
@@ -111,13 +142,14 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
         eq = try container.decodeIfPresent([EQBand].self, forKey: .eq) ?? []
         compressor = try container.decodeIfPresent(Compressor.self, forKey: .compressor)
         denoise = try container.decodeIfPresent(Denoise.self, forKey: .denoise)
+        gate = try container.decodeIfPresent(Gate.self, forKey: .gate)
         limiterCeilingDB = try container.decodeIfPresent(Double.self, forKey: .limiterCeilingDB)
         bypassed = try container.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
     }
 
     var isActive: Bool {
         !bypassed && (!eq.isEmpty || compressor != nil || denoise != nil
-            || limiterCeilingDB != nil)
+            || gate != nil || limiterCeilingDB != nil)
     }
 
     /// 参数钳制：越界值不拒绝，落回安全区（桥/UI 都从这里过一遍）。
@@ -143,6 +175,14 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
             denoise.amount = min(max(denoise.amount, 0), 1)
             out.denoise = denoise
         }
+        if var gate = out.gate {
+            gate.thresholdDB = min(max(gate.thresholdDB, -80), -20)
+            gate.attackMs = min(max(gate.attackMs, 1), 100)
+            gate.releaseMs = min(max(gate.releaseMs, 20), 1_000)
+            gate.holdMs = min(max(gate.holdMs, 0), 500)
+            gate.rangeDB = min(max(gate.rangeDB, -80), 0)
+            out.gate = gate
+        }
         if let ceiling = out.limiterCeilingDB {
             out.limiterCeilingDB = min(max(ceiling, -60), 0)
         }
@@ -159,6 +199,8 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
                 compressor: Compressor(thresholdDB: -20, ratio: 3, attackMs: 8,
                                        releaseMs: 150, kneeDB: 6, makeupDB: 3),
                 denoise: Denoise(amount: 0.4),
+                gate: Gate(thresholdDB: -45, attackMs: 5, releaseMs: 150,
+                           holdMs: 80, rangeDB: -60),
                 limiterCeilingDB: -1)
         case .podcast:
             return AudioFXSettings(
@@ -168,6 +210,8 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
                 compressor: Compressor(thresholdDB: -24, ratio: 4, attackMs: 5,
                                        releaseMs: 120, kneeDB: 4, makeupDB: 4),
                 denoise: Denoise(amount: 0.4),
+                gate: Gate(thresholdDB: -50, attackMs: 10, releaseMs: 250,
+                           holdMs: 120, rangeDB: -70),
                 limiterCeilingDB: -1)
         case .music:
             return AudioFXSettings(

@@ -1,6 +1,6 @@
 # v0.9.23 规划稿（2026-12-14）—— 挑得准 · 串得顺 · 收得全
 
-> **状态**：规划中（待用户过目）。
+> **状态**：实施完成（2026-12-15；除 ⑧-1 锁屏欠账外全部落地；未发版，等待用户「发」）。
 > **基线**：v0.9.22 发版提交 `6e1dd400`（构建 **663**；云端 release run `49295820404`
 > 全绿后由云端创建 tag `v0.9.22`，tag 只存在于远端）。开发分支 `feat/v0.9.23`
 > （自 main `6e1dd400` 开出）。
@@ -142,6 +142,12 @@
 设置默认关。
 
 **依赖与顺序**：批 E；可与 ②-2 同批。
+**已落地（2026-12-14，ce4bf6e7）**：
+- ReadingListCacheCore（队列/并发 2/重试一次/进度）+ Store cacheAll/cancel/自动缓存开关
+  + 面板「全部离线缓存」/进度/取消/自动缓存菜单 + 桥三端点；ReadingListCache 离屏
+  webview 改为集合保活以支持并发 2；排队中被删条目跳过并清理孤儿文件。
+- **验收数字**：harness **7204/0**（+9）；`reading-list-cache` E2E **11/11**。
+- **没有自动覆盖的**：面板进度条/徽标观感；取消按钮中途停止的 E2E（实现走 Task 取消）。
 
 ---
 
@@ -305,6 +311,14 @@ E2E `agent-json` 12（导出 → 删除 → 导入 → 消息/引用/变体/工�
 「更多」）。回退 = 恢复默认集。
 
 **依赖与顺序**：批 E。
+**已落地（2026-12-14，5fdb7e10）**：SelectionActionCore（默认 8 条/校验/排序/渲染）
++ Store（AppPrefs JSON，内置不可删/新增内置自动补齐）+ 划词条按配置渲染（>5 个收
+「更多」；自定义与改过提示词的内置动作走模板消息）+ 设置侧栏「划词动作」分区 +
+桥 `GET/POST /selection/actions`。
+- **验收数字**：harness **7195/0**（+13）；`selection-actions` E2E **12/12**。
+- **没有自动覆盖的**：划词条快照与设置页观感；自定义提示词真正发到假端点的请求体
+  断言（E2E 只验证配置与 `{selection}` 存储/渲染由 harness 覆盖）；默认标题从旧
+  硬编码中文改为三语键（英文界面默认英文）。
 
 ---
 
@@ -537,6 +551,15 @@ E2E `image-shape-boolean` 12（两形状 → 四种操作 → 导出像素断言
 回退 = 菜单隐藏，选区布尔照旧。
 
 **依赖与顺序**：批 C；在 ⑦ 之前或同批。
+**已落地（2026-12-14，28e71031）**：
+- ShapeBooleanCore（CoreGraphics + Foundation，进 harness）：形状→CGPath、四操作、
+  展平折线、包围盒/面积、归一化烘焙；ImageShapeSpec.pathContours（Optional）；
+  Document.applyShapeBoolean（源形状隐藏、命名、一步 undo、不可拆回）；renderShape
+  path 分支（even-odd）；图层面板「布尔」菜单；`/image/edit shapeboolean` + 工具文档。
+- **验收数字**：harness **7162/0**（+14）；`image-shape-boolean` E2E **25/25**（含
+  导出像素区域断言）。
+- **没有自动覆盖的**：面板菜单观感；布尔结果再参与第二次布尔（capability 允许，
+  但只有 harness 路径+E2E 单次；后续操作按同样 CGPath 逻辑）。
 
 ---
 
@@ -579,7 +602,14 @@ schema 插在 `sheetData` 之后）；公式规则不求值（只存不渲染）
 
 **依赖与顺序**：批 C。
 
-### ⑦-2 PDF 压缩（P1）
+**已落地（2026-12-14，e37eed67）**：
+- XlsxConditionalCore 序列化（cfRuleXML/stylesAddingDXFs/removingRules/apply + 工厂
+  + cellName/sqrefString）；SpreadsheetXLSXWriter.patchConditional（.bak/unzip -t/output）；
+  桥 POST /documents/xlsx/conditional；Agent editDocument op:"conditional"；查看器
+  「Conditional Formatting…」sheet；OFFICE-SUPPORT 更新。
+- **验收数字**：harness **7174/0**（+12）；`xlsx-conditional` E2E **18/18**。
+- **没有自动覆盖的**：条件格式 sheet 观感；公式规则本地求值（只写不渲染）；
+  Excel 真机打开（夹具结构断言 + unzip -t；未装 Office 无可自动化验证）。
 
 **用户场景**：扫描/导出的 PDF 一份几十 MB，发邮件被拒。想压到几 MB 且能看。
 
@@ -609,9 +639,14 @@ schema 插在 `sheetData` 之后）；公式规则不求值（只存不渲染）
 
 **依赖与顺序**：批 C。
 
----
-
-## 贯穿 ⑧：可靠性与质量
+**已落地（2026-12-14，dcc5eea9）**：
+- PDFCompressCore（三档位/别名/像素尺寸钳制/报告）+ PDFCompressor（栅格档 JPEG 往返
+  嵌入 / 结构档 drawPDFPage；写后重开校验页数；输出≠源）+ 桥 POST /pdf/compress +
+  查看器导出菜单「Compress…」sheet。
+- **验收数字**：harness **7182/0**（+9）；`pdf-compress` E2E **13/13**（含 pdftotext
+  断言结构档保留文字/栅格档不可提取）。
+- **没有自动覆盖的**：压缩 sheet 观感；OCR 可搜索文本层（P2 未做）；加密输入的密码
+  流程只有实现（无 E2E 夹具）。
 
 ### ⑧-1 v0.9.22 未验项收口（P0 欠账，非功能项）
 
@@ -619,6 +654,9 @@ schema 插在 `sheetData` 之后）；公式规则不求值（只存不渲染）
   （锁屏时被 SessionGuard 挂起）。
 - 目检 ⑧-3 PPTX 窄窗工具栏、⑤-2 噪声门检查器、⑥-1 裁剪覆盖层（整窗截图）。
 - 数字与截图补进 v0.9.22 规划稿/历史。
+**状态（2026-12-14）**：**未完成（锁屏）**——`agent-tool-toggle` 界面段 13 项、
+`job-triggers` 调度投递 2 项仍需解锁后补跑；目检截图与 v0.9.22 规划稿补数字同欠。
+本轮开发期间机器始终锁屏，不能在锁屏时完成这些项；已在 v0.9.23 收口记录中列为欠账。
 
 ### ⑧-2 PSD / 帧动画接 cropRect（P2）
 
@@ -627,6 +665,10 @@ v0.9.22 的非破坏裁剪只在普通图片导出与批量生效；PSD 导出�
 - `PSDWriter.export` 按文档 `displaySize` 裁每个图层（或导出前 `flattenCrop` 到副本）；
 - `FrameAnimationExport` 每帧合成后按 cropRect 裁；
 - E2E `image-crop` +4（PSD 页尺寸、GIF 帧尺寸）。
+
+**已落地（2026-12-14，ae9d360d）**：PSDWriter 合成/图层/栅格蒙版/矢量蒙版（先全画布
+栅格化再裁）/调整层尺寸按 cropRect/displaySize；FrameAnimationExport 每帧按
+croppedForExport 裁。`image-crop` E2E **14/14**（+3：PSD/GIF/APNG 均 100×60）。
 
 ---
 
@@ -640,10 +682,17 @@ v0.9.22 的非破坏裁剪只在普通图片导出与批量生效；PSD 导出�
 没有 per-action deny；补 `deny` 持久化并让闸门在 allow 之前检查 deny（与工具级 deny
 同序思路相反：站点动作 deny 应压过 allow）。harness +4；`dpp-forms` +2。无协议变更。
 
+**已落地（2026-12-14，eaf138e6）**：DPPActionApprovalCore（allow/deny，deny 压过
+allow、frameHost 维度独立）+ DPPActionApprovals decision/denies/deny + 闸门 allow 前
+检查 deny 直接拒绝 + 桥 POST /dpp/action-approvals/deny 与 GET decision 字段。harness
+**+5**、`dpp-forms` E2E **19/19**（+4）。
+
 ### ⑪ Website 定期更新
 
 发版日清单：版本/构建、下载链接与 SHASUMS、What's New 0.9.23 亮点与截图、
 sitemap/llms.txt；DPP spec 无变更；部署仍手工。
+
+**状态（2026-12-15）**：发版日执行；DPP spec 无变更（不触发部署）。
 
 ### ⑫ desire-tools（Rust 扩展）
 
@@ -653,6 +702,12 @@ sitemap/llms.txt；DPP spec 无变更；部署仍手工。
 回 `{name, path, size}`；Swift 新增工具 `saveEmailAttachments`（审批 sideEffect）与桥
 `POST /documents/email/attachments`；`email-extract` +3、`sidecar` +3、crate 测试 +3。
 不新增依赖（复用 MIME 解码）。
+
+**已落地（2026-12-15，0e6ffb8e）**：extract `attachmentsDir`（eml/msg/mbox 附件字节落盘：
+消毒命名、重名 -1、不覆盖；msg 读 PT_BINARY 3701 流；JSON 带 path/data 不进 JSON）+
+工具 `saveEmailAttachments`（默认 email-attachments，sideEffect 审批）+ 桥端点。
+crate **38 tests** 全过（+3）、`sidecar` **58/58**（+3）、`email-extract` 通过（+5）。
+**清理**：工具与桥仍复用同一 sidecar 解析（解析后附件字节只在落盘时给出）。
 
 ---
 

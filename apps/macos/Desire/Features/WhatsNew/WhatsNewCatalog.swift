@@ -22,6 +22,32 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.23", highlights: [
+            .init(icon: "square.stack.3d.down.right",
+                  title: String(localized: "Answers that keep their alternatives"),
+                  detail: String(localized: "Regenerate no longer throws the previous answer away: each turn keeps up to four versions, a switch under the reply flips between them, and a side-by-side compare highlights line differences. Only the version you pick goes into the next turn.")),
+            .init(icon: "square.and.arrow.up.on.square",
+                  title: String(localized: "Conversations you can move"),
+                  detail: String(localized: "Export a whole conversation as JSON — tool calls, quotes, answer variants and usage included — and import it as a new conversation anywhere. Ids are remapped so importing the same file twice never merges or clashes.")),
+            .init(icon: "calendar.badge.clock",
+                  title: String(localized: "Schedules that follow the calendar"),
+                  detail: String(localized: "Tasks can run monthly (pick day 1–28 and a time) or exactly once, and a task can wait on up to five others: it fires only after all of them succeed, merges their outputs, and reports which dependency failed or timed out.")),
+            .init(icon: "link",
+                  title: String(localized: "Clips that stay in sync"),
+                  detail: String(localized: "Link a video clip with its audio: moving, trimming, splitting or deleting either keeps the pair together, and split pairs become two linked groups. A folder of numbered PNG/JPG frames imports as an equal-length image sequence at 1–60 fps.")),
+            .init(icon: "square.on.square.dashed",
+                  title: String(localized: "Shapes that add up"),
+                  detail: String(localized: "Two vector shapes can be combined with union, subtract, intersect or exclude. The result is baked into a new path shape, the sources are hidden, and one undo brings everything back.")),
+            .init(icon: "tablecells.badge.ellipsis",
+                  title: String(localized: "Spreadsheets rule, PDFs shrink"),
+                  detail: String(localized: "Add or remove XLSX conditional formatting (color scales, data bars, icon sets, cell rules) from the viewer and write it back with unknown rules kept. Compress PDFs with two raster presets or a text-preserving copy — the source is never modified.")),
+            .init(icon: "text.cursor",
+                  title: String(localized: "Make the selection bar yours"),
+                  detail: String(localized: "Turn selection actions on or off, reorder them, edit titles and prompts or add custom ones that use {selection} — extras fold into a More menu. Batch-cache the reading list for offline use, with concurrency two, one retry and an auto-cache switch for new items.")),
+            .init(icon: "lock.slash",
+                  title: String(localized: "Safer site actions and saved attachments"),
+                  detail: String(localized: "Deny a specific DPP page action per host (deny beats allow). Email attachments from .eml/.msg/.mbox can now be extracted to a folder with sanitized names and no overwrites, and PSD exports plus frame animations follow the non-destructive crop.")),
+        ]),
         .init(version: "0.9.22", highlights: [
             .init(icon: "pencil.and.list.clipboard",
                   title: String(localized: "Page edits that follow you"),

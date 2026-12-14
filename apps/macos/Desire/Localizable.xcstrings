@@ -9803,6 +9803,28 @@
         }
       }
     },
+    "Add or remove XLSX conditional formatting (color scales, data bars, icon sets, cell rules) from the viewer and write it back with unknown rules kept. Compress PDFs with two raster presets or a text-preserving copy — the source is never modified.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add or remove XLSX conditional formatting (color scales, data bars, icon sets, cell rules) from the viewer and write it back with unknown rules kept. Compress PDFs with two raster presets or a text-preserving copy — the source is never modified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在查看器里增删 XLSX 条件格式（色阶/数据条/图标集/单元格规则）并写回，未知规则原样保留；PDF 支持两档栅格压缩或保留文字的复制压缩，源文件永不被修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在檢視器中增刪 XLSX 條件格式（色階/資料條/圖示集/儲存格規則）並寫回，未知規則原樣保留；PDF 支援兩檔點陣壓縮或保留文字的複製壓縮，來源檔案永不被修改。"
+          }
+        }
+      }
+    },
     "Add to Launchpad": {
       "localizations": {
         "zh-Hans": {
@@ -11352,6 +11374,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "API 金鑰"
+          }
+        }
+      }
+    },
+    "Answers that keep their alternatives": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answers that keep their alternatives"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答保留多个版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答保留多個版本"
           }
         }
       }
@@ -21732,6 +21776,28 @@
         }
       }
     },
+    "Clips that stay in sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clips that stay in sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "片段保持同步"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "片段保持同步"
+          }
+        }
+      }
+    },
     "Clone Stamp": {
       "extractionState": "manual",
       "localizations": {
@@ -24406,6 +24472,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "會話列表"
+          }
+        }
+      }
+    },
+    "Conversations you can move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations you can move"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话可以带走"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會話可以帶走"
           }
         }
       }
@@ -31360,6 +31448,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "拒絕"
+          }
+        }
+      }
+    },
+    "Deny a specific DPP page action per host (deny beats allow). Email attachments from .eml/.msg/.mbox can now be extracted to a folder with sanitized names and no overwrites, and PSD exports plus frame animations follow the non-destructive crop.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny a specific DPP page action per host (deny beats allow). Email attachments from .eml/.msg/.mbox can now be extracted to a folder with sanitized names and no overwrites, and PSD exports plus frame animations follow the non-destructive crop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可对某个站点的 DPP 页面动作持久化拒绝（deny 压过 allow）；.eml/.msg/.mbox 的附件可提取到目录（文件名消毒、重名不覆盖）；PSD 导出与逐帧动画也会跟随非破坏裁剪。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可對某個站點的 DPP 頁面動作持久化拒絕（deny 壓過 allow）；.eml/.msg/.mbox 的附件可提取到目錄（檔名消毒、重名不覆蓋）；PSD 匯出與逐幀動畫也會跟隨非破壞裁剪。"
           }
         }
       }
@@ -38655,6 +38765,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "匯出時間軸"
+          }
+        }
+      }
+    },
+    "Export a whole conversation as JSON — tool calls, quotes, answer variants and usage included — and import it as a new conversation anywhere. Ids are remapped so importing the same file twice never merges or clashes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export a whole conversation as JSON — tool calls, quotes, answer variants and usage included — and import it as a new conversation anywhere. Ids are remapped so importing the same file twice never merges or clashes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把整段会话导出为 JSON（含工具调用、引用、回答版本与用量），在任意位置导入为新会话；id 全部重映射，同一文件导两次也不会串。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把整段會話匯出為 JSON（含工具呼叫、引用、回答版本與用量），在任意位置匯入為新會話；id 全部重新映射，同一檔案匯入兩次也不會衝突。"
           }
         }
       }
@@ -53152,6 +53284,28 @@
         }
       }
     },
+    "Link a video clip with its audio: moving, trimming, splitting or deleting either keeps the pair together, and split pairs become two linked groups. A folder of numbered PNG/JPG frames imports as an equal-length image sequence at 1–60 fps.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link a video clip with its audio: moving, trimming, splitting or deleting either keeps the pair together, and split pairs become two linked groups. A folder of numbered PNG/JPG frames imports as an equal-length image sequence at 1–60 fps."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把视频片段与音频链接起来：移动、裁边、分割、删除都会成对跟随，分割后左右各自成组；一个编号的 PNG/JPG 文件夹还能按 1–60 fps 作为等长图片序列导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把影片片段與音訊連結起來：移動、裁邊、分割、刪除都會成對跟隨，分割後左右各自成組；一個編號的 PNG/JPG 檔案夾還能按 1–60 fps 作為等長圖片序列匯入。"
+          }
+        }
+      }
+    },
     "line %lld, column %lld": {
       "localizations": {
         "en": {
@@ -54803,6 +54957,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "讓儲存的內容在 Desire 之外也能被找到。"
+          }
+        }
+      }
+    },
+    "Make the selection bar yours": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make the selection bar yours"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "划词条由你定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "劃詞條由你定"
           }
         }
       }
@@ -76935,6 +77111,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新生成"
+          }
+        }
+      }
+    },
+    "Regenerate no longer throws the previous answer away: each turn keeps up to four versions, a switch under the reply flips between them, and a side-by-side compare highlights line differences. Only the version you pick goes into the next turn.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regenerate no longer throws the previous answer away: each turn keeps up to four versions, a switch under the reply flips between them, and a side-by-side compare highlights line differences. Only the version you pick goes into the next turn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新生成不再丢掉上一版：每轮最多保留 4 个版本，气泡下方可直接切换，「对比…」并排标出逐行差异；下一轮对话只带所选版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新生成不再丟掉上一版：每輪最多保留 4 個版本，氣泡下方可直接切換，「對比…」並排標出逐行差異；下一輪對話只帶所選版本。"
           }
         }
       }
@@ -122163,6 +122361,28 @@
         }
       }
     },
+    "Safer site actions and saved attachments": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safer site actions and saved attachments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点动作更严，附件可落盘"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站點動作更嚴，附件可落盤"
+          }
+        }
+      }
+    },
     "Use Local": {
       "localizations": {
         "en": {
@@ -131782,6 +132002,28 @@
         }
       }
     },
+    "Spreadsheets rule, PDFs shrink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spreadsheets rule, PDFs shrink"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格规则可写回，PDF 可压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格規則可寫回，PDF 可壓縮"
+          }
+        }
+      }
+    },
     "Stop and Send": {
       "extractionState": "manual",
       "localizations": {
@@ -133666,6 +133908,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "工作階段儲存"
+          }
+        }
+      }
+    },
+    "Shapes that add up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shapes that add up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形状可以合并"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形狀可以合併"
           }
         }
       }
@@ -136120,6 +136384,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "「清除今天/昨天/本週/本月」現在只清對應時段（不再把更早的全部刪掉）；去重合併更新當前檔案；Safari 書籤不再丟葉子；空記憶庫也能導入備份。"
+          }
+        }
+      }
+    },
+    "Two vector shapes can be combined with union, subtract, intersect or exclude. The result is baked into a new path shape, the sources are hidden, and one undo brings everything back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two vector shapes can be combined with union, subtract, intersect or exclude. The result is baked into a new path shape, the sources are hidden, and one undo brings everything back."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两个矢量形状可做并集、差集、交集或排除，结果烘焙成新的路径形状并隐藏原形状，一步撤销即可还原。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩個向量形狀可做聯集、差集、交集或排除，結果烘焙成新的路徑形狀並隱藏原形狀，一步復原即可還原。"
           }
         }
       }
@@ -151528,6 +151814,28 @@
         }
       }
     },
+    "Tasks can run monthly (pick day 1–28 and a time) or exactly once, and a task can wait on up to five others: it fires only after all of them succeed, merges their outputs, and reports which dependency failed or timed out.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks can run monthly (pick day 1–28 and a time) or exactly once, and a task can wait on up to five others: it fires only after all of them succeed, merges their outputs, and reports which dependency failed or timed out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务可以每月运行（1–28 日选一天和时间）或只运行一次；还能等待最多 5 个前驱任务：全部成功后才触发并合并它们的输出，失败或超时会写明原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務可以每月執行（1–28 日選一天和時間）或只執行一次；還能等待最多 5 個前驅任務：全部成功後才觸發並合併它們的輸出，失敗或逾時會寫明原因。"
+          }
+        }
+      }
+    },
     "The model menu shows built-in prices and forecasts a multi-step run before it starts; memories written from a profile stay in that profile, and Forget This Site removes only that host's facts after a preview.": {
       "localizations": {
         "en": {
@@ -152138,6 +152446,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "圖表已儲存到 %@（%d 張）"
+          }
+        }
+      }
+    },
+    "Turn selection actions on or off, reorder them, edit titles and prompts or add custom ones that use {selection} — extras fold into a More menu. Batch-cache the reading list for offline use, with concurrency two, one retry and an auto-cache switch for new items.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn selection actions on or off, reorder them, edit titles and prompts or add custom ones that use {selection} — extras fold into a More menu. Batch-cache the reading list for offline use, with concurrency two, one retry and an auto-cache switch for new items."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "划词动作可启停、排序、改标题与提示词或新增自定义动作（用 {selection} 代表所选文字），多出的收进「更多」；阅读列表可一键批量离线缓存（并发 2、失败重试一次），并可开启新增自动缓存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "劃詞動作可啟停、排序、改標題與提示詞或新增自訂動作（用 {selection} 代表所選文字），多出的收進「更多」；閱讀清單可一鍵批次離線快取（並行 2、失敗重試一次），並可開啟新增自動快取。"
           }
         }
       }
@@ -153966,6 +154296,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "儲存失敗：無法原地更新此活頁簿。請用「匯出為 xlsx（僅值）」。"
+          }
+        }
+      }
+    },
+    "Schedules that follow the calendar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedules that follow the calendar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟着日历走的定时任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟著日曆走的定時任務"
           }
         }
       }

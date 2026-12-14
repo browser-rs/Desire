@@ -1066,3 +1066,110 @@ agent-tool-toggle job-triggers job-triggers video-noise-gate image-crop pptx-exp
 xlsx-conditional crash-recovery clear-on-quit email-extract focus-loan dpp-forms`；
 agent-eval `--only E83,E84,E87`；harness `bash tests/run.sh`（7066 项）；Rust
 `scripts/check-rust.sh`（35 项）。
+
+## v0.9.23 增补（2026-12-15）
+
+主题「挑得准 · 串得顺 · 收得全」。开发分支 `feat/v0.9.23`（自 main `6e1dd400` 开出）；
+发版前只提交不推送。落地提交（按时间）：②-1 `adc7626d`、②-2 `47ae99a1`、④-1
+`c57ef4a0`、④-2 `f60e9948`、⑤-1 `623357c7`、⑤-2 `5dcc5b93`、⑥-1 `28e71031`、⑦-1
+`e37eed67`、⑦-2 `dcc5eea9`、③-1 `5fdb7e10`、①-1 `ce4bf6e7`、⑩ `eaf138e6`、⑧-2
+`ae9d360d`、⑫-1 `0e6ffb8e`。
+
+- **②-1 回复多候选**（`adc7626d`）：`AnswerVariant`/`AnswerVariantCore`（同内容去重、
+  每轮上限 4 丢最旧、当前正文未捕获合成一项）；候选存 `Conversation.answerVariants`
+  按用户消息 id（不是 AgentMessage 上——消息体不膨胀），`content` 仍恒等于当前版；
+  `regenerate()` 先捕获旧版；气泡操作行「‹ 2/3 › 对比…」（不随 hover 隐藏）；对比
+  sheet 用 `AnswerDiff` 行级着色；桥 `/agent/variants|select|regenerate`。顺手修掉
+  v0.8.31 遗留的助手操作行 `CopyChip` 重复。E89 51/51。
+- **②-2 会话 JSON 导出/导入**（`47ae99a1`）：`AgentConversationCodec`（desire-conversation/1；
+  id 全重映射；工具调用/引用/候选/用量都在；20MB/5000 条上限）；会话列表右键导出 /
+  头部导入；桥 `GET /agent/conversations/json`、`POST /agent/conversations/import`。
+  **教训**：外层工具（Python uuid4）生成的候选 key 是小写 UUID，Swift `uuidString`
+  大写——重映射前必须按 UUID 规范形归一，否则候选挂到不存在的消息上；E2E 首跑抓到。
+  **教训**：会话文件在 `<dataDir>/storage/conversation-<id>.json`（DiskStore 目录），
+  不是 `conversations/`。E2E 22/22。
+- **④-1 每月/一次性节奏**（`c57ef4a0`）：`Recurrence.monthly(day 1–28)/once(at:)`；
+  `ScheduleDue` 判定（一次性错过不补、一次性触发即禁用）；编辑器四档；桥
+  `/agent/tasks/create` 接受 `monthlyDay`/`onceAt` + 新端点 `POST /agent/tasks/evaluate {now}`
+  （模拟时钟，E2E 不必等 20s tick）。**教训**：锁屏时 feed 投递检查会被 SessionGuard
+  挂起，E2E 里要按锁屏跳过（退出码 3）而不是判失败。
+- **④-2 任务 DAG**（`f60e9948`）：`dependsOn`（≤5）+ `pendingSince`（落盘）；`TaskDAGCore`
+  校验（自指/未知/上限/环，含 chainTo 混用）、就绪判定、`{{prev.<task>.output}}`
+  渲染、超时 = 下一应跑时刻；到点只标记等待；`deliver(..., dagOutputs:)` 让命令模板
+  参数也合并多前驱输出；桥 `evaluate` 模拟时钟 + `POST /agent/tasks/runs/seed` 注入
+  前驱结果（锁屏下无法靠真回合产生 RunRecord）。**教训**：等待窗口从"发现到点"起算，
+  不要用名义 scheduledAt，补跑迟到数小时会一上来就超时。E2E 15/15。
+- **⑤-1 音视频联动**（`623357c7`）：`Clip.linkID`；`LinkedClipCore`（共用位移/裁量、
+  组内最紧钳制）；move/trim 整组；split 成对分裂（左留原组、右共享新 linkID）；
+  delete/deleteClips 带整组；复制/分离音频副本清 linkID；桥 `link`/`unlink`；片段角链
+  环角标 + 右键菜单。ripple/smartCut/freezeFrame 按单轨处理（契约的"删除"落在
+  deleteClip/deleteClips）。E2E 17/17。
+- **⑤-2 图片序列**（`5dcc5b93`）：`ImageSequenceCore`（编号解析/自然排序/缺号/600 上限/
+  fps 1–60）；`TimelineCore.appendImageSequence` 等长 still 追加；桥
+  `addimagesequence`；素材栏「导入图片序列…」（NSAlert 输帧率）。E2E 11/11。
+  **教训**：新增 `/video/edit` 动作要同步 `BrowserToolProvider+Definitions.swift` 的
+  editVideoPro Actions 与 AutomationServer 的 ep 文档——`tests/video-pro-actions.py`
+  是静态闸门。
+- **⑥-1 矢量形状布尔**（`28e71031`）：`ShapeBooleanCore`（CGPath union/subtract/
+  intersect/exclude、展平折线、面积/包围盒、归一化烘焙）；`ImageShapeSpec.pathContours`；
+  烘焙成 kind "path" 新形状层（源隐藏、一步 undo、不可拆回）；even-odd `drawPath`；
+  图层面板「布尔」菜单。E2E 25/25（四操作导出像素区域断言 + undo 还原）。
+- **⑦-1 XLSX 条件格式写回**（`e37eed67`）：`XlsxConditionalCore` 序列化（cfRuleXML/
+  stylesAddingDXFs/removingRules/apply 重解析自检）；`SpreadsheetXLSXWriter.patchConditional`
+  （.bak/unzip -t/output）；桥 `POST /documents/xlsx/conditional`；Agent
+  `editDocument op:"conditional"`；查看器「Conditional Formatting…」sheet + 新文件
+  `SpreadsheetConditionalSheet`。**教训**：解析器把 rule type 统一小写（"cellis"），
+  序列化 switch 必须先 lowercased 再匹配；否则回读再写就被当成未知类型拒绝。
+  E2E 18/18。
+- **⑦-2 PDF 压缩**（`dcc5eea9`）：`PDFCompressCore`（三档位/别名/像素钳制/报告）+
+  `PDFCompressor`（栅格档 JPEG 往返嵌入、结构档 drawPDFPage、写完重开校验页数、
+  输出≠源）；桥 `POST /pdf/compress`；查看器导出菜单「Compress…」sheet。E2E 13/13
+  （pdftotext 验证结构档保留文字、栅格档不可提取）。
+- **③-1 划词动作自定义**（`5fdb7e10`）：`SelectionActionCore`（默认 8 条/校验/排序/
+  `{selection}` 渲染）+ `SelectionActionStore`（AppPrefs JSON）；划词条按启用+排序渲染
+  （>5 个收「更多」）；自定义或改过提示词的内置动作把渲染后的提示词当用户消息发；
+  设置侧栏「划词动作」；桥 `GET/POST /selection/actions`。E2E 12/12。
+- **①-1 阅读列表批量离线缓存**（`ce4bf6e7`）：`ReadingListCacheCore` + Store `cacheAll()`
+  （TaskGroup 并发 2、失败重试一次、排队中被删跳过并清理孤儿文件）+ `cancelCacheAll` +
+  `autoCacheOnAdd`；`ReadingListCache` 离屏 webview 从单例改集合保活（并发 2 不再
+  互相踩）。**教训**：`TaskGroup` 里改 MainActor store 的 @Published 属性要显式 `self.`，
+  否则 Swift 6 模式警告（本项目 Debug 把警告当失败看）。E2E 11/11。
+- **⑩ DPP 逐动作 deny**（`eaf138e6`）：`DPPActionApprovalCore`（deny 压过 allow、
+  frameHost 维度独立）；`DPPActionApprovals.Rule.decision`（Optional）+ `denies()/deny()`；
+  闸门在 allow/站点授权前检查 deny 直接 `.denied`；桥 `POST /dpp/action-approvals/deny`
+  与 GET decision 字段。E2E dpp-forms 19/19。
+- **⑧-2 PSD / 帧动画接 cropRect**（`ae9d360d`）：PSDWriter 合成/图层/栅格蒙版/矢量
+  蒙版（先全画布栅格化再裁，避免压扁）/调整层尺寸按 cropRect；FrameAnimationExport
+  每帧 croppedForExport。**教训**：PSD Document 的 width/height 必须与
+  compositeRGBA 的实际像素尺寸一致——只裁字节不裁尺寸会被 PSDWriterCore 判
+  invalidLayer 并静默写失败。image-crop E2E 14/14。
+- **⑫-1 邮件附件落盘**（`0e6ffb8e`）：extract `attachmentsDir`（eml/msg/mbox 附件字节
+  写到目录：消毒命名/重名 -1/不覆盖；msg 读 PT_BINARY 3701 流；JSON 带 path、data
+  不进 JSON）；工具 `saveEmailAttachments` + 桥 `POST /documents/email/attachments`；
+  Rust crate 38 tests、sidecar 58/58、email-extract +5。**教训**：工具名夹具必须
+  `python3 tests/check-capture-actions.py --fix` 刷新（348 个）。
+
+**v0.9.23 回归入口**：`bash tests/run-targeted.sh agent-variants agent-json task-triggers
+task-dag video-linked-clips video-image-sequence image-shape-boolean xlsx-conditional
+pdf-compress selection-actions reading-list-cache dpp-forms image-crop sidecar
+email-extract`；agent-eval `--only E89`；harness `bash tests/run.sh`（7209 项）；Rust
+`cargo test -p desire-ext-extract`（38 项）。
+
+**踩坑与结论速记**：
+- eval 登记表 `check-eval-registry.py` 会把新编号之间的空洞报出来：v0.9.23 从 E89
+  起，E88 登记为 UNUSED（否则 harness 的登记闸门失败）。
+- 锁屏期间所有提示依赖 SessionGuard（定时投递/锁屏跳过）；E2E 需要投递内容的检查
+  按锁屏跳过，不判产品失败；本版新增的桥级 E2E 尽量不依赖投递。
+- `video-pro-actions.py` / `check-capture-actions.py` / `check-routes.py` 都是静态
+  闸门：新增动作或工具/桥端点必须同步文档与夹具，否则 harness 直接红。
+- xcstrings 中英键要三语齐；带 `%ld`/`%@` 的键由插值骨架匹配，带 `\n` 的键在
+  Swift 字面量里是转义，目录里存真实换行。
+- Python 里写 Swift 字符串（ep 示例等）时 `\n` 会被 Python 展开成真实换行导致
+  "Unterminated string literal"——构造 Swift 源码时注意转义。
+
+**欠账（未验项）**：
+- ⑧-1（锁屏）：v0.9.22 的 `agent-tool-toggle` 界面段 13 项、`job-triggers` 投递 2 项
+  仍未解锁补跑；v0.9.22 ⑧-3/⑤-2/⑥-1 与 v0.9.23 新面板/sheet 的目检截图未做。
+- agent-eval E90（②-2 可选）/E91（④-2 可选）未写（功能由桥 E2E + harness 覆盖）。
+- v0.9.23 网站发版日清单（What's New 0.9.23 上线、下载链接）待发版时执行。
+- 发版闸门回执（release-gates 0.9.23）未跑——只在用户说「发」之后跑。

@@ -45,6 +45,35 @@ SEVMTE8=
 """
 
 
+MBOX = """From alice@example.com Sat Jan  1 00:00:00 2022
+Subject: First message
+From: Alice <alice@example.com>
+Date: Sat, 1 Jan 2022 00:00:00 +0000
+
+body one
+>From escaped line
+
+From bob@example.com Sat Jan  1 00:01:00 2022
+Subject: Second message
+From: Bob <bob@example.com>
+Date: Sat, 1 Jan 2022 00:01:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m"
+
+--m
+Content-Type: text/plain; charset=utf-8
+
+body two
+--m
+Content-Type: application/pdf; name="note.pdf"
+Content-Disposition: attachment; filename="note.pdf"
+Content-Transfer-Encoding: base64
+
+SEVMTE8=
+--m--
+"""
+
+
 def ok(label, cond, detail=""):
     checks.append((label, bool(cond)))
     print(("✓ " if cond else "✗ ") + label + ("" if cond or not detail else f" — {detail}"))
@@ -83,6 +112,22 @@ def main() -> int:
         ok("HTML 备选部分未混入", "HTML body ignored" not in text, text[:240])
         ok("附件清单带文件名", "report.pdf" in text and "Attachments (1)" in text, text[-240:])
         ok("附件大小按解码后字节", "(5 B)" in text, text[-240:])
+
+        mbox = folder / "archive.mbox"
+        mbox.write_text(MBOX, encoding="utf-8")
+        rel_mbox = str(mbox.relative_to(workspace))
+        resp = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "readDocument", "args": {"path": rel_mbox},
+        }]})
+        text = resp.get("text") or ""
+        ok("readDocument 走 .mbox 分支", "Email text (mbox" in text, text[:240])
+        ok("mbox 两条消息都分出来",
+           "## Message 1 — First message" in text and "## Message 2 — Second message" in text,
+           text[:400])
+        ok("mbox 正文都在", "body one" in text and "body two" in text, text[:400])
+        ok("mboxrd 转义还原且不留 >", "From escaped line" in text
+           and ">From escaped line" not in text, text[:400])
+        ok("mbox 附件清单", "note.pdf" in text and "Attachments (1)" in text, text[-240:])
     finally:
         import shutil
         shutil.rmtree(folder, ignore_errors=True)

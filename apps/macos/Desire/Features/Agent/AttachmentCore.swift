@@ -32,7 +32,7 @@ nonisolated enum AttachmentCore {
              "log", "swift", "py", "js", "ts", "sh", "css", "toml":
             return .text
         // 字幕 / 笔记本 / 日历与联系人（v0.9.21 ⑫）：附件按原文带进制，模型自己读。
-        case "srt", "vtt", "ass", "ssa", "ipynb", "ics", "vcf":
+        case "srt", "vtt", "ass", "ssa", "ipynb", "ics", "vcf", "mbox":
             return .text
         default: return nil
         }

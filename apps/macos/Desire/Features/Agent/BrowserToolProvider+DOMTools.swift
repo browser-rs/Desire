@@ -3761,7 +3761,7 @@ extension BrowserToolProvider {
                 }
                 // 邮件（v0.9.4 可选轨道 ⑫）：EML 是 MIME；MSG 是 Outlook 复合文档。
                 // textutil 都不认，只走随包 Rust 提取器。
-                if ext == "eml" || ext == "msg" {
+                if ext == "eml" || ext == "msg" || ext == "mbox" {
                     guard FileManager.default.fileExists(atPath: fileURL.path) else {
                         return Self.fail("File not found: \(fileURL.path)")
                     }
@@ -3771,7 +3771,7 @@ extension BrowserToolProvider {
                         return "Email text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
                             + Self.emailAttachmentSummary(value)
                     }
-                    return Self.fail("No text extracted from .\(ext) — the packaged document extractor failed or the file is not a valid e-mail")
+                    return Self.fail("No text extracted from .\(ext) — the packaged document extractor failed or the file is not a valid e-mail archive")
                 }
                 // 字幕 / 笔记本 / 日历与联系人（v0.9.21 ⑫）：都是纯文本格式，只走随包
                 // Rust 提取器（textutil 不认；笔记本要按单元格展开、联系人要解 QP）。

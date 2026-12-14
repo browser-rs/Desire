@@ -27,7 +27,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -107,6 +107,11 @@ impl Extension for Document {
         attachments = Some(list);
         ("email", text, None, 0, None)
       }
+      "mbox" => {
+        let (text, list) = mbox_parts(file)?;
+        attachments = Some(list);
+        ("email", text, None, 0, None)
+      }
       "srt" | "vtt" | "ass" | "ssa" => {
         let (format, text, cues) = subtitles::subtitles(file)?;
         (
@@ -131,7 +136,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, html, mhtml, eml, msg, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, html, mhtml, eml, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };
@@ -1803,6 +1808,105 @@ fn eml(path: &Path) -> Result<String, ExtError> {
   eml_parts(path).map(|(text, _)| text)
 }
 
+/// mbox 邮件归档（v0.9.22 ⑫）：按 mboxrd 的 `From ` 行切分消息（丢弃 envelope 行、
+/// 还原 `>From ` 转义），每条复用 eml 的头/正文/附件解析。
+fn mbox_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtError> {
+  let bytes =
+    std::fs::read(path).map_err(|error| ExtError::Failed(format!("read mbox: {error}")))?;
+  let text = match std::str::from_utf8(&bytes) {
+    Ok(text) => text.to_string(),
+    Err(_) => decode_charset(&bytes, "windows-1252"),
+  };
+  let raw_messages = split_mbox_messages(&text);
+  if raw_messages.is_empty() {
+    return Err(ExtError::Failed("no messages in mbox".into()));
+  }
+  let limit = 500;
+  let mut out = String::new();
+  let mut attachments = Vec::new();
+  for (index, raw) in raw_messages.iter().take(limit).enumerate() {
+    let message = unescape_mboxrd(raw);
+    let message_bytes = message.as_bytes();
+    let (raw_headers, body) = split_headers_body(message_bytes);
+    let headers = parse_headers(raw_headers);
+    let subject = decode_header(header_value(&headers, "subject").unwrap_or(""));
+    let from = decode_header(header_value(&headers, "from").unwrap_or(""));
+    let to = decode_header(header_value(&headers, "to").unwrap_or(""));
+    let date = decode_header(header_value(&headers, "date").unwrap_or(""));
+    let body_text = email_body(&headers, body, 0).unwrap_or_default();
+    let subject = if subject.trim().is_empty() {
+      "(no subject)"
+    } else {
+      subject.trim()
+    };
+    let date = if date.trim().is_empty() {
+      "(no date)"
+    } else {
+      date.trim()
+    };
+    out.push_str(&format!(
+      "## Message {} — {subject} — {date}\n\n",
+      index + 1
+    ));
+    if !from.trim().is_empty() {
+      out.push_str(&format!("- From: {}\n", from.trim()));
+    }
+    if !to.trim().is_empty() {
+      out.push_str(&format!("- To: {}\n", to.trim()));
+    }
+    out.push('\n');
+    out.push_str(body_text.trim());
+    out.push_str("\n\n");
+    collect_eml_attachments(&headers, body, 0, &mut attachments);
+  }
+  if raw_messages.len() > limit {
+    out.push_str(&format!(
+      "… truncated at {limit} messages ({} total)\n",
+      raw_messages.len()
+    ));
+  }
+  Ok((out, attachments))
+}
+
+fn split_mbox_messages(text: &str) -> Vec<String> {
+  let mut messages = Vec::new();
+  let mut current = String::new();
+  let mut started = false;
+  for line in text.split_inclusive('\n') {
+    let separator = line.starts_with("From ") && !line.starts_with("From:");
+    if separator {
+      if started && !current.trim().is_empty() {
+        messages.push(std::mem::take(&mut current));
+      }
+      started = true;
+      continue;
+    }
+    if started {
+      current.push_str(line);
+    }
+  }
+  if started && !current.trim().is_empty() {
+    messages.push(current);
+  }
+  if messages.is_empty() && !text.trim().is_empty() {
+    messages.push(text.to_string());
+  }
+  messages
+}
+
+fn unescape_mboxrd(message: &str) -> String {
+  let mut out = String::with_capacity(message.len());
+  for line in message.split_inclusive('\n') {
+    if let Some(rest) = line.strip_prefix(">From ") {
+      out.push_str("From ");
+      out.push_str(rest);
+    } else {
+      out.push_str(line);
+    }
+  }
+  out
+}
+
 fn utf16_le(bytes: &[u8]) -> String {
   let units: Vec<u16> = bytes
     .as_chunks::<2>()
@@ -2350,6 +2454,48 @@ Content-Type: text/html; charset=utf-8\r\n\
     std::fs::write(&path, raw).unwrap();
     let text = eml(&path).unwrap();
     assert!(text.contains("First line\nSecond"), "{text}");
+    let _ = std::fs::remove_file(&path);
+  }
+
+  #[test]
+  fn mbox_splits_messages_and_unescapes() {
+    let path = temp_path("mbox");
+    let raw = "From alice@example.com Sat Jan  1 00:00:00 2022\n\
+Subject: First\n\
+From: Alice <alice@example.com>\n\
+To: Bob <bob@example.com>\n\
+Date: Sat, 1 Jan 2022 00:00:00 +0000\n\
+\n\
+hello one\n\
+>From escaped line\n\
+\n\
+From bob@example.com Sat Jan  1 00:01:00 2022\n\
+Subject: Second\n\
+From: Bob <bob@example.com>\n\
+Date: Sat, 1 Jan 2022 00:01:00 +0000\n\
+MIME-Version: 1.0\n\
+Content-Type: multipart/mixed; boundary=\"mix\"\n\
+\n\
+--mix\n\
+Content-Type: text/plain; charset=utf-8\n\
+\n\
+hello two\n\
+--mix\n\
+Content-Type: application/pdf; name=\"report.pdf\"\n\
+Content-Disposition: attachment; filename=\"report.pdf\"\n\
+Content-Transfer-Encoding: base64\n\
+\n\
+SEVMTE8=\n\
+--mix--\n";
+    std::fs::write(&path, raw).unwrap();
+    let (text, attachments) = mbox_parts(&path).unwrap();
+    assert!(text.contains("## Message 1 — First"), "{text}");
+    assert!(text.contains("## Message 2 — Second"), "{text}");
+    assert!(text.contains("hello one"), "{text}");
+    assert!(text.contains("hello two"), "{text}");
+    assert!(text.contains("From escaped line"), "{text}");
+    assert_eq!(attachments.len(), 1, "{attachments:?}");
+    assert_eq!(attachments[0].name, "report.pdf");
     let _ = std::fs::remove_file(&path);
   }
 

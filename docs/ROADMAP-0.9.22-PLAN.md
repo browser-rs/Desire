@@ -1100,6 +1100,15 @@ sitemap/llms.txt、FAQ JSON-LD（若改 FAQ，跑 `tools/check_faq_sync.py`）�
 charset 主体解码、GBK 回退），输出 Markdown：每条消息 `## N — subject — date`，
 正文截断 + 附件名/大小列表；上限 500 条。`readDocument` 路由 `.mbox`，工具说明与
 `DocumentText.kind` 同步。测试：夹具 2 条消息（QP + base64 各一、1 个附件、GBK 主题）。
+**⑫-1 已落地（2026-12-14）**：`crates/ext/extract` 新增 `mbox` 分发与
+`mbox_parts`（mboxrd 切分、`>From ` 还原、复用 eml 的头/正文/附件解析、500 条上限、
+UTF-8/Windows-1252 回退）；`readDocument` 的邮件分支接 `.mbox`（`Email text (mbox…)`），
+`AttachmentCore.kind` 把 mbox 归 `.text`。Rust **35 项**（新增 1 条）、`email-extract`
+E2E **12/12**（新增 5 条：两条消息、正文、mboxrd 转义、附件清单）；`scripts/check-rust.sh`
+（fmt/clippy/test）全过；Debug 零警告。
+**没有自动覆盖的**：真实大邮箱（>500 条只验上限代码路径）、mboxcl/mboxcl2 变体与非
+UTF-8 大型归档。
+
 **⑫-2 邮件附件落盘（P2，可裁剪）**：eml/msg/mbox 的附件字节目前只取名字/大小
 （`lib.rs:160,1626,1891` 丢弃内容）。新增 sidecar 操作/tool `saveEmailAttachments`
 （file, dir 默认下载目录），文件名清洗（拒绝 `/`、`..`、控制字符），重名追加 `-1`，

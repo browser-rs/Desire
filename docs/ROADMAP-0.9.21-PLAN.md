@@ -798,7 +798,27 @@ run 的格式），加粗一个词得回 Word。
 **风险与回退**：段落序号口径必须与段落编辑同一套（1 起、含表格单元格内段落）；域代码 /
 修订里的文字不允许改。回退 = 工具报"暂不支持"，桥保留。
 
-**依赖与顺序**：批 F。
+**已落地（2026-12-14）**，与设计契约的出入：
+- 纯逻辑 `DocxRunFormatCore.applying(xml:paragraphIndex:text:occurrence:format:on:)`：定位第
+  occurrence 次出现的文字 → 覆盖到的 run 拆成前 / 中 / 后三段（每段带原 rPr 与起始标签），
+  中段加/去 `<w:b/>`+`<w:bCs/>` / `<w:i/>`+`<w:iCs/>` / `<w:u w:val="single|none"/>`；
+  其余 rPr 属性逐字保留、`xml:space="preserve"`。只读边界与段落编辑同一口径（制表符 /
+  脚注 / 超链接 / 图片 / 域 / 修订 / 内容控件 / 文本框）；重复设置返回原 XML + 0 改写
+  （幂等）。**下划线"关"写显式 `none`**——删标签等于继承样式，可能仍是下划线。
+- IO：`DocxTextPatcher.formatRuns` 解包 → 改 part → 重打包 + `unzip -t`；调用方 `.bak`
+  （工具与桥都先复制 `.docx.bak`）。
+- 工具 `editDocument {op:"format", paragraph, text, format, on?, occurrence?, part?}`；
+  桥 `POST /documents/docx/format`（同一套实现）；`ep()` 与 BRIDGE 文档已加。
+
+**验收数字**：harness +10（6992 / 0）：单 run 拆分、rPr 其余属性保留、幂等、关粗体、跨
+run 选区、下划线显式 none、occurrence 只命中第 2 次、找不到/越界返回 nil、只读段落拒绝、
+斜体拆分。`docx-edit` E2E 30/30（+7）：加粗一个词（`<w:b/>` 数 +1、相邻文字不带）、
+重复设置幂等、关粗体回到原数、跨 run 选区（`changedRuns 2`、`<w:u w:val="single"/>`）、
+只读段落被拒且文件哈希不变、`.bak` 存在且 `unzip -t` 通过。
+
+**没有自动覆盖的**：Word / Pages 里打开产物目检版式（结构性断言过，但没在 Word 里看过）；
+`part` 头尾（header/footer）的格式编辑（实现支持、E2E 只测正文）；域代码 / 修订里的文字
+按只读拒绝（契约要求，未做"准改"）。
 
 ---
 

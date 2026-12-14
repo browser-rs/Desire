@@ -59,6 +59,7 @@ curl -s "$B/dpp/events/journal?limit=20"                # DPP 事件日志
 curl -s -X POST $B/dpp/events/drain -d '{}'             # 按站点档位 drain（测试）
 curl -s -G $B/documents/docx/revisions --data-urlencode path=/tmp/a.docx
 curl -s -X POST $B/documents/docx/revisions -d '{"path":"/tmp/a.docx","action":"accept"}'
+curl -s -X POST $B/documents/docx/format -d '{"path":"/tmp/a.docx","paragraph":2,"text":"重要","format":"bold","on":true}'   # 词句级粗体/斜体/下划线（v0.9.21 ⑦-2）
 curl -s $B/pdf/annotations
 curl -s -X POST $B/pdf/flatten -d '{"output":"/tmp/a-flattened.pdf","confirm":true}'
 curl -s $B/agent/taint                                  # 跨回合污点来源（无正文）

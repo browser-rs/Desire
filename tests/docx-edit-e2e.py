@@ -7,8 +7,10 @@
       （或 bash tests/run-targeted.sh docx-edit）
 """
 
+import hashlib
 import json
 import pathlib
+import subprocess
 import sys
 import urllib.request
 import uuid
@@ -46,6 +48,7 @@ DOC = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:p><w:sdt><w:sdtContent><w:r><w:t>锁定内容</w:t></w:r></w:sdtContent></w:sdt></w:p>
 <w:p><w:r><w:t>制表段落</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>尾部</w:t></w:r></w:p>
 <w:p><w:hyperlink r:id="rId9"><w:r><w:t>链接段落</w:t></w:r></w:hyperlink></w:p>
+<w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:t>World</w:t></w:r></w:p>
 </w:body></w:document>"""
 
 
@@ -159,6 +162,61 @@ def main() -> int:
         ok("批注：锚点在正文之前", 0 < anchor < anchors.find("<w:t>季度汇报"),
            f"anchor={anchor} text={anchors.find('<w:t>季度汇报')}")
         ok("批注：comments 关系存在", '/relationships/comments"' in rels)
+
+        # ---- v0.9.21 ⑦-2：词句级格式（粗 / 斜 / 下划线） ----
+        def docx_xml(target=doc):
+            with zipfile.ZipFile(target) as z:
+                return z.read("word/document.xml").decode("utf-8")
+
+        def count_bold(text):
+            return text.count("<w:b/>")
+
+        before_xml = docx_xml()
+        first = call("POST", "/documents/docx/format",
+                     {"path": str(doc), "paragraph": 2, "text": "正文",
+                      "format": "bold", "on": True})
+        after_xml = docx_xml()
+        ok("词句格式：给一个词加粗",
+           first.get("ok") is True and first.get("changedRuns", 0) >= 1
+           and count_bold(after_xml) == count_bold(before_xml) + 1
+           and '<w:t xml:space="preserve">正文</w:t>' in after_xml,
+           f"{first} bold {count_bold(before_xml)}→{count_bold(after_xml)}")
+        ok("词句格式：同段落相邻文字不带粗体",
+           '<w:t xml:space="preserve">旧</w:t>' in after_xml, after_xml[:400])
+
+        repeat = call("POST", "/documents/docx/format",
+                      {"path": str(doc), "paragraph": 2, "text": "正文",
+                       "format": "bold", "on": True})
+        ok("词句格式：重复设置幂等（changedRuns 0）",
+           repeat.get("ok") is True and repeat.get("changedRuns") == 0, str(repeat)[:200])
+
+        off = call("POST", "/documents/docx/format",
+                   {"path": str(doc), "paragraph": 2, "text": "正文",
+                    "format": "bold", "on": False})
+        ok("词句格式：关掉粗体",
+           off.get("ok") is True and count_bold(docx_xml()) == count_bold(before_xml),
+           f"{off} bold={count_bold(docx_xml())}")
+
+        across = call("POST", "/documents/docx/format",
+                      {"path": str(doc), "paragraph": 8, "text": "lo Wor",
+                       "format": "underline", "on": True})
+        ok("词句格式：跨 run 选区",
+           across.get("ok") is True and across.get("changedRuns") == 2
+           and '<w:u w:val="single"/>' in docx_xml(), f"{across} {docx_xml()[-400:]}")
+
+        guarded_hash = hashlib.sha256(docx_xml().encode()).hexdigest()
+        refused = call("POST", "/documents/docx/format",
+                       {"path": str(doc), "paragraph": 7, "text": "链接",
+                        "format": "bold", "on": True})
+        guarded_after = hashlib.sha256(docx_xml().encode()).hexdigest()
+        ok("词句格式：只读段落被拒且不改文件",
+           refused.get("ok") is False and guarded_hash == guarded_after,
+           str(refused)[:240])
+
+        backup = doc.with_suffix(".docx.bak")
+        intact = subprocess.run(["unzip", "-t", "-q", str(doc)],
+                                capture_output=True).returncode == 0
+        ok("词句格式：.bak 存在、压缩包完整", backup.is_file() and intact)
     finally:
         import shutil
         shutil.rmtree(folder, ignore_errors=True)

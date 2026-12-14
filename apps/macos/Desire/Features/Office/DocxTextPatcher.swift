@@ -172,6 +172,52 @@ nonisolated enum DocxTextPatcher {
         return applied
     }
 
+    /// 词句级格式（v0.9.21 ⑦-2）：在第 N 段的第 occurrence 次出现的 text 上拆 run、
+    /// 加/去粗体 / 斜体 / 下划线。返回改写的 run 数（0 = 幂等、文件没动）。调用方负责
+    /// `.bak`；重打包后 `unzip -t` 校验。
+    static func formatRuns(file: URL, part: String = "body", paragraph: Int,
+                           text: String, occurrence: Int = 1,
+                           format: DocxRunFormatCore.RunFormat, on: Bool) -> Int? {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("docx-format-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              let unzip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else { return nil }
+        let url = dir.appendingPathComponent(path(for: part))
+        guard let data = try? Data(contentsOf: url),
+              let original = String(data: data, encoding: .utf8),
+              let outcome = DocxRunFormatCore.applying(
+                xml: original, paragraphIndex: paragraph, text: text,
+                occurrence: occurrence, format: format, on: on) else { return nil }
+        guard outcome.changedRuns > 0 else { return 0 }
+        guard (try? outcome.xml.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+            return nil
+        }
+        let out = fm.temporaryDirectory.appendingPathComponent("docx-out-\(UUID().uuidString).docx")
+        defer { try? fm.removeItem(at: out) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", out.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", out.path], timeout: 30, discardStdout: true),
+              test.status == 0 else { return nil }
+        do {
+            _ = try fm.replaceItemAt(file, withItemAt: out)
+        } catch {
+            return nil
+        }
+        return outcome.changedRuns
+    }
+
     // MARK: - 批注写入（v0.9.14 ⑦-1）
 
     struct CommentWriteResult: Equatable {

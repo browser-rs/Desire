@@ -614,6 +614,7 @@ final class AutomationServer {
         ep("GET", "/documents/docx/revisions", "List DOCX tracked changes (author/date/text/paragraph/simple) and comments (read-only)", params: ["path:string"], example: "…/documents/docx/revisions?path=/tmp/report.docx")
         ep("POST", "/documents/docx/revisions", "Accept/reject simple DOCX tracked changes (action=accept|reject, ids optional = all); .bak + zip check; complex revisions skipped", params: ["path:string", "action:string", "ids?:[string]"], example: #"-d '{"path":"/tmp/report.docx","action":"accept"}'"#)
         ep("POST", "/documents/docx/comment", "Add a DOCX comment anchored to a body paragraph (0-based); writes comments.xml + rels/content types, .bak + zip check", params: ["path:string", "paragraph:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","paragraph":1,"text":"Check this"}'"#)
+        ep("POST", "/documents/docx/format", "Run-level DOCX formatting (v0.9.21 ⑦-2): bold / italic / underline one passage inside a paragraph (1-based; occurrence picks repeats); other runs and rPr attributes are preserved, .bak + zip check", params: ["path:string", "paragraph:int", "text:string", "format:bold|italic|underline", "on?:bool", "occurrence?:int", "part?:string"], example: #"-d '{"path":"/tmp/a.docx","paragraph":2,"text":"重要","format":"bold","on":true}'"#)
         ep("POST", "/documents/docx/comment/delete", "Delete a DOCX comment and its body anchors by id; .bak + zip check", params: ["path:string", "id:int"], example: #"-d '{"path":"/tmp/report.docx","id":1}'"#)
         ep("POST", "/documents/docx/comment/reply", "Reply to an existing DOCX comment (commentsExtended thread); .bak + zip check", params: ["path:string", "commentID:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","commentID":1,"text":"Agreed"}'"#)
         ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
@@ -4093,6 +4094,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.docxRevisions(revQuery))
             case ("POST", "/documents/docx/revisions"):
                 return try Self.json(Self.docxEditRevisions(body))
+            case ("POST", "/documents/docx/format"):
+                return try Self.json(Self.docxFormatRuns(body))
             case ("POST", "/documents/docx/comment"):
                 return try Self.json(Self.docxAddComment(body))
             case ("POST", "/documents/docx/comment/delete"):

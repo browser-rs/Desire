@@ -262,6 +262,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/DocxImageCore.swift
   apps/macos/Desire/Features/Office/PPTXSlideStructureCore.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
+  apps/macos/Desire/Features/Office/DocxRunFormatCore.swift
   apps/macos/Desire/Features/Office/DocxRevisionCore.swift
   apps/macos/Desire/Features/Office/DocxTrackChangesCore.swift
   apps/macos/Desire/Features/Office/DocxCommentCore.swift

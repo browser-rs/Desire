@@ -300,6 +300,45 @@ extension AutomationServer {
         }
     }
 
+    /// `POST /documents/docx/format`：词句级粗体 / 斜体 / 下划线（v0.9.21 ⑦-2）。
+    /// 与 `editDocument op:"format"` 同一套实现：`.bak` + 重打包 `unzip -t`。
+    static func docxFormatRuns(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        guard let paragraph = body["paragraph"] as? Int, paragraph >= 1 else {
+            return ["ok": false, "error": "paragraph is required (1-based)"]
+        }
+        guard let text = Self.string(body, "text"), !text.isEmpty else {
+            return ["ok": false, "error": "text is required"]
+        }
+        guard let format = Self.string(body, "format").flatMap(
+            { DocxRunFormatCore.RunFormat(rawValue: $0.lowercased()) }) else {
+            return ["ok": false, "error": "format must be bold|italic|underline"]
+        }
+        let on = (body["on"] as? Bool) ?? true
+        let occurrence = max(1, (body["occurrence"] as? Int) ?? 1)
+        let part = Self.string(body, "part") ?? "body"
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        guard let changed = DocxTextPatcher.formatRuns(
+            file: url, part: part, paragraph: paragraph, text: text,
+            occurrence: occurrence, format: format, on: on) else {
+            return ["ok": false,
+                    "error": "passage not found, or the paragraph is read-only (tabs, links, images, fields, tracked changes)"]
+        }
+        return ["ok": true, "changedRuns": changed, "paragraph": paragraph,
+                "format": format.rawValue, "on": on, "occurrence": occurrence,
+                "path": url.path, "backup": backup.path]
+    }
+
     /// `POST /documents/docx/comment/reply`：回复已有批注（commentsExtended）。
     static func docxReplyComment(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {

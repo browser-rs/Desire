@@ -4639,6 +4639,53 @@ extension BrowserToolProvider {
             }
 
         case "editDocument":
+            // 词句级格式（v0.9.21 ⑦-2）：op=format 时只给一段文字套粗体 / 斜体 / 下划线，
+            // 段落里其余 run 与 rPr 的其它属性原样保留。
+            if (args["op"] as? String)?.lowercased() == "format" {
+                guard let fmtPath = args["path"] as? String, !fmtPath.isEmpty else {
+                    return Self.fail("Missing path")
+                }
+                switch AgentWorkspace.shared.resolve(fmtPath, write: true) {
+                case .denied(let reason):
+                    return reason
+                case .granted(let fileURL):
+                    guard fileURL.pathExtension.lowercased() == "docx" else {
+                        return Self.fail("op=format needs a .docx")
+                    }
+                    guard let paragraph = args["paragraph"] as? Int, paragraph >= 1 else {
+                        return Self.fail("op=format needs paragraph (1-based)")
+                    }
+                    guard let text = args["text"] as? String, !text.isEmpty else {
+                        return Self.fail("op=format needs text (a passage inside that paragraph)")
+                    }
+                    guard let format = (args["format"] as? String).flatMap(
+                        { DocxRunFormatCore.RunFormat(rawValue: $0.lowercased()) }) else {
+                        return Self.fail("format must be bold|italic|underline")
+                    }
+                    let on = (args["on"] as? Bool) ?? true
+                    let occurrence = max(1, (args["occurrence"] as? Int) ?? 1)
+                    let part = (args["part"] as? String) ?? "body"
+                    let before = try? Data(contentsOf: fileURL)
+                    let backup = fileURL.deletingPathExtension()
+                        .appendingPathExtension("docx.bak")
+                    try? FileManager.default.removeItem(at: backup)
+                    try? FileManager.default.copyItem(at: fileURL, to: backup)
+                    guard let changed = DocxTextPatcher.formatRuns(
+                        file: fileURL, part: part, paragraph: paragraph, text: text,
+                        occurrence: occurrence, format: format, on: on) else {
+                        return Self.fail("Could not format '\(text)' in paragraph \(paragraph) — the passage was not found, or the paragraph is read-only (tabs, links, images, fields, tracked changes)")
+                    }
+                    if let after = try? Data(contentsOf: fileURL), changed > 0 {
+                        AgentActionStore.shared.recordFileMutation(
+                            tool: "editDocument", kind: .officeEdit,
+                            path: fileURL.path, before: before, after: after)
+                    }
+                    let state = on ? "on" : "off"
+                    return changed > 0
+                        ? "Applied \(format.rawValue) \(state) to '\(text)' (paragraph \(paragraph), occurrence \(occurrence)) → \(fileURL.path) · backup: .docx.bak"
+                        : "No change: '\(text)' already has \(format.rawValue) \(state) (paragraph \(paragraph))."
+                }
+            }
             // 表格单元格写回（v0.8.12 旗舰 A 的写回层）：csv/tsv 单元格级
             // 编辑（.bak 快照 + 原子写，与查看器 ⌘S 同一语义）；xlsx 写
             // 缓存值单元格不支持（无公式重算管线）→ 明确报错；富文本文档

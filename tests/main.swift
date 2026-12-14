@@ -6570,6 +6570,96 @@ func testXLSXWriter() {
     }
 }
 
+func testDocxRunFormatCore() {
+    let base = #"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:color w:val="FF0000"/></w:rPr><w:t>前缀重点后缀</w:t></w:r></w:p><w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>World</w:t></w:r></w:p></w:body></w:document>"#
+    // 单 run 内拆分。
+    if let outcome = DocxRunFormatCore.applying(xml: base, paragraphIndex: 1, text: "重点",
+                                                format: .bold, on: true) {
+        eq("词句格式：单 run 内拆分出 3 段", outcome.changedRuns, 1)
+        check("词句格式：中段有 <w:b/>、前缀后缀各一段",
+              outcome.xml.contains(#"<w:t xml:space="preserve">前缀</w:t>"#)
+                  && outcome.xml.contains(#"<w:t xml:space="preserve">重点</w:t>"#)
+                  && outcome.xml.contains(#"<w:t xml:space="preserve">后缀</w:t>"#)
+                  && outcome.xml.components(separatedBy: "<w:b/>").count - 1 == 1,
+              outcome.xml)
+        check("词句格式：原 rPr 的其它属性保留",
+              outcome.xml.contains(#"<w:rFonts w:ascii="Arial"/>"#)
+                  && outcome.xml.contains(#"<w:color w:val="FF0000"/>"#), outcome.xml)
+        if let again = DocxRunFormatCore.applying(xml: outcome.xml, paragraphIndex: 1,
+                                                  text: "重点", format: .bold, on: true) {
+            check("词句格式：重复设置幂等（字节不变）",
+                  again.changedRuns == 0 && again.xml == outcome.xml, "\(again.changedRuns)")
+        } else {
+            check("词句格式：重复设置幂等（字节不变）", false)
+        }
+        if let off = DocxRunFormatCore.applying(xml: outcome.xml, paragraphIndex: 1,
+                                                text: "重点", format: .bold, on: false) {
+            check("词句格式：关掉粗体后不再有 <w:b/",
+                  !off.xml.contains("<w:b/") && !off.xml.contains("<w:b ")
+                      && off.xml.contains(#"<w:t xml:space="preserve">前缀</w:t>"#)
+                      && off.xml.contains(#"<w:t xml:space="preserve">重点</w:t>"#), off.xml)
+        } else {
+            check("词句格式：关掉粗体后不再有 <w:b", false)
+        }
+    } else {
+        check("词句格式：单 run 内拆分出 3 段", false)
+    }
+    // 斜体：单 run 中间一段（与粗体同一套拆分）。
+    if let outcome = DocxRunFormatCore.applying(xml: base, paragraphIndex: 1,
+                                                text: "重点", format: .italic, on: true) {
+        check("词句格式：斜体单 run 拆分",
+              outcome.xml.components(separatedBy: "<w:iCs/>").count - 1 == 1
+                  && outcome.xml.contains(#"<w:t xml:space="preserve">重点</w:t>"#),
+              outcome.xml)
+    } else {
+        check("词句格式：斜体单 run 拆分", false)
+    }
+    // 第 2 段（两 run 组成 "Hello World"）：选横跨两 run 的 "lo Wor"。
+    if let outcome = DocxRunFormatCore.applying(xml: base, paragraphIndex: 2,
+                                                text: "lo Wor", format: .underline, on: true) {
+        check("词句格式：跨两个 run 的选区",
+              outcome.changedRuns == 2
+                  && outcome.xml.contains(#"<w:u w:val="single"/>"#)
+                  && outcome.xml.contains("Hel") && outcome.xml.contains("ld"),
+              outcome.xml)
+    } else {
+        check("词句格式：跨两个 run 的选区", false)
+    }
+    // 下划线关闭 = 显式 none。
+    if let outcome = DocxRunFormatCore.applying(xml: base, paragraphIndex: 2,
+                                                text: "World", format: .underline, on: false) {
+        check("词句格式：关下划线写显式 none",
+              outcome.xml.contains(#"<w:u w:val="none"/>"#), outcome.xml)
+    } else {
+        check("词句格式：关下划线写显式 none", false)
+    }
+    // 出现序号。
+    let twice = #"<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>ab ab</w:t></w:r></w:p></w:body></w:document>"#
+    if let outcome = DocxRunFormatCore.applying(xml: twice, paragraphIndex: 1, text: "ab",
+                                                occurrence: 2, format: .bold, on: true) {
+        check("词句格式：occurrence 只命中第 2 次",
+              outcome.xml.hasPrefix(#"<w:document xmlns:w="x"><w:body><w:p><w:r><w:t xml:space="preserve">ab </w:t></w:r>"#)
+                  || (outcome.xml.contains(#"<w:t xml:space="preserve">ab </w:t>"#)
+                      && outcome.xml.contains(#"<w:t xml:space="preserve">ab</w:t>"#)),
+              outcome.xml)
+    } else {
+        check("词句格式：occurrence 只命中第 2 次", false)
+    }
+    check("词句格式：找不到 / 序号越界返回 nil",
+          DocxRunFormatCore.applying(xml: base, paragraphIndex: 1, text: "没有这段",
+                                     format: .bold, on: true) == nil
+              && DocxRunFormatCore.applying(xml: base, paragraphIndex: 1, text: "重点",
+                                            occurrence: 2, format: .bold, on: true) == nil
+              && DocxRunFormatCore.applying(xml: base, paragraphIndex: 9, text: "重点",
+                                            format: .bold, on: true) == nil)
+    // 只读段落（超链接）。
+    let linked = #"<w:document xmlns:w="x"><w:body><w:p><w:hyperlink r:id="rId1"><w:r><w:t>链接文字</w:t></w:r></w:hyperlink></w:p></w:body></w:document>"#
+    check("词句格式：只读段落（超链接）拒绝",
+          DocxRunFormatCore.applying(xml: linked, paragraphIndex: 1, text: "链接",
+                                     format: .bold, on: true) == nil)
+}
+testDocxRunFormatCore()
+
 func testDocxParagraphCore() {
     let xml = """
     <w:document xmlns:w="w"><w:body>\

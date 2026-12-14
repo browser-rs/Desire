@@ -35,7 +35,8 @@ enum PSDWriter {
               Int(document.canvasSize.width) * Int(document.canvasSize.height) <= PSDWriterCore.maxPixels
         else { throw ExportError.tooLarge }
         guard let composite = document.flattened(over: nil),
-              let compositeBytes = rgbaBytes(from: composite) else {
+              let croppedComposite = document.croppedForExport(composite) as CGImage?,
+              let compositeBytes = rgbaBytes(from: croppedComposite) else {
             throw ExportError.noImage
         }
         var entries: [PSDWriterCore.Entry] = []
@@ -80,7 +81,7 @@ enum PSDWriter {
             index += 1
         }
         let doc = PSDWriterCore.Document(
-            width: composite.width, height: composite.height,
+            width: croppedComposite.width, height: croppedComposite.height,
             compositeRGBA: compositeBytes, entries: entries)
         let backup = url.deletingPathExtension().appendingPathExtension("psd.bak")
         let fm = FileManager.default
@@ -117,8 +118,8 @@ enum PSDWriter {
             return
         }
         if let adjustment = layer.psdAdjustment {
-            let width = max(1, Int(document.canvasSize.width))
-            let height = max(1, Int(document.canvasSize.height))
+            let width = max(1, Int(document.displaySize.width))
+            let height = max(1, Int(document.displaySize.height))
             entries.append(.layer(PSDWriterCore.Layer(
                 name: prefixed(namePrefix, layer.name),
                 width: width, height: height, rgba: [],
@@ -131,21 +132,28 @@ enum PSDWriter {
                 linkedPath: linkedPath(for: layer))))
             return
         }
-        guard let image = document.renderedLayerForPSD(layer),
+        guard let rawImage = document.renderedLayerForPSD(layer),
+              let image = document.croppedForExport(rawImage) as CGImage?,
               let bytes = rgbaBytes(from: image) else {
             skipped += 1
             return
         }
+        // 非破坏裁剪（v0.9.23 ⑧-2）：图层位图、栅格蒙版、矢量蒙版与调整层
+        // 页面尺寸全部按文档 cropRect 裁，PSD 页尺寸 = displaySize。
         var maskBytes: [UInt8]?
-        if layer.hasMask, let mask = document.psdMask(for: layer),
+        if layer.hasMask, let rawMask = document.psdMask(for: layer),
+           let mask = document.croppedForExport(rawMask) as CGImage?,
            let gray = grayBytes(from: mask, width: image.width, height: image.height) {
             maskBytes = layer.maskInverted ? gray.map { 255 - $0 } : gray
         }
         // 矢量蒙版（v0.9.18 ⑥-1）：PSD 不写 vmsk——拍平成灰度蒙版并与既有
         // 栅格蒙版相乘；计数进导出提示，避免"看起来导出成功但边缘不同"。
+        // 先按完整画布栅格化再按 cropRect 裁（直接按裁剪尺寸栅格化会压扁几何）。
         if let vector = layer.vectorMask,
-           let raster = VectorMaskCore.rasterize(
-               vector, width: image.width, height: image.height),
+           let rawRaster = VectorMaskCore.rasterize(
+               vector, width: max(1, Int(document.canvasSize.width)),
+               height: max(1, Int(document.canvasSize.height))),
+           let raster = document.croppedForExport(rawRaster) as CGImage?,
            let vectorGray = grayBytes(from: raster,
                                       width: image.width, height: image.height) {
             flattenedVectorMasks += 1

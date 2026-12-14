@@ -65,7 +65,8 @@ enum FrameAnimationExport {
             guard let image = document.frameComposite(layerID: layerID) else {
                 throw Failure.renderFailed(index + 1)
             }
-            images.append(image)
+            // 非破坏裁剪（v0.9.23 ⑧-2）：每帧合成后按文档 cropRect 裁。
+            images.append(document.croppedForExport(image))
         }
         switch format {
         case .gif:

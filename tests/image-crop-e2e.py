@@ -39,6 +39,22 @@ def call(method, path, body=None, timeout=180):
     return json.loads(raw) if raw else {}
 
 
+def gif_size(path):
+    data = pathlib.Path(path).read_bytes()
+    if len(data) < 10 or data[:3] != b"GIF":
+        return (0, 0)
+    return (int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little"))
+
+
+def psd_size(path):
+    data = pathlib.Path(path).read_bytes()
+    if len(data) < 26 or data[:4] != b"8BPS":
+        return (0, 0)
+    height = int.from_bytes(data[14:18], "big")
+    width = int.from_bytes(data[18:22], "big")
+    return (width, height)
+
+
 def png_size(path):
     out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(path)],
                          capture_output=True, text=True, timeout=60).stdout
@@ -128,7 +144,29 @@ def main() -> int:
         ok("工程重开后 cropRect 仍在（导出 100×60）",
            reopened.get("ok") is True and png_size(target) == (100, 60), png_size(target))
 
+        # v0.9.23 ⑧-2：PSD 导出与帧动画也按文档 cropRect 裁。
         edit(action="setcrop", rect=[20, 10, 100, 60])
+        psd_path = work / "cropped.psd"
+        psd_result = edit(action="export", path=str(psd_path))
+        ok("PSD 导出按裁剪尺寸 100×60",
+           psd_result.get("ok") is True and psd_path.is_file()
+           and psd_size(psd_path) == (100, 60),
+           (psd_result, psd_size(psd_path) if psd_path.is_file() else None))
+        edit(action="layer", op="add", name="Frame2")
+        gif_path = work / "cropped.gif"
+        anim = edit(action="exportanimation", path=str(gif_path), format="gif",
+                    frameDuration=0.1, loop=1)
+        ok("帧动画 GIF 按裁剪尺寸 100×60",
+           anim.get("ok") is True and (anim.get("width"), anim.get("height")) == (100, 60)
+           and gif_path.is_file() and gif_size(gif_path) == (100, 60),
+           (anim, gif_size(gif_path) if gif_path.is_file() else None))
+        apng_path = work / "cropped.apng"
+        anim_png = edit(action="exportanimation", path=str(apng_path), format="apng",
+                        frameDuration=0.1, loop=1)
+        ok("帧动画 APNG 按裁剪尺寸 100×60",
+           anim_png.get("ok") is True
+           and (anim_png.get("width"), anim_png.get("height")) == (100, 60),
+           anim_png)
         flat = edit(action="flattencrop")
         state = call("GET", "/image/state")
         target, result = export("flat.png")

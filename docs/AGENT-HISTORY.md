@@ -1167,9 +1167,15 @@ email-extract`；agent-eval `--only E89`；harness `bash tests/run.sh`（7209 �
 - Python 里写 Swift 字符串（ep 示例等）时 `\n` 会被 Python 展开成真实换行导致
   "Unterminated string literal"——构造 Swift 源码时注意转义。
 
+**⑧-1 已收口（2026-12-15 解锁后）**：`agent-tool-toggle` **16/16 + 5 跳过**（先修过期
+断言：三态 Picker 的 AXValue 是模式说明、菜单在后台会话不暴露 AXMenu；`36649d70`）、
+`job-triggers` **12/12**（含两条投递检查）。目检实拍并修掉 3 个 UI 缺陷：裁剪覆盖层
+不同步（`f6f55473`）、音频处理检查器向下弹出被裁（`cf87fcef`，改向上 + ScrollView）、
+⑧-3 PPTX 窄窗收起正常。回归：image-crop 14/14、video-audio-fx 23/23、harness 7209/0。
+
 **欠账（未验项）**：
-- ⑧-1（锁屏）：v0.9.22 的 `agent-tool-toggle` 界面段 13 项、`job-triggers` 投递 2 项
-  仍未解锁补跑；v0.9.22 ⑧-3/⑤-2/⑥-1 与 v0.9.23 新面板/sheet 的目检截图未做。
+- v0.9.23 新面板/sheet 的目检截图仍未做（变体对比 sheet、条件格式 sheet、划词设置页、
+  任务编辑器/DAG 卡、联动片段/图片序列入口）；⑧-1 列出的 v0.9.22 三项已目检。
 - agent-eval E90（②-2 可选）/E91（④-2 可选）未写（功能由桥 E2E + harness 覆盖）。
 - v0.9.23 网站发版日清单（What's New 0.9.23 上线、下载链接）待发版时执行。
 - 发版闸门回执（release-gates 0.9.23）未跑——只在用户说「发」之后跑。

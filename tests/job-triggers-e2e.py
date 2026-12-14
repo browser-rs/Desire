@@ -165,6 +165,34 @@ def main() -> int:
             ],
         })
         ok("两步链模板保存成功", saved.get("ok") is True, saved)
+        notify_saved = call("POST", "/jobs/templates", {
+            "action": "save", "name": f"chain-notify-{stamp}",
+            "steps": [
+                {"kind": "command", "params": {"tool": "python3", "args": "[\"-c\",\"print('n1')\"]"}},
+                {"kind": "notify", "params": {"title": "Chain done", "body": "step 1 finished"}},
+            ],
+        })
+        ok("command → notify 链模板保存成功", notify_saved.get("ok") is True, notify_saved)
+        bad_prompt = call("POST", "/jobs/templates", {
+            "action": "save", "name": f"chain-bad-{stamp}",
+            "steps": [{"kind": "prompt", "params": {}}],
+        })
+        ok("prompt 步缺 prompt 被拒", bool(bad_prompt.get("error")), bad_prompt)
+
+        # ④-2：直接跑 command → notify 链（不经过调度器的锁屏守卫）——验证新步骤类型。
+        ran = call("POST", "/jobs/templates", {"action": "run", "name": f"chain-notify-{stamp}"})
+        ok("直接启动 notify 链", ran.get("ok") is True, ran)
+
+        def notify_chain_done():
+            chains = call("GET", "/jobs/chains").get("chains") or []
+            run = next((c for c in chains if c.get("name") == f"chain-notify-{stamp}"), None)
+            if run is None:
+                return False
+            states = [s.get("status") for s in (run.get("steps") or [])]
+            return run.get("state") == "finished" and states == ["done", "done"]
+
+        ok("notify 链两步都完成", wait_until(notify_chain_done, timeout=30),
+           json.dumps((call("GET", "/jobs/chains").get("chains") or [])[:2], ensure_ascii=False)[:300])
         created = call("POST", "/agent/tasks/create", {
             "name": task_name, "prompt": "", "minutes": 60, "jobTemplate": chain_name,
         })
@@ -184,7 +212,7 @@ def main() -> int:
                         or chain_name in (c.get("name") or "")), None)
             if run is None:
                 return False
-            states = [s.get("state") for s in (run.get("steps") or [])]
+            states = [s.get("status") for s in (run.get("steps") or [])]
             return run.get("state") == "finished" and len(states) == 2 and all(s == "done" for s in states)
 
         if screen_locked():
@@ -197,6 +225,11 @@ def main() -> int:
         for name in (task_name, wf_name):
             try:
                 call("POST", "/agent/tasks/remove", {"name": name})
+            except Exception:
+                pass
+        for name in (chain_name, f"chain-notify-{stamp}", f"chain-bad-{stamp}"):
+            try:
+                call("POST", "/jobs/templates", {"action": "remove", "name": name})
             except Exception:
                 pass
         server.shutdown()

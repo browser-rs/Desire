@@ -10,6 +10,10 @@ nonisolated enum JobChainCore {
 
     nonisolated enum StepKind: String, Codable, Sendable, CaseIterable {
         case command, officeBatch, imageBatch
+        /// 让 Agent 跑一条提示词（v0.9.22 ④-2）：产物在回复里，不落文件。
+        case prompt
+        /// 本地通知（v0.9.22 ④-2）：title / body，可引用 {prev.artifact}。
+        case notify
 
         /// 大小写不敏感解析（桥/模型常给 officebatch）。
         static func parse(_ raw: String) -> StepKind? {
@@ -23,6 +27,8 @@ nonisolated enum JobChainCore {
             case .command: String(localized: "Command")
             case .officeBatch: String(localized: "Office batch")
             case .imageBatch: String(localized: "Image batch")
+            case .prompt: String(localized: "Agent prompt")
+            case .notify: String(localized: "Notification")
             }
         }
     }
@@ -81,6 +87,20 @@ nonisolated enum JobChainCore {
                 if raw.contains(artifactToken) || raw.contains(artifactDirToken) {
                     return String(localized: "Step 1 cannot reference a previous artifact — there is none yet.")
                 }
+            }
+            switch step.kind {
+            case .prompt:
+                if (step.params["prompt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return String(localized: "Step \(index + 1) needs a prompt.")
+                }
+            case .notify:
+                let title = step.params["title"] ?? ""
+                let body = step.params["body"] ?? ""
+                if title.isEmpty && body.isEmpty {
+                    return String(localized: "Step \(index + 1) needs a title or body.")
+                }
+            default:
+                break
             }
         }
         return nil

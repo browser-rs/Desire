@@ -4547,6 +4547,22 @@
         }
       }
     },
+    "Agent prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 提示词"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 提示詞"
+          }
+        }
+      }
+    },
     "•": {
       "localizations": {
         "en": {
@@ -49318,6 +49334,22 @@
         }
       }
     },
+    "Job chain": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作业链"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業鏈"
+          }
+        }
+      }
+    },
     "Jump to highlight": {
       "localizations": {
         "en": {
@@ -49396,6 +49428,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "JWT"
+          }
+        }
+      }
+    },
+    "Job chain stopped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作业链已停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業鏈已停止"
           }
         }
       }
@@ -89457,6 +89505,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %lld 步"
+          }
+        }
+      }
+    },
+    "Step %lld needs a title or body.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 步需要标题或正文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 步需要標題或內文。"
           }
         }
       }
@@ -151358,6 +151422,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %lld 頁——演講者備註"
+          }
+        }
+      }
+    },
+    "Step %lld needs a prompt.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 步需要一条提示词。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 步需要一條提示詞。"
           }
         }
       }

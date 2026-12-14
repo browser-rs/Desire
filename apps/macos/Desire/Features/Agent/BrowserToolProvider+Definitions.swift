@@ -310,7 +310,7 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "saveJobTemplate",
-                description: "Save a named background-command template (allowlisted tool + argv) for one-click reuse, OR a JOB CHAIN: give steps[] (kind: command | officeBatch | imageBatch, params object) instead of tool/args — steps run in order and {prev.artifact}/{prev.artifactDir} in params resolve to the previous step's output (e.g. convert a folder, then watermark the converted dir). Same safety model as runBackgroundCommand. Saving an existing name updates it.",
+                description: "Save a named background-command template (allowlisted tool + argv) for one-click reuse, OR a JOB CHAIN: give steps[] (kind: command | officeBatch | imageBatch | prompt | notify, params object; command steps accept attempts 1-5 / retryOn) instead of tool/args — steps run in order and {prev.artifact}/{prev.artifactDir} in params resolve to the previous step's output (e.g. convert a folder, then watermark the converted dir). Same safety model as runBackgroundCommand. Saving an existing name updates it.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "name": AgentJSONSchemaValue(type: "string", description: "Template name"),
                     "tool": AgentJSONSchemaValue(type: "string", description: "Allowlisted binary (single-command template; omit when steps is given)"),

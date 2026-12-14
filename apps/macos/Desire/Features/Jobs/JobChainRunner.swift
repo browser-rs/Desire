@@ -80,12 +80,25 @@ final class JobChainRunner: ObservableObject {
         let jobIDs = runs[runIndex].startedJobIDs
         guard let stepIndex = jobIDs.firstIndex(of: jobID), stepIndex == jobIDs.count - 1 else { return }
         let job = JobStore.shared.job(id: jobID)
-        let state = job?.state.rawValue ?? "failed"
-        let runName = runs[runIndex].name
-        let total = runs[runIndex].steps.count
         if let artifact = job?.artifactURL, !artifact.isEmpty {
             setArtifact(artifact, at: stepIndex, of: runIndex)
         }
+        advance(runIndex: runIndex, stepIndex: stepIndex,
+                state: job?.state.rawValue ?? "failed", failure: job?.error)
+    }
+
+    /// prompt / notify 步骤没有 JobStore 作业（v0.9.22 ④-2）：按回执直接推进。
+    /// 与 jobDidFinish 同一条"只有最靠后一格能推进"的守卫。
+    private func finishSyntheticStep(runID: UUID, index: Int, success: Bool, failure: String?) {
+        guard let runIndex = runs.firstIndex(where: { $0.id == runID && $0.state == .running }) else { return }
+        guard runs[runIndex].startedJobIDs.count - 1 == index else { return }
+        advance(runIndex: runIndex, stepIndex: index,
+                state: success ? "done" : "failed", failure: failure)
+    }
+
+    private func advance(runIndex: Int, stepIndex: Int, state: String, failure: String?) {
+        let runName = runs[runIndex].name
+        let total = runs[runIndex].steps.count
         switch JobChainCore.advance(stepCount: total,
                                     finishedStepIndex: stepIndex,
                                     state: state) {
@@ -95,13 +108,19 @@ final class JobChainRunner: ObservableObject {
             persist()
             log.info("chain '\(runName, privacy: .public)': finished (\(total) steps)")
         case .stopped:
-            let reason = JobChainCore.stopReason(stepIndex: stepIndex, state: state, error: job?.error)
+            let error = failure ?? runs[runIndex].stopReason
+            let reason = JobChainCore.stopReason(stepIndex: stepIndex, state: state, error: error)
             runs[runIndex].state = .stopped
             runs[runIndex].stopReason = reason
             touch(runIndex)
             persist()
             log.error("chain '\(runName, privacy: .public)': stopped — \(reason, privacy: .public)")
             JobEventCenter.shared.recordChainStopped(runs[runIndex], stepIndex: stepIndex)
+            // 链停了要能看见（v0.9.22 ④-2）：无人值守时用户不在屏幕前。
+            ProactiveNotificationStore.shared.deliver(
+                title: String(localized: "Job chain stopped"),
+                body: "\(runName): \(reason)",
+                tier: .routine)
         case .start(let next):
             log.info("chain '\(runName, privacy: .public)': step \(stepIndex + 1)/\(total) done → starting \(next + 1)")
             // 先同步占住下一格，再起下一步：这一步的终态到此已经处理完，重复回调
@@ -142,16 +161,20 @@ final class JobChainRunner: ObservableObject {
                         reason: String(localized: "Step \(index + 1) could not resolve its placeholders") + " (\(keys))")
         }
         let launch: Result<UUID, ChainFailure>
+        var synthetic: (() -> Void)? = nil
         switch step.kind {
         case .command:
             let tool = params["tool"] ?? ""
             let args = JobChainEncoding.decodeArray(params["args"] ?? "[]")
             let timeout = Double(params["timeoutMinutes"] ?? "") ?? 60
+            // 步骤级重试（v0.9.22 ④-2）：此前写死 1 次，网络/瞬时失败直接停链。
+            let attempts = max(1, min(5, Int(params["attempts"] ?? "") ?? 1))
+            let retryOn = params["retryOn"].flatMap { $0.isEmpty ? nil : $0 } ?? "nonZero"
             let inner = await BackgroundCommandStore.shared.start(
                 tool: tool, args: args, title: "\(run.name) · step \(index + 1)",
                 cwd: (params["cwd"] ?? "").isEmpty ? nil : params["cwd"],
                 timeoutMinutes: timeout, conversationID: run.conversationID,
-                report: nil, after: [], maxAttempts: 1, retryOn: "nonZero",
+                report: nil, after: [], maxAttempts: attempts, retryOn: retryOn,
                 priority: "normal")
             switch inner {
             case .success(let id): launch = .success(id)
@@ -187,10 +210,38 @@ final class JobChainRunner: ObservableObject {
             case .success(let id): launch = .success(id)
             case .failure(let error): launch = .failure(ChainFailure(message: error.message))
             }
+        case .prompt:
+            let text = params["prompt"] ?? ""
+            let title = "\(run.name) · step \(index + 1)"
+            let runID = run.id
+            synthetic = { [weak self] in
+                Task { @MainActor in
+                    let outcome = await BackgroundAgentRunner.shared.run(
+                        prompt: text, taskName: title)
+                    self?.finishSyntheticStep(
+                        runID: runID, index: index,
+                        success: outcome.ok, failure: outcome.error)
+                }
+            }
+            launch = .success(UUID())
+        case .notify:
+            let title = (params["title"] ?? "").isEmpty
+                ? String(localized: "Job chain") : params["title"]!
+            let body = params["body"] ?? ""
+            ProactiveNotificationStore.shared.deliver(title: title, body: body, tier: .routine)
+            let runID = run.id
+            synthetic = { [weak self] in
+                Task { @MainActor in
+                    self?.finishSyntheticStep(runID: runID, index: index,
+                                              success: true, failure: nil)
+                }
+            }
+            launch = .success(UUID())
         }
         switch launch {
         case .success(let jobID):
             record(jobID, at: index, of: run.id)
+            synthetic?()
             // 启动即失败（可执行文件解析不到、process.run() 抛错）：终态回调在登记之前
             // 就到了、链没接上——这里补一次，否则链会永远停在"运行中、这一步待执行"。
             if let job = JobStore.shared.job(id: jobID), job.isTerminal {
@@ -212,10 +263,29 @@ final class JobChainRunner: ObservableObject {
         let jobStates = run.startedJobIDs.map { jobID in
             jobID.flatMap { JobStore.shared.job(id: $0)?.state.rawValue }
         }
-        return JobChainCore.markingLaunchFailure(
+        var states = JobChainCore.markingLaunchFailure(
             JobChainCore.stepStates(stepCount: run.steps.count,
                                     startedJobIDs: run.startedJobIDs, jobStates: jobStates),
             at: run.state == .stopped ? run.launchFailedStep : nil)
+        // prompt / notify 步骤没有 JobStore 行（v0.9.22 ④-2）：按链的推进位置补状态，
+        // 否则面板会显示 "unknown"。
+        let lastStarted = run.startedJobIDs.lastIndex(where: { $0 != nil })
+        for (index, step) in run.steps.enumerated()
+        where (step.kind == .prompt || step.kind == .notify)
+            && run.startedJobIDs.indices.contains(index)
+            && run.startedJobIDs[index] != nil {
+            let laterStarted = run.startedJobIDs.indices.contains {
+                $0 > index && run.startedJobIDs[$0] != nil
+            }
+            if run.state == .finished || laterStarted {
+                states[index] = .done
+            } else if run.state == .running {
+                states[index] = .running
+            } else if run.state == .stopped {
+                states[index] = lastStarted == index ? .failed : .done
+            }
+        }
+        return states
     }
 
     /// 现在能不能续、从哪一步续（只看步骤状态；链本身的状态由调用方再判）。

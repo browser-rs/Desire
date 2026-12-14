@@ -597,6 +597,20 @@ UI/桥 → E2E。
 
 **依赖与顺序**：批 B；在 ④-1 之后（同一 Runner）。
 
+**已落地（2026-12-14）**：
+- `StepKind` 新增 `prompt`（`BackgroundAgentRunner.run` 跑一条提示词，结果作为链的继续
+  信号）与 `notify`（`ProactiveNotificationStore.deliver`）；两者没有 JobStore 作业，
+  Runner 用合成 jobID + `finishSyntheticStep` 推进；`statuses(of:)` 为这两类按推进位置
+  补 done/running/failed（否则面板显示 unknown）。
+- 命令步支持 `attempts`（1–5）与 `retryOn`，不再写死一次；链停止时发一条
+  「作业链已停止」通知（原因带步号）。
+- **验收数字**：harness **7040/0**（新增 6 条 prompt/notify/重试断言）；E2E
+  `job-triggers` **10/10 通过、2 项跳过（锁屏）**——command → notify 链真实跑完两步
+  （直接经 `/jobs/templates run`，不经过调度器锁屏守卫）；prompt 步缺参被拒。
+- **没有自动覆盖的**：prompt 步的真实模型回合（需要可用模型；只验了校验与合成路径）；
+  命令步重试的实际重跑（参数传递已验，失败重试未造）；链停止通知的投递观感。
+
+
 ---
 
 ## 五、VideoPro

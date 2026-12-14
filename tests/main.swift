@@ -14438,6 +14438,40 @@ func testJobChainCore() {
     } else {
         check("chain：失败停链", false)
     }
+
+    // v0.9.22 ④-2：提示词/通知步骤 + 步骤级重试参数
+    check("chain：prompt/notify 解析大小写不敏感",
+          JobChainCore.StepKind.parse("PROMPT") == .prompt
+            && JobChainCore.StepKind.parse("Notify") == .notify)
+    let promptOK = [JobChainCore.Step(kind: .prompt, params: ["prompt": "summarize {prev.artifact}"])]
+    let firstBad = [JobChainCore.Step(kind: .prompt, params: ["prompt": "go"])]
+    check("chain：prompt 步缺 prompt 报错",
+          JobChainCore.validationError(steps: [JobChainCore.Step(kind: .prompt, params: [:])]) != nil)
+    check("chain：首步 prompt 引用占位符报错",
+          JobChainCore.validationError(steps: firstBad) == nil
+            && JobChainCore.validationError(steps: [JobChainCore.Step(
+                kind: .command, params: ["tool": "true"]),
+                JobChainCore.Step(kind: .prompt, params: ["prompt": "read {prev.artifact}"])]) == nil
+            && JobChainCore.validationError(steps: [JobChainCore.Step(
+                kind: .command, params: ["tool": "true"]),
+                JobChainCore.Step(kind: .prompt, params: ["prompt": "{prev.artifact}"])]) == nil
+            && JobChainCore.validationError(steps: [JobChainCore.Step(
+                kind: .prompt, params: ["prompt": "{prev.artifact}"])]) != nil)
+    check("chain：notify 步缺标题与正文报错",
+          JobChainCore.validationError(steps: [JobChainCore.Step(kind: .notify, params: [:])]) != nil
+            && JobChainCore.validationError(steps: [JobChainCore.Step(
+                kind: .notify, params: ["title": "Done"])]) == nil
+            && JobChainCore.validationError(steps: [JobChainCore.Step(
+                kind: .command, params: ["tool": "true"]),
+                JobChainCore.Step(kind: .notify,
+                                  params: ["body": "{prev.artifact} ready"])]) == nil)
+    let retry = JobChainCore.Step(kind: .command,
+                                  params: ["tool": "true", "attempts": "3", "retryOn": "always"])
+    let (retryResolved, retryUnresolved) = JobChainCore.substitute(retry.params, artifactPath: "")
+    check("chain：重试参数随 params 原样传递",
+          retryResolved["attempts"] == "3" && retryResolved["retryOn"] == "always"
+            && retryUnresolved.isEmpty)
+    _ = promptOK
 }
 
 // ---------- 作业链：看得见 + 断了能续（v0.9.21 ④-1） ----------

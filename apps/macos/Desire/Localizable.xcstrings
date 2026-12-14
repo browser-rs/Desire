@@ -4547,6 +4547,22 @@
         }
       }
     },
+    "A cleaner exit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出更干净"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束更乾淨"
+          }
+        }
+      }
+    },
     "Agent prompt": {
       "localizations": {
         "zh-Hans": {
@@ -9605,6 +9621,22 @@
         }
       }
     },
+    "After an unexpected quit Desire says how many tabs it restored and offers a fresh start or silence. Privacy settings can also clear cookies, cache and site storage on quit, finishing on the next launch if quitting is interrupted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "异常退出后 Desire 会说明恢复了多少标签，并可从头开始或不再提示。隐私设置还能在退出时清除 Cookies、缓存与站点存储；退出被中断则下次启动补清。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "異常結束後 Desire 會說明恢復了多少分頁，並可從頭開始或不再提示。隱私設定還能在結束時清除 Cookies、快取與網站儲存；結束被中斷則下次啟動補清。"
+          }
+        }
+      }
+    },
     "alert above %@": {
       "localizations": {
         "en": {
@@ -10538,6 +10570,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "允許此網站取得你的位置嗎？"
+          }
+        }
+      }
+    },
+    "Allow, ask, or off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总是允许、询问或关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "總是允許、詢問或關閉"
           }
         }
       }
@@ -19409,6 +19457,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "中文排版"
+          }
+        }
+      }
+    },
+    "Events that start work": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事件也能拉起任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事件也能拉起任務"
           }
         }
       }
@@ -36024,6 +36088,22 @@
         }
       }
     },
+    "Every form fill and text edit the Agent makes is kept in a per-tab ledger. Navigate away and come back, then undo or re-apply the change — the site panel and the Agent Actions panel show what was touched, with values masked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 做过的每次填表与正文编辑都记在标签页账本里。离开再回来仍可撤销或重做；站点弹层与 Agent 操作面板能看见改了哪些字段，值一律打码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 做過的每次填表與正文編輯都記在分頁帳本裡。離開再回來仍可撤銷或重做；網站彈層與 Agent 操作面板能看見改了哪些欄位，值一律打碼。"
+          }
+        }
+      }
+    },
     "Every tool in Agent Capabilities has a switch. A turned-off tool leaves the request entirely: the model does not see it, cannot call it, and the site panel shows what is off.": {
       "localizations": {
         "zh-Hans": {
@@ -36036,6 +36116,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "「Agent 能力」頁每個工具都有了開關。關掉的工具會徹底從請求裡消失：模型看不見它、也調不動它，能力頁會標出哪些被關掉。"
+          }
+        }
+      }
+    },
+    "Every tool in Agent Capabilities now has three states instead of a switch: always allow, ask first, or disabled. The choice is global and the bridge can read or set it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "能力页的每个工具从开关升级为三态：总是允许、先询问、禁用。选择是全局的，桥可读写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "能力頁的每個工具從開關升級為三態：總是允許、先詢問、停用。選擇是全域的，橋可讀寫。"
           }
         }
       }
@@ -53047,6 +53143,22 @@
         }
       }
     },
+    "Mail archives, readable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件归档读得懂"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "郵件封存讀得懂"
+          }
+        }
+      }
+    },
     "macOS": {
       "localizations": {
         "zh-Hans": {
@@ -68166,6 +68278,22 @@
         }
       }
     },
+    "Page edits that follow you": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑跟着页面走"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯跟著頁面走"
+          }
+        }
+      }
+    },
     "Page watch · AI analysis": {
       "localizations": {
         "en": {
@@ -73154,6 +73282,54 @@
         }
       }
     },
+    "Quiet gaps, adjustable frames": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安静间隙、可再裁的画框"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安靜間隙、可再裁的畫框"
+          }
+        }
+      }
+    },
+    "Quote a reply": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用某条消息再问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用某則訊息再問"
+          }
+        }
+      }
+    },
+    "Quote a specific message before asking a follow-up. The quote travels with the request but stays out of the stored conversation text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追问前可以引用某条具体消息。引用随请求带给模型，但不写进落盘的会话正文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追問前可以引用某則具體訊息。引用隨請求帶給模型，但不寫進落盤的會話正文。"
+          }
+        }
+      }
+    },
     "Quotes are verified verbatim against the source text, out-of-range citations are dropped and counted, and claims without a source are marked instead of hidden.": {
       "extractionState": "manual",
       "localizations": {
@@ -74541,6 +74717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "記錄資料"
+          }
+        }
+      }
+    },
+    "Recorded workflows can now be fired by a folder, a feed or a deep link — not just a clock. Scheduled tasks can also run multi-step job chains, with retries and a notification when a chain stops.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录好的工作流除了定时，还能被文件夹、订阅源或深链触发。定时任务也能跑多步作业链，支持重试，链停止时发通知。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錄好的工作流程除了定時，還能被資料夾、訂閱源或深層連結觸發。定時任務也能跑多步作業鏈，支援重試，鏈停止時發通知。"
           }
         }
       }
@@ -88956,6 +89148,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "SQL 美化"
+          }
+        }
+      }
+    },
+    "Spreadsheet rules, visible": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得见表格条件格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得見表格條件格式"
           }
         }
       }
@@ -135058,6 +135266,22 @@
         }
       }
     },
+    "The document reader now understands .mbox mail archives: each message becomes a section with headers, body and an attachment list.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档读取器现在认识 .mbox 邮件归档：每条消息成一节，带信头、正文与附件清单。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件讀取器現在認識 .mbox 郵件封存：每則訊息成一節，帶信頭、正文與附件清單。"
+          }
+        }
+      }
+    },
     "Update check failed: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -137228,6 +137452,22 @@
         }
       }
     },
+    "Slides export with their images": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幻灯片导出带上图片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "投影片匯出帶上圖片"
+          }
+        }
+      }
+    },
     "Stop at budget": {
       "extractionState": "manual",
       "localizations": {
@@ -138189,6 +138429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有網站"
+          }
+        }
+      }
+    },
+    "VideoPro audio gained a noise gate (threshold, range, attack, release, hold) with speaker/podcast presets, and ImagePro crop is now non-destructive: re-crop any time, export uses the current frame, and flatten only when you ask.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 音频新增噪声门（阈值/范围/启动/释放/保持），带对白与播客预设；ImagePro 裁剪改为非破坏：随时重裁、导出按当前画框走，只有你点应用才真正改画布。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 音訊新增雜訊閘（閾值/範圍/啟動/釋放/保持），帶對白與播客預設；ImagePro 裁剪改為非破壞：隨時重裁、匯出按目前畫框走，只有你點套用才真正改畫布。"
           }
         }
       }
@@ -151694,6 +151950,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent 呼叫此工具前會先詢問"
+          }
+        }
+      }
+    },
+    "The presentation viewer's PDF and HTML exports now carry the pictures you see, in the viewer's layout, and skip hidden slides.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示查看器导出的 PDF/HTML 现在带上你看得到的图片（按查看器版式），并跳过隐藏页。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簡報檢視器匯出的 PDF/HTML 現在帶上你看得到的圖片（按檢視器版面），並跳過隱藏頁。"
+          }
+        }
+      }
+    },
+    "The spreadsheet viewer renders XLSX conditional formatting: color scales, data bars, icon sets and cell comparison rules, including fill colors from the workbook's styles.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格查看器能渲染 XLSX 条件格式：色阶、数据条、图标集与单元格比较规则，填充色来自工作簿样式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格檢視器能算繪 XLSX 條件格式：色階、資料條、圖示集與儲存格比較規則，填滿色來自活頁簿樣式。"
           }
         }
       }

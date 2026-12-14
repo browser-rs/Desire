@@ -993,3 +993,76 @@
 **v0.9.21 回归入口**：`bash tests/run-targeted.sh job-chain agent-tool-toggle popup-block
 workflow-edit video-audio-fx image-animation docx-edit task-triggers dpp-forms sidecar
 webapp-window permissions-e2e tools`；harness `bash tests/run.sh`（7009 项）。
+
+## v0.9.22 增补（2026-12-14）
+
+主题「改得回 · 接得上 · 交得出」，18 个提交（`578cbf92` 规划稿 → `8a59c257` 收口），
+开发期只提交未推送：
+
+- **③-1 页面操作账本**（`d891ea38`，旗舰）：journal 批次经 `pageEditBatch` 消息落宿主
+  `PageEditLedgerStore`（按 tab、内存、≤10 批），`didCommit` 按同 URL 回灌；`redoPageEdit`
+  工具 + `/page/edits*` 桥 + 审计面板 Redo + 站点面板行。回灌批次进"可重新应用"栈，
+  当前值等于 before 才写 after，否则 conflicts。**教训**：`before/after` 是异构 JSON
+  （boolean/string），宿主不反序列化再编码，payload 逐字保留；双世界（page/agentTool）
+  各一本，消息里带 world 标记。
+- **⑧-1 网络监控**（`8e73db33`）：去掉 `response.clone()`，改为包住 Response 实例的
+  `text/json/arrayBuffer/blob`——clone 会把响应体分流，页面自己的读取在手势之外
+  resolve，`window.open/share/fullscreen/play` 被当成无手势拦掉。没人读的体标
+  `bodyUnread`；DevTools Network 面板打开时才延后 250ms 补采（`__desireBodyCapture`）。
+- **⑧-2 本地化**（`036c28e1`）：闸门补 `LabeledContent/Toggle/Picker/Section/Menu`、
+  `.help`/无障碍标签/`String(localized:)`；存量 **214 条**缺失键全部三语补齐
+  （7119→7330 键），新增 allowlist 与 `--self-test`。**教训**：xcstrings 键序是 Xcode
+  插入序，用 `/tmp/xcstrings-add.py` 就地插入；`\'` 要反转义否则会造出假缺失键。
+- **②-1 工具三态**（`ad4b9946`）：`ToolGateCore.Mode` allow/ask/deny，ask = 删全局规则；
+  能力页 Toggle → 菜单 Picker；桥 `/approvals/policy/mode`。
+- **②-2 消息引用**（`1c5c02ee`）：`QuotedMessage` + `AgentMessage.quoted`，引用块只拼进
+  **请求副本**的用户消息，落盘正文干净；桥 `/agent/send {quote}`；导出 blockquote。
+  **教训**：eval 的 `result_requests()` 里标题生成请求也含同一段 user 文本，取"最后一个
+  匹配"会误判，取第一个。
+- **③-2 工作流事件触发 / ④-1 定时跑链**（`0273a6d4`）：`addBuiltin/scheduleWorkflow`
+  接受 `TaskTrigger`；`deliver` 的 jobTemplate 分支在 `steps` 非空时改走
+  `JobChainRunner`（此前只跑第一步）。**教训**：锁屏时 `deliver` 一律挂起（SessionGuard），
+  调度投递类检查在锁屏下只能跳过。
+- **④-2 链步骤补强**（`3ff55f0f`）：`prompt`（BackgroundAgentRunner）与 `notify` 步骤
+  用合成 jobID + `finishSyntheticStep` 推进；`statuses(of:)` 为这两类按位置补状态，
+  否则面板显示 unknown；命令步支持 attempts/retryOn；链停发通知。
+- **⑦-1 XLSX 条件格式**（`737708a0`，只读渲染）：色阶/数据条/图标集/cellIs/top10 +
+  dxf 填充；写回按范围守卫顺延。**教训**：`Sheet` 的构造是 memberwise，新字段给默认值；
+  主题色（`theme=`）没有调色板不硬编码。
+- **⑦-2 PPTX 导出带图 + ⑧-3 窄窗**（`3997af75`）：`html` 接 `imageData`（≤8MB/张），
+  桥 `/documents/presentation/export-pdf`；查看器 <1020pt 收进「更多」菜单。
+- **⑤-2 噪声门**（`e637b6d2`）：`GateProcessor` 逐采样包络 + hold，状态跨块；命令步/
+  渲染链都接；E2E 用 3 段（低鸣/正弦/低鸣）证明底噪掉 ≥15dB、正弦 ±3dB。
+- **⑤-1 防抖 spike**（`eb2e779e`）：已知轨迹诊断下降 74.9%，按估计轨迹最好 +7.7%、多组
+  为负——判据不成立，功能顺延（`docs/SPIKE-VIDEO-STABILIZE.md`）。**教训**：Vision 平移
+  配准在低纹理/重复图案/高频抖动上不可靠；先验证"校正应用"再谈算法，别把配准噪声当
+  成平滑窗口的问题。
+- **⑥-1 非破坏裁剪**（`94f04b07`）：`cropRect` + `setCrop`/`flattenCrop`/`croppedForExport`；
+  导出与批量按 cropRect 裁，工程 manifest 存四项；原 `crop` 保持破坏性以保证既有契约。
+  边界：画布仍显示全图 + 覆盖层；PSD/帧动画未接 cropRect。
+- **①-1 崩溃提示**（`c851722c`）：`CrashRecoveryCore` + `CrashRecoveryCenter`，顶部横幅
+  「恢复了 N 个标签」+ 从新开始/好/不再提示；桥 `/startup/recovery`。E2E 用
+  `pgrep -f -- --data-dir=…` 找开发实例并 SIGKILL（`pgrep` 的 pattern 以 `--` 开头必须
+  加 `--` 分隔，否则被当成自己的选项）。
+- **①-2 退出清理**（`a3b67347`）：退出时写 pending 标记 + `terminateLater`（2s 兜底），
+  没清完下次启动补；范围 cookies/cache/localStorage/indexedDB/sessionStorage；隐私设置
+  五项 + 桥。**教训**：WebKit 会话 Cookie 本就不跨重启，E2E 要用 `max-age` 持久 Cookie
+  才测得出清理；macOS 没有 `allWebsiteDataStores`，只清默认库。
+- **⑧-4 AppleDouble**（`101b4fc8`）：发布 zip 加 `--norsrc` + CI 断言无 `._` 条目。
+- **⑧-5 前台守卫**（`101b4fc8`）：后台 20ms 轮询 `frontmostApplication`，`focus-loan`
+  的 `maxStrayMs` 断言收紧到 <50ms（25/25 通过）。
+- **⑫ mbox**（`42b1f40e`）：`mbox_parts`（mboxrd 切分、`>From ` 还原、复用 eml MIME/
+  附件）、`readDocument` 路由、`AttachmentCore` 归 `.text`；Rust 35 项、`email-extract`
+  12/12。
+- **⑩/⑪**（`8a59c257`）：`dpp-forms` +2（填表进账本、不露值，15/15）；Website 发版日
+  清单记录在规划稿（线上部署仍手工）。
+
+**未验/欠账**：锁屏导致 `agent-tool-toggle` 界面 13 项、`job-triggers` 调度投递 2 项
+跳过；⑧-3/⑤-2/⑥-1 的界面观感未目检；⑦-1 写回、⑫-2 邮件附件落盘未做；PSD/帧动画
+未接 cropRect；退出清理只覆盖默认数据库。
+
+**v0.9.22 回归入口**：`bash tests/run-targeted.sh page-ledger network-monitor-gesture
+agent-tool-toggle job-triggers job-triggers video-noise-gate image-crop pptx-export-images
+xlsx-conditional crash-recovery clear-on-quit email-extract focus-loan dpp-forms`；
+agent-eval `--only E83,E84,E87`；harness `bash tests/run.sh`（7066 项）；Rust
+`scripts/check-rust.sh`（35 项）。

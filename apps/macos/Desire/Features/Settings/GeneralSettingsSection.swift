@@ -38,7 +38,7 @@ struct GeneralSettingsSection: View {
     @ObservedObject private var resident = ResidentModeStore.shared
     @ObservedObject private var wake = ScheduledWakeController.shared
     /// 鼠标手势/超级拖拽开关（v0.7.20 补设置入口——此前两项功能默认关
-    /// 且无 UI，等于不可达）。
+    /// 且无 UI，等于不可达）。v0.9.24 ①-1：映射编辑见 GestureMappingEditor。
     @ObservedObject private var gestureStore = MouseGestureStore.shared
 
     var body: some View {
@@ -342,6 +342,8 @@ struct GeneralSettingsSection: View {
                             set: { gestureStore.superDragEnabled = $0 }
                         )
                     )
+                    SettingsRowDivider()
+                    GestureMappingEditor(store: gestureStore)
                 }
             }
 

@@ -2274,6 +2274,17 @@
         }
       ]
     },
+    "mouse-gestures": {
+      "what": "鼠标手势自定义 + 超级拖拽即开即用（v0.9.24 ①-1）：映射校验/自定义轨迹分发/缩放/滚动/重开标签/恢复默认/superDrag handler 覆盖已有标签",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/mouse-gestures-e2e.py"
+          ]
+        }
+      ]
+    },
     "docx-paragraph-ops": {
       "what": "DOCX 段落插入/删除（v0.9.24 ⑦-2）：顶层纯文本段 before/after 插入复制 pPr、删除、表内/域/书签拒绝、批量原子、.bak/zip、editDocument docxOps",
       "checks": [

@@ -285,15 +285,15 @@ class Tab: ObservableObject {
         // 批 1B：`loadsPage == false`（恢复期非选中标签）→ 懒建 WebView——
         // BrowserState 只存规格，配置与 webview 推迟到首次唤醒/访问。
         browser = BrowserState(incognito: incognito, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: effectiveAutoPlay, containerDataStore: resolvedDataStore, deferWebView: !loadsPage, devToolsTabID: id, guestDataStore: guestDataStore)
-        // 超级拖拽（0.7.13）：webview 侧链接上报 → MouseGestureStore 判定。
-        if MouseGestureStore.shared.superDragEnabled {
-            browser.superDragLinkHandler = { urlString in
-                guard let urlString else {
-                    MouseGestureStore.shared.noteNonLinkDragStart()
-                    return
-                }
-                MouseGestureStore.shared.noteLinkDragStart(urlString: urlString, at: .zero)
+        // 超级拖拽（0.7.13；v0.9.24 ①-1）：handler 无条件挂在每个标签上，
+        // 开关由 MouseGestureStore 在回调里判断——打开设置后已有标签立即生效。
+        browser.superDragLinkHandler = { urlString in
+            guard MouseGestureStore.shared.superDragEnabled else { return }
+            guard let urlString else {
+                MouseGestureStore.shared.noteNonLinkDragStart()
+                return
             }
+            MouseGestureStore.shared.noteLinkDragStart(urlString: urlString, at: .zero)
         }
         // DevTools 记录器（0.7.5）：console/network 接收端随 webview 创建
         // 挂上（归属 = 本 tab id），后台标签页也持续记录——此前接收端随

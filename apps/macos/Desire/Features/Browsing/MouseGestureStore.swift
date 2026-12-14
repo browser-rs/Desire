@@ -29,14 +29,117 @@ final class MouseGestureStore: ObservableObject {
         }
     }
 
+    /// 手势轨迹 → 动作的完整映射（v0.9.24 ①-1；JSON 存 AppPrefs，缺省/坏值回落默认五式）。
+    @Published var mapping: [String: String] {
+        didSet {
+            guard let data = try? JSONEncoder().encode(mapping) else { return }
+            AppPrefs.defaults.set(data, forKey: "mouseGesture.mapping")
+        }
+    }
+
     private var gestureMonitor: Any?
     private var dragMonitor: Any?
     private var cancellables = Set<AnyCancellable>()
+    private var loadingMapping = false
+
+    /// 录制中的手势（设置页；录制期间全局分发暂停）。
+    @Published private(set) var isRecording = false
+    private var recordingMonitor: Any?
+    private var recordingCompletion: ((String?) -> Void)?
+    private var recorder = MouseGestureCore.TrailBuilder()
 
     private init() {
         gestureEnabled = AppPrefs.defaults.object(forKey: "mouseGesture.enabled") as? Bool ?? false
         superDragEnabled = AppPrefs.defaults.object(forKey: "superDrag.enabled") as? Bool ?? false
+        if let data = AppPrefs.defaults.data(forKey: "mouseGesture.mapping"),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data),
+           MouseGestureCore.validationError(mapping: decoded) == nil {
+            mapping = decoded
+        } else {
+            mapping = MouseGestureCore.defaultMapping
+        }
         rebuildMonitors()
+    }
+
+    // MARK: - 映射编辑（v0.9.24 ①-1）
+
+    /// 校验后整体替换；返回错误文案或 nil。
+    @discardableResult
+    func setMapping(_ next: [String: String]) -> String? {
+        if let error = MouseGestureCore.validationError(mapping: next) { return error }
+        mapping = next
+        return nil
+    }
+
+    @discardableResult
+    func addBinding(trail: String, action: String) -> String? {
+        let result = MouseGestureCore.binding(mapping: mapping, trail: trail, action: action)
+        guard let next = result.mapping else { return result.error }
+        mapping = next
+        return nil
+    }
+
+    func removeBinding(trail: String) {
+        mapping = MouseGestureCore.removing(mapping: mapping, trail: trail)
+    }
+
+    func resetMapping() {
+        mapping = MouseGestureCore.defaultMapping
+    }
+
+    /// 已有标签的超级拖拽 handler 是否都已挂上（诊断/测试）。
+    var superDragWiredTabs: Int {
+        TabSessionCoordinator.shared.activeTabManager?.tabs.filter {
+            $0.browser.superDragLinkHandler != nil
+        }.count ?? 0
+    }
+
+    // MARK: - 手势录制（设置页）
+
+    /// 开始录制一次右键拖动手势；松手回调轨迹（无有效轨迹为 nil）；Esc 取消。
+    func beginRecording(_ completion: @escaping (String?) -> Void) {
+        cancelRecording()
+        isRecording = true
+        recordingCompletion = completion
+        recordingMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.rightMouseDown, .rightMouseDragged, .rightMouseUp, .keyDown]
+        ) { [weak self] event in
+            guard let self else { return event }
+            switch event.type {
+            case .rightMouseDown:
+                self.recorder.begin(x: event.locationInWindow.x, y: event.locationInWindow.y)
+                return nil
+            case .rightMouseDragged:
+                self.recorder.move(x: event.locationInWindow.x, y: event.locationInWindow.y)
+                return nil
+            case .rightMouseUp:
+                let trail = self.recorder.finish(x: event.locationInWindow.x,
+                                                 y: event.locationInWindow.y)
+                self.finishRecording(trail)
+                return nil
+            case .keyDown where event.keyCode == 53:
+                self.cancelRecording()
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
+    func cancelRecording() {
+        if let monitor = recordingMonitor { NSEvent.removeMonitor(monitor) }
+        recordingMonitor = nil
+        recordingCompletion = nil
+        isRecording = false
+    }
+
+    private func finishRecording(_ trail: String?) {
+        let completion = recordingCompletion
+        if let monitor = recordingMonitor { NSEvent.removeMonitor(monitor) }
+        recordingMonitor = nil
+        recordingCompletion = nil
+        isRecording = false
+        completion?(trail)
     }
 
     // MARK: - 手势状态机
@@ -82,6 +185,7 @@ final class MouseGestureStore: ObservableObject {
     // MARK: - 手势事件处理
 
     private func handleGestureEvent(_ event: NSEvent) {
+        guard !isRecording else { gestureActive = false; return }
         switch event.type {
         case .rightMouseDown:
             gestureActive = true
@@ -114,22 +218,57 @@ final class MouseGestureStore: ObservableObject {
         }
     }
 
-    /// 手势动作分发（在主线程；动作经 BrowsingActions 的既有命令通道）。
-    /// 轨迹→动作映射抽到 `MouseGestureTrail`（纯逻辑进单测）。
+    /// 手势动作分发（在主线程；动作经既有命令/标签页通道）。
+    /// 轨迹→动作映射在 `MouseGestureCore`（自定义表，缺省回落内置默认五式）。
     private func dispatchGesture(_ trail: String, in window: NSWindow?) {
-        guard let tm = TabSessionCoordinator.shared.activeTabManager else { return }
-        guard let action = MouseGestureTrail.action(for: trail) else { return }
+        _ = performGesture(trail)
+        _ = window
+    }
+
+    /// 执行一条轨迹映射的动作；返回解析出的动作 id（未映射/无活动窗口管理 = nil）。
+    /// 诊断端点 `/diag/mouse-gesture` 与手势分发共用（v0.9.24 ①-1）。
+    @discardableResult
+    func performGesture(_ rawTrail: String) -> String? {
+        guard let trail = MouseGestureCore.normalizeTrail(rawTrail),
+              let action = mapping[trail] else { return nil }
+        guard let tm = TabSessionCoordinator.shared.activeTabManager else { return action }
         Log.app.info("mouse gesture: \(trail, privacy: .public) → \(action, privacy: .public)")
         let tab = tm.selectedTab
+        // 直接操作活动 TabManager（不经 CommandBus 的 key-window 守卫）：
+        // 后台/非前台实例里的手势/诊断同样生效。
+        let app = AppState.live
         switch action {
         case "back": tab?.browser.webView.goBack()
         case "forward": tab?.browser.webView.goForward()
         case "reload": tab?.browser.webView.reload()
         case "new-tab": tm.addTab()
-        case "close-tab": if let tab { tm.closeTab(at: (tm.tabs as NSArray).index(of: tab)) }
+        case "close-tab":
+            if let tab { tm.closeTab(at: (tm.tabs as NSArray).index(of: tab)) }
+        case "reopen-closed-tab":
+            _ = tm.reopenLastClosedTab(
+                javaScriptEnabled: app?.settings.isJavaScriptEnabled ?? true,
+                contentBlocker: app?.contentBlocker,
+                videoAdBlocker: app?.videoAdBlocker,
+                autoPlayPolicy: app?.settings.autoPlayPolicy ?? .requireUserAction)
+        case "scroll-top":
+            tab?.browser.webView.evaluateJavaScript("window.scrollTo(0, 0)", completionHandler: nil)
+        case "scroll-bottom":
+            tab?.browser.webView.evaluateJavaScript(
+                "window.scrollTo(0, document.documentElement.scrollHeight)", completionHandler: nil)
+        case "zoom-in":
+            if let tab { tab.applyPageZoom(tab.browser.pageZoom + 0.1, rememberIn: app?.siteSettingsStore) }
+        case "zoom-out":
+            if let tab { tab.applyPageZoom(tab.browser.pageZoom - 0.1, rememberIn: app?.siteSettingsStore) }
+        case "zoom-reset":
+            if let tab { tab.applyPageZoom(1.0, rememberIn: app?.siteSettingsStore) }
+        case "copy-url":
+            if let url = tab?.urlString, !url.isEmpty {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url, forType: .string)
+            }
         default: break
         }
-        _ = window
+        return action
     }
 
     // MARK: - 超级拖拽
@@ -139,6 +278,12 @@ final class MouseGestureStore: ObservableObject {
     /// 链接上按下 → 拖动（leftMouseDragged 任意移动标记）→ 松手开后台标签。
     /// 距离判定用 moved 标记而非坐标差（JS screen 坐标与窗口坐标不同框）。
     private func handleSuperDragEvent(_ event: NSEvent) {
+        guard superDragEnabled else {
+            dragStartedInsideLink = false
+            dragLinkURL = nil
+            superDragMoved = false
+            return
+        }
         if event.type == .leftMouseDragged, dragStartedInsideLink {
             let pt = event.locationInWindow
             if hypot(pt.x - dragStartPoint.x, pt.y - dragStartPoint.y) > 10 { superDragMoved = true }
@@ -159,6 +304,11 @@ final class MouseGestureStore: ObservableObject {
 
     /// webview 侧在链接上按下时调用（super-drag.js 经消息通道）。
     func noteLinkDragStart(urlString: String, at point: NSPoint) {
+        guard superDragEnabled else {
+            dragStartedInsideLink = false
+            dragLinkURL = nil
+            return
+        }
         dragStartedInsideLink = true
         dragLinkURL = urlString
         dragStartPoint = point

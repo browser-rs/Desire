@@ -48,6 +48,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tabs/WindowRestoreCore.swift
   apps/macos/Desire/Features/Tabs/TabLinkList.swift
   apps/macos/Desire/Features/Browsing/MouseGestureTrail.swift
+  apps/macos/Desire/Features/Browsing/MouseGestureCore.swift
   apps/macos/Desire/Features/Agent/AgentGuard.swift
   apps/macos/Desire/Features/Agent/HeartbeatDecision.swift
   apps/macos/Desire/Features/Agent/SkillAuthoring.swift

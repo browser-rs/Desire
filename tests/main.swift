@@ -28167,6 +28167,61 @@ func testDocxParagraphStructureOps() {
 }
 testDocxParagraphStructureOps()
 
+
+func testMouseGestureCore() {
+    check("手势核心：默认五式",
+          MouseGestureCore.defaultMapping["l"] == "back"
+          && MouseGestureCore.defaultMapping["r"] == "forward"
+          && MouseGestureCore.defaultMapping["lr"] == "reload"
+          && MouseGestureCore.defaultMapping["rl"] == "reload"
+          && MouseGestureCore.defaultMapping["d"] == "new-tab"
+          && MouseGestureCore.defaultMapping["u"] == "close-tab")
+    check("手势核心：轨迹规范化/折叠/长度",
+          MouseGestureCore.normalizeTrail(" llr ") == "lr"
+          && MouseGestureCore.normalizeTrail("LURD") == "lurd"
+          && MouseGestureCore.normalizeTrail("lrlrl") == nil
+          && MouseGestureCore.normalizeTrail("x") == nil
+          && MouseGestureCore.normalizeTrail("") == nil
+          && MouseGestureCore.normalizeTrail("llll") == "l")
+    check("手势核心：箭头标签", MouseGestureCore.arrowLabel("lrdu") == "←→↓↑")
+    check("手势核心：动作词表含新动作",
+          MouseGestureCore.isValidAction("reopen-closed-tab")
+          && MouseGestureCore.isValidAction("scroll-bottom")
+          && MouseGestureCore.isValidAction("copy-url")
+          && !MouseGestureCore.isValidAction("explode"))
+    check("手势核心：整表校验",
+          MouseGestureCore.validationError(mapping: MouseGestureCore.defaultMapping) == nil
+          && MouseGestureCore.validationError(mapping: ["x": "back"]) != nil
+          && MouseGestureCore.validationError(mapping: ["l": "explode"]) != nil
+          && MouseGestureCore.validationError(mapping: ["lrlrl": "back"]) != nil)
+    let added = MouseGestureCore.binding(mapping: MouseGestureCore.defaultMapping,
+                                         trail: "du", action: "scroll-bottom")
+    check("手势核心：添加新绑定",
+          added.error == nil && added.mapping?["du"] == "scroll-bottom"
+          && added.mapping?["l"] == "back")
+    let conflict = MouseGestureCore.binding(mapping: MouseGestureCore.defaultMapping,
+                                            trail: "l", action: "reload")
+    check("手势核心：同轨迹冲突被拒",
+          conflict.mapping == nil && (conflict.error?.contains("already assigned") == true))
+    let same = MouseGestureCore.binding(mapping: MouseGestureCore.defaultMapping,
+                                        trail: "l", action: "back")
+    check("手势核心：同轨迹同动作幂等", same.error == nil && same.mapping == MouseGestureCore.defaultMapping)
+    let removed = MouseGestureCore.removing(mapping: MouseGestureCore.defaultMapping, trail: "u")
+    check("手势核心：删除绑定", removed["u"] == nil && removed["l"] == "back")
+    var builder = MouseGestureCore.TrailBuilder()
+    builder.begin(x: 0, y: 0)
+    builder.move(x: 10, y: 0)      // 未过阈值
+    builder.move(x: 40, y: 0)      // r
+    builder.move(x: 40, y: 50)     // d
+    builder.move(x: 40, y: 90)     // 同向折叠
+    check("手势核心：采样器构造轨迹", builder.finish(x: 40, y: 90) == "ru")
+    builder.begin(x: 0, y: 0)
+    builder.move(x: 5, y: 0)
+    check("手势核心：采样器原地点击无线",
+          builder.finish(x: 2, y: 1) == nil && MouseGestureTrail.action(for: "l") == "back")
+}
+testMouseGestureCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -715,6 +715,9 @@ final class AutomationServer {
         ep("POST", "/settings/gpc", "Turn the Global Privacy Control signal on/off (applies to new tabs)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/settings/popup-block", "Block-pop-ups setting (v0.9.21 ①-1): engine blocks window.open without a user gesture; default off", example: "…/settings/popup-block")
         ep("POST", "/settings/popup-block", "Turn block-pop-ups on/off (applies to open tabs immediately)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/settings/mouse-gestures", "Mouse gesture settings (v0.9.24 ①-1): enabled flags, trail→action mapping, known actions/defaults, how many tabs have super-drag wired", example: "…/settings/mouse-gestures")
+        ep("POST", "/settings/mouse-gestures", "Update mouse gesture settings: mapping (trail→action; validated), gestureEnabled, superDragEnabled (v0.9.24 ①-1)", params: ["mapping?:object", "gestureEnabled?:bool", "superDragEnabled?:bool"], example: #"-d '{"mapping":{"l":"back","r":"forward","du":"scroll-bottom"}}'"#)
+        ep("POST", "/diag/mouse-gesture", "E2E: run a gesture trail through MouseGestureStore.performGesture and return the action id (v0.9.24 ①-1)", params: ["trail:string"], example: #"-d '{"trail":"l"}'"#)
         ep("GET", "/popups/blocked", "Pop-ups blocked on this page (v0.9.21 ①-1): count since the last navigation + the policy in effect for the page host", params: ["index?:int"], example: "…/popups/blocked?index=0")
         ep("POST", "/popups/allow", "Always allow pop-ups for a host (site rule allow — overrides block-pop-ups; takes effect without a reload)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/site-settings/zoom", "Set per-host zoom", params: ["host:string", "zoom:double"], example: #"-d '{"host":"example.com","zoom":1.5}'"#)
@@ -3804,6 +3807,33 @@ case ("GET", "/state"):
                 guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
                 app.settings.blockGesturelessPopups = body["enabled"] as? Bool ?? false
                 return try Self.json(["ok": true, "enabled": app.settings.blockGesturelessPopups])
+            case ("GET", "/settings/mouse-gestures"):
+                return try Self.json(Self.mouseGestureState())
+            case ("POST", "/settings/mouse-gestures"):
+                let gestureStore = MouseGestureStore.shared
+                if let raw = body["mapping"] {
+                    guard let next = raw as? [String: String] else {
+                        return try Self.json(["ok": false, "error": "mapping must be an object of trail→action strings"])
+                    }
+                    if let error = gestureStore.setMapping(next) {
+                        return try Self.json(["ok": false, "error": error])
+                    }
+                }
+                if let enabled = body["gestureEnabled"] as? Bool {
+                    gestureStore.gestureEnabled = enabled
+                }
+                if let enabled = body["superDragEnabled"] as? Bool {
+                    gestureStore.superDragEnabled = enabled
+                }
+                var state = Self.mouseGestureState()
+                state["ok"] = true
+                return try Self.json(state)
+            case ("POST", "/diag/mouse-gesture"):
+                let trail = Self.string(body, "trail") ?? ""
+                guard let action = MouseGestureStore.shared.performGesture(trail) else {
+                    return try Self.json(["ok": false, "error": "unmapped or invalid trail"])
+                }
+                return try Self.json(["ok": true, "trail": trail, "action": action])
             case ("GET", "/popups/blocked"):
                 return try Self.json(Self.popupBlockedState(index: Self.index(query)))
             case ("POST", "/popups/allow"):
@@ -13563,4 +13593,21 @@ case ("GET", "/state"):
         return ["ok": true, "jsonl": false]
     }
 
+}
+
+
+extension AutomationServer {
+    /// `/settings/mouse-gestures` 状态载荷（v0.9.24 ①-1）。
+    static func mouseGestureState() -> [String: Any] {
+        let store = MouseGestureStore.shared
+        return [
+            "gestureEnabled": store.gestureEnabled,
+            "superDragEnabled": store.superDragEnabled,
+            "mapping": store.mapping,
+            "actions": MouseGestureCore.actions,
+            "defaultMapping": MouseGestureCore.defaultMapping,
+            "superDragWiredTabs": store.superDragWiredTabs,
+            "tabs": TabSessionCoordinator.shared.activeTabManager?.tabs.count ?? 0,
+        ]
+    }
 }

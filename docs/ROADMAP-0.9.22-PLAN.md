@@ -794,6 +794,19 @@ Response（罕见）→ try/catch 回退到只记元数据。回退 = 移除 bod
 
 **依赖与顺序**：批 A（与旗舰同批，都是 WebView/页面层）。
 
+**已落地（2026-12-14）**：
+- `network-monitor.js` 不再 `response.clone()`：包住该 Response 实例的
+  `text/json/arrayBuffer/blob`，页面读到什么就记什么；没人读 → `bodyUnread` 标记
+  （`NetworkRequest.bodyUnread` + 面板"未被页面读取"）。DevTools Network 面板打开时
+  （`window.__desireBodyCapture`，由 `DevToolsPanel` 在网络页签出现/消失时同步）才
+  延后 250ms 补采未读体——调试档的取舍。
+- **验收数字**：E2E `network-monitor-gesture` **5/5**（读完响应体后 `window.open`
+  返回真窗口、`/windows` 里有 popup、网络日志仍有 body、未读体 `_bodyUnread`）；
+  Debug 零警告；新增 1 条三语键。回归面：`popup-block`、`devtools` 相关段未跑
+  （本版 190 按需点名时覆盖）。
+- **没有自动覆盖的**：页面用 `Response.prototype.text.call(response)` 绕过包装
+  （主动记"未采集"）；DevTools 面板打开时的补采路径（只按代码路径论证）。
+
 ### ⑧-2 本地化闸门补盲 + 缺失键分诊（P1）
 
 **用户场景**：把界面切成中文/繁体，某些按钮/提示还是英文——因为闸门只检查

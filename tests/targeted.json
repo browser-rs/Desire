@@ -2151,6 +2151,17 @@
           ]
         }
       ]
+    },
+    "network-monitor-gesture": {
+      "what": "网络监控读体不再 clone：fetch 读体后 window.open 的手势保留；未读体标记（v0.9.22 ⑧-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/network-monitor-gesture-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

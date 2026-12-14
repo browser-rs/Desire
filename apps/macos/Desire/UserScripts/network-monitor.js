@@ -159,12 +159,67 @@
                            responseBody: null, bodySkipped: true, bodyLength: len });
                     return;
                 }
-                try {
-                    response.clone().text().then(function(text) {
+                // 读体采集（v0.9.22 ⑧-1）：**不再 clone**——clone().text() 会把响应体
+                // 分流，页面之后自己的 text()/json() 在手势之外 resolve，"读完响应体再
+                // window.open / share / fullscreen / play" 于是被当成无手势拦掉。
+                // 改成包住这个 Response 实例的四个读法：页面读到什么就记什么（截断
+                // 4096）；没人读就记"未被页面读取"。人读之前不碰响应体，手势原样保留。
+                var captured = false;
+                var unreadPosted = false;
+                function captureBody(text) {
+                    if (captured) return;
+                    captured = true;
+                    post({ phase: 'body', jsId: id, url: url, resourceType: 'fetch',
+                           responseBody: clip(text) });
+                }
+                ['text', 'json', 'arrayBuffer', 'blob'].forEach(function(name) {
+                    var original = response[name];
+                    if (typeof original !== 'function') return;
+                    try {
+                        Object.defineProperty(response, name, {
+                            configurable: true,
+                            value: function() {
+                                var p = original.apply(response, arguments);
+                                try {
+                                    p.then(function(value) {
+                                        if (name === 'text') {
+                                            captureBody(value);
+                                        } else if (name === 'json') {
+                                            var text = null;
+                                            try { text = JSON.stringify(value); } catch (e) {}
+                                            captureBody(text == null ? '[json]' : text);
+                                        } else if (name === 'arrayBuffer') {
+                                            captureBody('[binary ' +
+                                                ((value && value.byteLength) || 0) + ' bytes]');
+                                        } else {
+                                            captureBody('[blob ' +
+                                                ((value && value.size) || 0) + ' bytes]');
+                                        }
+                                    }, function() {});
+                                } catch (e) {}
+                                return p;
+                            }
+                        });
+                    } catch (e) {}
+                });
+                if (window.__desireBodyCapture) {
+                    // DevTools Network 面板打开：没人读的响应延后一拍补采（调试档的
+                    // 取舍：这次 clone 可能影响页面之后才发生的读）。
+                    setTimeout(function() {
+                        if (captured) return;
+                        try {
+                            response.clone().text().then(function(text) { captureBody(text); },
+                                                         function() {});
+                        } catch (e) {}
+                    }, 250);
+                } else {
+                    setTimeout(function() {
+                        if (captured || unreadPosted) return;
+                        unreadPosted = true;
                         post({ phase: 'body', jsId: id, url: url, resourceType: 'fetch',
-                               responseBody: clip(text) });
-                    }, function() {});
-                } catch (e) {}
+                               responseBody: null, bodyUnread: true });
+                    }, 0);
+                }
             }, function(error) {
                 post({ phase: 'complete', jsId: id, url: url, method: method, resourceType: 'fetch',
                        status: 0, responseHeaders: {}, responseBody: clip(String(error)) });

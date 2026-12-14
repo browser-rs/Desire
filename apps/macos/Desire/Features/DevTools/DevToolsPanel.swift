@@ -81,6 +81,23 @@ struct DevToolsPanel: View {
         .onChange(of: tab?.id, initial: true) { _, newValue in
             store.activeTabID = newValue
         }
+        // 网络监控的读体策略（v0.9.22 ⑧-1）：只有 Network 面板打开时才允许页面
+        // 世界补采"没人读"的响应体（调试取舍）；平时绝不 clone，手势原样保留。
+        .onChange(of: store.activePanel, initial: true) { _, _ in
+            syncBodyCapture()
+        }
+        .onDisappear {
+            tab?.browser.webView.evaluateJavaScript(
+                "window.__desireBodyCapture = false", completionHandler: nil)
+        }
+    }
+
+    private func syncBodyCapture() {
+        guard let tab, tab.browser.hasLiveWebView else { return }
+        let enabled = store.activePanel == .network
+        tab.browser.webView.evaluateJavaScript(
+            "window.__desireBodyCapture = \(enabled ? "true" : "false")",
+            completionHandler: nil)
     }
 
     // MARK: - Header
@@ -1244,6 +1261,10 @@ private struct NetworkPanel: View {
                     PanelSection(title: String(localized: "Response Body")) {
                         bodyText(body, request: r)
                     }
+                } else if r.bodyUnread == true {
+                    Text("Response body was not read by the page.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
                 }
             }
             .padding(10)

@@ -31,6 +31,9 @@ struct NetworkRequest: Identifiable, Codable {
     let responseHeaders: [String: String]?
     let requestBody: String?
     let responseBody: String?
+    /// 页面从未读取响应体（v0.9.22 ⑧-1：网络监控不再 clone，改成包读法；
+    /// 没人读时面板说明"未被页面读取"）。旧记录/外部来源为 nil。
+    var bodyUnread: Bool? = nil
     let resourceType: ResourceType
     let failed: Bool
     let errorMessage: String?
@@ -386,6 +389,7 @@ nonisolated enum HARExport {
             entry["_error"] = r.errorMessage ?? "request failed"
         }
         if let initiator = r.initiator { entry["_initiator"] = initiator }
+        if r.bodyUnread == true { entry["_bodyUnread"] = true }
         if r.streaming, !r.frames.isEmpty {
             // Chrome 约定的 WS 帧扩展字段（SSE 顺带：direction 同语义）。
             entry["_webSocketMessages"] = r.frames.map { frame in

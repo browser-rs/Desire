@@ -332,6 +332,9 @@ class DevToolsStore: ObservableObject {
                 requestBody: reqBody,
                 responseBody: respBody
             )
+            if let unread = dict["bodyUnread"] as? Bool {
+                networkRequests[index].bodyUnread = unread
+            }
             if let jsId {
             jsRequestIDs[jsId] = id
             trimJSRequestIDs()
@@ -363,6 +366,7 @@ class DevToolsStore: ObservableObject {
                 responseBody: respBody
             )
         }
+        if let unread = dict["bodyUnread"] as? Bool { request.bodyUnread = unread }
         networkRequests.append(request)
         if networkRequests.count > networkCap {
             networkRequests.removeFirst(networkRequests.count - networkCap)

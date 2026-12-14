@@ -76364,6 +76364,22 @@
         }
       }
     },
+    "Response body was not read by the page.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面没有读取响应体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面沒有讀取回應主體。"
+          }
+        }
+      }
+    },
     "Responsive Design Mode": {
       "comment": "Keyboard shortcut",
       "localizations": {

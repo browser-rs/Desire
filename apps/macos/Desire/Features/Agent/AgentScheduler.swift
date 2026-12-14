@@ -87,6 +87,8 @@ final class AgentScheduler: ObservableObject {
                 case deeplink
                 /// 订阅源有新文章（v0.9.20 ④-1）：value = 订阅的 feed URL。
                 case feed
+                /// 本机 webhook（v0.9.24 ④-1）：token 在 WebhookTriggerServer 的 /hook/<token>。
+                case webhook
             }
             var kind: Kind
             /// folder = 目录绝对路径；deeplink = 触发名。
@@ -100,6 +102,8 @@ final class AgentScheduler: ObservableObject {
             var keywords: [String]? = nil
             /// 关键词模式：any（默认）/ all。
             var keywordMode: String? = nil
+            /// webhook 任务的本机 token（32 hex；旧任务缺键 = nil）。
+            var token: String? = nil
         }
 
         var recurrenceText: String {

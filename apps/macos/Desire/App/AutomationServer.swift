@@ -1053,7 +1053,8 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/timezone", "Set a task's time zone (v0.9.21 ④-2): IANA identifier like Asia/Shanghai; empty = this Mac; unknown identifiers fall back to this Mac (valid=false)", params: ["name:string", "timeZone:string"], example: #"-d '{"name":"nightly","timeZone":"Asia/Shanghai"}'"#)
         ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
-        ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink/feed) with armed state and last fire time", example: "…/agent/tasks/triggers")
+        ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink/feed/webhook) with armed state, last fire time and webhook listening state/URLs", example: "…/agent/tasks/triggers")
+        ep("POST", "/agent/tasks/webhook/rotate", "Rotate a webhook task's token (old URL stops working immediately; v0.9.24 ④-1)", params: ["name:string"], example: #"-d '{"name":"deploy hook"}'"#)
         ep("POST", "/agent/tasks/trigger", "Fire a task now via the event path (force defaults true)", params: ["name:string", "force?:bool"], example: #"-d '{"name":"nightly"}'"#)
         ep("POST", "/agent/tasks/fire", "Deliver prompt now (E2E)", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/continue", "Continue a chain step using its upstream's latest successful output", params: ["name:string"], example: #"-d '{"name":"report"}'"#)
@@ -6978,7 +6979,27 @@ case ("GET", "/state"):
                     dependsOn: body["dependsOn"] as? [String]
                 ))
             case ("GET", "/agent/tasks/triggers"):
-                return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary])
+                let webhookServer = WebhookTriggerServer.shared
+                var webhookState: [String: Any] = ["listening": webhookServer.listening]
+                if let port = webhookServer.port { webhookState["port"] = Int(port) }
+                if let error = webhookServer.error { webhookState["error"] = error }
+                return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary,
+                                      "webhook": webhookState])
+            case ("POST", "/agent/tasks/webhook/rotate"):
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let task = AgentScheduler.shared.tasks.first(where: {
+                          $0.name.lowercased() == name.lowercased()
+                      }) else {
+                    return try Self.json(["ok": false, "error": "no such task"])
+                }
+                guard var trigger = task.trigger, trigger.kind == .webhook else {
+                    return try Self.json(["ok": false, "error": "task has no webhook trigger"])
+                }
+                let token = WebhookTriggerCore.newToken()
+                trigger.token = token
+                AgentScheduler.shared.setTrigger(trigger, for: task.id)
+                return try Self.json(["ok": true, "name": task.name, "token": token,
+                                      "webhookURL": WebhookTriggerServer.shared.url(for: token) ?? ""])
             case ("POST", "/agent/tasks/timezone"):
                 guard let name = Self.string(body, "name"), !name.isEmpty,
                       let raw = Self.string(body, "timeZone") else {

@@ -160115,6 +160115,50 @@
           }
         }
       }
+    },
+    "Copy webhook URL": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy webhook URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 Webhook 地址"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製 Webhook 網址"
+          }
+        }
+      }
+    },
+    "Listens on 127.0.0.1 with a per-task secret URL (shown on the task card). POST any body to trigger; up to 16KB becomes untrusted context.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listens on 127.0.0.1 with a per-task secret URL (shown on the task card). POST any body to trigger; up to 16KB becomes untrusted context."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本机 127.0.0.1 监听，每个任务有独立密钥地址（显示在任务卡上）。向该地址 POST 任意内容即可触发；最多 16KB 会作为不可信上下文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本機 127.0.0.1 監聽，每個任務有獨立密鑰網址（顯示在任務卡上）。向該網址 POST 任意內容即可觸發；最多 16KB 會作為不可信上下文。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

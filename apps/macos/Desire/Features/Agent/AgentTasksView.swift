@@ -568,13 +568,19 @@ private struct AgentTaskEditorSheet: View {
                     Text("Folder").tag("folder")
                     Text("Deep link").tag("deeplink")
                     Text("Feed").tag("feed")
+                    Text("Webhook").tag("webhook")
                 }
                 .labelsHidden()
-                if !triggerKind.isEmpty {
+                if !triggerKind.isEmpty, triggerKind != "webhook" {
                     TextField(String(localized: "Path / trigger name / feed URL"),
                               text: $triggerValue)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 12))
+                }
+                if triggerKind == "webhook" {
+                    Text(String(localized: "Listens on 127.0.0.1 with a per-task secret URL (shown on the task card). POST any body to trigger; up to 16KB becomes untrusted context."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
                 }
                 if triggerKind == "feed" {
                     TextField(String(localized: "Keywords (comma separated, empty = every article)"),
@@ -739,12 +745,14 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             case "folder": kind = .folder
             case "deeplink": kind = .deeplink
             case "feed": kind = .feed
+            case "webhook": kind = .webhook
             default: return nil
             }
             guard let kind else { return nil }
             let value = triggerValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !value.isEmpty else { return nil }
+            if kind != .webhook, value.isEmpty { return nil }
             var step = AgentScheduler.ScheduledTask.TaskTrigger(kind: kind, value: value)
+            if kind == .webhook { step.token = WebhookTriggerCore.newToken() }
             if kind == .feed {
                 let keywords = triggerKeywords
                     .split(separator: ",")
@@ -778,6 +786,7 @@ private struct AgentTaskCard: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject private var store = AgentScheduler.shared
+    @ObservedObject private var webhookServer = WebhookTriggerServer.shared
     let task: AgentScheduler.ScheduledTask
     /// 费用估算用（v0.9.1 件 2）；nil = 只显示 token。
     var preference: AgentPreferenceStore? = nil
@@ -899,6 +908,28 @@ private struct AgentTaskCard: View {
                 .help("Full chain from this step")
             }
 
+            if let trigger = task.trigger, trigger.kind == .webhook,
+               let token = trigger.token, let url = webhookServer.url(for: token) {
+                HStack(spacing: 5) {
+                    Image(systemName: "link")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Text(url)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                    Button(String(localized: "Copy")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(url, forType: .string)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text(String(localized: "Copy webhook URL")))
+                }
+            }
             if let failure = lastFailure, !failure.message.isEmpty {
                 HStack(alignment: .top, spacing: 5) {
                     Image(systemName: "exclamationmark.triangle.fill")

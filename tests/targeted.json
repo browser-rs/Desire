@@ -2274,6 +2274,17 @@
         }
       ]
     },
+    "webhook-trigger": {
+      "what": "Webhook 触发（v0.9.24 ④-1）：本机监听/任务 URL/POST 触发/节流 429/404/405/413/多任务隔离/轮换 token/停用停听",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webhook-trigger-e2e.py"
+          ]
+        }
+      ]
+    },
     "mouse-gestures": {
       "what": "鼠标手势自定义 + 超级拖拽即开即用（v0.9.24 ①-1）：映射校验/自定义轨迹分发/缩放/滚动/重开标签/恢复默认/superDrag handler 覆盖已有标签",
       "checks": [

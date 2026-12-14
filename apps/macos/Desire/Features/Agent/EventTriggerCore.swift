@@ -10,6 +10,8 @@ nonisolated enum EventTriggerCore {
         case deeplink
         /// 订阅源有新文章（v0.9.20 ④-1）。
         case feed
+        /// 本机 webhook（v0.9.24 ④-1）。
+        case webhook
         case manual
     }
 
@@ -32,7 +34,12 @@ nonisolated enum EventTriggerCore {
     /// 持续写入、订阅源在高产时都不该刷爆模型。
     static func minIntervalSeconds(_ configured: Int?,
                                    kind: TriggerKind = .folder) -> TimeInterval {
-        let fallback = kind == .feed ? 900 : 60
+        let fallback: Int
+        switch kind {
+        case .feed: fallback = 900
+        case .webhook: fallback = 30
+        default: fallback = 60
+        }
         return TimeInterval(min(86_400, max(0, configured ?? fallback)))
     }
 

@@ -123,13 +123,14 @@ extension AutomationServer {
         let parsedTrigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
             guard let trigger,
                   let rawKind = trigger["kind"] as? String,
-                  let kind = AgentScheduler.ScheduledTask.TaskTrigger.Kind(rawValue: rawKind),
-                  let value = trigger["value"] as? String,
-                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                  let kind = AgentScheduler.ScheduledTask.TaskTrigger.Kind(rawValue: rawKind) else {
                 return nil
             }
+            let rawValue = ((trigger["value"] as? String) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if kind != .webhook, rawValue.isEmpty { return nil }
             var step = AgentScheduler.ScheduledTask.TaskTrigger(
-                kind: kind, value: value.trimmingCharacters(in: .whitespacesAndNewlines),
+                kind: kind, value: rawValue,
                 debounceSeconds: trigger["debounceSeconds"] as? Int,
                 minIntervalSeconds: trigger["minIntervalSeconds"] as? Int)
             // 订阅关键词（v0.9.21 ④-2）：只对 feed 有意义，别的类型静默忽略。
@@ -139,6 +140,12 @@ extension AutomationServer {
                     .filter { !$0.isEmpty }
                 step.keywords = keywords.isEmpty ? nil : keywords
                 step.keywordMode = (trigger["keywordMode"] as? String) ?? "any"
+            }
+            if kind == .webhook {
+                let supplied = (trigger["token"] as? String).flatMap {
+                    WebhookTriggerCore.normalizedToken($0)
+                }
+                step.token = supplied ?? WebhookTriggerCore.newToken()
             }
             return step
         }()
@@ -866,13 +873,22 @@ extension AutomationServer {
         var trigger: AgentScheduler.ScheduledTask.TaskTrigger? = nil
         if let row = body["trigger"] as? [String: Any],
            let kindRaw = row["kind"] as? String,
-           let kind = AgentScheduler.ScheduledTask.TaskTrigger.Kind(rawValue: kindRaw),
-           let value = row["value"] as? String,
-           !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            trigger = AgentScheduler.ScheduledTask.TaskTrigger(
-                kind: kind, value: value,
-                debounceSeconds: row["debounceSeconds"] as? Int,
-                minIntervalSeconds: row["minIntervalSeconds"] as? Int)
+           let kind = AgentScheduler.ScheduledTask.TaskTrigger.Kind(rawValue: kindRaw) {
+            let value = (row["value"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if kind == .webhook || !value.isEmpty {
+                var step = AgentScheduler.ScheduledTask.TaskTrigger(
+                    kind: kind, value: value,
+                    debounceSeconds: row["debounceSeconds"] as? Int,
+                    minIntervalSeconds: row["minIntervalSeconds"] as? Int)
+                if kind == .webhook {
+                    let supplied = (row["token"] as? String).flatMap {
+                        WebhookTriggerCore.normalizedToken($0)
+                    }
+                    step.token = supplied ?? WebhookTriggerCore.newToken()
+                }
+                trigger = step
+            }
         }
         guard let task = AgentScheduler.shared.scheduleWorkflow(
             workflow, recurrence: recurrence, trigger: trigger) else {

@@ -60,6 +60,7 @@ final class TaskTriggerCenter: ObservableObject {
             }
             startMonitor(taskID: task.id, path: path)
         }
+        WebhookTriggerServer.shared.reload()
     }
 
     private func startMonitor(taskID: UUID, path: String) {
@@ -154,13 +155,21 @@ final class TaskTriggerCenter: ObservableObject {
     var summary: [[String: Any]] {
         AgentScheduler.shared.tasks.compactMap { task in
             guard let trigger = task.trigger else { return nil }
+            var armed = monitors[task.id] != nil
+            if trigger.kind == .webhook {
+                armed = WebhookTriggerServer.shared.listening
+            }
             var row: [String: Any] = [
                 "name": task.name,
                 "kind": trigger.kind.rawValue,
                 "value": trigger.value,
                 "enabled": task.isEnabled,
-                "armed": monitors[task.id] != nil,
+                "armed": armed,
             ]
+            if trigger.kind == .webhook, let token = trigger.token,
+               let url = WebhookTriggerServer.shared.url(for: token) {
+                row["webhookURL"] = url
+            }
             if let last = task.lastTriggeredAt {
                 row["lastTriggeredAt"] = last.timeIntervalSince1970
             }

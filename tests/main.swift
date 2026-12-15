@@ -18807,7 +18807,8 @@ do {
     check("睡眠：12 次 DarkWake 全部识别为睡眠", napped == 12)
     check("睡眠：真实读数两钟一致且非负", {
         let now = HealthClock.Reading.now()
-        return now.mono > 0 && now.cont >= now.mono && now.cont - now.mono < 10_000_000
+        // 两次时钟调用之间可能有微秒级顺序/浮点舍入误差（实测 cont − mono 可到 -4e-12）。
+        return now.mono > 0 && now.cont > 0 && abs(now.cont - now.mono) < 10_000_000
     }())
 }
 

@@ -184,8 +184,16 @@ final class TaskTriggerCenter: ObservableObject {
                 if let secret = trigger.signingSecret, !secret.isEmpty {
                     row["signingRequired"] = true
                     row["signingSecretHint"] = WebhookSignatureCore.secretHint(secret)
+                    row["requireTimestamp"] = trigger.requireTimestamp == true
+                    if let previous = trigger.previousSigningSecret, !previous.isEmpty {
+                        row["previousSecretHint"] = WebhookSignatureCore.secretHint(previous)
+                        if let expires = trigger.previousSecretExpiresAt {
+                            row["previousSecretExpiresAt"] = expires.timeIntervalSince1970
+                        }
+                    }
                 } else {
                     row["signingRequired"] = false
+                    row["requireTimestamp"] = false
                 }
             }
             if let last = task.lastTriggeredAt {

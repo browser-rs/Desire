@@ -481,8 +481,12 @@ extension AutomationServer {
                 if let raw = trigger["signingSecret"] as? String,
                    let normalized = WebhookSignatureCore.normalizedSecret(raw) {
                     step.signingSecret = normalized
-                } else if (trigger["requireSignature"] as? Bool) == true {
+                } else if (trigger["requireSignature"] as? Bool) == true
+                            || (trigger["requireTimestamp"] as? Bool) == true {
                     step.signingSecret = WebhookSignatureCore.newSecret()
+                }
+                if (trigger["requireTimestamp"] as? Bool) == true {
+                    step.requireTimestamp = true
                 }
             }
             applyTaskConditionConfig(&step, from: trigger)
@@ -494,6 +498,7 @@ extension AutomationServer {
             payload["signingRequired"] = true
             payload["signingSecret"] = secret
             payload["signingSecretHint"] = WebhookSignatureCore.secretHint(secret)
+            payload["requireTimestamp"] = parsedTrigger.requireTimestamp == true
         }
         if let parsedTrigger,
            let failure = TaskConditionCore.validate(conditions: parsedTrigger.conditions,

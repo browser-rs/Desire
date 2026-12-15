@@ -165031,6 +165031,86 @@
           }
         }
       }
+    },
+    "Require timestamp (anti-replay)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求时间戳（防重放）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求時間戳（防重放）"
+          }
+        }
+      }
+    },
+    "Sender sends X-Desire-Timestamp (Unix seconds, ±5 min) and signs \"<timestamp>.<body>\" with HMAC-SHA256 in X-Desire-Signature-256: sha256=<hex>. Replays within 10 min are rejected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送方发送 X-Desire-Timestamp（Unix 秒，允许 ±5 分钟偏差），并对 \"<timestamp>.<body>\" 计算 HMAC-SHA256 放入 X-Desire-Signature-256: sha256=<hex>。10 分钟内的重放请求会被拒绝。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發送方發送 X-Desire-Timestamp（Unix 秒，允許 ±5 分鐘偏差），並對 \"<timestamp>.<body>\" 計算 HMAC-SHA256 放入 X-Desire-Signature-256: sha256=<hex>。10 分鐘內的重放請求會被拒絕。"
+          }
+        }
+      }
+    },
+    "Require timestamp": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求时间戳"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求時間戳"
+          }
+        }
+      }
+    },
+    "Old key %@ accepted until grace expires": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧密钥 %@ 在宽限期结束前仍接受"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊密鑰 %@ 在寬限期結束前仍接受"
+          }
+        }
+      }
+    },
+    "Retire old key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用旧密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用舊密鑰"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

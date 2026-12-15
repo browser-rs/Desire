@@ -30293,6 +30293,126 @@ func testWebhookSignatureCore() {
     check("Webhook 签名：不同密钥签名不同",
           WebhookSignatureCore.signature(body: body, secret: secret)
           != WebhookSignatureCore.signature(body: body, secret: String(repeating: "b", count: 64)))
+
+    // v0.9.28 ④-1：时间戳、重放缓存与多密钥轮换窗口。
+    let now = 1_700_000_000
+    let ts = now - 10
+    let tsHeader = String(ts)
+    check("Webhook 时间戳：公开头名/容差/窗口常量",
+          WebhookSignatureCore.timestampHeaderName == "X-Desire-Timestamp"
+          && WebhookSignatureCore.timestampToleranceSeconds == 300
+          && WebhookSignatureCore.replayWindowSeconds == 600
+          && WebhookSignatureCore.maxReplayEntries == 2_048)
+    check("Webhook 时间戳：parseTimestamp 只接受 ASCII 非负十进制整数（≤12 位）",
+          WebhookSignatureCore.parseTimestamp(" 1700000000 ") == 1_700_000_000
+          && WebhookSignatureCore.parseTimestamp("0") == 0
+          && WebhookSignatureCore.parseTimestamp("999999999999") == 999_999_999_999
+          && WebhookSignatureCore.parseTimestamp(nil) == nil
+          && WebhookSignatureCore.parseTimestamp("") == nil
+          && WebhookSignatureCore.parseTimestamp("-1") == nil
+          && WebhookSignatureCore.parseTimestamp("1.5") == nil
+          && WebhookSignatureCore.parseTimestamp("+12") == nil
+          && WebhookSignatureCore.parseTimestamp("12a") == nil
+          && WebhookSignatureCore.parseTimestamp("1234567890123") == nil)
+    check("Webhook 时间戳：载荷为 \"<timestamp>.\" + 原始 body",
+          WebhookSignatureCore.timestampPayload(timestamp: 1_700_000_000, body: body)
+          == Data("1700000000.".utf8) + body
+          && WebhookSignatureCore.signature(timestamp: 1_700_000_000, body: body, secret: secret)
+          == WebhookSignatureCore.signature(body: Data("1700000000.".utf8) + body, secret: secret))
+    check("Webhook 时间戳：±300s 内新鲜，±301s 拒绝",
+          WebhookSignatureCore.isFresh(timestamp: now, now: now)
+          && WebhookSignatureCore.isFresh(timestamp: now - 300, now: now)
+          && WebhookSignatureCore.isFresh(timestamp: now + 300, now: now)
+          && !WebhookSignatureCore.isFresh(timestamp: now - 301, now: now)
+          && !WebhookSignatureCore.isFresh(timestamp: now + 301, now: now))
+    let tsSig = WebhookSignatureCore.signature(timestamp: ts, body: body, secret: secret)
+    let validTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: tsHeader,
+                                              body: body, secret: secret, now: now,
+                                              requireTimestamp: true)
+    check("Webhook 时间戳：requireTimestamp 验 timestamp.body 通过并返回 usedTimestamp",
+          validTs == .valid(usedTimestamp: ts) && validTs.isValid
+          && validTs.skipReason == nil)
+    let missingTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: nil,
+                                                body: body, secret: secret, now: now,
+                                                requireTimestamp: true)
+    let blankTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: "  ",
+                                              body: body, secret: secret, now: now,
+                                              requireTimestamp: true)
+    let badTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: "abc",
+                                            body: body, secret: secret, now: now,
+                                            requireTimestamp: true)
+    let staleTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: String(now - 301),
+                                              body: body, secret: secret, now: now,
+                                              requireTimestamp: true)
+    let futureStale = WebhookSignatureCore.verify(header: tsSig, timestampHeader: String(now + 301),
+                                                  body: body, secret: secret, now: now,
+                                                  requireTimestamp: true)
+    check("Webhook 时间戳：缺失/空/格式错/过期分别给结果与 skip reason",
+          missingTs == .missingTimestamp && missingTs.skipReason == "timestamp-missing"
+          && blankTs == .missingTimestamp
+          && badTs == .invalidTimestamp && badTs.skipReason == "timestamp-invalid"
+          && staleTs == .staleTimestamp && staleTs.skipReason == "timestamp-stale"
+          && futureStale == .staleTimestamp)
+    let oldSigRejected = WebhookSignatureCore.verify(header: signed, timestampHeader: tsHeader,
+                                                     body: body, secret: secret, now: now,
+                                                     requireTimestamp: true)
+    check("Webhook 时间戳：开启后拒绝旧 body-only 签名",
+          oldSigRejected == .invalidSignature
+          && oldSigRejected.skipReason == "signature-invalid")
+    check("Webhook 时间戳：关闭时保持 body-only 兼容并忽略 timestamp 头",
+          WebhookSignatureCore.verify(header: signed, timestampHeader: nil, body: body,
+                                      secret: secret, now: now, requireTimestamp: false)
+          == .valid(usedTimestamp: nil)
+          && WebhookSignatureCore.verify(header: signed, timestampHeader: "not-a-ts",
+                                         body: body, secret: secret, now: now,
+                                         requireTimestamp: false) == .valid(usedTimestamp: nil))
+    let digest = WebhookSignatureCore.signatureDigest(" sha256=ABC ")
+    check("Webhook 重放：签名摘要归一空白/大小写为 64 位小写 hex",
+          digest.count == 64
+          && digest == WebhookSignatureCore.signatureDigest("SHA256=abc")
+          && digest.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) })
+    let taskA = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
+    let taskB = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+    let tsA = 1_700_000_100
+    var replay = ReplayGuard()
+    check("Webhook 重放：首次接受、同 task+ts+签名拒绝",
+          replay.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc", now: now)
+          && !replay.accept(taskID: taskA, timestamp: tsA, signature: "  SHA256=ABC ",
+                            now: now + 1)
+          && replay.count == 1)
+    check("Webhook 重放：不同 task / timestamp / 签名独立",
+          replay.accept(taskID: taskB, timestamp: tsA, signature: "sha256=abc", now: now + 1)
+          && replay.accept(taskID: taskA, timestamp: tsA + 1, signature: "sha256=abc", now: now + 2)
+          && replay.accept(taskID: taskA, timestamp: tsA, signature: "sha256=def", now: now + 3)
+          && replay.count == 4)
+    var windowed = ReplayGuard()
+    check("Webhook 重放：600s 内仍拒绝，满窗淘汰后重新接受",
+          windowed.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc", now: now)
+          && !windowed.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc",
+                              now: now + 599)
+          && windowed.count == 1
+          && windowed.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc",
+                             now: now + 600)
+          && windowed.count == 1)
+    var capped = ReplayGuard()
+    for index in 0..<3 {
+        _ = capped.accept(taskID: taskA, timestamp: tsA + index,
+                          signature: "sha256=\(index)", now: now + index, maxEntries: 2)
+    }
+    check("Webhook 重放：容量上限淘汰最早条目",
+          capped.count == 2
+          && capped.accept(taskID: taskA, timestamp: tsA, signature: "sha256=0",
+                           now: now + 3, maxEntries: 2)
+          && capped.count == 2)
+    replay.reset()
+    check("Webhook 重放：reset 清空缓存", replay.count == 0)
+    var rawEntries: [ReplayGuard.Entry] = []
+    check("Webhook 重放：checkAndRecord 读写调用方 entries",
+          ReplayGuard.checkAndRecord(entries: &rawEntries, taskID: taskA, timestamp: tsA,
+                                     header: "sha256=abc", now: now)
+          && !ReplayGuard.checkAndRecord(entries: &rawEntries, taskID: taskA, timestamp: tsA,
+                                         header: "sha256=abc", now: now + 1)
+          && rawEntries.count == 1)
 }
 testWebhookSignatureCore()
 

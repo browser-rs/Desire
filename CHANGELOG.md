@@ -2,6 +2,8 @@
 ### Added
 
 - **工作流 2.3：输入参数 + 步骤重试/超时（v0.9.28 ③-1，旗舰）**：工作流新增声明式输入（最多 16 个；默认值/必填/敏感；敏感输入禁存默认值且只能手动/桥提供，`runWorkflow` 工具拒绝敏感输入；输入值只进内存、不进结果/历史/日志；`extract` 与输入同名冲突被拒），手动运行表单、编辑器输入区、桥 `/workflow/run` `inputs`/`/workflow/edit` `op=inputs` 与 `GET /workflow/list` 声明摘要全接入；步骤新增可选 `retryCount`（0–3，最多 4 次尝试、300ms 间隔）与 `timeoutSeconds`（1–60，仅 navigate/openTab/waitFor 等待），运行结果/历史记录 `attempts`；定时/离屏预检拒绝敏感输入与无默认值的必填输入，离屏拒绝显式 `inputs`；harness `WorkflowInputsCore`、E97 + `workflow-params` 21/21，`workflowedit` 快照更新。
+- **Webhook 2.0：时间戳防重放 + 多密钥轮换窗口（v0.9.28 ④-1）**：webhook 任务可开启 `requireTimestamp`（旧任务默认关兼容）：要求 `X-Desire-Timestamp`（Unix 秒，±300s）并对 `<timestamp>.<raw body>` 验 `X-Desire-Signature-256`，缺/格式错/过期/错签名统一 401 通用体并区分 skip reason；`(task, timestamp, signature)` 内存重放缓存 600s/2048 条，重复 401 记 `replay-detected` 且不触发/不占条件与节流；`rotate` 支持宽限期 `graceHours`（默认 24、钳 0..168、0 立即失效），新增 `retire` 清旧密钥，`disable` 清当前/旧密钥与时间戳要求，triggers 仅暴露 hint 与到期 epoch；任务编辑表单/任务卡加时间戳开关、旧密钥提示/到期与 Retire；桥 `/agent/tasks/webhook/signing` 与文档更新；harness `ReplayGuard`/时间戳、`webhook-replay` 25/25、`webhook-signature` 回归。
+
 
 
 ## [v0.9.27] - 2026-12-15

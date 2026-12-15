@@ -118,9 +118,15 @@ curl -s "$B/agent/archive?q=deploy"
 curl -s -X POST $B/agent/archive/restore -d '{}'
 curl -s -X POST $B/agent/archive/clear -d '{}'
 
-# Webhook HMAC 签名：enable/disable/rotate/set（完整密钥只在成功配置时回显一次）
-# 注：webhook 监听仅绑定 127.0.0.1，HMAC 覆盖原始请求体字节，不含时间戳/重放窗口
-curl -s -X POST $B/agent/tasks/webhook/signing -d '{"name":"deploy hook","action":"rotate"}'
+# Webhook HMAC 签名：enable/disable/rotate/set/retire（完整密钥只在成功配置时回显一次）
+# 默认兼容旧任务：对原始请求体字节计算 HMAC-SHA256，放 X-Desire-Signature-256: sha256=<hex>。
+# 开启 requireTimestamp=true 后：时间戳头 X-Desire-Timestamp（Unix 秒，允许 ±300 秒），
+# 签名载荷为 "<timestamp>.<原始请求体>"；缺失/格式错/过期/错误签名统一 401 通用体，
+# skip reason 区分 timestamp-missing/timestamp-invalid/timestamp-stale/signature-invalid；
+# 同一 (task, timestamp, signature) 在 600 秒内重放返回 401 并记 replay-detected（不触发/不占节流）。
+# rotate 默认 graceHours=24（0..168，0 = 旧密钥立即失效）；宽限期内旧密钥仍验签；
+# retire 清旧密钥；disable 清当前+旧密钥与时间戳开关；triggers 只给 hint 与到期 epoch。
+curl -s -X POST $B/agent/tasks/webhook/signing -d '{"name":"deploy hook","action":"rotate","graceHours":24}'
 
 # 阅读器自定义配色（custom 主题三色）
 curl -s -X POST $B/reader/settings -d '{"theme":"custom","customBackground":"#FBF7EE","customText":"#2B2620","customAccent":"#2F6FEB"}'

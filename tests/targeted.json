@@ -2342,6 +2342,18 @@
         }
       ]
     },
+    "webhook-replay": {
+      "what": "Webhook 2.0（v0.9.28 ④-1）：时间戳防重放 + 多密钥轮换宽限（±300s/600s 重放缓存、rotate graceHours/retire/disable、旧任务兼容）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webhook-replay-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "webhook-trigger": {
       "what": "Webhook 触发（v0.9.24 ④-1）：本机监听/任务 URL/POST 触发/节流 429/404/405/413/多任务隔离/轮换 token/停用停听",
       "checks": [

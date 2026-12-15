@@ -520,15 +520,17 @@ struct AgentTaskEditorSheet: View {
     /// Webhook HMAC 签名（v0.9.27 ④-1）：勾选后要求 X-Desire-Signature-256；
     /// 密钥留空表示保存时自动生成。
     @State private var triggerRequireSignature = false
+    @State private var triggerRequireTimestamp = false
     @State private var triggerSigningSecret = ""
     /// 任务时区（IANA；空 = 本机）。
     @State private var taskTimeZone = ""
 
     init(initialTriggerKind: String = "", initialRequireSignature: Bool = false,
-         initialSigningSecret: String = "") {
+         initialSigningSecret: String = "", initialRequireTimestamp: Bool = false) {
         _triggerKind = State(initialValue: initialTriggerKind)
         _triggerRequireSignature = State(initialValue: initialRequireSignature)
         _triggerSigningSecret = State(initialValue: initialSigningSecret)
+        _triggerRequireTimestamp = State(initialValue: initialRequireTimestamp)
     }
 
     var body: some View {
@@ -624,7 +626,12 @@ struct AgentTaskEditorSheet: View {
                             .help(String(localized: "Copy signing secret"))
                             .accessibilityIdentifier("task.trigger.copySecret")
                         }
-                        Text(String(localized: "Sender signs the raw body with HMAC-SHA256 and sends X-Desire-Signature-256: sha256=<hex>."))
+                        Toggle(String(localized: "Require timestamp (anti-replay)"), isOn: $triggerRequireTimestamp)
+                            .font(.system(size: 11))
+                            .accessibilityIdentifier("task.trigger.requireTimestamp")
+                        Text(triggerRequireTimestamp
+                             ? String(localized: "Sender sends X-Desire-Timestamp (Unix seconds, ±5 min) and signs \"<timestamp>.<body>\" with HMAC-SHA256 in X-Desire-Signature-256: sha256=<hex>. Replays within 10 min are rejected.")
+                             : String(localized: "Sender signs the raw body with HMAC-SHA256 and sends X-Desire-Signature-256: sha256=<hex>."))
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
@@ -936,6 +943,7 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
                 if triggerRequireSignature {
                     step.signingSecret = WebhookSignatureCore.normalizedSecret(trimmedSigningSecret)
                         ?? WebhookSignatureCore.newSecret()
+                    if triggerRequireTimestamp { step.requireTimestamp = true }
                 }
             }
             if kind == .feed {
@@ -1157,8 +1165,24 @@ private struct AgentTaskCard: View {
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("task.webhook.copySecret")
+                        Toggle(String(localized: "Require timestamp"), isOn: Binding(
+                            get: { trigger.requireTimestamp == true },
+                            set: { enabled in
+                                var updated = trigger
+                                updated.requireTimestamp = enabled ? true : nil
+                                store.setTrigger(updated, for: task.id)
+                            }))
+                        .toggleStyle(.checkbox)
+                        .controlSize(.mini)
+                        .font(.system(size: 9.5))
+                        .accessibilityIdentifier("task.webhook.requireTimestamp")
                         Button(String(localized: "Rotate signing key")) {
                             var updated = trigger
+                            if let old = updated.signingSecret,
+                               let normalized = WebhookSignatureCore.normalizedSecret(old) {
+                                updated.previousSigningSecret = normalized
+                                updated.previousSecretExpiresAt = Date().addingTimeInterval(24 * 3600)
+                            }
                             updated.signingSecret = WebhookSignatureCore.newSecret()
                             store.setTrigger(updated, for: task.id)
                         }
@@ -1166,6 +1190,28 @@ private struct AgentTaskCard: View {
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("task.webhook.rotateSecret")
+                    }
+                    if let previous = trigger.previousSigningSecret, !previous.isEmpty {
+                        HStack(spacing: 5) {
+                            Text(String(format: String(localized: "Old key %@ accepted until grace expires"), "••••" + WebhookSignatureCore.secretHint(previous)))
+                                .font(.system(size: 9))
+                                .foregroundStyle(.secondary)
+                            if let expires = trigger.previousSecretExpiresAt {
+                                Text(expires, format: .dateTime.hour().minute())
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Button(String(localized: "Retire old key")) {
+                                var updated = trigger
+                                updated.previousSigningSecret = nil
+                                updated.previousSecretExpiresAt = nil
+                                store.setTrigger(updated, for: task.id)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("task.webhook.retireSecret")
+                        }
                     }
                 }
             }

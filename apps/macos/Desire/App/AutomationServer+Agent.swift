@@ -131,8 +131,9 @@ extension AutomationServer {
                        : ["ok": false, "reason": "the trailing message is not an unanswered user prompt"]
     }
 
-    /// Webhook HMAC 签名配置（v0.9.27 ④-1）：enable/disable/rotate/set。
-    /// 完整密钥只在成功 enable/rotate/set 时回显一次；列表/triggers 只给 hint。
+    /// Webhook HMAC 签名配置（v0.9.27 ④-1；v0.9.28 ④-1 时间戳/轮换宽限）：
+    /// enable/disable/rotate/set/retire。完整密钥只在成功 enable/rotate/set 时回显一次；
+    /// 列表/triggers 只给 hint。
     static func webhookSigningAction(_ body: [String: Any]) -> [String: Any] {
         guard let name = Self.string(body, "name"), !name.isEmpty,
               let task = AgentScheduler.shared.tasks.first(where: {
@@ -144,33 +145,69 @@ extension AutomationServer {
             return ["ok": false, "error": "task has no webhook trigger"]
         }
         let action = (Self.string(body, "action") ?? "").lowercased()
+        if let flag = body["requireTimestamp"] as? Bool {
+            trigger.requireTimestamp = flag ? true : nil
+        }
+        func payload(_ secret: String, includePrevious: Bool = true) -> [String: Any] {
+            var row: [String: Any] = [
+                "ok": true, "name": task.name, "signingRequired": true,
+                "requireTimestamp": trigger.requireTimestamp == true,
+                "signingSecret": secret,
+                "signingSecretHint": WebhookSignatureCore.secretHint(secret),
+            ]
+            if includePrevious, let previous = trigger.previousSigningSecret,
+               !previous.isEmpty {
+                row["previousSecretHint"] = WebhookSignatureCore.secretHint(previous)
+                if let expires = trigger.previousSecretExpiresAt {
+                    row["previousSecretExpiresAt"] = expires.timeIntervalSince1970
+                }
+            }
+            return row
+        }
         switch action {
         case "enable":
             if let existing = trigger.signingSecret,
                let normalized = WebhookSignatureCore.normalizedSecret(existing) {
                 trigger.signingSecret = normalized
                 AgentScheduler.shared.setTrigger(trigger, for: task.id)
-                return ["ok": true, "name": task.name, "signingRequired": true,
-                        "signingSecret": normalized,
-                        "signingSecretHint": WebhookSignatureCore.secretHint(normalized)]
+                return payload(normalized)
             }
             let secret = WebhookSignatureCore.newSecret()
             trigger.signingSecret = secret
             AgentScheduler.shared.setTrigger(trigger, for: task.id)
-            return ["ok": true, "name": task.name, "signingRequired": true,
-                    "signingSecret": secret,
-                    "signingSecretHint": WebhookSignatureCore.secretHint(secret)]
+            return payload(secret)
         case "disable":
             trigger.signingSecret = nil
+            trigger.requireTimestamp = nil
+            trigger.previousSigningSecret = nil
+            trigger.previousSecretExpiresAt = nil
             AgentScheduler.shared.setTrigger(trigger, for: task.id)
-            return ["ok": true, "name": task.name, "signingRequired": false]
+            return ["ok": true, "name": task.name, "signingRequired": false,
+                    "requireTimestamp": false]
         case "rotate":
+            let rawGrace = (body["graceHours"] as? Int)
+                ?? (body["graceHours"] as? NSNumber)?.intValue ?? 24
+            let graceHours = min(168, max(0, rawGrace))
+            if graceHours > 0,
+               let old = trigger.signingSecret,
+               let normalizedOld = WebhookSignatureCore.normalizedSecret(old) {
+                trigger.previousSigningSecret = normalizedOld
+                trigger.previousSecretExpiresAt = Date().addingTimeInterval(Double(graceHours) * 3600)
+            } else {
+                trigger.previousSigningSecret = nil
+                trigger.previousSecretExpiresAt = nil
+            }
             let secret = WebhookSignatureCore.newSecret()
             trigger.signingSecret = secret
             AgentScheduler.shared.setTrigger(trigger, for: task.id)
-            return ["ok": true, "name": task.name, "signingRequired": true,
-                    "signingSecret": secret,
-                    "signingSecretHint": WebhookSignatureCore.secretHint(secret)]
+            var row = payload(secret)
+            row["graceHours"] = graceHours
+            return row
+        case "retire":
+            trigger.previousSigningSecret = nil
+            trigger.previousSecretExpiresAt = nil
+            AgentScheduler.shared.setTrigger(trigger, for: task.id)
+            return ["ok": true, "name": task.name, "previousSecretCleared": true]
         case "set":
             guard let raw = Self.string(body, "secret"),
                   let normalized = WebhookSignatureCore.normalizedSecret(raw) else {
@@ -178,11 +215,9 @@ extension AutomationServer {
             }
             trigger.signingSecret = normalized
             AgentScheduler.shared.setTrigger(trigger, for: task.id)
-            return ["ok": true, "name": task.name, "signingRequired": true,
-                    "signingSecret": normalized,
-                    "signingSecretHint": WebhookSignatureCore.secretHint(normalized)]
+            return payload(normalized)
         default:
-            return ["ok": false, "error": "action must be enable|disable|rotate|set"]
+            return ["ok": false, "error": "action must be enable|disable|rotate|set|retire"]
         }
     }
 

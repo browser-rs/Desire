@@ -631,6 +631,8 @@ struct Toolbar: View {
                     onTextChange(newValue)
                 }
             )
+            .frame(minWidth: 80, maxWidth: .infinity)
+            .layoutPriority(1)
 
             if isSiteJavaScriptDisabled {
                 Button {
@@ -647,28 +649,30 @@ struct Toolbar: View {
                 .help("JavaScript is disabled for this site — click to re-enable")
             }
 
-            HoverIcon(systemName: isReadingMode ? "doc.text.fill" : "doc.text", action: actions.toggleReader, disabled: tab.isOnNewTabPage, help: isReadingMode ? "Exit Reader Mode" : "Reader Mode")
-                .foregroundStyle(isReadingMode ? appAccent : .secondary)
+            if !isUrlFocused {
+                HoverIcon(systemName: isReadingMode ? "doc.text.fill" : "doc.text", action: actions.toggleReader, disabled: tab.isOnNewTabPage, help: isReadingMode ? "Exit Reader Mode" : "Reader Mode")
+                    .foregroundStyle(isReadingMode ? appAccent : .secondary)
 
-            HoverIcon(systemName: isBookmarked ? "bookmark.fill" : "bookmark", action: actions.toggleBookmark, disabled: tab.isOnNewTabPage, help: isBookmarked ? "Remove Bookmark" : "Bookmark This Page")
-                .foregroundStyle(isBookmarked ? appAccent : .secondary)
+                HoverIcon(systemName: isBookmarked ? "bookmark.fill" : "bookmark", action: actions.toggleBookmark, disabled: tab.isOnNewTabPage, help: isBookmarked ? "Remove Bookmark" : "Bookmark This Page")
+                    .foregroundStyle(isBookmarked ? appAccent : .secondary)
+            }
 
             searchEngineButton
         }
-        .padding(.horizontal, 8)
-        .frame(height: 30)
+        .padding(.horizontal, 10)
+        .frame(height: 34)
         .background(
             // v0.8.95：输入框要"看得出来"。旧版用 controlBackgroundColor，在
             // `.bar` 材质上两种主题里几乎同色（用户反馈"背景没了"）——改成
             // 跟随主题的浅填充 + 细描边：浅色下淡灰、深色下淡白，都看得见。
             Capsule()
-                .fill(isUrlFocused ? appAccent.opacity(0.10) : Color.primary.opacity(0.06))
+                .fill(isUrlFocused ? appAccent.opacity(0.06) : Color.primary.opacity(0.06))
                 .overlay(
                     Capsule()
                         .strokeBorder(
-                            isUrlFocused ? appAccent.opacity(0.45) :
+                            isUrlFocused ? appAccent.opacity(0.65) :
                             tab.isIncognito ? Color.purple.opacity(0.35) :
-                            Color.primary.opacity(0.12), lineWidth: 0.5)
+                            Color.primary.opacity(0.12), lineWidth: isUrlFocused ? 1.5 : 0.5)
                 )
                 .animation(.transitionNormal, value: isUrlFocused)
         )

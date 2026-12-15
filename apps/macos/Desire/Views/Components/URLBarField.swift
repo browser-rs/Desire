@@ -31,6 +31,13 @@ struct URLBarField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.font = NSFont.systemFont(ofSize: 13)
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.lineBreakMode = .byClipping
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setAccessibilityIdentifier("addressBarInput")
+        field.setAccessibilityLabel(String(localized: "Search or enter address"))
         field.textColor = NSColor.labelColor
         field.placeholderString = String(localized: "Search or enter address")
         field.delegate = context.coordinator
@@ -85,6 +92,7 @@ struct URLBarField: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: NSTextField, coordinator: Coordinator) {
+        (nsView as? URLTextField)?.restoreEditorOptions()
         if let observer = coordinator.observer {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -155,12 +163,14 @@ struct URLBarField: NSViewRepresentable {
         }
 
         func controlTextDidBeginEditing(_ obj: Notification) {
+            (obj.object as? URLTextField)?.configureEditor()
             // 这个通知是 `updateNSView` 里 `becomeFirstResponder()` **同步**发出来的，
             // 所以在 SwiftUI 更新事务里 → 跳一帧再改状态。
             Task { @MainActor in if !parent.isFocused { parent.isFocused = true } }
         }
 
         func controlTextDidEndEditing(_ obj: Notification) {
+            (obj.object as? URLTextField)?.restoreEditorOptions()
             Task { @MainActor in
                 // 跳一帧之后**再看一眼真实状态**：这个通知可能是瞬态（下拉出现、重新聚焦）
                 // 带来的余波，等到这一帧时用户往往已经在打字了 —— 那时误报"失焦"会把输入
@@ -243,6 +253,22 @@ struct URLBarField: NSViewRepresentable {
 /// NSTextField that draws no focus ring and keeps its field editor transparent,
 /// so it can sit inside a SwiftUI Capsule without producing a nested "blue box + black box" look.
 final class URLTextField: NSTextField {
+    private weak var configuredEditor: NSTextView?
+    private var editorOptions: (quotes: Bool, dashes: Bool, replacement: Bool,
+                                correction: Bool, spelling: Bool, grammar: Bool)?
+
+    func restoreEditorOptions() {
+        guard let editor = configuredEditor, let options = editorOptions else { return }
+        editor.isAutomaticQuoteSubstitutionEnabled = options.quotes
+        editor.isAutomaticDashSubstitutionEnabled = options.dashes
+        editor.isAutomaticTextReplacementEnabled = options.replacement
+        editor.isAutomaticSpellingCorrectionEnabled = options.correction
+        editor.isContinuousSpellCheckingEnabled = options.spelling
+        editor.isGrammarCheckingEnabled = options.grammar
+        configuredEditor = nil
+        editorOptions = nil
+    }
+
     override var focusRingType: NSFocusRingType {
         get { .none }
         set { }
@@ -250,18 +276,34 @@ final class URLTextField: NSTextField {
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
-        clearEditorBackground()
+        configureEditor()
         return ok
     }
 
     override func resignFirstResponder() -> Bool {
-        let ok = super.resignFirstResponder()
-        clearEditorBackground()
-        return ok
+        return super.resignFirstResponder()
     }
 
-    private func clearEditorBackground() {
+    fileprivate func configureEditor() {
         guard let editor = currentEditor() as? NSTextView else { return }
+        // 同一窗口共享 field editor，离开地址栏时恢复原来的文本选项。
+        if configuredEditor !== editor {
+            restoreEditorOptions()
+            configuredEditor = editor
+            editorOptions = (editor.isAutomaticQuoteSubstitutionEnabled,
+                             editor.isAutomaticDashSubstitutionEnabled,
+                             editor.isAutomaticTextReplacementEnabled,
+                             editor.isAutomaticSpellingCorrectionEnabled,
+                             editor.isContinuousSpellCheckingEnabled,
+                             editor.isGrammarCheckingEnabled)
+        }
+        // URL/查询词必须保留用户原始输入，不能套用正文编辑的智能替换。
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isContinuousSpellCheckingEnabled = false
+        editor.isGrammarCheckingEnabled = false
         editor.backgroundColor = .clear
         editor.drawsBackground = true
         editor.textColor = NSColor.labelColor

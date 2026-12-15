@@ -1165,11 +1165,15 @@ private struct AgentTaskCard: View {
 }
 
 
-/// 单任务运行历史（v0.8.82 批 2）：RunRecord 已含 prompt/output/catchUp。
+/// 单任务运行历史 2.0（v0.9.25 ④-1）：失败分类、提示词回看、指定历史重放。
 private struct AgentTaskRunsSheet: View {
     @ObservedObject private var store = AgentScheduler.shared
     let task: AgentScheduler.ScheduledTask
     @Environment(\.dismiss) private var dismiss
+
+    @State private var expandedPrompts = Set<UUID>()
+    @State private var replayTarget: AgentScheduler.RunRecord?
+    @State private var note: String?
 
     private var runs: [AgentScheduler.RunRecord] {
         store.runs.filter { $0.taskName == task.name }.prefix(20).map { $0 }
@@ -1184,6 +1188,12 @@ private struct AgentTaskRunsSheet: View {
                 Button(String(localized: "Done")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
             if runs.isEmpty {
                 Text(String(localized: "No runs yet."))
                     .font(.system(size: 12))
@@ -1193,52 +1203,145 @@ private struct AgentTaskRunsSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(runs) { run in
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: icon(run))
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(color(run))
-                                    Text(run.status)
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                    if run.catchUp == true {
-                                        Text(String(localized: "caught up"))
-                                            .font(.system(size: 9))
-                                            .foregroundStyle(.orange)
-                                    }
-                                    Spacer()
-                                    Text(Self.format(run.firedAt))
-                                        .font(.system(size: 9.5, design: .monospaced))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                if let error = run.error, !error.isEmpty {
-                                    Text(error)
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.red)
-                                        .lineLimit(3)
-                                }
-                                if let output = run.output, !output.isEmpty {
-                                    Text(output)
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(6)
-                                        .textSelection(.enabled)
-                                }
-                                if run.attempts > 1 {
-                                    Text(String(format: String(localized: "%lld attempts"), run.attempts))
-                                        .font(.system(size: 9))
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                            .padding(8)
-                            .background(RoundedRectangle(cornerRadius: 7)
-                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+                            runRow(run)
                         }
                     }
                 }
             }
         }
         .padding(16)
-        .frame(width: 520, height: 460)
+        .frame(width: 560, height: 500)
+        .alert(String(localized: "Replay Run"), isPresented: Binding(
+            get: { replayTarget != nil },
+            set: { if !$0 { replayTarget = nil } }
+        )) {
+            Button(String(localized: "Replay"), role: .destructive) {
+                if let target = replayTarget {
+                    switch store.rerun(recordID: target.id) {
+                    case .success(let id):
+                        let shortID = String(id.uuidString.prefix(8))
+                        note = String(localized: "Replayed as run \(shortID).")
+                    case .failure(let failure):
+                        note = String(localized: "Replay failed: \(failure.rawValue)")
+                    }
+                }
+                replayTarget = nil
+            }
+            Button(String(localized: "Cancel"), role: .cancel) { replayTarget = nil }
+        } message: {
+            Text(String(localized: "Replay will run this task again with the saved prompt and context. It may repeat side effects such as sending mail or submitting forms."))
+        }
+        .accessibilityIdentifier("task.runs.sheet")
+    }
+
+    @ViewBuilder
+    private func runRow(_ run: AgentScheduler.RunRecord) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: icon(run))
+                    .font(.system(size: 10))
+                    .foregroundStyle(color(run))
+                Text(run.status)
+                    .font(.system(size: 10.5, weight: .semibold))
+                if let origin = run.origin, !origin.isEmpty {
+                    Text(origin)
+                        .font(.system(size: 9))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                        .foregroundStyle(.secondary)
+                }
+                if run.catchUp == true {
+                    Text(String(localized: "caught up"))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.orange)
+                }
+                if let category = TaskRunHistoryCore.category(
+                    status: run.status, success: run.success, error: run.error) {
+                    Text(category.title)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .help(category.hint)
+                        .accessibilityIdentifier("task.run.category.\(run.id.uuidString)")
+                }
+                Spacer()
+                Text(Self.format(run.firedAt))
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            if let error = run.error, !error.isEmpty {
+                Text(error)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+                    .lineLimit(3)
+            }
+            if let output = run.output, !output.isEmpty {
+                Text(output)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(6)
+                    .textSelection(.enabled)
+            }
+            if expandedPrompts.contains(run.id) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(localized: "Prompt"))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(TaskRunHistoryCore.preview(run.prompt ?? String(localized: "(none saved)")))
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                    if let context = run.context, !context.isEmpty {
+                        Text(String(localized: "Trigger context"))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(TaskRunHistoryCore.preview(context))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 5)
+                    .fill(Color(nsColor: .textBackgroundColor).opacity(0.45)))
+            }
+            HStack(spacing: 8) {
+                if run.attempts > 1 {
+                    Text(String(format: String(localized: "%lld attempts"), run.attempts))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                Button(expandedPrompts.contains(run.id)
+                       ? String(localized: "Hide Prompt")
+                       : String(localized: "Show Prompt")) {
+                    if expandedPrompts.contains(run.id) {
+                        expandedPrompts.remove(run.id)
+                    } else {
+                        expandedPrompts.insert(run.id)
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("task.run.prompt.\(run.id.uuidString)")
+                Button(String(localized: "Replay")) {
+                    replayTarget = run
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(!TaskRunHistoryCore.canReplay(recordPrompt: run.prompt,
+                                                        taskPrompt: task.prompt))
+                .help(TaskRunHistoryCore.canReplay(recordPrompt: run.prompt, taskPrompt: task.prompt)
+                      ? String(localized: "Run this task again with this run's prompt")
+                      : String(localized: "No saved prompt to replay"))
+                .accessibilityIdentifier("task.run.replay.\(run.id.uuidString)")
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 7)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
     }
 
     private func icon(_ run: AgentScheduler.RunRecord) -> String {

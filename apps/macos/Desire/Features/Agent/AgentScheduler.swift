@@ -558,6 +558,53 @@ final class AgentScheduler: ObservableObject {
     /// Delivers a task's prompt immediately, ignoring the recurrence clock.
     /// The automation bridge's fire endpoint — deterministic E2E for the
     /// scheduled-task pipeline without waiting out an interval.
+    /// 每条任务各自的重放冷却时间（同一任务 60s 内不重复重放；不同任务互不影响）。
+    private var lastReplayAt: [String: Date] = [:]
+
+    /// 重放一条历史运行（v0.9.25 ④-1）：用该记录的 prompt/context 重新投递，
+    /// 生成新 RunRecord（origin=rerun），原记录不改；任务被删/运行中/冷却中拒绝。
+    func rerun(recordID: UUID) -> Result<UUID, TaskRunHistoryCore.ReplayError> {
+        guard let record = runs.first(where: { $0.id == recordID }) else {
+            return .failure(.taskMissing)
+        }
+        guard let idx = tasks.firstIndex(where: { $0.name == record.taskName }) else {
+            return .failure(.taskMissing)
+        }
+        let task = tasks[idx]
+        guard TaskRunHistoryCore.canReplayNow(lastReplayAt: lastReplayAt[task.name]) else {
+            return .failure(.cooledDown)
+        }
+        if lockDeferredTasks[task.name] != nil || runs.contains(where: {
+            $0.taskName == task.name && ($0.status == "delivered" || $0.status == "delivered (background)"
+                || $0.status == "queued") && $0.finishedAt == nil
+        }) {
+            return .failure(.taskRunning)
+        }
+        guard let plan = TaskRunHistoryCore.replayPlan(
+            recordPrompt: record.prompt, taskPrompt: task.prompt, context: record.context) else {
+            return .failure(.noPrompt)
+        }
+        lastReplayAt[task.name] = Date()
+        let newID = UUID()
+        // 先落一条 queued 记录：锁屏/免打扰顺延时 deliver 不会立刻建记录，但重放入口
+        // 已返回 runId，历史里必须马上能查到（origin/prompt/context 就位）。
+        recordRun(RunRecord(
+            id: newID, taskName: task.name, firedAt: Date(), finishedAt: nil,
+            status: "queued", success: nil, error: nil, attempts: 1,
+            prompt: plan.prompt, context: plan.context, origin: "rerun"))
+        deliver(task: task, runID: newID, promptOverride: plan.prompt)
+        updateRun(id: newID) {
+            $0.origin = "rerun"
+            $0.context = plan.context
+            if $0.prompt == nil { $0.prompt = plan.prompt }
+        }
+        if tasks.indices.contains(idx) {
+            tasks[idx].lastFiredAt = Date()
+            save()
+        }
+        return .success(newID)
+    }
+
     @discardableResult
     func fireNow(named name: String) -> Bool {
         guard let idx = tasks.firstIndex(where: { $0.name.lowercased() == name.lowercased() }) else {
@@ -675,6 +722,10 @@ final class AgentScheduler: ObservableObject {
         var promptTokens: Int? = nil
         var completionTokens: Int? = nil
         var model: String? = nil
+        /// 触发上下文（v0.9.25 ④-1）：事件/webhook/外部上下文快照，重放时原样带上。
+        var context: String? = nil
+        /// 来源标记（v0.9.25 ④-1）：schedule | event | rerun | manual ...；旧记录缺键为 nil。
+        var origin: String? = nil
     }
 
     @Published private(set) var runs: [RunRecord] = []
@@ -881,10 +932,12 @@ final class AgentScheduler: ObservableObject {
     /// E2E/调试（v0.9.23 ④-2）：追加一条运行记录（驱动 DAG 判定；不投递）。
     @discardableResult
     func seedRun(taskName: String, success: Bool?, status: String, output: String?,
-                 at: Date = Date()) -> UUID {
+                 at: Date = Date(), error: String? = nil, prompt: String? = nil,
+                 context: String? = nil, origin: String? = nil) -> UUID {
         let record = RunRecord(id: UUID(), taskName: taskName, firedAt: at, finishedAt: at,
-                               status: status, success: success, error: nil, attempts: 1,
-                               prompt: nil, output: output, catchUp: nil, scheduledFor: nil)
+                               status: status, success: success, error: error, attempts: 1,
+                               prompt: prompt, output: output, catchUp: nil, scheduledFor: nil,
+                               context: context, origin: origin)
         recordRun(record)
         return record.id
     }

@@ -107,6 +107,11 @@ final class AgentScheduler: ObservableObject {
             /// webhook HMAC 签名密钥（v0.9.27 ④-1）：32...128 hex；nil/空 = 不验签。
             /// 旧任务缺键安全（Optional 解码）。
             var signingSecret: String? = nil
+            /// v0.9.28 ④-1：要求时间戳防重放（X-Desire-Timestamp + 签名含 ts；默认关兼容旧任务）。
+            var requireTimestamp: Bool? = nil
+            /// v0.9.28 ④-1：轮换宽限期内的旧密钥与到期时刻（仅未过期时接受）。
+            var previousSigningSecret: String? = nil
+            var previousSecretExpiresAt: Date? = nil
             /// 订阅排除词（v0.9.26 ④-1）：任一命中标题/摘要即丢弃；旧任务缺键 = nil。
             var excludeKeywords: [String]? = nil
             /// 触发条件（v0.9.26 ④-1）：feed/webhook 的 AND 条件列表；旧任务缺键 = nil。

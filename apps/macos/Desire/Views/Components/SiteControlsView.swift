@@ -576,6 +576,7 @@ struct SiteControlsView: View {
     private var fontSummary: String {
         var parts: [String] = []
         parts.append(font.minFontSize > 0 ? "\(font.minFontSize) px" : String(localized: "Off"))
+        if font.textScale != 100 { parts.append("\(font.textScale)%") }
         if !font.fontFamily.isEmpty { parts.append(font.fontFamily) }
         return parts.joined(separator: " · ")
     }

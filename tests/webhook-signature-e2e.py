@@ -208,7 +208,7 @@ def main() -> int:
            (status, body))
 
         rotated = call("POST", "/agent/tasks/webhook/signing",
-                       {"name": name_b, "action": "rotate"})
+                       {"name": name_b, "action": "rotate", "graceHours": 0})
         new_secret = rotated.get("signingSecret") or ""
         deploy_body = json.dumps({"event": "deploy"}).encode()
         old_res = post_raw(url_b, deploy_body, sign(secret_b, deploy_body))

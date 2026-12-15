@@ -2342,6 +2342,42 @@
         }
       ]
     },
+    "mcp-catalog": {
+      "what": "MCP 提示与资源工作台（v0.9.28 ②-1）：目录/参数必填本地拦截/渲染预览 20k/资源读取 60k/refresh 新 prompt/未知错误/mcpcatalog 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/mcp-catalog-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "text-zoom": {
+      "what": "网页纯文本缩放（v0.9.28 ①-1）：textScale=150/90 只缩放文字不改图片/布局、动态节点、min+scale 组合、100 还原、站点隔离、桥/总览/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/text-zoom-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "webhook-replay": {
+      "what": "Webhook 2.0（v0.9.28 ④-1）：时间戳防重放 + 多密钥轮换宽限（±300s/600s 重放缓存、rotate graceHours/retire/disable、旧任务兼容）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webhook-replay-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "webhook-trigger": {
       "what": "Webhook 触发（v0.9.24 ④-1）：本机监听/任务 URL/POST 触发/节流 429/404/405/413/多任务隔离/轮换 token/停用停听",
       "checks": [
@@ -2512,6 +2548,18 @@
             "tests/task-run-history-e2e.py"
           ],
           "timeout": 180
+        }
+      ]
+    },
+    "pdf-visual-compare": {
+      "what": "PDF 视觉对比（v0.9.28 ⑦-1）：渲染页像素差异 changed/added/removed/boxes、textless、105 页 skipped、visual=false/true 字段、加密拒绝、pdfcompare 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-visual-compare-e2e.py"
+          ],
+          "timeout": 300
         }
       ]
     },
@@ -2704,6 +2752,30 @@
         }
       ]
     },
+    "image-batch-exif": {
+      "what": "ImagePro 批量 EXIF / 隐私清理（v0.9.28 ⑥-1）：clearGPS/clearAll/字段写入/递归跳过输出目录/重名 -2/坏文件 failures/skipped/manifest/校验/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-batch-exif-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-lut-export": {
+      "what": "调色 3D LUT 烘焙导出 + 跨片段批量复用（v0.9.28 ⑤-1）：cube 头/行数/回放色差/已有 LUT 混合/33³/applylut ids+all+一步 undo/校验",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-lut-export-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "video-frame-export": {
       "what": "VideoPro PNG/JPEG 帧序列导出（尺寸/帧数/范围/调色/拒绝/工程不变/快照/静态闸门）",
       "checks": [
@@ -2737,6 +2809,18 @@
             "tests/xlsx-large-sheet-e2e.py"
           ],
           "timeout": 180
+        }
+      ]
+    },
+    "workflow-params": {
+      "what": "工作流 2.3 输入参数 + 重试/超时（input 校验/默认值/必填/敏感拒绝工具、桥 inputs 插值、历史不含值、定时/离屏预检、retry/timeout 校验与 attempts 历史、extract 变量冲突、workflowedit 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-params-e2e.py"
+          ],
+          "timeout": 300
         }
       ]
     }

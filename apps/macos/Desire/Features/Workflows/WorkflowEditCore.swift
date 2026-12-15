@@ -23,6 +23,18 @@ nonisolated enum WorkflowEditCore {
         case invalidFlow = "control-flow blocks are unbalanced or invalid"
         case tooManySteps = "step cap reached"
         case lastStep = "a workflow needs at least one step"
+        // v0.9.28 ③-1：输入参数与步骤时序
+        case tooManyInputs = "too many workflow inputs (max 16)"
+        case invalidInputName = "invalid input name"
+        case duplicateInputName = "duplicate input name"
+        case sensitiveInputDefault = "sensitive input cannot store a default value"
+        case invalidInputValue = "input value is too long"
+        case invalidInputDescription = "input description is too long"
+        case inputVariableConflict = "input name conflicts with a step variable"
+        case invalidRetryCount = "retry count must be between 0 and 3"
+        case invalidTimeout = "timeout must be between 1 and 60 seconds"
+        case timeoutNotAllowed = "timeout is only supported for navigate, openTab and waitFor steps"
+        case controlFlowTiming = "control-flow steps cannot have retry or timeout"
     }
 
     /// 和录制同一上限：步骤不是越多越好，回放失败面跟着涨。
@@ -49,7 +61,11 @@ nonisolated enum WorkflowEditCore {
         repeatCount: Int? = nil,
         variableName: String? = nil,
         extractMode: String? = nil,
-        extractAttribute: String? = nil
+        extractAttribute: String? = nil,
+        retryCount: Int? = nil,
+        clearRetryCount: Bool = false,
+        timeoutSeconds: Int? = nil,
+        clearTimeoutSeconds: Bool = false
     ) -> Result<Workflow.Step, Failure> {
         var copy = step
         if let selectors {
@@ -97,6 +113,16 @@ nonisolated enum WorkflowEditCore {
         if let extractAttribute {
             copy.extractAttribute = extractAttribute.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        if clearRetryCount {
+            copy.retryCount = nil
+        } else if let retryCount {
+            copy.retryCount = retryCount
+        }
+        if clearTimeoutSeconds {
+            copy.timeoutSeconds = nil
+        } else if let timeoutSeconds {
+            copy.timeoutSeconds = timeoutSeconds
+        }
         if let sensitive {
             copy.sensitive = sensitive
             if sensitive { copy.value = nil }
@@ -112,6 +138,9 @@ nonisolated enum WorkflowEditCore {
     }
 
     private static func validate(_ step: Workflow.Step) -> Result<Workflow.Step, Failure> {
+        if let timing = WorkflowInputsCore.timingFailure(for: step) {
+            return .failure(mapInputsFailure(timing))
+        }
         guard WorkflowLogic.isValid(step) else {
             switch step.kind {
             case .navigate: return .failure(.missingURL)
@@ -170,6 +199,38 @@ nonisolated enum WorkflowEditCore {
             var copy = steps
             copy.insert(valid, at: index)
             return .success(copy)
+        }
+    }
+
+    /// 输入声明校验（v0.9.28 ③-1）：编辑器保存与桥 op=inputs 共用。
+    static func inputsValidation(_ inputs: [Workflow.Input]?,
+                                 steps: [Workflow.Step]) -> Failure? {
+        if let failure = WorkflowInputsCore.validationFailure(inputs: inputs, steps: steps) {
+            return mapInputsFailure(failure)
+        }
+        return timingValidation(steps)
+    }
+
+    static func timingValidation(_ steps: [Workflow.Step]) -> Failure? {
+        if let failure = WorkflowInputsCore.stepsTimingFailure(steps) {
+            return mapInputsFailure(failure)
+        }
+        return nil
+    }
+
+    static func mapInputsFailure(_ failure: WorkflowInputsCore.Failure) -> Failure {
+        switch failure {
+        case .tooManyInputs: return .tooManyInputs
+        case .invalidInputName: return .invalidInputName
+        case .duplicateInputName: return .duplicateInputName
+        case .sensitiveDefaultForbidden: return .sensitiveInputDefault
+        case .inputValueTooLong, .unknownInput, .missingRequiredInput: return .invalidInputValue
+        case .inputDescriptionTooLong: return .invalidInputDescription
+        case .inputNameConflict: return .inputVariableConflict
+        case .invalidRetryCount: return .invalidRetryCount
+        case .invalidTimeout: return .invalidTimeout
+        case .timeoutNotAllowed: return .timeoutNotAllowed
+        case .controlFlowTiming: return .controlFlowTiming
         }
     }
 

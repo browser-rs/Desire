@@ -310,6 +310,50 @@ extension AutomationServer {
         return ["ok": true, "id": server.id.uuidString, "transport": "http"]
     }
 
+    /// 工作台 catalog → JSON（v0.9.28 ②-1）：prompt 参数声明与 resource mime 完整回显。
+    static func mcpCatalogPayload(server: String,
+                                  catalog: MCPCatalogCore.Catalog) -> [String: Any] {
+        [
+            "ok": true,
+            "server": server,
+            "prompts": catalog.prompts.map { prompt -> [String: Any] in
+                [
+                    "name": prompt.name,
+                    "description": prompt.description,
+                    "arguments": prompt.arguments.map { argument -> [String: Any] in
+                        [
+                            "name": argument.name,
+                            "description": argument.description,
+                            "required": argument.required,
+                        ]
+                    },
+                ]
+            },
+            "resources": catalog.resources.map { resource -> [String: Any] in
+                [
+                    "uri": resource.uri,
+                    "name": resource.name.map { $0 as Any } ?? NSNull(),
+                    "description": resource.description.map { $0 as Any } ?? NSNull(),
+                    "mimeType": resource.mimeType.map { $0 as Any } ?? NSNull(),
+                ]
+            },
+        ]
+    }
+
+    /// prompt 调用 arguments：只取字符串/数字并转字符串（协议参数均为字符串）。
+    static func mcpArgumentMap(_ raw: Any?) -> [String: String] {
+        guard let dict = raw as? [String: Any] else { return [:] }
+        var out: [String: String] = [:]
+        for (key, value) in dict {
+            if let text = value as? String {
+                out[key] = text
+            } else if let number = value as? NSNumber {
+                out[key] = number.stringValue
+            }
+        }
+        return out
+    }
+
     static func reconnectMCPServer(name: String) throws -> [String: Any] {
         guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
             return ["error": "no such server"]

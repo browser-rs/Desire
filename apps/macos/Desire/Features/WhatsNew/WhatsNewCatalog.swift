@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.28", highlights: [
+            .init(icon: "checklist",
+                  title: String(localized: "Workflows that take input and retry"),
+                  detail: String(localized: "Give a workflow named inputs — required or optional, with secrets supplied only by hand — and set per-step retries and timeouts so a flaky page no longer stops the run. Input values stay out of results, history and logs.")),
+            .init(icon: "textformat.size",
+                  title: String(localized: "Scale text without stretching the page"),
+                  detail: String(localized: "Text-only zoom from 75% to 200% (global or per site) enlarges body text while images and layout widths stay put; restoring returns every original inline size.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "MCP prompts and resources workbench"),
+                  detail: String(localized: "Fill a prompt's arguments and render it in place, read resources with truncation markers, copy, insert into an Agent draft or save to a file, and refresh the catalog without reconnecting.")),
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Webhooks with timestamps and old keys"),
+                  detail: String(localized: "Reject stale or replayed webhook requests with X-Desire-Timestamp and a 10-minute replay guard, and rotate keys with a 24-hour grace window so old senders keep working until retired.")),
+            .init(icon: "camera.filters",
+                  title: String(localized: "Bake LUTs and clean photos in bulk"),
+                  detail: String(localized: "Export a clip's full grade as a .cube LUT and apply it to every video clip in one undo; batch-clear GPS or all metadata (or set title/artist/copyright/keywords) into a new folder with a manifest while sources stay untouched.")),
+            .init(icon: "doc.on.doc",
+                  title: String(localized: "PDF pixels and new document formats"),
+                  detail: String(localized: "Compare PDFs visually page by page with A/B/side-by-side/overlay views and difference boxes; read FictionBook .fb2 ebooks and flat .fodt/.fods/.fodp documents from the reader.")),
+        ]),
         .init(version: "0.9.27", highlights: [
             .init(icon: "arrow.triangle.branch",
                   title: String(localized: "Workflows that cross tabs"),

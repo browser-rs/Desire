@@ -2217,8 +2217,13 @@ extension BrowserToolProvider {
             if workflows.isEmpty { return "No saved workflows. Use startWorkflowRecording to record one." }
             return "Workflows:\n" + workflows.map { workflow in
                 let sensitive = workflow.steps.filter(\.sensitive).count
+                let inputs = workflow.inputs ?? []
+                let inputText = inputs.isEmpty ? "" : ", inputs: " + inputs.map { input in
+                    "\(input.name)\(input.required ? "*" : "")\(input.sensitive ? " (sensitive, manual only)" : "")"
+                }.joined(separator: ", ")
                 return "- \(workflow.name) [\(workflow.host)] \(workflow.steps.count) step(s)"
                     + (sensitive > 0 ? ", \(sensitive) need input at run time" : "")
+                    + inputText
             }.joined(separator: "\n")
 
         case "startWorkflowRecording":
@@ -2256,16 +2261,41 @@ extension BrowserToolProvider {
                     }
                 }
             }
+            var inputs: [String: String] = [:]
+            if let raw = args["inputs"] {
+                guard let map = raw as? [String: Any] else {
+                    return Self.fail("inputs must be an object of string values")
+                }
+                for (key, value) in map {
+                    guard let text = value as? String else {
+                        return Self.fail("inputs values must be strings")
+                    }
+                    inputs[key] = text
+                }
+            }
+            if let sensitiveInput = workflow.inputs?.first(where: {
+                $0.sensitive && inputs.keys.contains($0.name)
+            }) {
+                return Self.fail("Sensitive workflow input '\(sensitiveInput.name)' must be supplied manually, not through the runWorkflow tool")
+            }
+            switch WorkflowInputsCore.resolveInputs(inputs: workflow.inputs, provided: inputs) {
+            case .failure(let failure):
+                return Self.fail(failure.message)
+            case .success:
+                break
+            }
             let missing = WorkflowLogic.missingSensitiveValues(workflow, values: values)
             guard missing.isEmpty else {
                 return Self.fail("Missing sensitive values for steps: "
                                  + missing.map(\.uuidString).joined(separator: ", "))
             }
             let host = surface.tabManager.map { TabManagerWorkflowHost(manager: $0) }
-            let result = await WorkflowPlayer.run(workflow, values: values, in: webView,
-                                                  trigger: "tool", host: host)
+            let result = await WorkflowPlayer.run(workflow, values: values, inputs: inputs,
+                                                  in: webView, trigger: "tool", host: host)
             let lines = result.results.map { step in
-                "#\(step.index + 1) \(step.kind.rawValue): \(step.ok ? "ok" : "FAILED") — \(step.message)"
+                "#\(step.index + 1) \(step.kind.rawValue): \(step.ok ? "ok" : "FAILED")"
+                    + (step.attempts > 1 ? " (×\(step.attempts))" : "")
+                    + " — \(step.message)"
             }
             return (result.ok ? "Workflow \"\(workflow.name)\" completed:\n"
                               : "Workflow \"\(workflow.name)\" stopped:\n")
@@ -3719,9 +3749,17 @@ extension BrowserToolProvider {
                 ignoreCase: (args["ignoreCase"] as? Bool) ?? false)
             switch await PDFCompareService.compare(aURL: aURL, bURL: bURL, options: compareOptions) {
             case .success(let report):
-                let reportText = PDFCompareCore.reportMarkdown(report,
+                var reportText = PDFCompareCore.reportMarkdown(report,
                                                                titleA: aURL.lastPathComponent,
                                                                titleB: bURL.lastPathComponent)
+                if (args["visual"] as? Bool) == true {
+                    switch await PDFVisualDiffService.compare(aURL: aURL, bURL: bURL) {
+                    case .success(let visual):
+                        reportText += "\n\n" + PDFVisualDiffCore.markdown(visual)
+                    case .failure(let failure):
+                        reportText += "\n\n## Visual Comparison\nVisual comparison unavailable: \(failure.localizedDescription)"
+                    }
+                }
                 let capped = String(reportText.prefix(60_000))
                 return capped.count < reportText.count ? capped + "\n…[truncated at 60000 chars]" : capped
             case .failure(let failure):
@@ -3864,7 +3902,7 @@ extension BrowserToolProvider {
                 let ext = fileURL.pathExtension.lowercased()
                 // EPUB（v0.9.3 可选轨道 ③）/ ODP/ODG（v0.9.25 ⑫-1）：zip + 内部 XML
                 // 取文，只走随包 Rust 提取器（textutil 不支持这些容器）。
-                if ["epub", "odp", "odg", "xps", "oxps", "vsdx", "vsdm"].contains(ext) {
+                if ["epub", "odp", "odg", "fodt", "fods", "fodp", "fb2", "xps", "oxps", "vsdx", "vsdm"].contains(ext) {
                     guard FileManager.default.fileExists(atPath: fileURL.path) else {
                         return Self.fail("File not found: \(fileURL.path)")
                     }
@@ -3872,8 +3910,17 @@ extension BrowserToolProvider {
                         "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
                        let text = value["text"] as? String, !text.isEmpty {
                         var out = "Document text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
-                        if ext == "odp", let slides = value["slideCount"] as? Int, slides > 0 {
+                        if ["odp", "fodp"].contains(ext),
+                           let slides = value["slideCount"] as? Int, slides > 0 {
                             out += "\n\nSlides: \(slides)"
+                        }
+                        if ext == "fods", let sheets = value["sheets"] as? [Any],
+                           !sheets.isEmpty {
+                            out += "\n\nSheets: \(sheets.count)"
+                        }
+                        if ext == "fb2", let sections = value["sectionCount"] as? Int,
+                           sections > 0 {
+                            out += "\n\nSections: \(sections)"
                         }
                         if ["xps", "oxps", "vsdx", "vsdm"].contains(ext),
                            let pages = value["pageCount"] as? Int, pages > 0 {

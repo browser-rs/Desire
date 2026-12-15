@@ -102,37 +102,53 @@ class SiteSettingsStore: ObservableObject {
     // MARK: - 站点字体（最小字号 + 字体族）
 
     /// 该站点**生效**的字体设置：站点显式值优先，未设跟随全局默认
-    /// （`defaultMinFontSize` / `defaultFontFamily`，设置页写入）。
+    /// （`defaultMinFontSize` / `defaultFontFamily` / `defaultTextScale`，设置页写入）。
     func effectiveFont(for domain: String) -> SiteFont {
         let global = defaultFont
         return SiteFont.resolve(
             siteMin: settings[domain]?.minFontSize,
             siteFamily: settings[domain]?.fontFamily,
             defaultMin: global.minFontSize,
-            defaultFamily: global.fontFamily
+            defaultFamily: global.fontFamily,
+            siteScale: settings[domain]?.textScale,
+            defaultScale: global.textScale
         )
     }
 
-    /// 全局默认（设置页两键的直读）。
+    /// 全局默认（设置页三键的直读）。
     var defaultFont: SiteFont {
         let defaults = AppPrefs.defaults
         return SiteFont.resolve(
             siteMin: nil,
             siteFamily: nil,
             defaultMin: defaults.object(forKey: "defaultMinFontSize") as? Int ?? 0,
-            defaultFamily: defaults.string(forKey: "defaultFontFamily") ?? ""
+            defaultFamily: defaults.string(forKey: "defaultFontFamily") ?? "",
+            siteScale: nil,
+            defaultScale: defaults.object(forKey: "defaultTextScale") as? Int
+                ?? SiteFont.defaultTextScale
         )
     }
 
     /// 站点显式值（nil = 跟随默认）——站点弹层回显用。
-    func fontOverride(for domain: String) -> (min: Int?, family: String?) {
-        (settings[domain]?.minFontSize, settings[domain]?.fontFamily)
+    func fontOverride(for domain: String) -> (min: Int?, family: String?, scale: Int?) {
+        (settings[domain]?.minFontSize, settings[domain]?.fontFamily,
+         settings[domain]?.textScale)
     }
 
     /// `value`：nil = 跟随全局；0 = 本站关闭；9–24 = 生效值（越界夹取）。
     func setMinFontSize(_ value: Int?, for domain: String) {
         guard var s = settings[domain] ?? (value == nil ? nil : SiteSettings(zoom: 1.0)) else { return }
         s.minFontSize = value.map { SiteFont.clampMin($0) }
+        settings[domain] = s
+        cleanEmpty(domain)
+        save()
+        objectWillChange.send()
+    }
+
+    /// `value`：nil = 跟随全局；75–200 = 本站纯文本缩放百分比（100 = 本站关闭）。
+    func setTextScale(_ value: Int?, for domain: String) {
+        guard var s = settings[domain] ?? (value == nil ? nil : SiteSettings(zoom: 1.0)) else { return }
+        s.textScale = value.map { SiteFont.clampTextScale($0) }
         settings[domain] = s
         cleanEmpty(domain)
         save()
@@ -228,6 +244,7 @@ class SiteSettingsStore: ObservableObject {
         settings[domain]?.autoPlay = nil
         settings[domain]?.minFontSize = nil
         settings[domain]?.fontFamily = nil
+        settings[domain]?.textScale = nil
         settings[domain]?.javaScript = nil
         cleanEmpty(domain)
         save()
@@ -241,7 +258,8 @@ class SiteSettingsStore: ObservableObject {
 
     private func cleanEmpty(_ domain: String) {
         if let s = settings[domain], s.zoom == 1.0, !s.darkMode, s.blockedSelectors.isEmpty,
-           s.autoPlay == nil, s.minFontSize == nil, s.fontFamily == nil, s.javaScript == nil,
+           s.autoPlay == nil, s.minFontSize == nil, s.fontFamily == nil,
+           s.textScale == nil, s.javaScript == nil,
            !s.muted, !s.autoBilingual, s.adBlockExempt != true {
             settings.removeValue(forKey: domain)
         }

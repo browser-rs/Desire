@@ -16,6 +16,7 @@ nonisolated enum SiteSettingsOverviewCore {
         var fontFamily: String? = nil
         var javaScript: Bool? = nil
         var adBlockExempt: Bool? = nil
+        var textScale: Int? = nil
     }
 
     struct AgentPrefInput: Equatable, Sendable {
@@ -62,6 +63,7 @@ nonisolated enum SiteSettingsOverviewCore {
         if s.muted { out.append("muted") }
         if let min = s.minFontSize { out.append("min-font:\(min)") }
         if let family = s.fontFamily, !family.isEmpty { out.append("font:\(family)") }
+        if let scale = s.textScale { out.append("text-scale:\(scale)%") }
         if let js = s.javaScript { out.append(js ? "js:on" : "js:off") }
         if s.adBlockExempt == true { out.append("adblock-exempt") }
         return out

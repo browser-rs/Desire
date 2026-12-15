@@ -512,10 +512,10 @@ final class AutomationServer {
         ep("POST", "/diag/upload", "Upload a diagnostics archive to the configured HTTPS endpoint; dryRun packages only, confirm:true is required for network", params: ["dryRun?:bool", "confirm?:bool"], example: #"-d '{"dryRun":true}'"#)
         ep("POST", "/workflow/start", "Start recording a web workflow on the active tab", example: "-d '{}'")
         ep("POST", "/workflow/stop", "Stop recording and save the workflow", params: ["name:string"], example: #"-d '{"name":"login flow"}'"#)
-        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count)", example: "…/workflow/list")
-        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive values via values map). Supports cross-tab steps (openTab/switchTab/closeTab) and page variables (extract + {{name}} in url/value/assertion.expected); extracted values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}"], example: #"-d '{"name":"login flow","values":{"<step-uuid>":"…"}}'"#)
+        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions — never runtime input values)", example: "…/workflow/list")
+        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected) and step retries/timeouts; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"order":"A-1"},"values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
-        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat|openTab|switchTab|closeTab|extract, url?/selectors?/value?/note?/assertion?/repeatCount?/variableName?/extractMode?/extractAttribute?} | replace {steps:[{kind, selectors?, value?, url?, note?, assertion?, repeatCount?, sensitive?, variableName?, extractMode?, extractAttribute?}]} (whole array must balance; assertion: {type:text-present|text-absent|selector-exists|selector-absent|title-contains|url-contains|value-equals, expected?, caseSensitive?}; repeatCount 1..50 for repeat)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"insert","index":1,"kind":"assert","assertion":{"type":"text-present","expected":"Done"}}'"#)
+        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount|retryCount|timeoutSeconds; null clears timing} | move {from,to} | delete {step|index} | insert {index, kind:..., timing?} | replace {steps:[{kind, selectors?, value?, url?, note?, sensitive?, assertion?, repeatCount?, variableName?, extractMode?, extractAttribute?, retryCount?, timeoutSeconds?}]} (whole array must balance; retryCount 0..3; timeoutSeconds 1..60 only navigate/openTab/waitFor) | inputs {inputs:[{name, description?, defaultValue?, required?, sensitive?}]} (max 16; sensitive forbids default; names cannot clash with extract/openTab variables)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"inputs","inputs":[{"name":"order","required":true}]}'"#)
         ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
         ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
@@ -523,7 +523,7 @@ final class AutomationServer {
         ep("POST", "/workflow/template", "Create a generic workflow from the template library (url defaults to the active tab)", params: ["template:dismiss-banners|load-more|expand-read-more", "url?:string"], example: #"-d '{"template":"load-more"}'"#)
         ep("POST", "/workflow/schedule", "Schedule a workflow: everyMinutes (>=5) or dailyAt \"HH:MM\"", params: ["id?/name?", "everyMinutes?:string", "dailyAt?:string"], example: #"-d '{"name":"Load more","dailyAt":"09:00"}'"#)
         ep("POST", "/workflow/unschedule", "Remove a workflow's schedule (id or name)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
-        ep("POST", "/workflow/run-offscreen", "Replay a workflow now in an off-screen webview (no tab switch)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
+        ep("POST", "/workflow/run-offscreen", "Replay a workflow now in an off-screen webview (no tab switch); uses declared input defaults only (explicit inputs rejected; sensitive inputs require a manual run)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
         ep("POST", "/workflow/suggestion/dismiss", "Dismiss the current page's workflow suggestion", example: "-d '{}'")
         ep("POST", "/backup/export", "Write a full backup JSON (settings/bookmarks/history/reading list/quick dials/Agent memory; no keys)", params: ["path:string (file or directory)"], example: #"-d '{"path":"/tmp/desire-backup.json"}'"#)
         ep("POST", "/backup/import", "Restore a backup: mode=merge (add missing) | replace (overwrite); optional domains filter", params: ["path:string", "mode?:merge|replace", "domains?:[settings|bookmarks|history|readingList|quickDials|agentMemory|readerHighlights|workflows]"], example: #"-d '{"path":"/tmp/desire-backup.json","mode":"merge","domains":["bookmarks"]}'"#)
@@ -559,6 +559,7 @@ final class AutomationServer {
         ep("POST", "/bookmarks/health/check", "Start a background bookmark link check (nothing deleted automatically)", params: ["urls?:[string]", "limit?:int"], example: #"-d '{"limit":100}'"#)
         ep("POST", "/open-url", "Open an internal deep link (desire://tools[/<tool>]) in a new tab — same path external URL opens use", params: ["url:string"], example: #"-d '{"url":"desire://tools/mortgage"}'"#)
         ep("POST", "/open-file", "Open a local file through the viewer routing (PDF/tables/images/zip/JSON/PPTX/documents/media) in a new tab — same mapping as drag-and-drop and \"Open With\"", params: ["path:string"], example: #"-d '{"path":"/tmp/probe.json"}'"#)
+        ep("POST", "/image/batch-exif", "Batch EXIF metadata / privacy cleanup (v0.9.28 ⑥-1): writes title/artist/copyright/description/keywords and/or clearGPS/clearAll into a NEW folder (default <folder>/MetadataCleaned; never overwrites sources or existing outputs; jpg/jpeg/png/heic/tiff/tif; gif/webp/psd counted skipped; max 200 files; manifest.json written)", params: ["folder:string", "output?:string", "recursive?:bool", "limit?:int (1-200)", "title?:string", "artist?:string", "copyright?:string", "description?:string", "keywords?:string|[string]", "clearGPS?:bool", "clearAll?:bool"], example: #"-d '{"folder":"/tmp/photos","clearGPS":true,"artist":"Desire"}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
@@ -570,7 +571,7 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
         ep("POST", "/video/multicam/autosync", "Auto-sync the open multicam group from the first 60 seconds of audio; writes offsets once (one undo)", example: "-d '{}'")
@@ -607,7 +608,7 @@ final class AutomationServer {
         ep("POST", "/reading-list/tags", "Replace an item's tags (comma-separated string or array; stamps LWW for sync)", params: ["url:string", "tags:string|[string]"], example: #"-d '{"url":"https://a.b","tags":"work, reading"}'"#)
         ep("POST", "/json/format", "Format/minify/sort/validate JSON text with the built-in JSON engine (same code path as the viewer and formatJSON tool)", params: ["text:string", "indent?:2|4", "sortKeys?:bool", "minify?:bool", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":1}","sortKeys":true}'"#)
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
-        ep("POST", "/documents/pdf/compare", "Compare two PDFs by page text (v0.9.25 ⑦-1): page-by-page same/changed/added/removed + line diffs + Markdown report; encrypted PDFs refused", params: ["a:string", "b:string", "ignoreWhitespace?:bool", "ignoreCase?:bool"], example: #"-d '{"a":"/tmp/old.pdf","b":"/tmp/new.pdf"}'"#)
+        ep("POST", "/documents/pdf/compare", "Compare two PDFs: page-by-page text diff (same/changed/added/removed + line diffs + Markdown report, v0.9.25 ⑦-1) and optional rendered-page visual pixel diff (v0.9.28 ⑦-1: visual=true renders pages at 800px on white, reports changedFraction/boxes/status same|changed|added|removed|unavailable|skipped with max 100 pages; visualError on visual-only failure); encrypted PDFs refused", params: ["a:string", "b:string", "ignoreWhitespace?:bool", "ignoreCase?:bool", "visual?:bool (default false)"], example: #"-d '{"a":"/tmp/old.pdf","b":"/tmp/new.pdf","visual":true}'"#)
         ep("POST", "/documents/pptx/crop-image", "Crop a PPTX picture (v0.9.25 ⑦-2): rectangular a:srcRect l/t/r/b fractions 0–0.49 (opposite sums ≤0.98; zero/nil removes crop); in-place save keeps .pptx.bak + zip/readback checks, inPlace=false writes output", params: ["path:string", "slide:int (1-based presentation order)", "imageIndex:int (0-based on that slide)", "crop?:{l,t,r,b}", "inPlace?:bool (default true)", "output?:string"], example: #"-d '{"path":"/tmp/deck.pptx","slide":2,"imageIndex":0,"crop":{"l":0.1,"t":0.05,"r":0.1,"b":0.05}}'"#)
         ep("POST", "/documents/pptx/comments", "Read/add/delete legacy PPTX slide comments (v0.9.27 ⑦-1): p:cmLst + ppt/commentAuthors.xml; add {op:add,text,author?,slide} / delete {op:delete,slide,idx}; in-place saves keep .pptx.bak, inPlace=false writes output; modern threaded comments are rejected without touching the file", params: ["path:string", "slide:int (1-based presentation order)", "op:add|delete", "idx?:int (existing comment id for delete)", "text?:string (add)", "author?:string (add; default Desire User)", "inPlace?:bool (default true)", "output?:string"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"op":"add","text":"Tighten this slide","author":"Reviewer"}'"#)
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes, comments) — same reader as the presentation viewer; returns comments/commentCount/commentsUnsupported", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
@@ -710,7 +711,7 @@ final class AutomationServer {
         ep("GET", "/quickdial", "New-tab quick dial", example: "…/quickdial")
         ep("POST", "/quickdial/add", "Add dial", params: ["title:string", "url:string"], example: #"-d '{"title":"X","url":"https://a.b"}'"#)
         ep("POST", "/quickdial/delete", "Delete by URL", params: ["url:string"], example: #"-d '{"url":"https://a.b"}'"#)
-        ep("GET", "/site-settings", "Per-host zoom/darkMode/blockedSelectors/mute/autoBilingual", params: ["host:string"], example: "…/site-settings?host=example.com")
+        ep("GET", "/site-settings", "Per-host zoom/darkMode/blockedSelectors/mute/autoBilingual/fonts(textScale)", params: ["host:string"], example: "…/site-settings?host=example.com")
         ep("POST", "/site-settings/auto-bilingual", "Toggle automatic AI bilingual translation for a site", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/darkmode", "Set per-host dark mode", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/javascript", "Per-site JavaScript: {enabled:bool} or {follow:true} (v0.8.95)", params: ["host:string", "enabled?:bool", "follow?:bool"], example: #"-d '{"host":"example.com","enabled":false}'"#)
@@ -732,7 +733,7 @@ final class AutomationServer {
         ep("GET", "/popups/blocked", "Pop-ups blocked on this page (v0.9.21 ①-1): count since the last navigation + the policy in effect for the page host", params: ["index?:int"], example: "…/popups/blocked?index=0")
         ep("POST", "/popups/allow", "Always allow pop-ups for a host (site rule allow — overrides block-pop-ups; takes effect without a reload)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/site-settings/zoom", "Set per-host zoom", params: ["host:string", "zoom:double"], example: #"-d '{"host":"example.com","zoom":1.5}'"#)
-        ep("POST", "/site-settings/font", "Per-site fonts: minFontSize (0=off)/fontFamily (''=off)/null=follow default; re-injects immediately", params: ["host", "minFontSize?", "fontFamily?"], example: #"-d '{"host":"a.b","minFontSize":16}'"#)
+        ep("POST", "/site-settings/font", "Per-site fonts: minFontSize (0=off), textScale (75-200, 100=off), fontFamily (''=off), null/omitted=leave unchanged, textScale null=follow default; re-injects immediately", params: ["host", "minFontSize?", "textScale?", "fontFamily?"], example: #"-d '{"host":"a.b","minFontSize":16,"textScale":150}'"#)
         ep("POST", "/site-settings/autoplay", "Per-site auto-play override: mode allow|block|follow (follow = global / video-site default). Takes effect on the next webview (new tab).", params: ["host:string", "mode:string"], example: #"-d '{"host":"www.youtube.com","mode":"block"}'"#)
         ep("POST", "/site-settings/mute", "Per-site mute: pages on this host load muted (and the active tab is muted now)", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"a.b","enabled":true}'"#)
         ep("POST", "/site-settings/adblock", "Per-site ad/tracker blocking exemption (v0.9.19): true pauses both rule lists for this host on the next document commit", params: ["host:string", "exempt:bool"], example: #"-d '{"host":"a.b","exempt":true}'"#)
@@ -1080,7 +1081,7 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/conditions/test", "Test task trigger conditions without firing (v0.9.26 ④-1): payload object or JSON string for webhook, or feed object {title,summary,link,author,publishedAt}", params: ["name:string", "payload?:object|string", "feed?:object"], example: #"-d '{"name":"deploy hook","payload":{"event":"deploy","branch":"main"}}'"#)
         ep("POST", "/agent/tasks/conditions", "Replace a task trigger's conditions/excludeKeywords (validated; empty array clears)", params: ["name:string", "conditions?:[object]", "excludeKeywords?:[string]"], example: #"-d '{"name":"deploy hook","conditions":[{"path":"event","op":"equals","value":"deploy"}]}'"#)
         ep("POST", "/agent/tasks/webhook/rotate", "Rotate a webhook task's token (old URL stops working immediately; v0.9.24 ④-1)", params: ["name:string"], example: #"-d '{"name":"deploy hook"}'"#)
-        ep("POST", "/agent/tasks/webhook/signing", "Enable/disable/rotate/set HMAC signature verification for a webhook task (v0.9.27 ④-1): sender signs raw body with HMAC-SHA256 in X-Desire-Signature-256: sha256=<hex>; full secret returned once on enable/rotate/set, triggers only expose hint", params: ["name:string", "action:enable|disable|rotate|set", "secret?:string (32-128 hex, for set)"], example: #"-d '{"name":"deploy hook","action":"rotate"}'"#)
+        ep("POST", "/agent/tasks/webhook/signing", "Enable/disable/rotate/set/retire HMAC signature verification for a webhook task (v0.9.27 ④-1; v0.9.28 ④-1 timestamp/rotation grace): sender signs raw body, or with requireTimestamp=true sends X-Desire-Timestamp (Unix seconds, ±300s) and signs <timestamp>.<raw body>, with HMAC-SHA256 in X-Desire-Signature-256: sha256=<hex>; replays within 600s get 401 replay-detected; rotate accepts graceHours 0-168 (default 24, 0 clears old immediately); retire clears previous; full secret returned once on enable/rotate/set, triggers only expose hints/expiry", params: ["name:string", "action:enable|disable|rotate|set|retire", "secret?:string (32-128 hex, for set)", "requireTimestamp?:bool", "graceHours?:int (0-168, default 24, for rotate)"], example: #"-d '{"name":"deploy hook","action":"rotate","graceHours":24}'"#)
         ep("POST", "/agent/tasks/trigger", "Fire a task now via the event path (force defaults true)", params: ["name:string", "force?:bool"], example: #"-d '{"name":"nightly"}'"#)
         ep("POST", "/agent/tasks/fire", "Deliver prompt now (E2E)", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/continue", "Continue a chain step using its upstream's latest successful output", params: ["name:string"], example: #"-d '{"name":"report"}'"#)
@@ -1121,6 +1122,10 @@ final class AutomationServer {
         ep("POST", "/privacy/cookie-policy", "Set cookie policy: always | never | onlyFromMainDocumentDomain (the latter compiles a real third-party block-cookies rule list)", params: ["policy:string"], example: #"-d '{"policy":"onlyFromMainDocumentDomain"}'"#)
         ep("GET", "/privacy/webrtc", "WebRTC JavaScript block state (peer connections + camera/mic/screen capture; applies to new tabs; not a network kill switch)", example: "…/privacy/webrtc")
         ep("POST", "/privacy/webrtc", "Enable/disable the WebRTC JavaScript block for new tabs", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/mcp/catalog", "MCP prompts & resources catalog for one server (v0.9.28 ②-1): prompt argument declarations + resource uri/name/description/mimeType; unknown server error", params: ["server:string"], example: "…/mcp/catalog?server=local")
+        ep("POST", "/mcp/prompt", "Render an MCP prompt through the workbench: validates declared arguments (required/4000 chars, unknown ignored) before calling the server; returns text + truncated flag (20,000 chars cap); Error: prefix on failure", params: ["server:string", "name:string", "arguments?:object"], example: #"-d '{"server":"local","name":"summarize","arguments":{"topic":"MCP"}}'"#)
+        ep("POST", "/mcp/resource", "Read an MCP resource via the workbench: URI must belong to that server's cached list; returns text + truncated flag (60,000 chars cap); Error: prefix on failure", params: ["server:string", "uri:string"], example: #"-d '{"server":"local","uri":"file:///tmp/readme.txt"}'"#)
+        ep("POST", "/mcp/catalog/refresh", "Re-fetch prompts/list + resources/list for an MCP server (replaces cache on success, keeps old cache on failure) and return the refreshed catalog", params: ["server:string"], example: #"-d '{"server":"local"}'"#)
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)
         ep("POST", "/mcp/tools", "Enable or disable one tool of an MCP server (disabled tools leave the tool list and the prompt)", params: ["name:string", "tool:string", "enabled:bool"], example: #"-d '{"name":"remote","tool":"deleteRepo","enabled":false}'"#)
@@ -1392,6 +1397,8 @@ case ("GET", "/state"):
                 // ?window=<sessionKey|UUID|windowNumber>：指定窗口读状态
                 // （自动化用自己那扇窗，不碰用户的前台窗口）。
                 return try Self.json(Self.appState(window: Self.string(query, "window")))
+            case ("POST", "/image/batch-exif"):
+                return try Self.json(await Self.imageBatchEXIFEndpoint(body))
             case ("POST", "/image/edit"):
                 // ImagePro 命令 API（UI/Agent/桥共用）。坐标 = 图片像素。
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
@@ -5413,6 +5420,56 @@ case ("GET", "/state"):
                 }
                 MCPStore.shared.signOutOAuth(for: server.id)
                 return try Self.json(["ok": true, "authorized": false])
+            case ("GET", "/mcp/catalog"):
+                let serverName = Self.string(query, "server") ?? ""
+                guard let catalog = MCPStore.shared.catalog(serverName: serverName) else {
+                    return try Self.json(["ok": false,
+                                          "error": "unknown MCP server: \(serverName)"])
+                }
+                let canonical = MCPStore.shared.server(named: serverName)?.name ?? serverName
+                return try Self.json(Self.mcpCatalogPayload(server: canonical, catalog: catalog))
+            case ("POST", "/mcp/prompt"):
+                let serverName = Self.string(body, "server") ?? ""
+                let promptName = Self.string(body, "name") ?? ""
+                guard !serverName.isEmpty, !promptName.isEmpty else {
+                    return try Self.json(["ok": false,
+                                          "error": "Error: server and name required"])
+                }
+                let arguments = Self.mcpArgumentMap(body["arguments"])
+                switch await MCPStore.shared.renderPrompt(
+                    server: serverName, name: promptName, arguments: arguments) {
+                case .success(let preview):
+                    return try Self.json(["ok": true, "text": preview.text,
+                                          "truncated": preview.truncated])
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "error": failure.message])
+                }
+            case ("POST", "/mcp/resource"):
+                let serverName = Self.string(body, "server") ?? ""
+                let uri = Self.string(body, "uri") ?? ""
+                guard !serverName.isEmpty, !uri.isEmpty else {
+                    return try Self.json(["ok": false,
+                                          "error": "Error: server and uri required"])
+                }
+                switch await MCPStore.shared.readResourcePreview(server: serverName, uri: uri) {
+                case .success(let preview):
+                    return try Self.json(["ok": true, "text": preview.text,
+                                          "truncated": preview.truncated])
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "error": failure.message])
+                }
+            case ("POST", "/mcp/catalog/refresh"):
+                let serverName = Self.string(body, "server") ?? ""
+                guard !serverName.isEmpty else {
+                    return try Self.json(["ok": false, "error": "Error: server required"])
+                }
+                switch await MCPStore.shared.refreshCatalog(serverName: serverName) {
+                case .success(let catalog):
+                    let canonical = MCPStore.shared.server(named: serverName)?.name ?? serverName
+                    return try Self.json(Self.mcpCatalogPayload(server: canonical, catalog: catalog))
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "error": failure.message])
+                }
             case ("GET", "/mcp"):
                 let store = MCPStore.shared
                 let servers = store.servers.map { server -> [String: Any] in
@@ -10727,6 +10784,182 @@ case ("GET", "/state"):
             return ["path": path, "host": host,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "imagebatchexif" {
+            // 批量 EXIF / 隐私清理 sheet（v0.9.28 ⑥-1）：夹具初始态，不触发写文件。
+            let size = NSSize(width: max(480, width ?? 540), height: max(500, height ?? 620))
+            let hostView = NSHostingView(
+                rootView: AnyView(ImageBatchEXIFSheet(initialFolder: "/Users/you/Pictures"))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("imagebatchexif-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "pdfcompare" {
+            // PDF 对比审阅（v0.9.28 ⑦-1 视觉 tab）：夹具 report，不触发异步比较。
+            let textReport = PDFCompareCore.Report(
+                pages: [
+                    PDFCompareCore.PageDiff(index: 1, status: .changed,
+                                            oldLineCount: 2, newLineCount: 2,
+                                            added: 1, removed: 1, truncated: false,
+                                            textless: false, lines: []),
+                    PDFCompareCore.PageDiff(index: 2, status: .same,
+                                            oldLineCount: 1, newLineCount: 1,
+                                            added: 0, removed: 0, truncated: false,
+                                            textless: false, lines: []),
+                ],
+                summary: PDFCompareCore.Summary(same: 1, changed: 1, added: 0,
+                                                removed: 0, totalAddedLines: 1,
+                                                totalRemovedLines: 1),
+                textlessPages: [])
+            let visualReport = PDFVisualDiffCore.report(
+                pages: [
+                    PDFVisualDiffCore.PageVisual(
+                        index: 1, status: .changed, changedPixels: 12_800,
+                        changedFraction: 0.02,
+                        boxes: [PDFVisualDiffCore.Box(x: 0.1, y: 0.2, width: 0.3,
+                                                      height: 0.2)],
+                        boxesOverflow: false),
+                    PDFVisualDiffCore.PageVisual(
+                        index: 2, status: .same, changedPixels: 0,
+                        changedFraction: 0, boxes: [], boxesOverflow: false),
+                ],
+                maxPages: 100, longEdge: 800)
+            let size = NSSize(width: max(640, width ?? 880), height: max(480, height ?? 620))
+            let hostView = NSHostingView(
+                rootView: AnyView(PDFCompareSheet(
+                    aURL: URL(fileURLWithPath: "/tmp/pdfcompare-a.pdf"),
+                    bURL: URL(fileURLWithPath: "/tmp/pdfcompare-b.pdf"),
+                    initialReport: textReport,
+                    initialVisualReport: visualReport))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("pdfcompare-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "pages": 2,
+                    "visualChanged": visualReport.summary.changed,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "mcpcatalog" {
+            // MCP 提示与资源工作台（v0.9.28 ②-1）：夹具 prompt 参数 + resource 列表，不联网。
+            let fixture = MCPCatalogCore.Catalog(
+                prompts: [
+                    MCPCatalogCore.Prompt(
+                        name: "summarize",
+                        description: "Summarize a document with a short style hint",
+                        arguments: [
+                            MCPCatalogCore.Argument(name: "topic", description: "Topic to summarize",
+                                                    required: true),
+                            MCPCatalogCore.Argument(name: "style", description: "Optional style",
+                                                    required: false),
+                        ]),
+                ],
+                resources: [
+                    MCPCatalogCore.Resource(uri: "file:///docs/readme.md", name: "readme.md",
+                                            description: "Project readme", mimeType: "text/markdown"),
+                    MCPCatalogCore.Resource(uri: "file:///docs/data.json", name: "data.json",
+                                            description: "Structured payload",
+                                            mimeType: "application/json"),
+                ])
+            let size = NSSize(width: max(520, width ?? 620), height: max(420, height ?? 560))
+            let hostView = NSHostingView(
+                rootView: AnyView(MCPCatalogSheet(serverName: "fixture-server",
+                                                  initialCatalog: fixture))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("mcpcatalog-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "prompts": fixture.prompts.count,
+                    "resources": fixture.resources.count,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "sitefont" {
+            // 站点字体弹层（v0.9.28 ①-1 加 Text Scale Picker）：动作 no-op，只看布局。
+            guard let app = AppState.live else { return ["error": "app state not ready"] }
+            let host = "example.com"
+            let size = NSSize(width: max(360, width ?? 400), height: max(300, height ?? 360))
+            let hostView = NSHostingView(
+                rootView: AnyView(SiteFontSheet(
+                    host: host, store: app.siteSettingsStore, onReapply: {}))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("sitefont-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "host": host,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "imageanimation" {
             // 逐帧动画导出弹层（v0.9.21 ⑥-1）：动作 no-op，只看布局。
             let size = NSSize(width: max(320, width ?? 380), height: max(260, height ?? 320))
@@ -11072,7 +11305,7 @@ case ("GET", "/state"):
                 startURL: "https://example.com/",
                 steps: [
                     Workflow.Step(kind: .navigate, url: "https://example.com/login",
-                                  note: "Open the login page"),
+                                  note: "Open the login page", retryCount: 1, timeoutSeconds: 20),
                     Workflow.Step(kind: .ifCondition, selectors: ["#login"],
                                   note: "If the sign-in form is shown",
                                   assertion: Workflow.Assertion(type: .selectorExists)),
@@ -11082,7 +11315,8 @@ case ("GET", "/state"):
                                   value: "alice@example.com", note: "Type the email"),
                     Workflow.Step(kind: .elseBranch, note: "Otherwise"),
                     Workflow.Step(kind: .waitFor, selectors: ["#dashboard"],
-                                  note: "Wait for the dashboard"),
+                                  note: "Wait for the dashboard",
+                                  retryCount: 2, timeoutSeconds: 10),
                     Workflow.Step(kind: .endIf, note: "End if"),
                     Workflow.Step(kind: .repeatBlock, note: "Repeat loading more",
                                   repeatCount: 3),
@@ -11096,8 +11330,13 @@ case ("GET", "/state"):
                     Workflow.Step(kind: .switchTab, value: "main", note: "Back to the form"),
                     Workflow.Step(kind: .closeTab, note: "Close the order tab"),
                     Workflow.Step(kind: .key, value: "Enter", note: "Submit"),
+                ],
+                inputs: [
+                    Workflow.Input(name: "order", description: "Order id",
+                                   defaultValue: "A-1", required: true),
+                    Workflow.Input(name: "token", required: true, sensitive: true),
                 ])
-            let size = NSSize(width: max(420, width ?? 560), height: max(420, height ?? 560))
+            let size = NSSize(width: max(420, width ?? 560), height: max(420, height ?? 640))
             let hostView = NSHostingView(
                 rootView: AnyView(WorkflowStepEditorSheet(workflow: fixture, onClose: { _ in }))
                     .appAccent(AppAccent.current)
@@ -12386,6 +12625,7 @@ case ("GET", "/state"):
                 "zoom": store.zoom(for: host),
                 "darkMode": store.darkModeEnabled(for: host),
                 "minFontSize": font.minFontSize,
+                "textScale": font.textScale,
                 "fontFamily": font.fontFamily]
     }
 
@@ -12530,8 +12770,10 @@ case ("GET", "/state"):
                 "blockedSelectors": store.blockedSelectors(for: host),
                 // 生效值（站点覆盖或全局默认解析后）+ 站点显式值（null = 跟随默认）。
                 "minFontSize": font.minFontSize,
+                "textScale": font.textScale,
                 "fontFamily": font.fontFamily,
                 "siteMinFontSize": own.min.map { $0 as Any } ?? NSNull(),
+                "siteTextScale": own.scale.map { $0 as Any } ?? NSNull(),
                 "siteFontFamily": own.family.map { $0 as Any } ?? NSNull(),
                 // 自动播放：显式覆写（null = 跟随）+ 生效档位（含视频平台默认豁免）。
                 "siteAutoPlay": siteAutoPlay,
@@ -12775,6 +13017,15 @@ case ("GET", "/state"):
                 store.setMinFontSize(Int(value), for: host)
             }
         }
+        if body.keys.contains("textScale") {
+            if body["textScale"] is NSNull {
+                store.setTextScale(nil, for: host)
+            } else if let value = body["textScale"] as? Int {
+                store.setTextScale(value, for: host)
+            } else if let value = body["textScale"] as? Double {
+                store.setTextScale(Int(value), for: host)
+            }
+        }
         if body.keys.contains("fontFamily") {
             if body["fontFamily"] is NSNull {
                 store.setFontFamily(nil, for: host)
@@ -12791,8 +13042,10 @@ case ("GET", "/state"):
         return ["ok": true,
                 "host": host,
                 "minFontSize": font.minFontSize,
+                "textScale": font.textScale,
                 "fontFamily": font.fontFamily,
                 "siteMinFontSize": own.min.map { $0 as Any } ?? NSNull(),
+                "siteTextScale": own.scale.map { $0 as Any } ?? NSNull(),
                 "siteFontFamily": own.family.map { $0 as Any } ?? NSNull()]
     }
 

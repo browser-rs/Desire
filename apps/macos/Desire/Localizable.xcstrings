@@ -164727,6 +164727,1206 @@
           }
         }
       }
+    },
+    "A workflow holds at most 16 inputs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个工作流最多 16 个输入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一個工作流最多 16 個輸入。"
+          }
+        }
+      }
+    },
+    "Add Input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增輸入"
+          }
+        }
+      }
+    },
+    "An input description is too long.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入说明过长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入說明過長。"
+          }
+        }
+      }
+    },
+    "An input value is too long.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入值过长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入值過長。"
+          }
+        }
+      }
+    },
+    "Control-flow steps cannot have retries or a timeout.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制流步骤不能设置重试或超时。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制流步驟不能設定重試或逾時。"
+          }
+        }
+      }
+    },
+    "Input names cannot reuse a step variable name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入名称不能与步骤变量名重复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入名稱不能與步驟變數名稱重複。"
+          }
+        }
+      }
+    },
+    "Input names must be unique.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入名称必须唯一。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入名稱必須唯一。"
+          }
+        }
+      }
+    },
+    "Input names must start with a letter or underscore and use only letters, digits or underscores (not main).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入名称必须以字母或下划线开头，只能包含字母、数字或下划线（不能使用 main）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入名稱必須以字母或底線開頭，只能包含字母、數字或底線（不能使用 main）。"
+          }
+        }
+      }
+    },
+    "No inputs. Add one to ask for values before replay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有输入。添加一个输入即可在回放前询问取值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有輸入。新增一個輸入即可在重播前詢問取值。"
+          }
+        }
+      }
+    },
+    "Remove input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除輸入"
+          }
+        }
+      }
+    },
+    "Required before replay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回放前必填"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重播前必填"
+          }
+        }
+      }
+    },
+    "Retry count must be between 0 and 3.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试次数必须在 0 到 3 之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試次數必須在 0 到 3 之間。"
+          }
+        }
+      }
+    },
+    "Sensitive inputs cannot store a default value.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感输入不能保存默认值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感輸入不能儲存預設值。"
+          }
+        }
+      }
+    },
+    "Sensitive inputs never store a default value and are not passable through tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感输入不会保存默认值，也不能通过工具传入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感輸入不會儲存預設值，也不能透過工具傳入"
+          }
+        }
+      }
+    },
+    "Timeout is only supported for navigate, open tab and wait steps.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超时只支持跳转、打开标签和等待步骤。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逾時只支援跳轉、開啟分頁和等待步驟。"
+          }
+        }
+      }
+    },
+    "Timeout must be between 1 and 60 seconds.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超时必须在 1 到 60 秒之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逾時必須在 1 到 60 秒之間。"
+          }
+        }
+      }
+    },
+    "Workflow inputs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流輸入"
+          }
+        }
+      }
+    },
+    "Workflow inputs — used for this run only, never saved:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流输入 — 仅用于本次运行，不会保存："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流輸入 — 僅用於本次執行，不會儲存："
+          }
+        }
+      }
+    },
+    "passed as {{name}} at run time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行时作为 {{name}} 传入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行時作為 {{name}} 傳入"
+          }
+        }
+      }
+    },
+    "Require timestamp (anti-replay)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求时间戳（防重放）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求時間戳（防重放）"
+          }
+        }
+      }
+    },
+    "Sender sends X-Desire-Timestamp (Unix seconds, ±5 min) and signs \"<timestamp>.<body>\" with HMAC-SHA256 in X-Desire-Signature-256: sha256=<hex>. Replays within 10 min are rejected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送方发送 X-Desire-Timestamp（Unix 秒，允许 ±5 分钟偏差），并对 \"<timestamp>.<body>\" 计算 HMAC-SHA256 放入 X-Desire-Signature-256: sha256=<hex>。10 分钟内的重放请求会被拒绝。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發送方發送 X-Desire-Timestamp（Unix 秒，允許 ±5 分鐘偏差），並對 \"<timestamp>.<body>\" 計算 HMAC-SHA256 放入 X-Desire-Signature-256: sha256=<hex>。10 分鐘內的重放請求會被拒絕。"
+          }
+        }
+      }
+    },
+    "Require timestamp": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求时间戳"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求時間戳"
+          }
+        }
+      }
+    },
+    "Old key %@ accepted until grace expires": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧密钥 %@ 在宽限期结束前仍接受"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊密鑰 %@ 在寬限期結束前仍接受"
+          }
+        }
+      }
+    },
+    "Retire old key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用旧密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用舊密鑰"
+          }
+        }
+      }
+    },
+    "Text Scale": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本缩放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字縮放"
+          }
+        }
+      }
+    },
+    "Scale text only without resizing images or layout widths (per site: the more menu ▸ Page Font…).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只缩放文字，不改变图片尺寸或页面布局宽度（按站点：更多菜单 ▸ Page Font…）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只縮放文字，不改變圖片尺寸或頁面版面寬度（依站點：更多選單 ▸ Page Font…）。"
+          }
+        }
+      }
+    },
+    "Minimum size raises text smaller than the limit. Text scale changes text size only and leaves images and layout widths unchanged. Font family only affects pages that do not set their own fonts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小字号会抬升小于下限的文字。文本缩放只改变文字大小，不改变图片和布局宽度。字体族只影响未自行指定字体的页面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小字號會抬升小於下限的文字。文字縮放只改變文字大小，不改變圖片和版面寬度。字體族只影響未自行指定字體的文字頁面。"
+          }
+        }
+      }
+    },
+    "Required": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必填"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必填"
+          }
+        }
+      }
+    },
+    "No arguments required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需参数。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無需參數。"
+          }
+        }
+      }
+    },
+    "Render": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染"
+          }
+        }
+      }
+    },
+    "Rendering…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染中…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染中…"
+          }
+        }
+      }
+    },
+    "Preview truncated to 20,000 characters.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览已截断至 20,000 字符。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽已截斷至 20,000 字元。"
+          }
+        }
+      }
+    },
+    "Copy Text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制文本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製文字"
+          }
+        }
+      }
+    },
+    "Insert into Agent Draft": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插入 Agent 草稿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插入 Agent 草稿"
+          }
+        }
+      }
+    },
+    "Preview truncated to 60,000 characters.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览已截断至 60,000 字符。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽已截斷至 60,000 字元。"
+          }
+        }
+      }
+    },
+    "Save to File…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存到文件…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存到檔案…"
+          }
+        }
+      }
+    },
+    "Export LUT…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 LUT…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出 LUT…"
+          }
+        }
+      }
+    },
+    "Apply LUT to All Clips": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 LUT 应用到所有片段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將 LUT 套用到所有片段"
+          }
+        }
+      }
+    },
+    "Apply this LUT to every video clip? One undo reverts all of them.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将此 LUT 应用到所有视频片段？一次撤销可全部恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將此 LUT 套用到所有影片片段？一次復原可全部還原。"
+          }
+        }
+      }
+    },
+    "Exported LUT to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 LUT 至 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已匯出 LUT 至 %@"
+          }
+        }
+      }
+    },
+    "Applied LUT to %lld clips": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将 LUT 应用到 %lld 个片段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將 LUT 套用到 %lld 個片段"
+          }
+        }
+      }
+    },
+    "Visual changed pages: %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视觉变化页：%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視覺變化頁：%lld"
+          }
+        }
+      }
+    },
+    "Visual compare": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视觉对比"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視覺對比"
+          }
+        }
+      }
+    },
+    "Visual diff": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视觉差异"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視覺差異"
+          }
+        }
+      }
+    },
+    "skipped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略過"
+          }
+        }
+      }
+    },
+    "unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法渲染"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法算繪"
+          }
+        }
+      }
+    },
+    "No visual differences": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无视觉差异"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無視覺差異"
+          }
+        }
+      }
+    },
+    "Rendering visual comparison…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在渲染视觉对比…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在算繪視覺對比…"
+          }
+        }
+      }
+    },
+    "Side by side": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "并排"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並排"
+          }
+        }
+      }
+    },
+    "Overlay opacity": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "覆盖透明度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "覆蓋透明度"
+          }
+        }
+      }
+    },
+    "No preview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無預覽"
+          }
+        }
+      }
+    },
+    "Text diff": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本差异"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字差異"
+          }
+        }
+      }
+    },
+    "Batch EXIF / Privacy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量 EXIF / 隐私清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次 EXIF / 隱私清理"
+          }
+        }
+      }
+    },
+    "Batch EXIF / Privacy…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量 EXIF / 隐私清理…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次 EXIF / 隱私清理…"
+          }
+        }
+      }
+    },
+    "Writes cleaned copies into a new folder. Source files are never modified.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将清理后的副本写入新文件夹，源文件永远不会被修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將清理後的副本寫入新資料夾，來源檔案永遠不會被修改。"
+          }
+        }
+      }
+    },
+    "Source Folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源資料夾"
+          }
+        }
+      }
+    },
+    "Output Folder (blank = MetadataCleaned)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件夹（留空 = MetadataCleaned）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出資料夾（留空 = MetadataCleaned）"
+          }
+        }
+      }
+    },
+    "Clear ALL metadata (overrides fields)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部元数据（覆盖上方字段）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部中繼資料（覆蓋上方欄位）"
+          }
+        }
+      }
+    },
+    "Clear ALL removes Exif, TIFF, IPTC, GPS and XMP; the fields above are ignored.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部会移除 Exif、TIFF、IPTC、GPS 与 XMP；上方字段会被忽略。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部會移除 Exif、TIFF、IPTC、GPS 與 XMP；上方欄位會被忽略。"
+          }
+        }
+      }
+    },
+    "Clear GPS removes the GPS dictionary only; use Clear ALL to also remove XMP.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除 GPS 只移除 GPS 字典；若要同时清除 XMP 请使用清除全部。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除 GPS 只移除 GPS 字典；若要同時清除 XMP 請使用清除全部。"
+          }
+        }
+      }
+    },
+    "Processing images…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理图片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在處理圖片…"
+          }
+        }
+      }
+    },
+    "Processed %lld/%lld images": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已处理 %lld/%lld 张图片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已處理 %lld/%lld 張圖片"
+          }
+        }
+      }
+    },
+    "Skipped: %lld · Failed: %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过：%lld · 失败：%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略過：%lld · 失敗：%lld"
+          }
+        }
+      }
+    },
+    "Workflows that take input and retry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流支持输入参数与步骤重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流支援輸入參數與步驟重試"
+          }
+        }
+      }
+    },
+    "Give a workflow named inputs — required or optional, with secrets supplied only by hand — and set per-step retries and timeouts so a flaky page no longer stops the run. Input values stay out of results, history and logs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为工作流添加命名输入（必填或可选，敏感输入只能手动提供），并给步骤设置重试次数与超时，页面偶发失败不再中断整个运行。输入值不会进入结果、历史或日志。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為工作流加入具名輸入（必填或選填，敏感輸入只能手動提供），並為步驟設定重試次數與逾時，頁面偶發失敗不再中斷整個執行。輸入值不會進入結果、歷史或日誌。"
+          }
+        }
+      }
+    },
+    "Scale text without stretching the page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只放大文字，不拉伸页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只放大文字，不拉伸頁面"
+          }
+        }
+      }
+    },
+    "Text-only zoom from 75% to 200% (global or per site) enlarges body text while images and layout widths stay put; restoring returns every original inline size.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯文本缩放在 75%–200% 间调整（全局或按站点），只放大正文文字，图片与页面布局宽度不变；恢复后还原每个元素原本的内联字号。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "純文字縮放在 75%–200% 間調整（全域或依站點），只放大正文文字，圖片與頁面版面寬度不變；還原後恢復每個元素原本的內聯字號。"
+          }
+        }
+      }
+    },
+    "MCP prompts and resources workbench": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 提示与资源工作台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 提示與資源工作台"
+          }
+        }
+      }
+    },
+    "Fill a prompt's arguments and render it in place, read resources with truncation markers, copy, insert into an Agent draft or save to a file, and refresh the catalog without reconnecting.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在工作台里填写提示参数并直接渲染预览、读取带截断标记的资源、复制内容、插入 Agent 草稿或保存文件，并可手动刷新目录而无需重新连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在工作台裡填寫提示參數並直接算繪預覽、讀取帶截斷標記的資源、複製內容、插入 Agent 草稿或儲存檔案，並可手動重新整理目錄而無需重新連線。"
+          }
+        }
+      }
+    },
+    "Webhooks with timestamps and old keys": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带时间戳与旧密钥宽限的 Webhook"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帶時間戳與舊密鑰寬限的 Webhook"
+          }
+        }
+      }
+    },
+    "Reject stale or replayed webhook requests with X-Desire-Timestamp and a 10-minute replay guard, and rotate keys with a 24-hour grace window so old senders keep working until retired.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 X-Desire-Timestamp 与 10 分钟重放缓存拒绝过期或重放请求；轮换密钥默认保留 24 小时宽限期，旧发送方仍可工作，直到手动停用旧密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 X-Desire-Timestamp 與 10 分鐘重播快取拒絕過期或重播請求；輪換密鑰預設保留 24 小時寬限期，舊發送方仍可運作，直到手動停用舊密鑰。"
+          }
+        }
+      }
+    },
+    "Bake LUTs and clean photos in bulk": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "烘焙 LUT，批量清理照片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "烘焙 LUT，批次清理照片"
+          }
+        }
+      }
+    },
+    "Export a clip's full grade as a .cube LUT and apply it to every video clip in one undo; batch-clear GPS or all metadata (or set title/artist/copyright/keywords) into a new folder with a manifest while sources stay untouched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把片段的完整调色烘焙导出为 .cube LUT，并可一步应用到所有视频片段；批量清除 GPS 或全部元数据（或写入标题/作者/版权/关键词）到带清单的新文件夹，源文件保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將片段的完整調色烘焙匯出為 .cube LUT，並可一步套用到所有影片片段；批次清除 GPS 或全部中繼資料（或寫入標題/作者/版權/關鍵詞）到含清單的新資料夾，來源檔案保持不變。"
+          }
+        }
+      }
+    },
+    "PDF pixels and new document formats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 像素对比与新文档格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 像素對比與新文件格式"
+          }
+        }
+      }
+    },
+    "Compare PDFs visually page by page with A/B/side-by-side/overlay views and difference boxes; read FictionBook .fb2 ebooks and flat .fodt/.fods/.fodp documents from the reader.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按页渲染 PDF 进行视觉对比，支持 A/B/并排/覆盖查看与差异框；文档阅读器新增 FictionBook .fb2 电子书与单文件 .fodt/.fods/.fodp 文档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐頁算繪 PDF 進行視覺對比，支援 A/B/並排/覆蓋檢視與差異框；文件閱讀器新增 FictionBook .fb2 電子書與單檔案 .fodt/.fods/.fodp 文件。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

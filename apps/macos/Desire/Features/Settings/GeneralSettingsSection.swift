@@ -111,6 +111,15 @@ struct GeneralSettingsSection: View {
                     )
                     SettingsRowDivider()
                     SettingsPickerRow(
+                        "Text Scale",
+                        subtitle: "Scale text only without resizing images or layout widths (per site: the more menu ▸ Page Font…).",
+                        systemImage: "textformat.size",
+                        selection: $settings.defaultTextScale,
+                        options: SiteFont.textScaleChoices,
+                        label: { "\($0)%" }
+                    )
+                    SettingsRowDivider()
+                    SettingsPickerRow(
                         "Default Font Family",
                         subtitle: "Used when a page doesn't set its own fonts (per site: the more menu ▸ Page Font…).",
                         systemImage: "textformat",

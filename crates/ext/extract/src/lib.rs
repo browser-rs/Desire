@@ -27,7 +27,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing (odt/odp/odg), EPUB (epub), XPS/OpenXPS (xps/oxps), Visio (vsdx/vsdm), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing/flat XML (odt/odp/odg/fodt/fodp/fods), EPUB (epub), FictionBook (fb2), XPS/OpenXPS (xps/oxps), Visio (vsdx/vsdm), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -108,6 +108,25 @@ impl Extension for Document {
         ("odp", text, None, slides, None)
       }
       "odg" => ("odg", odg(file)?, None, 0, None),
+      "fb2" => {
+        let (text, sections) = fb2(file)?;
+        (
+          "fb2",
+          text,
+          None,
+          0,
+          Some(json!({"sectionCount": sections})),
+        )
+      }
+      "fodt" => ("fodt", fodt(file)?, None, 0, None),
+      "fodp" => {
+        let (text, slides) = fodp(file)?;
+        ("fodp", text, None, slides, None)
+      }
+      "fods" => {
+        let (text, sheets) = fods(file, max_rows, max_cols)?;
+        ("fods", text, Some(sheets), 0, None)
+      }
       "xps" | "oxps" => {
         let (text, pages) = xps(file)?;
         let kind = if extension == "oxps" { "oxps" } else { "xps" };
@@ -164,7 +183,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg, xps/oxps, vsdx/vsdm, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg/fodt/fodp/fods, xps/oxps, vsdx/vsdm, epub, fb2, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };
@@ -571,7 +590,11 @@ fn odt(path: &Path) -> Result<String, ExtError> {
 /// 不读其他 zip 部件、不执行任何内容。
 fn odf_presentation_text(path: &Path, slide_headings: bool) -> Result<(String, usize), ExtError> {
   let xml = zip_entry(path, "content.xml")?;
-  let mut reader = quick_xml::Reader::from_str(&xml);
+  odf_presentation_xml(&xml, slide_headings)
+}
+
+fn odf_presentation_xml(xml: &str, slide_headings: bool) -> Result<(String, usize), ExtError> {
+  let mut reader = quick_xml::Reader::from_str(xml);
   let mut out = String::new();
   let mut in_paragraph = false;
   let mut in_cell = false;
@@ -582,7 +605,10 @@ fn odf_presentation_text(path: &Path, slide_headings: bool) -> Result<(String, u
     match reader.read_event() {
       Ok(quick_xml::events::Event::Start(event)) => {
         let name = local_name(event.name().as_ref());
-        if matches!(name.as_str(), "annotation" | "script" | "event-listener") {
+        if matches!(
+          name.as_str(),
+          "annotation" | "script" | "event-listener" | "binary-data"
+        ) {
           skip_depth += 1;
           continue;
         }
@@ -626,7 +652,10 @@ fn odf_presentation_text(path: &Path, slide_headings: bool) -> Result<(String, u
       }
       Ok(quick_xml::events::Event::End(event)) => {
         let name = local_name(event.name().as_ref());
-        if matches!(name.as_str(), "annotation" | "script" | "event-listener") {
+        if matches!(
+          name.as_str(),
+          "annotation" | "script" | "event-listener" | "binary-data"
+        ) {
           skip_depth = skip_depth.saturating_sub(1);
           continue;
         }
@@ -894,6 +923,718 @@ fn normalize_vsdx_text(raw: &str) -> String {
     .filter(|line| !line.is_empty())
     .collect();
   lines.join("\n")
+}
+
+// MARK: - FictionBook FB2 + 扁平 ODF (fodt/fods/fodp)
+
+/// XML 文本解码：UTF-8/UTF-16 LE/BE BOM 与声明、windows-1251 等
+/// encoding_rs label；UTF-8 非法字节时回退 windows-1251（FB2 常见）。
+fn decode_xml_bytes(bytes: &[u8]) -> String {
+  if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+    return String::from_utf8_lossy(&bytes[3..]).into_owned();
+  }
+  if bytes.starts_with(&[0xFF, 0xFE]) {
+    return decode_utf16_bytes(&bytes[2..], true);
+  }
+  if bytes.starts_with(&[0xFE, 0xFF]) {
+    return decode_utf16_bytes(&bytes[2..], false);
+  }
+  if bytes.len() >= 2 && bytes[0] == b'<' && bytes[1] == 0 {
+    return decode_utf16_bytes(bytes, true);
+  }
+  if bytes.len() >= 2 && bytes[0] == 0 && bytes[1] == b'<' {
+    return decode_utf16_bytes(bytes, false);
+  }
+  if let Some(label) = xml_declared_encoding(bytes) {
+    let lower = label.to_ascii_lowercase();
+    if lower.starts_with("utf-16") {
+      let little = lower.contains("le") || !lower.contains("be") && bytes.get(1) == Some(&0);
+      return decode_utf16_bytes(bytes, little);
+    }
+    if lower == "utf-8" || lower == "utf8" || lower == "us-ascii" || lower == "ascii" {
+      if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.trim_start_matches('\u{feff}').to_string();
+      }
+    } else if let Some(encoding) = encoding_rs::Encoding::for_label(lower.as_bytes()) {
+      let (text, _, _) = encoding.decode(bytes);
+      return text.trim_start_matches('\u{feff}').to_string();
+    }
+  }
+  if let Ok(text) = std::str::from_utf8(bytes) {
+    return text.trim_start_matches('\u{feff}').to_string();
+  }
+  let (text, _, _) = encoding_rs::WINDOWS_1251.decode(bytes);
+  text.into_owned()
+}
+
+fn decode_utf16_bytes(bytes: &[u8], little_endian: bool) -> String {
+  let units: Vec<u16> = bytes
+    .as_chunks::<2>()
+    .0
+    .iter()
+    .map(|pair| {
+      if little_endian {
+        u16::from_le_bytes([pair[0], pair[1]])
+      } else {
+        u16::from_be_bytes([pair[0], pair[1]])
+      }
+    })
+    .collect();
+  String::from_utf16_lossy(&units)
+    .trim_start_matches('\u{feff}')
+    .to_string()
+}
+
+fn xml_declared_encoding(bytes: &[u8]) -> Option<String> {
+  let head = &bytes[..bytes.len().min(2048)];
+  let text = String::from_utf8_lossy(head);
+  let lower = text.to_ascii_lowercase();
+  let index = lower.find("encoding")?;
+  let rest = &text[index + "encoding".len()..];
+  let eq = rest.find('=')?;
+  let after = rest[eq + 1..].trim_start();
+  let first = after.chars().next()?;
+  if first == '"' || first == '\'' {
+    let inner = &after[first.len_utf8()..];
+    let end = inner.find(first).unwrap_or(inner.len());
+    let label = inner[..end].trim();
+    if label.is_empty() {
+      None
+    } else {
+      Some(label.to_string())
+    }
+  } else {
+    let end = after
+      .find(|ch: char| ch.is_whitespace() || ch == '>' || ch == '?')
+      .unwrap_or(after.len());
+    let label = after[..end].trim();
+    if label.is_empty() {
+      None
+    } else {
+      Some(label.to_string())
+    }
+  }
+}
+
+/// 轻量 XML 良构检查：标签成对闭合，防 quick-xml 在 EOF 静默截断坏文件。
+fn validate_xml(xml: &str, label: &str) -> Result<(), ExtError> {
+  let mut reader = quick_xml::Reader::from_str(xml);
+  let mut depth = 0usize;
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(_)) => depth += 1,
+      Ok(quick_xml::events::Event::End(_)) => {
+        if depth == 0 {
+          return Err(ExtError::Failed(format!(
+            "{label} xml: unexpected closing tag"
+          )));
+        }
+        depth -= 1;
+      }
+      Ok(quick_xml::events::Event::Eof) => {
+        if depth != 0 {
+          return Err(ExtError::Failed(format!(
+            "{label} xml: unexpected end of document"
+          )));
+        }
+        return Ok(());
+      }
+      Err(error) => return Err(ExtError::Failed(format!("{label} xml: {error}"))),
+      _ => {}
+    }
+  }
+}
+
+fn general_ref_text(event: &quick_xml::events::BytesRef<'_>) -> String {
+  if event.is_char_ref() {
+    if let Ok(Some(ch)) = event.resolve_char_ref() {
+      return ch.to_string();
+    }
+    return String::new();
+  }
+  let name: &str = event.as_ref();
+  match name {
+    "amp" => "&".into(),
+    "lt" => "<".into(),
+    "gt" => ">".into(),
+    "quot" => "\"".into(),
+    "apos" => "'".into(),
+    _ => String::new(),
+  }
+}
+
+/// FictionBook `.fb2` 取文（v0.9.28 ⑫-1）：标题/作者/递归 section 标题与
+/// 段落（p/subtitle/cite）；跳过 binary/annotation/脚本；sectionCount 计数。
+fn fb2(path: &Path) -> Result<(String, usize), ExtError> {
+  let bytes = std::fs::read(path)
+    .map_err(|error| ExtError::Failed(format!("could not read fb2: {error}")))?;
+  let xml = decode_xml_bytes(&bytes);
+  validate_xml(&xml, "fb2")?;
+  let mut reader = quick_xml::Reader::from_str(&xml);
+  let mut out = String::new();
+  let mut book_title = String::new();
+  let mut authors: Vec<String> = Vec::new();
+  let mut in_title_info = false;
+  let mut in_book_title = false;
+  let mut book_title_buf = String::new();
+  let mut in_author = false;
+  let mut author_field: Option<&'static str> = None;
+  let mut author_field_buf = String::new();
+  let mut author_first = String::new();
+  let mut author_middle = String::new();
+  let mut author_last = String::new();
+  let mut author_nickname = String::new();
+  let mut in_body = false;
+  let mut in_title = false;
+  let mut title_buf = String::new();
+  let mut section_depth = 0usize;
+  let mut section_count = 0usize;
+  let mut para_tag: Option<String> = None;
+  let mut para_buf = String::new();
+  let mut skip_depth = 0usize;
+
+  loop {
+    match reader.read_event() {
+      Err(error) => return Err(ExtError::Failed(format!("fb2 xml: {error}"))),
+      Ok(quick_xml::events::Event::Eof) => break,
+      Ok(quick_xml::events::Event::Start(event)) => {
+        let name = local_name(event.name().as_ref());
+        if skip_depth > 0 {
+          skip_depth += 1;
+          continue;
+        }
+        if name == "binary" || name == "annotation" {
+          skip_depth = 1;
+          continue;
+        }
+        match name.as_str() {
+          "title-info" => in_title_info = true,
+          "book-title" if in_title_info => {
+            in_book_title = true;
+            book_title_buf.clear();
+          }
+          "author" if in_title_info => {
+            in_author = true;
+            author_first.clear();
+            author_middle.clear();
+            author_last.clear();
+            author_nickname.clear();
+          }
+          "first-name" | "middle-name" | "last-name" | "nickname" if in_author => {
+            author_field = Some(match name.as_str() {
+              "first-name" => "first",
+              "middle-name" => "middle",
+              "last-name" => "last",
+              _ => "nickname",
+            });
+            author_field_buf.clear();
+          }
+          "body" => in_body = true,
+          "section" if in_body => {
+            section_depth += 1;
+            section_count += 1;
+          }
+          "title" if in_body && !in_title => {
+            in_title = true;
+            title_buf.clear();
+          }
+          "p" | "subtitle" | "cite" if in_body && !in_title && para_tag.is_none() => {
+            para_tag = Some(name);
+            para_buf.clear();
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Empty(event)) => {
+        if skip_depth > 0 {
+          continue;
+        }
+        let name = local_name(event.name().as_ref());
+        if name == "empty-line"
+          && in_body
+          && !in_title
+          && para_tag.is_none()
+          && !out.is_empty()
+          && !out.ends_with('\n')
+        {
+          out.push('\n');
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) => {
+        if skip_depth > 0 {
+          continue;
+        }
+        let text = event_text(&event);
+        if in_book_title {
+          book_title_buf.push_str(&text);
+        } else if in_author {
+          if author_field.is_some() {
+            author_field_buf.push_str(&text);
+          }
+        } else if in_body {
+          if in_title {
+            title_buf.push_str(&text);
+          } else if para_tag.is_some() {
+            para_buf.push_str(&text);
+          }
+        }
+      }
+      Ok(quick_xml::events::Event::CData(event)) => {
+        if skip_depth > 0 {
+          continue;
+        }
+        let text = event.as_ref();
+        if in_book_title {
+          book_title_buf.push_str(text);
+        } else if in_author {
+          if author_field.is_some() {
+            author_field_buf.push_str(text);
+          }
+        } else if in_body {
+          if in_title {
+            title_buf.push_str(text);
+          } else if para_tag.is_some() {
+            para_buf.push_str(text);
+          }
+        }
+      }
+      Ok(quick_xml::events::Event::GeneralRef(event)) => {
+        if skip_depth > 0 {
+          continue;
+        }
+        let text = general_ref_text(&event);
+        if in_book_title {
+          book_title_buf.push_str(&text);
+        } else if in_author {
+          if author_field.is_some() {
+            author_field_buf.push_str(&text);
+          }
+        } else if in_body {
+          if in_title {
+            title_buf.push_str(&text);
+          } else if para_tag.is_some() {
+            para_buf.push_str(&text);
+          }
+        }
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        let name = local_name(event.name().as_ref());
+        if skip_depth > 0 {
+          skip_depth -= 1;
+          continue;
+        }
+        match name.as_str() {
+          "title-info" => in_title_info = false,
+          "book-title" if in_book_title => {
+            book_title = book_title_buf.trim().to_string();
+            in_book_title = false;
+          }
+          "first-name" | "middle-name" | "last-name" | "nickname" if in_author => {
+            let value = author_field_buf.trim().to_string();
+            match name.as_str() {
+              "first-name" => author_first = value,
+              "middle-name" => author_middle = value,
+              "last-name" => author_last = value,
+              _ => author_nickname = value,
+            }
+            author_field = None;
+            author_field_buf.clear();
+          }
+          "author" if in_author => {
+            let joined = [&author_first, &author_middle, &author_last]
+              .into_iter()
+              .filter(|part| !part.is_empty())
+              .map(String::as_str)
+              .collect::<Vec<_>>()
+              .join(" ");
+            let author = if joined.is_empty() {
+              author_nickname.trim().to_string()
+            } else {
+              joined
+            };
+            if !author.is_empty() && !authors.contains(&author) {
+              authors.push(author);
+            }
+            in_author = false;
+          }
+          "title" if in_title => {
+            let trimmed = title_buf.trim();
+            if !trimmed.is_empty() {
+              let level = if section_depth <= 1 { 2 } else { 3 };
+              if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+              }
+              out.push_str(&format!("{} {}\n\n", "#".repeat(level), trimmed));
+            }
+            in_title = false;
+            title_buf.clear();
+          }
+          "p" | "subtitle" | "cite" if para_tag.as_deref() == Some(name.as_str()) => {
+            let trimmed = para_buf.trim();
+            if !trimmed.is_empty() {
+              if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+              }
+              out.push_str(trimmed);
+              out.push_str("\n\n");
+            }
+            para_tag = None;
+            para_buf.clear();
+          }
+          "section" if in_body => section_depth = section_depth.saturating_sub(1),
+          "body" => in_body = false,
+          _ => {}
+        }
+      }
+      _ => {}
+    }
+  }
+
+  let body = collapse_blank_lines(&out);
+  let mut header = String::new();
+  let title = if book_title.is_empty() {
+    "Untitled"
+  } else {
+    book_title.as_str()
+  };
+  header.push_str(&format!("## {title}\n"));
+  for author in &authors {
+    header.push_str(&format!("Author: {author}\n"));
+  }
+  if !authors.is_empty() {
+    header.push('\n');
+  }
+  let combined = if body.is_empty() {
+    header.trim_end().to_string()
+  } else {
+    format!("{header}{body}")
+  };
+  Ok((combined, section_count))
+}
+
+fn flat_odf_xml(path: &Path) -> Result<String, ExtError> {
+  let bytes = std::fs::read(path)
+    .map_err(|error| ExtError::Failed(format!("could not read flat ODF: {error}")))?;
+  let xml = decode_xml_bytes(&bytes);
+  validate_xml(&xml, "flat ODF")?;
+  let mut reader = quick_xml::Reader::from_str(&xml);
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+        if local_name(event.name().as_ref()) != "document" {
+          return Err(ExtError::Failed(
+            "not a flat ODF document (missing office:document root)".into(),
+          ));
+        }
+        break;
+      }
+      Ok(quick_xml::events::Event::Eof) => {
+        return Err(ExtError::Failed("empty flat ODF document".into()));
+      }
+      Err(error) => return Err(ExtError::Failed(format!("flat ODF xml: {error}"))),
+      _ => {}
+    }
+  }
+  Ok(xml)
+}
+
+/// 扁平 ODF `.fodt`：单 XML 的 text:p/text:h 段落文本（跳过 binary/script）。
+fn fodt(path: &Path) -> Result<String, ExtError> {
+  let xml = flat_odf_xml(path)?;
+  let mut reader = quick_xml::Reader::from_str(&xml);
+  let mut out = String::new();
+  let mut in_paragraph = false;
+  let mut paragraph = String::new();
+  let mut skip_depth = 0usize;
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) => {
+        let name = local_name(event.name().as_ref());
+        if skip_depth > 0 {
+          skip_depth += 1;
+          continue;
+        }
+        if matches!(
+          name.as_str(),
+          "binary-data" | "script" | "event-listener" | "annotation"
+        ) {
+          skip_depth = 1;
+          continue;
+        }
+        if (name == "p" || name == "h") && !in_paragraph {
+          in_paragraph = true;
+          paragraph.clear();
+        }
+      }
+      Ok(quick_xml::events::Event::Empty(event)) => {
+        if skip_depth > 0 {
+          continue;
+        }
+        match local_name(event.name().as_ref()).as_str() {
+          "s" if in_paragraph => {
+            let count = attribute(&event, "c")
+              .and_then(|value| value.parse::<usize>().ok())
+              .unwrap_or(1)
+              .clamp(1, 20);
+            paragraph.push_str(&" ".repeat(count));
+          }
+          "tab" if in_paragraph => paragraph.push('\t'),
+          "line-break" if in_paragraph => paragraph.push('\n'),
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) => {
+        if skip_depth == 0 && in_paragraph {
+          paragraph.push_str(&event_text(&event));
+        }
+      }
+      Ok(quick_xml::events::Event::CData(event)) => {
+        if skip_depth == 0 && in_paragraph {
+          paragraph.push_str(event.as_ref());
+        }
+      }
+      Ok(quick_xml::events::Event::GeneralRef(event)) => {
+        if skip_depth == 0 && in_paragraph {
+          paragraph.push_str(&general_ref_text(&event));
+        }
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        let name = local_name(event.name().as_ref());
+        if skip_depth > 0 {
+          skip_depth -= 1;
+          continue;
+        }
+        if (name == "p" || name == "h") && in_paragraph {
+          let trimmed = paragraph.trim();
+          if !trimmed.is_empty() {
+            out.push_str(trimmed);
+            out.push('\n');
+          }
+          in_paragraph = false;
+          paragraph.clear();
+        }
+      }
+      Ok(quick_xml::events::Event::Eof) => break,
+      Err(error) => return Err(ExtError::Failed(format!("fodt xml: {error}"))),
+      _ => {}
+    }
+  }
+  Ok(collapse_blank_lines(&out))
+}
+
+fn fodp(path: &Path) -> Result<(String, usize), ExtError> {
+  let xml = flat_odf_xml(path)?;
+  odf_presentation_xml(&xml, true)
+}
+
+struct FlatSheet {
+  name: String,
+  rows: Vec<Vec<String>>,
+  total_rows: usize,
+  cols: usize,
+}
+
+/// 扁平 ODF `.fods`：单 XML 的 table:table-row/table-cell → Markdown 表格；
+/// 支持 number-columns-repeated / number-rows-repeated、maxRows/maxCols。
+fn fods(path: &Path, max_rows: usize, max_cols: usize) -> Result<(String, Vec<Value>), ExtError> {
+  let xml = flat_odf_xml(path)?;
+  let mut reader = quick_xml::Reader::from_str(&xml);
+  let mut sheets: Vec<FlatSheet> = Vec::new();
+  let mut current_sheet: Option<FlatSheet> = None;
+  let mut current_row: Option<Vec<String>> = None;
+  let mut cell: Option<String> = None;
+  let mut cell_repeat = 1usize;
+  let mut row_repeat = 1usize;
+  let mut skip_depth = 0usize;
+
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) => {
+        let name = local_name(event.name().as_ref());
+        if skip_depth > 0 {
+          skip_depth += 1;
+          continue;
+        }
+        if matches!(name.as_str(), "binary-data" | "script" | "event-listener") {
+          skip_depth = 1;
+          continue;
+        }
+        match name.as_str() {
+          "table" => {
+            if let Some(sheet) = current_sheet.take() {
+              sheets.push(sheet);
+            }
+            let name = attribute(&event, "name").unwrap_or_default();
+            current_sheet = Some(FlatSheet {
+              name: name.trim().to_string(),
+              rows: Vec::new(),
+              total_rows: 0,
+              cols: 0,
+            });
+          }
+          "table-row" if current_sheet.is_some() => {
+            current_row = Some(Vec::new());
+            row_repeat = attribute(&event, "number-rows-repeated")
+              .and_then(|value| value.parse::<usize>().ok())
+              .unwrap_or(1)
+              .clamp(1, 1000);
+          }
+          "table-cell" if current_row.is_some() => {
+            cell = Some(String::new());
+            cell_repeat = attribute(&event, "number-columns-repeated")
+              .and_then(|value| value.parse::<usize>().ok())
+              .unwrap_or(1)
+              .clamp(1, max_cols.max(1));
+          }
+          "p" | "h" if cell.is_some() => {
+            if let Some(buffer) = cell.as_mut()
+              && !buffer.is_empty()
+              && !buffer.chars().last().is_some_and(char::is_whitespace)
+            {
+              buffer.push(' ');
+            }
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Empty(event)) => {
+        if skip_depth > 0 {
+          continue;
+        }
+        let name = local_name(event.name().as_ref());
+        match name.as_str() {
+          "table-cell" if current_row.is_some() => {
+            let repeat = attribute(&event, "number-columns-repeated")
+              .and_then(|value| value.parse::<usize>().ok())
+              .unwrap_or(1)
+              .clamp(1, max_cols.max(1));
+            if let Some(row) = current_row.as_mut() {
+              for _ in 0..repeat {
+                if row.len() < max_cols {
+                  row.push(String::new());
+                }
+              }
+            }
+          }
+          "s" if cell.is_some() => {
+            let count = attribute(&event, "c")
+              .and_then(|value| value.parse::<usize>().ok())
+              .unwrap_or(1)
+              .clamp(1, 20);
+            if let Some(buffer) = cell.as_mut() {
+              buffer.push_str(&" ".repeat(count));
+            }
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) => {
+        if skip_depth == 0
+          && let Some(buffer) = cell.as_mut()
+        {
+          buffer.push_str(&event_text(&event));
+        }
+      }
+      Ok(quick_xml::events::Event::CData(event)) => {
+        if skip_depth == 0
+          && let Some(buffer) = cell.as_mut()
+        {
+          buffer.push_str(event.as_ref());
+        }
+      }
+      Ok(quick_xml::events::Event::GeneralRef(event)) => {
+        if skip_depth == 0
+          && let Some(buffer) = cell.as_mut()
+        {
+          buffer.push_str(&general_ref_text(&event));
+        }
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        let name = local_name(event.name().as_ref());
+        if skip_depth > 0 {
+          skip_depth -= 1;
+          continue;
+        }
+        match name.as_str() {
+          "table-cell" => {
+            if let Some(text) = cell.take()
+              && let Some(row) = current_row.as_mut()
+            {
+              let value = text.trim().to_string();
+              for _ in 0..cell_repeat {
+                if row.len() < max_cols {
+                  row.push(value.clone());
+                }
+              }
+            }
+            cell_repeat = 1;
+          }
+          "table-row" => {
+            if let Some(row) = current_row.take()
+              && let Some(sheet) = current_sheet.as_mut()
+            {
+              sheet.cols = sheet.cols.max(row.len());
+              for _ in 0..row_repeat {
+                sheet.total_rows += 1;
+                if sheet.rows.len() < max_rows {
+                  sheet.rows.push(row.clone());
+                }
+              }
+            }
+            row_repeat = 1;
+          }
+          "table" => {
+            if let Some(sheet) = current_sheet.take() {
+              sheets.push(sheet);
+            }
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Eof) => break,
+      Err(error) => return Err(ExtError::Failed(format!("fods xml: {error}"))),
+      _ => {}
+    }
+  }
+  if let Some(sheet) = current_sheet.take() {
+    sheets.push(sheet);
+  }
+
+  let mut out = String::new();
+  let mut sheet_values: Vec<Value> = Vec::new();
+  for (index, sheet) in sheets.iter().enumerate() {
+    if !out.is_empty() {
+      out.push('\n');
+    }
+    if sheet.name.is_empty() {
+      out.push_str(&format!("## Sheet {}\n", index + 1));
+    } else {
+      out.push_str(&format!("## Sheet {} — {}\n", index + 1, sheet.name));
+    }
+    if sheet.rows.is_empty() {
+      out.push_str("(empty)\n");
+    } else {
+      out.push_str(&md_table(&sheet.rows));
+    }
+    if sheet.total_rows > sheet.rows.len() {
+      out.push_str(&format!(
+        "… {} more row(s)\n",
+        sheet.total_rows - sheet.rows.len()
+      ));
+    }
+    let name = if sheet.name.is_empty() {
+      format!("Sheet {}", index + 1)
+    } else {
+      sheet.name.clone()
+    };
+    sheet_values.push(json!({
+      "name": name,
+      "rows": sheet.rows,
+      "rowsTotal": sheet.total_rows,
+      "cols": sheet.cols,
+    }));
+  }
+  Ok((collapse_blank_lines(&out), sheet_values))
 }
 
 // MARK: - EPUB
@@ -3465,5 +4206,181 @@ mod vsdx_tests {
     )]);
     assert!(vsdx(&no_page_file).is_err());
     let _ = std::fs::remove_file(&no_page_file);
+  }
+
+  fn write_temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+      "desire-extract-{name}-{}-{}.bin",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    std::fs::write(&path, bytes).unwrap();
+    path
+  }
+
+  #[test]
+  fn fb2_extracts_title_author_sections_and_ignores_binary() {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<description><title-info>
+<book-title>The &amp; Test Book</book-title>
+<author><first-name>Alice</first-name><middle-name>Q</middle-name><last-name>Smith</last-name></author>
+<annotation><p>ANNOTATION-SECRET</p></annotation>
+</title-info></description>
+<body>
+<section><title><p>Chapter One</p></title>
+<p>First paragraph &amp; more.</p><subtitle>Sub line</subtitle>
+<section><title><p>Nested Two</p></title><p>Inner &lt;text&gt;.</p></section>
+</section>
+<section><title><p>Chapter Two</p></title><cite><p>Quoted bit</p></cite></section>
+</body>
+<binary id="img" content-type="image/png">QkFTRTY0U0VDUkVU</binary>
+</FictionBook>"#;
+    let path = write_temp_file("fb2", xml.as_bytes());
+    let (text, sections) = fb2(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(sections, 3, "{text}");
+    assert!(text.contains("## The & Test Book"), "{text}");
+    assert!(text.contains("Author: Alice Q Smith"), "{text}");
+    assert!(text.contains("## Chapter One"), "{text}");
+    assert!(text.contains("### Nested Two"), "{text}");
+    assert!(text.contains("First paragraph & more."), "{text}");
+    assert!(text.contains("Inner <text>."), "{text}");
+    assert!(text.contains("## Chapter Two"), "{text}");
+    assert!(text.contains("Quoted bit"), "{text}");
+    assert!(!text.contains("QkFTRTY0U0VDUkVU"), "{text}");
+    assert!(!text.contains("ANNOTATION-SECRET"), "{text}");
+  }
+
+  #[test]
+  fn fb2_decodes_windows_1251_and_utf16() {
+    let cyrillic = r#"<?xml version="1.0" encoding="windows-1251"?>
+<FictionBook><description><title-info><book-title>Книга &amp; тест</book-title>
+<author><first-name>Иван</first-name><last-name>Петров</last-name></author>
+</title-info></description><body><section><title><p>Глава</p></title>
+<p>Привет мир</p></section></body></FictionBook>"#;
+    let (encoded, _, _) = encoding_rs::WINDOWS_1251.encode(cyrillic);
+    let path = write_temp_file("fb2-1251", &encoded);
+    let (text, sections) = fb2(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(sections, 1);
+    assert!(text.contains("## Книга & тест"), "{text}");
+    assert!(text.contains("Author: Иван Петров"), "{text}");
+    assert!(text.contains("Привет мир"), "{text}");
+
+    let utf16_text = r#"<?xml version="1.0" encoding="UTF-16"?>
+<FictionBook><description><title-info><book-title>UTF16 Book</book-title></title-info></description>
+<body><section><title><p>UTF16 Chapter</p></title><p>Body text</p></section></body></FictionBook>"#;
+    let mut utf16: Vec<u8> = vec![0xFF, 0xFE];
+    for unit in utf16_text.encode_utf16() {
+      utf16.extend_from_slice(&unit.to_le_bytes());
+    }
+    let path = write_temp_file("fb2-utf16", &utf16);
+    let (text, sections) = fb2(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(sections, 1);
+    assert!(text.contains("## UTF16 Book"), "{text}");
+    assert!(text.contains("## UTF16 Chapter"), "{text}");
+    assert!(text.contains("Body text"), "{text}");
+  }
+
+  #[test]
+  fn fb2_rejects_malformed_xml() {
+    let path = write_temp_file("fb2-bad", b"<FictionBook><body><section><p>broken");
+    assert!(fb2(&path).is_err());
+    let _ = std::fs::remove_file(&path);
+    assert!(fb2(Path::new("/nonexistent/desire-fb2-missing.fb2")).is_err());
+  }
+
+  #[test]
+  fn fodt_extracts_headings_paragraphs_and_skips_binary() {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+<office:body><office:text>
+<text:h text:outline-level="1">Doc Heading</text:h>
+<text:p>First paragraph &amp; <text:span>styled</text:span> tail.</text:p>
+<office:binary-data>QkFTRTY0U0VDUkVU</office:binary-data>
+<text:p>Second<text:s text:c="2"/>line<text:line-break/>next</text:p>
+</office:text></office:body></office:document>"#;
+    let path = write_temp_file("fodt", xml.as_bytes());
+    let text = fodt(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(text.contains("Doc Heading"), "{text}");
+    assert!(text.contains("First paragraph & styled tail."), "{text}");
+    assert!(text.contains("Second  line\nnext"), "{text}");
+    assert!(!text.contains("QkFTRTY0U0VDUkVU"), "{text}");
+  }
+
+  #[test]
+  fn fodp_extracts_pages_and_slide_count() {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+<office:body><office:presentation>
+<draw:page draw:name="One"><draw:frame><draw:text-box><text:p>Slide One Text</text:p></draw:text-box></draw:frame></draw:page>
+<draw:page draw:name="Two"><draw:frame><draw:text-box><text:p>Slide Two Text</text:p></draw:text-box></draw:frame></draw:page>
+</office:presentation></office:body></office:document>"#;
+    let path = write_temp_file("fodp", xml.as_bytes());
+    let (text, slides) = fodp(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(slides, 2, "{text}");
+    assert!(text.contains("## Slide 1"), "{text}");
+    assert!(text.contains("Slide One Text"), "{text}");
+    assert!(text.contains("## Slide 2"), "{text}");
+    assert!(text.contains("Slide Two Text"), "{text}");
+  }
+
+  #[test]
+  fn fods_extracts_sheets_rows_and_respects_limits() {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+<office:body><office:spreadsheet>
+<table:table table:name="Sales">
+<table:table-row><table:table-cell><text:p>Item</text:p></table:table-cell><table:table-cell><text:p>Qty</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell><text:p>Apples</text:p></table:table-cell><table:table-cell><text:p>12</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell table:number-columns-repeated="2"><text:p>X</text:p></table:table-cell></table:table-row>
+</table:table>
+<table:table table:name="Costs">
+<table:table-row><table:table-cell><text:p>Rent</text:p></table:table-cell><table:table-cell><text:p>1000</text:p></table:table-cell></table:table-row>
+</table:table>
+</office:spreadsheet></office:body></office:document>"#;
+    let path = write_temp_file("fods", xml.as_bytes());
+    let (text, sheets) = fods(&path, 10, 10).unwrap();
+    assert_eq!(sheets.len(), 2, "{text}");
+    assert_eq!(sheets[0]["name"], "Sales");
+    assert_eq!(sheets[0]["rowsTotal"], 3);
+    assert!(text.contains("## Sheet 1 — Sales"), "{text}");
+    assert!(text.contains("| Item | Qty |"), "{text}");
+    assert!(text.contains("| Apples | 12 |"), "{text}");
+    assert!(text.contains("| X | X |"), "{text}");
+    assert!(text.contains("## Sheet 2 — Costs"), "{text}");
+    assert!(text.contains("| Rent | 1000 |"), "{text}");
+
+    let (limited_text, limited_sheets) = fods(&path, 1, 1).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(limited_sheets.len(), 2);
+    assert_eq!(limited_sheets[0]["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(limited_sheets[0]["rows"][0].as_array().unwrap().len(), 1);
+    assert!(limited_text.contains("more row(s)"), "{limited_text}");
+  }
+
+  #[test]
+  fn flat_odf_rejects_non_document_or_malformed_xml() {
+    let not_odf = write_temp_file("flat-not-odf", b"<root><x>hi</x></root>");
+    assert!(fodt(&not_odf).is_err());
+    assert!(fodp(&not_odf).is_err());
+    assert!(fods(&not_odf, 10, 10).is_err());
+    let _ = std::fs::remove_file(&not_odf);
+    let broken = write_temp_file("flat-broken", b"<office:document><office:body>");
+    assert!(fodt(&broken).is_err());
+    assert!(fods(&broken, 10, 10).is_err());
+    let _ = std::fs::remove_file(&broken);
   }
 }

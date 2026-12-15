@@ -110,7 +110,15 @@ if [ -n "$APP_OVERRIDE" ]; then
   # pkill/pgrep -f 用的是正则：把路径里的特殊字符转义掉，按字面匹配。
   KILL_PATTERN="$(printf '%s' "$APP" | sed 's/[][\.*^$]/\\&/g')"
 else
-  APP="$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/$CONFIG/Desire.app 2>/dev/null | head -1 || true)"
+  # 按**可执行文件** mtime 选最新构建：增量构建不会更新 .app 目录自身的 mtime，
+  # 而本机可能同时存在 release-local 的 x86_64 DerivedData（无 Rosetta 时打不开，
+  # LaunchServices 报 -10669）——按 .app 目录 mtime 会误选旧架构产物。
+  APP_BIN="$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/$CONFIG/Desire.app/Contents/MacOS/Desire 2>/dev/null | head -1 || true)"
+  if [ -n "$APP_BIN" ]; then
+    APP="$(dirname "$(dirname "$(dirname "$APP_BIN")")")"
+  else
+    APP=""
+  fi
   if [ -z "$APP" ] || [ ! -d "$APP" ]; then
     echo "找不到 $CONFIG 构建产物；先执行 xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration $CONFIG build" >&2
     exit 1

@@ -101,6 +101,84 @@ nonisolated enum ColorGrading {
         return f.outputImage ?? image
     }
 
+    // MARK: - 烘焙 3D LUT（v0.9.28 ⑤-1）
+
+    enum BakeError: Error, Equatable, LocalizedError {
+        case invalidDimension
+        case neutralGrade
+        case renderFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidDimension: return "LUT dimension must be 2-64"
+            case .neutralGrade: return "grade has no effect"
+            case .renderFailed: return "LUT bake failed"
+            }
+        }
+    }
+
+    /// 把当前片段完整 `ColorGrade`（滑杆 + 预设 + 已有 LUT 按 lutIntensity 混合）
+    /// 烘焙成单位立方体 3D LUT：在 CI 工作色彩空间里采样 [0,1]³ 顶点并走同一
+    /// `ColorGrading.apply` 管线；输出 clamp 0…1。全中性 grade 拒绝。
+    static func bakedLUT(grade: TimelineCore.ColorGrade,
+                         existingLUT: TimelineCore.ColorLUT?,
+                         dimension: Int = 17)
+        -> Result<TimelineCore.ColorLUT, BakeError> {
+        guard (TimelineCore.ColorLUT.minDimension...TimelineCore.ColorLUT.maxDimension)
+            .contains(dimension) else { return .failure(.invalidDimension) }
+        guard let normalized = TimelineCore.ColorGrade.normalize(grade) else {
+            return .failure(.neutralGrade)
+        }
+        let n = dimension
+        let cubeCount = n * n * n
+        let rowBytes = n * 4 * MemoryLayout<Float>.size
+        var input = [Float](repeating: 0, count: cubeCount * 4)
+        let denom = Float(n - 1)
+        for b in 0..<n {
+            for g in 0..<n {
+                for r in 0..<n {
+                    let index = ((b * n + g) * n + r) * 4
+                    input[index] = Float(r) / denom
+                    input[index + 1] = Float(g) / denom
+                    input[index + 2] = Float(b) / denom
+                    input[index + 3] = 1
+                }
+            }
+        }
+        let image = CIImage(
+            bitmapData: Data(bytes: input, count: input.count * MemoryLayout<Float>.size),
+            bytesPerRow: rowBytes,
+            size: CGSize(width: n, height: n * n),
+            format: .RGBAf,
+            colorSpace: nil)
+        let graded = apply(normalized, lut: existingLUT, to: image)
+        var output = [Float](repeating: 0, count: cubeCount * 4)
+        let extent = CGRect(x: 0, y: 0, width: CGFloat(n), height: CGFloat(n * n))
+        let context = CIContext()
+        output.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            context.render(graded, toBitmap: base, rowBytes: rowBytes, bounds: extent,
+                           format: .RGBAf, colorSpace: nil)
+        }
+        var rgba = [Float](repeating: 1, count: cubeCount * 4)
+        var finite = true
+        for index in 0..<cubeCount {
+            for channel in 0..<3 {
+                let value = output[index * 4 + channel]
+                if !value.isFinite { finite = false }
+                rgba[index * 4 + channel] = value.isFinite ? min(1, max(0, value)) : 0
+            }
+            rgba[index * 4 + 3] = 1
+        }
+        guard finite else { return .failure(.renderFailed) }
+        return .success(TimelineCore.ColorLUT(
+            title: "Desire Grade",
+            dimension: dimension,
+            rgba: rgba,
+            domainMin: 0,
+            domainMax: 1))
+    }
+
     // MARK: - LUT 文件缓存（路径 + 修改时间 → 解析结果）
 
     private struct Entry {

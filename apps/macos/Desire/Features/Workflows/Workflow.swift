@@ -21,6 +21,18 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
     /// nil = Default（旧文件缺键）。
     var profileID: UUID? = nil
     var containerID: UUID? = nil
+    /// 工作流级输入参数（v0.9.28 ③-1）：手动/桥在回放前提供，插值同 {{name}}。
+    /// Optional：旧文件缺键解码为 nil。
+    var inputs: [Input]? = nil
+
+    /// 工作流输入参数声明（v0.9.28 ③-1）。值只在本次运行内存里，绝不落盘。
+    nonisolated struct Input: Codable, Equatable, Sendable {
+        var name: String
+        var description: String? = nil
+        var defaultValue: String? = nil
+        var required: Bool = false
+        var sensitive: Bool = false
+    }
 
     struct Step: Codable, Identifiable, Equatable {
         var id: UUID
@@ -45,6 +57,10 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         var extractMode: String? = nil
         /// extract 的 attribute 模式属性名。
         var extractAttribute: String? = nil
+        /// 步骤级重试次数（v0.9.28 ③-1）：0…3；可选，旧文件缺键 = nil（0 次）。
+        var retryCount: Int? = nil
+        /// 步骤级等待超时秒数（v0.9.28 ③-1）：1…60；仅 navigate/openTab/waitFor。
+        var timeoutSeconds: Int? = nil
 
         enum Kind: String, Codable, CaseIterable {
             case navigate, click, input, select, key, waitFor, assert
@@ -63,7 +79,8 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
              sensitive: Bool = false, note: String? = nil,
              assertion: Assertion? = nil, repeatCount: Int? = nil,
              variableName: String? = nil, extractMode: String? = nil,
-             extractAttribute: String? = nil) {
+             extractAttribute: String? = nil,
+             retryCount: Int? = nil, timeoutSeconds: Int? = nil) {
             self.id = id
             self.kind = kind
             self.selectors = selectors
@@ -76,6 +93,8 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
             self.variableName = variableName
             self.extractMode = extractMode
             self.extractAttribute = extractAttribute
+            self.retryCount = retryCount
+            self.timeoutSeconds = timeoutSeconds
         }
     }
 
@@ -97,7 +116,8 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
 
     init(id: UUID = UUID(), name: String, host: String, startURL: String,
          createdAt: Date = Date(), updatedAt: Date = Date(), steps: [Step],
-         offerOnVisit: Bool? = nil, profileID: UUID? = nil, containerID: UUID? = nil) {
+         offerOnVisit: Bool? = nil, profileID: UUID? = nil, containerID: UUID? = nil,
+         inputs: [Input]? = nil) {
         self.id = id
         self.name = name
         self.host = host
@@ -108,6 +128,7 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         self.offerOnVisit = offerOnVisit
         self.profileID = profileID
         self.containerID = containerID
+        self.inputs = inputs
     }
 }
 
@@ -130,6 +151,8 @@ nonisolated struct WorkflowRunStep: Codable, Equatable, Sendable {
     var ok: Bool
     var message: String
     var assertionType: String? = nil
+    /// 本步实际尝试次数（v0.9.28 ③-1）：仅 retryCount > 0 时可能出现 >1；旧记录缺键 nil。
+    var attempts: Int? = nil
 }
 
 /// 站点触发的工作流提示（v0.8.0）：页面加载后显示非模态条，用户点 Run 才执行。

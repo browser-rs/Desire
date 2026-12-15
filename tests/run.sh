@@ -107,6 +107,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageLookCompare.swift
   apps/macos/Desire/Features/ImagePro/ImagePixelFormat.swift
   apps/macos/Desire/Features/ImagePro/ImageColorGrading.swift
+  apps/macos/Desire/Features/ImagePro/ImageBatchEXIFCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorBlend.swift
   apps/macos/Desire/Features/ImagePro/ImageProFilter.swift
   apps/macos/Desire/Features/ImagePro/ImageTransforms.swift
@@ -289,6 +290,7 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/PDFFormCreateCore.swift
   apps/macos/Desire/Features/Browsing/PDFAnnotationCore.swift
   apps/macos/Desire/Features/Browsing/PDFCompareCore.swift
+  apps/macos/Desire/Features/Browsing/PDFVisualDiffCore.swift
   apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Office/PptxTableCore.swift
   apps/macos/Desire/Features/Office/PPTXCropCore.swift
@@ -302,6 +304,7 @@ SOURCES=(
   apps/macos/Desire/Features/Workflows/WorkflowAssertCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowFlowCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowVarsCore.swift
+  apps/macos/Desire/Features/Workflows/WorkflowInputsCore.swift
   apps/macos/Desire/Features/VideoPro/VideoAnimationExportCore.swift
   apps/macos/Desire/Features/Settings/SiteSettingsOverviewCore.swift
   apps/macos/Desire/Features/Agent/SkillHistoryCore.swift
@@ -427,6 +430,7 @@ SOURCES=(
   apps/macos/Desire/Features/MCP/MCPToolRisk.swift
   apps/macos/Desire/Features/MCP/MCPOAuthCore.swift
   apps/macos/Desire/Features/MCP/MCPContentCore.swift
+  apps/macos/Desire/Features/MCP/MCPCatalogCore.swift
   apps/macos/Desire/Features/MCP/MCPReverseCore.swift
   apps/macos/Desire/Features/MCP/MCPArgumentGuard.swift
   apps/macos/Desire/Features/Agent/PageAssetPlan.swift

@@ -72,8 +72,10 @@ BRANCH="release/v$V"
 REPO="${GH_REPO:-browser-rs/Desire}"
 WORK="${WORK:-/private/tmp/desire-release-v$V}"
 ARTDIR="$WORK/assets"
-ARM64_DD="${ARM64_DD:-$WORK/dd-arm64}"
-X86_DD="${X86_DD:-$WORK/dd-x86}"
+# DerivedData 默认放 home 下，不用 /tmp（/tmp 是 /private/tmp 符号链接，Xcode 的
+# CoreMLModelCompile 沙盒会因路径改写报 weight.bin 权限 513）。
+ARM64_DD="${ARM64_DD:-$HOME/Library/Developer/Xcode/DerivedData/Desire-release-arm64-v$V}"
+X86_DD="${X86_DD:-$HOME/Library/Developer/Xcode/DerivedData/Desire-release-x86-v$V}"
 ARM64_APP="$ARM64_DD/Build/Products/Release/Desire.app"
 X86_APP="$X86_DD/Build/Products/Release/Desire.app"
 

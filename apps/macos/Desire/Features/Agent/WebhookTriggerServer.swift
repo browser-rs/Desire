@@ -19,6 +19,8 @@ final class WebhookTriggerServer: ObservableObject {
     nonisolated(unsafe) private var listener: NWListener?
     nonisolated private static let queue = DispatchQueue(label: "me.siwi.Desire.webhook")
     private static let log = Logger(subsystem: "me.siwi.Desire", category: "webhook")
+    /// v0.9.28 ④-1：进程内重放缓存（仅 requireTimestamp 任务记录）。
+    private var replayGuard = ReplayGuard()
 
     private init() {}
 
@@ -137,6 +139,7 @@ final class WebhookTriggerServer: ObservableObject {
             var contentLength = 0
             var contentType = ""
             var signatureHeader = ""
+            var timestampHeader = ""
             for line in lines.dropFirst() {
                 let lower = line.lowercased()
                 if lower.hasPrefix("content-length:") {
@@ -148,6 +151,9 @@ final class WebhookTriggerServer: ObservableObject {
                         .trimmingCharacters(in: .whitespaces) ?? ""
                 } else if lower.hasPrefix("x-desire-signature-256:") {
                     signatureHeader = line.split(separator: ":", maxSplits: 1).last?
+                        .trimmingCharacters(in: .whitespaces) ?? ""
+                } else if lower.hasPrefix("x-desire-timestamp:") {
+                    timestampHeader = line.split(separator: ":", maxSplits: 1).last?
                         .trimmingCharacters(in: .whitespaces) ?? ""
                 }
             }
@@ -165,11 +171,12 @@ final class WebhookTriggerServer: ObservableObject {
             let length = contentLength
             let type = contentType
             let signature = signatureHeader
+            let timestamp = timestampHeader
             Task { @MainActor in
                 WebhookTriggerServer.shared.handle(
                     connection: connection, method: method, path: path,
                     contentLength: length, contentType: type, body: body,
-                    rawBody: rawBody, signature: signature)
+                    rawBody: rawBody, signature: signature, timestamp: timestamp)
             }
         }
     }
@@ -177,7 +184,7 @@ final class WebhookTriggerServer: ObservableObject {
     @MainActor
     private func handle(connection: NWConnection, method: String, path: String,
                         contentLength: Int, contentType: String, body: String,
-                        rawBody: Data, signature: String) {
+                        rawBody: Data, signature: String, timestamp: String) {
         var tokens: [String: UUID] = [:]
         for task in AgentScheduler.shared.tasks where task.isEnabled {
             guard let trigger = task.trigger, trigger.kind == .webhook,
@@ -194,16 +201,43 @@ final class WebhookTriggerServer: ObservableObject {
         case .payloadTooLarge:
             Self.respond(connection, status: 413, body: #"{"ok":false,"error":"payload too large"}"#)
         case .task(let id):
-            // v0.9.27 ④-1：有签名密钥时先验签（原始字节）；失败 401，不评估条件、
-            // 不触发、不更新 lastTriggeredAt/节流，只记 skip reason。
+            // v0.9.27/v0.9.28 ④-1：有签名密钥时先验签（原始字节 + 可选时间戳），
+            // 再查重放缓存；失败 401，不评估条件、不触发、不更新 lastTriggeredAt/节流。
             if let task = AgentScheduler.shared.tasks.first(where: { $0.id == id }),
-               let rawSecret = task.trigger?.signingSecret,
+               let trigger = task.trigger,
+               let rawSecret = trigger.signingSecret,
                !rawSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let secret = WebhookSignatureCore.normalizedSecret(rawSecret) ?? rawSecret
-                guard WebhookSignatureCore.verify(header: signature, body: rawBody, secret: secret) else {
-                    AgentScheduler.shared.noteSkipReason(taskID: id, reason: "signature-invalid")
+                let current = WebhookSignatureCore.normalizedSecret(rawSecret) ?? rawSecret
+                var secrets = [current]
+                if let previous = trigger.previousSigningSecret,
+                   let normalizedPrevious = WebhookSignatureCore.normalizedSecret(previous)
+                       ?? (previous.isEmpty ? nil : previous),
+                   trigger.previousSecretExpiresAt.map({ Date() <= $0 }) ?? true {
+                    if normalizedPrevious != current { secrets.append(normalizedPrevious) }
+                }
+                let requireTimestamp = trigger.requireTimestamp == true
+                let now = Int(Date().timeIntervalSince1970)
+                var result = WebhookSignatureCore.VerifyResult.invalidSignature
+                for secret in secrets {
+                    let attempt = WebhookSignatureCore.verify(
+                        header: signature, timestampHeader: timestamp, body: rawBody,
+                        secret: secret, now: now, requireTimestamp: requireTimestamp)
+                    result = attempt
+                    if attempt.isValid { break }
+                }
+                guard result.isValid else {
+                    AgentScheduler.shared.noteSkipReason(
+                        taskID: id, reason: result.skipReason ?? "signature-invalid")
                     Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
                     return
+                }
+                if requireTimestamp, case .valid(let usedTimestamp?) = result {
+                    guard replayGuard.accept(taskID: id, timestamp: usedTimestamp,
+                                             signature: signature, now: now) else {
+                        AgentScheduler.shared.noteSkipReason(taskID: id, reason: "replay-detected")
+                        Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
+                        return
+                    }
                 }
             }
             if let task = AgentScheduler.shared.tasks.first(where: { $0.id == id }),

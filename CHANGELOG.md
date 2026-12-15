@@ -1,3 +1,23 @@
+## [v0.9.28] - 2026-12-16
+### Added
+
+- **工作流 2.3：输入参数 + 步骤重试/超时（v0.9.28 ③-1，旗舰）**：工作流新增声明式输入（最多 16 个；默认值/必填/敏感；敏感输入禁存默认值且只能手动/桥提供，`runWorkflow` 工具拒绝敏感输入；输入值只进内存、不进结果/历史/日志；`extract` 与输入同名冲突被拒），手动运行表单、编辑器输入区、桥 `/workflow/run` `inputs`/`/workflow/edit` `op=inputs` 与 `GET /workflow/list` 声明摘要全接入；步骤新增可选 `retryCount`（0–3，最多 4 次尝试、300ms 间隔）与 `timeoutSeconds`（1–60，仅 navigate/openTab/waitFor 等待），运行结果/历史记录 `attempts`；定时/离屏预检拒绝敏感输入与无默认值的必填输入，离屏拒绝显式 `inputs`；harness `WorkflowInputsCore`、E97 + `workflow-params` 21/21，`workflowedit` 快照更新。
+- **Webhook 2.0：时间戳防重放 + 多密钥轮换窗口（v0.9.28 ④-1）**：webhook 任务可开启 `requireTimestamp`（旧任务默认关兼容）：要求 `X-Desire-Timestamp`（Unix 秒，±300s）并对 `<timestamp>.<raw body>` 验 `X-Desire-Signature-256`，缺/格式错/过期/错签名统一 401 通用体并区分 skip reason；`(task, timestamp, signature)` 内存重放缓存 600s/2048 条，重复 401 记 `replay-detected` 且不触发/不占条件与节流；`rotate` 支持宽限期 `graceHours`（默认 24、钳 0..168、0 立即失效），新增 `retire` 清旧密钥，`disable` 清当前/旧密钥与时间戳要求，triggers 仅暴露 hint 与到期 epoch；任务编辑表单/任务卡加时间戳开关、旧密钥提示/到期与 Retire；桥 `/agent/tasks/webhook/signing` 与文档更新；harness `ReplayGuard`/时间戳、`webhook-replay` 25/25、`webhook-signature` 回归。
+- **网页纯文本缩放（v0.9.28 ①-1）**：站点/全局新增纯文本缩放档位（75/90/100/110/125/150/175/200，100 = 关闭），只缩放有自有文本的元素字号、不改变图片与布局宽度；`site-font-inject.js` 记录原始计算字号与原内联值并支持完整还原、动态节点 300ms 内复扫；站点弹层加 Text Scale Picker（`sitefont.scale`）、通用设置加全局默认，桥 `/site-settings/font` / `GET /site-settings` / 总览 token `text-scale:150%`、`setSiteFont` 工具与 `sitefont` 快照接入；harness 新增文本缩放断言。
+- **MCP 提示与资源工作台（v0.9.28 ②-1）**：设置页 MCP Catalog Sheet 重做为可操作工作台——按 prompt 声明的 arguments 生成参数表单（必填/长度本地校验，未知参数忽略）、渲染预览（角色前缀、20,000 字符截断提示、复制、插入 Agent 草稿，不自动发送）、资源读取预览（60,000 字符截断、二进制说明、复制文本、保存文件）、显式刷新并保留旧缓存失败语义；新增桥 `GET /mcp/catalog`、`POST /mcp/prompt`、`POST /mcp/resource`、`POST /mcp/catalog/refresh` 与离屏快照 `mcpcatalog`；harness `MCPCatalogCore` 新测试、E2E `mcp-catalog`。
+- **调色 3D LUT 烘焙导出 + 跨片段批量复用（v0.9.28 ⑤-1）**：`TimelineCore.ColorLUT.cubeText` 写出标准 `.cube`（TITLE 清理/限 60 字、`LUT_3D_SIZE`、DOMAIN、红最快顺序 `%.6f`）；`ColorGrading.bakedLUT` 通过同一 `apply` 管线烘焙当前片段完整调色（含已有 LUT 按 `lutIntensity` 混合），`VideoEditorStore.exportLUT` 原子写目标并在覆盖前保留 `.bak`、不改片段原 grade；`color` 新增 `op:exportlut`（id/path/dimension 2-64 默认 17/title）与 `op:applylut`（path + ids 或 allVideoClips:true，保留各片段滑杆/预设，一次 commit = 一步 undo，非法 id/坏 LUT 不部分写）；调色检查器加 `Export LUT…` / `Apply LUT to All Clips`（确认框、AX ids），文档/工具描述同步；harness cube codec 断言、`video-lut-export` 17/17。
+- **PDF 视觉对比（v0.9.28 ⑦-1）**：新增 `PDFVisualDiffCore`（Foundation-only：同尺寸 RGBA 位图逐像素比较、通道/alpha 阈值 >24、minChangedFraction、8 连通域归一化包围盒上限 8 + boxesOverflow、same/changed/added/removed/unavailable/skipped 摘要与 Markdown 摘要）与 `PDFVisualDiffService`（PDFKit detached 逐页白底方形 800px 渲染，长边 400–1200，视觉上限 100 页并标 skipped，加密/不可读复用错误文案，按需预览 PNG）；桥 `/documents/pdf/compare` 支持 `visual?:bool`（默认 false，不返回 visual；true 返回 visual summary/maxPages/longEdge/pages+boxes，视觉失败走 visualError 不影响文本结果）；`comparePDFs` 工具加 `visual` 参数并在报告追加视觉摘要；`PDFCompareSheet` 加 `Visual compare` 开关（默认开）、Text/Visual tab、A/B/并排/覆盖与透明度滑块、差异框/无差异提示与 Markdown 导出追加；新增 `pdfcompare` 离屏快照；harness 视觉核心断言、`pdf-visual-compare` 12/12。
+- **批量 EXIF / 隐私清理（v0.9.28 ⑥-1）**：新增 `ImageBatchEXIFCore`（Foundation-only：Job 校验/字段长度 500/keywords 拆分去重限 50×100/递归扫描跳过输出目录/不支持扩展计 skipped/重名输出 -2 等/manifest 结构）与 `ImageBatchEXIFService`（detached 逐文件 `ImageEXIF.writeCopy` 只读源写新目录、保持像素尺寸格式、单文件失败不中止、manifest.json 已存在先留 .bak）；修复元数据覆盖/清除走 ImageIO 覆盖字典（删除必须 `kCFNull`，字段写 IPTC/TIFF/Exif，title 写 IPTC ObjectName/TIFF ImageDescription 并在 `ImageEXIF.read` 可读）；桥 `POST /image/batch-exif`（folder/output/recursive/limit/fields/keywords/clearGPS/clearAll；默认输出 `<folder>/MetadataCleaned`，源文件/已有输出不覆盖）；ImagePro 画布菜单新增 `Batch EXIF / Privacy…` Sheet（AX ids、进度/结果/Show in Finder）与 `imagebatchexif` 离屏快照；harness 新断言、`image-batch-exif` 13/13。
+- **Rust `.fb2` 与扁平 ODF `.fodt/.fods/.fodp` 提取（v0.9.28 ⑫-1）**：`extract` 新增 FictionBook 解析（UTF-8/UTF-16 LE/BE/windows-1251 声明与探测、标题/作者/递归 section 标题与段落、GeneralRef 实体、跳过 binary/annotation、sectionCount）与单文件扁平 ODF 解析（`.fodt` 段落/标题、`.fodp` `## Slide N`+slideCount、`.fods` `## Sheet N` Markdown 表格+`sheets`，支持 `number-columns/rows-repeated` 与 maxRows/maxCols），统一 XML 良构校验与 `office:document` 根检测；`readDocument` 路由/`DocumentText.supportedExtensions`/工具描述接入并在输出显示 `Sections:`/`Slides:`/`Sheets:`；Rust crate 46→53 测试、`sidecar-e2e` 66/66（+2）。
+
+
+
+
+
+
+
+
+
 ## [v0.9.27] - 2026-12-15
 ### Added
 

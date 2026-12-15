@@ -8918,6 +8918,38 @@ func testSiteFont() {
     check("字体：任一项开就激活",
           SiteFont(minFontSize: 12, fontFamily: "").isActive && SiteFont(minFontSize: 0, fontFamily: "Georgia").isActive)
     check("字体：档位表含关闭档", SiteFont.sizeChoices.first == 0 && SiteFont.familyChoices.first == "")
+    check("字体：文本缩放档位与范围（75…200、含 100 关闭）",
+          SiteFont.textScaleRange == 75...200
+          && SiteFont.defaultTextScale == 100
+          && SiteFont.textScaleChoices == [75, 90, 100, 110, 125, 150, 175, 200])
+    check("字体：clampTextScale 边界与钳制",
+          SiteFont.clampTextScale(75) == 75
+          && SiteFont.clampTextScale(200) == 200
+          && SiteFont.clampTextScale(150) == 150
+          && SiteFont.clampTextScale(10) == 75
+          && SiteFont.clampTextScale(-20) == 75
+          && SiteFont.clampTextScale(999) == 200)
+    check("字体：文本缩放默认 100 不激活",
+          !SiteFont(minFontSize: 0, fontFamily: "", textScale: 100).isActive
+          && SiteFont(minFontSize: 0, fontFamily: "", textScale: 150).isActive)
+    let scaledFollow = SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                                        defaultFamily: "", siteScale: nil, defaultScale: 150)
+    check("字体：站点无缩放跟随全局默认", scaledFollow.textScale == 150)
+    let scaledOverride = SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                                          defaultFamily: "", siteScale: 100, defaultScale: 150)
+    check("字体：站点 100 覆盖全局 150（本站关闭）", scaledOverride.textScale == 100)
+    check("字体：站点缩放越界被钳制",
+          SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                           defaultFamily: "", siteScale: 500, defaultScale: 150).textScale == 200
+          && SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                              defaultFamily: "", siteScale: 10, defaultScale: 150).textScale == 75)
+    check("字体：全局默认缩放越界也会归一",
+          SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                           defaultFamily: "", siteScale: nil, defaultScale: 999).textScale == 200
+          && SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                              defaultFamily: "", siteScale: nil, defaultScale: 1).textScale == 75)
+    check("字体：旧 resolve 调用默认缩放 100",
+          following.textScale == 100 && overridden.textScale == 100)
 }
 testSiteFont()
 
@@ -9670,13 +9702,167 @@ func testPDFCompareCore() {
 }
 testPDFCompareCore()
 
+func testPDFVisualDiffCore() {
+    let base = PDFVisualDiffCore.Bitmap.solid(width: 4, height: 4)
+    let same = PDFVisualDiffCore.comparePage(index: 1, a: base, b: base)
+    check("PDF 视觉：相同位图判 same（零像素/空框）",
+          same.status == .same && same.changedPixels == 0
+          && same.changedFraction == 0 && same.boxes.isEmpty && !same.boxesOverflow)
+    func withPixel(_ base: PDFVisualDiffCore.Bitmap, x: Int, y: Int,
+                   r: UInt8? = nil, g: UInt8? = nil, b: UInt8? = nil,
+                   a: UInt8? = nil) -> PDFVisualDiffCore.Bitmap {
+        var bytes = base.rgba
+        let index = (y * base.width + x) * 4
+        if let r { bytes[index] = r }
+        if let g { bytes[index + 1] = g }
+        if let b { bytes[index + 2] = b }
+        if let a { bytes[index + 3] = a }
+        return PDFVisualDiffCore.Bitmap(width: base.width, height: base.height, rgba: bytes)
+    }
+    let diff24 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 0, y: 0, r: 231))
+    check("PDF 视觉：通道差 =24 不计变化（严格 >24）",
+          diff24.status == .same && diff24.changedPixels == 0)
+    let diff25 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 0, y: 0, r: 230))
+    check("PDF 视觉：通道差 =25 计变化（单像素小图过阈）",
+          diff25.status == .changed && diff25.changedPixels == 1
+          && abs(diff25.changedFraction - 0.0625) < 1e-9)
+    let alpha24 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 1, y: 1, a: 231))
+    let alpha25 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 1, y: 1, a: 230))
+    check("PDF 视觉：alpha 差阈值与其他通道一致",
+          alpha24.status == .same && alpha25.status == .changed
+          && alpha25.changedPixels == 1)
+    let strictFraction = PDFVisualDiffCore.Options(minChangedFraction: 0.5)
+    let belowFraction = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 0, y: 0, r: 230),
+        options: strictFraction)
+    check("PDF 视觉：低于 minChangedFraction 判 same 且不给框",
+          belowFraction.status == .same && belowFraction.changedPixels == 1
+          && belowFraction.boxes.isEmpty && belowFraction.changedPixels == 1)
+
+    let big = PDFVisualDiffCore.Bitmap.solid(width: 10, height: 10)
+    let onePixel = PDFVisualDiffCore.comparePage(
+        index: 2, a: big, b: withPixel(big, x: 2, y: 3, r: 0))
+    if let box = onePixel.boxes.first {
+        check("PDF 视觉：单像素包围盒归一化（左上原点）",
+              onePixel.boxes.count == 1
+              && abs(box.x - 0.2) < 1e-9 && abs(box.y - 0.3) < 1e-9
+              && abs(box.width - 0.1) < 1e-9 && abs(box.height - 0.1) < 1e-9,
+              "\(box)")
+    } else { check("PDF 视觉：单像素包围盒归一化（左上原点）", false) }
+
+    let grid = PDFVisualDiffCore.Bitmap.solid(width: 8, height: 8)
+    var twoRegions = withPixel(grid, x: 0, y: 0, r: 0)
+    twoRegions = withPixel(twoRegions, x: 1, y: 0, r: 0)
+    twoRegions = withPixel(twoRegions, x: 6, y: 6, r: 0)
+    twoRegions = withPixel(twoRegions, x: 7, y: 7, r: 0)
+    let multi = PDFVisualDiffCore.comparePage(index: 1, a: grid, b: twoRegions)
+    check("PDF 视觉：多个分离变化区域输出多个框",
+          multi.status == .changed && multi.changedPixels == 4
+          && multi.boxes.count == 2 && !multi.boxesOverflow
+          && multi.boxes.contains(where: { $0.x < 0.25 && $0.y < 0.25 })
+          && multi.boxes.contains(where: { $0.x >= 0.75 && $0.y >= 0.75 }),
+          "\(multi.boxes)")
+    let cappedOptions = PDFVisualDiffCore.Options(maxBoxes: 2)
+    var fourCorners = withPixel(grid, x: 0, y: 0, r: 0)
+    fourCorners = withPixel(fourCorners, x: 7, y: 0, r: 0)
+    fourCorners = withPixel(fourCorners, x: 0, y: 7, r: 0)
+    fourCorners = withPixel(fourCorners, x: 7, y: 7, r: 0)
+    let capped = PDFVisualDiffCore.comparePage(index: 1, a: grid, b: fourCorners,
+                                               options: cappedOptions)
+    check("PDF 视觉：框数量上限 maxBoxes + boxesOverflow",
+          capped.status == .changed && capped.boxes.count == 2
+          && capped.boxesOverflow && capped.changedPixels == 4)
+
+    let added = PDFVisualDiffCore.comparePage(index: 3, a: nil, b: base)
+    let removed = PDFVisualDiffCore.comparePage(index: 3, a: base, b: nil)
+    check("PDF 视觉：A 缺页=added，B 缺页=removed（整页框/分数 1）",
+          added.status == .added && abs(added.changedFraction - 1) < 1e-9
+          && added.changedPixels == 16 && added.boxes.count == 1
+          && removed.status == .removed && abs(removed.changedFraction - 1) < 1e-9
+          && removed.changedPixels == 16)
+    let bothNil = PDFVisualDiffCore.comparePage(index: 4, a: nil, b: nil)
+    check("PDF 视觉：双侧缺失判 unavailable",
+          bothNil.status == .unavailable && bothNil.boxes.isEmpty
+          && bothNil.changedPixels == 0)
+    let small = PDFVisualDiffCore.Bitmap.solid(width: 2, height: 2)
+    let mismatch = PDFVisualDiffCore.comparePage(index: 1, a: base, b: small)
+    check("PDF 视觉：尺寸不同判 changed（整页框）",
+          mismatch.status == .changed && abs(mismatch.changedFraction - 1) < 1e-9
+          && mismatch.changedPixels == 16 && mismatch.boxes.count == 1)
+    let invalid = PDFVisualDiffCore.Bitmap(width: 4, height: 4, rgba: [0, 0, 0])
+    let malformed = PDFVisualDiffCore.comparePage(index: 1, a: invalid, b: base)
+    check("PDF 视觉：位图字节数不符判 unavailable",
+          malformed.status == .unavailable)
+    let skipped = PDFVisualDiffCore.PageVisual.skipped(index: 101)
+    let unavailable = PDFVisualDiffCore.PageVisual.unavailable(index: 2)
+    check("PDF 视觉：skipped/unavailable 构造",
+          skipped.status == .skipped && skipped.boxes.isEmpty
+          && unavailable.status == .unavailable && unavailable.changedFraction == 0)
+
+    let report = PDFVisualDiffCore.report(
+        pages: [
+            PDFVisualDiffCore.PageVisual(index: 1, status: .same, changedPixels: 0,
+                                         changedFraction: 0, boxes: [],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(
+                index: 2, status: .changed, changedPixels: 1,
+                changedFraction: 1.0 / 16.0,
+                boxes: [PDFVisualDiffCore.Box(x: 0, y: 0, width: 0.25, height: 0.25)],
+                boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(index: 3, status: .added, changedPixels: 16,
+                                         changedFraction: 1,
+                                         boxes: [PDFVisualDiffCore.Box(x: 0, y: 0, width: 1,
+                                                                       height: 1)],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(index: 4, status: .removed, changedPixels: 16,
+                                         changedFraction: 1,
+                                         boxes: [PDFVisualDiffCore.Box(x: 0, y: 0, width: 1,
+                                                                       height: 1)],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(index: 5, status: .unavailable, changedPixels: 0,
+                                         changedFraction: 0, boxes: [],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual.skipped(index: 6),
+        ],
+        maxPages: 100, longEdge: 800)
+    let summary = report.summary
+    check("PDF 视觉：摘要计数与 total",
+          summary.same == 1 && summary.changed == 1 && summary.added == 1
+          && summary.removed == 1 && summary.unavailable == 1 && summary.skipped == 1
+          && summary.total == 6 && report.maxPages == 100 && report.longEdge == 800)
+    let md = PDFVisualDiffCore.markdown(report)
+    check("PDF 视觉：Markdown 摘要含 changed/added/removed 与 boxes",
+          md.contains("## Visual Comparison")
+          && md.contains("Visual summary: 1 same, 1 changed, +1 added, -1 removed")
+          && md.contains("Page 2 — changed")
+          && md.contains("boxes:")
+          && md.contains("Page 3 — added")
+          && md.contains("Page 4 — removed")
+          && md.contains("Page 5 — unavailable")
+          && !md.contains("Page 1 —"))
+    let defaults = PDFVisualDiffCore.Options()
+    check("PDF 视觉：默认选项与长边夹取",
+          defaults.maxPages == 100 && defaults.longEdge == 800
+          && defaults.channelThreshold == 24 && defaults.maxBoxes == 8
+          && abs(defaults.minChangedFraction - 0.0005) < 1e-12
+          && PDFVisualDiffCore.clampedLongEdge(100) == 400
+          && PDFVisualDiffCore.clampedLongEdge(800) == 800
+          && PDFVisualDiffCore.clampedLongEdge(5000) == 1200)
+}
+testPDFVisualDiffCore()
+
 func testSiteSettingsOverviewCore() {
     let sites = [
         SiteSettingsOverviewCore.SiteInput(host: "A.test.", zoom: 1.5, darkMode: true,
                                            blockedSelectorCount: 2, autoPlay: "block",
                                            autoBilingual: true, muted: true,
                                            minFontSize: 16, fontFamily: "Menlo",
-                                           javaScript: false, adBlockExempt: true),
+                                           javaScript: false, adBlockExempt: true,
+                                           textScale: 150),
         SiteSettingsOverviewCore.SiteInput(host: "b.test", zoom: 1.0),
     ]
     let prefs = [SiteSettingsOverviewCore.AgentPrefInput(
@@ -9696,6 +9882,7 @@ func testSiteSettingsOverviewCore() {
           && a.overrides.contains("blocked:2") && a.overrides.contains("autoplay:block")
           && a.overrides.contains("bilingual") && a.overrides.contains("muted")
           && a.overrides.contains("min-font:16") && a.overrides.contains("font:Menlo")
+          && a.overrides.contains("text-scale:150%")
           && a.overrides.contains("js:off") && a.overrides.contains("adblock-exempt"),
           "\(a.overrides)")
     check("站点总览：Agent 偏好徽标", a.agentFlags == ["agent-auto", "agent-confirm"])
@@ -14502,6 +14689,79 @@ func testMediaEditCore() {
     check("LUT：计数不符报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 2\n0 0 0\n1 1 1\n") == .failure(.wrongCount(expected: 8, got: 2)))
     check("LUT：坏行报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 2\n0 0\n") == .failure(.badLine(2)))
     check("LUT：过大报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 65\n") == .failure(.unsupportedSize(65)))
+
+    // .cube 写出（v0.9.28 ⑤-1）：header/顺序/往返/标题清理/边界。
+    let identity2 = TimelineCore.ColorLUT.identity(dimension: 2)
+    let cube2Text = TimelineCore.ColorLUT.cubeText(
+        title: " identity ", dimension: 2, rgba: identity2.rgba)
+    let cube2Lines = cube2Text.split(separator: "\n", omittingEmptySubsequences: false)
+        .map(String.init)
+    check("LUT 写出：标准头与数据行数",
+          cube2Lines.first == "TITLE \"identity\""
+          && cube2Lines.contains("LUT_3D_SIZE 2")
+          && cube2Lines.contains("DOMAIN_MIN 0 0 0")
+          && cube2Lines.contains("DOMAIN_MAX 1 1 1")
+          && cube2Lines.filter { !$0.isEmpty }.count == 8 + 4)
+    let cube2DataLines = cube2Lines.filter { !$0.isEmpty }
+    check("LUT 写出：红最快顶点顺序与 6 位小数",
+          cube2Lines.contains("1.000000 0.000000 0.000000")
+          && cube2Lines.contains("0.000000 1.000000 0.000000")
+          && cube2Lines.contains("0.000000 0.000000 1.000000")
+          && cube2DataLines.last == "1.000000 1.000000 1.000000")
+    if case .success(let parsed2) = TimelineCore.ColorLUT.parse(cube2Text) {
+        check("LUT 写出：identity 往返 title/维度/顶点",
+              parsed2.title == "identity" && parsed2.dimension == 2
+              && parsed2.domainMin == 0 && parsed2.domainMax == 1
+              && parsed2.rgba.count == identity2.rgba.count
+              && zip(parsed2.rgba, identity2.rgba).allSatisfy { abs($0 - $1) < 1e-6 })
+    } else {
+        check("LUT 写出：identity 往返 title/维度/顶点", false)
+    }
+    var randomRGBA = [Float](repeating: 1, count: 3 * 3 * 3 * 4)
+    for index in 0..<(3 * 3 * 3) {
+        randomRGBA[index * 4] = Float(index % 7) / 9
+        randomRGBA[index * 4 + 1] = Float(index % 5) / 8
+        randomRGBA[index * 4 + 2] = Float(index % 3) / 4
+    }
+    let randomText = TimelineCore.ColorLUT.cubeText(title: "random", dimension: 3,
+                                                     rgba: randomRGBA)
+    if case .success(let parsed3) = TimelineCore.ColorLUT.parse(randomText) {
+        let toleranceOK = zip(parsed3.rgba, randomRGBA).allSatisfy { abs($0 - $1) <= 1e-5 }
+        check("LUT 写出：3³ 顶点往返容差 1e-5",
+              parsed3.dimension == 3 && parsed3.rgba.count == randomRGBA.count && toleranceOK)
+    } else {
+        check("LUT 写出：3³ 顶点往返容差 1e-5", false)
+    }
+    let nastyTitle = TimelineCore.ColorLUT.sanitizedCubeTitle(
+        "\"A\"#B\nC\t" + String(repeating: "x", count: 80))
+    check("LUT 写出：TITLE 去引号/换行/# 并限 60 字符",
+          nastyTitle.count <= 60
+          && !nastyTitle.contains("\"")
+          && !nastyTitle.contains("\n")
+          && !nastyTitle.contains("#")
+          && nastyTitle.hasPrefix("A B C x"))
+    check("LUT 写出：空 TITLE 回退 Desire Grade",
+          TimelineCore.ColorLUT.sanitizedCubeTitle(" \n\t ") == "Desire Grade")
+    let nastyCube = TimelineCore.ColorLUT.cubeText(title: "A\"\nB", dimension: 2,
+                                                    rgba: identity2.rgba)
+    if case .success(let parsedTitle) = TimelineCore.ColorLUT.parse(nastyCube) {
+        check("LUT 写出：异常 TITLE 仍可被 parser 往返",
+              parsedTitle.title == "A B")
+    } else {
+        check("LUT 写出：异常 TITLE 仍可被 parser 往返", false)
+    }
+    check("LUT 写出：非法 dimension/顶点不足返回空串",
+          TimelineCore.ColorLUT.cubeText(title: "x", dimension: 1,
+                                         rgba: identity2.rgba).isEmpty
+          && TimelineCore.ColorLUT.cubeText(title: "x", dimension: 65,
+                                            rgba: identity2.rgba).isEmpty
+          && TimelineCore.ColorLUT.cubeText(title: "x", dimension: 2,
+                                            rgba: [1, 1, 1, 1]).isEmpty)
+    check("LUT 写出：写出前 clamp 顶点到 0…1",
+          TimelineCore.ColorLUT.cubeText(title: "clamp", dimension: 2,
+                                         rgba: [2, -1, 0.5, 1]
+                                            + [Float](repeating: 0, count: 7 * 4))
+              .contains("1.000000 0.000000 0.500000"))
 
     // ---- 音频自动化（v0.8.89）：增益 / 闪避 / 速度曲线 ----
     var aclip = TimelineCore.Clip(start: 1, duration: 4, sourceURL: URL(fileURLWithPath: "/tmp/a.m4a"),
@@ -24171,6 +24431,349 @@ do {
           && LinkDownloadPlan.filename(for: URL(string: "https://a.test/a/b.pdf")!, index: 0) == "b.pdf")
 }
 
+func testMCPCatalogCore() {
+    // 解析
+    let parsedPrompt = MCPCatalogCore.parsePrompt([
+        "name": " summarize ",
+        "description": " Summarize text ",
+        "arguments": [
+            ["name": "topic", "description": " Topic ", "required": true],
+            ["name": "style"],
+            ["description": "missing name"],
+            "junk",
+        ],
+    ])
+    check("MCP 目录：prompt 解析 name/description/arguments",
+          parsedPrompt?.name == "summarize"
+          && parsedPrompt?.description == "Summarize text"
+          && parsedPrompt?.arguments.count == 2
+          && parsedPrompt?.arguments.first?.name == "topic"
+          && parsedPrompt?.arguments.first?.description == "Topic"
+          && parsedPrompt?.arguments.first?.required == true
+          && parsedPrompt?.arguments.last?.required == false,
+          "\(String(describing: parsedPrompt))")
+    check("MCP 目录：缺 name 的 prompt/arg 与未知参数类型忽略",
+          MCPCatalogCore.parsePrompt(["description": "x"]) == nil
+          && MCPCatalogCore.parsePrompt([
+              "name": "p",
+              "arguments": [["description": "no name"], "junk", 3],
+          ])?.arguments.isEmpty == true)
+    let parsedResource = MCPCatalogCore.parseResource([
+        "uri": " file:///a.txt ", "name": " ", "description": "",
+        "mimeType": "text/plain",
+    ])
+    check("MCP 目录：resource 解析且空字符串归 nil",
+          parsedResource?.uri == "file:///a.txt"
+          && parsedResource?.name == nil
+          && parsedResource?.description == nil
+          && parsedResource?.mimeType == "text/plain")
+    check("MCP 目录：resource 缺/空 uri 忽略",
+          MCPCatalogCore.parseResource(["name": "x"]) == nil
+          && MCPCatalogCore.parseResource(["uri": "  "]) == nil)
+    let sorted = MCPCatalogCore.parseCatalog(
+        prompts: [["name": "z"], ["name": "a"]],
+        resources: [["uri": "file:///z"], ["uri": "file:///a"]])
+    check("MCP 目录：按 name/uri 确定性排序",
+          sorted.prompts.map(\.name) == ["a", "z"]
+          && sorted.resources.map(\.uri) == ["file:///a", "file:///z"])
+
+    // 参数校验
+    let declared = [
+        MCPCatalogCore.Argument(name: "topic", description: "", required: true),
+        MCPCatalogCore.Argument(name: "style", description: "", required: false),
+    ]
+    func validationFailure(_ result: Result<[String: String], MCPCatalogCore.Failure>)
+        -> MCPCatalogCore.Failure? {
+        if case .failure(let failure) = result { return failure }
+        return nil
+    }
+    check("MCP 目录：缺必填参数拒绝",
+          validationFailure(MCPCatalogCore.validate(arguments: [:], against: declared))
+          == .missingRequiredArgument("topic")
+          && validationFailure(MCPCatalogCore.validate(arguments: ["topic": "  "],
+                                                      against: declared))
+          == .missingRequiredArgument("topic"))
+    if case .success(let resolved) = MCPCatalogCore.validate(
+        arguments: ["topic": "  MCP ", "style": " short ", "extra": "ignored"],
+        against: declared) {
+        check("MCP 目录：参数 trim、未知参数忽略且只返回声明参数",
+              resolved == ["topic": "MCP", "style": "short"], "\(resolved)")
+    } else {
+        check("MCP 目录：参数 trim、未知参数忽略且只返回声明参数", false)
+    }
+    if case .success(let omitted) = MCPCatalogCore.validate(
+        arguments: ["topic": "MCP"], against: declared) {
+        check("MCP 目录：未提供的可选参数不进入结果", omitted == ["topic": "MCP"])
+    } else {
+        check("MCP 目录：未提供的可选参数不进入结果", false)
+    }
+    let maxArg = String(repeating: "x", count: MCPCatalogCore.maxArgumentCharacters)
+    if case .success = MCPCatalogCore.validate(arguments: ["topic": maxArg],
+                                               against: declared) {
+        check("MCP 目录：4000 字符参数接受",
+              validationFailure(MCPCatalogCore.validate(
+                  arguments: ["topic": maxArg + "y"], against: declared))
+              == .argumentTooLong("topic"))
+    } else {
+        check("MCP 目录：4000 字符参数接受", false)
+    }
+
+    // Prompt 渲染 + 截断
+    let messages: [[String: Any]] = [
+        ["role": "user", "content": ["type": "text", "text": "Hello"]],
+        ["role": "assistant", "content": ["type": "text", "text": "Hi"]],
+    ]
+    check("MCP 目录：prompt messages 渲染 [role] content 行",
+          MCPCatalogCore.renderPromptMessages(messages) == "[user] Hello\n[assistant] Hi")
+    check("MCP 目录：缺省 role=user、图片/二进制资源占位",
+          MCPCatalogCore.renderPromptMessages([["content": ["type": "text", "text": "plain"]]])
+              == "[user] plain"
+          && MCPCatalogCore.renderPromptMessages([["role": "user",
+                                                   "content": ["type": "image"]]])
+              == "[user] [image]"
+          && MCPCatalogCore.renderPromptMessages([[
+              "role": "user",
+              "content": ["type": "resource",
+                          "resource": ["uri": "file:///x", "blob": "QUJD"]],
+          ]]) == "[user] [binary resource, 4 base64 chars]")
+    check("MCP 目录：空 messages 显示 (empty prompt)",
+          MCPCatalogCore.renderPromptMessages([]) == "(empty prompt)")
+    check("MCP 目录：截断边界（精确长度不标 truncated）",
+          MCPCatalogCore.truncate("abc", limit: 3).text == "abc"
+          && !MCPCatalogCore.truncate("abc", limit: 3).truncated
+          && MCPCatalogCore.truncate("abcd", limit: 3).text == "abc"
+          && MCPCatalogCore.truncate("abcd", limit: 3).truncated)
+    let hugePrompt = MCPCatalogCore.promptPreview(messages: [[
+        "role": "user",
+        "content": ["type": "text", "text": String(repeating: "y", count: 25_000)],
+    ]])
+    check("MCP 目录：prompt 预览 20,000 上限并标记 truncated",
+          hugePrompt.truncated && hugePrompt.text.count == MCPCatalogCore.promptPreviewLimit)
+    let exactPrompt = MCPCatalogCore.promptPreview(messages: [[
+        "role": "user",
+        "content": ["type": "text",
+                    "text": String(repeating: "p",
+                                   count: MCPCatalogCore.promptPreviewLimit - 7)],
+    ]])
+    check("MCP 目录：prompt 恰好 20,000 字符不截断",
+          !exactPrompt.truncated
+          && exactPrompt.text.count == MCPCatalogCore.promptPreviewLimit)
+    let hugeResourceText = String(repeating: "r", count: 60_001)
+    let hugeResource = MCPCatalogCore.resourcePreview(text: hugeResourceText)
+    let exactResource = MCPCatalogCore.resourcePreview(
+        text: String(repeating: "r", count: MCPCatalogCore.resourcePreviewLimit))
+    check("MCP 目录：resource 预览 60,000 上限并标记 truncated",
+          hugeResource.truncated
+          && hugeResource.text.count == MCPCatalogCore.resourcePreviewLimit
+          && !exactResource.truncated
+          && exactResource.text.count == MCPCatalogCore.resourcePreviewLimit)
+    let blankResource = MCPCatalogCore.resourcePreview(text: "   \n ")
+    check("MCP 目录：空白资源显示 (empty resource)",
+          blankResource.text == "(empty resource)" && !blankResource.truncated)
+
+    // 文件名清理 + 错误文案
+    let sanitized = MCPCatalogCore.sanitizedFileName("  a/b\\c:d  ")
+    check("MCP 目录：保存文件名剥离路径分隔/冒号",
+          sanitized == "a-b-c-d", sanitized)
+    check("MCP 目录：空/点/超长文件名回退与截断",
+          MCPCatalogCore.sanitizedFileName("") == "resource"
+          && MCPCatalogCore.sanitizedFileName("..") == "resource"
+          && MCPCatalogCore.sanitizedFileName(String(repeating: "z", count: 200)).count == 120)
+    let fromURI = MCPCatalogCore.suggestedFileName(name: nil, uri: "file:///docs/readme.md")
+    let fromBadName = MCPCatalogCore.suggestedFileName(name: "../evil/name", uri: "file:///x")
+    check("MCP 目录：建议文件名优先 name、空名取 URI 末段且无分隔符",
+          fromURI == "readme.md"
+          && !fromBadName.contains("/")
+          && !fromBadName.contains("\\")
+          && fromBadName != "..")
+    check("MCP 目录：错误文案统一 Error: 前缀",
+          MCPCatalogCore.Failure.unknownServer("s").message
+              == "Error: unknown MCP server: s"
+          && MCPCatalogCore.Failure.unknownPrompt("p").message
+              == "Error: unknown MCP prompt: p"
+          && MCPCatalogCore.Failure.unknownResource("u").message
+              == "Error: unknown MCP resource: u"
+          && MCPCatalogCore.Failure.missingRequiredArgument("a").message
+              == "Error: missing required argument: a"
+          && MCPCatalogCore.Failure.argumentTooLong("a").message
+              == "Error: argument is too long: a"
+          && MCPCatalogCore.Failure.transport("boom").message == "Error: boom"
+          && MCPCatalogCore.Failure.transport("Error: already").message == "Error: already")
+    check("MCP 目录：server/URI 校验 helper",
+          MCPCatalogCore.isValidServerName("local-1")
+          && MCPCatalogCore.isValidServerName("本地服务")
+          && !MCPCatalogCore.isValidServerName("  ")
+          && !MCPCatalogCore.isValidServerName("a\nb")
+          && MCPCatalogCore.isValidURI("file:///tmp/readme.md")
+          && MCPCatalogCore.isValidURI("docs://guide")
+          && !MCPCatalogCore.isValidURI("")
+          && !MCPCatalogCore.isValidURI("a\rb"))
+}
+testMCPCatalogCore()
+
+func testImageBatchEXIFCore() {
+    typealias Core = ImageBatchEXIFCore
+    check("批量 EXIF：关键词按中英文逗号/顿号/换行拆分并 trim 去重",
+          Core.parseKeywords("  a, b，a、 c\n ") == ["a", "b", "c"])
+    let longKeyword = String(repeating: "k", count: 120)
+    let manyKeywords = (0..<60).map { "k\($0)" }.joined(separator: ",")
+    check("批量 EXIF：关键词每个限 100 字、最多 50 个",
+          Core.parseKeywords(longKeyword).first?.count == 100
+          && Core.parseKeywords(manyKeywords).count == 50
+          && Core.parseKeywords(manyKeywords).last == "k49")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "desire-exif-core-\(UUID().uuidString)", isDirectory: true)
+    let folder = root.appendingPathComponent("photos", isDirectory: true)
+    let output = folder.appendingPathComponent("MetadataCleaned", isDirectory: true)
+    let fm = FileManager.default
+    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+
+    check("批量 EXIF：默认输出 <folder>/MetadataCleaned",
+          Core.outputURL(folder: folder, output: nil).standardizedFileURL.path
+          == output.standardizedFileURL.path
+          && Core.outputURL(folder: folder, output: "") == Core.outputURL(folder: folder, output: nil)
+          && Core.outputURL(folder: folder, output: " /tmp/custom ").path == "/tmp/custom")
+    check("批量 EXIF：folder 不存在/不是目录被拒",
+          Core.validate(Core.Job(folder: root.appendingPathComponent("nope").path,
+                                 clearGPS: true)) == .folderMissing(root.appendingPathComponent("nope").path)
+          || {
+              if case .folderMissing = Core.validate(Core.Job(
+                    folder: root.appendingPathComponent("nope").path, clearGPS: true)) { return true }
+              return false
+          }())
+    let filePath = root.appendingPathComponent("plain.txt")
+    fm.createFile(atPath: filePath.path, contents: Data("x".utf8))
+    if case .folderNotDirectory = Core.validate(Core.Job(folder: filePath.path, clearGPS: true)) {
+        check("批量 EXIF：普通文件当 folder 拒绝", true)
+    } else { check("批量 EXIF：普通文件当 folder 拒绝", false) }
+    let aJpg = folder.appendingPathComponent("a.jpg")
+    let bPng = folder.appendingPathComponent("b.png")
+    let sub = folder.appendingPathComponent("sub", isDirectory: true)
+    try? fm.createDirectory(at: sub, withIntermediateDirectories: true)
+    let cTif = sub.appendingPathComponent("c.tif")
+    let gif = folder.appendingPathComponent("anim.gif")
+    let psd = folder.appendingPathComponent("layer.psd")
+    let txt = folder.appendingPathComponent("notes.txt")
+    for file in [aJpg, bPng, cTif, gif, psd, txt] {
+        fm.createFile(atPath: file.path, contents: Data([0x01, 0x02, 0x03]))
+    }
+    check("批量 EXIF：output 指向源目录拒绝",
+          Core.validate(Core.Job(folder: folder.path, output: folder.path,
+                                 clearGPS: true)) == .outputPointsToSource(folder.path))
+    check("批量 EXIF：无任何操作拒绝",
+          Core.validate(Core.Job(folder: folder.path)) == .noOperation)
+    check("批量 EXIF：limit 越界拒绝",
+          Core.validate(Core.Job(folder: folder.path, limit: 0, clearGPS: true)) == .invalidLimit
+          && Core.validate(Core.Job(folder: folder.path, limit: 201,
+                                    clearGPS: true)) == .invalidLimit)
+    let maxTitle = String(repeating: "t", count: Core.maxFieldLength)
+    let tooLongTitle = maxTitle + "x"
+    check("批量 EXIF：字段 500 字接受、501 拒绝（clearAll 忽略字段）",
+          Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                 title: maxTitle)) == nil
+          && Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                    title: tooLongTitle)) == .fieldTooLong("title")
+          && Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                    title: tooLongTitle, clearAll: true)) == nil)
+
+    // 扫描：支持扩展 / skipped / 递归 / 跳过输出目录
+    let outScan = Core.scan(folder: folder, output: output, recursive: false)
+    check("批量 EXIF：非递归只扫当前目录并计 skipped",
+          outScan.supported.map(\.lastPathComponent) == ["a.jpg", "b.png"]
+          && outScan.skipped.map(\.lastPathComponent) == ["anim.gif", "layer.psd", "notes.txt"])
+    try? fm.createDirectory(at: output, withIntermediateDirectories: true)
+    fm.createFile(atPath: output.appendingPathComponent("old.jpg").path,
+                  contents: Data([0xFF]))
+    let recScan = Core.scan(folder: folder, output: output, recursive: true)
+    check("批量 EXIF：递归包含子目录且跳过输出目录（不自吃）",
+          recScan.supported.map(\.lastPathComponent) == ["a.jpg", "b.png", "c.tif"]
+          && recScan.skipped.map(\.lastPathComponent) == ["anim.gif", "layer.psd", "notes.txt"],
+          "\(recScan.supported.map(\.path))")
+    check("批量 EXIF：超过 limit 拒绝",
+          Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 2,
+                                 clearGPS: true)) == .tooManyFiles(found: 3, limit: 2))
+    check("批量 EXIF：clearGPS/clearAll 正常通过",
+          Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                 clearGPS: true)) == nil
+          && Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                    clearAll: true)) == nil)
+    let emptyFolder = root.appendingPathComponent("empty", isDirectory: true)
+    try? fm.createDirectory(at: emptyFolder, withIntermediateDirectories: true)
+    check("批量 EXIF：无支持图片文件拒绝",
+          Core.validate(Core.Job(folder: emptyFolder.path, clearGPS: true)) == .noInputFiles)
+
+    // 规范化 / 字段摘要
+    let normalized = Core.normalized(Core.Job(
+        folder: folder.path, title: "  Title  ", artist: "   ",
+        copyright: " © ", description: " Desc\n", keywords: [" a ", "a", "b,c"],
+        clearGPS: true))
+    check("批量 EXIF：normalize 去空白/关键词并保留清理位",
+          normalized.title == "Title" && normalized.artist == nil
+          && normalized.copyright == "©" && normalized.description == "Desc"
+          && normalized.keywords == ["a", "b", "c"] && normalized.clearGPS
+          && !normalized.clearAll)
+    let clearAllNormalized = Core.normalized(Core.Job(
+        folder: folder.path, title: "ignored", artist: "x", keywords: ["k"],
+        clearGPS: true, clearAll: true))
+    check("批量 EXIF：clearAll 优先并忽略字段",
+          clearAllNormalized.title == nil && clearAllNormalized.artist == nil
+          && clearAllNormalized.keywords.isEmpty && !clearAllNormalized.clearGPS
+          && clearAllNormalized.clearAll
+          && Core.fieldsApplied(Core.Job(folder: folder.path, title: "T", artist: "A",
+                                         keywords: ["k"], clearGPS: true))
+             == ["title", "artist", "keywords"]
+          && Core.fieldsApplied(Core.Job(folder: folder.path, title: "T", clearAll: true)).isEmpty
+          && Core.cleared(Core.Job(folder: folder.path, clearAll: true)) == ["all"]
+          && Core.cleared(Core.Job(folder: folder.path, clearGPS: true)) == ["gps"]
+          && Core.cleared(Core.Job(folder: folder.path)) == [])
+
+    // 输出命名避让：已存在 → -2；本次 reserved 冲突 → -3
+    fm.createFile(atPath: output.appendingPathComponent("a.jpg").path, contents: Data())
+    var reserved = Set<String>()
+    let firstOut = Core.uniqueOutputURL(for: aJpg, in: output, reserved: &reserved)
+    let secondOut = Core.uniqueOutputURL(for: aJpg, in: output, reserved: &reserved)
+    let otherSub = sub.appendingPathComponent("a.jpg")
+    let thirdOut = Core.uniqueOutputURL(for: otherSub, in: output, reserved: &reserved)
+    check("批量 EXIF：输出重名追加 -2/-3 且保留扩展名",
+          firstOut.url.lastPathComponent == "a-2.jpg" && firstOut.renamed
+          && secondOut.url.lastPathComponent == "a-3.jpg" && secondOut.renamed
+          && thirdOut.url.lastPathComponent == "a-4.jpg" && thirdOut.renamed)
+
+    // manifest 结构与 Job 旧 JSON 缺键安全
+    let skippedURL = folder.appendingPathComponent("anim.gif")
+    let manifest = Core.makeManifest(
+        job: Core.Job(folder: folder.path, recursive: true, title: "T", clearGPS: true),
+        output: output, processed: 2, total: 3, skipped: [skippedURL],
+        failures: [Core.FailureRow(source: "bad.jpg", error: "write failed")],
+        files: [Core.FileRow(source: aJpg.path, output: firstOut.url.path, renamed: true)])
+    check("批量 EXIF：manifest 字段/计数/清理摘要",
+          manifest.version == 1 && manifest.folder == folder.path
+          && manifest.output == output.path && manifest.processed == 2
+          && manifest.total == 3 && manifest.skipped == [skippedURL.path]
+          && manifest.failures.count == 1 && manifest.files.first?.renamed == true
+          && manifest.fieldsApplied == ["title"] && manifest.cleared == ["gps"])
+    if let data = try? JSONEncoder().encode(manifest),
+       let decoded = try? JSONDecoder().decode(Core.Manifest.self, from: data) {
+        check("批量 EXIF：manifest 编解码往返", decoded == manifest)
+    } else { check("批量 EXIF：manifest 编解码往返", false) }
+    let oldJobData = Data(#"{"folder":"/tmp/x"}"#.utf8)
+    if let job = try? JSONDecoder().decode(Core.Job.self, from: oldJobData) {
+        check("批量 EXIF：Job 旧 JSON 缺键安全默认",
+              job.folder == "/tmp/x" && job.output == nil && !job.recursive
+              && job.limit == 200 && job.keywords.isEmpty
+              && !job.clearGPS && !job.clearAll)
+    } else { check("批量 EXIF：Job 旧 JSON 缺键安全默认", false) }
+    let job = Core.Job(folder: folder.path, output: output.path, recursive: true,
+                       limit: 5, title: "T", keywords: ["a"], clearGPS: true,
+                       conversationID: UUID())
+    if let data = try? JSONEncoder().encode(job),
+       let decoded = try? JSONDecoder().decode(Core.Job.self, from: data) {
+        check("批量 EXIF：Job 编解码往返", decoded == job)
+    } else { check("批量 EXIF：Job 编解码往返", false) }
+}
+testImageBatchEXIFCore()
+
 func testImageStraighten() {
     func makeImage(_ w: Int, _ h: Int) -> CGImage? {
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
@@ -26885,13 +27488,15 @@ func testSiteSettingsLegacyDecode() {
         eq("站点设置：旧存档 muted 兜默认", decoded.muted, false)
         eq("站点设置：旧存档保留缩放", decoded.zoom, 1.25)
         check("站点设置：旧存档深色保留", decoded.darkMode)
+        check("站点设置：旧存档缺 textScale 默认 nil", decoded.textScale == nil)
     } else {
         check("站点设置：旧存档可解码", false)
     }
-    let full = Data(#"{"zoom":1,"autoBilingual":true,"muted":true,"javaScript":false,"minFontSize":15}"#.utf8)
+    let full = Data(#"{"zoom":1,"autoBilingual":true,"muted":true,"javaScript":false,"minFontSize":15,"textScale":150}"#.utf8)
     if let decoded = try? JSONDecoder().decode(SiteSettings.self, from: full) {
         check("站点设置：新键解码", decoded.autoBilingual && decoded.muted
-              && decoded.javaScript == false && decoded.minFontSize == 15)
+              && decoded.javaScript == false && decoded.minFontSize == 15
+              && decoded.textScale == 150)
     } else {
         check("站点设置：新键解码", false)
     }
@@ -26900,9 +27505,11 @@ func testSiteSettingsLegacyDecode() {
     var round = SiteSettings(zoom: 2.0)
     round.muted = true
     round.autoPlay = .allow
+    round.textScale = 150
     if let data = try? JSONEncoder().encode(round),
        let back = try? JSONDecoder().decode(SiteSettings.self, from: data) {
-        check("站点设置：编解码往返", back.zoom == 2.0 && back.muted && back.autoPlay == .allow)
+        check("站点设置：编解码往返", back.zoom == 2.0 && back.muted
+              && back.autoPlay == .allow && back.textScale == 150)
     } else {
         check("站点设置：编解码往返", false)
     }
@@ -29940,7 +30547,8 @@ func testWorkflowVarsCore() {
     if let decoded = try? JSONDecoder().decode(Workflow.Step.self, from: old) {
         check("工作流变量：旧步骤缺新字段解码为 nil",
               decoded.variableName == nil && decoded.extractMode == nil
-              && decoded.extractAttribute == nil && decoded.kind == .openTab)
+              && decoded.extractAttribute == nil && decoded.kind == .openTab
+              && decoded.retryCount == nil && decoded.timeoutSeconds == nil)
     } else { check("工作流变量：旧步骤缺新字段解码为 nil", false) }
     let newStep = Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "v",
                                 extractMode: "attribute", extractAttribute: "href")
@@ -30083,6 +30691,149 @@ func testAgentArchiveCore() {
 testAgentArchiveCore()
 
 testWorkflowVarsCore()
+testWorkflowInputsCore()
+
+func testWorkflowInputsCore() {
+    let inputs: [Workflow.Input] = [
+        Workflow.Input(name: "order", description: "Order id", defaultValue: "A-1", required: true),
+        Workflow.Input(name: "note"),
+        Workflow.Input(name: "token", required: true, sensitive: true),
+    ]
+    check("工作流输入：声明校验通过与数量/名字/重复/敏感默认/长度/冲突",
+          WorkflowInputsCore.validationFailure(inputs: inputs, steps: []) == nil
+          && WorkflowInputsCore.validationFailure(
+                inputs: Array(repeating: Workflow.Input(name: "x"), count: 17), steps: []) == .tooManyInputs
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "bad-name")], steps: []) == .invalidInputName("bad-name")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "main")], steps: []) == .invalidInputName("main")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "a"), Workflow.Input(name: "a")], steps: [])
+                == .duplicateInputName("a")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "s", defaultValue: "x", sensitive: true)], steps: [])
+                == .sensitiveDefaultForbidden("s")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "a", defaultValue: String(repeating: "x", count: 4_001))],
+                steps: []) == .inputValueTooLong("a")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "a", description: String(repeating: "x", count: 501))],
+                steps: []) == .inputDescriptionTooLong("a")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "order")],
+                steps: [Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "order")])
+                == .inputNameConflict("order")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "detailTab")],
+                steps: [Workflow.Step(kind: .openTab, url: "https://x", variableName: "detailTab")])
+                == .inputNameConflict("detailTab"))
+
+    let resolved = WorkflowInputsCore.resolveInputs(inputs: inputs, provided: ["token": "secret-value"])
+    let resolvedValues: [String: String]
+    if case .success(let values) = resolved { resolvedValues = values } else { resolvedValues = [:] }
+    check("工作流输入：resolveInputs 默认值/覆盖/可选空串/敏感值保留在内存",
+          resolvedValues == ["order": "A-1", "note": "", "token": "secret-value"])
+    check("工作流输入：resolveInputs 必填/未知名/超长拒绝",
+          WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "q", required: true)], provided: [:])
+            == .failure(.missingRequiredInput("q"))
+          && WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "q", required: true)], provided: ["q": ""])
+            == .failure(.missingRequiredInput("q"))
+          && WorkflowInputsCore.resolveInputs(
+            inputs: inputs, provided: ["token": "t", "extra": "x"])
+            == .failure(.unknownInput("extra"))
+          && WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "q")], provided: ["q": String(repeating: "x", count: 4_001)])
+            == .failure(.inputValueTooLong("q")))
+
+    let navigate = Workflow.Step(kind: .navigate, url: "https://example.com", retryCount: 3, timeoutSeconds: 60)
+    let openTabStep = Workflow.Step(kind: .openTab, url: "https://example.com", timeoutSeconds: 1)
+    let waitStep = Workflow.Step(kind: .waitFor, selectors: ["body"], timeoutSeconds: 30)
+    let clickStep = Workflow.Step(kind: .click, selectors: ["body"])
+    check("工作流时序：允许的 retry/timeout 与非法边界/控制流拒绝",
+          WorkflowInputsCore.timingFailure(for: navigate) == nil
+          && WorkflowInputsCore.timingFailure(for: openTabStep) == nil
+          && WorkflowInputsCore.timingFailure(for: waitStep) == nil
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", retryCount: 4)) == .invalidRetryCount
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", retryCount: -1)) == .invalidRetryCount
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", timeoutSeconds: 0)) == .invalidTimeout
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", timeoutSeconds: 61)) == .invalidTimeout
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .click, selectors: ["body"], timeoutSeconds: 10))
+                == .timeoutNotAllowed
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .ifCondition, selectors: ["body"], retryCount: 0))
+                == .controlFlowTiming
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .repeatBlock, repeatCount: 2, timeoutSeconds: 5))
+                == .controlFlowTiming
+          && WorkflowInputsCore.timingFailure(for: clickStep) == nil)
+
+    if case .success(let withTiming) = WorkflowEditCore.updated(
+        navigate, retryCount: 2, timeoutSeconds: 15) {
+        check("工作流时序：编辑设置 retry/timeout",
+              withTiming.retryCount == 2 && withTiming.timeoutSeconds == 15)
+    } else { check("工作流时序：编辑设置 retry/timeout", false) }
+    if case .success(let cleared) = WorkflowEditCore.updated(
+        navigate, clearRetryCount: true, clearTimeoutSeconds: true) {
+        check("工作流时序：编辑清除 retry/timeout",
+              cleared.retryCount == nil && cleared.timeoutSeconds == nil)
+    } else { check("工作流时序：编辑清除 retry/timeout", false) }
+    let insertedWait: Bool
+    if case .success = WorkflowEditCore.inserted(
+        [], at: 0,
+        step: Workflow.Step(kind: .waitFor, selectors: ["body"], retryCount: 1, timeoutSeconds: 5)) {
+        insertedWait = true
+    } else { insertedWait = false }
+    check("工作流时序：编辑拒绝非法值与控制流时序",
+          WorkflowEditCore.updated(navigate, retryCount: 5) == .failure(.invalidRetryCount)
+          && WorkflowEditCore.updated(navigate, timeoutSeconds: 0) == .failure(.invalidTimeout)
+          && WorkflowEditCore.updated(clickStep, timeoutSeconds: 10) == .failure(.timeoutNotAllowed)
+          && insertedWait
+          && WorkflowEditCore.inserted([], at: 0,
+                step: Workflow.Step(kind: .navigate, url: "https://x", retryCount: 9))
+                == .failure(.invalidRetryCount))
+
+    check("工作流输入：inputsValidation 映射失败与预检提示",
+          WorkflowEditCore.inputsValidation(inputs, steps: []) == nil
+          && WorkflowEditCore.inputsValidation(
+                [Workflow.Input(name: "order")],
+                steps: [Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "order")])
+                == .inputVariableConflict
+          && WorkflowInputsCore.preflightFailure(inputs: [Workflow.Input(name: "token", sensitive: true)])
+                == "scheduled/offscreen runs cannot fill sensitive inputs — run it manually"
+          && WorkflowInputsCore.preflightFailure(inputs: [Workflow.Input(name: "q", required: true)])
+                == "required input needs a default value: q"
+          && WorkflowInputsCore.preflightFailure(
+                inputs: [Workflow.Input(name: "q", defaultValue: "A", required: true)]) == nil
+          && WorkflowInputsCore.preflightFailure(inputs: [Workflow.Input(name: "optional")]) == nil)
+
+    let oldRunStep = #"{"index":0,"kind":"navigate","ok":true,"message":"navigated"}"#.data(using: .utf8)!
+    if let decoded = try? JSONDecoder().decode(WorkflowRunStep.self, from: oldRunStep) {
+        check("工作流输入：旧运行步骤缺 attempts 解码为 nil", decoded.attempts == nil)
+    } else { check("工作流输入：旧运行步骤缺 attempts 解码为 nil", false) }
+    if let data = try? JSONEncoder().encode(Workflow.Input(name: "order", defaultValue: "A", required: true)),
+       let round = try? JSONDecoder().decode(Workflow.Input.self, from: data) {
+        check("工作流输入：输入声明往返",
+              round.name == "order" && round.defaultValue == "A" && round.required)
+    } else { check("工作流输入：输入声明往返", false) }
+    let oldWorkflow = """
+    {"id":"00000000-0000-0000-0000-0000000000AB","name":"old","host":"example.com","startURL":"https://example.com","createdAt":0,"updatedAt":0,"steps":[]}
+    """.data(using: .utf8)!
+    if let decoded = try? JSONDecoder().decode(Workflow.self, from: oldWorkflow) {
+        check("工作流输入：旧工作流缺 inputs 解码为 nil", decoded.inputs == nil)
+    } else { check("工作流输入：旧工作流缺 inputs 解码为 nil", false) }
+    if let data = try? JSONEncoder().encode(navigate),
+       let round = try? JSONDecoder().decode(Workflow.Step.self, from: data) {
+        check("工作流时序：retry/timeout 步骤往返",
+              round.retryCount == 3 && round.timeoutSeconds == 60)
+    } else { check("工作流时序：retry/timeout 步骤往返", false) }
+}
 
 func testWebhookSignatureCore() {
     let secret = "0123456789abcdef0123456789abcdef"
@@ -30149,6 +30900,126 @@ func testWebhookSignatureCore() {
     check("Webhook 签名：不同密钥签名不同",
           WebhookSignatureCore.signature(body: body, secret: secret)
           != WebhookSignatureCore.signature(body: body, secret: String(repeating: "b", count: 64)))
+
+    // v0.9.28 ④-1：时间戳、重放缓存与多密钥轮换窗口。
+    let now = 1_700_000_000
+    let ts = now - 10
+    let tsHeader = String(ts)
+    check("Webhook 时间戳：公开头名/容差/窗口常量",
+          WebhookSignatureCore.timestampHeaderName == "X-Desire-Timestamp"
+          && WebhookSignatureCore.timestampToleranceSeconds == 300
+          && WebhookSignatureCore.replayWindowSeconds == 600
+          && WebhookSignatureCore.maxReplayEntries == 2_048)
+    check("Webhook 时间戳：parseTimestamp 只接受 ASCII 非负十进制整数（≤12 位）",
+          WebhookSignatureCore.parseTimestamp(" 1700000000 ") == 1_700_000_000
+          && WebhookSignatureCore.parseTimestamp("0") == 0
+          && WebhookSignatureCore.parseTimestamp("999999999999") == 999_999_999_999
+          && WebhookSignatureCore.parseTimestamp(nil) == nil
+          && WebhookSignatureCore.parseTimestamp("") == nil
+          && WebhookSignatureCore.parseTimestamp("-1") == nil
+          && WebhookSignatureCore.parseTimestamp("1.5") == nil
+          && WebhookSignatureCore.parseTimestamp("+12") == nil
+          && WebhookSignatureCore.parseTimestamp("12a") == nil
+          && WebhookSignatureCore.parseTimestamp("1234567890123") == nil)
+    check("Webhook 时间戳：载荷为 \"<timestamp>.\" + 原始 body",
+          WebhookSignatureCore.timestampPayload(timestamp: 1_700_000_000, body: body)
+          == Data("1700000000.".utf8) + body
+          && WebhookSignatureCore.signature(timestamp: 1_700_000_000, body: body, secret: secret)
+          == WebhookSignatureCore.signature(body: Data("1700000000.".utf8) + body, secret: secret))
+    check("Webhook 时间戳：±300s 内新鲜，±301s 拒绝",
+          WebhookSignatureCore.isFresh(timestamp: now, now: now)
+          && WebhookSignatureCore.isFresh(timestamp: now - 300, now: now)
+          && WebhookSignatureCore.isFresh(timestamp: now + 300, now: now)
+          && !WebhookSignatureCore.isFresh(timestamp: now - 301, now: now)
+          && !WebhookSignatureCore.isFresh(timestamp: now + 301, now: now))
+    let tsSig = WebhookSignatureCore.signature(timestamp: ts, body: body, secret: secret)
+    let validTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: tsHeader,
+                                              body: body, secret: secret, now: now,
+                                              requireTimestamp: true)
+    check("Webhook 时间戳：requireTimestamp 验 timestamp.body 通过并返回 usedTimestamp",
+          validTs == .valid(usedTimestamp: ts) && validTs.isValid
+          && validTs.skipReason == nil)
+    let missingTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: nil,
+                                                body: body, secret: secret, now: now,
+                                                requireTimestamp: true)
+    let blankTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: "  ",
+                                              body: body, secret: secret, now: now,
+                                              requireTimestamp: true)
+    let badTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: "abc",
+                                            body: body, secret: secret, now: now,
+                                            requireTimestamp: true)
+    let staleTs = WebhookSignatureCore.verify(header: tsSig, timestampHeader: String(now - 301),
+                                              body: body, secret: secret, now: now,
+                                              requireTimestamp: true)
+    let futureStale = WebhookSignatureCore.verify(header: tsSig, timestampHeader: String(now + 301),
+                                                  body: body, secret: secret, now: now,
+                                                  requireTimestamp: true)
+    check("Webhook 时间戳：缺失/空/格式错/过期分别给结果与 skip reason",
+          missingTs == .missingTimestamp && missingTs.skipReason == "timestamp-missing"
+          && blankTs == .missingTimestamp
+          && badTs == .invalidTimestamp && badTs.skipReason == "timestamp-invalid"
+          && staleTs == .staleTimestamp && staleTs.skipReason == "timestamp-stale"
+          && futureStale == .staleTimestamp)
+    let oldSigRejected = WebhookSignatureCore.verify(header: signed, timestampHeader: tsHeader,
+                                                     body: body, secret: secret, now: now,
+                                                     requireTimestamp: true)
+    check("Webhook 时间戳：开启后拒绝旧 body-only 签名",
+          oldSigRejected == .invalidSignature
+          && oldSigRejected.skipReason == "signature-invalid")
+    check("Webhook 时间戳：关闭时保持 body-only 兼容并忽略 timestamp 头",
+          WebhookSignatureCore.verify(header: signed, timestampHeader: nil, body: body,
+                                      secret: secret, now: now, requireTimestamp: false)
+          == .valid(usedTimestamp: nil)
+          && WebhookSignatureCore.verify(header: signed, timestampHeader: "not-a-ts",
+                                         body: body, secret: secret, now: now,
+                                         requireTimestamp: false) == .valid(usedTimestamp: nil))
+    let digest = WebhookSignatureCore.signatureDigest(" sha256=ABC ")
+    check("Webhook 重放：签名摘要归一空白/大小写为 64 位小写 hex",
+          digest.count == 64
+          && digest == WebhookSignatureCore.signatureDigest("SHA256=abc")
+          && digest.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) })
+    let taskA = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
+    let taskB = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+    let tsA = 1_700_000_100
+    var replay = ReplayGuard()
+    check("Webhook 重放：首次接受、同 task+ts+签名拒绝",
+          replay.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc", now: now)
+          && !replay.accept(taskID: taskA, timestamp: tsA, signature: "  SHA256=ABC ",
+                            now: now + 1)
+          && replay.count == 1)
+    check("Webhook 重放：不同 task / timestamp / 签名独立",
+          replay.accept(taskID: taskB, timestamp: tsA, signature: "sha256=abc", now: now + 1)
+          && replay.accept(taskID: taskA, timestamp: tsA + 1, signature: "sha256=abc", now: now + 2)
+          && replay.accept(taskID: taskA, timestamp: tsA, signature: "sha256=def", now: now + 3)
+          && replay.count == 4)
+    var windowed = ReplayGuard()
+    check("Webhook 重放：600s 内仍拒绝，满窗淘汰后重新接受",
+          windowed.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc", now: now)
+          && !windowed.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc",
+                              now: now + 599)
+          && windowed.count == 1
+          && windowed.accept(taskID: taskA, timestamp: tsA, signature: "sha256=abc",
+                             now: now + 600)
+          && windowed.count == 1)
+    var capped = ReplayGuard()
+    for index in 0..<3 {
+        _ = capped.accept(taskID: taskA, timestamp: tsA + index,
+                          signature: "sha256=\(index)", now: now + index, maxEntries: 2)
+    }
+    check("Webhook 重放：容量上限淘汰最早条目",
+          capped.count == 2
+          && capped.accept(taskID: taskA, timestamp: tsA, signature: "sha256=0",
+                           now: now + 3, maxEntries: 2)
+          && capped.count == 2)
+    replay.reset()
+    check("Webhook 重放：reset 清空缓存", replay.count == 0)
+    var rawEntries: [ReplayGuard.Entry] = []
+    check("Webhook 重放：checkAndRecord 读写调用方 entries",
+          ReplayGuard.checkAndRecord(entries: &rawEntries, taskID: taskA, timestamp: tsA,
+                                     header: "sha256=abc", now: now)
+          && !ReplayGuard.checkAndRecord(entries: &rawEntries, taskID: taskA, timestamp: tsA,
+                                         header: "sha256=abc", now: now + 1)
+          && rawEntries.count == 1)
 }
 testWebhookSignatureCore()
 

@@ -1113,11 +1113,12 @@ extension BrowserToolProvider {
                 return Self.fail("No active page")
             }
             let store = surface.siteSettingsStore
-            // 三态与站点弹层一致：不给的键不动；0/空串 = 本站关闭；
-            // followDefaults = 两项都回到"跟随全局"。
+            // 三态与站点弹层一致：不给的键不动；0/空串 = 本站关闭；100 = 文本缩放关闭；
+            // followDefaults = 三项都回到"跟随全局"。
             if args["followDefaults"] as? Bool == true {
                 store.setMinFontSize(nil, for: host)
                 store.setFontFamily(nil, for: host)
+                store.setTextScale(nil, for: host)
             } else {
                 if let minSize = args["minFontSize"] as? Int ?? (args["minFontSize"] as? Double).map(Int.init) {
                     store.setMinFontSize(minSize, for: host)
@@ -1125,12 +1126,16 @@ extension BrowserToolProvider {
                 if let family = args["fontFamily"] as? String {
                     store.setFontFamily(family, for: host)
                 }
+                if let scale = args["textScale"] as? Int ?? (args["textScale"] as? Double).map(Int.init) {
+                    store.setTextScale(scale, for: host)
+                }
             }
             SiteFontApplier.apply(to: tab.browser.webView, host: host, store: store)
             let font = store.effectiveFont(for: host)
             let minText = font.minFontSize > 0 ? "min font \(font.minFontSize)px" : "min font off"
+            let scaleText = font.textScale == 100 ? "text scale off" : "text scale \(font.textScale)%"
             let familyText = font.fontFamily.isEmpty ? "font family off" : "font family \(font.fontFamily)"
-            return "Site font for \(host): \(minText), \(familyText)"
+            return "Site font for \(host): \(minText), \(scaleText), \(familyText)"
 
         case "bilingualTranslate":
             guard let on = args["on"] as? Bool else { return Self.fail("Missing on") }

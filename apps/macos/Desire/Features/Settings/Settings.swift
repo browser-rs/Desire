@@ -127,6 +127,10 @@ class Settings: ObservableObject {
     @Published var defaultFontFamily: String {
         didSet { AppPrefs.defaults.set(defaultFontFamily, forKey: "defaultFontFamily") }
     }
+    /// 网页默认纯文本缩放百分比（75–200，100 = 关闭）。站点无覆盖时生效。
+    @Published var defaultTextScale: Int {
+        didSet { AppPrefs.defaults.set(defaultTextScale, forKey: "defaultTextScale") }
+    }
 
     /// 下载完成自动摘要（v0.8.15 替人干活，opt-in 默认关）：pdf/docx 等
     /// 文档完成后旁路一句话摘要进通知。
@@ -227,6 +231,9 @@ class Settings: ObservableObject {
         }()
         defaultMinFontSize = AppPrefs.defaults.object(forKey: "defaultMinFontSize") as? Int ?? 0
         defaultFontFamily = AppPrefs.defaults.string(forKey: "defaultFontFamily") ?? ""
+        defaultTextScale = SiteFont.clampTextScale(
+            AppPrefs.defaults.object(forKey: "defaultTextScale") as? Int
+                ?? SiteFont.defaultTextScale)
         warnDangerousDownloads = AppPrefs.defaults.object(forKey: "warnDangerousDownloads") as? Bool ?? true
         startupBehavior = StartupBehavior(rawValue: AppPrefs.defaults.string(forKey: "startupBehavior") ?? "") ?? .restoreSession
         startupPageSet = AppPrefs.defaults.string(forKey: "startupPageSet") ?? ""

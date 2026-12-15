@@ -663,6 +663,132 @@ def main():
               and "## 张三" in text and "Acme / 研发" in text
               and "+86 138 0000 0000 (cell)" in text and "## 李四" in text, text[:260])
 
+        # FictionBook .fb2（v0.9.28 ⑫-1）：标题/作者/两节/实体解码/忽略 binary；
+        # readDocument 走 Rust 侧车并带 Sections 计数。
+        fb2 = os.path.join(tmp, "sample.fb2")
+        with open(fb2, "w", encoding="utf-8") as handle:
+            handle.write("""<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<description><title-info>
+<book-title>Test &amp; Book</book-title>
+<author><first-name>Alice</first-name><last-name>Smith</last-name></author>
+</title-info></description>
+<body>
+<section><title><p>Chapter One</p></title><p>First &amp; paragraph.</p></section>
+<section><title><p>Chapter Two</p></title><p>Second &lt;text&gt;.</p></section>
+</body>
+<binary id="cover" content-type="image/png">QkFTRTY0U0VDUkVU</binary>
+</FictionBook>""")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": fb2}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        fb2_agent = ""
+        data_dir = (call("/state", timeout=5).get("startup") or {}).get("dataDir") or ""
+        workspace_fixture = os.path.join(data_dir, "agent-workspace", "sidecar-e2e")
+        if data_dir:
+            os.makedirs(workspace_fixture, exist_ok=True)
+            with open(fb2, "rb") as src, open(os.path.join(workspace_fixture, "sample.fb2"), "wb") as dst:
+                dst.write(src.read())
+            chain_res = call("/diag/tool-chain", {"steps": [
+                {"tool": "readDocument", "args": {"path": "sidecar-e2e/sample.fb2"}}]}, timeout=60)
+            fb2_agent = chain_res.get("text") or ""
+            try:
+                os.remove(os.path.join(workspace_fixture, "sample.fb2"))
+            except OSError:
+                pass
+        check("document 读 fb2：标题/作者/两节/实体/忽略 binary + readDocument 路由",
+              r.get("ok") is True and result.get("kind") == "fb2"
+              and result.get("sectionCount") == 2
+              and "## Test & Book" in text and "Author: Alice Smith" in text
+              and "## Chapter One" in text and "First & paragraph." in text
+              and "## Chapter Two" in text and "Second <text>." in text
+              and "QkFTRTY0U0VDUkVU" not in text
+              and "Document text (fb2, sample.fb2)" in fb2_agent
+              and "Sections: 2" in fb2_agent,
+              (r.get("ok"), result.get("kind"), result.get("sectionCount"), text[:200], fb2_agent[:200]))
+
+        # 扁平 ODF .fodt/.fodp/.fods（v0.9.28 ⑫-1）：单 XML 解析；fodp/fods 走
+        # readDocument 路由并带 Slides:/Sheets: 计数。
+        fodt = os.path.join(tmp, "sample.fodt")
+        with open(fodt, "w", encoding="utf-8") as handle:
+            handle.write("""<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+<office:body><office:text>
+<text:h text:outline-level="1">Flat Heading</text:h>
+<text:p>Flat paragraph &amp; text.</text:p>
+<office:binary-data>QkFTRTY0U0VDUkVU</office:binary-data>
+</office:text></office:body></office:document>""")
+        fodp = os.path.join(tmp, "sample.fodp")
+        with open(fodp, "w", encoding="utf-8") as handle:
+            handle.write("""<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+<office:body><office:presentation>
+<draw:page draw:name="One"><draw:frame><draw:text-box><text:p>Page One</text:p></draw:text-box></draw:frame></draw:page>
+<draw:page draw:name="Two"><draw:frame><draw:text-box><text:p>Page Two</text:p></draw:text-box></draw:frame></draw:page>
+</office:presentation></office:body></office:document>""")
+        fods = os.path.join(tmp, "sample.fods")
+        with open(fods, "w", encoding="utf-8") as handle:
+            handle.write("""<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+<office:body><office:spreadsheet>
+<table:table table:name="Data"><table:table-row>
+<table:table-cell><text:p>Name</text:p></table:table-cell>
+<table:table-cell><text:p>Qty</text:p></table:table-cell>
+</table:table-row><table:table-row>
+<table:table-cell><text:p>Apple</text:p></table:table-cell>
+<table:table-cell><text:p>3</text:p></table:table-cell>
+</table:table-row></table:table>
+<table:table table:name="Other"><table:table-row>
+<table:table-cell><text:p>X</text:p></table:table-cell>
+</table:table-row></table:table>
+</office:spreadsheet></office:body></office:document>""")
+        r_fodt = call("/sidecar/run", {"command": "document", "args": {"path": fodt}}, timeout=30)
+        res_fodt = r_fodt.get("result") or {}
+        r_fodp = call("/sidecar/run", {"command": "document", "args": {"path": fodp}}, timeout=30)
+        res_fodp = r_fodp.get("result") or {}
+        r_fods = call("/sidecar/run", {"command": "document", "args": {"path": fods}}, timeout=30)
+        res_fods = r_fods.get("result") or {}
+        fodp_agent = ""
+        fods_agent = ""
+        if data_dir:
+            for name, src in (("sample.fodp", fodp), ("sample.fods", fods)):
+                with open(src, "rb") as fsrc, open(os.path.join(workspace_fixture, name), "wb") as fdst:
+                    fdst.write(fsrc.read())
+            chain_res = call("/diag/tool-chain", {"steps": [
+                {"tool": "readDocument", "args": {"path": "sidecar-e2e/sample.fodp"}}]}, timeout=60)
+            fodp_agent = chain_res.get("text") or ""
+            chain_res = call("/diag/tool-chain", {"steps": [
+                {"tool": "readDocument", "args": {"path": "sidecar-e2e/sample.fods"}}]}, timeout=60)
+            fods_agent = chain_res.get("text") or ""
+            for name in ("sample.fodp", "sample.fods"):
+                try:
+                    os.remove(os.path.join(workspace_fixture, name))
+                except OSError:
+                    pass
+        fodt_text = res_fodt.get("text") or ""
+        fodp_text = res_fodp.get("text") or ""
+        fods_text = res_fods.get("text") or ""
+        check("document 读扁平 ODF（fodt 段落/标题、fodp 两页、fods 两表）+ readDocument 计数",
+              r_fodt.get("ok") is True and res_fodt.get("kind") == "fodt"
+              and "Flat Heading" in fodt_text and "Flat paragraph & text." in fodt_text
+              and "QkFTRTY0U0VDUkVU" not in fodt_text
+              and r_fodp.get("ok") is True and res_fodp.get("kind") == "fodp"
+              and res_fodp.get("slideCount") == 2
+              and "## Slide 1" in fodp_text and "Page One" in fodp_text
+              and "## Slide 2" in fodp_text and "Page Two" in fodp_text
+              and r_fods.get("ok") is True and res_fods.get("kind") == "fods"
+              and len(res_fods.get("sheets") or []) == 2
+              and "## Sheet 1 — Data" in fods_text and "| Apple | 3 |" in fods_text
+              and "## Sheet 2 — Other" in fods_text
+              and "Slides: 2" in fodp_agent and "Sheets: 2" in fods_agent,
+              (res_fodt.get("kind"), fodt_text[:120], res_fodp.get("slideCount"),
+               res_fods.get("kind"), fods_text[:120], fodp_agent[:120], fods_agent[:120]))
+
         odd = os.path.join(tmp, "notes.xyz")
         with open(odd, "w", encoding="utf-8") as handle:
             handle.write("x")

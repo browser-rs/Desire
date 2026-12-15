@@ -22,7 +22,8 @@ final class SiteSettingsOverviewModel: ObservableObject {
                 blockedSelectorCount: s.blockedSelectors.count,
                 autoPlay: s.autoPlay?.rawValue, autoBilingual: s.autoBilingual,
                 muted: s.muted, minFontSize: s.minFontSize, fontFamily: s.fontFamily,
-                javaScript: s.javaScript, adBlockExempt: s.adBlockExempt)
+                javaScript: s.javaScript, adBlockExempt: s.adBlockExempt,
+                textScale: s.textScale)
         }
         let prefs = agentPrefs.preferences.map {
             SiteSettingsOverviewCore.AgentPrefInput(

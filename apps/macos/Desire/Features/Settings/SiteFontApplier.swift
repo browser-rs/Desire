@@ -11,7 +11,7 @@ import WebKit
 enum SiteFontApplier {
     static func apply(to webView: WKWebView, host: String, store: SiteSettingsStore) {
         let font = store.effectiveFont(for: host)
-        let script = "window.__desireSiteFontCfg = {min: \(font.minFontSize), family: \(JSString.literal(font.fontFamily))};\n"
+        let script = "window.__desireSiteFontCfg = {min: \(font.minFontSize), scale: \(font.textScale), family: \(JSString.literal(font.fontFamily))};\n"
             + UserScriptLoader.load("site-font-inject")
         webView.evaluateJavaScript(script, completionHandler: nil)
     }

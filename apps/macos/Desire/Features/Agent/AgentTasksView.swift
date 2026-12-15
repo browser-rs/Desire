@@ -514,6 +514,9 @@ private struct AgentTaskEditorSheet: View {
     /// 订阅关键词与匹配模式（v0.9.21 ④-2，只在 feed 触发器下显示）。
     @State private var triggerKeywords = ""
     @State private var triggerKeywordMode = "any"
+    /// 触发条件（v0.9.26 ④-1）：排除词（feed）与 AND 条件（feed/webhook）。
+    @State private var triggerExcludeKeywords = ""
+    @State private var triggerConditions: [TaskTriggerCondition] = []
     /// 任务时区（IANA；空 = 本机）。
     @State private var taskTimeZone = ""
 
@@ -593,6 +596,14 @@ private struct AgentTaskEditorSheet: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    TextField(String(localized: "Exclude keywords (comma separated)"),
+                              text: $triggerExcludeKeywords)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                        .accessibilityIdentifier("task.trigger.exclude")
+                }
+                if triggerKind == "feed" || triggerKind == "webhook" {
+                    conditionsEditor
                 }
                 TextField(String(localized: "Time zone (IANA, empty = this Mac)"),
                           text: $taskTimeZone)
@@ -708,6 +719,102 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var conditionsEditor: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(String(localized: "Conditions (all must match)"))
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+            if triggerConditions.isEmpty {
+                Text(String(localized: "No conditions — every matching event fires."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+            ForEach(Array(triggerConditions.enumerated()), id: \.offset) { index, rule in
+                HStack(spacing: 4) {
+                    TextField(String(localized: "path"), text: conditionStringBinding(index, \.path))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11))
+                        .frame(width: 110)
+                    Picker("", selection: conditionOpBinding(index)) {
+                        ForEach(TaskConditionCore.Op.allCases, id: \.rawValue) { op in
+                            Text(op.rawValue).tag(op.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 96)
+                    .accessibilityIdentifier("task.condition.op.\(index)")
+                    if rule.op != "exists" && rule.op != "notExists" {
+                        TextField(String(localized: "value"), text: conditionValueBinding(index))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11))
+                    }
+                    Toggle("Aa", isOn: conditionCaseBinding(index))
+                        .toggleStyle(.checkbox)
+                        .controlSize(.mini)
+                        .help(String(localized: "Case sensitive"))
+                    Button {
+                        triggerConditions.remove(at: index)
+                    } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("task.condition.row.\(index)")
+            }
+            if triggerConditions.count < TaskConditionCore.maxConditions {
+                Button(String(localized: "Add Condition")) {
+                    triggerConditions.append(TaskTriggerCondition(path: "", op: "equals", value: ""))
+                    failureText = nil
+                }
+                .font(.system(size: 11))
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("task.condition.add")
+            }
+        }
+    }
+
+    private func conditionStringBinding(_ index: Int,
+                                        _ keyPath: WritableKeyPath<TaskTriggerCondition, String>) -> Binding<String> {
+        Binding(
+            get: { triggerConditions.indices.contains(index) ? triggerConditions[index][keyPath: keyPath] : "" },
+            set: { value in
+                guard triggerConditions.indices.contains(index) else { return }
+                triggerConditions[index][keyPath: keyPath] = value
+                failureText = nil
+            })
+    }
+
+    private func conditionValueBinding(_ index: Int) -> Binding<String> {
+        Binding(
+            get: { triggerConditions.indices.contains(index) ? (triggerConditions[index].value ?? "") : "" },
+            set: { value in
+                guard triggerConditions.indices.contains(index) else { return }
+                triggerConditions[index].value = value
+                failureText = nil
+            })
+    }
+
+    private func conditionOpBinding(_ index: Int) -> Binding<String> {
+        Binding(
+            get: { triggerConditions.indices.contains(index) ? triggerConditions[index].op : "equals" },
+            set: { value in
+                guard triggerConditions.indices.contains(index) else { return }
+                triggerConditions[index].op = value
+                if value == "exists" || value == "notExists" {
+                    triggerConditions[index].value = nil
+                }
+                failureText = nil
+            })
+    }
+
+    private func conditionCaseBinding(_ index: Int) -> Binding<Bool> {
+        Binding(
+            get: { triggerConditions.indices.contains(index) ? (triggerConditions[index].caseSensitive ?? false) : false },
+            set: { value in
+                guard triggerConditions.indices.contains(index) else { return }
+                triggerConditions[index].caseSensitive = value ? true : nil
+            })
+    }
+
     private func save() {
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         switch scheduleKind {
@@ -739,6 +846,26 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             }
             recurrence = .everyMinutes(minutes)
         }
+        let excludes = triggerExcludeKeywords
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let cleanedConditions = triggerConditions.map { rule -> TaskTriggerCondition in
+            var copy = rule
+            copy.path = rule.path.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedValue = (rule.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            copy.value = (copy.op == "exists" || copy.op == "notExists")
+                ? nil : (trimmedValue.isEmpty ? nil : trimmedValue)
+            return copy
+        }
+        if triggerKind == "feed" || triggerKind == "webhook" {
+            if let failure = TaskConditionCore.validate(
+                conditions: cleanedConditions.isEmpty ? nil : cleanedConditions,
+                exclude: triggerKind == "feed" && !excludes.isEmpty ? excludes : nil) {
+                failureText = failure.rawValue
+                return
+            }
+        }
         let trigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
             let kind: AgentScheduler.ScheduledTask.TaskTrigger.Kind?
             switch triggerKind {
@@ -760,6 +887,10 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
                     .filter { !$0.isEmpty }
                 step.keywords = keywords.isEmpty ? nil : keywords
                 step.keywordMode = triggerKeywordMode
+                step.excludeKeywords = excludes.isEmpty ? nil : excludes
+            }
+            if kind == .feed || kind == .webhook {
+                step.conditions = cleanedConditions.isEmpty ? nil : cleanedConditions
             }
             return step
         }()
@@ -908,6 +1039,30 @@ private struct AgentTaskCard: View {
                 .help("Full chain from this step")
             }
 
+            if let trigger = task.trigger {
+                if let conditions = trigger.conditions, !conditions.isEmpty {
+                    Text(String(localized: "Conditions: ") + conditions.map { rule in
+                        let suffix = rule.value.map { " \($0)" } ?? ""
+                        return "\(rule.path) \(rule.op)\(suffix)"
+                    }.joined(separator: " AND "))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                if let exclude = trigger.excludeKeywords, !exclude.isEmpty {
+                    Text(String(localized: "Exclude: ") + exclude.joined(separator: ", "))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let skip = trigger.lastSkipReason, !skip.isEmpty {
+                    Text(String(localized: "Last skip: ") + skip)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("task.trigger.lastSkip")
+                }
+            }
             if let trigger = task.trigger, trigger.kind == .webhook,
                let token = trigger.token, let url = webhookServer.url(for: token) {
                 HStack(spacing: 5) {

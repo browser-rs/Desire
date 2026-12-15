@@ -56,6 +56,8 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentMode.swift
   apps/macos/Desire/Features/Agent/SideChannelRouter.swift
   apps/macos/Desire/Features/Agent/EventTriggerCore.swift
+  apps/macos/Desire/Features/Agent/TaskTriggerCondition.swift
+  apps/macos/Desire/Features/Agent/TaskConditionCore.swift
   apps/macos/Desire/Features/UserScripts/WebExtTabsQueryCore.swift
   apps/macos/Desire/Features/Reader/PageHighlightAnchorCore.swift
   apps/macos/Desire/Features/VideoPro/SceneDetectCore.swift
@@ -76,6 +78,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Memory/MemoryScopeCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryWriteCore.swift
   apps/macos/Desire/Features/Notifications/NotificationPolicy.swift
+  apps/macos/Desire/Features/Notifications/NotificationHistoryCore.swift
   apps/macos/Desire/Features/Agent/AgentToolSchema.swift
   apps/macos/Desire/Features/Agent/RequestMetering.swift
   apps/macos/Desire/Features/Agent/PromptCacheAccounting.swift
@@ -320,6 +323,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AllowlistDefaults.swift
   apps/macos/Desire/Features/Agent/FileReadCore.swift
   apps/macos/Desire/Features/Agent/WorkspaceSearchCore.swift
+  apps/macos/Desire/Features/Reader/ReaderTypographyCore.swift
   apps/macos/Desire/Features/Agent/DirectoryListCore.swift
   apps/ios/DesireRemote/RemoteModels.swift
   apps/macos/Desire/Features/Agent/AgentApproval.swift

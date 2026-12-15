@@ -2583,6 +2583,42 @@
           "timeout": 180
         }
       ]
+    },
+    "task-conditions": {
+      "what": "任务触发条件表达式（webhook 条件过滤/test/非法配置/feed 排除词与条件）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/task-conditions-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
+    "notification-history": {
+      "what": "通知历史中心（delivered/held/digest、过滤、脱敏、封顶清空、快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/notification-history-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
+    "reader-typography": {
+      "what": "阅读模式排版自定义（字体/版心/对齐、站点覆盖、阅读模式 style 摘要）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/reader-typography-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

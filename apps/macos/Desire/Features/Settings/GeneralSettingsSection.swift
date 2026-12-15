@@ -18,6 +18,7 @@ struct GeneralSettingsSection: View {
     @ObservedObject var videoAdRules = VideoAdRulesStore.shared
     /// 主动通知分级（免打扰时段 / 每日例行预算）。
     @ObservedObject var notifications = ProactiveNotificationStore.shared
+    @State private var showNotificationHistory = false
     /// 站点通知总开关（v0.9.8 件 ①-1）：关闭 = 所有站点一律 denied。
     @AppStorage("webNotificationsEnabled", store: AppPrefs.defaults)
     private var webNotificationsEnabled = true
@@ -433,6 +434,33 @@ struct GeneralSettingsSection: View {
                         options: [0, 6, 12, 24],
                         label: { $0 == 0 ? String(localized: "Unlimited") : String(localized: "\($0) per day") }
                     )
+                    SettingsRowDivider()
+                    Button {
+                        showNotificationHistory = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(localized: "Notification History…"))
+                                    .font(.system(size: 12.5))
+                                Text(String(localized: "Review delivered, held and digest notifications."))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("settings.notificationHistory")
                 }
             }
 
@@ -824,6 +852,9 @@ struct GeneralSettingsSection: View {
             // MARK: - System
 
             SystemSection(settings: settings)
+        }
+        .sheet(isPresented: $showNotificationHistory) {
+            NotificationHistorySheet()
         }
         .onChange(of: appLanguage) { _, code in
             if code == "system" {

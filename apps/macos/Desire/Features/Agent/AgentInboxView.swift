@@ -24,6 +24,7 @@ struct AgentInboxView: View {
 
     @State private var flushNote: String?
     @State private var retryNote: String?
+    @State private var showNotificationHistory = false
     /// 批处理（v0.7.22）：选择模式 + 批量条；v0.7.27 补批量重试与类型筛选。
     @ObservedObject private var dismissals = AgentInboxDismissalStore.shared
     @State private var isSelecting = false
@@ -107,6 +108,9 @@ struct AgentInboxView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: $showNotificationHistory) {
+            NotificationHistorySheet()
+        }
         .safeAreaInset(edge: .bottom) {
             if isSelecting && !selectedIDs.isEmpty {
                 batchBar
@@ -206,6 +210,16 @@ struct AgentInboxView: View {
             Text("Inbox")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
+            Button {
+                showNotificationHistory = true
+            } label: {
+                Image(systemName: "bell.badge")
+                    .font(.system(size: 10.5))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("inbox.notificationHistory")
+            .help(String(localized: "Notification History"))
             if let note = retryNote ?? flushNote {
                 Text(note)
                     .font(.system(size: 10.5, weight: .medium))

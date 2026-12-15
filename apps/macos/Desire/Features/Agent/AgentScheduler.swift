@@ -104,6 +104,12 @@ final class AgentScheduler: ObservableObject {
             var keywordMode: String? = nil
             /// webhook 任务的本机 token（32 hex；旧任务缺键 = nil）。
             var token: String? = nil
+            /// 订阅排除词（v0.9.26 ④-1）：任一命中标题/摘要即丢弃；旧任务缺键 = nil。
+            var excludeKeywords: [String]? = nil
+            /// 触发条件（v0.9.26 ④-1）：feed/webhook 的 AND 条件列表；旧任务缺键 = nil。
+            var conditions: [TaskTriggerCondition]? = nil
+            /// 最近一次跳过原因（不触发时记录，桥可见；成功触发后清空）。
+            var lastSkipReason: String? = nil
         }
 
         var recurrenceText: String {
@@ -258,6 +264,16 @@ final class AgentScheduler: ObservableObject {
     func noteTriggered(taskID: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == taskID }) else { return }
         tasks[index].lastTriggeredAt = Date()
+        tasks[index].trigger?.lastSkipReason = nil
+        save()
+    }
+
+    /// 触发条件/过滤未命中时记下原因（桥可见，不写日志正文）。
+    func noteSkipReason(taskID: UUID, reason: String) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        let clean = String(reason.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+        guard tasks[index].trigger?.lastSkipReason != clean else { return }
+        tasks[index].trigger?.lastSkipReason = clean.isEmpty ? nil : clean
         save()
     }
 

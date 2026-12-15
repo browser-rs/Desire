@@ -186,6 +186,19 @@ final class WebhookTriggerServer: ObservableObject {
         case .payloadTooLarge:
             Self.respond(connection, status: 413, body: #"{"ok":false,"error":"payload too large"}"#)
         case .task(let id):
+            if let task = AgentScheduler.shared.tasks.first(where: { $0.id == id }),
+               let conditions = task.trigger?.conditions, !conditions.isEmpty {
+                let evaluation = TaskConditionCore.evaluateWebhook(
+                    conditions: conditions, body: body, contentType: contentType)
+                if !evaluation.matched {
+                    let detail = evaluation.failures.prefix(2).joined(separator: "; ")
+                    AgentScheduler.shared.noteSkipReason(
+                        taskID: id, reason: "conditions-unmet" + (detail.isEmpty ? "" : ": " + detail))
+                    Self.respond(connection, status: 200,
+                                 body: #"{"ok":true,"fired":false,"reason":"conditions-unmet"}"#)
+                    return
+                }
+            }
             let context = WebhookTriggerCore.context(body: body, contentType: contentType)
             let fired = TaskTriggerCenter.shared.fire(
                 taskID: id, kind: .webhook, force: false, context: context)

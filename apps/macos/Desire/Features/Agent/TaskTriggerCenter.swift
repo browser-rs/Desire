@@ -119,21 +119,31 @@ final class TaskTriggerCenter: ObservableObject {
     /// 一次——上下文只带标题/链接/摘要（不可信块），正文由 Agent 自己按需读。
     func feedDidUpdate(feedURL: String, newItems: [FeedItem]) {
         guard !newItems.isEmpty else { return }
-        let rows = newItems.map { (title: $0.title, link: $0.link, summary: $0.summary) }
+        let formatter = ISO8601DateFormatter()
+        let rows = newItems.map {
+            TaskConditionCore.FeedItemInput(
+                title: $0.title, link: $0.link, summary: $0.summary,
+                author: $0.author, publishedAt: formatter.string(from: $0.publishedAt))
+        }
         for task in AgentScheduler.shared.tasks where task.isEnabled {
             guard let trigger = task.trigger, trigger.kind == .feed,
                   trigger.value.caseInsensitiveCompare(feedURL) == .orderedSame else { continue }
-            // 关键词过滤（v0.9.21 ④-2）：先筛再组上下文；全被滤掉就不投递、
-            // 也不占节流（下一批命中关键词的文章照常能触发）。
+            // 关键词 / 排除词 / 条件（v0.9.21 ④-2，v0.9.26 ④-1）：先筛再组上下文；全被滤掉
+            // 就不投递、不占节流，并记下最近跳过原因。
             let mode = EventTriggerCore.KeywordMode(rawValue: trigger.keywordMode ?? "any") ?? .any
-            let filtered = EventTriggerCore.filterFeedItems(
-                rows, keywords: trigger.keywords, mode: mode)
+            let filtered = TaskConditionCore.evaluateFeed(
+                items: rows, keywords: trigger.keywords, keywordMode: mode,
+                excludeKeywords: trigger.excludeKeywords, conditions: trigger.conditions)
             AgentScheduler.shared.noteFeedDrops(taskID: task.id, count: filtered.dropped)
             guard !filtered.kept.isEmpty else {
+                let reason = filtered.reasons.isEmpty ? "filtered"
+                    : filtered.reasons.prefix(3).joined(separator: "; ")
+                AgentScheduler.shared.noteSkipReason(taskID: task.id, reason: reason)
                 Self.log.info("feed filtered out \(filtered.dropped, privacy: .public) item(s) for \(task.name, privacy: .public)")
                 continue
             }
-            let context = EventTriggerCore.feedContext(filtered.kept, feedURL: feedURL)
+            let context = EventTriggerCore.feedContext(
+                filtered.kept.map { ($0.title, $0.link, $0.summary) }, feedURL: feedURL)
             guard !context.isEmpty else { continue }
             fire(taskID: task.id, kind: .feed, context: context)
         }
@@ -172,6 +182,24 @@ final class TaskTriggerCenter: ObservableObject {
             }
             if let last = task.lastTriggeredAt {
                 row["lastTriggeredAt"] = last.timeIntervalSince1970
+            }
+            if let keywords = trigger.keywords, !keywords.isEmpty {
+                row["keywords"] = keywords
+                row["keywordMode"] = trigger.keywordMode ?? "any"
+            }
+            if let exclude = trigger.excludeKeywords, !exclude.isEmpty {
+                row["excludeKeywords"] = exclude
+            }
+            if let conditions = trigger.conditions, !conditions.isEmpty {
+                row["conditions"] = conditions.map { rule -> [String: Any] in
+                    var item: [String: Any] = ["path": rule.path, "op": rule.op]
+                    if let value = rule.value { item["value"] = value }
+                    if let cs = rule.caseSensitive { item["caseSensitive"] = cs }
+                    return item
+                }
+            }
+            if let skip = trigger.lastSkipReason {
+                row["lastSkipReason"] = skip
             }
             return row
         }

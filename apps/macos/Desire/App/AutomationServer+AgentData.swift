@@ -67,6 +67,141 @@ extension AutomationServer {
         }
     }
 
+    static func readerTypographyJSON(_ values: ReaderTypographyCore.Values) -> [String: Any] {
+        ["fontFamily": values.fontFamily.rawValue,
+         "pageWidth": values.pageWidth.rawValue,
+         "maxWidth": values.pageWidth.maxWidth,
+         "textAlign": values.textAlign.rawValue,
+         "fontSize": values.fontSize,
+         "lineSpacing": values.lineSpacing,
+         "theme": values.theme,
+         "fontFamilyCSS": values.fontFamily.css,
+         "cssVariables": ReaderTypographyCore.cssVariables(values)]
+    }
+
+    static func readerSettingsGet(query: [String: Any]) -> [String: Any] {
+        let host = (Self.string(query, "host") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let global = ReaderSettings.load().values
+        var effective = global
+        var overrides: [String: String] = [:]
+        if !host.isEmpty {
+            overrides = ReaderSettings.siteOverrides(host: host)
+            effective = ReaderTypographyCore.effective(global: global, overrides: overrides)
+        }
+        return ["ok": true, "host": host,
+                "global": readerTypographyJSON(global),
+                "effective": readerTypographyJSON(effective),
+                "siteOverride": overrides]
+    }
+
+    static func readerSettingsPost(body: [String: Any], query: [String: Any]) -> [String: Any] {
+        let host = (Self.string(body, "host") ?? Self.string(query, "host") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let forSite = body["forSite"] as? Bool ?? false
+        if forSite && host.isEmpty {
+            return ["ok": false, "error": "host is required when forSite is true"]
+        }
+        var values = forSite ? ReaderSettings.load(host: host).values
+            : ReaderSettings.load().values
+        if let raw = Self.string(body, "fontFamily") {
+            guard let family = ReaderTypographyCore.FontFamily(rawValue: raw) else {
+                return ["ok": false, "error": "fontFamily must be system|serif|sans|mono"]
+            }
+            values.fontFamily = family
+        }
+        if let raw = Self.string(body, "pageWidth") {
+            guard let width = ReaderTypographyCore.PageWidth(rawValue: raw) else {
+                return ["ok": false, "error": "pageWidth must be narrow|normal|wide"]
+            }
+            values.pageWidth = width
+        }
+        if let raw = Self.string(body, "textAlign") {
+            guard let align = ReaderTypographyCore.TextAlign(rawValue: raw) else {
+                return ["ok": false, "error": "textAlign must be left|justify"]
+            }
+            values.textAlign = align
+        }
+        if let raw = Self.string(body, "theme") {
+            guard ReaderTypographyCore.allowedThemes.contains(raw) else {
+                return ["ok": false, "error": "theme must be auto|light|sepia|dark"]
+            }
+            values.theme = raw
+        }
+        if let size = body["fontSize"] as? Int {
+            guard (12...36).contains(size) else {
+                return ["ok": false, "error": "fontSize must be between 12 and 36"]
+            }
+            values.fontSize = size
+        }
+        if let spacing = body["lineSpacing"] as? Double {
+            guard spacing.isFinite, (1.0...3.0).contains(spacing) else {
+                return ["ok": false, "error": "lineSpacing must be between 1.0 and 3.0"]
+            }
+            values.lineSpacing = spacing
+        } else if let spacing = body["lineSpacing"] as? Int {
+            let d = Double(spacing)
+            guard (1.0...3.0).contains(d) else {
+                return ["ok": false, "error": "lineSpacing must be between 1.0 and 3.0"]
+            }
+            values.lineSpacing = d
+        }
+        let settings = ReaderSettings.from(values)
+        if forSite {
+            settings.saveForSite(host)
+        } else {
+            settings.save()
+        }
+        return readerSettingsGet(query: ["host": host])
+    }
+
+    static func readerSettingsClearSite(body: [String: Any]) -> [String: Any] {
+        let host = (Self.string(body, "host") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty else { return ["ok": false, "error": "host is required"] }
+        ReaderSettings.clearSiteOverride(host)
+        return readerSettingsGet(query: ["host": host])
+    }
+
+    static func notificationHistoryGet(query: [String: Any]) -> [String: Any] {
+        let store = NotificationHistoryStore.shared
+        let queryText = Self.string(query, "q") ?? ""
+        let tier = Self.string(query, "tier").flatMap { $0.isEmpty ? nil : $0 }
+        let outcome = Self.string(query, "outcome").flatMap { $0.isEmpty ? nil : $0 }
+        let rawLimit = Self.string(query, "limit").flatMap(Int.init)
+            ?? (query["limit"] as? Int)
+            ?? NotificationHistoryCore.defaultLimit
+        let limit = min(max(rawLimit, 1), NotificationHistoryCore.cap)
+        let rows = NotificationHistoryCore.filter(store.records, query: queryText,
+                                                  tier: tier, outcome: outcome, limit: limit)
+        let formatter = ISO8601DateFormatter()
+        let payload: [[String: Any]] = rows.map { record in
+            var row: [String: Any] = [
+                "id": record.id.uuidString,
+                "title": record.title,
+                "body": record.body,
+                "tier": record.tier,
+                "outcome": record.outcome,
+                "createdAt": formatter.string(from: record.createdAt),
+            ]
+            if let source = record.source { row["source"] = source }
+            return row
+        }
+        return ["ok": true, "total": store.records.count, "records": payload]
+    }
+
+    static func notificationHistoryClear(body: [String: Any]) -> [String: Any] {
+        let store = NotificationHistoryStore.shared
+        if let days = body["olderThanDays"] as? Double {
+            let remaining = store.clear(olderThanDays: days)
+            return ["ok": true, "remaining": remaining]
+        }
+        if let days = body["olderThanDays"] as? Int {
+            let remaining = store.clear(olderThanDays: Double(days))
+            return ["ok": true, "remaining": remaining]
+        }
+        store.clearAll()
+        return ["ok": true, "remaining": 0]
+    }
+
     static func agentTasks() throws -> [String: Any] {
         let tasks = AgentScheduler.shared.tasks.map { t -> [String: Any] in
             var row: [String: Any] = ["name": t.name, "prompt": t.prompt, "enabled": t.isEnabled,
@@ -88,6 +223,15 @@ extension AutomationServer {
                 if let keywords = trigger.keywords {
                     triggerRow["keywords"] = keywords
                     triggerRow["keywordMode"] = trigger.keywordMode ?? "any"
+                }
+                if let exclude = trigger.excludeKeywords, !exclude.isEmpty {
+                    triggerRow["excludeKeywords"] = exclude
+                }
+                if let conditions = trigger.conditions, !conditions.isEmpty {
+                    triggerRow["conditions"] = taskTriggerConditionRows(conditions)
+                }
+                if let skip = trigger.lastSkipReason {
+                    triggerRow["lastSkipReason"] = skip
                 }
                 row["trigger"] = triggerRow
             }
@@ -149,6 +293,113 @@ extension AutomationServer {
         return ["tasks": tasks, "runs": runs]
     }
 
+    static func parseTaskTriggerConditions(_ raw: Any?) -> [TaskTriggerCondition]? {
+        guard let rows = raw as? [[String: Any]] else { return nil }
+        let parsed: [TaskTriggerCondition] = rows.map { row in
+            let path = (Self.string(row, "path") ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let op = (Self.string(row, "op") ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = Self.string(row, "value")
+            let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cs = row["caseSensitive"] as? Bool
+            let opValue = (op == "exists" || op == "notExists")
+                ? nil : ((trimmed ?? "").isEmpty ? nil : trimmed)
+            return TaskTriggerCondition(path: path, op: op, value: opValue,
+                                        caseSensitive: cs == true ? true : nil)
+        }
+        return parsed.isEmpty ? nil : parsed
+    }
+
+    static func parseTaskExcludeKeywords(_ raw: Any?) -> [String]? {
+        guard let rows = raw as? [String] else { return nil }
+        let cleaned = rows.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    static func applyTaskConditionConfig(_ trigger: inout AgentScheduler.ScheduledTask.TaskTrigger,
+                                         from row: [String: Any]) {
+        if let conditions = parseTaskTriggerConditions(row["conditions"]) {
+            trigger.conditions = conditions
+        }
+        if let exclude = parseTaskExcludeKeywords(row["excludeKeywords"]) {
+            trigger.excludeKeywords = exclude
+        }
+    }
+
+    static func taskTriggerConditionRows(_ conditions: [TaskTriggerCondition]?) -> [[String: Any]] {
+        (conditions ?? []).map { rule -> [String: Any] in
+            var item: [String: Any] = ["path": rule.path, "op": rule.op]
+            if let value = rule.value { item["value"] = value }
+            if let cs = rule.caseSensitive { item["caseSensitive"] = cs }
+            return item
+        }
+    }
+
+    static func taskConditionsTest(body: [String: Any]) -> [String: Any] {
+        guard let name = Self.string(body, "name"), !name.isEmpty,
+              let task = AgentScheduler.shared.tasks.first(where: {
+                  $0.name.lowercased() == name.lowercased()
+              }), let trigger = task.trigger else {
+            return ["ok": false, "error": "no such task with trigger"]
+        }
+        let conditions = trigger.conditions ?? []
+        if let feed = body["feed"] as? [String: Any] {
+            let item = TaskConditionCore.FeedItemInput(
+                title: Self.string(feed, "title") ?? "",
+                link: Self.string(feed, "link"),
+                summary: Self.string(feed, "summary"),
+                author: Self.string(feed, "author"),
+                publishedAt: Self.string(feed, "publishedAt"))
+            let mode = EventTriggerCore.KeywordMode(rawValue: trigger.keywordMode ?? "any") ?? .any
+            let result = TaskConditionCore.evaluateFeed(
+                items: [item], keywords: trigger.keywords, keywordMode: mode,
+                excludeKeywords: trigger.excludeKeywords, conditions: trigger.conditions)
+            return ["ok": true, "matched": !result.kept.isEmpty,
+                    "failures": result.reasons]
+        }
+        let payload = body["payload"]
+        let evaluation: TaskConditionCore.Evaluation
+        if let raw = payload as? String {
+            evaluation = TaskConditionCore.evaluateWebhook(
+                conditions: conditions, body: raw, contentType: "application/json")
+        } else if let object = payload as? [String: Any] {
+            evaluation = TaskConditionCore.evaluate(conditions: conditions, payload: object)
+        } else if let array = payload as? [Any] {
+            evaluation = TaskConditionCore.evaluate(conditions: conditions, payload: array)
+        } else if payload == nil || payload is NSNull {
+            evaluation = TaskConditionCore.evaluate(conditions: conditions, payload: [String: Any]())
+        } else {
+            return ["ok": false, "error": "payload must be an object or a JSON string"]
+        }
+        return ["ok": true, "matched": evaluation.matched, "failures": evaluation.failures]
+    }
+
+    static func taskConditionsSet(body: [String: Any]) -> [String: Any] {
+        guard let name = Self.string(body, "name"), !name.isEmpty,
+              let task = AgentScheduler.shared.tasks.first(where: {
+                  $0.name.lowercased() == name.lowercased()
+              }), var trigger = task.trigger else {
+            return ["ok": false, "error": "no such task with trigger"]
+        }
+        if body["conditions"] != nil {
+            trigger.conditions = parseTaskTriggerConditions(body["conditions"])
+        }
+        if body["excludeKeywords"] != nil {
+            trigger.excludeKeywords = parseTaskExcludeKeywords(body["excludeKeywords"])
+        }
+        if let failure = TaskConditionCore.validate(
+            conditions: trigger.conditions, exclude: trigger.excludeKeywords) {
+            return ["ok": false, "error": failure.rawValue]
+        }
+        trigger.lastSkipReason = nil
+        AgentScheduler.shared.setTrigger(trigger, for: task.id)
+        return ["ok": true, "name": task.name,
+                "conditions": taskTriggerConditionRows(trigger.conditions),
+                "excludeKeywords": trigger.excludeKeywords ?? []]
+    }
+
     static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil, trigger: [String: Any]? = nil,
                    timeZone: String? = nil, monthlyDay: Int? = nil,
                    onceAt: String? = nil, dependsOn: [String]? = nil) throws -> [String: Any] {
@@ -192,8 +443,14 @@ extension AutomationServer {
                 }
                 step.token = supplied ?? WebhookTriggerCore.newToken()
             }
+            applyTaskConditionConfig(&step, from: trigger)
             return step
         }()
+        if let parsedTrigger,
+           let failure = TaskConditionCore.validate(conditions: parsedTrigger.conditions,
+                                                    exclude: parsedTrigger.excludeKeywords) {
+            return ["error": failure.rawValue]
+        }
         // 订阅源触发（v0.9.20 ④-1）：只接受已订阅的源，否则静默不触发。
         if let parsedTrigger, parsedTrigger.kind == .feed,
            FeedStore.shared.feed(url: parsedTrigger.value) == nil {
@@ -932,6 +1189,7 @@ extension AutomationServer {
                     }
                     step.token = supplied ?? WebhookTriggerCore.newToken()
                 }
+                applyTaskConditionConfig(&step, from: row)
                 trigger = step
             }
         }

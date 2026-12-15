@@ -58,36 +58,39 @@ final class ProactiveNotificationStore: ObservableObject {
     func deliver(title: String, body: String, tier: NotificationTier) {
         let safeBody = policy.previewsRedacted
             ? String(localized: "Open Desire for details.") : body
-        admit(title: title, body: safeBody, tier: tier) {
+        if admit(title: title, body: safeBody, tier: tier) {
             deliverNow(title: title, body: safeBody)
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: tier.rawValue, outcome: "delivered")
+        } else {
+            hold(title: title, body: safeBody)
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: tier.rawValue, outcome: "held")
         }
     }
 
     /// 通知闸：锁屏 → 进摘要（解锁后摘要在下次 tick 或手动 flush 时补推，v0.8.80 批 6）；
     /// routine → 专注模式不弹、当日预算满了也进摘要（v0.8.24——用户在工作台里不该被
-    /// "后台任务完成"打断）；urgent 直发。通过才执行 `send`。
-    private func admit(title: String, body: String, tier: NotificationTier, send: () -> Void) {
+    /// "后台任务完成"打断）；urgent 直发。返回 true = 直推，false = 扣下。
+    private func admit(title: String, body: String, tier: NotificationTier) -> Bool {
         if SessionGuard.isScreenLocked() {
-            hold(title: title, body: body)
-            return
+            return false
         }
         switch tier {
         case .urgent:
-            send()
+            return true
         case .routine:
             if AppModeStore.shared.mode == .agentFocus {
-                hold(title: title, body: body)
-                return
+                return false
             }
             rollDayIfNeeded()
             if policy.shouldHoldRoutine(sentToday: routineDeliveredToday,
                                         minutesSinceMidnight: Self.minutesNow()) {
-                hold(title: title, body: body)
-            } else {
-                routineDeliveredToday += 1
-                AppPrefs.defaults.set(routineDeliveredToday, forKey: "notificationCountValue")
-                send()
+                return false
             }
+            routineDeliveredToday += 1
+            AppPrefs.defaults.set(routineDeliveredToday, forKey: "notificationCountValue")
+            return true
         }
     }
 
@@ -102,7 +105,10 @@ final class ProactiveNotificationStore: ObservableObject {
         if plan.extraCount > 0 {
             body += "\n" + String(localized: "…and \(plan.extraCount) more")
         }
-        deliverNow(title: String(localized: "Notification Digest"), body: body)
+        let title = String(localized: "Notification Digest")
+        deliverNow(title: title, body: body)
+        NotificationHistoryStore.shared.record(
+            title: title, body: body, tier: NotificationTier.routine.rawValue, outcome: "digest")
         heldLines.removeAll()
         return plan.included.count + plan.extraCount
     }
@@ -122,6 +128,7 @@ final class ProactiveNotificationStore: ObservableObject {
     /// 暴露（--automation 才有桥），生产用户无此入口。
     func resetBudgetAndHeldForTesting() {
         heldLines.removeAll()
+        NotificationHistoryStore.shared.clearAll()
         routineDeliveredToday = 0
         AppPrefs.defaults.set(0, forKey: "notificationCountValue")
         AppPrefs.defaults.set(Self.dayKey(Date()), forKey: "notificationCountDay")
@@ -206,8 +213,16 @@ final class ProactiveNotificationStore: ObservableObject {
                     jobID: UUID, artifact: String?) {
         let safeBody = policy.previewsRedacted
             ? String(localized: "Open Desire for details.") : body
-        admit(title: title, body: safeBody, tier: tier) {
+        if admit(title: title, body: safeBody, tier: tier) {
             deliverJobNow(title: title, body: safeBody, jobID: jobID, artifact: artifact)
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: tier.rawValue, outcome: "delivered",
+                source: "jobs")
+        } else {
+            hold(title: title, body: safeBody)
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: tier.rawValue, outcome: "held",
+                source: "jobs")
         }
     }
 
@@ -304,8 +319,16 @@ final class ProactiveNotificationStore: ObservableObject {
     func deliverFolder(title: String, body: String, tier: NotificationTier, folder: String) {
         let safeBody = policy.previewsRedacted
             ? String(localized: "Open Desire for details.") : body
-        admit(title: title, body: safeBody, tier: tier) {
+        if admit(title: title, body: safeBody, tier: tier) {
             postWhenAuthorized { Self.postFolder(title: title, body: safeBody, folder: folder) }
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: tier.rawValue, outcome: "delivered",
+                source: "folder")
+        } else {
+            hold(title: title, body: safeBody)
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: tier.rawValue, outcome: "held",
+                source: "folder")
         }
     }
 

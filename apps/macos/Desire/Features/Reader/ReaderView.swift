@@ -257,6 +257,75 @@ struct ReaderView: View {
                 .menuStyle(.borderlessButton)
                 .frame(width: 20)
 
+                // 字体族（v0.9.26 ①-1）
+                Menu {
+                    ForEach(ReaderTypographyCore.FontFamily.allCases) { family in
+                        Button {
+                            settings.fontFamily = family
+                            settings.save()
+                        } label: {
+                            if settings.fontFamily == family {
+                                Label(family.rawValue.capitalized, systemImage: "checkmark")
+                            } else {
+                                Text(family.rawValue.capitalized)
+                            }
+                        }
+                        .accessibilityIdentifier("reader.font.\(family.rawValue)")
+                    }
+                } label: {
+                    Image(systemName: "textformat")
+                        .font(.system(size: 12))
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 20)
+                .help(String(localized: "Font family"))
+
+                // 版心与对齐（v0.9.26 ①-1）
+                Menu {
+                    ForEach(ReaderTypographyCore.PageWidth.allCases) { width in
+                        Button {
+                            settings.pageWidth = width
+                            settings.save()
+                        } label: {
+                            if settings.pageWidth == width {
+                                Label(width.rawValue.capitalized, systemImage: "checkmark")
+                            } else {
+                                Text(width.rawValue.capitalized)
+                            }
+                        }
+                        .accessibilityIdentifier("reader.width.\(width.rawValue)")
+                    }
+                    Divider()
+                    Button {
+                        settings.textAlign = .left
+                        settings.save()
+                    } label: {
+                        if settings.textAlign == .left {
+                            Label(String(localized: "Left"), systemImage: "checkmark")
+                        } else {
+                            Text(String(localized: "Left"))
+                        }
+                    }
+                    .accessibilityIdentifier("reader.align.left")
+                    Button {
+                        settings.textAlign = .justify
+                        settings.save()
+                    } label: {
+                        if settings.textAlign == .justify {
+                            Label(String(localized: "Justify"), systemImage: "checkmark")
+                        } else {
+                            Text(String(localized: "Justify"))
+                        }
+                    }
+                    .accessibilityIdentifier("reader.align.justify")
+                } label: {
+                    Image(systemName: "text.alignleft")
+                        .font(.system(size: 12))
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 20)
+                .help(String(localized: "Page width & alignment"))
+
                 // 主题
                 Menu {
                     ForEach(ReaderSettings.Theme.allCases) { theme in
@@ -382,7 +451,7 @@ struct ReaderView: View {
     }
 
     private var settingsIdentity: String {
-        "\(settings.fontSize)-\(settings.theme.rawValue)-\(settings.lineSpacing)"
+        ReaderTypographyCore.updateKey(settings.values)
     }
 
     private func stepFont(_ delta: Int) {
@@ -560,11 +629,12 @@ struct ReaderView: View {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>
             body {
-                font-family: -apple-system, Georgia, serif;
+                font-family: \(settings.fontFamily.css);
                 font-size: \(settings.fontSize)px;
                 line-height: \(settings.lineSpacing);
                 padding: 20px 30px;
-                max-width: 680px;
+                max-width: \(settings.pageWidth.maxWidth)px;
+                text-align: \(settings.textAlign.css);
                 margin: 0 auto;
             }
             h1 {

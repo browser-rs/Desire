@@ -976,6 +976,8 @@ final class AutomationServer {
         ep("GET", "/spreadsheet/charts", "Native XLSX charts: type/title/sheet and cached series values (read-only; unsupported types skipped)", params: ["path:string"], example: "…/spreadsheet/charts?path=/tmp/report.xlsx")
         ep("POST", "/spreadsheet/chart", "Insert a native bar/line/pie chart into an existing .xlsx (new output file; sheet must not already contain a drawing)", params: ["path:string", "range:string (A1:B4, header row + at least 2 data rows)", "sheet?:string", "type?:bar|line|pie", "title?:string", "outPath?:string"], example: #"-d '{"path":"/tmp/report.xlsx","range":"A1:B4","type":"bar","title":"Sales","outPath":"/tmp/report-chart.xlsx"}'"#)
         ep("GET", "/notifications/policy", "Proactive notification policy (quiet hours / daily routine budget) + digest queue state", example: "…/notifications/policy")
+        ep("GET", "/notifications/history", "Notification history center (v0.9.26 ④-2): newest first, cap 200; filter by q/tier/outcome/limit", params: ["q?:string", "tier?:routine|urgent", "outcome?:delivered|held|digest", "limit?:int (default 50, max 200)"], example: "…/notifications/history?q=digest&limit=20")
+        ep("POST", "/notifications/history/clear", "Clear notification history (all, or pass olderThanDays to keep recent records)", params: ["olderThanDays?:number"], example: "-d '{}'")
         ep("POST", "/notifications/policy", "Update the notification policy (omit fields to keep)", params: ["quietHoursEnabled?:bool", "quietStart?:HH:mm", "quietEnd?:HH:mm", "dailyRoutineLimit?:int (0 = unlimited)"], example: #"-d '{"quietHoursEnabled":true,"quietStart":"23:00","quietEnd":"08:00"}'"#)
         ep("POST", "/notifications/test", "Push a test notification through the tiering gate (E2E): reports held vs delivered", params: ["tier:routine|urgent", "title?:string", "body?:string"], example: #"-d '{"tier":"routine","title":"T"}'"#)
         ep("POST", "/notifications/flush", "Deliver the held digest now (ignores quiet hours)", example: "-d '{}'")
@@ -1070,7 +1072,9 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/timezone", "Set a task's time zone (v0.9.21 ④-2): IANA identifier like Asia/Shanghai; empty = this Mac; unknown identifiers fall back to this Mac (valid=false)", params: ["name:string", "timeZone:string"], example: #"-d '{"name":"nightly","timeZone":"Asia/Shanghai"}'"#)
         ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
-        ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink/feed/webhook) with armed state, last fire time and webhook listening state/URLs", example: "…/agent/tasks/triggers")
+        ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink/feed/webhook) with armed state, last fire time, excludeKeywords/conditions/lastSkipReason and webhook listening state/URLs", example: "…/agent/tasks/triggers")
+        ep("POST", "/agent/tasks/conditions/test", "Test task trigger conditions without firing (v0.9.26 ④-1): payload object or JSON string for webhook, or feed object {title,summary,link,author,publishedAt}", params: ["name:string", "payload?:object|string", "feed?:object"], example: #"-d '{"name":"deploy hook","payload":{"event":"deploy","branch":"main"}}'"#)
+        ep("POST", "/agent/tasks/conditions", "Replace a task trigger's conditions/excludeKeywords (validated; empty array clears)", params: ["name:string", "conditions?:[object]", "excludeKeywords?:[string]"], example: #"-d '{"name":"deploy hook","conditions":[{"path":"event","op":"equals","value":"deploy"}]}'"#)
         ep("POST", "/agent/tasks/webhook/rotate", "Rotate a webhook task's token (old URL stops working immediately; v0.9.24 ④-1)", params: ["name:string"], example: #"-d '{"name":"deploy hook"}'"#)
         ep("POST", "/agent/tasks/trigger", "Fire a task now via the event path (force defaults true)", params: ["name:string", "force?:bool"], example: #"-d '{"name":"nightly"}'"#)
         ep("POST", "/agent/tasks/fire", "Deliver prompt now (E2E)", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
@@ -1084,7 +1088,10 @@ final class AutomationServer {
         ep("GET", "/auth/pending", "Pending HTTP Basic/Digest authentication prompt (host/realm; no secrets)", params: ["index?:int"], example: "…/auth/pending")
         ep("POST", "/auth/respond", "Answer the pending HTTP auth prompt (cancel=true cancels)", params: ["user?:string", "password?:string", "cancel?:bool", "index?:int"], example: #"-d '{"user":"ada","password":"secret"}'"#)
         ep("POST", "/beforeunload/resolve", "Resolve guard (leave=true navigates)", params: ["leave:bool", "index?:int"], example: "-d '{\"leave\":false}'")
-        ep("GET", "/reader", "Reader-mode extraction state", params: ["index?:int"], example: "…/reader")
+        ep("GET", "/reader", "Reader-mode extraction state (includes style summary: fontFamily/pageWidth/maxWidth/textAlign/fontSize/lineSpacing)", params: ["index?:int"], example: "…/reader")
+        ep("GET", "/reader/settings", "Reader typography settings: global, effective and site override (v0.9.26 ①-1)", params: ["host?:string"], example: "…/reader/settings?host=example.com")
+        ep("POST", "/reader/settings", "Update reader typography (fontFamily:system|serif|sans|mono, pageWidth:narrow|normal|wide, textAlign:left|justify, fontSize:12-36, lineSpacing:1.0-3.0, theme:auto|light|sepia|dark; forSite + host writes only keys differing from global)", params: ["host?:string", "forSite?:bool", "fontFamily?:string", "pageWidth?:string", "textAlign?:string", "fontSize?:int", "lineSpacing?:number", "theme?:string"], example: #"-d '{"fontFamily":"serif","pageWidth":"wide"}'"#)
+        ep("POST", "/reader/settings/clear-site", "Clear a site's reader typography override (falls back to global)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/reader/translate", "Set the Reader translation target (empty/system = follow system; zh-Hans/zh-Hant/en/ja)", params: ["target?:string"], example: #"-d '{"target":"ja"}'"#)
         ep("GET", "/console", "Console messages", params: ["count?:int"], example: "…/console?count=20")
         // Misc
@@ -1821,6 +1828,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.whatsNewState())
             case ("GET", "/reader"):
                 return try Self.json(Self.readerState(index: Self.index(query)))
+            case ("GET", "/reader/settings"):
+                return try Self.json(Self.readerSettingsGet(query: query))
+            case ("POST", "/reader/settings"):
+                return try Self.json(Self.readerSettingsPost(body: body, query: query))
+            case ("POST", "/reader/settings/clear-site"):
+                return try Self.json(Self.readerSettingsClearSite(body: body))
             case ("POST", "/reader/translate"):
                 guard let target = TranslationLanguageCore.normalizedReaderTarget(
                     Self.string(body, "target")) else {
@@ -5739,6 +5752,10 @@ case ("GET", "/state"):
                          }]
                     },
                 ])
+            case ("GET", "/notifications/history"):
+                return try Self.json(Self.notificationHistoryGet(query: query))
+            case ("POST", "/notifications/history/clear"):
+                return try Self.json(Self.notificationHistoryClear(body: body))
             case ("GET", "/notifications/policy"):
                 let store = ProactiveNotificationStore.shared
                 return try Self.json([
@@ -7052,6 +7069,10 @@ case ("GET", "/state"):
                     onceAt: Self.string(body, "onceAt"),
                     dependsOn: body["dependsOn"] as? [String]
                 ))
+            case ("POST", "/agent/tasks/conditions/test"):
+                return try Self.json(Self.taskConditionsTest(body: body))
+            case ("POST", "/agent/tasks/conditions"):
+                return try Self.json(Self.taskConditionsSet(body: body))
             case ("GET", "/agent/tasks/triggers"):
                 let webhookServer = WebhookTriggerServer.shared
                 var webhookState: [String: Any] = ["listening": webhookServer.listening]
@@ -10749,6 +10770,51 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "notificationhistory" {
+            let now = Date()
+            let preview = [
+                NotificationHistoryCore.Record(
+                    title: "Download complete", body: "report.pdf saved to Downloads",
+                    tier: "routine", outcome: "delivered",
+                    createdAt: now.addingTimeInterval(-120), source: "downloads"),
+                NotificationHistoryCore.Record(
+                    title: "Scheduled task failed — Nightly backup",
+                    body: "Open Desire for details.", tier: "urgent", outcome: "held",
+                    createdAt: now.addingTimeInterval(-600), source: "scheduler"),
+                NotificationHistoryCore.Record(
+                    title: "Notification Digest",
+                    body: "• Page watch: 2 changes\n• Download complete: 1 item",
+                    tier: "routine", outcome: "digest",
+                    createdAt: now.addingTimeInterval(-1800), source: "digest"),
+            ]
+            let size = NSSize(width: max(420, width ?? 520), height: max(320, height ?? 460))
+            let hostView = NSHostingView(
+                rootView: AnyView(NotificationHistorySheet(previewRecords: preview))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("notificationhistory-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "records": preview.count,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "workflowedit" {
             // 工作流步骤编辑器（v0.9.21 ③-1）：夹具工作流一步一类型，数据在 init 里备好
             // （离屏宿主的 .task 不触发），动作全部 no-op——只看布局。
@@ -11249,8 +11315,11 @@ case ("GET", "/state"):
         ]
     }
 
-    static func readerState(index: Int?) throws -> [String: Any] {        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+    static func readerState(index: Int?) throws -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         let state = tab.browser
+        let host = URL(string: state.readerBaseURLString)?.host
+        let style = ReaderSettings.load(host: host).values
         return [
             "isReadingMode": state.isReadingMode,
             "loading": state.isReaderLoading,
@@ -11258,6 +11327,7 @@ case ("GET", "/state"):
             "contentChars": state.readerContent.count,
             "translationTarget": AppPrefs.defaults.string(
                 forKey: "reader.translation.target") ?? "",
+            "style": Self.readerTypographyJSON(style),
         ]
     }
 

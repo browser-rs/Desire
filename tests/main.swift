@@ -10000,6 +10000,283 @@ func testWorkflowFlowCore() {
 }
 testWorkflowFlowCore()
 
+func testTaskConditionCore() {
+    check("任务条件：路径解析点/方括号/数组",
+          TaskConditionCore.parse(path: "pull_request.labels[0].name")
+          == [.key("pull_request"), .key("labels"), .index(0), .key("name")]
+          && TaskConditionCore.parse(path: "event") == [.key("event")]
+          && TaskConditionCore.parse(path: "a[12]") == [.key("a"), .index(12)])
+    check("任务条件：非法路径被拒",
+          TaskConditionCore.parse(path: "") == nil
+          && TaskConditionCore.parse(path: "a..b") == nil
+          && TaskConditionCore.parse(path: "a[x]") == nil
+          && TaskConditionCore.parse(path: "a[0") == nil
+          && TaskConditionCore.parse(path: "a]") == nil
+          && TaskConditionCore.parse(path: "a b") == nil
+          && TaskConditionCore.parse(path: "a.b.c.d.e.f.g.h.i") == nil
+          && TaskConditionCore.parse(path: String(repeating: "a", count: 121)) == nil)
+    let payload: [String: Any] = [
+        "event": "deploy", "branch": "main", "retries": 3, "ok": true,
+        "missingish": NSNull(), "labels": [["name": "urgent"], ["name": "ops"]],
+        "nested": ["flag": false], "title": "Deploy PROD",
+    ]
+    check("任务条件：值类型识别 string/number/bool/null/array/object/missing",
+          TaskConditionCore.value(in: payload, path: "event") == .string("deploy")
+          && TaskConditionCore.value(in: payload, path: "retries") == .number(3)
+          && TaskConditionCore.value(in: payload, path: "ok") == .bool(true)
+          && TaskConditionCore.value(in: payload, path: "missingish") == .null
+          && TaskConditionCore.value(in: payload, path: "labels") == .array
+          && TaskConditionCore.value(in: payload, path: "nested") == .object
+          && TaskConditionCore.value(in: payload, path: "nope") == .missing
+          && TaskConditionCore.value(in: payload, path: "labels[1].name") == .string("ops"))
+    func cond(_ path: String, _ op: String, _ value: String? = nil,
+              cs: Bool? = nil) -> TaskTriggerCondition {
+        TaskTriggerCondition(path: path, op: op, value: value, caseSensitive: cs)
+    }
+    func matched(_ rule: TaskTriggerCondition, _ payload: Any = payload) -> Bool {
+        TaskConditionCore.evaluate(conditions: [rule], payload: payload).matched
+    }
+    check("任务条件：equals/notEquals 默认忽略大小写、caseSensitive 生效",
+          matched(cond("event", "equals", "DEPLOY"))
+          && !matched(cond("event", "equals", "DEPLOY", cs: true))
+          && matched(cond("branch", "notEquals", "dev"))
+          && matched(cond("retries", "equals", "3")))
+    check("任务条件：contains/notContains/exists/notExists",
+          matched(cond("title", "contains", "prod"))
+          && !matched(cond("title", "contains", "prod", cs: true))
+          && matched(cond("title", "notContains", "staging"))
+          && matched(cond("event", "exists"))
+          && !matched(cond("nope", "exists"))
+          && matched(cond("nope", "notExists"))
+          && matched(cond("missingish", "notExists")))
+    check("任务条件：gt/lt/gte/lte 数值比较",
+          matched(cond("retries", "gt", "2"))
+          && matched(cond("retries", "gte", "3"))
+          && matched(cond("retries", "lt", "4"))
+          && matched(cond("retries", "lte", "3"))
+          && !matched(cond("retries", "gt", "3"))
+          && !matched(cond("event", "gt", "2")))
+    check("任务条件：matchesRegex 与非法正则",
+          matched(cond("event", "matchesRegex", "^dep.*$"))
+          && matched(cond("event", "matchesRegex", "DEP", cs: false))
+          && !matched(cond("event", "matchesRegex", "DEP", cs: true))
+          && !matched(cond("event", "matchesRegex", "(a+)+"))
+          && !matched(cond("q", "matchesRegex", "["), ["q": "a"]))
+    let multi = TaskConditionCore.evaluate(
+        conditions: [cond("event", "equals", "deploy"), cond("branch", "equals", "main")],
+        payload: payload)
+    let failed = TaskConditionCore.evaluate(
+        conditions: [cond("event", "equals", "secretvalue"), cond("branch", "equals", "dev")],
+        payload: payload)
+    check("任务条件：AND 多条件与失败原因带序号/路径/操作符且不回显值",
+          multi.matched && multi.failures.isEmpty
+          && !failed.matched && failed.failures.count == 2
+          && failed.failures.allSatisfy { $0.count <= TaskConditionCore.maxFailureLength }
+          && failed.failures[0].contains("rule 1") && failed.failures[0].contains("event")
+          && failed.failures[0].contains("equals") && !failed.failures[0].contains("secretvalue"))
+    check("任务条件：空条件恒过",
+          TaskConditionCore.evaluate(conditions: nil, payload: payload).matched
+          && TaskConditionCore.evaluate(conditions: [], payload: NSNull()).matched)
+    check("任务条件：校验非法操作符/缺值/超长/数量上限",
+          TaskConditionCore.validate(conditions: []) == nil
+          && TaskConditionCore.validate(conditions: [cond("event", "exists")]) == nil
+          && TaskConditionCore.validate(conditions: [cond("event", "bogus", "x")]) == .invalidOperator
+          && TaskConditionCore.validate(conditions: [cond("event", "equals")]) == .missingValue
+          && TaskConditionCore.validate(conditions: [cond("event", "equals", String(repeating: "x", count: 301))]) == .valueTooLong
+          && TaskConditionCore.validate(conditions: [cond("nope", "gt", "abc")]) == .invalidValue
+          && TaskConditionCore.validate(conditions: [cond("event", "exists", "x")]) == .invalidValue
+          && TaskConditionCore.validate(conditions: [cond("event", "matchesRegex", "(a+)+")]) == .invalidRegex
+          && TaskConditionCore.validate(conditions: [cond("event", "matchesRegex", "(")]) == .invalidRegex
+          && TaskConditionCore.validate(conditions: Array(repeating: cond("event", "exists"), count: 9)) == .tooManyConditions
+          && TaskConditionCore.validate(exclude: Array(repeating: "x", count: 21)) == .tooManyExcludes
+          && TaskConditionCore.validate(exclude: [String(repeating: "k", count: 101)]) == .invalidExcludeKeyword)
+    let webhookMatch = TaskConditionCore.evaluateWebhook(
+        conditions: [cond("event", "equals", "deploy"), cond("retries", "gte", "3")],
+        body: #"{"event":"deploy","retries":3}"#)
+    let webhookMiss = TaskConditionCore.evaluateWebhook(
+        conditions: [cond("event", "equals", "deploy")], body: #"{"event":"push"}"#)
+    let webhookBad = TaskConditionCore.evaluateWebhook(
+        conditions: [cond("event", "exists")], body: "not-json")
+    let webhookBad2 = TaskConditionCore.evaluateWebhook(
+        conditions: [cond("event", "exists")], body: "{")
+    let webhookEmpty = TaskConditionCore.evaluateWebhook(conditions: [], body: "")
+    check("任务条件：webhook JSON 匹配/不匹配/非 JSON/坏 JSON/空条件",
+          webhookMatch.matched && !webhookMiss.matched
+          && !webhookBad.matched && webhookBad.failures == ["body is not JSON"]
+          && !webhookBad2.matched && webhookBad2.failures == ["body is not JSON"]
+          && webhookEmpty.matched)
+    let items = [
+        TaskConditionCore.FeedItemInput(title: "Swift 6 released", summary: "Language update",
+                                        author: "Alice", publishedAt: "2026-12-15T00:00:00Z"),
+        TaskConditionCore.FeedItemInput(title: "Swift ads promo", summary: "Sponsored"),
+        TaskConditionCore.FeedItemInput(title: "Rust 2.0", summary: "Language update"),
+        TaskConditionCore.FeedItemInput(title: "Swift beta", summary: "Noise"),
+    ]
+    let feedAny = TaskConditionCore.evaluateFeed(
+        items: items, keywords: ["swift"], keywordMode: .any,
+        excludeKeywords: ["ads"], conditions: [cond("summary", "contains", "language")])
+    let feedAll = TaskConditionCore.evaluateFeed(
+        items: items, keywords: ["swift", "released"], keywordMode: .all,
+        excludeKeywords: nil, conditions: nil)
+    check("任务条件：feed 关键词 any/all + 排除词 + 条件按 AND 过滤",
+          feedAny.kept.count == 1 && feedAny.kept[0].title == "Swift 6 released"
+          && feedAny.dropped == 3 && feedAny.reasons.contains("exclude keyword matched")
+          && feedAll.kept.count == 1 && feedAll.dropped == 3)
+    let triple = TaskConditionCore.evaluateFeed(
+        items: [items[0]], keywords: nil, keywordMode: .any,
+        excludeKeywords: nil, conditions: [cond("author", "equals", "alice")])
+    check("任务条件：feed 条件可读 author/publishedAt 字段",
+          triple.kept.count == 1 && triple.dropped == 0)
+    let secretPayload: [String: Any] = ["token": "SENSITIVE-998877"]
+    let noLeak = TaskConditionCore.evaluate(
+        conditions: [cond("token", "equals", "other")], payload: secretPayload)
+    check("任务条件：失败原因不回显字段值",
+          !noLeak.matched && !noLeak.failures.joined().contains("SENSITIVE-998877"))
+}
+testTaskConditionCore()
+
+func testNotificationHistoryCore() {
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    func rec(_ title: String, outcome: String = "delivered", tier: String = "routine",
+             at offset: Double = 0, id: UUID = UUID(), source: String? = "test",
+             body: String = "body") -> NotificationHistoryCore.Record {
+        NotificationHistoryCore.Record(id: id, title: title, body: body, tier: tier,
+                                       outcome: outcome, createdAt: base.addingTimeInterval(offset),
+                                       source: source)
+    }
+    let first = rec("first", id: UUID())
+    let second = rec("second", outcome: "held", tier: "urgent", at offset: -10)
+    let appended = NotificationHistoryCore.append([first], new: second)
+    check("通知历史：追加新→旧与同 id 去重",
+          appended.map(\.title) == ["second", "first"]
+          && NotificationHistoryCore.append(appended, new: second).count == 2)
+    let many = (0..<205).reduce([NotificationHistoryCore.Record]()) { acc, i in
+        NotificationHistoryCore.append(acc, new: rec("t\(i)", at offset: Double(i)), cap: 200)
+    }
+    check("通知历史：封顶 200 只留最新",
+          many.count == 200 && many.first?.title == "t204" && many.last?.title == "t5")
+    let filters = [
+        rec("Download complete", outcome: "delivered", tier: "routine"),
+        rec("Task failed", outcome: "held", tier: "urgent"),
+        rec("Notification Digest", outcome: "digest", tier: "routine"),
+    ]
+    check("通知历史：按 q/tier/outcome/limit 过滤",
+          NotificationHistoryCore.filter(filters, query: "digest").map(\.title) == ["Notification Digest"]
+          && NotificationHistoryCore.filter(filters, tier: "urgent").map(\.title) == ["Task failed"]
+          && NotificationHistoryCore.filter(filters, outcome: "held").map(\.title) == ["Task failed"]
+          && NotificationHistoryCore.filter(filters, limit: 2).count == 2
+          && NotificationHistoryCore.filter(filters, query: "nope").isEmpty)
+    let long = rec("T", body: String(repeating: "x", count: 2_500))
+    let longTitle = rec(String(repeating: "y", count: 300))
+    let trimmed = NotificationHistoryCore.append([], new: long)
+    let trimmedTitle = NotificationHistoryCore.append([], new: longTitle)
+    check("通知历史：title/body 截断上限",
+          trimmed[0].body.count == NotificationHistoryCore.maxBody
+          && trimmedTitle[0].title.count == NotificationHistoryCore.maxTitle)
+    let secret = rec("Secret", body: "code 123456")
+    let redacted = NotificationHistoryCore.redacted(secret, previewsRedacted: true)
+    let plain = NotificationHistoryCore.redacted(secret, previewsRedacted: false)
+    check("通知历史：脱敏二次保护不泄漏正文",
+          redacted.body == NotificationHistoryCore.redactedBody
+          && !redacted.body.contains("123456") && plain.body == "code 123456")
+    let clearedAll = NotificationHistoryCore.clear([filters[0], filters[1]], olderThanDays: nil)
+    let keptRecent = NotificationHistoryCore.clear([filters[0], filters[1]],
+                                                   olderThanDays: 0.0001, now: Date())
+    check("通知历史：clear 全部/按天保留近期",
+          clearedAll.isEmpty && keptRecent.count <= 2)
+    let old = NotificationHistoryCore.Record(
+        title: "old", body: "b", tier: "routine", outcome: "delivered",
+        createdAt: base, source: nil)
+    let future = NotificationHistoryCore.Record(
+        title: "new", body: "b", tier: "routine", outcome: "delivered",
+        createdAt: base.addingTimeInterval(10 * 86_400), source: "s")
+    let byAge = NotificationHistoryCore.clear([old, future], olderThanDays: 5, now: base.addingTimeInterval(10 * 86_400))
+    check("通知历史：按天清理只删过期记录",
+          byAge.map(\.title) == ["new"])
+    check("通知历史：坏 JSON 解码回空",
+          NotificationHistoryCore.decode(Data("{bad".utf8)).isEmpty
+          && NotificationHistoryCore.decode(nil).isEmpty)
+    let oldJSON = #"{"id":"00000000-0000-0000-0000-000000000001","title":"x","body":"y","tier":"routine","outcome":"delivered","createdAt":0}"#.data(using: .utf8)!
+    let oldRecord = try? JSONDecoder().decode(NotificationHistoryCore.Record.self, from: oldJSON)
+    let roundtrip = NotificationHistoryCore.Record(
+        title: "d", body: "b", tier: "routine", outcome: "digest", createdAt: base, source: "digest")
+    let data = NotificationHistoryCore.encode([roundtrip])
+    let decoded = data.flatMap { try? JSONDecoder().decode([NotificationHistoryCore.Record].self, from: $0) }
+    check("通知历史：旧记录缺 source 可解码且 digest 往返",
+          oldRecord?.source == nil && decoded?.first?.outcome == "digest"
+          && decoded?.first?.source == "digest")
+}
+testNotificationHistoryCore()
+
+func testReaderTypographyCore() {
+    let defaults = ReaderTypographyCore.sanitized(
+        fontSize: 18, theme: "auto", lineSpacing: 1.7,
+        fontFamily: nil, pageWidth: nil, textAlign: nil)
+    check("阅读排版：默认系统字体/正常版心/左对齐 CSS 保持原值",
+          defaults.fontFamily == .system && defaults.pageWidth == .normal
+          && defaults.textAlign == .left
+          && defaults.fontFamily.css == "-apple-system, Georgia, serif"
+          && defaults.pageWidth.maxWidth == 680
+          && defaults.textAlign.css == "left"
+          && defaults.fontSize == 18 && defaults.lineSpacing == 1.7)
+    check("阅读排版：四字体族 CSS 映射",
+          ReaderTypographyCore.FontFamily.serif.css == "Georgia, \"Times New Roman\", serif"
+          && ReaderTypographyCore.FontFamily.sans.css == "-apple-system, \"Helvetica Neue\", sans-serif"
+          && ReaderTypographyCore.FontFamily.mono.css == "ui-monospace, Menlo, monospace"
+          && ReaderTypographyCore.FontFamily.allCases.count == 4)
+    check("阅读排版：版心宽度 560/680/820",
+          ReaderTypographyCore.PageWidth.narrow.maxWidth == 560
+          && ReaderTypographyCore.PageWidth.normal.maxWidth == 680
+          && ReaderTypographyCore.PageWidth.wide.maxWidth == 820
+          && ReaderTypographyCore.PageWidth.allCases.count == 3)
+    let bad = ReaderTypographyCore.sanitized(
+        fontSize: 999, theme: "neon", lineSpacing: .nan,
+        fontFamily: "comic", pageWidth: "giant", textAlign: "center")
+    check("阅读排版：越界/非法/非有限值回默认或夹取",
+          bad.fontSize == 36 && bad.theme == "auto" && bad.lineSpacing == 1.7
+          && bad.fontFamily == .system && bad.pageWidth == .normal && bad.textAlign == .left)
+    let badLow = ReaderTypographyCore.sanitized(
+        fontSize: -5, theme: "sepia", lineSpacing: 0.1,
+        fontFamily: "mono", pageWidth: "wide", textAlign: "justify")
+    check("阅读排版：下限夹取与合法枚举保留",
+          badLow.fontSize == 18 && badLow.lineSpacing == 1.0
+          && badLow.fontFamily == .mono && badLow.pageWidth == .wide
+          && badLow.textAlign == .justify && badLow.theme == "sepia")
+    let global = ReaderTypographyCore.Values(fontSize: 18, theme: "auto",
+                                             lineSpacing: 1.7, fontFamily: .system,
+                                             pageWidth: .normal, textAlign: .left)
+    let effective = ReaderTypographyCore.effective(
+        global: global, overrides: ["fontFamily": "serif", "pageWidth": "wide",
+                                    "textAlign": "justify", "fontSize": "20"])
+    check("阅读排版：全局+站点 effective 合并",
+          effective.fontFamily == .serif && effective.pageWidth == .wide
+          && effective.textAlign == .justify && effective.fontSize == 20
+          && effective.theme == "auto" && effective.lineSpacing == 1.7)
+    let site = ReaderTypographyCore.Values(fontSize: 18, theme: "auto",
+                                           lineSpacing: 1.7, fontFamily: .serif,
+                                           pageWidth: .wide, textAlign: .left)
+    let diff = ReaderTypographyCore.siteOverride(settings: site, global: global)
+    check("阅读排版：siteOverride 只包含差异键",
+          diff == ["fontFamily": "serif", "pageWidth": "wide"], "\(diff)")
+    let css = ReaderTypographyCore.cssVariables(defaults)
+    check("阅读排版：CSS 变量含默认字体/版心/对齐",
+          css.contains("--reader-font-family: -apple-system, Georgia, serif;")
+          && css.contains("--reader-page-width: 680px;")
+          && css.contains("--reader-text-align: left;"))
+    let justify = ReaderTypographyCore.Values(textAlign: .justify)
+    check("阅读排版：对齐 justify CSS 变量",
+          ReaderTypographyCore.cssVariables(justify).contains("--reader-text-align: justify;"))
+    let updated = ReaderTypographyCore.Values(fontFamily: .mono, pageWidth: .narrow,
+                                              textAlign: .justify)
+    check("阅读排版：更新键随新字段变化",
+          ReaderTypographyCore.updateKey(global) != ReaderTypographyCore.updateKey(updated)
+          && ReaderTypographyCore.updateKey(global) !=
+             ReaderTypographyCore.updateKey(ReaderTypographyCore.Values(fontFamily: .serif))
+          && ReaderTypographyCore.updateKey(global) !=
+             ReaderTypographyCore.updateKey(ReaderTypographyCore.Values(pageWidth: .wide)))
+}
+testReaderTypographyCore()
+
 func testWorkspaceSearchCore() {
     let fm = FileManager.default
     let root = URL(fileURLWithPath: NSTemporaryDirectory())

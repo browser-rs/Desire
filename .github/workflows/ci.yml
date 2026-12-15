@@ -1,10 +1,12 @@
 name: CI
 
-# 与本地完全相同的编译器：xcode-27 镜像里的 Xcode 27.1 (27A9275) 就是本机版本
-# （镜像里另有 27.0/27.2 beta；我们显式选 27.1）。因此本地"零警告"与 CI 结论一致，
-# push 时就能发现编译/警告问题，而不是等到发版。
+# 2026-12-15 起：CI 不再在每次 push main 时跑（每次完整双架构+iOS 构建超过 1 小时，
+# 普通提交/文档/发版回执都会触发，资源浪费且意义有限）。完整验证只在两种时机跑：
+#   • pull_request（有人开 PR 时）
+#   • workflow_dispatch（手动点名）
+# 发版由 release.yml 负责：先用 preflight 快速跑纯逻辑单测，通过后才开始双架构构建。
 on:
-  push:
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -132,7 +134,7 @@ jobs:
         run: docker logs desire-api-ci 2>&1 | tail -60 || true
 
   build-arm64:
-    name: Build arm64 (zero warnings)
+    name: Build arm64
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -160,7 +162,7 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>/dev/null || true
           cargo test -p desire-ext -p desire-tools
 
-      - name: Build Release (zero warnings)
+      - name: Build Release
         run: |
           set -euo pipefail
           xcodebuild \
@@ -172,10 +174,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             clean build 2>&1 | tee build-arm64.log
+          # 2026-12-15：警告只报告不阻塞发版/CI（用户决定：warning 不是 error）。
           if grep -E "warning:" build-arm64.log | grep -v appintentsmetadataprocessor | grep -q .; then
-            echo "::error::arm64 build emitted warnings"
+            echo "::warning::arm64 build emitted warnings (non-blocking)"
             grep -E "warning:" build-arm64.log | grep -v appintentsmetadataprocessor | head -30
-            exit 1
           fi
           APP="$RUNNER_TEMP/dd-arm64/Build/Products/Release/Desire.app"
           EXPECTED=$(grep -m1 "MARKETING_VERSION = " apps/macos/Desire.xcodeproj/project.pbxproj | grep -o '[0-9.]\+')
@@ -187,7 +189,7 @@ jobs:
           echo "sidecar OK: $(lipo -archs "$SIDE") $(shasum -a 256 "$SIDE" | cut -d' ' -f1)"
           echo "arm64 OK: $VER"
 
-      - name: Build iOS app for the simulator (zero warnings)
+      - name: Build iOS app for the simulator
         run: |
           set -euo pipefail
           xcodebuild \
@@ -202,9 +204,8 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER= \
             build 2>&1 | tee build-ios.log
           if grep -E "warning:" build-ios.log | grep -q .; then
-            echo "::error::iOS build emitted warnings"
+            echo "::warning::iOS build emitted warnings (non-blocking)"
             grep -E "warning:" build-ios.log | head -30
-            exit 1
           fi
           APP="$RUNNER_TEMP/dd-ios/Build/Products/Debug-iphonesimulator/DesireRemote.app"
           [ -d "$APP" ] || { echo "::error::DesireRemote.app missing"; exit 1; }
@@ -250,7 +251,7 @@ jobs:
           if-no-files-found: ignore
 
   build-x86_64:
-    name: Build x86_64 (zero warnings)
+    name: Build x86_64
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -275,7 +276,7 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>/dev/null || true
           cargo test -p desire-ext -p desire-tools
 
-      - name: Build Release x86_64 (zero warnings)
+      - name: Build Release x86_64
         run: |
           set -euo pipefail
           xcodebuild \
@@ -289,9 +290,8 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             clean build 2>&1 | tee build-x86.log
           if grep -E "warning:" build-x86.log | grep -v appintentsmetadataprocessor | grep -q .; then
-            echo "::error::x86_64 build emitted warnings"
+            echo "::warning::x86_64 build emitted warnings (non-blocking)"
             grep -E "warning:" build-x86.log | grep -v appintentsmetadataprocessor | head -30
-            exit 1
           fi
           APP="$RUNNER_TEMP/dd-x86/Build/Products/Release/Desire.app"
           ARCHS=$(lipo -archs "$APP/Contents/MacOS/Desire")

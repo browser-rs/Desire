@@ -8,7 +8,7 @@
 #   ② 自动化路径里不许有需要人点授权、或守在窗口前的步骤；做不到的不进自动路径。
 #
 # 所以默认只跑两项**发布产物**闸门（每个新二进制都要重新证明，且全自动）：
-#   releaseBuild   Release 增量构建零警告
+#   releaseBuild   Release 增量构建（警告只记录，不阻塞——2026-12-15 用户决定）
 #   smoke          Release 产物冒烟（后台封闭实例，tests/release-smoke.py）
 # 其余闸门不进默认路径，需要时用 --only 点名：
 #   harness        release.sh 自己会跑（tests/run.sh），这里不重复
@@ -225,16 +225,17 @@ echo "本次执行：${PLAN:-（无——全部继承）}    默认闸门：${DE
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 DD="$HOME/Library/Developer/Xcode/DerivedData/Desire-hbuosbcslivcaccbwvsoztxghzj"
 if runs harness || runs 190 || runs agentEval; then
-  log "Debug 构建（增量，零警告口径）+ adhoc 重签"
+  log "Debug 构建（增量；警告只记录不阻塞）+ adhoc 重签"
   xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug \
     -derivedDataPath "$DD" build CODE_SIGNING_ALLOWED=NO > "$DEV_LOG" 2>&1 \
     || { echo "Debug 构建失败，见 ${DEV_LOG}" >&2; exit 1; }
   grep -q "BUILD SUCCEEDED" "$DEV_LOG" || { echo "Debug 构建未成功，见 ${DEV_LOG}" >&2; exit 1; }
   # appintentsmetadataprocessor 的 "Metadata extraction skipped" 不是代码警告（AGENTS 豁免）。
-  if grep "warning:" "$DEV_LOG" | grep -v "appintentsmetadataprocessor" | head -1 > /dev/null; then
-    echo "Debug 构建有警告（见 ${DEV_LOG}）——零警告是硬口径" >&2
-    grep "warning:" "$DEV_LOG" | grep -v "appintentsmetadataprocessor" | head -5 >&2
-    exit 1
+  # 2026-12-15：警告只记录不阻塞（warning 不是 error；用户决定放宽 zero-warnings 硬门）。
+  DEV_WARN=$(grep "warning:" "$DEV_LOG" | grep -v "appintentsmetadataprocessor" | wc -l | tr -d ' ' || true)
+  if [ "${DEV_WARN:-0}" -gt 0 ]; then
+    echo "Debug 构建有 ${DEV_WARN} 条警告（非阻塞，见 ${DEV_LOG}）" >&2
+    grep "warning:" "$DEV_LOG" | grep -v "appintentsmetadataprocessor" | head -5 >&2 || true
   fi
   SIGNED_APP="$DD/Build/Products/Debug/Desire.app"
   ENT="$(mktemp -t desire-gate-ent).plist"
@@ -291,12 +292,15 @@ do_releaseBuild() {
   xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Release \
       -derivedDataPath "$DD" build CODE_SIGNING_ALLOWED=NO > "$REL_LOG" 2>&1 || return 1
   grep -q "BUILD SUCCEEDED" "$REL_LOG" || return 1
-  # 增量构建只重编改动的文件；clean 的零警告由云端双架构构建强制。
-  if grep "warning:" "$REL_LOG" | grep -v "appintentsmetadataprocessor" | head -1 > /dev/null; then
-    grep "warning:" "$REL_LOG" | grep -v "appintentsmetadataprocessor" | head -5 >&2
-    return 1
+  # 增量构建只重编改动的文件；警告只记录不阻塞发版（2026-12-15 用户决定放宽）。
+  REL_WARN=$(grep "warning:" "$REL_LOG" | grep -v "appintentsmetadataprocessor" | wc -l | tr -d ' ' || true)
+  if [ "${REL_WARN:-0}" -gt 0 ]; then
+    echo "Release 构建有 ${REL_WARN} 条警告（非阻塞，见 ${REL_LOG}）"
+    grep "warning:" "$REL_LOG" | grep -v "appintentsmetadataprocessor" | head -5 >&2 || true
+    DETAIL="增量 Release 构建通过（警告 ${REL_WARN} 条，非阻塞）"
+  else
+    DETAIL="增量 Release 构建通过（零警告）"
   fi
-  DETAIL="增量 Release 构建零警告"
 }
 do_smoke() {
   quit_instance

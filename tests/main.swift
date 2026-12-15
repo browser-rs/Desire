@@ -31504,6 +31504,109 @@ func testPPTXCommentCore() {
 }
 testPPTXCommentCore()
 
+// ---------- WorkflowWebhookCore（v0.9.29 ③-1）----------
+
+func testWorkflowWebhookCore() {
+    let token = String(repeating: "a", count: 32)
+    let id = UUID()
+    check("workflow webhook：POST 路径匹配",
+          WorkflowWebhookCore.match(method: "POST", path: "/workflow-hook/" + token,
+                                    contentLength: 10, tokens: [token: id]) == .workflow(id))
+    check("workflow webhook：query 与大小写 token 归一",
+          WorkflowWebhookCore.match(method: "post", path: "/workflow-hook/" + token + "?x=1",
+                                    contentLength: nil, tokens: [token: id]) == .workflow(id))
+    check("workflow webhook：GET 405 / 未知 token 404 / 超大 413",
+          WorkflowWebhookCore.match(method: "GET", path: "/workflow-hook/" + token,
+                                    contentLength: 0, tokens: [token: id]) == .methodNotAllowed
+          && WorkflowWebhookCore.match(method: "POST", path: "/workflow-hook/" + token,
+                                       contentLength: 0, tokens: [:]) == .notFound
+          && WorkflowWebhookCore.match(method: "POST", path: "/workflow-hook/" + token,
+                                       contentLength: 16385, tokens: [token: id]) == .payloadTooLarge
+          && WorkflowWebhookCore.match(method: "POST", path: "/hook/" + token,
+                                       contentLength: 0, tokens: [token: id]) == .notFound)
+    check("workflow webhook：token 规范化拒绝非法长度/非 hex",
+          WorkflowWebhookCore.normalizedToken(token) == token
+          && WorkflowWebhookCore.normalizedToken("short") == nil
+          && WorkflowWebhookCore.normalizedToken(String(repeating: "g", count: 32)) == nil)
+
+    var wf = Workflow(name: "wf", host: "example.com", startURL: "https://example.com/",
+                      steps: [Workflow.Step(kind: .navigate, url: "https://example.com/")],
+                      inputs: [
+                        Workflow.Input(name: "order", required: true),
+                        Workflow.Input(name: "flag"),
+                        Workflow.Input(name: "count"),
+                        Workflow.Input(name: "ratio"),
+                        Workflow.Input(name: "note", defaultValue: "default-note"),
+                      ])
+    check("workflow webhook：无敏感/跨标签且 required 无默认值仍可预检通过",
+          WorkflowWebhookCore.preflightFailure(for: wf) == nil)
+    var sensitiveStep = wf
+    sensitiveStep.steps.append(Workflow.Step(kind: .input, selectors: ["#pass"], sensitive: true))
+    check("workflow webhook：敏感步骤拒绝",
+          WorkflowWebhookCore.preflightFailure(for: sensitiveStep)?.contains("sensitive steps") == true)
+    var sensitiveInput = wf
+    sensitiveInput.inputs?.append(Workflow.Input(name: "token", sensitive: true))
+    check("workflow webhook：敏感输入拒绝",
+          WorkflowWebhookCore.preflightFailure(for: sensitiveInput)?.contains("sensitive inputs") == true)
+    var crossTab = wf
+    crossTab.steps.append(Workflow.Step(kind: .openTab, url: "https://example.com/x"))
+    check("workflow webhook：跨标签步骤拒绝",
+          WorkflowWebhookCore.preflightFailure(for: crossTab)?.contains("open or switch tabs") == true)
+
+    func payload(_ json: String, _ target: Workflow = wf) -> Result<[String: String], WorkflowWebhookCore.PayloadFailure> {
+        WorkflowWebhookCore.decodePayload(Data(json.utf8), workflow: target)
+    }
+    guard case .success(let parsed) = payload(#"{"order":"A-1","flag":true,"count":42,"ratio":1.5}"#) else {
+        check("workflow webhook：payload 标量转换", false)
+        return
+    }
+    check("workflow webhook：string/bool/int/double/default 转换",
+          parsed["order"] == "A-1" && parsed["flag"] == "true"
+          && parsed["count"] == "42" && parsed["ratio"] == "1.5"
+          && parsed["note"] == "default-note")
+    var optionalInputs = wf
+    optionalInputs.inputs = (optionalInputs.inputs ?? []).filter { !$0.required }
+    let emptyOk: Bool = {
+        if case .success(let values) = payload("", optionalInputs) {
+            return values["note"] == "default-note"
+        }
+        return false
+    }()
+    check("workflow webhook：空 body 缺 required 拒绝、带默认值可解析",
+          payload("") == .failure(.missingRequired("order")) && emptyOk)
+    check("workflow webhook：未知键 / null / 数组 / 对象拒绝",
+          payload(#"{"order":"a","nope":1}"#) == .failure(.unknownInput("nope"))
+          && payload(#"{"order":null}"#) == .failure(.unsupportedValue("order"))
+          && payload(#"{"order":[1]}"#) == .failure(.unsupportedValue("order"))
+          && payload(#"{"order":{"a":1}}"#) == .failure(.unsupportedValue("order")))
+    check("workflow webhook：顶层非对象拒绝",
+          payload("[1,2]") == .failure(.notJSONObject)
+          && payload("not json") == .failure(.notJSONObject))
+    let long = String(repeating: "x", count: 4001)
+    check("workflow webhook：超长值拒绝",
+          payload("{\"order\":\"\(long)\"}") == .failure(.valueTooLong("order")))
+    check("workflow webhook：超过 16KB 拒绝",
+          WorkflowWebhookCore.decodePayload(Data(repeating: 0x20, count: 16385), workflow: wf)
+              == .failure(.tooManyBytes))
+
+    // Codable 兼容：旧 JSON 缺 webhook 键解码为 nil；带 webhook 往返。
+    let legacyJSON = #"{"id":"\#(UUID().uuidString)","name":"old","host":"a.com","startURL":"https://a.com","createdAt":0,"updatedAt":0,"steps":[],"offerOnVisit":false}"#
+    if let legacy = try? JSONDecoder().decode(Workflow.self, from: Data(legacyJSON.utf8)) {
+        check("workflow webhook：旧 JSON 缺键解码 webhook=nil", legacy.webhook == nil)
+    } else {
+        check("workflow webhook：旧 JSON 缺键解码 webhook=nil", false)
+    }
+    wf.webhook = Workflow.Webhook(token: token, enabled: true)
+    if let data = try? JSONEncoder().encode(wf),
+       let round = try? JSONDecoder().decode(Workflow.self, from: data) {
+        check("workflow webhook：workflow 编解码往返", round.webhook?.token == token
+              && round.webhook?.enabled == true)
+    } else {
+        check("workflow webhook：workflow 编解码往返", false)
+    }
+}
+testWorkflowWebhookCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

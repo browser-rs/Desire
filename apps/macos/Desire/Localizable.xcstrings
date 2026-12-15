@@ -165927,6 +165927,198 @@
           }
         }
       }
+    },
+    "Workflow Webhook": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流 Webhook"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流程 Webhook"
+          }
+        }
+      }
+    },
+    "Webhook unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 無法使用"
+          }
+        }
+      }
+    },
+    "Enable Webhook": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用 Webhook"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用 Webhook"
+          }
+        }
+      }
+    },
+    "Local URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地 URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機 URL"
+          }
+        }
+      }
+    },
+    "Rotate Token": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换 Token"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換 Token"
+          }
+        }
+      }
+    },
+    "Old URLs stop working immediately after rotating.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换后旧 URL 会立即失效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換後舊 URL 會立即失效。"
+          }
+        }
+      }
+    },
+    "Webhook URL is starting — copy again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook URL 正在启动——请稍后再次复制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook URL 正在啟動——請稍後再次複製。"
+          }
+        }
+      }
+    },
+    "Copied webhook URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制 Webhook URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製 Webhook URL"
+          }
+        }
+      }
+    },
+    "Webhook URL is not ready yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook URL 尚未就绪。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook URL 尚未就緒。"
+          }
+        }
+      }
+    },
+    "Could not update webhook": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更新 Webhook"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法更新 Webhook"
+          }
+        }
+      }
+    },
+    "Token rotated — the old URL is now invalid.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token 已轮换——旧 URL 已失效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token 已輪換——舊 URL 已失效。"
+          }
+        }
+      }
+    },
+    "Listens on localhost only. POST a JSON object whose keys match the workflow inputs; values are never saved or logged. Sensitive steps/inputs and cross-tab steps cannot run unattended.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅监听本机回环。POST 一个 JSON 对象，其键与工作流输入名一致；值不会保存或写入日志。敏感步骤/输入与跨标签步骤不能无人值守运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅監聽本機迴環。POST 一個 JSON 物件，其鍵與工作流程輸入名稱一致；值不會儲存或寫入日誌。敏感步驟/輸入與跨分頁步驟不能無人值守執行。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

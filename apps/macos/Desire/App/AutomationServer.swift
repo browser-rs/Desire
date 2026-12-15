@@ -512,7 +512,9 @@ final class AutomationServer {
         ep("POST", "/diag/upload", "Upload a diagnostics archive to the configured HTTPS endpoint; dryRun packages only, confirm:true is required for network", params: ["dryRun?:bool", "confirm?:bool"], example: #"-d '{"dryRun":true}'"#)
         ep("POST", "/workflow/start", "Start recording a web workflow on the active tab", example: "-d '{}'")
         ep("POST", "/workflow/stop", "Stop recording and save the workflow", params: ["name:string"], example: #"-d '{"name":"login flow"}'"#)
-        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions — never runtime input values)", example: "…/workflow/list")
+        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions + webhookEnabled/webhookEligible — never runtime input values or webhook tokens)", example: "…/workflow/list")
+        ep("GET", "/workflow/webhook", "Workflow webhook status (v0.9.29 ③-1): eligible/enabled/url when listening; accepts id or name", params: ["id?:string", "name?:string"], example: "…/workflow/webhook?name=Load%20more")
+        ep("POST", "/workflow/webhook", "Enable/disable/rotate a workflow webhook (v0.9.29 ③-1): enabled:true requires no sensitive steps/inputs or cross-tab steps; rotate invalidates the old URL immediately", params: ["id?:string", "name?:string", "enabled?:bool", "rotate?:bool"], example: #"-d '{"name":"Load more","enabled":true}'"#)
         ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected) and step retries/timeouts; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"order":"A-1"},"values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount|retryCount|timeoutSeconds; null clears timing} | move {from,to} | delete {step|index} | insert {index, kind:..., timing?} | replace {steps:[{kind, selectors?, value?, url?, note?, sensitive?, assertion?, repeatCount?, variableName?, extractMode?, extractAttribute?, retryCount?, timeoutSeconds?}]} (whole array must balance; retryCount 0..3; timeoutSeconds 1..60 only navigate/openTab/waitFor) | inputs {inputs:[{name, description?, defaultValue?, required?, sensitive?}]} (max 16; sensitive forbids default; names cannot clash with extract/openTab variables)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"inputs","inputs":[{"name":"order","required":true}]}'"#)
@@ -1716,6 +1718,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.workflowStop(name: Self.string(body, "name") ?? ""))
             case ("GET", "/workflow/list"):
                 return try Self.json(Self.workflowList())
+            case ("GET", "/workflow/webhook"):
+                return try Self.json(Self.workflowWebhook(body: query))
+            case ("POST", "/workflow/webhook"):
+                return try Self.json(Self.workflowWebhook(body: body))
             case ("POST", "/workflow/run"):
                 return try Self.json(await Self.workflowRun(body: body))
             case ("GET", "/workflow/runs"):
@@ -11362,6 +11368,53 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("workflowedit-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "steps": fixture.steps.count,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "workflowwebhook" {
+            // 工作流 Webhook 管理 sheet（v0.9.29 ③-1）：夹具启用态 + 注入展示 URL。
+            let fixture = Workflow(
+                name: "Export report", host: "example.com",
+                startURL: "https://example.com/",
+                steps: [
+                    Workflow.Step(kind: .navigate, url: "https://example.com/report"),
+                    Workflow.Step(kind: .input, selectors: ["#order"], value: "{{order}}"),
+                    Workflow.Step(kind: .assert, selectors: ["#order"],
+                                  assertion: Workflow.Assertion(type: .valueEquals,
+                                                                expected: "{{order}}")),
+                ],
+                inputs: [
+                    Workflow.Input(name: "order", description: "Order id", required: true),
+                    Workflow.Input(name: "query", description: "Search query"),
+                ],
+                webhook: Workflow.Webhook(
+                    token: "0123456789abcdef0123456789abcdef", enabled: true))
+            let url = "http://127.0.0.1:8797/workflow-hook/" + (fixture.webhook?.token ?? "")
+            let size = NSSize(width: max(420, width ?? 500), height: max(240, height ?? 340))
+            let hostView = NSHostingView(
+                rootView: AnyView(WorkflowWebhookSheet(workflow: fixture, previewURL: url))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("workflowwebhook-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "enabled": true, "inputs": 2,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "downloadhistory" {

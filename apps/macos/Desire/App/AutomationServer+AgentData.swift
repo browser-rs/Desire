@@ -1298,6 +1298,46 @@ extension AutomationServer {
         ["ok": true, "workflows": WorkflowStore.shared.workflows.map(workflowSummary)]
     }
 
+    /// 工作流 Webhook 状态/开关/轮换（v0.9.29 ③-1）。不返回 token 本身；
+    /// URL 只在该工作流启用且监听器就绪时给出。
+    static func workflowWebhookStatus(_ workflow: Workflow) -> [String: Any] {
+        let blocked = WorkflowWebhookCore.preflightFailure(for: workflow)
+        let enabled = workflow.webhook?.enabled == true && blocked == nil
+        var row: [String: Any] = [
+            "ok": true,
+            "id": workflow.id.uuidString,
+            "enabled": enabled,
+            "eligible": blocked == nil,
+        ]
+        if let blocked { row["reason"] = blocked }
+        if enabled, let token = workflow.webhook?.token,
+           let url = WebhookTriggerServer.shared.workflowURL(for: token) {
+            row["url"] = url
+        } else if enabled {
+            row["preparing"] = true
+        }
+        if let error = WebhookTriggerServer.shared.error { row["listenerError"] = error }
+        return row
+    }
+
+    static func workflowWebhook(body: [String: Any]) -> [String: Any] {
+        guard let workflow = resolveWorkflow(body) else {
+            return ["ok": false, "error": "workflow not found"]
+        }
+        let store = WorkflowStore.shared
+        if (body["rotate"] as? Bool) == true {
+            _ = store.rotateWebhookToken(workflowID: workflow.id)
+        }
+        if let enabled = body["enabled"] as? Bool {
+            let outcome = store.setWebhook(workflowID: workflow.id, enabled: enabled)
+            if !outcome.ok {
+                return ["ok": false, "error": outcome.reason ?? "could not update webhook"]
+            }
+        }
+        let updated = store.workflows.first(where: { $0.id == workflow.id }) ?? workflow
+        return workflowWebhookStatus(updated)
+    }
+
     static func workflowSummary(_ workflow: Workflow) -> [String: Any] {
         var row: [String: Any] = ["id": workflow.id.uuidString,
          "name": workflow.name,
@@ -1333,6 +1373,10 @@ extension AutomationServer {
         if !(workflow.inputs ?? []).isEmpty {
             row["inputCount"] = workflow.inputs?.count ?? 0
         }
+        let webhookBlocked = WorkflowWebhookCore.preflightFailure(for: workflow)
+        row["webhookEnabled"] = workflow.webhook?.enabled == true && webhookBlocked == nil
+        row["webhookEligible"] = webhookBlocked == nil
+        if let webhookBlocked { row["webhookBlockedReason"] = webhookBlocked }
         row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
                                                   containerID: workflow.containerID)) { _, new in new }
         return row

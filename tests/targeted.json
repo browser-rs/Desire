@@ -2823,6 +2823,18 @@
           "timeout": 300
         }
       ]
+    },
+    "workflow-webhook": {
+      "what": "工作流 2.4 Webhook 触发（启用/复制 URL/202 异步离屏运行/输入值不外泄/400/404/405/413/429/422、敏感输入与跨标签预检、编辑自动降级、轮换/停用、快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-webhook-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

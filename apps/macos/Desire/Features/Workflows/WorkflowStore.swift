@@ -382,6 +382,39 @@ final class WorkflowStore: ObservableObject {
         return nil
     }
 
+    // MARK: - Webhook 触发（v0.9.29 ③-1）
+
+    @discardableResult
+    func setWebhook(workflowID: UUID, enabled: Bool) -> (ok: Bool, reason: String?) {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }) else {
+            return (false, "workflow not found")
+        }
+        if enabled, let reason = WorkflowWebhookCore.preflightFailure(for: workflows[index]) {
+            return (false, reason)
+        }
+        var webhook = workflows[index].webhook
+            ?? Workflow.Webhook(token: WorkflowWebhookCore.newToken(), enabled: false)
+        if WorkflowWebhookCore.normalizedToken(webhook.token) == nil {
+            webhook.token = WorkflowWebhookCore.newToken()
+        }
+        webhook.enabled = enabled
+        workflows[index].webhook = webhook
+        touch(index)
+        return (true, nil)
+    }
+
+    /// 轮换 token：保留当前启用状态；旧 URL 立即失效。
+    @discardableResult
+    func rotateWebhookToken(workflowID: UUID) -> Bool {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }) else { return false }
+        var webhook = workflows[index].webhook
+            ?? Workflow.Webhook(token: WorkflowWebhookCore.newToken(), enabled: false)
+        webhook.token = WorkflowWebhookCore.newToken()
+        workflows[index].webhook = webhook
+        touch(index)
+        return true
+    }
+
     private func touch(_ index: Int) {
         workflows[index].updatedAt = Date()
         save()
@@ -475,7 +508,15 @@ final class WorkflowStore: ObservableObject {
     }
 
     private func save() {
+        // 编辑后不再满足无人值守预检（敏感步骤/敏感输入/跨标签）的已启用
+        // webhook 自动降级关闭（保留 token，便于改回后重新启用）。
+        for index in workflows.indices where workflows[index].webhook?.enabled == true {
+            if WorkflowWebhookCore.preflightFailure(for: workflows[index]) != nil {
+                workflows[index].webhook?.enabled = false
+            }
+        }
         guard let data = try? JSONEncoder().encode(workflows) else { return }
         AppPrefs.defaults.set(data, forKey: Self.key)
+        WebhookTriggerServer.shared.reload()
     }
 }

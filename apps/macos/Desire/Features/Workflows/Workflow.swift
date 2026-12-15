@@ -24,6 +24,8 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
     /// 工作流级输入参数（v0.9.28 ③-1）：手动/桥在回放前提供，插值同 {{name}}。
     /// Optional：旧文件缺键解码为 nil。
     var inputs: [Input]? = nil
+    /// Webhook 触发配置（v0.9.29 ③-1）；旧文件缺键解码为 nil。
+    var webhook: Webhook? = nil
 
     /// 工作流输入参数声明（v0.9.28 ③-1）。值只在本次运行内存里，绝不落盘。
     nonisolated struct Input: Codable, Equatable, Sendable {
@@ -32,6 +34,11 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         var defaultValue: String? = nil
         var required: Bool = false
         var sensitive: Bool = false
+    }
+
+    nonisolated struct Webhook: Codable, Equatable, Sendable {
+        var token: String
+        var enabled: Bool
     }
 
     struct Step: Codable, Identifiable, Equatable {
@@ -117,7 +124,7 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
     init(id: UUID = UUID(), name: String, host: String, startURL: String,
          createdAt: Date = Date(), updatedAt: Date = Date(), steps: [Step],
          offerOnVisit: Bool? = nil, profileID: UUID? = nil, containerID: UUID? = nil,
-         inputs: [Input]? = nil) {
+         inputs: [Input]? = nil, webhook: Webhook? = nil) {
         self.id = id
         self.name = name
         self.host = host
@@ -129,6 +136,7 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         self.profileID = profileID
         self.containerID = containerID
         self.inputs = inputs
+        self.webhook = webhook
     }
 }
 
@@ -142,7 +150,7 @@ nonisolated struct WorkflowRunRecord: Codable, Identifiable, Equatable, Sendable
     var ok: Bool
     var results: [WorkflowRunStep]
     var screenshotPath: String?
-    var trigger: String  // manual | scheduled | offscreen | tool
+    var trigger: String  // manual | scheduled | offscreen | tool | webhook
 }
 
 nonisolated struct WorkflowRunStep: Codable, Equatable, Sendable {

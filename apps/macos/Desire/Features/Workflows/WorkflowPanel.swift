@@ -12,6 +12,7 @@ struct WorkflowPanel: View {
     @State private var newName = ""
     @State private var runTarget: Workflow?
     @State private var editTarget: Workflow?
+    @State private var webhookTarget: Workflow?
     @State private var historyTarget: Workflow?
     @State private var results: [WorkflowPlayer.StepResult] = []
     @State private var note: String?
@@ -68,6 +69,9 @@ struct WorkflowPanel: View {
             WorkflowStepEditorSheet(workflow: workflow) { _ in
                 editTarget = nil
             }
+        }
+        .sheet(item: $webhookTarget) { workflow in
+            WorkflowWebhookSheet(workflow: workflow)
         }
         .sheet(item: $historyTarget) { workflow in
             WorkflowHistorySheet(workflow: workflow)
@@ -209,6 +213,11 @@ struct WorkflowPanel: View {
                 Button(String(localized: "Daily at 18:00")) {
                     schedule(workflow, .daily(hour: 18, minute: 0))
                 }
+                Divider()
+                Button(String(localized: "Webhook…")) {
+                    webhookTarget = workflow
+                }
+                .accessibilityIdentifier("workflow.webhook.\(workflow.id.uuidString)")
             } label: {
                 Image(systemName: "clock")
                     .font(.system(size: 11))

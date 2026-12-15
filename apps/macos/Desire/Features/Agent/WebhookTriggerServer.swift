@@ -21,6 +21,9 @@ final class WebhookTriggerServer: ObservableObject {
     private static let log = Logger(subsystem: "me.siwi.Desire", category: "webhook")
     /// v0.9.28 ④-1：进程内重放缓存（仅 requireTimestamp 任务记录）。
     private var replayGuard = ReplayGuard()
+    /// v0.9.29 ③-1：工作流 webhook 单飞/全局并发计数。
+    private var webhookRunCounts: [UUID: Int] = [:]
+    private var globalWebhookRuns = 0
 
     private init() {}
 
@@ -35,12 +38,22 @@ final class WebhookTriggerServer: ObservableObject {
         return baseURL + WebhookTriggerCore.hookPath(token: token)
     }
 
-    /// 任务表变化后调用：有启用的 webhook 任务就确保监听，否则停掉。
+    func workflowURL(for token: String) -> String? {
+        guard let baseURL else { return nil }
+        return baseURL + WorkflowWebhookCore.hookPath(token: token)
+    }
+
+    /// 任务/工作流表变化后调用：有启用的 webhook 任务或工作流就确保监听，否则停掉。
     func reload() {
-        let wanted = AgentScheduler.shared.tasks.contains {
+        let taskWanted = AgentScheduler.shared.tasks.contains {
             $0.isEnabled && $0.trigger?.kind == .webhook
         }
-        if wanted {
+        let workflowWanted = WorkflowStore.shared.workflows.contains { workflow in
+            guard let webhook = workflow.webhook, webhook.enabled,
+                  WorkflowWebhookCore.normalizedToken(webhook.token) != nil else { return false }
+            return WorkflowWebhookCore.preflightFailure(for: workflow) == nil
+        }
+        if taskWanted || workflowWanted {
             if !listening { start() }
         } else {
             stop()
@@ -185,6 +198,12 @@ final class WebhookTriggerServer: ObservableObject {
     private func handle(connection: NWConnection, method: String, path: String,
                         contentLength: Int, contentType: String, body: String,
                         rawBody: Data, signature: String, timestamp: String) {
+        let cleanPath = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
+        if cleanPath.hasPrefix(WorkflowWebhookCore.pathPrefix) {
+            handleWorkflow(connection: connection, method: method, path: path,
+                           contentLength: contentLength, rawBody: rawBody)
+            return
+        }
         var tokens: [String: UUID] = [:]
         for task in AgentScheduler.shared.tasks where task.isEnabled {
             guard let trigger = task.trigger, trigger.kind == .webhook,
@@ -264,14 +283,96 @@ final class WebhookTriggerServer: ObservableObject {
         }
     }
 
+    @MainActor
+    private func handleWorkflow(connection: NWConnection, method: String, path: String,
+                                contentLength: Int, rawBody: Data) {
+        var tokens: [String: UUID] = [:]
+        for workflow in WorkflowStore.shared.workflows {
+            guard let webhook = workflow.webhook, webhook.enabled,
+                  let token = WorkflowWebhookCore.normalizedToken(webhook.token) else { continue }
+            guard WorkflowWebhookCore.preflightFailure(for: workflow) == nil else { continue }
+            tokens[token] = workflow.id
+        }
+        switch WorkflowWebhookCore.match(method: method, path: path,
+                                         contentLength: contentLength, tokens: tokens) {
+        case .methodNotAllowed:
+            Self.respond(connection, status: 405,
+                         body: #"{"ok":false,"error":"method not allowed"}"#)
+        case .notFound:
+            Self.respond(connection, status: 404, body: #"{"ok":false,"error":"not found"}"#)
+        case .payloadTooLarge:
+            Self.respond(connection, status: 413,
+                         body: #"{"ok":false,"error":"payload too large"}"#)
+        case .workflow(let id):
+            guard let workflow = WorkflowStore.shared.workflows.first(where: { $0.id == id }) else {
+                Self.respond(connection, status: 404, body: #"{"ok":false,"error":"not found"}"#)
+                return
+            }
+            guard workflow.webhook?.enabled == true else {
+                Self.respond(connection, status: 422,
+                             body: Self.jsonBody(["ok": false, "error": "workflow webhook is disabled"]))
+                return
+            }
+            if let reason = WorkflowWebhookCore.preflightFailure(for: workflow) {
+                Self.respond(connection, status: 422,
+                             body: Self.jsonBody(["ok": false, "error": reason]))
+                return
+            }
+            let values: [String: String]
+            switch WorkflowWebhookCore.decodePayload(rawBody, workflow: workflow) {
+            case .failure(let failure):
+                Self.respond(connection, status: 400,
+                             body: Self.jsonBody(["ok": false, "error": failure.message]))
+                return
+            case .success(let resolved):
+                values = resolved
+            }
+            if (webhookRunCounts[id] ?? 0) >= WorkflowWebhookCore.maxConcurrentPerWorkflow
+                || globalWebhookRuns >= WorkflowWebhookCore.maxGlobalConcurrent {
+                Self.respond(connection, status: 429,
+                             body: #"{"ok":false,"error":"workflow busy"}"#)
+                return
+            }
+            webhookRunCounts[id, default: 0] += 1
+            globalWebhookRuns += 1
+            Self.respond(connection, status: 202,
+                         body: Self.jsonBody([
+                            "ok": true,
+                            "accepted": true,
+                            "workflowID": workflow.id.uuidString,
+                         ]))
+            Task { @MainActor [weak self] in
+                defer { self?.finishWorkflowWebhookRun(id) }
+                _ = await WorkflowScheduledRunner.run(workflow, trigger: "webhook", inputs: values)
+            }
+        }
+    }
+
+    private func finishWorkflowWebhookRun(_ id: UUID) {
+        if let count = webhookRunCounts[id] {
+            let next = count - 1
+            if next <= 0 { webhookRunCounts.removeValue(forKey: id) }
+            else { webhookRunCounts[id] = next }
+        }
+        globalWebhookRuns = max(0, globalWebhookRuns - 1)
+    }
+
+    private nonisolated static func jsonBody(_ object: [String: Any]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: object),
+              let text = String(data: data, encoding: .utf8) else { return #"{"ok":false}"# }
+        return text
+    }
+
     private nonisolated static func respond(_ connection: NWConnection, status: Int, body: String) {
         let reason: String
         switch status {
         case 200: reason = "OK"
+        case 202: reason = "Accepted"
         case 401: reason = "Unauthorized"
         case 404: reason = "Not Found"
         case 405: reason = "Method Not Allowed"
         case 413: reason = "Payload Too Large"
+        case 422: reason = "Unprocessable Entity"
         case 429: reason = "Too Many Requests"
         default: reason = "Bad Request"
         }

@@ -13,9 +13,14 @@ struct AgentWorkspaceView: View {
     @ObservedObject var store: AgentSessionStore
     @ObservedObject var conversationStore: ConversationStore
     let content: ContentView
-    @Binding var showSidebar: Bool
     var onExit: () -> Void
 
+    /// 工作台两栏布局的侧栏显隐（v0.9.25：复用独立 Agent 窗口现成的
+    /// `AgentWindowRoot` / `AgentWindowSidebar`；默认展开、独立持久化）。
+    @State private var sidebarExpanded: Bool =
+        AppPrefs.defaults.object(forKey: "agent.workspace.sidebarExpanded") == nil
+        ? true
+        : AppPrefs.defaults.bool(forKey: "agent.workspace.sidebarExpanded")
     @State private var paneExpanded = false
     /// 面板是因为 Peek 自动展开的（结束时自动收回；用户手动展开的不动）。
     @State private var peekAutoExpanded = false
@@ -30,18 +35,15 @@ struct AgentWorkspaceView: View {
             }
             Divider()
             HStack(spacing: 0) {
-                // 侧边栏（⌃⌘B / 菜单 View ▸ Sidebar）：与浏览模式同一份书签/历史/
-                // 阅读列表；工作台模式此前没有渲染它，切换开关毫无反应（用户实测）。
-                if showSidebar {
-                    SidebarView(
-                        bookmarkStore: content.bookmarkStore,
-                        historyStore: content.historyStore,
-                        readingListStore: content.readingListStore,
-                        onNavigate: { url in openFromSidebar(url) })
-                        .frame(minWidth: 180, idealWidth: 220, maxWidth: 340)
-                    Divider()
-                }
-                AgentPanel(store: store, conversationStore: conversationStore, promptCenter: store.promptCenter)
+                // 两栏布局（v0.9.25）：与浏览器 toolbar 打开的独立 Agent 窗口同一套
+                // AgentWindowRoot（左侧 AgentWindowSidebar：目的地导航 + 会话列表，
+                // 右侧聊天/子页）；工作台此前直接渲染裸 AgentPanel，把现成的侧栏丢了。
+                AgentWindowRoot(
+                    store: store,
+                    conversationStore: conversationStore,
+                    onToggleWhiteboard: { WhiteboardPanel.shared.toggle() },
+                    onToggleBall: { AgentBallPanel.shared.toggle() },
+                    sidebarExpanded: $sidebarExpanded)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if paneExpanded, let pane {
                     Divider()
@@ -53,6 +55,9 @@ struct AgentWorkspaceView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { AgentPaneManager.shared.ensure() }
+        .onChange(of: sidebarExpanded) { _, expanded in
+            AppPrefs.defaults.set(expanded, forKey: "agent.workspace.sidebarExpanded")
+        }
         .onChange(of: peek.active?.id) { _, newID in
             if newID != nil {
                 if !paneExpanded { peekAutoExpanded = true }
@@ -112,14 +117,14 @@ struct AgentWorkspaceView: View {
             Spacer()
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
-                    showSidebar.toggle()
+                    sidebarExpanded.toggle()
                 }
             } label: {
                 Label(String(localized: "Sidebar"), systemImage: "sidebar.left")
                     .font(.system(size: 11))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(showSidebar ? appAccent : Color.secondary)
+            .foregroundStyle(sidebarExpanded ? appAccent : Color.secondary)
             .help(String(localized: "Sidebar"))
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
@@ -147,25 +152,6 @@ struct AgentWorkspaceView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-    }
-
-    /// 侧边栏点击书签/历史/阅读列表：在内嵌浏览面板里打开（并展开面板）。
-    private func openFromSidebar(_ url: String) {
-        let pane = paneStore.ensure()
-        if let tab = pane.selectedTab {
-            content.b.navigateToURL(url, for: tab)
-        } else {
-            pane.addTab(url: url,
-                        javaScriptEnabled: content.settings.isJavaScriptEnabled,
-                        contentBlocker: content.contentBlocker,
-                        videoAdBlocker: content.videoAdBlocker,
-                        autoPlayPolicy: content.settings.autoPlayPolicy,
-                        makeActive: true)
-        }
-        if !paneExpanded {
-            withAnimation(.easeInOut(duration: 0.18)) { paneExpanded = true }
-        }
-        peekAutoExpanded = false
     }
 
     private func paneColumn(_ pane: TabManager) -> some View {

@@ -888,7 +888,6 @@ struct ContentView: View {
                 AgentWorkspaceView(store: aiSession,
                                    conversationStore: conversationStore,
                                    content: self,
-                                   showSidebar: $showSidebar,
                                    onExit: { AppModeCoordinator.apply(.browser) })
                     .transition(.opacity)
             }

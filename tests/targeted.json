@@ -2468,6 +2468,97 @@
           "timeout": 300
         }
       ]
+    },
+    "workflow-assert": {
+      "what": "工作流断言步骤 + 失败截图 + 运行历史/清空/offscreen（v0.9.25 ③-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-assert-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
+    "site-settings-center": {
+      "what": "站点设置总览页（跨 store 合并/过滤/单站与全部清理，v0.9.25 ①-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/site-settings-center-e2e.py"
+          ]
+        }
+      ]
+    },
+    "skill-history": {
+      "what": "技能版本历史（快照/diff/恢复/上限/目录技能，v0.9.25 ②-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/skill-history-e2e.py"
+          ]
+        }
+      ]
+    },
+    "task-run-history": {
+      "what": "任务运行历史 2.0：失败分类/提示词/上下文/重放与拒绝（v0.9.25 ④-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/task-run-history-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
+    "pdf-compare": {
+      "what": "PDF 对比审阅：页级 diff/选项/报告/textless/加密拒绝（v0.9.25 ⑦-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-compare-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
+    "video-animation-export": {
+      "what": "VideoPro 片段导出 GIF / APNG（范围/帧数/宽度/延时读回/调色路径/拒绝/快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-animation-export-e2e.py"
+          ]
+        }
+      ]
+    },
+    "pptx-image-crop": {
+      "what": "PPTX 图片裁剪（srcRect 单位/位置、多图定位、.bak、unzip -t、imageDetails、reset/新文件、拒绝、快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-image-crop-e2e.py"
+          ]
+        }
+      ]
+    },
+    "image-stack-autotransform": {
+      "what": "ImagePro 图层堆栈自动对齐旋转/缩放（估计真值/输出层/undo/旧平移兼容/低纹理拒绝/快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-stack-autotransform-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

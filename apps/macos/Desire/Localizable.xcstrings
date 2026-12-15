@@ -160775,6 +160775,2054 @@
           }
         }
       }
+    },
+    "(none saved)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（未保存）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（未保存）"
+          }
+        }
+      }
+    },
+    "Align & Stack": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對齊並堆棧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對齊並堆棧"
+          }
+        }
+      }
+    },
+    "Align & Stack…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對齊並堆棧…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對齊並堆棧…"
+          }
+        }
+      }
+    },
+    "Align layers before stacking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "堆棧前對齊圖層"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "堆棧前對齊圖層"
+          }
+        }
+      }
+    },
+    "Aligned and stacked layers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已對齊並堆棧圖層"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已對齊並堆棧圖層"
+          }
+        }
+      }
+    },
+    "Also correct rotation & scale (up to ±10°, ±10%)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同時校正旋轉與縮放（最多 ±10°、±10%）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同時校正旋轉與縮放（最多 ±10°、±10%）"
+          }
+        }
+      }
+    },
+    "An assertion step needs a complete assertion.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斷言步驟需要完整的斷言配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斷言步驟需要完整的斷言配置。"
+          }
+        }
+      }
+    },
+    "Animation export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動圖導出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動圖導出"
+          }
+        }
+      }
+    },
+    "Assert something on the page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在頁面上斷言某個狀態"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在頁面上斷言某個狀態"
+          }
+        }
+      }
+    },
+    "Blend mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混合模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混合模式"
+          }
+        }
+      }
+    },
+    "Mean": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均"
+          }
+        }
+      }
+    },
+    "Median": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中位數"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中位數"
+          }
+        }
+      }
+    },
+    "Maximum": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大值"
+          }
+        }
+      }
+    },
+    "Minimum": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小值"
+          }
+        }
+      }
+    },
+    "Sharpest": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最清晰"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最清晰"
+          }
+        }
+      }
+    },
+    "Combines %lld selected pixel layer(s) into one new layer. Only selected pixel layers are used.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將選中的 %lld 個像素圖層合併為一個新圖層。只使用選中的像素圖層。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將選中的 %lld 個像素圖層合併為一個新圖層。只使用選中的像素圖層。"
+          }
+        }
+      }
+    },
+    "Stack": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "堆棧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "堆棧"
+          }
+        }
+      }
+    },
+    "Rotation and scale are estimated from the layer content; low-confidence layers fall back to translation alignment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旋轉與縮放根據圖層內容估計；低置信度圖層回退為平移對齊。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旋轉與縮放根據圖層內容估計；低置信度圖層回退為平移對齊。"
+          }
+        }
+      }
+    },
+    "No saved versions yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有保存的版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有保存的版本"
+          }
+        }
+      }
+    },
+    "Each save, import, update, patch or restore keeps a snapshot here (latest 10).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次保存、導入、更新、修補或恢復都會在這裡保留一份快照（最多 10 份）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次保存、導入、更新、修補或恢復都會在這裡保留一份快照（最多 10 份）。"
+          }
+        }
+      }
+    },
+    "Version History · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本歷史 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本歷史 · %@"
+          }
+        }
+      }
+    },
+    "Version History…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本歷史…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本歷史…"
+          }
+        }
+      }
+    },
+    "Restore This Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復到此版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復到此版本"
+          }
+        }
+      }
+    },
+    "Replace the current skill with this version? The current content is saved as a snapshot first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用此版本替換當前技能？當前內容會先保存為快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用此版本替換當前技能？當前內容會先保存為快照。"
+          }
+        }
+      }
+    },
+    "Restored — the previous content was saved as a snapshot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢復 — 之前的內容已保存為快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢復 — 之前的內容已保存為快照。"
+          }
+        }
+      }
+    },
+    "Restore failed: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復失敗：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復失敗：%@"
+          }
+        }
+      }
+    },
+    "Select a version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個版本"
+          }
+        }
+      }
+    },
+    "Select a version to compare with the current skill.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個版本與當前技能對比。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個版本與當前技能對比。"
+          }
+        }
+      }
+    },
+    "current": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當前"
+          }
+        }
+      }
+    },
+    "truncated": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已截斷"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已截斷"
+          }
+        }
+      }
+    },
+    "+%lld -%lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld -%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld -%lld"
+          }
+        }
+      }
+    },
+    "Clear All Site Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除所有站點設置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除所有站點設置"
+          }
+        }
+      }
+    },
+    "Clear All Site Settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除所有站點設置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除所有站點設置…"
+          }
+        }
+      }
+    },
+    "Clear Site Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除站點設置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除站點設置"
+          }
+        }
+      }
+    },
+    "Cleared overrides for all sites.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除所有站點的覆蓋設置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除所有站點的覆蓋設置。"
+          }
+        }
+      }
+    },
+    "Cleared overrides for %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除 %@ 的覆蓋設置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除 %@ 的覆蓋設置。"
+          }
+        }
+      }
+    },
+    "%lld of %lld site(s)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld / %lld 個站點"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld / %lld 個站點"
+          }
+        }
+      }
+    },
+    "No site overrides yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有站點覆蓋設置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有站點覆蓋設置"
+          }
+        }
+      }
+    },
+    "No matching sites": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有匹配的站點"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有匹配的站點"
+          }
+        }
+      }
+    },
+    "Search sites or overrides…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索站點或覆蓋項…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索站點或覆蓋項…"
+          }
+        }
+      }
+    },
+    "Per-site overrides from browsing settings, Agent preferences, permissions and site memory. Clearing removes overrides only — cookies, storage, bookmarks and history stay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自瀏覽設置、Agent 偏好、權限和站點記憶的逐站點覆蓋項。清除只移除覆蓋設置 — Cookie、存儲、書簽和歷史記錄保持不變。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自瀏覽設置、Agent 偏好、權限和站點記憶的逐站點覆蓋項。清除只移除覆蓋設置 — Cookie、存儲、書簽和歷史記錄保持不變。"
+          }
+        }
+      }
+    },
+    "Remove all overrides for %@? Cookies, storage, bookmarks and history are not touched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %@ 的所有覆蓋設置？Cookie、存儲、書簽和歷史記錄不受影響。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %@ 的所有覆蓋設置？Cookie、存儲、書簽和歷史記錄不受影響。"
+          }
+        }
+      }
+    },
+    "Remove every per-site override (browsing, Agent preferences, permissions, site memory)? Cookies, storage, bookmarks and history are not touched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除每個站點的全部覆蓋設置（瀏覽、Agent 偏好、權限、站點記憶）？Cookie、存儲、書簽和歷史記錄不受影響。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除每個站點的全部覆蓋設置（瀏覽、Agent 偏好、權限、站點記憶）？Cookie、存儲、書簽和歷史記錄不受影響。"
+          }
+        }
+      }
+    },
+    "Compare PDFs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對比 PDF"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對比 PDF"
+          }
+        }
+      }
+    },
+    "Compare with PDF": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "與 PDF 對比"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "與 PDF 對比"
+          }
+        }
+      }
+    },
+    "Compare with PDF…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "與 PDF 對比…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "與 PDF 對比…"
+          }
+        }
+      }
+    },
+    "Comparing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在對比…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在對比…"
+          }
+        }
+      }
+    },
+    "Ignore whitespace": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略空白"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略空白"
+          }
+        }
+      }
+    },
+    "No extractable text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可提取的文本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可提取的文本"
+          }
+        }
+      }
+    },
+    "No text differences on this page.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此頁沒有文本差異。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此頁沒有文本差異。"
+          }
+        }
+      }
+    },
+    "Same (no extractable text on this page).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相同（此頁沒有可提取的文本）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相同（此頁沒有可提取的文本）。"
+          }
+        }
+      }
+    },
+    "No line differences (textless page).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有行級差異（無文本頁）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有行級差異（無文本頁）。"
+          }
+        }
+      }
+    },
+    "Scanned pages have no text layer — OCR is not applied to comparison": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描頁沒有文本層 — 對比不會應用 OCR"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描頁沒有文本層 — 對比不會應用 OCR"
+          }
+        }
+      }
+    },
+    "Select a page to view its diff.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一頁查看差異。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一頁查看差異。"
+          }
+        }
+      }
+    },
+    "Copy Summary": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製摘要"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製摘要"
+          }
+        }
+      }
+    },
+    "Summary copied.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摘要已複製。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摘要已複製。"
+          }
+        }
+      }
+    },
+    "Export Markdown Report…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出 Markdown 報告…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出 Markdown 報告…"
+          }
+        }
+      }
+    },
+    "Export Compare Report": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出對比報告"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出對比報告"
+          }
+        }
+      }
+    },
+    "same": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相同"
+          }
+        }
+      }
+    },
+    "changed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已變更"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已變更"
+          }
+        }
+      }
+    },
+    "added": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增"
+          }
+        }
+      }
+    },
+    "removed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除"
+          }
+        }
+      }
+    },
+    "%lld same": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 相同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 相同"
+          }
+        }
+      }
+    },
+    "%lld changed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 變更"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 變更"
+          }
+        }
+      }
+    },
+    "+%lld added": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld 新增"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld 新增"
+          }
+        }
+      }
+    },
+    "−%lld removed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "−%lld 刪除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "−%lld 刪除"
+          }
+        }
+      }
+    },
+    "lines +%lld / −%lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行 +%lld / −%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行 +%lld / −%lld"
+          }
+        }
+      }
+    },
+    "%lld page(s) without text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 頁沒有文本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 頁沒有文本"
+          }
+        }
+      }
+    },
+    "Page %lld — %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁 — %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁 — %@"
+          }
+        }
+      }
+    },
+    "+%lld −%lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld −%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld −%lld"
+          }
+        }
+      }
+    },
+    "Replay Run": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重放運行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重放運行"
+          }
+        }
+      }
+    },
+    "Show Prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示提示詞"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示提示詞"
+          }
+        }
+      }
+    },
+    "Hide Prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏提示詞"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏提示詞"
+          }
+        }
+      }
+    },
+    "No saved prompt to replay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可重放的已保存提示詞"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可重放的已保存提示詞"
+          }
+        }
+      }
+    },
+    "Run this task again with this run's prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此運行的提示詞重新運行該任務"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此運行的提示詞重新運行該任務"
+          }
+        }
+      }
+    },
+    "Trigger context": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觸發上下文"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觸發上下文"
+          }
+        }
+      }
+    },
+    "Replay will run this task again with the saved prompt and context. It may repeat side effects such as sending mail or submitting forms.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重放會使用已保存的提示詞和上下文再次運行該任務，可能會重復發送郵件或提交表單等副作用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重放會使用已保存的提示詞和上下文再次運行該任務，可能會重復發送郵件或提交表單等副作用。"
+          }
+        }
+      }
+    },
+    "Replayed as run %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重放為運行 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重放為運行 %@。"
+          }
+        }
+      }
+    },
+    "Replay failed: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重放失敗：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重放失敗：%@"
+          }
+        }
+      }
+    },
+    "Export Animation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出動圖"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出動圖"
+          }
+        }
+      }
+    },
+    "Export Animation…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出動圖…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出動圖…"
+          }
+        }
+      }
+    },
+    "Range (seconds)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範圍（秒）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範圍（秒）"
+          }
+        }
+      }
+    },
+    "Max width": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大寬度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大寬度"
+          }
+        }
+      }
+    },
+    "Enter a valid start and end time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入有效的開始和結束時間。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入有效的開始和結束時間。"
+          }
+        }
+      }
+    },
+    "No audio. GIF is limited to 256 colors; APNG keeps full color and transparency. Max 30 seconds / 360 frames.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無音頻。GIF 限 256 色；APNG 保留全彩與透明。最長 30 秒 / 360 幀。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無音頻。GIF 限 256 色；APNG 保留全彩與透明。最長 30 秒 / 360 幀。"
+          }
+        }
+      }
+    },
+    "The timeline has no video to export as an animation.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間線沒有可導出為動圖的視頻。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間線沒有可導出為動圖的視頻。"
+          }
+        }
+      }
+    },
+    "%lld frames at %@ s · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 幀 · %@ 秒 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 幀 · %@ 秒 · %@"
+          }
+        }
+      }
+    },
+    "Use source timing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用源時序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用源時序"
+          }
+        }
+      }
+    },
+    "Per-frame timing from import": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用導入時的逐幀時序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用導入時的逐幀時序"
+          }
+        }
+      }
+    },
+    "Only navigate / wait / key / assert steps can be added by hand — clicks and typing come from recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動添加導航 / 等待 / 按鍵 / 斷言步驟 — 點擊與輸入來自錄制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動添加導航 / 等待 / 按鍵 / 斷言步驟 — 點擊與輸入來自錄制"
+          }
+        }
+      }
+    },
+    "You can only insert navigate / wait / key / assert steps by hand.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動插入導航 / 等待 / 按鍵 / 斷言步驟。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動插入導航 / 等待 / 按鍵 / 斷言步驟。"
+          }
+        }
+      }
+    },
+    "No assertion": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無斷言"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無斷言"
+          }
+        }
+      }
+    },
+    "Assertion": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斷言"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斷言"
+          }
+        }
+      }
+    },
+    "Expected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "期望值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "期望值"
+          }
+        }
+      }
+    },
+    "Case sensitive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "區分大小寫"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "區分大小寫"
+          }
+        }
+      }
+    },
+    "assert": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斷言"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斷言"
+          }
+        }
+      }
+    },
+    "Text present": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本存在"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本存在"
+          }
+        }
+      }
+    },
+    "Text absent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本不存在"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本不存在"
+          }
+        }
+      }
+    },
+    "Element exists": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元素存在"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元素存在"
+          }
+        }
+      }
+    },
+    "Element absent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元素不存在"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元素不存在"
+          }
+        }
+      }
+    },
+    "Title contains": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題包含"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題包含"
+          }
+        }
+      }
+    },
+    "Value equals": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "值等於"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "值等於"
+          }
+        }
+      }
+    },
+    "Failure screenshot": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗截圖"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗截圖"
+          }
+        }
+      }
+    },
+    "Clear History": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除歷史"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除歷史"
+          }
+        }
+      }
+    },
+    "Regular expression": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正則表達式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正則表達式"
+          }
+        }
+      }
+    },
+    "Whole word": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全詞匹配"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全詞匹配"
+          }
+        }
+      }
+    },
+    "All fields": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有字段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有字段"
+          }
+        }
+      }
+    },
+    "Reasoning": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考過程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考過程"
+          }
+        }
+      }
+    },
+    "Quoted": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引用"
+          }
+        }
+      }
+    },
+    "Tool results": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具結果"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具結果"
+          }
+        }
+      }
+    },
+    "Crop Image": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪圖片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪圖片"
+          }
+        }
+      }
+    },
+    "Crop Image…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪圖片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪圖片…"
+          }
+        }
+      }
+    },
+    "Crop each edge in percent (0–49, opposite edges sum ≤ 98)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按百分比裁剪四邊（0–49，對邊之和 ≤ 98）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按百分比裁剪四邊（0–49，對邊之和 ≤ 98）"
+          }
+        }
+      }
+    },
+    "Slide %lld · Picture %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁 · 圖片 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁 · 圖片 %lld"
+          }
+        }
+      }
+    },
+    "Image cropped · backup: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片已裁剪 · 備份：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片已裁剪 · 備份：%@"
+          }
+        }
+      }
+    },
+    "Skill created: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能已創建：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能已創建：%@"
+          }
+        }
+      }
+    },
+    "Workflows that prove they worked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让工作流证明自己跑对了"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓工作流證明自己跑對了"
+          }
+        }
+      }
+    },
+    "Add assertion steps to a workflow — text, element, title, URL or field value — and when a run fails you get the failing step and a full-page screenshot. Run history keeps the last twenty runs per workflow, and sensitive typed values never land in it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给工作流加上断言步骤——文本、元素、标题、URL 或输入框的值——运行失败时会给出失败步骤和整页截图。运行历史保留每个工作流最近 20 次运行，敏感输入值不会写入其中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "給工作流加上斷言步驟——文本、元素、標題、URL 或輸入框的值——運行失敗時會給出失敗步驟和整頁截圖。運行歷史保留每個工作流最近 20 次運行，敏感輸入值不會寫入其中。"
+          }
+        }
+      }
+    },
+    "Keep yesterday's version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留住上一个版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留住上一個版本"
+          }
+        }
+      }
+    },
+    "Every save, import, update or restore of a skill keeps a snapshot (latest ten) with a line-by-line diff and one-click rollback that backs up the current content first. Task history records why a run failed, the prompt and context it used, and can replay it with a 60-second cooldown per task.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能的每次保存、导入、更新或恢复都会保留快照（最多 10 份），支持逐行 diff 与一键回滚（先备份当前内容）。任务历史记录失败原因、使用的提示词与上下文，并可按任务冷却 60 秒后重放。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能的每次保存、導入、更新或恢復都會保留快照（最多 10 份），支持逐行 diff 與一鍵回滾（先備份當前內容）。任務歷史記錄失敗原因、使用的提示詞與上下文，並可按任務冷卻 60 秒後重放。"
+          }
+        }
+      }
+    },
+    "Every site override in one place": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有站点覆盖一处看"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有站點覆蓋一處看"
+          }
+        }
+      }
+    },
+    "Settings ▸ Sites gathers zoom, dark mode, autoplay, JavaScript, permissions, Agent preferences and site-memory switches into one searchable list. Clearing removes only overrides — cookies, storage, bookmarks and history stay put.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 ▸ 站点 把缩放、深色模式、自动播放、JavaScript、权限、Agent 偏好与站点记忆开关汇总成一个可搜索的列表。清除只移除覆盖设置——Cookie、存储、书签和历史记录保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設置 ▸ 站點 把縮放、深色模式、自動播放、JavaScript、權限、Agent 偏好與站點記憶開關匯總成一個可搜索的列表。清除只移除覆蓋設置——Cookie、存儲、書簽和歷史記錄保持不變。"
+          }
+        }
+      }
+    },
+    "Compare PDFs, crop a slide image": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比 PDF，裁剪幻灯片图片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對比 PDF，裁剪幻燈片圖片"
+          }
+        }
+      }
+    },
+    "Open Compare with PDF from the viewer to see same/changed/added/removed pages and line-level diffs, with a Markdown report and a comparePDFs tool for the Agent. PowerPoint viewers can crop a picture in place with a backup, or to a new file, without touching the media.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在查看器打开「与 PDF 对比」即可看到相同/变更/新增/删除页与行级差异，可导出 Markdown 报告，Agent 也能调用 comparePDFs。PowerPoint 查看器支持裁剪图片（原地保存留备份，或另存新文件），不改动媒体文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在查看器打開「與 PDF 對比」即可看到相同/變更/新增/刪除頁與行級差異，可導出 Markdown 報告，Agent 也能調用 comparePDFs。PowerPoint 查看器支持裁剪圖片（原地保存留備份，或另存新文件），不改動媒體文件。"
+          }
+        }
+      }
+    },
+    "Animated clips, per-frame timing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频导出动图，保留逐帧时序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視頻導出動圖，保留逐幀時序"
+          }
+        }
+      }
+    },
+    "Export a range of a VideoPro timeline straight to GIF or APNG (up to 30 seconds) using the same grading and compositing pipeline. Imported animated images keep their per-frame delays, and frame animation can export with them or fall back to one uniform duration.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 VideoPro 时间线的一段直接导出为 GIF 或 APNG（最长 30 秒），沿用同一套调色与合成。导入的动图保留逐帧延时，帧动画导出可按源时序或切回统一时长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 VideoPro 時間線的一段直接導出為 GIF 或 APNG（最長 30 秒），沿用同一套調色與合成。導入的動圖保留逐幀延時，幀動畫導出可按源時序或切回統一時長。"
+          }
+        }
+      }
+    },
+    "Stack photos that drifted and zoomed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对齐有旋转与缩放的照片堆栈"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對齊有旋轉與縮放的照片堆棧"
+          }
+        }
+      }
+    },
+    "Align & Stack now estimates small rotations and zoom as well as shifts, with a confidence check that falls back to translation when the content is uncertain. Search in conversations also learned regular expressions, whole-word, case-sensitive and field filters.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对齐并堆栈现在除平移外还会估计小角度旋转与缩放，置信度不足时自动回退平移。会话查找也支持正则、全词、区分大小写与字段筛选。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對齊並堆棧現在除平移外還會估計小角度旋轉與縮放，置信度不足時自動回退平移。會話查找也支持正則、全詞、區分大小寫與字段篩選。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

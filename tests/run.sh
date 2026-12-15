@@ -281,8 +281,10 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/PDFSecurityCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormCreateCore.swift
   apps/macos/Desire/Features/Browsing/PDFAnnotationCore.swift
+  apps/macos/Desire/Features/Browsing/PDFCompareCore.swift
   apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Office/PptxTableCore.swift
+  apps/macos/Desire/Features/Office/PPTXCropCore.swift
   apps/macos/Desire/Features/Agent/ArtifactPaths.swift
   apps/macos/Desire/Features/Excerpts/Excerpt.swift
   apps/macos/Desire/Features/Agent/SkillGallery.swift
@@ -290,6 +292,11 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Memory/MemoryImport.swift
   apps/macos/Desire/Features/Workflows/Workflow.swift
   apps/macos/Desire/Features/Workflows/WorkflowEditCore.swift
+  apps/macos/Desire/Features/Workflows/WorkflowAssertCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoAnimationExportCore.swift
+  apps/macos/Desire/Features/Settings/SiteSettingsOverviewCore.swift
+  apps/macos/Desire/Features/Agent/SkillHistoryCore.swift
+  apps/macos/Desire/Features/Agent/TaskRunHistoryCore.swift
   apps/macos/Desire/Features/Browsing/PageEditLedgerCore.swift
   apps/macos/Desire/Features/Browsing/CrashRecoveryCore.swift
   apps/macos/Desire/Features/Browsing/ClearOnQuitCore.swift

@@ -37,6 +37,7 @@ closeWebApp
 closeWindow
 collapseTabGroup
 collectDataset
+comparePDFs
 completeReminder
 composeEmail
 convertDocument

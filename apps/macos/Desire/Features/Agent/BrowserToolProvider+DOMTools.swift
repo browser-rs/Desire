@@ -2208,7 +2208,7 @@ extension BrowserToolProvider {
                 return Self.fail("Missing sensitive values for steps: "
                                  + missing.map(\.uuidString).joined(separator: ", "))
             }
-            let result = await WorkflowPlayer.run(workflow, values: values, in: webView)
+            let result = await WorkflowPlayer.run(workflow, values: values, in: webView, trigger: "tool")
             let lines = result.results.map { step in
                 "#\(step.index + 1) \(step.kind.rawValue): \(step.ok ? "ok" : "FAILED") — \(step.message)"
             }
@@ -2792,6 +2792,7 @@ extension BrowserToolProvider {
                 return Self.fail("write failed: \(error.localizedDescription)")
             }
             SkillStore.shared.reload()
+            _ = SkillHistoryStore.shared.snapshot(skillName: name, content: markdown)
             let riskNote = SkillScanner.summary(for: markdown)
                 .map { " ⚠️ " + $0 + "——技能内容含危险命令形态，未来使用时会提示审批。" } ?? ""
             return "Skill \(existed ? "updated" : "saved"): \(name) (\(markdown.count) chars) — " +
@@ -3637,6 +3638,41 @@ extension BrowserToolProvider {
                 return await Self.searchPDF(fileURL: fileURL, query: query, maxHits: searchMax)
             }
 
+        case "comparePDFs":
+            guard let aRaw = args["a"] as? String, !aRaw.isEmpty,
+                  let bRaw = args["b"] as? String, !bRaw.isEmpty else {
+                return Self.fail("Missing a / b (two PDF paths)")
+            }
+            let aURL: URL
+            switch AgentWorkspace.shared.resolve(aRaw, write: false) {
+            case .denied(let reason): return reason
+            case .granted(let url): aURL = url
+            }
+            let bURL: URL
+            switch AgentWorkspace.shared.resolve(bRaw, write: false) {
+            case .denied(let reason): return reason
+            case .granted(let url): bURL = url
+            }
+            guard FileManager.default.fileExists(atPath: aURL.path) else {
+                return Self.fail("File not found: \(aURL.path)")
+            }
+            guard FileManager.default.fileExists(atPath: bURL.path) else {
+                return Self.fail("File not found: \(bURL.path)")
+            }
+            let compareOptions = PDFCompareCore.Options(
+                ignoreWhitespace: (args["ignoreWhitespace"] as? Bool) ?? true,
+                ignoreCase: (args["ignoreCase"] as? Bool) ?? false)
+            switch await PDFCompareService.compare(aURL: aURL, bURL: bURL, options: compareOptions) {
+            case .success(let report):
+                let reportText = PDFCompareCore.reportMarkdown(report,
+                                                               titleA: aURL.lastPathComponent,
+                                                               titleB: bURL.lastPathComponent)
+                let capped = String(reportText.prefix(60_000))
+                return capped.count < reportText.count ? capped + "\n…[truncated at 60000 chars]" : capped
+            case .failure(let failure):
+                return Self.fail(failure.localizedDescription)
+            }
+
         case "readPdf":
             guard let pdfPath = args["path"] as? String, !pdfPath.isEmpty else { return Self.fail("Missing path") }
             let pdfMax = (args["maxChars"] as? Int) ?? 60_000
@@ -3771,18 +3807,23 @@ extension BrowserToolProvider {
                 return reason
             case .granted(let fileURL):
                 let ext = fileURL.pathExtension.lowercased()
-                // EPUB（v0.9.3 可选轨道 ③）：zip + OPF spine + XHTML 取文，只走
-                // 随包 Rust 提取器（textutil 不支持 epub）。
-                if ext == "epub" {
+                // EPUB（v0.9.3 可选轨道 ③）/ ODP/ODG（v0.9.25 ⑫-1）：zip + 内部 XML
+                // 取文，只走随包 Rust 提取器（textutil 不支持这些容器）。
+                if ["epub", "odp", "odg"].contains(ext) {
                     guard FileManager.default.fileExists(atPath: fileURL.path) else {
                         return Self.fail("File not found: \(fileURL.path)")
                     }
                     if let value = try? await SidecarClient.run(
                         "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
                        let text = value["text"] as? String, !text.isEmpty {
-                        return "Document text (epub, \(fileURL.lastPathComponent)):\n\(text)"
+                        var out = "Document text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                        if ext == "odp", let slides = value["slideCount"] as? Int, slides > 0 {
+                            out += "\n\nSlides: \(slides)"
+                        }
+                        return out
                     }
-                    return Self.fail("No text extracted from EPUB — the packaged document extractor failed or the file is not a valid EPUB")
+                    let label = ext.uppercased()
+                    return Self.fail("No text extracted from \(label) — the packaged document extractor failed or the file is not a valid \(label)")
                 }
                 // 邮件（v0.9.4 可选轨道 ⑫）：EML 是 MIME；MSG 是 Outlook 复合文档。
                 // textutil 都不认，只走随包 Rust 提取器。

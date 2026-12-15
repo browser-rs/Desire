@@ -515,7 +515,9 @@ final class AutomationServer {
         ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count)", example: "…/workflow/list")
         ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive values via values map)", params: ["id?/name?", "values?:{stepId:value}"], example: #"-d '{"name":"login flow","values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
-        ep("POST", "/workflow/edit", "Edit a workflow's steps (v0.9.21 ③-1): op=update {step, selectors|value|url|note|sensitive} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key, url?/selectors?/value?/note?}", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"update","step":"<uuid>","value":"new"}'"#)
+        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key|assert, url?/selectors?/value?/note?/assertion?} (assertion: {type:text-present|text-absent|selector-exists|selector-absent|title-contains|url-contains|value-equals, expected?, caseSensitive?})", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"insert","index":1,"kind":"assert","assertion":{"type":"text-present","expected":"Done"}}'"#)
+        ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
+        ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
         ep("GET", "/workflow/schedules", "Scheduled workflows (off-screen replay, no model)", example: "…/workflow/schedules")
         ep("POST", "/workflow/template", "Create a generic workflow from the template library (url defaults to the active tab)", params: ["template:dismiss-banners|load-more|expand-read-more", "url?:string"], example: #"-d '{"template":"load-more"}'"#)
@@ -568,7 +570,7 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
         ep("POST", "/video/multicam/autosync", "Auto-sync the open multicam group from the first 60 seconds of audio; writes offsets once (one undo)", example: "-d '{}'")
@@ -605,6 +607,8 @@ final class AutomationServer {
         ep("POST", "/reading-list/tags", "Replace an item's tags (comma-separated string or array; stamps LWW for sync)", params: ["url:string", "tags:string|[string]"], example: #"-d '{"url":"https://a.b","tags":"work, reading"}'"#)
         ep("POST", "/json/format", "Format/minify/sort/validate JSON text with the built-in JSON engine (same code path as the viewer and formatJSON tool)", params: ["text:string", "indent?:2|4", "sortKeys?:bool", "minify?:bool", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":1}","sortKeys":true}'"#)
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
+        ep("POST", "/documents/pdf/compare", "Compare two PDFs by page text (v0.9.25 ⑦-1): page-by-page same/changed/added/removed + line diffs + Markdown report; encrypted PDFs refused", params: ["a:string", "b:string", "ignoreWhitespace?:bool", "ignoreCase?:bool"], example: #"-d '{"a":"/tmp/old.pdf","b":"/tmp/new.pdf"}'"#)
+        ep("POST", "/documents/pptx/crop-image", "Crop a PPTX picture (v0.9.25 ⑦-2): rectangular a:srcRect l/t/r/b fractions 0–0.49 (opposite sums ≤0.98; zero/nil removes crop); in-place save keeps .pptx.bak + zip/readback checks, inPlace=false writes output", params: ["path:string", "slide:int (1-based presentation order)", "imageIndex:int (0-based on that slide)", "crop?:{l,t,r,b}", "inPlace?:bool (default true)", "output?:string"], example: #"-d '{"path":"/tmp/deck.pptx","slide":2,"imageIndex":0,"crop":{"l":0.1,"t":0.05,"r":0.1,"b":0.05}}'"#)
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes) — same reader as the presentation viewer", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/reexport", "Re-export a .pptx preserving slide images to a new file (never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck-out.pptx"}'"#)
@@ -721,6 +725,8 @@ final class AutomationServer {
         ep("POST", "/settings/background-limits", "Set background job time limits (seconds; validated; applies to new runs)", params: ["inactivitySeconds?:int", "hardMaxSeconds?:int", "approvalSeconds?:int"], example: #"-d '{"inactivitySeconds":600,"hardMaxSeconds":14400}'"#)
         ep("GET", "/settings/mouse-gestures", "Mouse gesture settings (v0.9.24 ①-1): enabled flags, trail→action mapping, known actions/defaults, how many tabs have super-drag wired", example: "…/settings/mouse-gestures")
         ep("POST", "/settings/mouse-gestures", "Update mouse gesture settings: mapping (trail→action; validated), gestureEnabled, superDragEnabled (v0.9.24 ①-1)", params: ["mapping?:object", "gestureEnabled?:bool", "superDragEnabled?:bool"], example: #"-d '{"mapping":{"l":"back","r":"forward","du":"scroll-bottom"}}'"#)
+        ep("GET", "/settings/sites", "Site settings overview (v0.9.25 ①-1): all hosts with per-site overrides across browsing settings, Agent preferences, permissions and site-memory-disabled; optional ?q= filter", example: "…/settings/sites")
+        ep("POST", "/settings/sites/clear", "Clear per-site overrides ({host} for one site, omit host for all); cookies/storage/bookmarks/history are untouched (v0.9.25 ①-1)", params: ["host?:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/diag/mouse-gesture", "E2E: run a gesture trail through MouseGestureStore.performGesture and return the action id (v0.9.24 ①-1)", params: ["trail:string"], example: #"-d '{"trail":"l"}'"#)
         ep("GET", "/popups/blocked", "Pop-ups blocked on this page (v0.9.21 ①-1): count since the last navigation + the policy in effect for the page host", params: ["index?:int"], example: "…/popups/blocked?index=0")
         ep("POST", "/popups/allow", "Always allow pop-ups for a host (site rule allow — overrides block-pop-ups; takes effect without a reload)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
@@ -737,7 +743,7 @@ final class AutomationServer {
         ep("GET", "/agent/weekly-digest", "Weekly report state (enabled/weekday/hour/due/lastDeliveredAt/lastText)", example: "…/agent/weekly-digest")
         ep("POST", "/agent/weekly-digest", "Weekly report actions: run-now (templated digest → session note + routine notification) / run-pipeline (digest → seed weekly board template → append digest block → optional Notes write) / enable / disable", params: ["action", "writeToNotes?:bool (run-pipeline)", "conversationId?:uuid (run-pipeline; default = delivery target)"], example: #"-d '{"action":"run-pipeline"}'"#)
         ep("GET", "/agent/rule-draft", "Derive Output-Rule drafts from a trace turn's failure/slow patterns (templated, no model call)", params: ["conversation?:uuid", "turn?:int (default last)"], example: "…/agent/rule-draft")
-        ep("GET", "/agent/find", "Find messages in the live conversation (case-insensitive; content, reasoning, quoted excerpt, tool call name/arguments, tool results; returns ids + hits with field/snippet)", params: ["q:string", "window?:string"], example: "…/agent/find?q=deploy")
+        ep("GET", "/agent/find", "Find messages in the live conversation (v0.9.25 ②-2: substring or regex, whole-word, case-sensitive, optional field filter; fields: content/reasoning/quoted/toolCall/toolResult; returns ids + hits with field/snippet)", params: ["q:string", "window?:string", "mode?:substring|regex", "wholeWord?:bool", "caseSensitive?:bool", "fields?:comma list"], example: "…/agent/find?q=deploy&mode=regex")
         ep("POST", "/memory/checkup", "Run a memory checkup now: merge near-duplicates (0.9 threshold), retire stale facts, report pending conflicts. Removed originals archived", example: "-d '{}'")
         ep("GET", "/memory/conflicts", "Pending memory-conflict reviews (approximate relatedness; queue from auto-extraction)", example: "…/memory/conflicts")
         ep("GET", "/memory/site", "Per-site agent-memory switch (v0.9.7): ?host=example.com", example: "…/memory/site?host=example.com")
@@ -748,6 +754,10 @@ final class AutomationServer {
         ep("GET", "/skills/scoped-tools", "Which tool definitions a direct-hit turn of this skill would send: declared/mentioned/history sources, the resulting set, and whether slimming applies", params: ["name:string"], example: "…/skills/scoped-tools?name=my-skill")
         ep("POST", "/skills/candidates/adopt", "Adopt one candidate by id: draft → written as a new skill; patch → applied in place to the named skill with the previous version backed up under skill-backups/", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/skills/candidates/discard", "Dismiss one candidate by id", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
+        ep("GET", "/skills/versions", "Skill version history (v0.9.25 ②-1): snapshots newest first (kept latest 10), current flag", params: ["name:string"], example: "…/skills/versions?name=my-skill")
+        ep("GET", "/skills/versions/diff", "Line diff between a saved skill version and the current SKILL.md", params: ["name:string", "id:string"], example: "…/skills/versions/diff?name=my-skill&id=20261215-010203-456.md")
+        ep("POST", "/skills/versions/restore", "Restore a skill version (backs up current first, reloads skills; directory skills touch SKILL.md only)", params: ["name:string", "id:string"], example: #"-d '{"name":"my-skill","id":"20261215-010203-456.md"}'"#)
+        ep("POST", "/skills/versions/snapshot", "Snapshot the current skill content now (history/E2E helper)", params: ["name:string"], example: #"-d '{"name":"my-skill"}'"#)
         ep("POST", "/skills/distill", "Distill a SKILL.md draft from the live conversation (one bypass model call); save=true writes it", params: ["save?:bool", "window?:string"], example: #"-d '{"save":true}'"#)
         ep("GET", "/skills/files", "Every file under the skills directory as a relative path (same set the skills sync domain collects)", example: "…/skills/files")
         ep("GET", "/skills/file", "Read one file under the skills directory by relative path (text as content, otherwise base64)", params: ["path:string"], example: "…/skills/file?path=my-skill/SKILL.md")
@@ -1048,7 +1058,9 @@ final class AutomationServer {
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
         ep("POST", "/agent/tasks/evaluate", "Run the due-check now (E2E/debug; optional now=ISO-8601 simulates the clock); returns fired task names", params: ["now?:ISO-8601"], example: #"-d '{"now":"2026-12-15T09:01:00Z"}'"#)
         ep("POST", "/agent/tasks/dependencies", "Set a task's dependency list (all must succeed in the cycle before it fires; max 5; no cycles)", params: ["name:string", "dependsOn:[string]"], example: #"-d '{"name":"report","dependsOn":["fetchA","fetchB"]}'"#)
-        ep("POST", "/agent/tasks/runs/seed", "Append a run record for a task (E2E/debug: drive dependency verdicts without delivering)", params: ["name:string", "success?:bool", "status?:string", "output?:string", "at?:ISO-8601"], example: #"-d '{"name":"fetchA","success":true,"output":"ok"}'"#)
+        ep("POST", "/agent/tasks/runs/seed", "Append a run record for a task (E2E/debug: drive dependency verdicts without delivering)", params: ["name:string", "success?:bool", "status?:string", "output?:string", "error?:string", "prompt?:string", "context?:string", "origin?:string", "at?:ISO-8601"], example: #"-d '{"name":"fetchA","success":true,"output":"ok"}'"#)
+        ep("GET", "/agent/tasks/runs", "Task run history 2.0 (v0.9.25 ④-1): newest first, with failure category, prompt/context/origin", params: ["name?:string", "limit?:int (max 100)"], example: "…/agent/tasks/runs?name=nightly")
+        ep("POST", "/agent/tasks/rerun", "Replay a historical run by id using its saved prompt/context (new RunRecord origin=rerun; task must exist and not be running; 60s cooldown; v0.9.25 ④-1)", params: ["runId:string"], example: #"-d '{"runId":"<uuid>"}'"#)
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
         ep("GET", "/agent/crew", "Tab Crew status (per-subtask progress + reports)", example: "…/agent/crew")
         ep("POST", "/agent/crew/cancel", "Cancel the whole crew (or one subtask)", params: ["index?:int"], example: "-d '{}'")
@@ -1686,6 +1698,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.workflowList())
             case ("POST", "/workflow/run"):
                 return try Self.json(await Self.workflowRun(body: body))
+            case ("GET", "/workflow/runs"):
+                return try Self.json(Self.workflowRuns(body: query))
+            case ("POST", "/workflow/runs/clear"):
+                return try Self.json(Self.workflowRunsClear(body: body))
             case ("POST", "/workflow/delete"):
                 return try Self.json(Self.workflowDelete(id: Self.string(body, "id") ?? ""))
             case ("POST", "/workflow/edit"):
@@ -3829,6 +3845,10 @@ case ("GET", "/state"):
                 return try Self.json(state)
             case ("GET", "/settings/background-limits"):
                 return try Self.json(Self.backgroundLimitsState())
+            case ("GET", "/settings/sites"):
+                return try Self.json(Self.siteSettingsOverviewState(query: Self.string(query, "q") ?? Self.string(body, "q") ?? ""))
+            case ("POST", "/settings/sites/clear"):
+                return try Self.json(Self.siteSettingsClear(body: body))
             case ("POST", "/settings/background-limits"):
                 let current = BackgroundAgentRunner.limits
                 let next = BackgroundLimitsCore.Limits(
@@ -3970,7 +3990,11 @@ case ("GET", "/state"):
             case ("GET", "/agent/find"):
                 return try Self.json(Self.agentMessageFind(
                     query: Self.string(query, "q") ?? "",
-                    window: Self.string(query, "window")))
+                    window: Self.string(query, "window"),
+                    mode: Self.string(query, "mode") ?? "substring",
+                    wholeWord: ["1", "true", "yes"].contains((Self.string(query, "wholeWord") ?? "").lowercased()),
+                    caseSensitive: ["1", "true", "yes"].contains((Self.string(query, "caseSensitive") ?? "").lowercased()),
+                    fields: Self.string(query, "fields")))
             case ("GET", "/bilingual"):
                 return try Self.json(Self.bilingualState())
             case ("POST", "/bilingual"):
@@ -4181,6 +4205,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.jsonFormat(body))
             case ("POST", "/json/validate"):
                 return try Self.json(Self.jsonValidate(body))
+            case ("POST", "/documents/pdf/compare"):
+                return try Self.json(await Self.pdfCompareEndpoint(body))
+            case ("POST", "/documents/pptx/crop-image"):
+                return try Self.json(Self.pptxCropEndpoint(body))
             case ("POST", "/documents/presentation"):
                 return try Self.json(Self.readPresentationEndpoint(body))
             case ("POST", "/documents/presentation/export"):
@@ -7091,9 +7119,48 @@ case ("GET", "/state"):
                 } else {
                     at = Date()
                 }
-                let id = AgentScheduler.shared.seedRun(taskName: name, success: success,
-                                                       status: status, output: output, at: at)
+                let id = AgentScheduler.shared.seedRun(
+                    taskName: name, success: success, status: status, output: output,
+                    at: at, error: Self.string(body, "error"),
+                    prompt: Self.string(body, "prompt"),
+                    context: Self.string(body, "context"),
+                    origin: Self.string(body, "origin"))
                 return try Self.json(["ok": true, "id": id.uuidString, "name": name])
+            case ("GET", "/agent/tasks/runs"):
+                let name = Self.string(query, "name") ?? Self.string(body, "name")
+                let limit = min(max((Int(Self.string(query, "limit") ?? Self.string(body, "limit") ?? "20") ?? 20), 1), 100)
+                let rows: [[String: Any]] = AgentScheduler.shared.runs
+                    .filter { row in name.map { $0.isEmpty || row.taskName.lowercased() == $0.lowercased() } ?? true }
+                    .prefix(limit)
+                    .map { run -> [String: Any] in
+                        let category = TaskRunHistoryCore.category(
+                            status: run.status, success: run.success, error: run.error)
+                        var row: [String: Any] = [
+                            "id": run.id.uuidString, "taskName": run.taskName,
+                            "firedAt": run.firedAt.timeIntervalSince1970,
+                            "status": run.status,
+                            "attempts": run.attempts,
+                        ]
+                        if let success = run.success { row["success"] = success }
+                        if let error = run.error { row["error"] = error }
+                        if let prompt = run.prompt { row["prompt"] = prompt }
+                        if let output = run.output { row["output"] = output }
+                        if let context = run.context { row["context"] = context }
+                        if let origin = run.origin { row["origin"] = origin }
+                        if let category { row["category"] = category.rawValue }
+                        return row
+                    }
+                return try Self.json(["ok": true, "runs": rows])
+            case ("POST", "/agent/tasks/rerun"):
+                guard let raw = Self.string(body, "runId"), let runID = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "error": "runId required"])
+                }
+                switch AgentScheduler.shared.rerun(recordID: runID) {
+                case .success(let newID):
+                    return try Self.json(["ok": true, "runId": newID.uuidString])
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "error": failure.rawValue])
+                }
             case ("POST", "/agent/tasks/evaluate"):
                 // 立即跑一次到点判定（E2E/调试）：可传 now 模拟时刻；返回本次触发的任务名。
                 let rawNow = Self.string(body, "now")
@@ -7357,6 +7424,16 @@ case ("GET", "/state"):
                     path: Self.string(body, "path") ?? "", content: (body["content"] as? String) ?? ""))
             case ("POST", "/skills/file/delete"):
                 return try Self.json(["ok": SkillStore.removeSyncedFile(Self.string(body, "path") ?? "")])
+            case ("GET", "/skills/versions"):
+                return try Self.json(Self.skillVersions(name: Self.string(query, "name") ?? ""))
+            case ("GET", "/skills/versions/diff"):
+                return try Self.json(Self.skillVersionDiff(name: Self.string(query, "name") ?? "",
+                                                           id: Self.string(query, "id") ?? ""))
+            case ("POST", "/skills/versions/restore"):
+                return try Self.json(Self.skillVersionRestore(name: Self.string(body, "name") ?? "",
+                                                              id: Self.string(body, "id") ?? ""))
+            case ("POST", "/skills/versions/snapshot"):
+                return try Self.json(Self.skillVersionSnapshot(name: Self.string(body, "name") ?? ""))
             // Settings 不是单例：`Settings()` 每次新建实例，写进去的改动在跑着的实例里
             // 看不见（落了盘，但要重启才生效）。这里一律用应用那一份。
             case ("GET", "/search-engines"):
@@ -10547,7 +10624,8 @@ case ("GET", "/state"):
             let size = NSSize(width: max(320, width ?? 380), height: max(260, height ?? 320))
             let hostView = NSHostingView(
                 rootView: AnyView(FrameAnimationSheet(
-                    visibleLayers: 3, onCancel: {}, onExport: { _, _, _, _ in }))
+                    visibleLayers: 3, sourceDelays: [0.05, 0.2, 0.05],
+                    onCancel: {}, onExport: { _, _, _, _, _ in }))
                     .appAccent(AppAccent.current)
                     .background(Color(nsColor: .windowBackgroundColor))
                     .frame(width: size.width, height: size.height)
@@ -10569,6 +10647,102 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = StorageRoot.directory.appendingPathComponent("imageanimation-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imagestack" {
+            // 对齐并堆栈弹层（v0.9.25 ⑥-1）：夹具选中两层，动作 no-op。
+            let size = NSSize(width: max(340, width ?? 380), height: max(240, height ?? 290))
+            let hostView = NSHostingView(
+                rootView: AnyView(LayerStackSheet(
+                    selectedCount: 2, onCancel: {}, onStack: { _, _, _ in }))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("imagestack-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "pptxcrop" {
+            // PPTX 图片裁剪 sheet（v0.9.25 ⑦-2）：夹具初始裁剪，动作 no-op。
+            let size = NSSize(width: max(340, width ?? 360), height: max(240, height ?? 330))
+            let hostView = NSHostingView(
+                rootView: AnyView(PPTXCropSheet(
+                    fileURL: URL(fileURLWithPath: "/tmp/fixture.pptx"),
+                    slideIndex: 1, pictureIndex: 0, pictureName: "Photo",
+                    preview: nil,
+                    initialCrop: PPTXCropCore.Crop(left: 0.1, top: 0.05,
+                                                   right: 0.0, bottom: 0.15),
+                    onSaved: { _ in }))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("pptxcrop-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videoanimation" {
+            // 视频导出 GIF/APNG 弹层（v0.9.25 ⑤-1）：纯内容视图 + 夹具时长，动作 no-op。
+            let size = NSSize(width: max(360, width ?? 420), height: max(300, height ?? 430))
+            let hostView = NSHostingView(
+                rootView: AnyView(VideoAnimationSheetContent(
+                    duration: 6.0, state: .idle,
+                    onExport: { _ in }, onCancelRunning: {}, onReveal: { _ in }, onDone: {}))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("videoanimation-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
@@ -11793,11 +11967,28 @@ case ("GET", "/state"):
     }
 
     /// 会话内查找（面板 ⌘F 的桥等价；同一纯逻辑）。
-    static func agentMessageFind(query: String, window: String?) throws -> [String: Any] {
+    static func agentMessageFind(query: String, window: String?,
+                                 mode: String = "substring",
+                                 wholeWord: Bool = false,
+                                 caseSensitive: Bool = false,
+                                 fields: String? = nil) throws -> [String: Any] {
         guard let session = resolveSession(window) else {
             return ["error": "no live agent session"]
         }
-        let hits = AgentMessageSearch.search(messages: session.messages, query: query)
+        var q = AgentMessageSearch.Query(text: query)
+        q.mode = mode.lowercased() == "regex" ? .regex : .substring
+        q.wholeWord = wholeWord
+        q.caseSensitive = caseSensitive
+        if let fields, !fields.trimmingCharacters(in: .whitespaces).isEmpty {
+            let parsed = fields.split(separator: ",").compactMap {
+                AgentMessageSearch.Hit.Field(rawValue: $0.trimmingCharacters(in: .whitespaces))
+            }
+            if !parsed.isEmpty { q.fields = Set(parsed) }
+        }
+        if case .failure(let failure) = AgentMessageSearch.compiled(q) {
+            return ["error": failure.message, "query": query, "count": 0, "ids": [], "hits": []]
+        }
+        let hits = AgentMessageSearch.search(messages: session.messages, query: q)
         return ["query": query, "count": hits.count,
                 "ids": hits.map(\.messageID.uuidString),
                 "hits": hits.map { hit in
@@ -13680,6 +13871,39 @@ extension AutomationServer {
     }
 }
 
+
+extension AutomationServer {
+    /// `/settings/sites` 状态载荷（v0.9.25 ①-1）。
+    static func siteSettingsOverviewState(query: String = "") -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        let model = SiteSettingsOverviewModel(siteSettings: app.siteSettingsStore,
+                                              permissions: app.permissionStore)
+        let rows = model.rows(query: query)
+        return ["ok": true, "total": model.rows().count, "sites": rows.map { row -> [String: Any] in
+            ["host": row.host, "overrides": row.overrides, "agentFlags": row.agentFlags,
+             "permissions": row.permissions, "siteMemoryDisabled": row.siteMemoryDisabled]
+        }]
+    }
+
+    static func siteSettingsClear(body: [String: Any]) -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        let model = SiteSettingsOverviewModel(siteSettings: app.siteSettingsStore,
+                                              permissions: app.permissionStore)
+        if let rawHost = Self.string(body, "host"), !rawHost.isEmpty {
+            guard let host = SiteSettingsOverviewCore.normalizedForClear(rawHost) else {
+                return ["ok": false, "error": "invalid host"]
+            }
+            model.clear(host: host)
+            var state = siteSettingsOverviewState()
+            state["cleared"] = host
+            return state
+        }
+        model.clearAll()
+        var state = siteSettingsOverviewState()
+        state["cleared"] = "all"
+        return state
+    }
+}
 
 extension AutomationServer {
     /// `/settings/background-limits` 状态载荷（v0.9.24 ④-2）。

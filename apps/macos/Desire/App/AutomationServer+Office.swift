@@ -22,12 +22,29 @@ extension AutomationServer {
             let markdown = PresentationReaderCore.markdown(title: document.title,
                                                            slides: document.slides,
                                                            includeNotes: includeNotes)
+            let imageDetails: [[String: Any]] = document.slides.flatMap { slide in
+                slide.images.enumerated().map { index, image in
+                    var row: [String: Any] = [
+                        "slide": slide.index, "index": index,
+                        "mediaPath": image.mediaPath, "name": image.name,
+                        "altText": image.altText,
+                    ]
+                    if let crop = image.crop {
+                        row["crop"] = ["l": crop.left, "t": crop.top,
+                                       "r": crop.right, "b": crop.bottom]
+                    } else {
+                        row["crop"] = NSNull()
+                    }
+                    return row
+                }
+            }
             return ["ok": true,
                     "title": document.title,
                     "slides": document.slides.count,
                     "hidden": document.slides.filter(\.hidden).map(\.index),
                     "images": document.slides.reduce(0) { $0 + $1.images.count },
                     "imageSlides": document.slides.filter { !$0.images.isEmpty }.map(\.index),
+                    "imageDetails": imageDetails,
                     "markdown": String(markdown.prefix(40_000))]
         }
     }
@@ -836,6 +853,123 @@ extension AutomationServer {
             let list = (value["attachments"] as? [[String: Any]]) ?? []
             return ["ok": true, "dir": target.path, "count": list.count,
                     "attachments": list]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+}
+
+
+extension AutomationServer {
+    /// `POST /documents/pdf/compare`（v0.9.25 ⑦-1）。
+    static func pdfCompareEndpoint(_ body: [String: Any]) async -> [String: Any] {
+        guard let aRaw = Self.string(body, "a"), !aRaw.isEmpty,
+              let bRaw = Self.string(body, "b"), !bRaw.isEmpty else {
+            return ["ok": false, "error": "a and b (PDF paths) are required"]
+        }
+        let aURL = URL(fileURLWithPath: (aRaw as NSString).expandingTildeInPath)
+        let bURL = URL(fileURLWithPath: (bRaw as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: aURL.path) else {
+            return ["ok": false, "error": "File not found: \(aURL.path)"]
+        }
+        guard FileManager.default.fileExists(atPath: bURL.path) else {
+            return ["ok": false, "error": "File not found: \(bURL.path)"]
+        }
+        let options = PDFCompareCore.Options(
+            ignoreWhitespace: (body["ignoreWhitespace"] as? Bool) ?? true,
+            ignoreCase: (body["ignoreCase"] as? Bool) ?? false)
+        switch await PDFCompareService.compare(aURL: aURL, bURL: bURL, options: options) {
+        case .failure(let failure):
+            return ["ok": false, "error": failure.localizedDescription]
+        case .success(let report):
+            let summary = report.summary
+            let pages: [[String: Any]] = report.pages.map { page in
+                ["index": page.index,
+                 "status": page.status.rawValue,
+                 "oldLineCount": page.oldLineCount,
+                 "newLineCount": page.newLineCount,
+                 "added": page.added,
+                 "removed": page.removed,
+                 "truncated": page.truncated,
+                 "textless": page.textless,
+                 "lines": page.lines.map { line -> [String: Any] in
+                    var row: [String: Any] = ["kind": line.kind.rawValue, "text": line.text]
+                    if let old = line.oldLine { row["oldLine"] = old }
+                    if let new = line.newLine { row["newLine"] = new }
+                    return row
+                 }]
+            }
+            let markdown = PDFCompareCore.reportMarkdown(report,
+                                                         titleA: aURL.lastPathComponent,
+                                                         titleB: bURL.lastPathComponent)
+            return ["ok": true,
+                    "summary": ["same": summary.same, "changed": summary.changed,
+                                "added": summary.added, "removed": summary.removed,
+                                "totalAddedLines": summary.totalAddedLines,
+                                "totalRemovedLines": summary.totalRemovedLines],
+                    "textlessPages": report.textlessPages,
+                    "pages": pages,
+                    "markdown": String(markdown.prefix(60_000))]
+        }
+    }
+}
+
+
+extension AutomationServer {
+    /// `POST /documents/pptx/crop-image`（v0.9.25 ⑦-2）。
+    static func pptxCropEndpoint(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        guard let slide = body["slide"] as? Int, slide >= 1 else {
+            return ["ok": false, "error": "slide (1-based) required"]
+        }
+        guard let imageIndex = body["imageIndex"] as? Int, imageIndex >= 0 else {
+            return ["ok": false, "error": "imageIndex (0-based) required"]
+        }
+        var crop: PPTXCropCore.Crop? = nil
+        if let raw = body["crop"] as? [String: Any] {
+            let l = (raw["l"] as? NSNumber)?.doubleValue ?? 0
+            let t = (raw["t"] as? NSNumber)?.doubleValue ?? 0
+            let r = (raw["r"] as? NSNumber)?.doubleValue ?? 0
+            let b = (raw["b"] as? NSNumber)?.doubleValue ?? 0
+            let candidate = PPTXCropCore.Crop(left: l, top: t, right: r, bottom: b)
+            if let failure = PPTXCropCore.validate(candidate) {
+                return ["ok": false, "error": failure.rawValue]
+            }
+            crop = candidate.isZero ? nil : candidate
+        } else if body["crop"] == nil || body["crop"] is NSNull {
+            crop = nil
+        } else {
+            return ["ok": false, "error": "crop must be {l,t,r,b} fractions or null"]
+        }
+        let inPlace = (body["inPlace"] as? Bool) ?? true
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            return ["ok": false, "error": "File not found: \(source.path)"]
+        }
+        var outputURL: URL? = nil
+        if !inPlace {
+            if let outRaw = Self.string(body, "output"), !outRaw.isEmpty {
+                outputURL = URL(fileURLWithPath: (outRaw as NSString).expandingTildeInPath)
+            } else {
+                let base = source.deletingPathExtension().lastPathComponent
+                outputURL = source.deletingLastPathComponent()
+                    .appendingPathComponent("\(base)-cropped.pptx")
+            }
+        }
+        do {
+            let result = try PresentationImageCropper.crop(
+                from: source, slideIndex: slide, pictureIndex: imageIndex,
+                crop: crop, inPlace: inPlace, output: outputURL)
+            var payload: [String: Any] = [
+                "ok": true, "path": result.path, "slide": result.slideIndex,
+                "imageIndex": result.pictureIndex,
+                "crop": ["l": result.crop.left, "t": result.crop.top,
+                         "r": result.crop.right, "b": result.crop.bottom],
+            ]
+            if let backup = result.backupPath { payload["backup"] = backup }
+            return payload
         } catch {
             return ["ok": false, "error": error.localizedDescription]
         }

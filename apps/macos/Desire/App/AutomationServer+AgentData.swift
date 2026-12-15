@@ -912,13 +912,19 @@ extension AutomationServer {
         guard let workflow = resolveWorkflow(body) else {
             return ["error": "workflow not found"]
         }
-        let result = await WorkflowScheduledRunner.run(workflow)
-        return ["ok": result.ok,
-                "workflow": workflow.name,
-                "steps": result.results.map { step -> [String: Any] in
-                    ["index": step.index, "kind": step.kind.rawValue,
-                     "ok": step.ok, "message": step.message]
-                }]
+        let result = await WorkflowScheduledRunner.run(workflow, trigger: "offscreen")
+        var payload: [String: Any] = [
+            "ok": result.ok,
+            "workflow": workflow.name,
+            "steps": result.results.map { step -> [String: Any] in
+                var row: [String: Any] = ["index": step.index, "kind": step.kind.rawValue,
+                                          "ok": step.ok, "message": step.message]
+                if let type = step.assertionType { row["assertionType"] = type }
+                return row
+            }]
+        if let runID = result.runID { payload["runId"] = runID.uuidString }
+        if let path = result.screenshotPath { payload["screenshotPath"] = path }
+        return payload
     }
 
     static func workflowList() throws -> [String: Any] {
@@ -942,6 +948,12 @@ extension AutomationServer {
              if let value = step.value { row["value"] = value }
              if let url = step.url { row["url"] = url }
              if let note = step.note { row["note"] = note }
+             if let assertion = step.assertion {
+                 var a: [String: Any] = ["type": assertion.type.rawValue]
+                 if let expected = assertion.expected { a["expected"] = expected }
+                 if let cs = assertion.caseSensitive { a["caseSensitive"] = cs }
+                 row["assertion"] = a
+             }
              return row
          }]
         row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
@@ -973,14 +985,21 @@ extension AutomationServer {
         guard missing.isEmpty else {
             return ["error": "missing sensitive values", "missing": missing.map(\.uuidString)]
         }
-        let result = await WorkflowPlayer.run(workflow, values: values, in: tab.browser.webView)
-        return ["ok": result.ok,
-                "results": result.results.map {
-                    ["index": $0.index,
-                     "kind": $0.kind.rawValue,
-                     "ok": $0.ok,
-                     "message": $0.message] as [String: Any]
-                }]
+        let result = await WorkflowPlayer.run(workflow, values: values, in: tab.browser.webView,
+                                              trigger: "manual")
+        var payload: [String: Any] = [
+            "ok": result.ok,
+            "results": result.results.map { step -> [String: Any] in
+                var row: [String: Any] = ["index": step.index,
+                                          "kind": step.kind.rawValue,
+                                          "ok": step.ok,
+                                          "message": step.message]
+                if let type = step.assertionType { row["assertionType"] = type }
+                return row
+            }]
+        if let runID = result.runID { payload["runId"] = runID.uuidString }
+        if let path = result.screenshotPath { payload["screenshotPath"] = path }
+        return payload
     }
 
     /// 步骤编辑（v0.9.21 ③-1）：四种操作都过 `WorkflowEditCore` 的校验；失败回原因、
@@ -1000,7 +1019,8 @@ extension AutomationServer {
                 value: Self.string(body, "value"),
                 url: Self.string(body, "url"),
                 note: Self.string(body, "note"),
-                sensitive: body["sensitive"] as? Bool)
+                sensitive: body["sensitive"] as? Bool,
+                assertion: Self.parseWorkflowAssertion(body["assertion"]))
         case "move":
             guard let from = body["from"] as? Int, let to = body["to"] as? Int else {
                 return ["error": "from / to required"]
@@ -1018,13 +1038,14 @@ extension AutomationServer {
             guard let index = body["index"] as? Int else { return ["error": "index required"] }
             guard let rawKind = Self.string(body, "kind"),
                   let kind = Workflow.Step.Kind(rawValue: rawKind) else {
-                return ["error": "kind required (navigate|waitFor|key)"]
+                return ["error": "kind required (navigate|waitFor|key|assert)"]
             }
             let step = Workflow.Step(kind: kind,
                                      selectors: body["selectors"] as? [String] ?? [],
                                      value: Self.string(body, "value"),
                                      url: Self.string(body, "url"),
-                                     note: Self.string(body, "note"))
+                                     note: Self.string(body, "note"),
+                                     assertion: Self.parseWorkflowAssertion(body["assertion"]))
             failure = store.insertStep(workflow.id, at: index, step: step)
         default:
             return ["error": "unknown op '\(op)' (update|move|delete|insert)"]
@@ -1034,6 +1055,60 @@ extension AutomationServer {
             return ["error": "workflow not found"]
         }
         return ["ok": true, "workflow": workflowSummary(updated)]
+    }
+
+    static func parseWorkflowAssertion(_ raw: Any?) -> Workflow.Assertion? {
+        guard let row = raw as? [String: Any],
+              let rawType = row["type"] as? String,
+              let type = Workflow.Assertion.Kind(rawValue: rawType) else { return nil }
+        return Workflow.Assertion(type: type,
+                                  expected: row["expected"] as? String,
+                                  caseSensitive: row["caseSensitive"] as? Bool)
+    }
+
+    static func workflowRuns(body: [String: Any]) -> [String: Any] {
+        let store = WorkflowStore.shared
+        var id: UUID?
+        if let wf = resolveWorkflow(body) { id = wf.id }
+        else if let raw = Self.string(body, "id") { id = UUID(uuidString: raw) }
+        if Self.string(body, "id") != nil || Self.string(body, "name") != nil, id == nil {
+            return ["error": "workflow not found"]
+        }
+        let queryLimit = (body["limit"] as? Int)
+            ?? Int(Self.string(body, "limit") ?? "") ?? WorkflowAssertCore.historyCap
+        let limit = min(max(queryLimit, 1), WorkflowAssertCore.historyCap)
+        let formatter = ISO8601DateFormatter()
+        let rows: [[String: Any]] = store.runs(for: id, limit: limit).map { run in
+            var row: [String: Any] = [
+                "id": run.id.uuidString,
+                "workflowID": run.workflowID.uuidString,
+                "workflowName": run.workflowName,
+                "startedAt": formatter.string(from: run.startedAt),
+                "durationMs": run.durationMs,
+                "ok": run.ok,
+                "trigger": run.trigger,
+                "steps": run.results.map { step -> [String: Any] in
+                    var s: [String: Any] = ["index": step.index, "kind": step.kind,
+                                            "ok": step.ok, "message": step.message]
+                    if let type = step.assertionType { s["assertionType"] = type }
+                    return s
+                },
+            ]
+            if let path = run.screenshotPath { row["screenshotPath"] = path }
+            return row
+        }
+        return ["ok": true, "runs": rows]
+    }
+
+    static func workflowRunsClear(body: [String: Any]) -> [String: Any] {
+        let hasTarget = Self.string(body, "id") != nil || Self.string(body, "name") != nil
+        if hasTarget {
+            guard let wf = resolveWorkflow(body) else { return ["error": "workflow not found"] }
+            WorkflowStore.shared.clearRuns(for: wf.id)
+            return ["ok": true, "workflowID": wf.id.uuidString]
+        }
+        WorkflowStore.shared.clearRuns()
+        return ["ok": true]
     }
 
     static func workflowDelete(id: String) throws -> [String: Any] {
@@ -1711,6 +1786,61 @@ extension AutomationServer {
         }
     }
 
+    static func skillVersions(name: String) -> [String: Any] {
+        guard !name.isEmpty else { return ["error": "name required"] }
+        let store = SkillHistoryStore.shared
+        let current = store.currentContent(for: name)
+        var markedCurrent = false
+        let rows: [[String: Any]] = store.versions(for: name).map { v in
+            let content = try? String(contentsOfFile: v.path, encoding: .utf8)
+            let isCurrent = !markedCurrent && current != nil && content == current
+            if isCurrent { markedCurrent = true }
+            return ["id": v.id, "name": name,
+                    "savedAt": v.savedAt.timeIntervalSince1970,
+                    "savedAtISO": ISO8601DateFormatter().string(from: v.savedAt),
+                    "bytes": v.bytes, "sha256": v.sha256,
+                    "current": isCurrent]
+        }
+        return ["ok": true, "name": name, "versions": rows]
+    }
+
+    static func skillVersionDiff(name: String, id: String) -> [String: Any] {
+        guard !name.isEmpty, !id.isEmpty else { return ["error": "name and id required"] }
+        guard let result = SkillHistoryStore.shared.diff(skillName: name, versionID: id) else {
+            return ["error": "version not found"]
+        }
+        let lines: [[String: Any]] = result.diff.lines.map { line in
+            var row: [String: Any] = ["kind": line.kind.rawValue, "text": line.text]
+            if let old = line.oldLine { row["oldLine"] = old }
+            if let new = line.newLine { row["newLine"] = new }
+            return row
+        }
+        return ["ok": true, "name": name, "id": id,
+                "added": result.diff.added, "removed": result.diff.removed,
+                "truncated": result.diff.truncated, "diff": lines]
+    }
+
+    static func skillVersionRestore(name: String, id: String) -> [String: Any] {
+        switch SkillHistoryStore.shared.restore(skillName: name, versionID: id) {
+        case .success(let version):
+            return ["ok": true, "name": name,
+                    "backedUp": true,
+                    "version": version.map { ["id": $0.id, "savedAt": $0.savedAt.timeIntervalSince1970] } ?? [:]]
+        case .failure(let failure):
+            return ["ok": false, "error": failure.rawValue]
+        }
+    }
+
+    static func skillVersionSnapshot(name: String) -> [String: Any] {
+        guard let content = SkillHistoryStore.shared.currentContent(for: name) else {
+            return ["error": "skill not found"]
+        }
+        guard let version = SkillHistoryStore.shared.snapshot(skillName: name, content: content) else {
+            return ["error": "snapshot failed"]
+        }
+        return ["ok": true, "name": name, "id": version.id]
+    }
+
     static func listSkills() throws -> [String: Any] {
         let skills = SkillStore.shared.skills.map { s -> [String: Any] in
             var entry: [String: Any] = ["name": s.name, "description": s.description]
@@ -1833,6 +1963,7 @@ extension AutomationServer {
             return ["error": "unsafe path or write failed"]
         }
         SkillStore.shared.reload()
+        _ = SkillHistoryStore.shared.snapshotIfSkillFile(relativePath: path, content: content)
         return ["ok": true, "path": path]
     }
 
@@ -1861,6 +1992,7 @@ extension AutomationServer {
                 return ["error": "write failed: \(error.localizedDescription)"]
             }
             SkillStore.shared.reload()
+            _ = SkillHistoryStore.shared.snapshot(skillName: draft.name, content: markdown)
             payload["saved"] = true
             payload["path"] = url.path
         }
@@ -1898,6 +2030,7 @@ extension AutomationServer {
         let file = SkillStore.directory.appendingPathComponent("\(finalName).md")
         try text.write(to: file, atomically: true, encoding: .utf8)
         SkillStore.shared.reload()
+        _ = SkillHistoryStore.shared.snapshot(skillName: finalName, content: text)
         return ["ok": true, "name": finalName]
     }
 

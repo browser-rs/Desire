@@ -9565,6 +9565,275 @@ func testWorkflowEditCore() {
 }
 testWorkflowEditCore()
 
+func testTaskRunHistoryCore() {
+    check("任务历史：分类网络超时",
+          TaskRunHistoryCore.category(status: "failed", success: false,
+                                      error: "request timed out") == .network)
+    check("任务历史：分类审批/模型/上下文",
+          TaskRunHistoryCore.category(status: "failed", success: false,
+                                      error: "Approval denied") == .approval
+          && TaskRunHistoryCore.category(status: "failed", success: false,
+                                         error: "HTTP 429 rate limit") == .model
+          && TaskRunHistoryCore.category(status: "failed", success: false,
+                                         error: "context length exceeded") == .context)
+    check("任务历史：成功没有分类",
+          TaskRunHistoryCore.category(status: "success", success: true, error: nil) == nil)
+    check("任务历史：missed 带分类",
+          TaskRunHistoryCore.category(status: "missed", success: nil,
+                                      error: "no agent session was open") == .other)
+    let p1 = TaskRunHistoryCore.replayPlan(recordPrompt: "old prompt",
+                                           taskPrompt: "current prompt", context: "ctx")
+    check("任务历史：重放优先用记录 prompt",
+          p1?.prompt == "old prompt" && p1?.context == "ctx" && p1?.usedFallback == false)
+    let p2 = TaskRunHistoryCore.replayPlan(recordPrompt: nil, taskPrompt: "current prompt",
+                                           context: nil)
+    check("任务历史：缺记录 prompt 退任务当前 prompt",
+          p2?.prompt == "current prompt" && p2?.usedFallback == true)
+    check("任务历史：两者皆空不可重放",
+          TaskRunHistoryCore.replayPlan(recordPrompt: "  ", taskPrompt: nil, context: nil) == nil
+          && !TaskRunHistoryCore.canReplay(recordPrompt: nil, taskPrompt: " "))
+    let now = Date()
+    check("任务历史：重放冷却 60 秒",
+          TaskRunHistoryCore.canReplayNow(lastReplayAt: nil, now: now)
+          && !TaskRunHistoryCore.canReplayNow(lastReplayAt: now.addingTimeInterval(-10), now: now)
+          && TaskRunHistoryCore.canReplayNow(lastReplayAt: now.addingTimeInterval(-61), now: now))
+    check("任务历史：prompt 预览截断",
+          TaskRunHistoryCore.preview(String(repeating: "x", count: 20), limit: 10).hasSuffix("…")
+          && TaskRunHistoryCore.preview("short", limit: 10) == "short")
+}
+testTaskRunHistoryCore()
+
+func testPDFCompareCore() {
+    let opts = PDFCompareCore.Options()
+    let same = PDFCompareCore.compare(aPages: ["Hello  world\nline2"], bPages: ["Hello world\n\nline2"],
+                                      options: PDFCompareCore.Options(ignoreWhitespace: true))
+    if case .success(let report) = same {
+        check("PDF 对比：忽略空白/空行判 same",
+              report.summary.same == 1 && report.summary.changed == 0
+              && report.pages.first?.status == .same, "\(report.summary)")
+    } else { check("PDF 对比：忽略空白/空行判 same", false) }
+    let caseInsensitive = PDFCompareCore.compare(aPages: ["Hello"], bPages: ["hello"])
+    if case .success(let report) = caseInsensitive {
+        check("PDF 对比：默认区分大小写", report.summary.changed == 1)
+    } else { check("PDF 对比：默认区分大小写", false) }
+    let changed = PDFCompareCore.compare(
+        aPages: ["a\nb\nc"],
+        bPages: ["a\nB\nc\nd", "new page"],
+        options: opts)
+    if case .success(let report) = changed {
+        let p1 = report.pages.first!
+        check("PDF 对比：变更页行 diff",
+              p1.status == .changed && p1.added == 2 && p1.removed == 1
+              && p1.lines.contains(where: { $0.kind == .delete && $0.text == "b" })
+              && p1.lines.contains(where: { $0.kind == .insert && $0.text == "B" }), "\(p1)")
+        check("PDF 对比：页数不等判 added 页",
+              report.pages.count == 2 && report.pages[1].status == .added
+              && report.summary.added == 1 && report.summary.changed == 1, "\(report.pages)")
+    } else { check("PDF 对比：变更页行 diff", false) }
+    let removed = PDFCompareCore.compare(aPages: ["one", "two"], bPages: ["one"])
+    if case .success(let report) = removed {
+        check("PDF 对比：A 多出页判 removed",
+              report.pages[1].status == .removed && report.summary.removed == 1
+              && report.pages[1].lines.allSatisfy { $0.kind == .delete })
+    } else { check("PDF 对比：A 多出页判 removed", false) }
+    let textless = PDFCompareCore.compare(aPages: ["", "text"], bPages: ["", "text"])
+    if case .success(let report) = textless {
+        check("PDF 对比：无文本页标记 textless",
+              report.textlessPages == [1] && report.pages[0].textless == true
+              && report.summary.same == 2)
+        let md = PDFCompareCore.reportMarkdown(report, titleA: "a.pdf", titleB: "b.pdf")
+        check("PDF 对比：Markdown 报告含标题/摘要/textless",
+              md.contains("# PDF Compare Report") && md.contains("- A: a.pdf")
+              && md.contains("OCR not applied"))
+    } else { check("PDF 对比：无文本页标记 textless", false) }
+    let mdSource: PDFCompareCore.Report
+    if case .success(let report) = PDFCompareCore.compare(aPages: ["a\nb"], bPages: ["a\nc"]) {
+        mdSource = report
+    } else {
+        mdSource = PDFCompareCore.Report(pages: [],
+                                         summary: PDFCompareCore.Summary(same: 0, changed: 0, added: 0,
+                                                                         removed: 0, totalAddedLines: 0,
+                                                                         totalRemovedLines: 0),
+                                         textlessPages: [])
+    }
+    let markdown = PDFCompareCore.reportMarkdown(mdSource, titleA: "x.pdf", titleB: "y.pdf")
+    check("PDF 对比：Markdown 含 diff 代码块",
+          markdown.contains("```diff") && markdown.contains("+ c") && markdown.contains("- b"))
+    let tooMany = PDFCompareCore.compare(aPages: Array(repeating: "x", count: 5),
+                                         bPages: ["x"],
+                                         options: PDFCompareCore.Options(maxPages: 3))
+    check("PDF 对比：页数超限拒绝", tooMany == .failure(.tooManyPages))
+    let tooLarge = PDFCompareCore.compare(aPages: [String(repeating: "x", count: 50)], bPages: ["a"],
+                                          options: PDFCompareCore.Options(maxCharsPerPage: 10,
+                                                                          maxTotalChars: 20))
+    check("PDF 对比：文本总量超限拒绝", tooLarge == .failure(.contentTooLarge))
+}
+testPDFCompareCore()
+
+func testSiteSettingsOverviewCore() {
+    let sites = [
+        SiteSettingsOverviewCore.SiteInput(host: "A.test.", zoom: 1.5, darkMode: true,
+                                           blockedSelectorCount: 2, autoPlay: "block",
+                                           autoBilingual: true, muted: true,
+                                           minFontSize: 16, fontFamily: "Menlo",
+                                           javaScript: false, adBlockExempt: true),
+        SiteSettingsOverviewCore.SiteInput(host: "b.test", zoom: 1.0),
+    ]
+    let prefs = [SiteSettingsOverviewCore.AgentPrefInput(
+        host: "a.test", autoOperate: true, requireConfirmation: true, alwaysIsolate: false)]
+    let rules = [SiteSettingsOverviewCore.PermissionInput(
+        host: "a.test", type: "camera", decision: "deny"),
+                 SiteSettingsOverviewCore.PermissionInput(
+                     host: "b.test", type: "popups", decision: "allow")]
+    let rows = SiteSettingsOverviewCore.rows(
+        siteSettings: sites, agentPreferences: prefs, permissions: rules,
+        memoryDisabled: ["a.test", "c.test"])
+    check("站点总览：合并四类并按 host 排序（无覆盖 b 的 zoom=1 不显示自身）",
+          rows.map(\.host) == ["a.test", "b.test", "c.test"], "\(rows.map(\.host))")
+    let a = rows.first(where: { $0.host == "a.test" })!
+    check("站点总览：浏览覆盖徽标完整",
+          a.overrides.contains("zoom:150%") && a.overrides.contains("dark")
+          && a.overrides.contains("blocked:2") && a.overrides.contains("autoplay:block")
+          && a.overrides.contains("bilingual") && a.overrides.contains("muted")
+          && a.overrides.contains("min-font:16") && a.overrides.contains("font:Menlo")
+          && a.overrides.contains("js:off") && a.overrides.contains("adblock-exempt"),
+          "\(a.overrides)")
+    check("站点总览：Agent 偏好徽标", a.agentFlags == ["agent-auto", "agent-confirm"])
+    check("站点总览：权限与记忆标记",
+          a.permissions == ["camera:deny"] && a.siteMemoryDisabled)
+    check("站点总览：仅权限的 b 也出行（zoom 1 不产生徽标）",
+          rows.first(where: { $0.host == "b.test" })?.permissions == ["popups:allow"])
+    check("站点总览：仅禁记忆的 c 也出行",
+          rows.first(where: { $0.host == "c.test" })?.siteMemoryDisabled == true)
+    check("站点总览：搜索 host", SiteSettingsOverviewCore.rows(
+        siteSettings: sites, agentPreferences: prefs, permissions: rules,
+        memoryDisabled: ["a.test"], query: "B.TEST").map(\.host) == ["b.test"])
+    check("站点总览：搜索徽标 token", SiteSettingsOverviewCore.rows(
+        siteSettings: sites, agentPreferences: prefs, permissions: rules,
+        memoryDisabled: [], query: "js:off").map(\.host) == ["a.test"])
+    check("站点总览：无匹配返回空", SiteSettingsOverviewCore.rows(
+        siteSettings: sites, agentPreferences: prefs, permissions: rules,
+        memoryDisabled: [], query: "zzz").isEmpty)
+    check("站点总览：空/非法 host 忽略", SiteSettingsOverviewCore.rows(
+        siteSettings: [.init(host: "  "), .init(host: "OK.test", muted: true)],
+        agentPreferences: [], permissions: [], memoryDisabled: [""]).map(\.host) == ["ok.test"])
+    check("站点总览：normalize for clear", SiteSettingsOverviewCore.normalizedForClear(" Example.COM. ") == "example.com"
+          && SiteSettingsOverviewCore.normalizedForClear(" ") == nil)
+}
+testSiteSettingsOverviewCore()
+
+func testSkillHistoryCore() {
+    check("技能历史：safeName 清理", SkillHistoryCore.safeName("My Skill/../测试") == "My-Skill-..-测试"
+          && SkillHistoryCore.safeName("...") == "skill")
+    let t0 = Date(timeIntervalSince1970: 1_766_000_000)
+    let name1 = SkillHistoryCore.versionFileName(date: t0, existing: [])
+    check("技能历史：快照命名格式", name1 == "20251217-193320-000.md", name1)
+    let name2 = SkillHistoryCore.versionFileName(date: t0, existing: [name1])
+    check("技能历史：同毫秒去重", name2 == "20251217-193320-000-2.md", name2)
+    check("技能历史：解析时间", SkillHistoryCore.date(fromVersionFileName: name1) == t0)
+    let files = (0..<13).map { i in
+        (name: "\(i).md", date: t0.addingTimeInterval(Double(i)))
+    }
+    let pruned = SkillHistoryCore.pruned(files)
+    check("技能历史：保留最新 10 份", pruned.count == 3 && Set(pruned) == Set(["0.md", "1.md", "2.md"]))
+    let diff = SkillHistoryCore.lineDiff(old: "a\nb\nc\n", new: "a\nB\nc\nd\n")
+    let kinds = diff.lines.map(\.kind)
+    check("技能历史：行 diff 识别删除/添加/相同",
+          diff.lines.contains(where: { $0.kind == .delete && $0.text == "b" })
+          && diff.lines.contains(where: { $0.kind == .insert && $0.text == "B" })
+          && diff.lines.contains(where: { $0.kind == .insert && $0.text == "d" })
+          && diff.lines.contains(where: { $0.kind == .equal && $0.text == "a" })
+          && diff.added == 2 && diff.removed == 1 && !diff.truncated, "\(kinds)")
+    let same = SkillHistoryCore.lineDiff(old: "x\ny", new: "x\ny")
+    check("技能历史：相同文本全 equal", same.added == 0 && same.removed == 0
+          && same.lines.allSatisfy { $0.kind == .equal })
+    let empty = SkillHistoryCore.lineDiff(old: "", new: "only\n")
+    check("技能历史：空→内容", empty.added == 1 && empty.removed == 0)
+    check("技能历史：恢复校验接受合法",
+          SkillHistoryCore.validateRestore(skillName: "my-skill", versionID: "20251217-043320-000.md") == nil)
+    check("技能历史：恢复校验拒绝路径穿越",
+          SkillHistoryCore.validateRestore(skillName: "my-skill", versionID: "../x.md") != nil
+          && SkillHistoryCore.validateRestore(skillName: "my-skill", versionID: "a/b.md") != nil
+          && SkillHistoryCore.validateRestore(skillName: "", versionID: "x.md") != nil)
+}
+testSkillHistoryCore()
+
+func testWorkflowAssertCore() {
+    let page = WorkflowAssertCore.PageSnapshot(
+        text: "Order\n  status:   SHIPPED today", title: "Orders – Example",
+        url: "https://example.com/orders/42?tab=detail", elementExists: true,
+        value: "42")
+    let tp = Workflow.Assertion(type: .textPresent, expected: "status: shipped")
+    check("断言：text-present 默认忽略大小写/空白",
+          WorkflowAssertCore.evaluate(assertion: tp, selectors: [], page: page).ok)
+    let cs = Workflow.Assertion(type: .textPresent, expected: "SHIPPED", caseSensitive: true)
+    check("断言：text-present caseSensitive 命中",
+          WorkflowAssertCore.evaluate(assertion: cs, selectors: [], page: page).ok)
+    let csBad = Workflow.Assertion(type: .textPresent, expected: "shipped", caseSensitive: true)
+    check("断言：text-present caseSensitive 不命中", !WorkflowAssertCore.evaluate(assertion: csBad, selectors: [], page: page).ok)
+    let ta = Workflow.Assertion(type: .textAbsent, expected: "cancelled")
+    check("断言：text-absent 通过", WorkflowAssertCore.evaluate(assertion: ta, selectors: [], page: page).ok)
+    check("断言：text-present 缺失文本失败",
+          !WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .textPresent, expected: "cancelled"), selectors: [], page: page).ok)
+    check("断言：selector-exists",
+          WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .selectorExists), selectors: ["#x"], page: page).ok)
+    let missing = WorkflowAssertCore.PageSnapshot(text: "", title: "", url: "", elementExists: false, value: nil)
+    check("断言：selector-absent 对不存在元素通过",
+          WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .selectorAbsent), selectors: ["#x"], page: missing).ok)
+    check("断言：selector-exists 对不存在元素失败",
+          !WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .selectorExists), selectors: ["#x"], page: missing).ok)
+    check("断言：title-contains",
+          WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .titleContains, expected: "example"), selectors: [], page: page).ok)
+    check("断言：url-contains",
+          WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .urlContains, expected: "/orders/42"), selectors: [], page: page).ok)
+    check("断言：value-equals",
+          WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .valueEquals, expected: "42"), selectors: ["#qty"], page: page).ok)
+    check("断言：value-equals 不匹配失败",
+          !WorkflowAssertCore.evaluate(assertion: Workflow.Assertion(type: .valueEquals, expected: "43"), selectors: ["#qty"], page: page).ok)
+
+    let validText = Workflow.Step(kind: .assert, assertion: Workflow.Assertion(type: .textPresent, expected: "Done"))
+    check("断言校验：合法 text-present", WorkflowLogic.isValid(validText))
+    let badText = Workflow.Step(kind: .assert, assertion: Workflow.Assertion(type: .textPresent, expected: "  "))
+    check("断言校验：空 expected 拒绝", !WorkflowLogic.isValid(badText))
+    let badSelector = Workflow.Step(kind: .assert, assertion: Workflow.Assertion(type: .selectorExists))
+    check("断言校验：selector-exists 缺选择器拒绝", !WorkflowLogic.isValid(badSelector))
+    check("断言校验：assert 缺 assertion 拒绝", !WorkflowLogic.isValid(Workflow.Step(kind: .assert)))
+    if case .success(let inserted) = WorkflowEditCore.inserted([validText], at: 1, step: validText) {
+        check("断言编辑：可手工插入 assert", inserted.count == 2 && inserted[1].kind == .assert)
+    } else {
+        check("断言编辑：可手工插入 assert", false)
+    }
+    check("断言编辑：不完整 assert 插入被拒",
+          WorkflowEditCore.inserted([validText], at: 1, step: badText) == .failure(.invalidAssertion))
+    let noAssertionData = #"{"id":"00000000-0000-0000-0000-000000000001","kind":"click","selectors":["a"],"sensitive":false}"#.data(using: .utf8)!
+    if let oldStep = try? JSONDecoder().decode(Workflow.Step.self, from: noAssertionData) {
+        check("断言模型：旧步骤缺 assertion 可解码", oldStep.assertion == nil)
+    } else {
+        check("断言模型：旧步骤缺 assertion 可解码", false)
+    }
+    let steps = [
+        WorkflowRunStep(index: 0, kind: "navigate", ok: true, message: "navigated"),
+        WorkflowRunStep(index: 1, kind: "assert", ok: false, message: "assert failed", assertionType: "text-present"),
+    ]
+    let summary = WorkflowAssertCore.summarize(results: steps, screenshotPath: "/tmp/a.png")
+    check("断言摘要：统计失败步与截图",
+          summary.total == 2 && summary.passed == 1 && summary.failed == 1
+          && summary.failedIndex == 1 && summary.failedKind == "assert" && summary.screenshotPath == "/tmp/a.png")
+    let wfID = UUID()
+    let oldRuns = (0..<15).map { i in
+        WorkflowRunRecord(workflowID: wfID, workflowName: "w", startedAt: Date(),
+                          durationMs: i, ok: false, results: [], screenshotPath: "/tmp/s\(i).png", trigger: "manual")
+    }
+    let stale = WorkflowAssertCore.staleScreenshots(in: oldRuns)
+    check("断言摘要：失败截图只留最近 10 张", stale.count == 5 && stale.first == "/tmp/s0.png")
+    let trimmed = WorkflowAssertCore.trimmedRuns((0..<205).map { i in
+        WorkflowRunRecord(workflowID: wfID, workflowName: "w", startedAt: Date(),
+                          durationMs: i, ok: true, results: [], screenshotPath: nil, trigger: "manual")
+    })
+    check("断言摘要：全局历史封顶 200", trimmed.count == 200 && trimmed.first?.durationMs == 5)
+}
+testWorkflowAssertCore()
+
 func testFrameAnimationCore() {
     let a = UUID(), b = UUID(), c = UUID(), hidden = UUID()
     let layers = [(id: a, visible: true), (id: b, visible: true),
@@ -25896,6 +26165,112 @@ func testLayerStackCore() {
 }
 testLayerStackCore()
 
+
+func testLayerStackSimilarity() {
+    let width = 96, height = 96
+    // 平滑随机纹理（多频正弦 + 高斯斑点）：双线性重采样不会像逐像素白噪那样
+    // 被插值模糊淹没，才能量化旋转/缩放估计精度。
+    func smoothTexture(flip: Bool) -> [Double] {
+        let waves: [(Double, Double, Double)] = flip
+            ? [(-2, 4, 0.9), (5, 3, 2.0), (-4, -6, 0.3), (8, -2, 1.5),
+               (2, 8, 2.7), (-7, 5, 1.0), (3, -9, 0.6), (6, 6, 2.2)]
+            : [(2, 1.5, 0.4), (4, -2.5, 1.1), (-3, 5, 2.3), (7, 3, 0.8),
+               (1, -6, 1.9), (-6, -4, 0.2), (9, 2, 2.8), (-5, 7, 1.4)]
+        let blobs: [(Double, Double, Double)] = flip
+            ? [(0.7, 0.7, 0.25), (0.2, 0.2, 0.3), (0.8, 0.25, 0.2), (0.35, 0.65, 0.28)]
+            : [(0.25, 0.3, 0.35), (0.7, 0.2, 0.25), (0.55, 0.7, 0.3), (0.18, 0.78, 0.22)]
+        var out = [Double](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                let u = Double(x) / Double(width), v = Double(y) / Double(height)
+                var value = 0.5
+                for (fx, fy, phase) in waves {
+                    value += 0.07 * sin(2 * .pi * (fx * u + fy * v) + phase)
+                }
+                for (cx, cy, rad) in blobs {
+                    let dx = u - cx, dy = v - cy
+                    value += 0.25 * exp(-(dx * dx + dy * dy) / (2 * rad * rad))
+                }
+                out[y * width + x] = min(1, max(0, value))
+            }
+        }
+        return out
+    }
+    let pixels = smoothTexture(flip: false)
+    let base = LayerStackCore.Gray(width: width, height: height, pixels: pixels)
+    let identity = LayerStackCore.transformed(base, rotationDegrees: 0, scale: 1)
+    check("相似对齐：恒等变换像素不变",
+          identity.pixels == base.pixels)
+    let shifted = LayerStackCore.transformed(base, rotationDegrees: 0, scale: 1, dx: 3, dy: -2)
+    if case .success(let t) = LayerStackCore.alignSimilarity(base: base, layer: shifted, search: 8) {
+        check("相似对齐：纯平移（平移量取反校正）",
+              abs(t.dx + 3) <= 1.0 && abs(t.dy - 2) <= 1.0
+              && abs(t.rotationDegrees) <= 0.6 && abs(t.scale - 1) <= 0.015,
+              String(format: "dx=%.2f dy=%.2f r=%.2f s=%.3f", t.dx, t.dy, t.rotationDegrees, t.scale))
+    } else { check("相似对齐：纯平移成功", false) }
+    let rotated = LayerStackCore.transformed(base, rotationDegrees: 3.5, scale: 1)
+    if case .success(let t) = LayerStackCore.alignSimilarity(base: base, layer: rotated, search: 8) {
+        check("相似对齐：纯旋转 3.5° 估计（校正为反向）",
+              abs(t.rotationDegrees + 3.5) <= 0.6 && abs(t.scale - 1) <= 0.015
+              && abs(t.dx) <= 2.0 && abs(t.dy) <= 2.0,
+              String(format: "r=%.2f s=%.3f d=%.2f,%.2f", t.rotationDegrees, t.scale, t.dx, t.dy))
+    } else { check("相似对齐：纯旋转成功", false) }
+    let scaled = LayerStackCore.transformed(base, rotationDegrees: 0, scale: 1.04, dx: 0, dy: 0)
+    if case .success(let t) = LayerStackCore.alignSimilarity(base: base, layer: scaled, search: 8) {
+        check("相似对齐：纯缩放 1.04 估计（校正为倒数）",
+              abs(t.scale - 1.0 / 1.04) <= 0.015
+              && abs(t.rotationDegrees) <= 0.6 && abs(t.dx) <= 2.0 && abs(t.dy) <= 2.0,
+              String(format: "s=%.4f d=%.2f,%.2f", t.scale, t.dx, t.dy))
+    } else { check("相似对齐：纯缩放成功", false) }
+    let combined = LayerStackCore.transformed(base, rotationDegrees: 3.5, scale: 1.04,
+                                              dx: 12, dy: -8)
+    if case .success(let t) = LayerStackCore.alignSimilarity(base: base, layer: combined, search: 16) {
+        let rad = 3.5 * Double.pi / 180
+        let c = Foundation.cos(rad), s = Foundation.sin(rad)
+        let expectedDx = -((c * 12 + s * -8) / 1.04)
+        let expectedDy = -((-s * 12 + c * -8) / 1.04)
+        check("相似对齐：组合旋转/缩放/平移估计",
+              abs(t.rotationDegrees + 3.5) <= 0.6
+              && abs(t.scale - 1.0 / 1.04) <= 0.015
+              && abs(t.dx - expectedDx) <= 2.0
+              && abs(t.dy - expectedDy) <= 2.0,
+              String(format: "r=%.2f s=%.4f d=%.2f,%.2f expect %.2f,%.2f conf=%.2f",
+                     t.rotationDegrees, t.scale, t.dx, t.dy, expectedDx, expectedDy, t.confidence))
+        check("相似对齐：置信度在 0…1", t.confidence > 0 && t.confidence <= 1)
+    } else { check("相似对齐：组合变换成功", false) }
+    let boundary = LayerStackCore.transformed(base, rotationDegrees: 10, scale: 1.1)
+    if case .success(let t) = LayerStackCore.alignSimilarity(base: base, layer: boundary, search: 8) {
+        check("相似对齐：边界 ±10° / ×1.1 可估计",
+              abs(t.rotationDegrees + 10) <= 0.8
+              && abs(t.scale - 1.0 / 1.1) <= 0.02,
+              String(format: "r=%.2f s=%.4f", t.rotationDegrees, t.scale))
+    } else { check("相似对齐：边界变换成功", false) }
+    let flat = LayerStackCore.Gray(width: width, height: height,
+                                   pixels: [Double](repeating: 0.5, count: width * height))
+    check("相似对齐：低纹理（纯色）拒绝",
+          LayerStackCore.alignSimilarity(base: flat, layer: flat) == .failure(.lowConfidence))
+    let otherGray = LayerStackCore.Gray(width: width, height: height,
+                                        pixels: smoothTexture(flip: true))
+    check("相似对齐：无关联纹理低置信度拒绝",
+          LayerStackCore.alignSimilarity(base: base, layer: otherGray, search: 8) == .failure(.lowConfidence))
+    let rotatedOnly5 = LayerStackCore.transformed(base, rotationDegrees: 5, scale: 1)
+    check("相似对齐：把 maxAngle 设为 0 时旋转层被拒",
+          LayerStackCore.alignSimilarity(base: base, layer: rotatedOnly5, search: 8,
+                                         maxAngle: 0) == .failure(.lowConfidence))
+    check("相似对齐：采样步长封顶 4096 点",
+          LayerStackCore.sampleStride(width: 512, height: 512) == 8
+          && LayerStackCore.sampleStride(width: 64, height: 64) == 1
+          && (512 / LayerStackCore.sampleStride(width: 512, height: 512)) *
+             (512 / LayerStackCore.sampleStride(width: 512, height: 512)) <= LayerStackCore.sampleCap)
+    let started = Date()
+    _ = LayerStackCore.alignSimilarity(base: base, layer: combined, search: 16)
+    let elapsed = Date().timeIntervalSince(started)
+    check("相似对齐：96×96 估计耗时 < 2s（实测 \(String(format: "%.3f", elapsed))s）",
+          elapsed < 2.0)
+    check("相似对齐：评估次数上限常量合理", LayerStackCore.evaluationCap >= 156)
+}
+testLayerStackSimilarity()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。
@@ -28335,6 +28710,72 @@ func testAnimatedFrameImportCore() {
 testAnimatedFrameImportCore()
 
 
+func testPerFrameDelayCore() {
+    typealias Core = FrameAnimationCore
+    let a = UUID(), b = UUID(), c = UUID()
+    let layers = [(id: a, visible: true), (id: b, visible: true), (id: c, visible: true)]
+    check("逐帧延时：不同延时保留为数组",
+          AnimatedFrameImportCore.perFrameDelays([0.05, 0.2, 0.05], count: 3)
+            == [0.05, 0.2, 0.05])
+    check("逐帧延时：相同延时返回 nil（走统一档）",
+          AnimatedFrameImportCore.perFrameDelays([0.1, 0.1, 0.1004], count: 3) == nil)
+    check("逐帧延时：数量不匹配返回 nil",
+          AnimatedFrameImportCore.perFrameDelays([0.1, 0.2], count: 3) == nil)
+    check("逐帧延时：夹取到 0.02…10 且拒绝非法值",
+          AnimatedFrameImportCore.perFrameDelays([0.001, 99], count: 2) == [0.02, 10]
+            && AnimatedFrameImportCore.perFrameDelays([0, 0.2], count: 2) == nil
+            && AnimatedFrameImportCore.perFrameDelays([Double.nan, 0.2], count: 2) == nil
+            && AnimatedFrameImportCore.perFrameDelays([-0.1, 0.2], count: 2) == nil)
+    if case .success(let plan) = AnimatedFrameImportCore.plan(frameCount: 3, delays: [0.05, 0.2, 0.05]) {
+        check("逐帧延时：导入计划携带 frameDelays 且众数作统一默认",
+              plan.frameDelays == [0.05, 0.2, 0.05]
+              && abs(plan.frameDuration - 0.05) < 1e-9)
+    } else {
+        check("逐帧延时：导入计划成功", false)
+    }
+    if case .success(let plan) = AnimatedFrameImportCore.plan(frameCount: 3, delays: [0.1, 0.1, 0.1]) {
+        check("逐帧延时：相同源延时导入计划为 nil", plan.frameDelays == nil)
+    } else {
+        check("逐帧延时：相同源延时导入计划成功", false)
+    }
+    if case .success(let plan) = Core.plan(layers: layers, order: .bottomUp,
+                                           frameDuration: 0.1, loop: 0, format: .gif,
+                                           frameDelays: [0.05, 0.2, 0.05]) {
+        check("逐帧延时：计划保留每帧延时",
+              plan.frameDelays == [0.05, 0.2, 0.05] && plan.layerIDs.count == 3)
+    } else {
+        check("逐帧延时：计划保留每帧延时", false)
+    }
+    check("逐帧延时：长度不匹配、越界、NaN 被拒（不静默钳制）",
+          Core.plan(layers: layers, order: .bottomUp, frameDuration: 0.1, loop: 0,
+                    format: .gif, frameDelays: [0.1, 0.2]) == .failure(.invalidDelay)
+            && Core.plan(layers: layers, order: .bottomUp, frameDuration: 0.1, loop: 0,
+                         format: .gif, frameDelays: [0.001, 0.2, 0.1]) == .failure(.invalidDelay)
+            && Core.plan(layers: layers, order: .bottomUp, frameDuration: 0.1, loop: 0,
+                         format: .gif, frameDelays: [11, 0.2, 0.1]) == .failure(.invalidDelay)
+            && Core.plan(layers: layers, order: .bottomUp, frameDuration: 0.1, loop: 0,
+                         format: .gif, frameDelays: [Double.nan, 0.2, 0.1]) == .failure(.invalidDelay))
+    if case .success(let old) = Core.plan(layers: layers, order: .bottomUp,
+                                          frameDuration: 0.1, loop: 0, format: .gif) {
+        check("逐帧延时：旧 plan 签名默认统一时长", old.frameDelays == nil)
+    } else {
+        check("逐帧延时：旧 plan 签名默认统一时长", false)
+    }
+    if case .success(let explicit) = Core.planExplicit(
+        frameIDs: [a, b, c], order: .bottomUp, frameDuration: 0.1, loop: 0,
+        format: .apng, frameDelays: [0.05, 0.2, 0.05]) {
+        check("逐帧延时：显式帧序列计划支持 frameDelays",
+              explicit.frameDelays == [0.05, 0.2, 0.05])
+    } else {
+        check("逐帧延时：显式帧序列计划支持 frameDelays", false)
+    }
+    check("逐帧延时：厘秒数组按帧转换并保留下限 2",
+          Core.delayCentiseconds([0.05, 0.2, 0.001]) == [5, 20, 2]
+            && Core.delayCentiseconds(0.125) == 13)
+}
+testPerFrameDelayCore()
+
+
 func testBackgroundLimitsCore() {
     let d = BackgroundLimitsCore.defaults
     check("后台时限：默认值", d.inactivitySeconds == 300 && d.hardMaxSeconds == 7200
@@ -28399,6 +28840,75 @@ func testAgentMessageSearchV2() {
 testAgentMessageSearchV2()
 
 
+func testAgentMessageSearchV3() {
+    typealias Query = AgentMessageSearch.Query
+    let m1 = AgentMessage(role: .assistant, content: "Deploy the service now",
+                          reasoning: "deploy notes")
+    let m2 = AgentMessage(role: .tool, content: "DEPLOY done", toolCallId: "t", toolName: "x")
+    let m3 = AgentMessage(role: .user, content: "redeploy other")
+    let msgs = [m1, m2, m3]
+    let sensitive = AgentMessageSearch.search(
+        messages: msgs, query: Query(text: "Deploy", caseSensitive: true))
+    check("查找2.1：大小写敏感子串",
+          sensitive.count == 1 && sensitive[0].messageID == m1.id && sensitive[0].field == .content)
+    let insensitive = AgentMessageSearch.search(
+        messages: msgs, query: Query(text: "deploy", caseSensitive: false))
+    check("查找2.1：默认大小写不敏感", insensitive.count == 3)
+    let whole = AgentMessageSearch.search(
+        messages: msgs, query: Query(text: "deploy", wholeWord: true))
+    check("查找2.1：全词匹配排除 redeploy",
+          whole.count == 2 && whole.map(\.messageID) == [m1.id, m2.id])
+    let regex = AgentMessageSearch.search(
+        messages: msgs,
+        query: Query(text: "deploy\\s+(the|done)", mode: .regex))
+    check("查找2.1：正则命中正文与工具结果",
+          regex.count == 2 && Set(regex.map(\.messageID)) == [m1.id, m2.id])
+    let regexSensitive = AgentMessageSearch.search(
+        messages: msgs,
+        query: Query(text: "Deploy\\s+the", mode: .regex, caseSensitive: true))
+    check("查找2.1：正则大小写敏感", regexSensitive.count == 1 && regexSensitive[0].messageID == m1.id)
+    let regexWhole = AgentMessageSearch.search(
+        messages: msgs,
+        query: Query(text: "deploy", mode: .regex, wholeWord: true))
+    check("查找2.1：正则全词", regexWhole.count == 2 && regexWhole.map(\.messageID) == [m1.id, m2.id])
+    let reasoningOnly = AgentMessageSearch.search(
+        messages: [m1], query: Query(text: "deploy", fields: [.reasoning]))
+    check("查找2.1：字段筛选只搜思考",
+          reasoningOnly.count == 1 && reasoningOnly[0].field == .reasoning)
+    let toolOnly = AgentMessageSearch.search(
+        messages: msgs, query: Query(text: "deploy", fields: [.toolResult]))
+    check("查找2.1：字段筛选只搜工具结果",
+          toolOnly.count == 1 && toolOnly[0].messageID == m2.id)
+    if case .failure(let error) = AgentMessageSearch.compiled(Query(text: "(", mode: .regex)) {
+        check("查找2.1：非法正则返回明确错误", error == .invalidPattern)
+    } else {
+        check("查找2.1：非法正则返回明确错误", false)
+    }
+    let long = String(repeating: "a", count: AgentMessageSearch.maxPatternLength + 1)
+    if case .failure(let error) = AgentMessageSearch.compiled(Query(text: long, mode: .regex)) {
+        check("查找2.1：超长正则拒绝", error == .patternTooLong)
+    } else {
+        check("查找2.1：超长正则拒绝", false)
+    }
+    if case .failure(let error) = AgentMessageSearch.compiled(Query(text: "(a+)+$", mode: .regex)) {
+        check("查找2.1：嵌套量词拒绝防回溯", error == .unsafePattern)
+    } else {
+        check("查找2.1：嵌套量词拒绝防回溯", false)
+    }
+    check("查找2.1：非法正则搜索返回空",
+          AgentMessageSearch.search(messages: msgs, query: Query(text: "(", mode: .regex)).isEmpty)
+    if case .success(let regex) = AgentMessageSearch.compiled(Query(text: "  ")) {
+        check("查找2.1：空查询编译成功且无命中",
+              regex == nil && AgentMessageSearch.search(messages: msgs, query: Query(text: "  ")).isEmpty)
+    } else {
+        check("查找2.1：空查询编译成功且无命中", false)
+    }
+    let old = AgentMessageSearch.search(messages: msgs, query: "REDEPLOY")
+    check("查找2.1：旧子串签名行为不变", old.count == 1 && old[0].messageID == m3.id)
+}
+testAgentMessageSearchV3()
+
+
 func testPageClickLedgerCore() {
     check("点击账本：URL 归一化去 query/fragment",
           PageClickLedgerCore.normalizedURL("https://Example.COM/a/b/?x=1#f") == "https://example.com/a/b"
@@ -28445,6 +28955,164 @@ func testPageClickLedgerCore() {
           PageClickLedgerCore.draft(from: [], name: "") == nil)
 }
 testPageClickLedgerCore()
+
+func testVideoAnimationExportCore() {
+    typealias Core = VideoAnimationExportCore
+    let full = Core.plan(rangeStart: nil, rangeEnd: nil, timelineDuration: 6, format: .gif)
+    if case .success(let plan) = full {
+        check("视频动图：默认计划 12fps/640/无限循环/72 帧",
+              plan.fps == 12 && plan.maxWidth == 640 && plan.loop == 0
+              && plan.frameCount == 72 && plan.start == 0 && plan.end == 6
+              && abs(plan.frameDelay - 1.0 / 12) < 1e-9)
+    } else {
+        check("视频动图：默认计划应成功", false)
+    }
+    let clamped = Core.plan(rangeStart: -2, rangeEnd: 100, timelineDuration: 10,
+                            fps: 12, maxWidth: 480, loop: 2, format: .apng)
+    if case .success(let plan) = clamped {
+        check("视频动图：范围夹取到时间线并限制帧率/宽度/循环",
+              plan.start == 0 && plan.end == 10 && plan.fps == 12
+              && plan.maxWidth == 480 && plan.loop == 2 && plan.frameCount == 120
+              && plan.format.fileExtension == "png")
+    } else {
+        check("视频动图：夹取计划应成功", false)
+    }
+    check("视频动图：空时间线拒绝",
+          Core.plan(rangeStart: 0, rangeEnd: 1, timelineDuration: 0, format: .gif) == .failure(.emptyTimeline))
+    check("视频动图：start >= end 拒绝",
+          Core.plan(rangeStart: 2, rangeEnd: 2, timelineDuration: 5, format: .gif) == .failure(.invalidRange))
+    check("视频动图：超 30 秒拒绝",
+          Core.plan(rangeStart: 0, rangeEnd: 31, timelineDuration: 40, format: .gif) == .failure(.exceedsDurationLimit))
+    check("视频动图：fps 越界拒绝",
+          Core.plan(rangeStart: 0, rangeEnd: 1, timelineDuration: 2, fps: 4, format: .gif) == .failure(.invalidFPS)
+          && Core.plan(rangeStart: 0, rangeEnd: 1, timelineDuration: 2, fps: 31, format: .gif) == .failure(.invalidFPS))
+    check("视频动图：宽度白名单外拒绝",
+          Core.plan(rangeStart: 0, rangeEnd: 1, timelineDuration: 2, maxWidth: 500, format: .gif) == .failure(.invalidWidth))
+    check("视频动图：帧数超 360 拒绝",
+          Core.plan(rangeStart: 0, rangeEnd: 30, timelineDuration: 30, fps: 13, format: .gif) == .failure(.tooManyFrames))
+    check("视频动图：循环越界拒绝",
+          Core.plan(rangeStart: 0, rangeEnd: 1, timelineDuration: 2, loop: -1, format: .gif) == .failure(.invalidLoop)
+          && Core.plan(rangeStart: 0, rangeEnd: 1, timelineDuration: 2, loop: 1001, format: .gif) == .failure(.invalidLoop))
+    if case .success(let plan) = Core.plan(rangeStart: 1, rangeEnd: 2, timelineDuration: 5,
+                                           fps: 10, maxWidth: 320, format: .gif) {
+        let times = Core.frameIndices(plan: plan)
+        check("视频动图：帧时间点含首不含尾",
+              plan.frameCount == 10 && times.count == 10
+              && abs(times.first! - 1.0) < 1e-9 && abs(times.last! - 1.9) < 1e-9
+              && times.allSatisfy { $0 >= 1 && $0 < 2 })
+        check("视频动图：GIF 延时下限 2 厘秒",
+              Core.delayCentiseconds(plan.frameDelay) == 10
+              && Core.delayCentiseconds(0.001) == 2
+              && Core.delayCentiseconds(0.2) == 20)
+    } else {
+        check("视频动图：10fps 计划应成功", false)
+    }
+    let a = Core.scaledSize(width: 1280, height: 720, maxWidth: 640)
+    check("视频动图：按 maxWidth 等比缩小",
+          a.width == 640 && a.height == 360)
+    let b = Core.scaledSize(width: 320, height: 240, maxWidth: 640)
+    check("视频动图：小图不放大", b.width == 320 && b.height == 240)
+    check("视频动图：格式扩展名与标签",
+          Core.Format.gif.fileExtension == "gif" && Core.Format.apng.fileExtension == "png"
+          && Core.Format.apng.label == "APNG")
+}
+testVideoAnimationExportCore()
+
+func testPPTXCropCore() {
+    typealias Crop = PPTXCropCore.Crop
+    let valid = Crop(left: 0.1, top: 0.05, right: 0.2, bottom: 0.15)
+    check("PPTX 裁剪：合法值通过校验", PPTXCropCore.validate(valid) == nil)
+    check("PPTX 裁剪：负数被拒",
+          PPTXCropCore.validate(Crop(left: -0.01, top: 0, right: 0, bottom: 0)) == .invalidCrop)
+    check("PPTX 裁剪：超 0.49 被拒",
+          PPTXCropCore.validate(Crop(left: 0.5, top: 0, right: 0, bottom: 0)) == .invalidCrop
+          && PPTXCropCore.validate(Crop(left: 0, top: 0, right: 0, bottom: 0.5)) == .invalidCrop)
+    check("PPTX 裁剪：对边和 = 0.98 的边界仍允许（至少留 2%）",
+          PPTXCropCore.validate(Crop(left: 0.49, top: 0, right: 0.49, bottom: 0)) == nil)
+    check("PPTX 裁剪：NaN 被拒",
+          PPTXCropCore.validate(Crop(left: Double.nan, top: 0, right: 0, bottom: 0)) == .invalidCrop)
+    let rounded = PPTXCropCore.normalized(Crop(left: 0.12345, top: 0.0006, right: 0.2, bottom: 0))
+    check("PPTX 裁剪：归一化到 3 位小数",
+          abs(rounded.left - 0.123) < 1e-9 && abs(rounded.top - 0.001) < 1e-9)
+    check("PPTX 裁剪：千分比单位换算",
+          PPTXCropCore.thousandths(0.125) == 12_500
+          && PPTXCropCore.thousandths(0.49) == 49_000
+          && PPTXCropCore.thousandths(1.5) == 49_000
+          && PPTXCropCore.thousandths(-1) == 0
+          && abs(PPTXCropCore.fraction(fromThousandths: "12500") - 0.125) < 1e-9
+          && abs(PPTXCropCore.fraction(fromThousandths: "49000") - 0.49) < 1e-9)
+    check("PPTX 裁剪：srcRect XML 字段",
+          PPTXCropCore.srcRectXML(valid)
+            == "<a:srcRect l=\"10000\" t=\"5000\" r=\"20000\" b=\"15000\"/>")
+    let rels = """
+    <Relationships><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image2.png"/></Relationships>
+    """
+    let slide = """
+    <p:sld xmlns:p="p" xmlns:a="a" xmlns:r="r"><p:cSld><p:spTree><p:pic><p:nvPicPr><p:cNvPr id="2" name="Logo"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill></p:pic><p:pic><p:nvPicPr><p:cNvPr id="3" name="Photo"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>
+    """
+    check("PPTX 裁剪：无 srcRect 读回全 0",
+          PPTXCropCore.read(slideXML: slide, pictureIndex: 0) == .zero
+          && PPTXCropCore.read(slideXML: slide, pictureIndex: 1) == .zero
+          && PPTXCropCore.read(slideXML: slide, pictureIndex: 2) == nil)
+    let applied = try? PPTXCropCore.apply(slideXML: slide, pictureIndex: 1, crop: valid)
+    let appliedText = applied ?? ""
+    check("PPTX 裁剪：只插入指定 pic 的 blipFill、位于 blip 后 stretch 前",
+          applied != nil
+          && appliedText.components(separatedBy: "<a:srcRect").count == 2
+          && appliedText.contains("<a:blip r:embed=\"rId3\"/><a:srcRect l=\"10000\" t=\"5000\" r=\"20000\" b=\"15000\"/><a:stretch>")
+          && !appliedText.contains("<a:blip r:embed=\"rId2\"/><a:srcRect"))
+    let readBack = applied.map { PPTXCropCore.read(slideXML: $0, pictureIndex: 1) }
+    check("PPTX 裁剪：写后读回一致",
+          readBack == valid)
+    let replaced = (applied ?? "").replacingOccurrences(of: "<a:srcRect l=\"10000\" t=\"5000\" r=\"20000\" b=\"15000\"/>", with: "")
+    let replaced2 = try? PPTXCropCore.apply(
+        slideXML: replaced, pictureIndex: 1,
+        crop: Crop(left: 0.2, top: 0, right: 0, bottom: 0))
+    let replacedText = replaced2 ?? ""
+    check("PPTX 裁剪：已有 srcRect 替换而非重复",
+          replacedText.components(separatedBy: "<a:srcRect").count == 2
+          && replacedText.contains("l=\"20000\""))
+    // 替换已有 srcRect 的路径：必须先有 srcRect 再 apply（上面 replaced 删掉了，这里直接验证原串）
+    let withExisting = slide.replacingOccurrences(
+        of: "<a:blip r:embed=\"rId3\"/><a:stretch>",
+        with: "<a:blip r:embed=\"rId3\"/><a:srcRect l=\"5000\" t=\"0\" r=\"0\" b=\"0\"/><a:stretch>")
+    let overwritten = try? PPTXCropCore.apply(slideXML: withExisting, pictureIndex: 1, crop: valid)
+    let overwrittenText = overwritten ?? ""
+    check("PPTX 裁剪：覆盖已有 srcRect 保留 stretch",
+          overwrittenText.components(separatedBy: "<a:srcRect").count == 2
+          && overwrittenText.contains("l=\"10000\"")
+          && !overwrittenText.contains("l=\"5000\"")
+          && overwrittenText.contains("<a:stretch>"))
+    let cleared = try? PPTXCropCore.apply(slideXML: appliedText, pictureIndex: 1, crop: nil)
+    check("PPTX 裁剪：nil / 零裁剪清除 srcRect",
+          (cleared ?? "").contains("<a:srcRect") == false
+          && (try? PPTXCropCore.apply(slideXML: appliedText, pictureIndex: 1, crop: .zero)) == slide)
+    let badIndex = Result { try PPTXCropCore.apply(slideXML: slide, pictureIndex: 9, crop: valid) }
+    if case .failure(let error) = badIndex {
+        check("PPTX 裁剪：无效图片索引报错", (error as? PPTXCropCore.Failure) == .noSuchPicture)
+    } else {
+        check("PPTX 裁剪：无效图片索引报错", false)
+    }
+    let badCrop = Result { try PPTXCropCore.apply(slideXML: slide, pictureIndex: 0,
+                                                  crop: Crop(left: 0.9, top: 0, right: 0, bottom: 0)) }
+    if case .failure(let error) = badCrop {
+        check("PPTX 裁剪：非法裁剪拒绝写入", (error as? PPTXCropCore.Failure) == .invalidCrop)
+    } else {
+        check("PPTX 裁剪：非法裁剪拒绝写入", false)
+    }
+    let noBlipFill = "<p:sld><p:pic><p:spPr/></p:pic></p:sld>"
+    let missing = Result { try PPTXCropCore.apply(slideXML: noBlipFill, pictureIndex: 0, crop: valid) }
+    if case .failure(let error) = missing {
+        check("PPTX 裁剪：缺 blipFill 报错", (error as? PPTXCropCore.Failure) == .missingBlipFill)
+    } else {
+        check("PPTX 裁剪：缺 blipFill 报错", false)
+    }
+    let images = PPTXImageCore.images(slideXML: appliedText, relsXML: rels)
+    check("PPTX 裁剪：PPTXImageCore 回显 crop",
+          images.count == 2 && images[0].crop == nil
+          && images[1].crop?.left == 0.1 && images[1].crop?.bottom == 0.15)
+}
+testPPTXCropCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

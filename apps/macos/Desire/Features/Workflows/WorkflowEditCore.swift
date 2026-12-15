@@ -14,8 +14,10 @@ nonisolated enum WorkflowEditCore {
         case missingURL = "navigate step needs a url"
         case invalidURL = "navigate step needs an http(s) url"
         case sensitiveValue = "sensitive steps never store a value"
-        case kindNotInsertable = "only navigate / waitFor / key / assert steps can be inserted by hand"
+        case kindNotInsertable = "only navigate / wait / key / assert or control-flow marker steps can be inserted by hand"
         case invalidAssertion = "assert step needs a complete assertion"
+        case invalidRepeatCount = "repeat count must be between 1 and 50"
+        case invalidFlow = "control-flow blocks are unbalanced or invalid"
         case tooManySteps = "step cap reached"
         case lastStep = "a workflow needs at least one step"
     }
@@ -40,7 +42,8 @@ nonisolated enum WorkflowEditCore {
         url: String? = nil,
         note: String? = nil,
         sensitive: Bool? = nil,
-        assertion: Workflow.Assertion? = nil
+        assertion: Workflow.Assertion? = nil,
+        repeatCount: Int? = nil
     ) -> Result<Workflow.Step, Failure> {
         var copy = step
         if let selectors {
@@ -71,6 +74,9 @@ nonisolated enum WorkflowEditCore {
         if let assertion {
             copy.assertion = assertion
         }
+        if let repeatCount {
+            copy.repeatCount = repeatCount
+        }
         if let sensitive {
             copy.sensitive = sensitive
             if sensitive { copy.value = nil }
@@ -89,7 +95,8 @@ nonisolated enum WorkflowEditCore {
         guard WorkflowLogic.isValid(step) else {
             switch step.kind {
             case .navigate: return .failure(.missingURL)
-            case .assert: return .failure(.invalidAssertion)
+            case .assert, .ifCondition: return .failure(.invalidAssertion)
+            case .repeatBlock: return .failure(.invalidRepeatCount)
             default: return .failure(.invalidSelector)
             }
         }
@@ -126,7 +133,11 @@ nonisolated enum WorkflowEditCore {
     ) -> Result<[Workflow.Step], Failure> {
         guard index >= 0, index <= steps.count else { return .failure(.indexOutOfRange) }
         guard steps.count < maxSteps else { return .failure(.tooManySteps) }
-        guard [.navigate, .waitFor, .key, .assert].contains(step.kind) else {
+        let insertable: [Workflow.Step.Kind] = [
+            .navigate, .waitFor, .key, .assert,
+            .ifCondition, .elseBranch, .endIf, .repeatBlock, .endRepeat,
+        ]
+        guard insertable.contains(step.kind) else {
             return .failure(.kindNotInsertable)
         }
         switch validate(step) {
@@ -135,6 +146,25 @@ nonisolated enum WorkflowEditCore {
             var copy = steps
             copy.insert(valid, at: index)
             return .success(copy)
+        }
+    }
+
+    /// 编译级校验（块配对/嵌套/控制流标记）：保存整份步骤和桥编辑前都过这里。
+    static func flowValidation(_ steps: [Workflow.Step]) -> Failure? {
+        switch WorkflowFlowCore.compile(steps: steps) {
+        case .success: return nil
+        case .failure(let failure): return mapFlowFailure(failure)
+        }
+    }
+
+    static func mapFlowFailure(_ failure: WorkflowFlowCore.Failure) -> Failure {
+        switch failure {
+        case .orphanMarker, .unmatchedIf, .unmatchedRepeat, .duplicateElse,
+             .tooDeep, .executionLimit:
+            return .invalidFlow
+        case .invalidAssertion: return .invalidAssertion
+        case .invalidRepeatCount: return .invalidRepeatCount
+        case .tooManySteps: return .tooManySteps
         }
     }
 }

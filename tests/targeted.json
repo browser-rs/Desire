@@ -2559,6 +2559,30 @@
           ]
         }
       ]
+    },
+    "workflow-flow": {
+      "what": "工作流 2.1 条件分支与循环（if/else/repeat 真跑、嵌套、循环内断言/失败、执行上限、非法编辑、持久化、offscreen、工作流 2.0 回归）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-flow-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "workspace-search": {
+      "what": "工作区全文搜索 searchFiles / POST /workspace/search（字面量/正则/glob/上下文/忽略目录/二进制/截断/只读/访问闸门）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workspace-search-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

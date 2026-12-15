@@ -162823,6 +162823,150 @@
           }
         }
       }
+    },
+    "Control-flow blocks are unbalanced or nest too deeply.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制流块不配对或嵌套过深。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制流塊不配對或嵌套過深。"
+          }
+        }
+      }
+    },
+    "End if": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束条件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束條件"
+          }
+        }
+      }
+    },
+    "End repeat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束循环"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束循環"
+          }
+        }
+      }
+    },
+    "If condition": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果条件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果條件"
+          }
+        }
+      }
+    },
+    "If the condition holds": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果条件成立"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果條件成立"
+          }
+        }
+      }
+    },
+    "Only navigate / wait / key / assert and control-flow marker steps can be added by hand — clicks and typing come from recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手动插入导航 / 等待 / 按键 / 断言及控制流标记步骤——点击与输入来自录制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動插入導航 / 等待 / 按鍵 / 斷言及控制流標記步驟——點擊與輸入來自錄制"
+          }
+        }
+      }
+    },
+    "Repeat count": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循环次数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循環次數"
+          }
+        }
+      }
+    },
+    "Repeat count must be between 1 and 50.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循环次数必须在 1 到 50 之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循環次數必須在 1 到 50 之間。"
+          }
+        }
+      }
+    },
+    "Repeat the steps below": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重复下面的步骤"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重復下面的步驟"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

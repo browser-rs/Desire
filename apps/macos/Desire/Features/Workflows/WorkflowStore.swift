@@ -195,7 +195,8 @@ final class WorkflowStore: ObservableObject {
                     selectors: [String]? = nil, value: String? = nil,
                     url: String? = nil, note: String? = nil,
                     sensitive: Bool? = nil,
-                    assertion: Workflow.Assertion? = nil) -> WorkflowEditCore.Failure? {
+                    assertion: Workflow.Assertion? = nil,
+                    repeatCount: Int? = nil) -> WorkflowEditCore.Failure? {
         guard let index = workflows.firstIndex(where: { $0.id == workflowID }),
               let stepIndex = workflows[index].steps.firstIndex(where: { $0.id == stepID }) else {
             return .indexOutOfRange
@@ -203,7 +204,7 @@ final class WorkflowStore: ObservableObject {
         switch WorkflowEditCore.updated(workflows[index].steps[stepIndex],
                                         selectors: selectors, value: value, url: url,
                                         note: note, sensitive: sensitive,
-                                        assertion: assertion) {
+                                        assertion: assertion, repeatCount: repeatCount) {
         case .failure(let failure):
             return failure
         case .success(let step):
@@ -269,10 +270,19 @@ final class WorkflowStore: ObservableObject {
         guard !steps.isEmpty else { return .lastStep }
         guard steps.count <= WorkflowEditCore.maxSteps else { return .tooManySteps }
         for step in steps where !WorkflowLogic.isValid(step) {
-            if step.kind == .navigate {
+            switch step.kind {
+            case .navigate:
                 return step.url?.isEmpty == false ? .invalidURL : .missingURL
+            case .assert, .ifCondition:
+                return .invalidAssertion
+            case .repeatBlock:
+                return .invalidRepeatCount
+            default:
+                return .invalidSelector
             }
-            return .invalidSelector
+        }
+        if let failure = WorkflowEditCore.flowValidation(steps) {
+            return failure
         }
         workflows[index].steps = steps
         touch(index)

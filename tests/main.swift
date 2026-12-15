@@ -9834,6 +9834,330 @@ func testWorkflowAssertCore() {
 }
 testWorkflowAssertCore()
 
+func testWorkflowFlowCore() {
+    let condTrue = Workflow.Assertion(type: .textPresent, expected: "Ready")
+    func marker(_ kind: Workflow.Step.Kind, repeatCount: Int? = nil) -> Workflow.Step {
+        Workflow.Step(kind: kind, repeatCount: repeatCount)
+    }
+    func ifStep(_ assertion: Workflow.Assertion? = nil) -> Workflow.Step {
+        Workflow.Step(kind: .ifCondition, assertion: assertion ?? condTrue)
+    }
+    func click(_ name: String) -> Workflow.Step {
+        Workflow.Step(kind: .click, selectors: ["#\(name)"])
+    }
+    func drive(_ steps: [Workflow.Step], conditions: [Bool], failAt: Int? = nil)
+        -> (ran: [Int], conditions: [Int], final: WorkflowFlowCore.Action) {
+        guard case .success(let program) = WorkflowFlowCore.compile(steps: steps) else {
+            return ([], [], .fail(.executionLimit))
+        }
+        var state = WorkflowFlowCore.FlowState(program: program)
+        var action = state.start()
+        var ran: [Int] = []
+        var asked: [Int] = []
+        var ci = 0
+        var safety = 0
+        while safety < 5000 {
+            safety += 1
+            switch action {
+            case .runStep(let index):
+                ran.append(index)
+                action = state.afterStep(ok: failAt != index)
+            case .evaluateCondition(let index, _, _):
+                asked.append(index)
+                let matched = ci < conditions.count ? conditions[ci] : false
+                ci += 1
+                action = state.afterCondition(matched: matched)
+            case .finish, .fail:
+                return (ran, asked, action)
+            }
+        }
+        return (ran, asked, .fail(.executionLimit))
+    }
+
+    // 合法编译
+    let ifElse = [ifStep(), click("then"), marker(.elseBranch), click("else"),
+                  marker(.endIf), click("after")]
+    if case .success(let program) = WorkflowFlowCore.compile(steps: ifElse) {
+        check("控制流：if/else 编译成功并生成跳转表",
+              program.jumps[0] == 3 && program.elseJumps[2] == 5)
+    } else { check("控制流：if/else 编译成功并生成跳转表", false) }
+    let trueRun = drive(ifElse, conditions: [true])
+    check("控制流：if 真走 then 跳过 else",
+          trueRun.ran == [1, 5] && trueRun.conditions == [0] && trueRun.final == .finish,
+          "\(trueRun)")
+    let falseRun = drive(ifElse, conditions: [false])
+    check("控制流：if 假走 else", falseRun.ran == [3, 5] && falseRun.final == .finish,
+          "\(falseRun)")
+    let noElse = [ifStep(), click("then"), marker(.endIf), click("after")]
+    let skip = drive(noElse, conditions: [false])
+    check("控制流：无 else 为假跳过整块",
+          skip.ran == [3] && skip.final == .finish, "\(skip)")
+    let nestedIf = [ifStep(), ifStep(), click("inner"), marker(.endIf),
+                    marker(.endIf), click("tail")]
+    let nestedFalse = drive(nestedIf, conditions: [false, true])
+    let nestedTrueFalse = drive(nestedIf, conditions: [true, false])
+    let nestedTrue = drive(nestedIf, conditions: [true, true])
+    check("控制流：嵌套 if 分支正确",
+          nestedFalse.ran == [5] && nestedTrueFalse.ran == [5] && nestedTrue.ran == [2, 5])
+
+    let repeat3 = [marker(.repeatBlock, repeatCount: 3), click("body"),
+                   marker(.endRepeat), click("after")]
+    let r3 = drive(repeat3, conditions: [])
+    check("控制流：repeat 3 执行 3 次",
+          r3.ran == [1, 1, 1, 3] && r3.final == .finish, "\(r3)")
+
+    let repeat1 = [marker(.repeatBlock, repeatCount: 1), click("body"), marker(.endRepeat)]
+    check("控制流：repeat 1 执行一次", drive(repeat1, conditions: []).ran == [1])
+    let nestedRepeat = [marker(.repeatBlock, repeatCount: 2), marker(.repeatBlock, repeatCount: 2),
+                        click("body"), marker(.endRepeat), marker(.endRepeat)]
+    check("控制流：嵌套 repeat 执行 4 次",
+          drive(nestedRepeat, conditions: []).ran == [2, 2, 2, 2])
+    let repeatIf = [marker(.repeatBlock, repeatCount: 2), ifStep(),
+                    click("yes"), marker(.elseBranch), click("no"), marker(.endIf),
+                    marker(.endRepeat)]
+    check("控制流：repeat 内 if",
+          drive(repeatIf, conditions: [true, false]).ran == [2, 4])
+    let ifRepeat = [ifStep(), marker(.repeatBlock, repeatCount: 2), click("body"),
+                    marker(.endRepeat), marker(.endIf)]
+    check("控制流：if 内 repeat",
+          drive(ifRepeat, conditions: [true]).ran == [2, 2])
+    let emptyRepeat = [marker(.repeatBlock, repeatCount: 5), marker(.endRepeat), click("next")]
+    check("控制流：空循环体跳过并继续",
+          drive(emptyRepeat, conditions: []).ran == [2])
+
+    // 失败/超限
+    let stopFail = drive(repeat3, conditions: [], failAt: 1)
+    check("控制流：循环体失败立即停并报 stepFailed",
+          stopFail.ran == [1] && stopFail.final == .fail(.stepFailed(index: 1)), "\(stopFail)")
+    let limitSteps = [
+        marker(.repeatBlock, repeatCount: 50),
+        marker(.repeatBlock, repeatCount: 50),
+        marker(.repeatBlock, repeatCount: 50),
+        click("spin"),
+        marker(.endRepeat), marker(.endRepeat), marker(.endRepeat),
+    ]
+    let limited = drive(limitSteps, conditions: [])
+    check("控制流：执行上限 500 返回 executionLimit",
+          limited.final == .fail(.executionLimit) && limited.ran.count <= 500
+          && limited.ran.allSatisfy { $0 == 3 }, "\(limited.final) ran=\(limited.ran.count)")
+
+    // 编译拒绝
+    func compiles(_ steps: [Workflow.Step]) -> Bool {
+        if case .success = WorkflowFlowCore.compile(steps: steps) { return true }
+        return false
+    }
+    func failKind(_ steps: [Workflow.Step]) -> WorkflowFlowCore.Failure? {
+        if case .failure(let failure) = WorkflowFlowCore.compile(steps: steps) { return failure }
+        return nil
+    }
+    check("控制流：孤立 endIf 被拒", failKind([click("a"), marker(.endIf)]) == .orphanMarker)
+    check("控制流：未闭合 if 被拒", failKind([ifStep(), click("a")]) == .unmatchedIf)
+    check("控制流：未闭合 repeat 被拒",
+          failKind([marker(.repeatBlock, repeatCount: 2), click("a")]) == .unmatchedRepeat)
+    check("控制流：重复 else 被拒",
+          failKind([ifStep(), marker(.elseBranch), marker(.elseBranch), marker(.endIf)]) == .duplicateElse)
+    check("控制流：缺少断言的 if 被拒",
+          failKind([ifStep(Workflow.Assertion(type: .textPresent, expected: " ")), marker(.endIf)]) == .invalidAssertion)
+    check("控制流：次数 0 / 51 / nil 被拒",
+          failKind([marker(.repeatBlock, repeatCount: 0), marker(.endRepeat)]) == .invalidRepeatCount
+          && failKind([marker(.repeatBlock, repeatCount: 51), marker(.endRepeat)]) == .invalidRepeatCount
+          && failKind([marker(.repeatBlock), marker(.endRepeat)]) == .invalidRepeatCount)
+    var deep: [Workflow.Step] = []
+    for _ in 0..<6 { deep.append(ifStep()) }
+    for _ in 0..<6 { deep.append(marker(.endIf)) }
+    check("控制流：嵌套 6 层被拒", failKind(deep) == .tooDeep)
+    var fiveDeep: [Workflow.Step] = []
+    for _ in 0..<5 { fiveDeep.append(ifStep()) }
+    for _ in 0..<5 { fiveDeep.append(marker(.endIf)) }
+    check("控制流：嵌套 5 层允许", compiles(fiveDeep))
+    let tooMany = (0..<201).map { _ in click("a") }
+    check("控制流：步骤超过 200 被拒", failKind(tooMany) == .tooManySteps)
+
+    // 编辑/模型兼容
+    let ins = WorkflowEditCore.inserted([], at: 0, step: marker(.repeatBlock, repeatCount: 2))
+    if case .success(let insertedMarker) = ins {
+        check("控制流编辑：可插入标记步并带次数",
+              insertedMarker.count == 1 && insertedMarker[0].kind == .repeatBlock
+              && insertedMarker[0].repeatCount == 2)
+    } else { check("控制流编辑：可插入标记步并带次数", false) }
+    let badIns = WorkflowEditCore.inserted([], at: 0, step: marker(.repeatBlock, repeatCount: 99))
+    check("控制流编辑：非法次数插入被拒", badIns == .failure(.invalidRepeatCount))
+    let ifIns = WorkflowEditCore.inserted([], at: 0, step: ifStep())
+    if case .success(let insertedIf) = ifIns {
+        check("控制流编辑：合法 if 可插入", insertedIf.count == 1 && insertedIf[0].kind == .ifCondition)
+    } else { check("控制流编辑：合法 if 可插入", false) }
+    let data = #"{"id":"00000000-0000-0000-0000-000000000009","kind":"click","selectors":["a"],"sensitive":false}"#.data(using: .utf8)!
+    let decoded = try? JSONDecoder().decode(Workflow.Step.self, from: data)
+    check("控制流模型：旧步骤缺 repeatCount 解码为 nil", decoded?.repeatCount == nil)
+    let encoded = try? JSONEncoder().encode(marker(.repeatBlock, repeatCount: 7))
+    let decodedNew = encoded.flatMap { try? JSONDecoder().decode(Workflow.Step.self, from: $0) }
+    check("控制流模型：repeatCount 往返", decodedNew?.repeatCount == 7
+          && decodedNew?.kind == .repeatBlock)
+    check("控制流编辑：深度缩进计算",
+          WorkflowFlowCore.depths(of: ifElse) == [0, 1, 0, 1, 0, 0])
+    check("控制流编辑：不平衡整份校验失败",
+          WorkflowEditCore.flowValidation([ifStep(), click("a")]) == .invalidFlow)
+}
+testWorkflowFlowCore()
+
+func testWorkspaceSearchCore() {
+    let fm = FileManager.default
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("desire-ws-search-\(UUID().uuidString)", isDirectory: true)
+    do {
+        try fm.createDirectory(at: root.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appendingPathComponent("node_modules/pkg"),
+                               withIntermediateDirectories: true)
+        func write(_ relative: String, _ text: String, encoding: String.Encoding = .utf8) throws {
+            let url = root.appendingPathComponent(relative)
+            try fm.createDirectory(at: url.deletingLastPathComponent(),
+                                   withIntermediateDirectories: true)
+            guard let data = text.data(using: encoding) else {
+                throw NSError(domain: "encode", code: 1)
+            }
+            try data.write(to: url)
+        }
+        try write("a.txt", "Hello World\nfoo bar\nsecond foo word\nfood bar\n")
+        try write("root.md", "Title root\nFoo here\n")
+        try write("sub/b.md", "# Title\nFoo Foo\n")
+        try write(".git/config", "foo git secret\n")
+        try write("node_modules/pkg/x.js", "foo dependency\n")
+        try write("utf16.txt", "héllo foo\nsecond\n", encoding: .utf16LittleEndian)
+        // 手动加 UTF-16LE BOM（String.data(.utf16LittleEndian) 不带 BOM）。
+        let utf16URL = root.appendingPathComponent("utf16.txt")
+        let utf16Body = try Data(contentsOf: utf16URL)
+        try Data([0xFF, 0xFE]).write(to: utf16URL)
+        let handle = try FileHandle(forWritingTo: utf16URL)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: utf16Body)
+        try handle.close()
+        let gbEncoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+            CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        try write("gb.txt", "中文 foo\n", encoding: gbEncoding)
+        try Data([0x66, 0x6F, 0x6F, 0x00, 0xFF, 0xFE]).write(to: root.appendingPathComponent("image.bin"))
+        var bigData = Data("foo\n".utf8)
+        bigData.append(Data(repeating: 0x61, count: WorkspaceSearchCore.maxFileBytes + 10))
+        try bigData.write(to: root.appendingPathComponent("big.txt"))
+
+        func run(_ query: WorkspaceSearchCore.Query) throws -> WorkspaceSearchCore.Result {
+            try query.validate()
+            return try WorkspaceSearchCore.search(root: root, query: query)
+        }
+        let literal = WorkspaceSearchCore.Query(text: "foo", glob: "a.txt")
+        let base = try run(literal)
+        check("工作区搜索：字面量忽略大小写、行号列号正确、排序稳定",
+              base.matches.map(\.line) == [2, 3, 4]
+              && base.matches.map(\.column) == [1, 8, 1]
+              && base.matches[1].text == "second foo word"
+              && base.matches.allSatisfy { $0.path == "a.txt" }
+              && base.filesScanned >= 1 && base.bytesScanned > 0,
+              "\(base.matches.map { ($0.line, $0.column) })")
+        let whole = try run(WorkspaceSearchCore.Query(text: "foo", glob: "a.txt", wholeWord: true))
+        check("工作区搜索：wholeWord 排除 food", whole.matches.map(\.line) == [2, 3],
+              "\(whole.matches.map(\.line))")
+        let caseSensitive = try run(WorkspaceSearchCore.Query(
+            text: "Foo", glob: "sub/*.md", caseSensitive: true))
+        let caseSensitiveMiss = try run(WorkspaceSearchCore.Query(
+            text: "foo", glob: "sub/*.md", caseSensitive: true))
+        check("工作区搜索：caseSensitive 区分大小写",
+              caseSensitive.matches.count == 2
+              && caseSensitive.matches.map(\.column) == [1, 5]
+              && caseSensitiveMiss.matches.isEmpty)
+        let regexHit = try run(WorkspaceSearchCore.Query(text: "sec\\w+ foo", mode: .regex,
+                                                         glob: "a.txt"))
+        let regexEmpty = try run(WorkspaceSearchCore.Query(text: "Foo", mode: .regex,
+                                                           glob: "sub/*.md", caseSensitive: true))
+        check("工作区搜索：regex 命中与大小写选项",
+              regexHit.matches.count == 1 && regexHit.matches[0].line == 3
+              && regexHit.matches[0].column == 1 && regexEmpty.matches.count == 2)
+        func failure(_ query: WorkspaceSearchCore.Query) -> WorkspaceSearchCore.Failure? {
+            do { try query.validate(); return nil } catch { return error as? WorkspaceSearchCore.Failure }
+        }
+        check("工作区搜索：空查询/非法正则/嵌套量词/超长被拒",
+              failure(WorkspaceSearchCore.Query(text: "   ")) == .emptyQuery
+              && failure(WorkspaceSearchCore.Query(text: "(", mode: .regex)) == .invalidRegex
+              && failure(WorkspaceSearchCore.Query(text: "(a+)+", mode: .regex)) == .unsafeRegex
+              && failure(WorkspaceSearchCore.Query(text: String(repeating: "a", count: 201),
+                                                   mode: .regex)) == .queryTooLong
+              && failure(WorkspaceSearchCore.Query(text: String(repeating: "a", count: 501))) == .queryTooLong)
+        check("工作区搜索：context/maxResults 越界被拒",
+              failure(WorkspaceSearchCore.Query(text: "foo", contextLines: 3)) == .invalidContext
+              && failure(WorkspaceSearchCore.Query(text: "foo", maxResults: 0)) == .invalidMaxResults
+              && failure(WorkspaceSearchCore.Query(text: "foo", maxResults: 201)) == .invalidMaxResults)
+        check("工作区搜索：glob 匹配规则（*/?/**/**/）",
+              WorkspaceSearchCore.globMatch(pattern: "*.md", relativePath: "sub/b.md")
+              && !WorkspaceSearchCore.globMatch(pattern: "src/*.swift", relativePath: "src/a/b.swift")
+              && WorkspaceSearchCore.globMatch(pattern: "src/**/*.swift", relativePath: "src/a/b.swift")
+              && WorkspaceSearchCore.globMatch(pattern: "**/*.md", relativePath: "root.md")
+              && WorkspaceSearchCore.globMatch(pattern: "src/?.swift", relativePath: "src/a.swift")
+              && !WorkspaceSearchCore.globMatch(pattern: "src/?.swift", relativePath: "src/ab.swift"))
+        let md = try run(WorkspaceSearchCore.Query(text: "Title", glob: "**/*.md"))
+        check("工作区搜索：glob 过滤与相对路径排序",
+              md.matches.map(\.path) == ["root.md", "sub/b.md"]
+              && md.matches.map(\.line) == [1, 1],
+              "\(md.matches.map { "\($0.path):\($0.line)" })")
+        let context1 = try run(WorkspaceSearchCore.Query(text: "foo", glob: "a.txt",
+                                                         contextLines: 1))
+        let first = context1.matches[0]
+        let last = context1.matches[2]
+        check("工作区搜索：context 1 前后行正确",
+              first.before == ["Hello World"] && first.after == ["second foo word"]
+              && last.before == ["second foo word"] && last.after == [],
+              "\(first.before) \(first.after) / \(last.before) \(last.after)")
+        let context2 = try run(WorkspaceSearchCore.Query(text: "food", glob: "a.txt",
+                                                         contextLines: 2))
+        check("工作区搜索：context 2 取到更多前文、无上下文时为空",
+              context2.matches.count == 1
+              && context2.matches[0].before == ["foo bar", "second foo word"]
+              && context2.matches[0].after == []
+              && base.matches[0].before.isEmpty && base.matches[0].after.isEmpty,
+              "\(context2.matches.first?.before ?? [])")
+        let ignored = try run(WorkspaceSearchCore.Query(text: "foo", glob: "*.js"))
+        let ignoredGit = try run(WorkspaceSearchCore.Query(text: "foo", glob: "config"))
+        check("工作区搜索：跳过 .git / node_modules",
+              ignored.matches.isEmpty && ignoredGit.matches.isEmpty
+              && ignored.filesSkipped >= 1,
+              "\(ignored.matches) \(ignoredGit.matches)")
+        let binary = try run(WorkspaceSearchCore.Query(text: "foo", glob: "*.bin"))
+        let big = try run(WorkspaceSearchCore.Query(text: "foo", glob: "big.txt"))
+        check("工作区搜索：二进制与超 2MB 文件跳过",
+              binary.matches.isEmpty && binary.binarySkipped >= 1
+              && big.matches.isEmpty && big.filesSkipped >= 1,
+              "bin=\(binary.binarySkipped) bigSkipped=\(big.filesSkipped)")
+        let utf = try run(WorkspaceSearchCore.Query(text: "foo", glob: "utf16.txt"))
+        let gb = try run(WorkspaceSearchCore.Query(text: "foo", glob: "gb.txt"))
+        check("工作区搜索：UTF-16 与 GB18030 解码命中、中文列号正确",
+              utf.matches.count == 1 && utf.matches[0].line == 1
+              && utf.matches[0].column == 7
+              && gb.matches.count == 1 && gb.matches[0].column == 4
+              && gb.matches[0].text.hasPrefix("中文"),
+              "\(utf.matches) \(gb.matches)")
+        let truncated = try run(WorkspaceSearchCore.Query(text: "Foo", glob: "**/*.md",
+                                                          maxResults: 1))
+        let exact = try run(WorkspaceSearchCore.Query(text: "Foo", glob: "**/*.md",
+                                                       maxResults: 3))
+        check("工作区搜索：maxResults 截断标记正确",
+              truncated.matches.count == 1 && truncated.matchesTruncated && truncated.truncated
+              && !truncated.filesTruncated
+              && exact.matches.count == 3 && !exact.matchesTruncated && !exact.truncated,
+              "trunc=\(truncated.matches.count),\(truncated.matchesTruncated) exact=\(exact.matches.count),\(exact.matchesTruncated)")
+        do {
+            _ = try WorkspaceSearchCore.search(
+                root: root.appendingPathComponent("missing-dir"),
+                query: WorkspaceSearchCore.Query(text: "foo"))
+            check("工作区搜索：不存在路径报错", false)
+        } catch {
+            check("工作区搜索：不存在路径报错",
+                  (error as? WorkspaceSearchCore.Failure) == .pathNotFound)
+        }
+    } catch {
+        check("工作区搜索：夹具准备", false, "\(error)")
+    }
+    try? fm.removeItem(at: root)
+}
+testWorkspaceSearchCore()
+
 func testFrameAnimationCore() {
     let a = UUID(), b = UUID(), c = UUID(), hidden = UUID()
     let layers = [(id: a, visible: true), (id: b, visible: true),

@@ -276,6 +276,7 @@ scroll
 scrollAt
 searchBook
 searchConversations
+searchFiles
 searchHistory
 searchLibrary
 searchNotes

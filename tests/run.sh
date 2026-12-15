@@ -293,6 +293,7 @@ SOURCES=(
   apps/macos/Desire/Features/Workflows/Workflow.swift
   apps/macos/Desire/Features/Workflows/WorkflowEditCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowAssertCore.swift
+  apps/macos/Desire/Features/Workflows/WorkflowFlowCore.swift
   apps/macos/Desire/Features/VideoPro/VideoAnimationExportCore.swift
   apps/macos/Desire/Features/Settings/SiteSettingsOverviewCore.swift
   apps/macos/Desire/Features/Agent/SkillHistoryCore.swift
@@ -318,6 +319,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentHistoryBucketing.swift
   apps/macos/Desire/Features/Agent/AllowlistDefaults.swift
   apps/macos/Desire/Features/Agent/FileReadCore.swift
+  apps/macos/Desire/Features/Agent/WorkspaceSearchCore.swift
   apps/macos/Desire/Features/Agent/DirectoryListCore.swift
   apps/ios/DesireRemote/RemoteModels.swift
   apps/macos/Desire/Features/Agent/AgentApproval.swift

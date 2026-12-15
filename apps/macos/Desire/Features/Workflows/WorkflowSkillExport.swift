@@ -52,6 +52,17 @@ nonisolated enum WorkflowSkillExport {
             case .urlContains: return "\(index + 1). 断言地址包含 `\(assertion.expected ?? "")`"
             case .valueEquals: return "\(index + 1). 断言 \(readable) 的值等于 `\(assertion.expected ?? "")`"
             }
+        case .ifCondition:
+            let condition = step.assertion.map { "\($0.type.rawValue) \($0.expected ?? step.selectors.first ?? "")" } ?? ""
+            return "\(index + 1). if \(condition) then:"
+        case .elseBranch:
+            return "\(index + 1). else:"
+        case .endIf:
+            return "\(index + 1). end if"
+        case .repeatBlock:
+            return "\(index + 1). repeat \(step.repeatCount ?? 2) times:"
+        case .endRepeat:
+            return "\(index + 1). end repeat"
         }
     }
 

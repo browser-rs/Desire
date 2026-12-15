@@ -52,15 +52,58 @@ enum WorkflowPlayer {
         }
         var results: [StepResult] = []
         var failed = false
-        for (index, step) in steps.enumerated() {
-            let (ok, message) = await perform(step, index: index, in: webView)
-            let assertionType = step.kind == .assert ? step.assertion?.type.rawValue : nil
-            results.append(StepResult(index: index, kind: step.kind, ok: ok, message: message,
-                                      assertionType: assertionType))
-            if !ok { failed = true; break }
-            try? await Task.sleep(for: .milliseconds(120))
+        switch WorkflowFlowCore.compile(steps: steps) {
+        case .failure(let failure):
+            failed = true
+            let kind = steps.first?.kind ?? .navigate
+            results.append(StepResult(index: 0, kind: kind, ok: false,
+                                      message: "flow error: \(failure.rawValue)"))
+        case .success(let program):
+            var state = WorkflowFlowCore.FlowState(program: program)
+            var action = state.start()
+            flowLoop: while true {
+                switch action {
+                case .runStep(let index):
+                    let step = steps[index]
+                    let (ok, message) = await perform(step, index: index, in: webView)
+                    let assertionType = step.kind == .assert ? step.assertion?.type.rawValue : nil
+                    results.append(StepResult(index: index, kind: step.kind, ok: ok,
+                                              message: message, assertionType: assertionType))
+                    if !ok {
+                        failed = true
+                        action = state.afterStep(ok: false)
+                        continue
+                    }
+                    try? await Task.sleep(for: .milliseconds(120))
+                    action = state.afterStep(ok: true)
+                case .evaluateCondition(let index, let assertion, let selectors):
+                    let snapshot = await pageSnapshot(webView, selectors: selectors)
+                    let evaluated = WorkflowAssertCore.evaluate(assertion: assertion,
+                                                                selectors: selectors,
+                                                                page: snapshot)
+                    let branch = evaluated.ok ? "then" : "else"
+                    results.append(StepResult(index: index, kind: .ifCondition, ok: true,
+                                              message: "if: \(evaluated.detail) — \(branch)",
+                                              assertionType: assertion.type.rawValue))
+                    try? await Task.sleep(for: .milliseconds(30))
+                    action = state.afterCondition(matched: evaluated.ok)
+                case .finish:
+                    break flowLoop
+                case .fail(let flowFailure):
+                    failed = true
+                    if case .executionLimit = flowFailure {
+                        results.append(StepResult(
+                            index: steps.count, kind: .repeatBlock, ok: false,
+                            message: "flow error: \(WorkflowFlowCore.Failure.executionLimit.rawValue)"))
+                    }
+                    break flowLoop
+                }
+            }
         }
-        let passed = results.allSatisfy(\.ok) && results.count == steps.count
+        if results.count > WorkflowFlowCore.executionLimit {
+            results = Array(results.prefix(WorkflowFlowCore.executionLimit))
+        }
+        let passed = !failed && results.allSatisfy(\.ok)
         let screenshotPath: String? = failed
             ? await captureFailureScreenshot(webView: webView, workflowID: workflow.id, runID: runID)
             : nil
@@ -110,6 +153,8 @@ enum WorkflowPlayer {
     private static func perform(_ step: Workflow.Step, index: Int,
                                 in webView: WKWebView) async -> (Bool, String) {
         switch step.kind {
+        case .ifCondition, .elseBranch, .endIf, .repeatBlock, .endRepeat:
+            return (false, "control-flow marker is not a page step")
         case .navigate:
             guard let raw = step.url, let url = URL(string: raw) else { return (false, "invalid URL") }
             if webView.url?.absoluteString == raw { return (true, "already there") }
@@ -243,6 +288,8 @@ enum WorkflowPlayer {
         let selectors = jsLiteral(step.selectors)
         let value = jsLiteral(step.value ?? "")
         switch step.kind {
+        case .ifCondition, .elseBranch, .endIf, .repeatBlock, .endRepeat:
+            return "flow-marker"
         case .click:
             return """
             (function(){

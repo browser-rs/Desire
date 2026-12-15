@@ -22,6 +22,51 @@ extension AutomationServer {
         return row
     }
 
+    /// 工作区全文搜索（v0.9.26 ②-1）：与 `searchFiles` 工具同一套纯逻辑与访问闸门。
+    static func workspaceSearch(body: [String: Any]) -> [String: Any] {
+        let text = Self.string(body, "query") ?? Self.string(body, "text") ?? ""
+        let rawPath = Self.string(body, "path") ?? ""
+        let target: URL
+        switch AgentWorkspace.shared.resolve(rawPath, write: false) {
+        case .denied(let reason):
+            return ["ok": false, "error": reason]
+        case .granted(let url):
+            target = rawPath.isEmpty ? AgentWorkspace.shared.directory : url
+        }
+        var query = WorkspaceSearchCore.Query(text: text)
+        if let modeRaw = Self.string(body, "mode"), !modeRaw.isEmpty {
+            guard let mode = WorkspaceSearchCore.Mode(rawValue: modeRaw.lowercased()) else {
+                return ["ok": false, "error": "mode must be literal or regex"]
+            }
+            query.mode = mode
+        }
+        if let glob = Self.string(body, "glob"), !glob.isEmpty { query.glob = glob }
+        query.caseSensitive = body["caseSensitive"] as? Bool ?? false
+        query.wholeWord = body["wholeWord"] as? Bool ?? false
+        if let context = body["context"] as? Int { query.contextLines = context }
+        if let maxResults = body["maxResults"] as? Int { query.maxResults = maxResults }
+        do {
+            try query.validate()
+            let result = try WorkspaceSearchCore.search(root: target, query: query)
+            let rows: [[String: Any]] = result.matches.map { match in
+                ["path": match.path, "line": match.line, "column": match.column,
+                 "text": match.text, "before": match.before, "after": match.after]
+            }
+            return ["ok": true, "root": target.path, "matches": rows,
+                    "filesScanned": result.filesScanned,
+                    "filesSkipped": result.filesSkipped,
+                    "binarySkipped": result.binarySkipped,
+                    "bytesScanned": result.bytesScanned,
+                    "truncated": result.truncated,
+                    "matchesTruncated": result.matchesTruncated,
+                    "filesTruncated": result.filesTruncated]
+        } catch let failure as WorkspaceSearchCore.Failure {
+            return ["ok": false, "error": failure.rawValue]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     static func agentTasks() throws -> [String: Any] {
         let tasks = AgentScheduler.shared.tasks.map { t -> [String: Any] in
             var row: [String: Any] = ["name": t.name, "prompt": t.prompt, "enabled": t.isEnabled,
@@ -948,6 +993,7 @@ extension AutomationServer {
              if let value = step.value { row["value"] = value }
              if let url = step.url { row["url"] = url }
              if let note = step.note { row["note"] = note }
+             if let repeatCount = step.repeatCount { row["repeatCount"] = repeatCount }
              if let assertion = step.assertion {
                  var a: [String: Any] = ["type": assertion.type.rawValue]
                  if let expected = assertion.expected { a["expected"] = expected }
@@ -1020,7 +1066,8 @@ extension AutomationServer {
                 url: Self.string(body, "url"),
                 note: Self.string(body, "note"),
                 sensitive: body["sensitive"] as? Bool,
-                assertion: Self.parseWorkflowAssertion(body["assertion"]))
+                assertion: Self.parseWorkflowAssertion(body["assertion"]),
+                repeatCount: body["repeatCount"] as? Int)
         case "move":
             guard let from = body["from"] as? Int, let to = body["to"] as? Int else {
                 return ["error": "from / to required"]
@@ -1034,21 +1081,44 @@ extension AutomationServer {
             } else {
                 return ["error": "step id or index required"]
             }
+        case "replace":
+            guard let rawSteps = body["steps"] as? [[String: Any]] else {
+                return ["error": "steps array required"]
+            }
+            var parsed: [Workflow.Step] = []
+            for row in rawSteps {
+                guard let rawKind = Self.string(row, "kind"),
+                      let kind = Workflow.Step.Kind(rawValue: rawKind) else {
+                    return ["error": "invalid step kind"]
+                }
+                let id = Self.string(row, "id").flatMap { UUID(uuidString: $0) } ?? UUID()
+                parsed.append(Workflow.Step(
+                    id: id, kind: kind,
+                    selectors: row["selectors"] as? [String] ?? [],
+                    value: Self.string(row, "value"),
+                    url: Self.string(row, "url"),
+                    sensitive: row["sensitive"] as? Bool ?? false,
+                    note: Self.string(row, "note"),
+                    assertion: Self.parseWorkflowAssertion(row["assertion"]),
+                    repeatCount: row["repeatCount"] as? Int))
+            }
+            failure = store.replaceSteps(workflow.id, steps: parsed)
         case "insert":
             guard let index = body["index"] as? Int else { return ["error": "index required"] }
             guard let rawKind = Self.string(body, "kind"),
                   let kind = Workflow.Step.Kind(rawValue: rawKind) else {
-                return ["error": "kind required (navigate|waitFor|key|assert)"]
+                return ["error": "kind required (navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat)"]
             }
             let step = Workflow.Step(kind: kind,
                                      selectors: body["selectors"] as? [String] ?? [],
                                      value: Self.string(body, "value"),
                                      url: Self.string(body, "url"),
                                      note: Self.string(body, "note"),
-                                     assertion: Self.parseWorkflowAssertion(body["assertion"]))
+                                     assertion: Self.parseWorkflowAssertion(body["assertion"]),
+                                     repeatCount: body["repeatCount"] as? Int)
             failure = store.insertStep(workflow.id, at: index, step: step)
         default:
-            return ["error": "unknown op '\(op)' (update|move|delete|insert)"]
+            return ["error": "unknown op '\(op)' (update|move|delete|insert|replace)"]
         }
         if let failure { return ["error": failure.rawValue] }
         guard let updated = store.workflows.first(where: { $0.id == workflow.id }) else {

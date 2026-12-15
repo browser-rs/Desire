@@ -514,6 +514,56 @@ c.addEventListener('click', function(ev) {
             _write_plain("EVAL-PDFCMP-DONE", "chatcmpl-pdfcmp-done")
             return
 
+        # E94 工作区全文搜索（v0.9.26 ②-1）：模型调用 searchFiles 找唯一标记，
+        # 工具结果应带 file:line: 与匹配行；非法正则路径返回 Error: 且不崩溃。
+        if "EVAL-SEARCH" in mode_text:
+            _tool_text = " ".join(
+                (m.get("content") if isinstance(m.get("content"), str)
+                 else json.dumps(m.get("content"), ensure_ascii=False))
+                for m in round_msgs if m.get("role") == "tool")
+            record["searchMain"] = True
+            record["searchToolText"] = _tool_text[:4000]
+            if "EVAL-SEARCH-BAD" in mode_text:
+                record["searchBad"] = True
+                if not has_tool:
+                    call = {"index": 0, "id": "call_search_bad", "type": "function",
+                            "function": {"name": "searchFiles",
+                                         "arguments": json.dumps({"query": "(", "mode": "regex"})}}
+                    chunk = {"id": "chatcmpl-searchbad", "object": "chat.completion.chunk",
+                             "created": int(time.time()), "model": model,
+                             "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                                  "tool_calls": [call]},
+                                          "finish_reason": None}]}
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                    done = {"id": "chatcmpl-searchbad", "object": "chat.completion.chunk",
+                            "created": int(time.time()), "model": model,
+                            "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                    self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush(); self.close_connection = True
+                    return
+                _write_plain("EVAL-SEARCH-BAD-DONE", "chatcmpl-searchbad-done")
+                return
+            if not has_tool:
+                call = {"index": 0, "id": "call_search", "type": "function",
+                        "function": {"name": "searchFiles",
+                                     "arguments": json.dumps({"query": "EVAL-SEARCH-NEEDLE"})}}
+                chunk = {"id": "chatcmpl-search", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                              "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-search", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            _write_plain("EVAL-SEARCH-DONE", "chatcmpl-search-done")
+            return
+
         # 附件扫描（v0.9.20 H0 / E77）：在整份请求体里找附件块带来的编号——
         # 编号只可能来自 `<attachment>` 块（提示词里没有它）。
         if "ATTACHSCAN" in mode_text and not has_tool:
@@ -3642,6 +3692,170 @@ def case_pdf_compare():
     check("E93 报告含 changed 页与变更行",
           "## Page 1" in got and "changed" in got and "Version 2" in got and "Version 1" in got,
           got[:400])
+
+
+def case_search_files():
+    """E94 searchFiles（v0.9.26 ②-1）：隔离工作区种文件后脚本模型调用 searchFiles，
+    工具回执含期望路径:行号与匹配行；非法正则调用返回 Error: 而不崩溃。"""
+    ensure_full_access()
+    workspace = pathlib.Path(bridge("GET", "/state").get("agentWorkspace") or
+                             (data_dir() and os.path.join(data_dir(), "agent-workspace")))
+    workspace.mkdir(parents=True, exist_ok=True)
+    name = f"eval-search-{uuid.uuid4().hex[:8]}.txt"
+    target = workspace / name
+    try:
+        target.write_text("alpha line\nEVAL-SEARCH-NEEDLE target line\ntrailing line\n",
+                          encoding="utf-8")
+        new_agent_conversation()
+        run_case("EVAL-SEARCH find the marker")
+        deadline = time.time() + 90
+        got = ""
+        answer = ""
+        while time.time() < deadline:
+            msgs = bridge("GET", "/agent/messages").get("messages") or []
+            assistant = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+            answer = assistant.get("content") or ""
+            reqs = [r for r in result_requests()
+                    if r.get("searchMain") and not r.get("searchBad")
+                    and "EVAL-SEARCH" in (r.get("lastUserFull") or "")]
+            got = next((r.get("searchToolText") or "" for r in reqs if r.get("searchToolText")), "")
+            if "EVAL-SEARCH-DONE" in answer and got:
+                break
+            time.sleep(0.5)
+        check("E94 主回合完成", "EVAL-SEARCH-DONE" in answer, answer[:120])
+        check("E94 searchFiles 回执含路径:行号与匹配行",
+              f"{name}:2:" in got and "EVAL-SEARCH-NEEDLE target line" in got, got[:300])
+        check("E94 searchFiles 回执是带计数的 Markdown 输出",
+              "Matches for" in got and "file(s) scanned" in got, got[:200])
+        new_agent_conversation()
+        run_case("EVAL-SEARCH-BAD go")
+        deadline = time.time() + 90
+        bad_text = ""
+        bad_answer = ""
+        while time.time() < deadline:
+            msgs = bridge("GET", "/agent/messages").get("messages") or []
+            assistant = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+            bad_answer = assistant.get("content") or ""
+            reqs = [r for r in result_requests()
+                    if r.get("searchMain") and r.get("searchBad")
+                    and "EVAL-SEARCH-BAD" in (r.get("lastUserFull") or "")]
+            bad_text = next((r.get("searchToolText") or "" for r in reqs if r.get("searchToolText")), "")
+            if "EVAL-SEARCH-BAD-DONE" in bad_answer and bad_text:
+                break
+            time.sleep(0.5)
+        check("E94 非法正则调用完成不崩溃",
+              "EVAL-SEARCH-BAD-DONE" in bad_answer, bad_answer[:120])
+        check("E94 非法正则回执以 Error: 开头",
+              bad_text.startswith("Error:") and "regular expression" in bad_text.lower(),
+              bad_text[:200])
+    finally:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+
+
+def case_workflow_flow():
+    """E95 工作流控制流（v0.9.26 ③-1）：本地夹具页 + 桥 replace 写入 if/else/repeat，
+    run 验证返回结果顺序与执行次数、分支真假与非法整份编辑被拒。"""
+    import http.server as _http
+
+    class Page(_http.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            body = ("<!doctype html><title>E95 Flow</title><div id='banner'>Ready</div>"
+                    "<div id='count'>0</div><button id='inc'>Inc</button>"
+                    "<button id='more'>More</button><script>var n=0;"
+                    "document.getElementById('inc').onclick=function(){n++;"
+                    "document.getElementById('count').textContent=String(n);};"
+                    "document.getElementById('more').onclick=function(){"
+                    "document.getElementById('banner').textContent='Loaded';};"
+                    "</script>").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/flow"
+    name = ""
+    wf_id = ""
+    try:
+        bridge("POST", "/navigate", body={"url": url})
+        time.sleep(1.0)
+        made = bridge("POST", "/workflow/template", body={"template": "load-more", "url": url})
+        wf = made.get("workflow") or {}
+        name = wf.get("name") or ""
+        wf_id = wf.get("id") or ""
+        check("E95 创建夹具工作流", bool(name) and bool(wf_id), made)
+
+        def step(kind, **extra):
+            row = {"kind": kind, "selectors": [], "sensitive": False}
+            row.update(extra)
+            return row
+
+        def cond(text):
+            return step("if", assertion={"type": "text-present", "expected": text})
+
+        steps = [step("repeat", repeatCount=2), cond("Ready"), step("click", selectors=["#inc"]),
+                 step("else"), step("click", selectors=["#more"]), step("endIf"),
+                 step("endRepeat")]
+        replaced = bridge("POST", "/workflow/edit",
+                          body={"name": name, "op": "replace", "steps": steps})
+        check("E95 写入重复+条件步骤", replaced.get("ok") is True, replaced)
+        bridge("POST", "/navigate", body={"url": url})
+        time.sleep(0.8)
+        run = bridge("POST", "/workflow/run", body={"name": name})
+        results = run.get("results") or []
+        dom = bridge("POST", "/execute", body={"js":
+                      "JSON.stringify({c:document.getElementById('count').textContent,"
+                      "b:document.getElementById('banner').textContent})"})
+        raw = dom.get("result") or "{}"
+        try:
+            page = json.loads(raw) if isinstance(raw, str) else {}
+        except Exception:
+            page = {}
+        check("E95 两次循环都走 then（结果顺序与次数正确）",
+              run.get("ok") is True
+              and [r.get("kind") for r in results] == ["if", "click", "if", "click"]
+              and [r.get("index") for r in results] == [1, 2, 1, 2]
+              and "then" in str(results[0].get("message"))
+              and page.get("c") == "2" and page.get("b") == "Ready",
+              f"results={[(r.get('kind'), r.get('index')) for r in results]} page={page}")
+
+        steps2 = [cond("Absent"), step("click", selectors=["#inc"]), step("else"),
+                  step("click", selectors=["#more"]), step("endIf")]
+        bridge("POST", "/workflow/edit",
+               body={"name": name, "op": "replace", "steps": steps2})
+        bridge("POST", "/navigate", body={"url": url})
+        time.sleep(0.8)
+        run2 = bridge("POST", "/workflow/run", body={"name": name})
+        results2 = run2.get("results") or []
+        check("E95 假条件走 else 分支",
+              run2.get("ok") is True
+              and [r.get("kind") for r in results2] == ["if", "click"]
+              and results2[1].get("index") == 3
+              and "else" in str(results2[0].get("message")),
+              [(r.get("kind"), r.get("index")) for r in results2])
+        bad = bridge("POST", "/workflow/edit",
+                     body={"name": name, "op": "replace", "steps": [cond("Ready")]})
+        listed = bridge("GET", "/workflow/list").get("workflows") or []
+        row = next((w for w in listed if w.get("id") == wf_id), {})
+        kinds = [s.get("kind") for s in row.get("stepDetails") or []]
+        check("E95 不平衡整份编辑被拒且文档不变",
+              bool(bad.get("error")) and kinds == ["if", "click", "else", "click", "endIf"],
+              f"{bad} kinds={kinds}")
+    finally:
+        if wf_id:
+            try:
+                bridge("POST", "/workflow/delete", body={"id": wf_id})
+            except Exception:
+                pass
+        server.shutdown()
 
 
 def case_subagent_roles():
@@ -7350,6 +7564,8 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E89 answer-variants", case_answer_variants),
         ("E92 subagent-roles", case_subagent_roles),
         ("E93 pdf-compare", case_pdf_compare),
+        ("E94 search-files", case_search_files),
+        ("E95 workflow-flow", case_workflow_flow),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

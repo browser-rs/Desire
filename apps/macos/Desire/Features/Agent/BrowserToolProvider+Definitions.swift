@@ -118,6 +118,19 @@ extension BrowserToolProvider {
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "searchFiles", description: "Search text across files in the working directory (read-only: source files are never modified). Literal or regex, optional glob filter, whole-word/case options, and up to 2 context lines. Skips hidden folders, node_modules, build caches, binaries and files over 2 MB. Returns path:line: matching line with 1-based line numbers.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "query": AgentJSONSchemaValue(type: "string", description: "Text or pattern to search for"),
+                    "path": AgentJSONSchemaValue(type: "string", description: "Directory or file path (default: working directory)"),
+                    "mode": AgentJSONSchemaValue(type: "string", description: "literal (default) or regex"),
+                    "glob": AgentJSONSchemaValue(type: "string", description: "Only search files matching this glob, e.g. \"*.swift\" or \"src/**/*.md\""),
+                    "caseSensitive": AgentJSONSchemaValue(type: "boolean", description: "Match case (default false)"),
+                    "wholeWord": AgentJSONSchemaValue(type: "boolean", description: "Match whole words only (default false)"),
+                    "context": AgentJSONSchemaValue(type: "integer", description: "Context lines before/after each match: 0, 1 or 2 (default 0)"),
+                    "maxResults": AgentJSONSchemaValue(type: "integer", description: "Max matches to return: 1–200 (default 50)"),
+                ], required: ["query"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "listWindows",
                 description: "List every browser window (user windows, not only agent-bound ones): bracketed id, title, tab count, active flag and frame. Pass that id as the `window` parameter of navigate/switchTab/readTab/focusWindow/moveTabToWindow to act on THAT window. Operations without a window parameter act on YOUR OWN window.",
                 parameters: AgentJSONSchema(type: "object", properties: [:], required: [])

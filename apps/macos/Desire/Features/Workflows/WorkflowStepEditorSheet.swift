@@ -70,9 +70,12 @@ struct WorkflowStepEditorSheet: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Menu {
-                ForEach([Workflow.Step.Kind.navigate, .waitFor, .key, .assert], id: \.rawValue) { kind in
-                    Button(kind.label) {
-                        insert(kind)
+                ForEach(Workflow.Step.Kind.allCases, id: \.rawValue) { kind in
+                    if [.navigate, .waitFor, .key, .assert, .ifCondition, .elseBranch,
+                        .endIf, .repeatBlock, .endRepeat].contains(kind) {
+                        Button(kind.label) {
+                            insert(kind)
+                        }
                     }
                 }
             } label: {
@@ -80,7 +83,7 @@ struct WorkflowStepEditorSheet: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help(String(localized: "Only navigate / wait / key / assert steps can be added by hand — clicks and typing come from recording"))
+            .help(String(localized: "Only navigate / wait / key / assert and control-flow marker steps can be added by hand — clicks and typing come from recording"))
             Spacer()
             Button(String(localized: "Cancel")) {
                 onClose(nil)
@@ -100,10 +103,11 @@ struct WorkflowStepEditorSheet: View {
     private var stepList: some View {
         // 用 ScrollView + VStack 而不是 List：离屏快照（/panel/snapshot）里 List 画不出来
         // （NSTableView 系依赖窗口，截图实踩成整块空白）。
-        ScrollView {
+        let depths = WorkflowFlowCore.depths(of: steps)
+        return ScrollView {
             VStack(spacing: 0) {
                 ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                    row(index, step)
+                    row(index, step, depth: depths.indices.contains(index) ? depths[index] : 0)
                         .padding(.horizontal, 10)
                         .background(selectionHighlight(step))
                         .contentShape(Rectangle())
@@ -134,8 +138,11 @@ struct WorkflowStepEditorSheet: View {
         selected == step.id ? appAccent.opacity(0.12) : .clear
     }
 
-    private func row(_ index: Int, _ step: Workflow.Step) -> some View {
+    private func row(_ index: Int, _ step: Workflow.Step, depth: Int = 0) -> some View {
         HStack(spacing: 8) {
+            if depth > 0 {
+                Color.clear.frame(width: CGFloat(depth) * 12, height: 1)
+            }
             Image(systemName: icon(step.kind))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
@@ -188,12 +195,17 @@ struct WorkflowStepEditorSheet: View {
         switch step.kind {
         case .navigate: return step.url ?? ""
         case .key: return step.value ?? ""
-        case .assert:
+        case .assert, .ifCondition:
             guard let assertion = step.assertion else { return String(localized: "No assertion") }
             if let expected = assertion.expected, !expected.isEmpty {
                 return "\(assertion.type.rawValue) \(expected)"
             }
             return "\(assertion.type.rawValue) \(step.selectors.first ?? "")"
+        case .repeatBlock:
+            return String(localized: "Repeat \(step.repeatCount ?? 2) times")
+        case .elseBranch: return String(localized: "Otherwise")
+        case .endIf: return String(localized: "End if")
+        case .endRepeat: return String(localized: "End repeat")
         default: return step.selectors.first ?? ""
         }
     }
@@ -207,6 +219,11 @@ struct WorkflowStepEditorSheet: View {
         case .key: "keyboard"
         case .waitFor: "hourglass"
         case .assert: "checkmark.seal"
+        case .ifCondition: "arrow.triangle.branch"
+        case .elseBranch: "arrow.triangle.branch"
+        case .endIf: "arrow.triangle.merge"
+        case .repeatBlock: "repeat"
+        case .endRepeat: "repeat.1"
         }
     }
 
@@ -221,7 +238,7 @@ struct WorkflowStepEditorSheet: View {
                     Text("#\(index + 1) \(step.kind.label)")
                         .font(.system(size: 12, weight: .semibold))
                     Spacer()
-                    if step.kind != .assert {
+                    if step.kind != .assert && step.kind != .ifCondition {
                         Toggle(String(localized: "Sensitive"), isOn: sensitiveBinding())
                             .toggleStyle(.switch)
                             .controlSize(.mini)
@@ -232,11 +249,15 @@ struct WorkflowStepEditorSheet: View {
                     field(String(localized: "URL"), text: textBinding(\.url, fallback: ""))
                         .disabled(false)
                 }
-                if step.kind == .assert {
+                if step.kind == .assert || step.kind == .ifCondition {
                     assertionEditor
                 }
+                if step.kind == .repeatBlock {
+                    repeatCountEditor
+                }
                 if [.click, .input, .select, .waitFor].contains(step.kind)
-                    || (step.kind == .assert && selectorsNeededForAssertion) {
+                    || ((step.kind == .assert || step.kind == .ifCondition)
+                        && selectorsNeededForAssertion) {
                     selectorsField
                 }
                 if [.input, .select, .key].contains(step.kind) {
@@ -256,6 +277,29 @@ struct WorkflowStepEditorSheet: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(12)
         }
+    }
+
+    private var repeatCountEditor: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(String(localized: "Repeat count"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            Stepper(value: repeatCountBinding(), in: 1...50) {
+                Text(String(localized: "\(steps[selectedIndex ?? 0].repeatCount ?? 2) time(s)"))
+                    .font(.system(size: 11.5))
+            }
+            .accessibilityIdentifier("workflow.edit.repeatCount")
+        }
+    }
+
+    private func repeatCountBinding() -> Binding<Int> {
+        Binding(
+            get: { selectedIndex.map { steps[$0].repeatCount ?? 2 } ?? 2 },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                steps[index].repeatCount = min(max(value, 1), 50)
+                errorMessage = nil
+            })
     }
 
     private var selectorsNeededForAssertion: Bool {
@@ -449,6 +493,20 @@ struct WorkflowStepEditorSheet: View {
             step = Workflow.Step(kind: .assert, selectors: ["body"],
                                  note: String(localized: "Assert something on the page"),
                                  assertion: Workflow.Assertion(type: .selectorExists, expected: nil))
+        case .ifCondition:
+            step = Workflow.Step(kind: .ifCondition, selectors: ["body"],
+                                 note: String(localized: "If the condition holds"),
+                                 assertion: Workflow.Assertion(type: .selectorExists, expected: nil))
+        case .elseBranch:
+            step = Workflow.Step(kind: .elseBranch, note: String(localized: "Otherwise"))
+        case .endIf:
+            step = Workflow.Step(kind: .endIf, note: String(localized: "End if"))
+        case .repeatBlock:
+            step = Workflow.Step(kind: .repeatBlock,
+                                 note: String(localized: "Repeat the steps below"),
+                                 repeatCount: 2)
+        case .endRepeat:
+            step = Workflow.Step(kind: .endRepeat, note: String(localized: "End repeat"))
         default:
             step = Workflow.Step(kind: .key, value: "Enter",
                                  note: String(localized: "Press a key"))
@@ -488,6 +546,8 @@ struct WorkflowStepEditorSheet: View {
         case .sensitiveValue: String(localized: "Sensitive steps never store a value — the user types it before replay")
         case .kindNotInsertable: String(localized: "You can only insert navigate / wait / key / assert steps by hand.")
         case .invalidAssertion: String(localized: "An assertion step needs a complete assertion.")
+        case .invalidRepeatCount: String(localized: "Repeat count must be between 1 and 50.")
+        case .invalidFlow: String(localized: "Control-flow blocks are unbalanced or nest too deeply.")
         case .tooManySteps: String(localized: "A workflow holds at most 200 steps.")
         case .lastStep: String(localized: "A workflow needs at least one step.")
         }
@@ -505,6 +565,11 @@ extension Workflow.Step.Kind {
         case .key: String(localized: "key")
         case .waitFor: String(localized: "wait")
         case .assert: String(localized: "assert")
+        case .ifCondition: String(localized: "If condition")
+        case .elseBranch: String(localized: "Else")
+        case .endIf: String(localized: "End if")
+        case .repeatBlock: String(localized: "Repeat")
+        case .endRepeat: String(localized: "End repeat")
         }
     }
 }

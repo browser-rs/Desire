@@ -1213,6 +1213,59 @@ extension BrowserToolProvider {
             }
             return DirectoryListCore.format(root: target.path, listing: listing)
 
+        case "searchFiles":
+            guard let text = args["query"] as? String, !text.isEmpty else {
+                return Self.fail("Missing query")
+            }
+            let rawPath = args["path"] as? String ?? ""
+            let target: URL
+            switch AgentWorkspace.shared.resolve(rawPath, write: false) {
+            case .denied(let reason):
+                return Self.fail(reason)
+            case .granted(let url):
+                target = rawPath.isEmpty ? AgentWorkspace.shared.directory : url
+            }
+            var query = WorkspaceSearchCore.Query(text: text)
+            if let rawMode = args["mode"] as? String, !rawMode.isEmpty {
+                guard let mode = WorkspaceSearchCore.Mode(rawValue: rawMode.lowercased()) else {
+                    return Self.fail("mode must be literal or regex")
+                }
+                query.mode = mode
+            }
+            if let glob = args["glob"] as? String, !glob.isEmpty { query.glob = glob }
+            query.caseSensitive = args["caseSensitive"] as? Bool ?? false
+            query.wholeWord = args["wholeWord"] as? Bool ?? false
+            if let context = args["context"] as? Int { query.contextLines = context }
+            if let maxResults = args["maxResults"] as? Int { query.maxResults = maxResults }
+            do {
+                try query.validate()
+                let result = try WorkspaceSearchCore.search(root: target, query: query)
+                if result.matches.isEmpty {
+                    var line = "No matches for \"\(query.text)\" in \(target.path)"
+                    if result.binarySkipped > 0 || result.filesSkipped > 0 {
+                        line += " (skipped \(result.binarySkipped) binary, \(result.filesSkipped) other files)"
+                    }
+                    return line
+                }
+                var lines = ["Matches for \"\(query.text)\" in \(target.path) "
+                    + "(\(result.matches.count) match(es), \(result.filesScanned) file(s) scanned):"]
+                for match in result.matches {
+                    for before in match.before { lines.append("    \(before)") }
+                    lines.append("\(match.path):\(match.line): \(match.text)")
+                    for after in match.after { lines.append("    \(after)") }
+                }
+                if result.truncated {
+                    lines.append(result.matchesTruncated
+                        ? "…[truncated at \(query.maxResults) matches]"
+                        : "…[truncated at scan limits: \(result.filesScanned) files / \(result.bytesScanned) bytes]")
+                }
+                return lines.joined(separator: "\n")
+            } catch let failure as WorkspaceSearchCore.Failure {
+                return Self.fail(failure.rawValue)
+            } catch {
+                return Self.fail("Search failed: \(error.localizedDescription)")
+            }
+
         // --- Recording ---
         case "startRecording":
             // Records THIS window (the whole browser window, chat included —

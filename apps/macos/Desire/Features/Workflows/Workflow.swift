@@ -35,17 +35,25 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         var sensitive: Bool
         /// 人类可读说明（面板展示）。
         var note: String?
-        /// 断言步骤（v0.9.25 ③-1）：`kind == .assert` 时必填。
+        /// 断言步骤（v0.9.25 ③-1）：`kind == .assert` 时必填；if 条件复用同一套断言。
         var assertion: Assertion? = nil
+        /// repeatBlock 的循环次数（v0.9.26 ③-1）：1…50；Optional 让旧文件缺键安全。
+        var repeatCount: Int? = nil
 
         enum Kind: String, Codable, CaseIterable {
             case navigate, click, input, select, key, waitFor, assert
+            // v0.9.26 ③-1 控制流标记步
+            case ifCondition = "if"
+            case elseBranch = "else"
+            case endIf = "endIf"
+            case repeatBlock = "repeat"
+            case endRepeat = "endRepeat"
         }
 
         init(id: UUID = UUID(), kind: Kind, selectors: [String] = [],
              value: String? = nil, url: String? = nil,
              sensitive: Bool = false, note: String? = nil,
-             assertion: Assertion? = nil) {
+             assertion: Assertion? = nil, repeatCount: Int? = nil) {
             self.id = id
             self.kind = kind
             self.selectors = selectors
@@ -54,6 +62,7 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
             self.sensitive = sensitive
             self.note = note
             self.assertion = assertion
+            self.repeatCount = repeatCount
         }
     }
 
@@ -154,6 +163,14 @@ nonisolated enum WorkflowLogic {
         case .assert:
             guard let assertion = step.assertion else { return false }
             return isValidAssertion(assertion, selectors: step.selectors)
+        case .ifCondition:
+            guard let assertion = step.assertion else { return false }
+            return isValidAssertion(assertion, selectors: step.selectors)
+        case .repeatBlock:
+            guard let count = step.repeatCount else { return false }
+            return (1...WorkflowFlowCore.maxRepeatCount).contains(count)
+        case .elseBranch, .endIf, .endRepeat:
+            return true
         case .click, .input, .select, .key, .waitFor:
             return step.selectors.contains(where: isValidSelector)
                 || (step.kind == .key)

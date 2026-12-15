@@ -515,7 +515,7 @@ final class AutomationServer {
         ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count)", example: "…/workflow/list")
         ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive values via values map)", params: ["id?/name?", "values?:{stepId:value}"], example: #"-d '{"name":"login flow","values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
-        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key|assert, url?/selectors?/value?/note?/assertion?} (assertion: {type:text-present|text-absent|selector-exists|selector-absent|title-contains|url-contains|value-equals, expected?, caseSensitive?})", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"insert","index":1,"kind":"assert","assertion":{"type":"text-present","expected":"Done"}}'"#)
+        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat, url?/selectors?/value?/note?/assertion?/repeatCount?} | replace {steps:[{kind, selectors?, value?, url?, note?, assertion?, repeatCount?, sensitive?}]} (whole array must balance; assertion: {type:text-present|text-absent|selector-exists|selector-absent|title-contains|url-contains|value-equals, expected?, caseSensitive?}; repeatCount 1..50 for repeat)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"insert","index":1,"kind":"assert","assertion":{"type":"text-present","expected":"Done"}}'"#)
         ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
         ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
@@ -923,6 +923,7 @@ final class AutomationServer {
         ep("GET", "/agent/plan", "Plan mode state (on/once/blocked) and the pending plan card content", example: "…/agent/plan")
         ep("POST", "/agent/plan/mode", "Turn plan mode on/off/once (same as /plan on|off|once)", params: ["mode:string"], example: #"-d '{"mode":"on"}'"#)
         ep("POST", "/agent/plan/resolve", "Resolve the pending plan: approve | edit | reject (edit takes steps[])", params: ["decision:string", "steps?:array"], example: #"-d '{"decision":"approve"}'"#)
+        ep("POST", "/workspace/search", "Full-text search in the agent workspace (read-only; same engine as searchFiles). Returns matches with path/line/column/text/before/after and scan counters; query supports literal or regex, glob, caseSensitive, wholeWord, context 0-2, maxResults 1-200", params: ["query:string", "path?:string", "mode?:literal|regex", "glob?:string", "caseSensitive?:bool", "wholeWord?:bool", "context?:int", "maxResults?:int"], example: #"-d '{"query":"TODO","glob":"*.swift","context":1}'"#)
         ep("GET", "/agent/cwd", "This conversation's working directory (runCommand cwd); null = Agent workspace", example: "…/agent/cwd")
         ep("POST", "/agent/cwd", "Set or clear the conversation working directory (the path must exist)", params: ["path:string|null (omit to clear)"], example: #"-d '{"path":"/Users/me/project"}'"#)
         ep("GET", "/agent/taint", "Cross-turn untrusted-source taint for the live session (sources/tools/turns; no page text)", example: "…/agent/taint")
@@ -6089,6 +6090,8 @@ case ("GET", "/state"):
             case ("POST", "/agent/handoff"):
                 // 会话接力（v0.7.25）：把当前投递会话的对话交给另一窗口接管。
                 return try Self.json(Self.agentHandoff(window: Self.string(body, "window")))
+            case ("POST", "/workspace/search"):
+                return try Self.json(Self.workspaceSearch(body: body))
             case ("GET", "/agent/cwd"):
                 guard let session = Self.resolveSession(Self.string(query, "window")) else {
                     return try Self.json(["error": "no live agent session"])
@@ -10755,10 +10758,21 @@ case ("GET", "/state"):
                 steps: [
                     Workflow.Step(kind: .navigate, url: "https://example.com/login",
                                   note: "Open the login page"),
+                    Workflow.Step(kind: .ifCondition, selectors: ["#login"],
+                                  note: "If the sign-in form is shown",
+                                  assertion: Workflow.Assertion(type: .selectorExists)),
                     Workflow.Step(kind: .click, selectors: ["text:Sign in", "#login"],
                                   note: "Click sign in"),
                     Workflow.Step(kind: .input, selectors: ["#email"],
                                   value: "alice@example.com", note: "Type the email"),
+                    Workflow.Step(kind: .elseBranch, note: "Otherwise"),
+                    Workflow.Step(kind: .waitFor, selectors: ["#dashboard"],
+                                  note: "Wait for the dashboard"),
+                    Workflow.Step(kind: .endIf, note: "End if"),
+                    Workflow.Step(kind: .repeatBlock, note: "Repeat loading more",
+                                  repeatCount: 3),
+                    Workflow.Step(kind: .click, selectors: ["#more"], note: "Click load more"),
+                    Workflow.Step(kind: .endRepeat, note: "End repeat"),
                     Workflow.Step(kind: .key, value: "Enter", note: "Submit"),
                 ])
             let size = NSSize(width: max(420, width ?? 560), height: max(420, height ?? 560))

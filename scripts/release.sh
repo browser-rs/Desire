@@ -67,11 +67,11 @@ if git show-ref --verify --quiet "refs/heads/$REL_BRANCH"; then
 elif git ls-remote --exit-code --heads origin "$REL_BRANCH" >/dev/null 2>&1; then
   git fetch -q origin "$REL_BRANCH:$REL_BRANCH" || die "无法取回远端发版分支 $REL_BRANCH"
   git checkout -q "$REL_BRANCH" || die "无法切到发版分支 $REL_BRANCH"
-  echo "已切到远端发版分支 $REL_BRANCH（续跑）"
+  echo "已切到远端发版分支 ${REL_BRANCH}（续跑）"
 else
-  [ "$CURRENT_BRANCH" = "main" ] || die "新发版必须从 main 创建 $REL_BRANCH（当前在 $CURRENT_BRANCH）"
+  [ "$CURRENT_BRANCH" = "main" ] || die "新发版必须从 main 创建 ${REL_BRANCH}（当前在 ${CURRENT_BRANCH}）"
   git checkout -q -b "$REL_BRANCH" || die "无法创建发版分支 $REL_BRANCH"
-  echo "已从 main 创建发版分支 $REL_BRANCH（main 不随发版冻结，可继续推进下一版）"
+  echo "已从 main 创建发版分支 ${REL_BRANCH}（main 不随发版冻结，可继续推进下一版）"
 fi
 
 if [ "$BUILD_ONLY" = 0 ]; then
@@ -215,7 +215,7 @@ HEAD_SHA=$(git rev-parse HEAD)
 log "触发云端发版（构建全绿后才建 tag）"
 gh workflow run release.yml --repo "$GH_REPO" --ref "$REL_BRANCH" \
   -f version="$V" -F publish="$([ "$BUILD_ONLY" = 1 ] && echo false || echo true)" \
-  || die "无法触发 release.yml（workflow 文件是否已推到 $REL_BRANCH？）"
+  || die "无法触发 release.yml（workflow 文件是否已推到 ${REL_BRANCH}？）"
 
 RUN_ID=""
 RUN_URL=""
@@ -238,7 +238,7 @@ if [ -z "$RUN_ID" ]; then
       --jq ".[] | select(.event == \"workflow_dispatch\" and .headSha != \"$HEAD_SHA\") | .databaseId"); do
     gh run cancel "$id" --repo "$GH_REPO" >/dev/null 2>&1 || true
   done
-  die "没有找到本次提交的云端运行（调度可能解析到了更新的 $REL_BRANCH）——已取消错位运行，请重跑本命令"
+  die "没有找到本次提交的云端运行（调度可能解析到了更新的 ${REL_BRANCH}）——已取消错位运行，请重跑本命令"
 fi
 
 log "已触发（本地可以继续开发）"
@@ -250,6 +250,6 @@ else
 fi
 echo "进度   : gh run watch $RUN_ID"
 echo "状态   : scripts/release.sh --status"
-echo "分支   : $REL_BRANCH（tag 指向 ${HEAD_SHA:0:8}；main 可继续下一版开发）"
+echo "分支   : ${REL_BRANCH}（tag 指向 ${HEAD_SHA:0:8}；main 可继续下一版开发）"
 echo "成功后 : git checkout main && git merge $REL_BRANCH && git push origin main（把冻结的版本号/CHANGELOG 合回 main）"
 echo "说明   : tag 由云端工作流在建 tag 后才存在于远端——本地 git fetch --tags 同步（本仓库已配 fetch.tagOpt=--tags，日常 fetch 自动带）"

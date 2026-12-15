@@ -136,6 +136,7 @@ final class WebhookTriggerServer: ObservableObject {
             let path = parts.count > 1 ? String(parts[1]) : "/"
             var contentLength = 0
             var contentType = ""
+            var signatureHeader = ""
             for line in lines.dropFirst() {
                 let lower = line.lowercased()
                 if lower.hasPrefix("content-length:") {
@@ -144,6 +145,9 @@ final class WebhookTriggerServer: ObservableObject {
                     contentLength = Int(value) ?? 0
                 } else if lower.hasPrefix("content-type:") {
                     contentType = line.split(separator: ":", maxSplits: 1).last?
+                        .trimmingCharacters(in: .whitespaces) ?? ""
+                } else if lower.hasPrefix("x-desire-signature-256:") {
+                    signatureHeader = line.split(separator: ":", maxSplits: 1).last?
                         .trimmingCharacters(in: .whitespaces) ?? ""
                 }
             }
@@ -156,20 +160,24 @@ final class WebhookTriggerServer: ObservableObject {
                 receive(connection, accumulated: buffer)
                 return
             }
-            let body = String(data: bodyData.prefix(max(0, contentLength)), encoding: .utf8) ?? ""
+            let rawBody = Data(bodyData.prefix(max(0, contentLength)))
+            let body = String(data: rawBody, encoding: .utf8) ?? ""
             let length = contentLength
             let type = contentType
+            let signature = signatureHeader
             Task { @MainActor in
                 WebhookTriggerServer.shared.handle(
                     connection: connection, method: method, path: path,
-                    contentLength: length, contentType: type, body: body)
+                    contentLength: length, contentType: type, body: body,
+                    rawBody: rawBody, signature: signature)
             }
         }
     }
 
     @MainActor
     private func handle(connection: NWConnection, method: String, path: String,
-                        contentLength: Int, contentType: String, body: String) {
+                        contentLength: Int, contentType: String, body: String,
+                        rawBody: Data, signature: String) {
         var tokens: [String: UUID] = [:]
         for task in AgentScheduler.shared.tasks where task.isEnabled {
             guard let trigger = task.trigger, trigger.kind == .webhook,
@@ -186,6 +194,18 @@ final class WebhookTriggerServer: ObservableObject {
         case .payloadTooLarge:
             Self.respond(connection, status: 413, body: #"{"ok":false,"error":"payload too large"}"#)
         case .task(let id):
+            // v0.9.27 ④-1：有签名密钥时先验签（原始字节）；失败 401，不评估条件、
+            // 不触发、不更新 lastTriggeredAt/节流，只记 skip reason。
+            if let task = AgentScheduler.shared.tasks.first(where: { $0.id == id }),
+               let rawSecret = task.trigger?.signingSecret,
+               !rawSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let secret = WebhookSignatureCore.normalizedSecret(rawSecret) ?? rawSecret
+                guard WebhookSignatureCore.verify(header: signature, body: rawBody, secret: secret) else {
+                    AgentScheduler.shared.noteSkipReason(taskID: id, reason: "signature-invalid")
+                    Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
+                    return
+                }
+            }
             if let task = AgentScheduler.shared.tasks.first(where: { $0.id == id }),
                let conditions = task.trigger?.conditions, !conditions.isEmpty {
                 let evaluation = TaskConditionCore.evaluateWebhook(
@@ -214,6 +234,7 @@ final class WebhookTriggerServer: ObservableObject {
         let reason: String
         switch status {
         case 200: reason = "OK"
+        case 401: reason = "Unauthorized"
         case 404: reason = "Not Found"
         case 405: reason = "Method Not Allowed"
         case 413: reason = "Payload Too Large"

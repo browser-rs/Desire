@@ -517,6 +517,10 @@ private struct AgentTaskEditorSheet: View {
     /// 触发条件（v0.9.26 ④-1）：排除词（feed）与 AND 条件（feed/webhook）。
     @State private var triggerExcludeKeywords = ""
     @State private var triggerConditions: [TaskTriggerCondition] = []
+    /// Webhook HMAC 签名（v0.9.27 ④-1）：勾选后要求 X-Desire-Signature-256；
+    /// 密钥留空表示保存时自动生成。
+    @State private var triggerRequireSignature = false
+    @State private var triggerSigningSecret = ""
     /// 任务时区（IANA；空 = 本机）。
     @State private var taskTimeZone = ""
 
@@ -584,6 +588,39 @@ private struct AgentTaskEditorSheet: View {
                     Text(String(localized: "Listens on 127.0.0.1 with a per-task secret URL (shown on the task card). POST any body to trigger; up to 16KB becomes untrusted context."))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
+                    Toggle(String(localized: "Require HMAC signature"), isOn: $triggerRequireSignature)
+                        .font(.system(size: 11))
+                        .accessibilityIdentifier("task.trigger.signing")
+                    if triggerRequireSignature {
+                        HStack(spacing: 6) {
+                            TextField(String(localized: "Signing secret (32–128 hex, empty = generate)"),
+                                      text: $triggerSigningSecret)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11, design: .monospaced))
+                                .accessibilityIdentifier("task.trigger.signingSecret")
+                            Button(String(localized: "Generate")) {
+                                triggerSigningSecret = WebhookSignatureCore.newSecret()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .accessibilityIdentifier("task.trigger.generateSecret")
+                            Button {
+                                guard !triggerSigningSecret.isEmpty else { return }
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(triggerSigningSecret, forType: .string)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 10.5))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(triggerSigningSecret.isEmpty)
+                            .help(String(localized: "Copy signing secret"))
+                            .accessibilityIdentifier("task.trigger.copySecret")
+                        }
+                        Text(String(localized: "Sender signs the raw body with HMAC-SHA256 and sends X-Desire-Signature-256: sha256=<hex>."))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if triggerKind == "feed" {
                     TextField(String(localized: "Keywords (comma separated, empty = every article)"),
@@ -850,6 +887,14 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+        let trimmedSigningSecret = triggerSigningSecret
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if triggerKind == "webhook", triggerRequireSignature,
+           !trimmedSigningSecret.isEmpty,
+           WebhookSignatureCore.normalizedSecret(trimmedSigningSecret) == nil {
+            failureText = String(localized: "Signing secret must be 32–128 hex characters.")
+            return
+        }
         let cleanedConditions = triggerConditions.map { rule -> TaskTriggerCondition in
             var copy = rule
             copy.path = rule.path.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -879,7 +924,13 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             let value = triggerValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if kind != .webhook, value.isEmpty { return nil }
             var step = AgentScheduler.ScheduledTask.TaskTrigger(kind: kind, value: value)
-            if kind == .webhook { step.token = WebhookTriggerCore.newToken() }
+            if kind == .webhook {
+                step.token = WebhookTriggerCore.newToken()
+                if triggerRequireSignature {
+                    step.signingSecret = WebhookSignatureCore.normalizedSecret(trimmedSigningSecret)
+                        ?? WebhookSignatureCore.newSecret()
+                }
+            }
             if kind == .feed {
                 let keywords = triggerKeywords
                     .split(separator: ",")
@@ -1083,6 +1134,32 @@ private struct AgentTaskCard: View {
                     .font(.system(size: 9.5))
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(Text(String(localized: "Copy webhook URL")))
+                    if let secret = trigger.signingSecret, !secret.isEmpty {
+                        Text(String(localized: "Signed"))
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.green.opacity(0.12)))
+                            .accessibilityIdentifier("task.webhook.signed")
+                        Button(String(localized: "Copy signing key")) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(secret, forType: .string)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("task.webhook.copySecret")
+                        Button(String(localized: "Rotate signing key")) {
+                            var updated = trigger
+                            updated.signingSecret = WebhookSignatureCore.newSecret()
+                            store.setTrigger(updated, for: task.id)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("task.webhook.rotateSecret")
+                    }
                 }
             }
             if let failure = lastFailure, !failure.message.isEmpty {

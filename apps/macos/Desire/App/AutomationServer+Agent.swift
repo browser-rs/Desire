@@ -131,6 +131,61 @@ extension AutomationServer {
                        : ["ok": false, "reason": "the trailing message is not an unanswered user prompt"]
     }
 
+    /// Webhook HMAC 签名配置（v0.9.27 ④-1）：enable/disable/rotate/set。
+    /// 完整密钥只在成功 enable/rotate/set 时回显一次；列表/triggers 只给 hint。
+    static func webhookSigningAction(_ body: [String: Any]) -> [String: Any] {
+        guard let name = Self.string(body, "name"), !name.isEmpty,
+              let task = AgentScheduler.shared.tasks.first(where: {
+                  $0.name.lowercased() == name.lowercased()
+              }) else {
+            return ["ok": false, "error": "no such task"]
+        }
+        guard var trigger = task.trigger, trigger.kind == .webhook else {
+            return ["ok": false, "error": "task has no webhook trigger"]
+        }
+        let action = (Self.string(body, "action") ?? "").lowercased()
+        switch action {
+        case "enable":
+            if let existing = trigger.signingSecret,
+               let normalized = WebhookSignatureCore.normalizedSecret(existing) {
+                trigger.signingSecret = normalized
+                AgentScheduler.shared.setTrigger(trigger, for: task.id)
+                return ["ok": true, "name": task.name, "signingRequired": true,
+                        "signingSecret": normalized,
+                        "signingSecretHint": WebhookSignatureCore.secretHint(normalized)]
+            }
+            let secret = WebhookSignatureCore.newSecret()
+            trigger.signingSecret = secret
+            AgentScheduler.shared.setTrigger(trigger, for: task.id)
+            return ["ok": true, "name": task.name, "signingRequired": true,
+                    "signingSecret": secret,
+                    "signingSecretHint": WebhookSignatureCore.secretHint(secret)]
+        case "disable":
+            trigger.signingSecret = nil
+            AgentScheduler.shared.setTrigger(trigger, for: task.id)
+            return ["ok": true, "name": task.name, "signingRequired": false]
+        case "rotate":
+            let secret = WebhookSignatureCore.newSecret()
+            trigger.signingSecret = secret
+            AgentScheduler.shared.setTrigger(trigger, for: task.id)
+            return ["ok": true, "name": task.name, "signingRequired": true,
+                    "signingSecret": secret,
+                    "signingSecretHint": WebhookSignatureCore.secretHint(secret)]
+        case "set":
+            guard let raw = Self.string(body, "secret"),
+                  let normalized = WebhookSignatureCore.normalizedSecret(raw) else {
+                return ["ok": false, "error": "invalid secret (32-128 hex chars)"]
+            }
+            trigger.signingSecret = normalized
+            AgentScheduler.shared.setTrigger(trigger, for: task.id)
+            return ["ok": true, "name": task.name, "signingRequired": true,
+                    "signingSecret": normalized,
+                    "signingSecretHint": WebhookSignatureCore.secretHint(normalized)]
+        default:
+            return ["ok": false, "error": "action must be enable|disable|rotate|set"]
+        }
+    }
+
     // MARK: - 会话归档浏览/恢复（v0.9.27 ②-1）
 
     static func agentArchiveList(window: String? = nil, query: String? = nil) -> [String: Any] {

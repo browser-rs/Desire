@@ -180,6 +180,14 @@ final class TaskTriggerCenter: ObservableObject {
                let url = WebhookTriggerServer.shared.url(for: token) {
                 row["webhookURL"] = url
             }
+            if trigger.kind == .webhook {
+                if let secret = trigger.signingSecret, !secret.isEmpty {
+                    row["signingRequired"] = true
+                    row["signingSecretHint"] = WebhookSignatureCore.secretHint(secret)
+                } else {
+                    row["signingRequired"] = false
+                }
+            }
             if let last = task.lastTriggeredAt {
                 row["lastTriggeredAt"] = last.timeIntervalSince1970
             }

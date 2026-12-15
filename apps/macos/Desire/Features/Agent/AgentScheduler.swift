@@ -104,6 +104,9 @@ final class AgentScheduler: ObservableObject {
             var keywordMode: String? = nil
             /// webhook 任务的本机 token（32 hex；旧任务缺键 = nil）。
             var token: String? = nil
+            /// webhook HMAC 签名密钥（v0.9.27 ④-1）：32...128 hex；nil/空 = 不验签。
+            /// 旧任务缺键安全（Optional 解码）。
+            var signingSecret: String? = nil
             /// 订阅排除词（v0.9.26 ④-1）：任一命中标题/摘要即丢弃；旧任务缺键 = nil。
             var excludeKeywords: [String]? = nil
             /// 触发条件（v0.9.26 ④-1）：feed/webhook 的 AND 条件列表；旧任务缺键 = nil。

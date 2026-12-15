@@ -164199,6 +164199,118 @@
           }
         }
       }
+    },
+    "Require HMAC signature": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求 HMAC 签名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求 HMAC 簽名"
+          }
+        }
+      }
+    },
+    "Signing secret (32–128 hex, empty = generate)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名密钥（32–128 位十六进制，留空自动生成）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽名密鑰（32–128 位十六進制，留空自動生成）"
+          }
+        }
+      }
+    },
+    "Copy signing secret": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製簽名密鑰"
+          }
+        }
+      }
+    },
+    "Sender signs the raw body with HMAC-SHA256 and sends X-Desire-Signature-256: sha256=<hex>.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送方对原始请求体计算 HMAC-SHA256，并发送 X-Desire-Signature-256: sha256=<hex>。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發送方對原始請求體計算 HMAC-SHA256，併發送 X-Desire-Signature-256: sha256=<hex>。"
+          }
+        }
+      }
+    },
+    "Signing secret must be 32–128 hex characters.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名密钥必须是 32–128 位十六进制字符。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽名密鑰必須是 32–128 位十六進制字符。"
+          }
+        }
+      }
+    },
+    "Copy signing key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製簽名密鑰"
+          }
+        }
+      }
+    },
+    "Rotate signing key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換簽名密鑰"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -415,6 +415,13 @@ extension AutomationServer {
             payload["dependsOn"] = AgentScheduler.shared.dependencies(of: name)
             return nil
         }
+        // webhook 签名密钥显式传入时必须合法（v0.9.27 ④-1）；requireSignature 自动生成。
+        if let trigger, (trigger["kind"] as? String) == "webhook",
+           let rawSecret = trigger["signingSecret"] as? String,
+           !rawSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           WebhookSignatureCore.normalizedSecret(rawSecret) == nil {
+            return ["error": "invalid signingSecret (32-128 hex chars)"]
+        }
         // 事件触发（v0.9.19 ④-1）：folder（目录路径）或 deeplink（触发名）。
         let parsedTrigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
             guard let trigger,
@@ -442,10 +449,23 @@ extension AutomationServer {
                     WebhookTriggerCore.normalizedToken($0)
                 }
                 step.token = supplied ?? WebhookTriggerCore.newToken()
+                if let raw = trigger["signingSecret"] as? String,
+                   let normalized = WebhookSignatureCore.normalizedSecret(raw) {
+                    step.signingSecret = normalized
+                } else if (trigger["requireSignature"] as? Bool) == true {
+                    step.signingSecret = WebhookSignatureCore.newSecret()
+                }
             }
             applyTaskConditionConfig(&step, from: trigger)
             return step
         }()
+        func attachSigning(_ payload: inout [String: Any]) {
+            guard let parsedTrigger, parsedTrigger.kind == .webhook,
+                  let secret = parsedTrigger.signingSecret, !secret.isEmpty else { return }
+            payload["signingRequired"] = true
+            payload["signingSecret"] = secret
+            payload["signingSecretHint"] = WebhookSignatureCore.secretHint(secret)
+        }
         if let parsedTrigger,
            let failure = TaskConditionCore.validate(conditions: parsedTrigger.conditions,
                                                     exclude: parsedTrigger.excludeKeywords) {
@@ -507,6 +527,7 @@ extension AutomationServer {
             var payload: [String: Any] = ["ok": true, "name": name,
                                           "jobTemplate": jobTemplate]
             if let targetID { payload["target"] = targetID.uuidString }
+            attachSigning(&payload)
             if let failure = applyDependencies(&payload) { return failure }
             return payload
         }
@@ -529,6 +550,7 @@ extension AutomationServer {
             }
             var payload: [String: Any] = ["ok": true, "name": name, "builtin": builtin]
             if let targetID { payload["target"] = targetID.uuidString }
+            attachSigning(&payload)
             if let failure = applyDependencies(&payload) { return failure }
             return payload
         }
@@ -552,6 +574,7 @@ extension AutomationServer {
         if let parsedTrigger { AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id) }
         var payload: [String: Any] = ["ok": true, "name": name]
         if let targetID { payload["target"] = targetID.uuidString }
+        attachSigning(&payload)
         if let failure = applyDependencies(&payload) { return failure }
         return payload
     }

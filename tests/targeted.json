@@ -2572,6 +2572,18 @@
         }
       ]
     },
+    "webhook-signature": {
+      "what": "Webhook HMAC 签名校验（显式/自动密钥、X-Desire-Signature-256 原始字节验签、401 不触发不占节流、conditions-unmet、验签优先条件、rotate/disable/set、triggers 只给 hint、非法密钥/非 webhook 拒绝、agenttasks 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webhook-signature-e2e.py"
+          ],
+          "timeout": 120
+        }
+      ]
+    },
     "archive-browser": {
       "what": "会话归档浏览与恢复（列表/统计/搜索/预览截断、restore 合并+去重/备份 .archive.json.bak/删除归档、再次 restore 报无归档、clear 留备份清空、无会话/未知窗口 error、agentarchive 快照）",
       "checks": [

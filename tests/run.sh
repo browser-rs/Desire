@@ -35,6 +35,7 @@ SOURCES=(
   apps/macos/Desire/Storage/AppPrefs.swift
   apps/macos/Desire/Features/Agent/AgentMessage.swift
   apps/macos/Desire/Features/Agent/AgentArchiveCore.swift
+  apps/macos/Desire/Features/Agent/WebhookSignatureCore.swift
   apps/macos/Desire/Features/Agent/AgentBudget.swift
   apps/macos/Desire/Features/Settings/TabBehavior.swift
   apps/macos/Desire/Features/Settings/SiteSettings.swift

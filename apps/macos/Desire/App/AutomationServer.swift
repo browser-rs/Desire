@@ -1079,6 +1079,7 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/conditions/test", "Test task trigger conditions without firing (v0.9.26 ④-1): payload object or JSON string for webhook, or feed object {title,summary,link,author,publishedAt}", params: ["name:string", "payload?:object|string", "feed?:object"], example: #"-d '{"name":"deploy hook","payload":{"event":"deploy","branch":"main"}}'"#)
         ep("POST", "/agent/tasks/conditions", "Replace a task trigger's conditions/excludeKeywords (validated; empty array clears)", params: ["name:string", "conditions?:[object]", "excludeKeywords?:[string]"], example: #"-d '{"name":"deploy hook","conditions":[{"path":"event","op":"equals","value":"deploy"}]}'"#)
         ep("POST", "/agent/tasks/webhook/rotate", "Rotate a webhook task's token (old URL stops working immediately; v0.9.24 ④-1)", params: ["name:string"], example: #"-d '{"name":"deploy hook"}'"#)
+        ep("POST", "/agent/tasks/webhook/signing", "Enable/disable/rotate/set HMAC signature verification for a webhook task (v0.9.27 ④-1): sender signs raw body with HMAC-SHA256 in X-Desire-Signature-256: sha256=<hex>; full secret returned once on enable/rotate/set, triggers only expose hint", params: ["name:string", "action:enable|disable|rotate|set", "secret?:string (32-128 hex, for set)"], example: #"-d '{"name":"deploy hook","action":"rotate"}'"#)
         ep("POST", "/agent/tasks/trigger", "Fire a task now via the event path (force defaults true)", params: ["name:string", "force?:bool"], example: #"-d '{"name":"nightly"}'"#)
         ep("POST", "/agent/tasks/fire", "Deliver prompt now (E2E)", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/continue", "Continue a chain step using its upstream's latest successful output", params: ["name:string"], example: #"-d '{"name":"report"}'"#)
@@ -7091,6 +7092,8 @@ case ("GET", "/state"):
                 if let error = webhookServer.error { webhookState["error"] = error }
                 return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary,
                                       "webhook": webhookState])
+            case ("POST", "/agent/tasks/webhook/signing"):
+                return try Self.json(Self.webhookSigningAction(body))
             case ("POST", "/agent/tasks/webhook/rotate"):
                 guard let name = Self.string(body, "name"), !name.isEmpty,
                       let task = AgentScheduler.shared.tasks.first(where: {

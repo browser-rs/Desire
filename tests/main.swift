@@ -30082,6 +30082,74 @@ testAgentArchiveCore()
 
 testWorkflowVarsCore()
 
+func testWebhookSignatureCore() {
+    let secret = "0123456789abcdef0123456789abcdef"
+    let body = Data(#"{"event":"deploy","id":42}"#.utf8)
+    let expected = "sha256=c07740c81d7c1b72cff1026c1b43214a85717133b3a3a54819640d9c06273d82"
+    let rawBytes = Data([0xff, 0xfe, 0x00, 0x41, 0x42])
+    let expectedRaw = "sha256=f3a49f7df3d6102acb3269aa86c4dd5e11c0e7fd7d412a29f50ca574dc3fa337"
+    let upperHex = "sha256=" + String(expected.dropFirst(7)).uppercased()
+
+    let fresh = WebhookSignatureCore.newSecret()
+    let fresh2 = WebhookSignatureCore.newSecret()
+    check("Webhook 签名：新密钥 64 位小写 hex 且随机",
+          fresh.count == 64 && fresh == fresh.lowercased()
+          && fresh.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+          && WebhookSignatureCore.normalizedSecret(fresh) == fresh
+          && fresh != fresh2)
+    check("Webhook 签名：normalizedSecret 接受 32/128 位并归一小写/空白",
+          WebhookSignatureCore.normalizedSecret("  " + secret.uppercased() + "\n") == secret
+          && WebhookSignatureCore.normalizedSecret(String(repeating: "a", count: 32)) != nil
+          && WebhookSignatureCore.normalizedSecret(String(repeating: "f", count: 128)) != nil)
+    check("Webhook 签名：normalizedSecret 拒绝空/过短/过长/非 hex/内部空白",
+          WebhookSignatureCore.normalizedSecret(nil) == nil
+          && WebhookSignatureCore.normalizedSecret("") == nil
+                    && WebhookSignatureCore.normalizedSecret(String(repeating: "a", count: 31)) == nil
+          && WebhookSignatureCore.normalizedSecret(String(repeating: "a", count: 129)) == nil
+          && WebhookSignatureCore.normalizedSecret(String(repeating: "g", count: 32)) == nil
+          && WebhookSignatureCore.normalizedSecret("0123456789abcdef 0123456789abcdef") == nil)
+    check("Webhook 签名：secretHint 只给末 4 位",
+          WebhookSignatureCore.secretHint(secret) == "cdef"
+          && WebhookSignatureCore.secretHint("ab") == "ab"
+          && WebhookSignatureCore.secretHint("") == "")
+
+    let signed = WebhookSignatureCore.signature(body: body, secret: secret)
+    check("Webhook 签名：已知向量 HMAC-SHA256 正确", signed == expected, signed)
+    let signedRaw = WebhookSignatureCore.signature(body: rawBytes, secret: secret)
+    check("Webhook 签名：非 UTF-8 原始字节按字节计算", signedRaw == expectedRaw, signedRaw)
+
+    check("Webhook 签名：verify 正确签名/大写 hex 均通过",
+          WebhookSignatureCore.verify(header: expected, body: body, secret: secret)
+          && WebhookSignatureCore.verify(header: upperHex, body: body, secret: secret))
+    check("Webhook 签名：verify 错 body / 错密钥失败",
+          !WebhookSignatureCore.verify(header: expected, body: Data("{}".utf8), secret: secret)
+          && !WebhookSignatureCore.verify(header: expected, body: body,
+                                          secret: "fedcba9876543210fedcba9876543210"))
+    check("Webhook 签名：verify 拒绝缺前缀/错前缀/错长度/非 hex/缺 header",
+          !WebhookSignatureCore.verify(header: String(expected.dropFirst(7)), body: body, secret: secret)
+          && !WebhookSignatureCore.verify(header: "SHA256=" + String(expected.dropFirst(7)), body: body, secret: secret)
+          && !WebhookSignatureCore.verify(header: "sha256=abcd", body: body, secret: secret)
+          && !WebhookSignatureCore.verify(header: "sha256=" + String(repeating: "z", count: 64),
+                                          body: body, secret: secret)
+          && !WebhookSignatureCore.verify(header: nil, body: body, secret: secret)
+          && !WebhookSignatureCore.verify(header: "   ", body: body, secret: secret))
+    check("Webhook 签名：verify 容忍头值前后空白",
+          WebhookSignatureCore.verify(header: "  " + expected + "  ", body: body, secret: secret))
+    check("Webhook 签名：空 body 与空密钥的 HMAC 稳定（不崩溃）",
+          WebhookSignatureCore.signature(body: Data(), secret: secret).hasPrefix("sha256=")
+          && WebhookSignatureCore.verify(header: WebhookSignatureCore.signature(body: Data(), secret: ""),
+                                         body: Data(), secret: ""))
+    check("Webhook 签名：常量/401 响应体固定且不回显",
+          WebhookSignatureCore.headerName == "X-Desire-Signature-256"
+          && WebhookSignatureCore.prefix == "sha256="
+          && WebhookSignatureCore.status401 == #"{"ok":false,"error":"invalid signature"}"#
+          && !WebhookSignatureCore.status401.contains(secret))
+    check("Webhook 签名：不同密钥签名不同",
+          WebhookSignatureCore.signature(body: body, secret: secret)
+          != WebhookSignatureCore.signature(body: body, secret: String(repeating: "b", count: 64)))
+}
+testWebhookSignatureCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -74,6 +74,12 @@ struct AgentPanel: View {
     // 会话内查找（v0.7.21）：⌘F 打开；命中消息高亮 + 滚动定位。
     @State private var showFind = false
     @State private var findText = ""
+    /// 查找 2.1（v0.9.25 ②-2）：正则 / 全词 / 大小写 / 字段筛选。
+    @State private var findRegex = false
+    @State private var findWholeWord = false
+    @State private var findCaseSensitive = false
+    @State private var findField: AgentMessageSearch.Hit.Field? = nil
+    @State private var findError: String? = nil
     @State private var findMatches: [UUID] = []
     /// 归档回合里的命中（v0.9.2 件 4）：只展示预览，不参与滚动定位。
     @State private var archivedFindHits: [AgentMessage] = []
@@ -1133,14 +1139,67 @@ struct AgentPanel: View {
                 .onKeyPress(.upArrow) { advanceFind(-1); return .handled }
                 .onKeyPress(.downArrow) { advanceFind(1); return .handled }
                 .onKeyPress(.escape) { Task { @MainActor in showFind = false }; return .handled }
+            Button {
+                findRegex.toggle()
+                recomputeFind(reset: true)
+            } label: {
+                Text(verbatim: ".*")
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(findRegex ? appAccent : Color.secondary)
+            .help(String(localized: "Regular expression"))
+            .accessibilityIdentifier("agent.find.regex")
+            Button(String(localized: "Whole word")) {
+                findWholeWord.toggle()
+                recomputeFind(reset: true)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(findWholeWord ? appAccent : Color.secondary)
+            .help(String(localized: "Whole word"))
+            .accessibilityIdentifier("agent.find.wholeword")
+            Button(String(localized: "Case sensitive")) {
+                findCaseSensitive.toggle()
+                recomputeFind(reset: true)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(findCaseSensitive ? appAccent : Color.secondary)
+            .help(String(localized: "Case sensitive"))
+            .accessibilityIdentifier("agent.find.case")
+            Menu {
+                Button(String(localized: "All fields")) { findField = nil; recomputeFind(reset: true) }
+                Divider()
+                ForEach(AgentMessageSearch.Hit.Field.allCases, id: \.self) { field in
+                    Button(fieldTitle(field)) {
+                        findField = field
+                        recomputeFind(reset: true)
+                    }
+                }
+            } label: {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 11))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(findField.map(fieldTitle) ?? String(localized: "All fields"))
+            .accessibilityIdentifier("agent.find.field")
             if !findText.isEmpty {
-                Text(findMatches.isEmpty
-                     ? String(localized: "No matches")
-                     : "\(findIndex + 1) / \(findMatches.count)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                if findHitList.indices.contains(findIndex) {
+                if let findError {
+                    Text(findError)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                } else {
+                    Text(findMatches.isEmpty
+                         ? String(localized: "No matches")
+                         : "\(findIndex + 1) / \(findMatches.count)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                if findError == nil, findHitList.indices.contains(findIndex) {
                     let hit = findHitList[findIndex]
                     Text("\(hit.field.rawValue) · \(hit.snippet)")
                         .font(.system(size: 9.5))
@@ -1195,15 +1254,44 @@ struct AgentPanel: View {
         }
     }
 
+    private var findQuery: AgentMessageSearch.Query {
+        var q = AgentMessageSearch.Query(text: findText)
+        q.mode = findRegex ? .regex : .substring
+        q.wholeWord = findWholeWord
+        q.caseSensitive = findCaseSensitive
+        q.fields = findField.map { [$0] }
+        return q
+    }
+
+    private func fieldTitle(_ field: AgentMessageSearch.Hit.Field) -> String {
+        switch field {
+        case .content: String(localized: "Content")
+        case .reasoning: String(localized: "Reasoning")
+        case .quoted: String(localized: "Quoted")
+        case .toolCall: String(localized: "Tool calls")
+        case .toolResult: String(localized: "Tool results")
+        }
+    }
+
     private func recomputeFind(reset: Bool) {
-        findHitList = AgentMessageSearch.search(messages: store.messages, query: findText)
+        let query = findQuery
+        if case .failure(let failure) = AgentMessageSearch.compiled(query) {
+            findError = failure.message
+            findHitList = []
+            findMatches = []
+            archivedFindHits = []
+            archivedFindHitList = []
+            return
+        }
+        findError = nil
+        findHitList = AgentMessageSearch.search(messages: store.messages, query: query)
         findMatches = findHitList.map(\.messageID)
         let archived = store.archivedMessages() ?? []
         archivedFindHits = AgentMessageSearch.archivedMatches(
-            messages: archived, query: findText,
+            messages: archived, query: query,
             excluding: Set(store.messages.map(\.id)))
         let live = Set(store.messages.map(\.id))
-        archivedFindHitList = AgentMessageSearch.search(messages: archived, query: findText)
+        archivedFindHitList = AgentMessageSearch.search(messages: archived, query: query)
             .filter { !live.contains($0.messageID) }
         if reset { findIndex = 0 }
         findIndex = min(max(0, findIndex), max(0, findMatches.count - 1))

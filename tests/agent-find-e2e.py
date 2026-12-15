@@ -37,7 +37,7 @@ def call(method, path, body=None, timeout=30):
 
 def main() -> int:
     guard_single_dev_instance()
-    ids = {k: str(uuid.uuid4()) for k in ("u", "a", "tool", "qu")}
+    ids = {k: str(uuid.uuid4()) for k in ("u", "a", "tool", "qu", "w")}
     created = 700_100_000
     payload = {
         "format": "desire-conversation/1",
@@ -57,6 +57,8 @@ def main() -> int:
              "quoted": {"messageID": ids["a"], "role": "assistant",
                         "excerpt": "引用 FIND-QUOTE", "createdAt": created + 3},
              "createdAt": created + 4},
+            {"id": ids["w"], "role": "user", "content": "deployment deploy redeploy DEPLOY",
+             "createdAt": created + 5},
         ],
     }
     new_id = ""
@@ -99,6 +101,46 @@ def main() -> int:
            all_hits.get("hits"))
         missing = find("NO-SUCH-FIND-TOKEN")
         ok("无命中为空", missing.get("count") == 0 and not missing.get("hits"), missing)
+
+        def query(**params):
+            return call("GET", "/agent/find?" + urllib.parse.urlencode(params))
+
+        regex = query(q="FIND-(CONTENT|THINK)", mode="regex", fields="content,reasoning")
+        ok("2.1 正则 + 字段筛选：正文与思考各一条",
+           regex.get("count") == 2
+           and sorted(h.get("field") for h in regex.get("hits", [])) == ["content", "reasoning"],
+           regex)
+        case_hit = query(q="find-content", mode="regex", caseSensitive="true")
+        case_insensitive = query(q="find-content", mode="regex")
+        ok("2.1 正则大小写敏感开关",
+           case_hit.get("count") == 0 and case_insensitive.get("count") == 1,
+           (case_hit, case_insensitive))
+        whole = query(q="deploy", wholeWord="true")
+        ok("2.1 全词匹配只命中独立 deploy",
+           whole.get("count") == 1 and whole["hits"][0].get("field") == "content"
+           and "deploy" in whole["hits"][0].get("snippet", ""), whole)
+        regex_word = query(q="deploy", mode="regex", wholeWord="true")
+        ok("2.1 正则全词同样只命中 deploy",
+           regex_word.get("count") == 1
+           and regex_word["hits"][0].get("field") == "content", regex_word)
+        field_only = query(q="DEPLOY", caseSensitive="true", fields="content")
+        field_none = query(q="DEPLOY", caseSensitive="true", fields="reasoning")
+        ok("2.1 字段筛选（大小写敏感）：content 1 条 / reasoning 0 条",
+           field_only.get("count") == 1 and field_none.get("count") == 0,
+           (field_only, field_none))
+        bad = query(q="(", mode="regex")
+        ok("2.1 非法正则返回 error 且不崩",
+           bool(bad.get("error")) and bad.get("count") == 0
+           and "regular expression" in str(bad.get("error")).lower(), bad)
+        long_q = "a" * 201
+        too_long = query(q=long_q, mode="regex")
+        unsafe = query(q="(a+)+$", mode="regex")
+        ok("2.1 超长/嵌套量词正则在编译阶段被拒",
+           bool(too_long.get("error")) and bool(unsafe.get("error"))
+           and "nested" in str(unsafe.get("error")).lower(), (too_long, unsafe))
+        plain = find("deployment")
+        ok("2.1 旧子串查询行为不变",
+           plain.get("count") == 1 and not plain.get("error"), plain)
     finally:
         if new_id:
             try:

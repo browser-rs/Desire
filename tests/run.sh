@@ -289,6 +289,7 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/PDFFormCreateCore.swift
   apps/macos/Desire/Features/Browsing/PDFAnnotationCore.swift
   apps/macos/Desire/Features/Browsing/PDFCompareCore.swift
+  apps/macos/Desire/Features/Browsing/PDFVisualDiffCore.swift
   apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Office/PptxTableCore.swift
   apps/macos/Desire/Features/Office/PPTXCropCore.swift

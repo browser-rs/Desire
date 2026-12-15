@@ -607,7 +607,7 @@ final class AutomationServer {
         ep("POST", "/reading-list/tags", "Replace an item's tags (comma-separated string or array; stamps LWW for sync)", params: ["url:string", "tags:string|[string]"], example: #"-d '{"url":"https://a.b","tags":"work, reading"}'"#)
         ep("POST", "/json/format", "Format/minify/sort/validate JSON text with the built-in JSON engine (same code path as the viewer and formatJSON tool)", params: ["text:string", "indent?:2|4", "sortKeys?:bool", "minify?:bool", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":1}","sortKeys":true}'"#)
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
-        ep("POST", "/documents/pdf/compare", "Compare two PDFs by page text (v0.9.25 ⑦-1): page-by-page same/changed/added/removed + line diffs + Markdown report; encrypted PDFs refused", params: ["a:string", "b:string", "ignoreWhitespace?:bool", "ignoreCase?:bool"], example: #"-d '{"a":"/tmp/old.pdf","b":"/tmp/new.pdf"}'"#)
+        ep("POST", "/documents/pdf/compare", "Compare two PDFs: page-by-page text diff (same/changed/added/removed + line diffs + Markdown report, v0.9.25 ⑦-1) and optional rendered-page visual pixel diff (v0.9.28 ⑦-1: visual=true renders pages at 800px on white, reports changedFraction/boxes/status same|changed|added|removed|unavailable|skipped with max 100 pages; visualError on visual-only failure); encrypted PDFs refused", params: ["a:string", "b:string", "ignoreWhitespace?:bool", "ignoreCase?:bool", "visual?:bool (default false)"], example: #"-d '{"a":"/tmp/old.pdf","b":"/tmp/new.pdf","visual":true}'"#)
         ep("POST", "/documents/pptx/crop-image", "Crop a PPTX picture (v0.9.25 ⑦-2): rectangular a:srcRect l/t/r/b fractions 0–0.49 (opposite sums ≤0.98; zero/nil removes crop); in-place save keeps .pptx.bak + zip/readback checks, inPlace=false writes output", params: ["path:string", "slide:int (1-based presentation order)", "imageIndex:int (0-based on that slide)", "crop?:{l,t,r,b}", "inPlace?:bool (default true)", "output?:string"], example: #"-d '{"path":"/tmp/deck.pptx","slide":2,"imageIndex":0,"crop":{"l":0.1,"t":0.05,"r":0.1,"b":0.05}}'"#)
         ep("POST", "/documents/pptx/comments", "Read/add/delete legacy PPTX slide comments (v0.9.27 ⑦-1): p:cmLst + ppt/commentAuthors.xml; add {op:add,text,author?,slide} / delete {op:delete,slide,idx}; in-place saves keep .pptx.bak, inPlace=false writes output; modern threaded comments are rejected without touching the file", params: ["path:string", "slide:int (1-based presentation order)", "op:add|delete", "idx?:int (existing comment id for delete)", "text?:string (add)", "author?:string (add; default Desire User)", "inPlace?:bool (default true)", "output?:string"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"op":"add","text":"Tighten this slide","author":"Reviewer"}'"#)
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes, comments) — same reader as the presentation viewer; returns comments/commentCount/commentsUnsupported", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
@@ -10779,6 +10779,69 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("sitecontrols-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "host": host,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "pdfcompare" {
+            // PDF 对比审阅（v0.9.28 ⑦-1 视觉 tab）：夹具 report，不触发异步比较。
+            let textReport = PDFCompareCore.Report(
+                pages: [
+                    PDFCompareCore.PageDiff(index: 1, status: .changed,
+                                            oldLineCount: 2, newLineCount: 2,
+                                            added: 1, removed: 1, truncated: false,
+                                            textless: false, lines: []),
+                    PDFCompareCore.PageDiff(index: 2, status: .same,
+                                            oldLineCount: 1, newLineCount: 1,
+                                            added: 0, removed: 0, truncated: false,
+                                            textless: false, lines: []),
+                ],
+                summary: PDFCompareCore.Summary(same: 1, changed: 1, added: 0,
+                                                removed: 0, totalAddedLines: 1,
+                                                totalRemovedLines: 1),
+                textlessPages: [])
+            let visualReport = PDFVisualDiffCore.report(
+                pages: [
+                    PDFVisualDiffCore.PageVisual(
+                        index: 1, status: .changed, changedPixels: 12_800,
+                        changedFraction: 0.02,
+                        boxes: [PDFVisualDiffCore.Box(x: 0.1, y: 0.2, width: 0.3,
+                                                      height: 0.2)],
+                        boxesOverflow: false),
+                    PDFVisualDiffCore.PageVisual(
+                        index: 2, status: .same, changedPixels: 0,
+                        changedFraction: 0, boxes: [], boxesOverflow: false),
+                ],
+                maxPages: 100, longEdge: 800)
+            let size = NSSize(width: max(640, width ?? 880), height: max(480, height ?? 620))
+            let hostView = NSHostingView(
+                rootView: AnyView(PDFCompareSheet(
+                    aURL: URL(fileURLWithPath: "/tmp/pdfcompare-a.pdf"),
+                    bURL: URL(fileURLWithPath: "/tmp/pdfcompare-b.pdf"),
+                    initialReport: textReport,
+                    initialVisualReport: visualReport))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("pdfcompare-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "pages": 2,
+                    "visualChanged": visualReport.summary.changed,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "mcpcatalog" {

@@ -9702,6 +9702,159 @@ func testPDFCompareCore() {
 }
 testPDFCompareCore()
 
+func testPDFVisualDiffCore() {
+    let base = PDFVisualDiffCore.Bitmap.solid(width: 4, height: 4)
+    let same = PDFVisualDiffCore.comparePage(index: 1, a: base, b: base)
+    check("PDF 视觉：相同位图判 same（零像素/空框）",
+          same.status == .same && same.changedPixels == 0
+          && same.changedFraction == 0 && same.boxes.isEmpty && !same.boxesOverflow)
+    func withPixel(_ base: PDFVisualDiffCore.Bitmap, x: Int, y: Int,
+                   r: UInt8? = nil, g: UInt8? = nil, b: UInt8? = nil,
+                   a: UInt8? = nil) -> PDFVisualDiffCore.Bitmap {
+        var bytes = base.rgba
+        let index = (y * base.width + x) * 4
+        if let r { bytes[index] = r }
+        if let g { bytes[index + 1] = g }
+        if let b { bytes[index + 2] = b }
+        if let a { bytes[index + 3] = a }
+        return PDFVisualDiffCore.Bitmap(width: base.width, height: base.height, rgba: bytes)
+    }
+    let diff24 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 0, y: 0, r: 231))
+    check("PDF 视觉：通道差 =24 不计变化（严格 >24）",
+          diff24.status == .same && diff24.changedPixels == 0)
+    let diff25 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 0, y: 0, r: 230))
+    check("PDF 视觉：通道差 =25 计变化（单像素小图过阈）",
+          diff25.status == .changed && diff25.changedPixels == 1
+          && abs(diff25.changedFraction - 0.0625) < 1e-9)
+    let alpha24 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 1, y: 1, a: 231))
+    let alpha25 = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 1, y: 1, a: 230))
+    check("PDF 视觉：alpha 差阈值与其他通道一致",
+          alpha24.status == .same && alpha25.status == .changed
+          && alpha25.changedPixels == 1)
+    let strictFraction = PDFVisualDiffCore.Options(minChangedFraction: 0.5)
+    let belowFraction = PDFVisualDiffCore.comparePage(
+        index: 1, a: base, b: withPixel(base, x: 0, y: 0, r: 230),
+        options: strictFraction)
+    check("PDF 视觉：低于 minChangedFraction 判 same 且不给框",
+          belowFraction.status == .same && belowFraction.changedPixels == 1
+          && belowFraction.boxes.isEmpty && belowFraction.changedPixels == 1)
+
+    let big = PDFVisualDiffCore.Bitmap.solid(width: 10, height: 10)
+    let onePixel = PDFVisualDiffCore.comparePage(
+        index: 2, a: big, b: withPixel(big, x: 2, y: 3, r: 0))
+    if let box = onePixel.boxes.first {
+        check("PDF 视觉：单像素包围盒归一化（左上原点）",
+              onePixel.boxes.count == 1
+              && abs(box.x - 0.2) < 1e-9 && abs(box.y - 0.3) < 1e-9
+              && abs(box.width - 0.1) < 1e-9 && abs(box.height - 0.1) < 1e-9,
+              "\(box)")
+    } else { check("PDF 视觉：单像素包围盒归一化（左上原点）", false) }
+
+    let grid = PDFVisualDiffCore.Bitmap.solid(width: 8, height: 8)
+    var twoRegions = withPixel(grid, x: 0, y: 0, r: 0)
+    twoRegions = withPixel(twoRegions, x: 1, y: 0, r: 0)
+    twoRegions = withPixel(twoRegions, x: 6, y: 6, r: 0)
+    twoRegions = withPixel(twoRegions, x: 7, y: 7, r: 0)
+    let multi = PDFVisualDiffCore.comparePage(index: 1, a: grid, b: twoRegions)
+    check("PDF 视觉：多个分离变化区域输出多个框",
+          multi.status == .changed && multi.changedPixels == 4
+          && multi.boxes.count == 2 && !multi.boxesOverflow
+          && multi.boxes.contains(where: { $0.x < 0.25 && $0.y < 0.25 })
+          && multi.boxes.contains(where: { $0.x >= 0.75 && $0.y >= 0.75 }),
+          "\(multi.boxes)")
+    let cappedOptions = PDFVisualDiffCore.Options(maxBoxes: 2)
+    var fourCorners = withPixel(grid, x: 0, y: 0, r: 0)
+    fourCorners = withPixel(fourCorners, x: 7, y: 0, r: 0)
+    fourCorners = withPixel(fourCorners, x: 0, y: 7, r: 0)
+    fourCorners = withPixel(fourCorners, x: 7, y: 7, r: 0)
+    let capped = PDFVisualDiffCore.comparePage(index: 1, a: grid, b: fourCorners,
+                                               options: cappedOptions)
+    check("PDF 视觉：框数量上限 maxBoxes + boxesOverflow",
+          capped.status == .changed && capped.boxes.count == 2
+          && capped.boxesOverflow && capped.changedPixels == 4)
+
+    let added = PDFVisualDiffCore.comparePage(index: 3, a: nil, b: base)
+    let removed = PDFVisualDiffCore.comparePage(index: 3, a: base, b: nil)
+    check("PDF 视觉：A 缺页=added，B 缺页=removed（整页框/分数 1）",
+          added.status == .added && abs(added.changedFraction - 1) < 1e-9
+          && added.changedPixels == 16 && added.boxes.count == 1
+          && removed.status == .removed && abs(removed.changedFraction - 1) < 1e-9
+          && removed.changedPixels == 16)
+    let bothNil = PDFVisualDiffCore.comparePage(index: 4, a: nil, b: nil)
+    check("PDF 视觉：双侧缺失判 unavailable",
+          bothNil.status == .unavailable && bothNil.boxes.isEmpty
+          && bothNil.changedPixels == 0)
+    let small = PDFVisualDiffCore.Bitmap.solid(width: 2, height: 2)
+    let mismatch = PDFVisualDiffCore.comparePage(index: 1, a: base, b: small)
+    check("PDF 视觉：尺寸不同判 changed（整页框）",
+          mismatch.status == .changed && abs(mismatch.changedFraction - 1) < 1e-9
+          && mismatch.changedPixels == 16 && mismatch.boxes.count == 1)
+    let invalid = PDFVisualDiffCore.Bitmap(width: 4, height: 4, rgba: [0, 0, 0])
+    let malformed = PDFVisualDiffCore.comparePage(index: 1, a: invalid, b: base)
+    check("PDF 视觉：位图字节数不符判 unavailable",
+          malformed.status == .unavailable)
+    let skipped = PDFVisualDiffCore.PageVisual.skipped(index: 101)
+    let unavailable = PDFVisualDiffCore.PageVisual.unavailable(index: 2)
+    check("PDF 视觉：skipped/unavailable 构造",
+          skipped.status == .skipped && skipped.boxes.isEmpty
+          && unavailable.status == .unavailable && unavailable.changedFraction == 0)
+
+    let report = PDFVisualDiffCore.report(
+        pages: [
+            PDFVisualDiffCore.PageVisual(index: 1, status: .same, changedPixels: 0,
+                                         changedFraction: 0, boxes: [],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(
+                index: 2, status: .changed, changedPixels: 1,
+                changedFraction: 1.0 / 16.0,
+                boxes: [PDFVisualDiffCore.Box(x: 0, y: 0, width: 0.25, height: 0.25)],
+                boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(index: 3, status: .added, changedPixels: 16,
+                                         changedFraction: 1,
+                                         boxes: [PDFVisualDiffCore.Box(x: 0, y: 0, width: 1,
+                                                                       height: 1)],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(index: 4, status: .removed, changedPixels: 16,
+                                         changedFraction: 1,
+                                         boxes: [PDFVisualDiffCore.Box(x: 0, y: 0, width: 1,
+                                                                       height: 1)],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual(index: 5, status: .unavailable, changedPixels: 0,
+                                         changedFraction: 0, boxes: [],
+                                         boxesOverflow: false),
+            PDFVisualDiffCore.PageVisual.skipped(index: 6),
+        ],
+        maxPages: 100, longEdge: 800)
+    let summary = report.summary
+    check("PDF 视觉：摘要计数与 total",
+          summary.same == 1 && summary.changed == 1 && summary.added == 1
+          && summary.removed == 1 && summary.unavailable == 1 && summary.skipped == 1
+          && summary.total == 6 && report.maxPages == 100 && report.longEdge == 800)
+    let md = PDFVisualDiffCore.markdown(report)
+    check("PDF 视觉：Markdown 摘要含 changed/added/removed 与 boxes",
+          md.contains("## Visual Comparison")
+          && md.contains("Visual summary: 1 same, 1 changed, +1 added, -1 removed")
+          && md.contains("Page 2 — changed")
+          && md.contains("boxes:")
+          && md.contains("Page 3 — added")
+          && md.contains("Page 4 — removed")
+          && md.contains("Page 5 — unavailable")
+          && !md.contains("Page 1 —"))
+    let defaults = PDFVisualDiffCore.Options()
+    check("PDF 视觉：默认选项与长边夹取",
+          defaults.maxPages == 100 && defaults.longEdge == 800
+          && defaults.channelThreshold == 24 && defaults.maxBoxes == 8
+          && abs(defaults.minChangedFraction - 0.0005) < 1e-12
+          && PDFVisualDiffCore.clampedLongEdge(100) == 400
+          && PDFVisualDiffCore.clampedLongEdge(800) == 800
+          && PDFVisualDiffCore.clampedLongEdge(5000) == 1200)
+}
+testPDFVisualDiffCore()
+
 func testSiteSettingsOverviewCore() {
     let sites = [
         SiteSettingsOverviewCore.SiteInput(host: "A.test.", zoom: 1.5, darkMode: true,

@@ -3749,9 +3749,17 @@ extension BrowserToolProvider {
                 ignoreCase: (args["ignoreCase"] as? Bool) ?? false)
             switch await PDFCompareService.compare(aURL: aURL, bURL: bURL, options: compareOptions) {
             case .success(let report):
-                let reportText = PDFCompareCore.reportMarkdown(report,
+                var reportText = PDFCompareCore.reportMarkdown(report,
                                                                titleA: aURL.lastPathComponent,
                                                                titleB: bURL.lastPathComponent)
+                if (args["visual"] as? Bool) == true {
+                    switch await PDFVisualDiffService.compare(aURL: aURL, bURL: bURL) {
+                    case .success(let visual):
+                        reportText += "\n\n" + PDFVisualDiffCore.markdown(visual)
+                    case .failure(let failure):
+                        reportText += "\n\n## Visual Comparison\nVisual comparison unavailable: \(failure.localizedDescription)"
+                    }
+                }
                 let capped = String(reportText.prefix(60_000))
                 return capped.count < reportText.count ? capped + "\n…[truncated at 60000 chars]" : capped
             case .failure(let failure):

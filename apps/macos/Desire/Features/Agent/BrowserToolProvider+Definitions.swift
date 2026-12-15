@@ -1720,12 +1720,13 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "comparePDFs",
-                description: "Compare two PDF files by page text (read-only, local): page-by-page same/changed/added/removed with line diffs (deleted/added lines) and page numbers. Returns a Markdown report (up to ~60k chars); encrypted PDFs must be unlocked first; scanned pages without a text layer are flagged (OCR is not applied). Use for contract/report revisions.",
+                description: "Compare two PDF files (read-only, local): page-by-page text diff (same/changed/added/removed with deleted/added lines and page numbers) plus optional rendered-page visual pixel diff. Returns a Markdown report (up to ~60k chars); encrypted PDFs must be unlocked first; scanned pages without a text layer are flagged (OCR is not applied) and can still be compared visually with visual=true (first 100 pages rendered at 800px on white, reports changed fraction, changed pixels and normalized difference boxes). Use for contract/report revisions.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "a": AgentJSONSchemaValue(type: "string", description: "First PDF path (baseline / old version)"),
                     "b": AgentJSONSchemaValue(type: "string", description: "Second PDF path (new version)"),
                     "ignoreWhitespace": AgentJSONSchemaValue(type: "boolean", description: "Collapse/trim whitespace and ignore blank lines (default true)"),
                     "ignoreCase": AgentJSONSchemaValue(type: "boolean", description: "Case-insensitive comparison (default false)"),
+                    "visual": AgentJSONSchemaValue(type: "boolean", description: "Also render pages and compare pixels (default false; up to 100 pages at 800px)"),
                 ], required: ["a", "b"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

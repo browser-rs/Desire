@@ -913,15 +913,51 @@ extension AutomationServer {
             let markdown = PDFCompareCore.reportMarkdown(report,
                                                          titleA: aURL.lastPathComponent,
                                                          titleB: bURL.lastPathComponent)
-            return ["ok": true,
-                    "summary": ["same": summary.same, "changed": summary.changed,
-                                "added": summary.added, "removed": summary.removed,
-                                "totalAddedLines": summary.totalAddedLines,
-                                "totalRemovedLines": summary.totalRemovedLines],
-                    "textlessPages": report.textlessPages,
-                    "pages": pages,
-                    "markdown": String(markdown.prefix(60_000))]
+            var payload: [String: Any] = [
+                "ok": true,
+                "summary": ["same": summary.same, "changed": summary.changed,
+                            "added": summary.added, "removed": summary.removed,
+                            "totalAddedLines": summary.totalAddedLines,
+                            "totalRemovedLines": summary.totalRemovedLines],
+                "textlessPages": report.textlessPages,
+                "pages": pages,
+                "markdown": String(markdown.prefix(60_000)),
+            ]
+            if (body["visual"] as? Bool) == true {
+                switch await PDFVisualDiffService.compare(aURL: aURL, bURL: bURL) {
+                case .success(let visual):
+                    payload["visual"] = Self.pdfVisualPayload(visual)
+                case .failure(let failure):
+                    payload["visualError"] = failure.localizedDescription
+                }
+            }
+            return payload
         }
+    }
+
+    /// 视觉对比报告 → 桥 JSON（v0.9.28 ⑦-1）：summary/maxPages/longEdge/pages boxes。
+    static func pdfVisualPayload(_ report: PDFVisualDiffCore.Report) -> [String: Any] {
+        let summary = report.summary
+        return [
+            "summary": ["same": summary.same, "changed": summary.changed,
+                        "added": summary.added, "removed": summary.removed,
+                        "unavailable": summary.unavailable, "skipped": summary.skipped,
+                        "total": summary.total],
+            "maxPages": report.maxPages,
+            "longEdge": report.longEdge,
+            "pages": report.pages.map { page -> [String: Any] in
+                [
+                    "index": page.index,
+                    "status": page.status.rawValue,
+                    "changedPixels": page.changedPixels,
+                    "changedFraction": page.changedFraction,
+                    "boxes": page.boxes.map { box -> [String: Any] in
+                        ["x": box.x, "y": box.y, "width": box.width, "height": box.height]
+                    },
+                    "boxesOverflow": page.boxesOverflow,
+                ]
+            },
+        ]
     }
 }
 

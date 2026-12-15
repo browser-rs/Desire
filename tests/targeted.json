@@ -2551,6 +2551,18 @@
         }
       ]
     },
+    "pdf-visual-compare": {
+      "what": "PDF 视觉对比（v0.9.28 ⑦-1）：渲染页像素差异 changed/added/removed/boxes、textless、105 页 skipped、visual=false/true 字段、加密拒绝、pdfcompare 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-visual-compare-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "pdf-compare": {
       "what": "PDF 对比审阅：页级 diff/选项/报告/textless/加密拒绝（v0.9.25 ⑦-1）",
       "checks": [

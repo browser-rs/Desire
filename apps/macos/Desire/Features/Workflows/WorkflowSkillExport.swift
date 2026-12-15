@@ -39,6 +39,19 @@ nonisolated enum WorkflowSkillExport {
             return "\(index + 1). pressKey \(readable)"
         case .waitFor:
             return "\(index + 1). waitForText `\(step.value ?? step.selectors.first ?? "")`（页面就绪信号）"
+        case .assert:
+            guard let assertion = step.assertion else {
+                return "\(index + 1). assert（未配置断言）"
+            }
+            switch assertion.type {
+            case .textPresent: return "\(index + 1). 断言页面可见文本包含 `\(assertion.expected ?? "")`"
+            case .textAbsent: return "\(index + 1). 断言页面可见文本不含 `\(assertion.expected ?? "")`"
+            case .selectorExists: return "\(index + 1). 断言元素 \(readable) 存在"
+            case .selectorAbsent: return "\(index + 1). 断言元素 \(readable) 不存在"
+            case .titleContains: return "\(index + 1). 断言页面标题包含 `\(assertion.expected ?? "")`"
+            case .urlContains: return "\(index + 1). 断言地址包含 `\(assertion.expected ?? "")`"
+            case .valueEquals: return "\(index + 1). 断言 \(readable) 的值等于 `\(assertion.expected ?? "")`"
+            }
         }
     }
 

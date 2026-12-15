@@ -12,11 +12,17 @@ final class WorkflowStore: ObservableObject {
     @Published private(set) var pendingSteps: [Workflow.Step] = []
     @Published private(set) var recordingHost: String?
     @Published private(set) var recordingStartURL: String?
+    /// 最近运行记录（v0.9.25 ③-1）：旧的在前、新的在后，最多 200 条；每工作流面板只取最近 20。
+    @Published private(set) var runs: [WorkflowRunRecord] = []
 
     private static let key = "desire.workflows"
+    private static let runsKey = "desire.workflowRuns"
     private static let maxSteps = 200
 
-    private init() { load() }
+    private init() {
+        load()
+        loadRuns()
+    }
 
     // MARK: - 录制
 
@@ -188,14 +194,16 @@ final class WorkflowStore: ObservableObject {
     func updateStep(_ workflowID: UUID, stepID: UUID,
                     selectors: [String]? = nil, value: String? = nil,
                     url: String? = nil, note: String? = nil,
-                    sensitive: Bool? = nil) -> WorkflowEditCore.Failure? {
+                    sensitive: Bool? = nil,
+                    assertion: Workflow.Assertion? = nil) -> WorkflowEditCore.Failure? {
         guard let index = workflows.firstIndex(where: { $0.id == workflowID }),
               let stepIndex = workflows[index].steps.firstIndex(where: { $0.id == stepID }) else {
             return .indexOutOfRange
         }
         switch WorkflowEditCore.updated(workflows[index].steps[stepIndex],
                                         selectors: selectors, value: value, url: url,
-                                        note: note, sensitive: sensitive) {
+                                        note: note, sensitive: sensitive,
+                                        assertion: assertion) {
         case .failure(let failure):
             return failure
         case .success(let step):
@@ -278,8 +286,9 @@ final class WorkflowStore: ObservableObject {
 
     func delete(_ id: UUID) {
         workflows.removeAll { $0.id == id }
-        // 删除工作流时一并清掉它的定时计划（否则会留下每次都失败的孤儿任务）。
+        // 删除工作流时一并清掉它的定时计划（否则会留下每次都失败的孤儿任务）与运行留痕。
         AgentScheduler.shared.removeWorkflowSchedule(id)
+        clearRuns(for: id)
         save()
     }
 
@@ -301,6 +310,59 @@ final class WorkflowStore: ObservableObject {
         }
         if added > 0 { save() }
         return added
+    }
+
+    // MARK: - 运行记录（v0.9.25 ③-1）
+
+    /// 记录一次运行；同时清理过期的失败截图（每工作流保留最近 10 张）。
+    func recordRun(_ run: WorkflowRunRecord) {
+        runs.append(run)
+        if runs.count > WorkflowAssertCore.globalHistoryCap {
+            runs = WorkflowAssertCore.trimmedRuns(runs)
+        }
+        saveRuns()
+        let scoped = runs.filter { $0.workflowID == run.workflowID }
+        for stale in WorkflowAssertCore.staleScreenshots(in: scoped) {
+            try? FileManager.default.removeItem(atPath: stale)
+        }
+    }
+
+    /// 最近运行（新→旧，最多 20 条）；可按工作流过滤。
+    func runs(for workflowID: UUID? = nil, limit: Int = WorkflowAssertCore.historyCap) -> [WorkflowRunRecord] {
+        let filtered = workflowID.map { id in runs.filter { $0.workflowID == id } } ?? runs
+        return Array(filtered.reversed().prefix(max(0, limit)))
+    }
+
+    func clearRuns(for workflowID: UUID? = nil) {
+        if let workflowID {
+            let removed = runs.filter { $0.workflowID == workflowID }
+            for path in removed.compactMap(\.screenshotPath) {
+                try? FileManager.default.removeItem(atPath: path)
+            }
+            runs.removeAll { $0.workflowID == workflowID }
+        } else {
+            runs.removeAll()
+        }
+        saveRuns()
+    }
+
+    /// 截图目录：StorageRoot/workflow-runs/<workflowID>/
+    static func runScreenshotURL(workflowID: UUID, runID: UUID) -> URL {
+        StorageRoot.directory
+            .appendingPathComponent("workflow-runs", isDirectory: true)
+            .appendingPathComponent(workflowID.uuidString, isDirectory: true)
+            .appendingPathComponent("\(runID.uuidString).png")
+    }
+
+    private func loadRuns() {
+        guard let data = AppPrefs.defaults.data(forKey: Self.runsKey),
+              let decoded = try? JSONDecoder().decode([WorkflowRunRecord].self, from: data) else { return }
+        runs = WorkflowAssertCore.trimmedRuns(decoded)
+    }
+
+    private func saveRuns() {
+        guard let data = try? JSONEncoder().encode(runs) else { return }
+        AppPrefs.defaults.set(data, forKey: Self.runsKey)
     }
 
     private func load() {

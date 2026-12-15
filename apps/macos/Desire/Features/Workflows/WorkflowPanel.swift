@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import WebKit
 
@@ -11,6 +12,7 @@ struct WorkflowPanel: View {
     @State private var newName = ""
     @State private var runTarget: Workflow?
     @State private var editTarget: Workflow?
+    @State private var historyTarget: Workflow?
     @State private var results: [WorkflowPlayer.StepResult] = []
     @State private var note: String?
 
@@ -66,6 +68,9 @@ struct WorkflowPanel: View {
             WorkflowStepEditorSheet(workflow: workflow) { _ in
                 editTarget = nil
             }
+        }
+        .sheet(item: $historyTarget) { workflow in
+            WorkflowHistorySheet(workflow: workflow)
         }
     }
 
@@ -159,6 +164,15 @@ struct WorkflowPanel: View {
             .help("Suggest this workflow when you visit \(workflow.host)")
             Button(String(localized: "Run")) { beginRun(workflow) }
                 .controlSize(.small)
+            // 运行历史（v0.9.25 ③-1）：最近 20 条 + 失败截图。
+            Button {
+                historyTarget = workflow
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+            }
+            .controlSize(.small)
+            .help(String(localized: "Run history"))
+            .accessibilityIdentifier("workflow.history.\(workflow.id.uuidString)")
             // 步骤编辑（v0.9.21 ③-1）：改选择器 / 值 / URL，移动、删除、插入。
             Button {
                 editTarget = workflow
@@ -288,7 +302,9 @@ struct WorkflowPanel: View {
         do {
             try result.markdown.write(to: dest, atomically: true, encoding: .utf8)
             SkillStore.shared.reload()
-            note = String(localized: "Skill created: \(result.fileName)\(result.varNames.isEmpty ? "" : " · vars: \(result.varNames.joined(separator: ", "))")")
+            let varsNote = result.varNames.isEmpty
+                ? "" : " · vars: " + result.varNames.joined(separator: ", ")
+            note = String(localized: "Skill created: \(result.fileName)") + varsNote
         } catch {
             note = String(localized: "Conversion failed: \(error.localizedDescription)")
         }
@@ -309,6 +325,7 @@ private struct WorkflowRunSheet: View {
     @State private var values: [UUID: String] = [:]
     @State private var running = false
     @State private var error: String?
+    @State private var result: WorkflowPlayer.RunResult?
 
     private var sensitiveSteps: [Workflow.Step] {
         workflow.steps.filter(\.sensitive)
@@ -322,7 +339,9 @@ private struct WorkflowRunSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            if !sensitiveSteps.isEmpty {
+            if let result {
+                resultView(result)
+            } else if !sensitiveSteps.isEmpty {
                 Text("This recording never stored these values — enter them for this run:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -342,14 +361,58 @@ private struct WorkflowRunSheet: View {
 
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
-                Button(running ? "Running…" : "Run") { run() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(running)
+                if result != nil {
+                    Button(String(localized: "Done")) { dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button("Cancel") { dismiss() }
+                    Button(running ? "Running…" : "Run") { run() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(running)
+                }
             }
         }
         .padding(20)
-        .frame(width: 380)
+        .frame(width: 460)
+        .accessibilityIdentifier("workflow.run.sheet")
+    }
+
+    @ViewBuilder
+    private func resultView(_ result: WorkflowPlayer.RunResult) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(result.results.enumerated()), id: \.offset) { _, step in
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: step.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(step.ok ? Color.green : Color.red)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("#\(step.index + 1) \(step.kind.label)")
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            Text(step.message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                if let path = result.screenshotPath,
+                   let image = NSImage(contentsOfFile: path) {
+                    Text(String(localized: "Failure screenshot"))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: 420, maxHeight: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 360)
     }
 
     private func run() {
@@ -365,10 +428,108 @@ private struct WorkflowRunSheet: View {
         }
         running = true
         Task { @MainActor in
-            let result = await WorkflowPlayer.run(workflow, values: values, in: webView)
+            let outcome = await WorkflowPlayer.run(workflow, values: values, in: webView,
+                                                   trigger: "manual")
             running = false
-            onFinish(result.results)
-            dismiss()
+            result = outcome
+            onFinish(outcome.results)
         }
     }
+}
+
+/// 单工作流运行历史（v0.9.25 ③-1）：最近 20 条 + 失败截图缩略图 + 清空。
+private struct WorkflowHistorySheet: View {
+    let workflow: Workflow
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var store = WorkflowStore.shared
+
+    private var runs: [WorkflowRunRecord] {
+        store.runs(for: workflow.id)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(String(localized: "Run history · \(workflow.name)"))
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Button(String(localized: "Clear History")) {
+                    store.clearRuns(for: workflow.id)
+                }
+                .disabled(runs.isEmpty)
+                Button(String(localized: "Done")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            if runs.isEmpty {
+                Text(String(localized: "No runs yet."))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(runs) { run in
+                            runRow(run)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 540, height: 480)
+        .accessibilityIdentifier("workflow.history.sheet")
+    }
+
+    private func runRow(_ run: WorkflowRunRecord) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: run.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(run.ok ? Color.green : Color.red)
+                Text(run.ok ? String(localized: "ok") : String(localized: "failed"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(run.trigger)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                if let failed = run.results.first(where: { !$0.ok }) {
+                    Text("#\(failed.index + 1) \(failed.kind)")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.red)
+                }
+                Spacer()
+                Text(Self.format(run.startedAt))
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                Text(verbatim: "\(run.durationMs)ms")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+            }
+            if let failed = run.results.first(where: { !$0.ok }) {
+                Text(failed.message)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+            if let path = run.screenshotPath, let image = NSImage(contentsOfFile: path) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: 260, maxHeight: 140)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 7)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+    }
+
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm:ss"
+        return f
+    }()
+
+    private static func format(_ date: Date) -> String { formatter.string(from: date) }
 }

@@ -70,7 +70,7 @@ struct WorkflowStepEditorSheet: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Menu {
-                ForEach([Workflow.Step.Kind.navigate, .waitFor, .key], id: \.rawValue) { kind in
+                ForEach([Workflow.Step.Kind.navigate, .waitFor, .key, .assert], id: \.rawValue) { kind in
                     Button(kind.label) {
                         insert(kind)
                     }
@@ -80,7 +80,7 @@ struct WorkflowStepEditorSheet: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help(String(localized: "Only navigate / wait / key steps can be added by hand — clicks and typing come from recording"))
+            .help(String(localized: "Only navigate / wait / key / assert steps can be added by hand — clicks and typing come from recording"))
             Spacer()
             Button(String(localized: "Cancel")) {
                 onClose(nil)
@@ -188,6 +188,12 @@ struct WorkflowStepEditorSheet: View {
         switch step.kind {
         case .navigate: return step.url ?? ""
         case .key: return step.value ?? ""
+        case .assert:
+            guard let assertion = step.assertion else { return String(localized: "No assertion") }
+            if let expected = assertion.expected, !expected.isEmpty {
+                return "\(assertion.type.rawValue) \(expected)"
+            }
+            return "\(assertion.type.rawValue) \(step.selectors.first ?? "")"
         default: return step.selectors.first ?? ""
         }
     }
@@ -200,6 +206,7 @@ struct WorkflowStepEditorSheet: View {
         case .select: "list.bullet"
         case .key: "keyboard"
         case .waitFor: "hourglass"
+        case .assert: "checkmark.seal"
         }
     }
 
@@ -214,16 +221,22 @@ struct WorkflowStepEditorSheet: View {
                     Text("#\(index + 1) \(step.kind.label)")
                         .font(.system(size: 12, weight: .semibold))
                     Spacer()
-                    Toggle(String(localized: "Sensitive"), isOn: sensitiveBinding())
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .help(String(localized: "Sensitive steps never store a value — the user types it before replay"))
+                    if step.kind != .assert {
+                        Toggle(String(localized: "Sensitive"), isOn: sensitiveBinding())
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .help(String(localized: "Sensitive steps never store a value — the user types it before replay"))
+                    }
                 }
                 if step.kind == .navigate {
                     field(String(localized: "URL"), text: textBinding(\.url, fallback: ""))
                         .disabled(false)
                 }
-                if [.click, .input, .select, .waitFor].contains(step.kind) {
+                if step.kind == .assert {
+                    assertionEditor
+                }
+                if [.click, .input, .select, .waitFor].contains(step.kind)
+                    || (step.kind == .assert && selectorsNeededForAssertion) {
                     selectorsField
                 }
                 if [.input, .select, .key].contains(step.kind) {
@@ -243,6 +256,81 @@ struct WorkflowStepEditorSheet: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(12)
         }
+    }
+
+    private var selectorsNeededForAssertion: Bool {
+        guard let idx = selectedIndex, let type = steps[idx].assertion?.type else { return false }
+        return [.selectorExists, .selectorAbsent, .valueEquals].contains(type)
+    }
+
+    private var assertionEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(String(localized: "Assertion"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            Picker(String(localized: "Assertion"), selection: assertionTypeBinding()) {
+                ForEach(Workflow.Assertion.Kind.allCases, id: \.self) { kind in
+                    Text(kind.label).tag(kind)
+                }
+            }
+            .labelsHidden()
+            .accessibilityIdentifier("workflow.edit.assertion.type")
+            if assertionNeedsExpected {
+                field(String(localized: "Expected"), text: assertionExpectedBinding())
+                    .accessibilityIdentifier("workflow.edit.assertion.expected")
+            }
+            if assertionNeedsCaseToggle {
+                Toggle(String(localized: "Case sensitive"), isOn: assertionCaseSensitiveBinding())
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+            }
+        }
+    }
+
+    private var assertionNeedsExpected: Bool {
+        guard let idx = selectedIndex, let type = steps[idx].assertion?.type else { return true }
+        return [.textPresent, .textAbsent, .titleContains, .urlContains, .valueEquals].contains(type)
+    }
+
+    private var assertionNeedsCaseToggle: Bool {
+        guard let idx = selectedIndex, let type = steps[idx].assertion?.type else { return false }
+        return [.textPresent, .textAbsent, .titleContains, .urlContains, .valueEquals].contains(type)
+    }
+
+    private func assertionTypeBinding() -> Binding<Workflow.Assertion.Kind> {
+        Binding(
+            get: { selectedIndex.flatMap { steps[$0].assertion?.type } ?? .textPresent },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                var assertion = steps[index].assertion ?? Workflow.Assertion(type: value, expected: "")
+                assertion.type = value
+                steps[index].assertion = assertion
+                errorMessage = nil
+            })
+    }
+
+    private func assertionExpectedBinding() -> Binding<String> {
+        Binding(
+            get: { selectedIndex.flatMap { steps[$0].assertion?.expected } ?? "" },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                var assertion = steps[index].assertion ?? Workflow.Assertion(type: .textPresent, expected: "")
+                assertion.expected = value.isEmpty ? nil : value
+                steps[index].assertion = assertion
+                errorMessage = nil
+            })
+    }
+
+    private func assertionCaseSensitiveBinding() -> Binding<Bool> {
+        Binding(
+            get: { selectedIndex.flatMap { steps[$0].assertion?.caseSensitive } ?? false },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                var assertion = steps[index].assertion ?? Workflow.Assertion(type: .textPresent, expected: "")
+                assertion.caseSensitive = value ? true : nil
+                steps[index].assertion = assertion
+                errorMessage = nil
+            })
     }
 
     private var selectorsField: some View {
@@ -357,6 +445,10 @@ struct WorkflowStepEditorSheet: View {
                                  note: String(localized: "Navigate"))
         case .waitFor:
             step = Workflow.Step(kind: .waitFor, note: String(localized: "Wait for the page"))
+        case .assert:
+            step = Workflow.Step(kind: .assert, selectors: ["body"],
+                                 note: String(localized: "Assert something on the page"),
+                                 assertion: Workflow.Assertion(type: .selectorExists, expected: nil))
         default:
             step = Workflow.Step(kind: .key, value: "Enter",
                                  note: String(localized: "Press a key"))
@@ -394,7 +486,8 @@ struct WorkflowStepEditorSheet: View {
         case .missingURL: String(localized: "A navigate step needs a URL.")
         case .invalidURL: String(localized: "A navigate step needs an http(s) URL.")
         case .sensitiveValue: String(localized: "Sensitive steps never store a value — the user types it before replay")
-        case .kindNotInsertable: String(localized: "You can only insert navigate / wait / key steps by hand.")
+        case .kindNotInsertable: String(localized: "You can only insert navigate / wait / key / assert steps by hand.")
+        case .invalidAssertion: String(localized: "An assertion step needs a complete assertion.")
         case .tooManySteps: String(localized: "A workflow holds at most 200 steps.")
         case .lastStep: String(localized: "A workflow needs at least one step.")
         }
@@ -411,6 +504,21 @@ extension Workflow.Step.Kind {
         case .select: String(localized: "select")
         case .key: String(localized: "key")
         case .waitFor: String(localized: "wait")
+        case .assert: String(localized: "assert")
+        }
+    }
+}
+
+extension Workflow.Assertion.Kind {
+    var label: String {
+        switch self {
+        case .textPresent: String(localized: "Text present")
+        case .textAbsent: String(localized: "Text absent")
+        case .selectorExists: String(localized: "Element exists")
+        case .selectorAbsent: String(localized: "Element absent")
+        case .titleContains: String(localized: "Title contains")
+        case .urlContains: String(localized: "URL contains")
+        case .valueEquals: String(localized: "Value equals")
         }
     }
 }

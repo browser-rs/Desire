@@ -35,14 +35,17 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         var sensitive: Bool
         /// 人类可读说明（面板展示）。
         var note: String?
+        /// 断言步骤（v0.9.25 ③-1）：`kind == .assert` 时必填。
+        var assertion: Assertion? = nil
 
         enum Kind: String, Codable, CaseIterable {
-            case navigate, click, input, select, key, waitFor
+            case navigate, click, input, select, key, waitFor, assert
         }
 
         init(id: UUID = UUID(), kind: Kind, selectors: [String] = [],
              value: String? = nil, url: String? = nil,
-             sensitive: Bool = false, note: String? = nil) {
+             sensitive: Bool = false, note: String? = nil,
+             assertion: Assertion? = nil) {
             self.id = id
             self.kind = kind
             self.selectors = selectors
@@ -50,7 +53,24 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
             self.url = url
             self.sensitive = sensitive
             self.note = note
+            self.assertion = assertion
         }
+    }
+
+    /// 断言步骤的声明（v0.9.25 ③-1）。selector 类断言复用 `Step.selectors`。
+    nonisolated struct Assertion: Codable, Equatable, Sendable {
+        enum Kind: String, Codable, CaseIterable, Sendable {
+            case textPresent = "text-present"
+            case textAbsent = "text-absent"
+            case selectorExists = "selector-exists"
+            case selectorAbsent = "selector-absent"
+            case titleContains = "title-contains"
+            case urlContains = "url-contains"
+            case valueEquals = "value-equals"
+        }
+        var type: Kind
+        var expected: String?
+        var caseSensitive: Bool? = nil
     }
 
     init(id: UUID = UUID(), name: String, host: String, startURL: String,
@@ -67,6 +87,27 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         self.profileID = profileID
         self.containerID = containerID
     }
+}
+
+/// 工作流一次运行的留痕（v0.9.25 ③-1）：最近 20 条随面板/桥回看；截图只存路径。
+nonisolated struct WorkflowRunRecord: Codable, Identifiable, Equatable, Sendable {
+    var id: UUID = UUID()
+    var workflowID: UUID
+    var workflowName: String
+    var startedAt: Date
+    var durationMs: Int
+    var ok: Bool
+    var results: [WorkflowRunStep]
+    var screenshotPath: String?
+    var trigger: String  // manual | scheduled | offscreen | tool
+}
+
+nonisolated struct WorkflowRunStep: Codable, Equatable, Sendable {
+    var index: Int
+    var kind: String
+    var ok: Bool
+    var message: String
+    var assertionType: String? = nil
 }
 
 /// 站点触发的工作流提示（v0.8.0）：页面加载后显示非模态条，用户点 Run 才执行。
@@ -110,9 +151,25 @@ nonisolated enum WorkflowLogic {
         switch step.kind {
         case .navigate:
             return step.url?.isEmpty == false
+        case .assert:
+            guard let assertion = step.assertion else { return false }
+            return isValidAssertion(assertion, selectors: step.selectors)
         case .click, .input, .select, .key, .waitFor:
             return step.selectors.contains(where: isValidSelector)
                 || (step.kind == .key)
+        }
+    }
+
+    /// 断言是否可执行（与回放器/编辑器共用）：文本类要 expected 非空；selector 类
+    /// 要至少一个合法选择器；value-equals 要 expected 非 nil（允许空串）且有选择器。
+    static func isValidAssertion(_ assertion: Workflow.Assertion, selectors: [String]) -> Bool {
+        switch assertion.type {
+        case .textPresent, .textAbsent, .titleContains, .urlContains:
+            return !(assertion.expected ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .selectorExists, .selectorAbsent:
+            return selectors.contains(where: isValidSelector)
+        case .valueEquals:
+            return assertion.expected != nil && selectors.contains(where: isValidSelector)
         }
     }
 

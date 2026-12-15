@@ -9,14 +9,14 @@ import WebKit
 /// 兜一层，返回一条明确的失败步骤而不是静默跳过。
 @MainActor
 enum WorkflowScheduledRunner {
-    static func run(_ workflow: Workflow) async -> WorkflowPlayer.RunResult {
+    static func run(_ workflow: Workflow, trigger: String = "scheduled") async -> WorkflowPlayer.RunResult {
         if let sensitive = workflow.steps.first(where: { $0.sensitive }) {
-            return WorkflowPlayer.RunResult(
-                ok: false,
-                results: [WorkflowPlayer.StepResult(
-                    index: sensitiveIndex(in: workflow) ?? 0,
-                    kind: sensitive.kind, ok: false,
-                    message: "scheduled runs cannot fill sensitive steps — run it manually")])
+            return WorkflowPlayer.recordPreflightFailure(
+                workflow,
+                message: "scheduled runs cannot fill sensitive steps — run it manually",
+                kind: sensitive.kind,
+                index: sensitiveIndex(in: workflow) ?? 0,
+                trigger: trigger)
         }
         let config = WKWebViewConfiguration()
         // v0.9.3 件 3-1：用录制时所在档案/容器，而不是一律 Default。
@@ -24,7 +24,7 @@ enum WorkflowScheduledRunner {
             profileID: workflow.profileID, containerID: workflow.containerID)
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = BrowserState._desktopSafariUA
-        return await WorkflowPlayer.run(workflow, values: [:], in: webView)
+        return await WorkflowPlayer.run(workflow, values: [:], in: webView, trigger: trigger)
     }
 
     private static func sensitiveIndex(in workflow: Workflow) -> Int? {

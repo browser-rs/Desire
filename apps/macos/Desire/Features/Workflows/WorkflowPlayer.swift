@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import WebKit
 
@@ -10,15 +11,37 @@ enum WorkflowPlayer {
         let kind: Workflow.Step.Kind
         let ok: Bool
         let message: String
+        var assertionType: String? = nil
+
+        init(index: Int, kind: Workflow.Step.Kind, ok: Bool, message: String,
+             assertionType: String? = nil) {
+            self.index = index
+            self.kind = kind
+            self.ok = ok
+            self.message = message
+            self.assertionType = assertionType
+        }
     }
 
     struct RunResult {
         let ok: Bool
         let results: [StepResult]
+        let runID: UUID?
+        let screenshotPath: String?
+
+        init(ok: Bool, results: [StepResult],
+             runID: UUID? = nil, screenshotPath: String? = nil) {
+            self.ok = ok
+            self.results = results
+            self.runID = runID
+            self.screenshotPath = screenshotPath
+        }
     }
 
     static func run(_ workflow: Workflow, values: [UUID: String],
-                    in webView: WKWebView) async -> RunResult {
+                    in webView: WKWebView, trigger: String = "manual") async -> RunResult {
+        let started = Date()
+        let runID = UUID()
         let steps = WorkflowLogic.stepsForReplay(workflow, values: values)
         // 从录制起点开始（第一步本身就是 navigate 时由它负责）。
         if steps.first?.kind != .navigate,
@@ -28,14 +51,36 @@ enum WorkflowPlayer {
             _ = await waitForLoad(webView)
         }
         var results: [StepResult] = []
+        var failed = false
         for (index, step) in steps.enumerated() {
             let (ok, message) = await perform(step, index: index, in: webView)
-            results.append(StepResult(index: index, kind: step.kind, ok: ok, message: message))
-            if !ok { break }
+            let assertionType = step.kind == .assert ? step.assertion?.type.rawValue : nil
+            results.append(StepResult(index: index, kind: step.kind, ok: ok, message: message,
+                                      assertionType: assertionType))
+            if !ok { failed = true; break }
             try? await Task.sleep(for: .milliseconds(120))
         }
-        let runResult = RunResult(ok: results.allSatisfy(\.ok) && results.count == steps.count,
-                                  results: results)
+        let passed = results.allSatisfy(\.ok) && results.count == steps.count
+        let screenshotPath: String? = failed
+            ? await captureFailureScreenshot(webView: webView, workflowID: workflow.id, runID: runID)
+            : nil
+        let runResult = RunResult(ok: passed, results: results, runID: runID,
+                                  screenshotPath: screenshotPath)
+        let record = WorkflowRunRecord(
+            id: runID,
+            workflowID: workflow.id,
+            workflowName: workflow.name,
+            startedAt: started,
+            durationMs: max(0, Int(Date().timeIntervalSince(started) * 1000)),
+            ok: passed,
+            results: results.map {
+                WorkflowRunStep(index: $0.index, kind: $0.kind.rawValue,
+                                ok: $0.ok, message: $0.message,
+                                assertionType: $0.assertionType)
+            },
+            screenshotPath: screenshotPath,
+            trigger: trigger)
+        WorkflowStore.shared.recordRun(record)
         // 审计（v0.8.1）：工作流回放不可撤销，但必须留一条记录。
         AgentActionStore.shared.record(
             tool: "runWorkflow",
@@ -43,6 +88,21 @@ enum WorkflowPlayer {
             summary: "Workflow \"\(workflow.name)\" on \(workflow.host): \(runResult.ok ? "ok" : "failed")",
             host: workflow.host)
         return runResult
+    }
+
+    /// 敏感步骤阻断的定时/离屏预检失败也要留一条运行记录（v0.9.25 ③-1）。
+    static func recordPreflightFailure(_ workflow: Workflow, message: String,
+                                       kind: Workflow.Step.Kind, index: Int,
+                                       trigger: String) -> RunResult {
+        let runID = UUID()
+        let step = StepResult(index: index, kind: kind, ok: false, message: message)
+        let record = WorkflowRunRecord(
+            id: runID, workflowID: workflow.id, workflowName: workflow.name,
+            startedAt: Date(), durationMs: 0, ok: false,
+            results: [WorkflowRunStep(index: index, kind: kind.rawValue, ok: false, message: message)],
+            screenshotPath: nil, trigger: trigger)
+        WorkflowStore.shared.recordRun(record)
+        return RunResult(ok: false, results: [step], runID: runID, screenshotPath: nil)
     }
 
     // MARK: - 单步
@@ -59,6 +119,17 @@ enum WorkflowPlayer {
         case .waitFor:
             let found = await waitForElement(webView, selectors: step.selectors, timeout: 10)
             return found ? (true, "appeared") : (false, "element did not appear")
+        case .assert:
+            guard let assertion = step.assertion else {
+                return (false, "assert step has no assertion")
+            }
+            guard WorkflowLogic.isValidAssertion(assertion, selectors: step.selectors) else {
+                return (false, "assertion is incomplete")
+            }
+            let snapshot = await pageSnapshot(webView, selectors: step.selectors)
+            let result = WorkflowAssertCore.evaluate(assertion: assertion,
+                                                     selectors: step.selectors, page: snapshot)
+            return (result.ok, result.detail)
         case .click, .input, .select, .key:
             let script = script(for: step)
             do {
@@ -69,6 +140,102 @@ enum WorkflowPlayer {
                 return (false, "JS error: \(error.localizedDescription)")
             }
         }
+    }
+
+    // MARK: - 断言快照 / 失败现场（v0.9.25 ③-1）
+
+    private static func pageSnapshot(_ webView: WKWebView,
+                                     selectors: [String]) async -> WorkflowAssertCore.PageSnapshot {
+        let sels = jsLiteral(selectors)
+        let js = """
+        (function(){
+          var sels = \(sels);
+          function pick() {
+            for (var i=0;i<sels.length;i++) {
+              var s = sels[i];
+              if (s.indexOf('text:') === 0) {
+                var needle = s.slice(5).trim();
+                var nodes = document.querySelectorAll('a,button,[role=button],input[type=submit],[type=button],h1,h2,h3,p,span,div');
+                for (var j=0;j<nodes.length;j++) {
+                  var t = (nodes[j].innerText || nodes[j].textContent || '').replace(/\\s+/g,' ').trim();
+                  if (t === needle || (t && t.indexOf(needle) >= 0)) { return nodes[j]; }
+                }
+              } else {
+                try { var el = document.querySelector(s); if (el) { return el; } } catch(e) {}
+              }
+            }
+            return null;
+          }
+          var el = pick();
+          var value = null;
+          if (el) {
+            if ('value' in el) { value = String(el.value); }
+            else { value = (el.innerText || el.textContent || '').trim(); }
+          }
+          return JSON.stringify({
+            text: document.body ? (document.body.innerText || '') : '',
+            title: document.title || '',
+            url: location.href || '',
+            elementExists: !!el,
+            value: value
+          });
+        })();
+        """
+        guard let raw = try? await webView.evaluateJavaScript(js) as? String,
+              let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return WorkflowAssertCore.PageSnapshot(text: "", title: "", url: "",
+                                                   elementExists: false, value: nil)
+        }
+        return WorkflowAssertCore.PageSnapshot(
+            text: (obj["text"] as? String) ?? "",
+            title: (obj["title"] as? String) ?? "",
+            url: (obj["url"] as? String) ?? "",
+            elementExists: obj["elementExists"] as? Bool ?? false,
+            value: obj["value"] as? String)
+    }
+
+    private static func captureFailureScreenshot(webView: WKWebView,
+                                                 workflowID: UUID,
+                                                 runID: UUID) async -> String? {
+        let image: NSImage? = await withCheckedContinuation { continuation in
+            webView.takeSnapshot(with: WKSnapshotConfiguration()) { snapshot, _ in
+                continuation.resume(returning: snapshot)
+            }
+        }
+        guard let image,
+              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return nil
+        }
+        let capped = resizeForHistory(cg, maxEdge: 1600)
+        let rep = NSBitmapImageRep(cgImage: capped)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
+        let url = WorkflowStore.runScreenshotURL(workflowID: workflowID, runID: runID)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            return url.path
+        } catch {
+            return nil
+        }
+    }
+
+    private nonisolated static func resizeForHistory(_ image: CGImage, maxEdge: Int) -> CGImage {
+        let w = image.width, h = image.height
+        let longest = max(w, h)
+        guard longest > maxEdge, longest > 0 else { return image }
+        let scale = Double(maxEdge) / Double(longest)
+        let nw = max(1, Int((Double(w) * scale).rounded()))
+        let nh = max(1, Int((Double(h) * scale).rounded()))
+        guard let ctx = CGContext(data: nil, width: nw, height: nh, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return image
+        }
+        ctx.interpolationQuality = .medium
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: nw, height: nh))
+        return ctx.makeImage() ?? image
     }
 
     /// 生成步骤脚本：候选选择器按顺序尝试；`text:` 走可见文本匹配。
@@ -148,7 +315,7 @@ enum WorkflowPlayer {
               return 'ok';
             })();
             """
-        case .navigate, .waitFor:
+        case .navigate, .waitFor, .assert:
             return "ok"
         }
     }

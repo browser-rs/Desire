@@ -14,7 +14,8 @@ nonisolated enum WorkflowEditCore {
         case missingURL = "navigate step needs a url"
         case invalidURL = "navigate step needs an http(s) url"
         case sensitiveValue = "sensitive steps never store a value"
-        case kindNotInsertable = "only navigate / waitFor / key steps can be inserted by hand"
+        case kindNotInsertable = "only navigate / waitFor / key / assert steps can be inserted by hand"
+        case invalidAssertion = "assert step needs a complete assertion"
         case tooManySteps = "step cap reached"
         case lastStep = "a workflow needs at least one step"
     }
@@ -38,7 +39,8 @@ nonisolated enum WorkflowEditCore {
         value: String? = nil,
         url: String? = nil,
         note: String? = nil,
-        sensitive: Bool? = nil
+        sensitive: Bool? = nil,
+        assertion: Workflow.Assertion? = nil
     ) -> Result<Workflow.Step, Failure> {
         var copy = step
         if let selectors {
@@ -66,6 +68,9 @@ nonisolated enum WorkflowEditCore {
             let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
             copy.note = trimmed.isEmpty ? nil : String(trimmed.prefix(200))
         }
+        if let assertion {
+            copy.assertion = assertion
+        }
         if let sensitive {
             copy.sensitive = sensitive
             if sensitive { copy.value = nil }
@@ -84,6 +89,7 @@ nonisolated enum WorkflowEditCore {
         guard WorkflowLogic.isValid(step) else {
             switch step.kind {
             case .navigate: return .failure(.missingURL)
+            case .assert: return .failure(.invalidAssertion)
             default: return .failure(.invalidSelector)
             }
         }
@@ -120,7 +126,7 @@ nonisolated enum WorkflowEditCore {
     ) -> Result<[Workflow.Step], Failure> {
         guard index >= 0, index <= steps.count else { return .failure(.indexOutOfRange) }
         guard steps.count < maxSteps else { return .failure(.tooManySteps) }
-        guard [.navigate, .waitFor, .key].contains(step.kind) else {
+        guard [.navigate, .waitFor, .key, .assert].contains(step.kind) else {
             return .failure(.kindNotInsertable)
         }
         switch validate(step) {

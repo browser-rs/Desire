@@ -831,3 +831,15 @@ odt/odp/odg/rtf/epub/html/mhtml/csv/eml/emlx/msg/mbox/srt/vtt/ass/ssa/ipynb/ics/
 | 阅读自定义配色 / 朗读扩展 | PARTIAL | `ReaderSettings.Theme` 固定 4 档（`ReaderSettings.swift:10-15`）；`ReaderSpeechService` 已有 | S–M |
 | 跨标签工作流 / 工作流变量 | MISSING | Workflow Player 只在单 webView 顺序执行（`WorkflowPlayer.swift:45-66`） | M |
 | 本版已排 | ③-1/②-1/④-1/④-2/⑤-1/⑥-1/⑦-1/①-1/⑫-1 | 见上 | — |
+
+
+---
+
+## 附：v0.9.26 发版记录（2026-12-15）
+
+- 分支/提交：`feat/v0.9.26`（批 A `045c7421`、批 B `95432db0`、批 C/D `6177798c`、计划状态 `b40de93b`）→ main 回执 `6a09de0e` → 独立 `release/v0.9.26`（`4cad4f80` bash 3.2 全角变量修复、`1fc728b3` 回执失效范围收窄、发版提交 `e28354a0`）。
+- 发版提交/构建号：`e28354a0` / 构建 **667**。
+- 云端 run：`49508815278` —— Preflight、Rust quality gate、Build arm64、Build x86_64、Create tag and publish 全 success（约 97 分钟），tag `v0.9.26` 由云端在已验证 SHA 创建。
+- tag/资产/SHA-256：tag `v0.9.26` → `e28354a0`；Release 资产 `Desire-v0.9.26-macos-arm64.zip`（69 MB，sha256 `063bb3f9…`）、`x86_64.zip`（72 MB，`350ffa99…`）、两份 `v0.9.25→v0.9.26` delta zip（`d43373d4…`/`7696a2b2…`）与 `SHASUMS256.txt` 一致；`release/v0.9.26` 已 ff 进 main 并合入 `feat/v0.9.27`。
+- harness：7534 项 0 失败；Rust quality gate 通过；定向 E2E 记录见本稿验证矩阵。
+- 未跑项：Release 资产 `ditto -x -k` + codesign 实机解包核对因网络下载过慢未完成（资产 SHA 与 SHASUMS/云端 digest 已一致）；Website 发版日清单待改版当天执行。

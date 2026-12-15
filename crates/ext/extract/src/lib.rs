@@ -27,7 +27,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing (odt/odp/odg), EPUB (epub), XPS/OpenXPS (xps/oxps), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing (odt/odp/odg), EPUB (epub), XPS/OpenXPS (xps/oxps), Visio (vsdx/vsdm), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -113,6 +113,11 @@ impl Extension for Document {
         let kind = if extension == "oxps" { "oxps" } else { "xps" };
         (kind, text, None, 0, Some(json!({"pageCount": pages})))
       }
+      "vsdx" | "vsdm" => {
+        let (text, pages) = vsdx(file)?;
+        let kind = if extension == "vsdm" { "vsdm" } else { "vsdx" };
+        (kind, text, None, 0, Some(json!({"pageCount": pages})))
+      }
       "rtf" => ("rtf", rtf_document(file)?, None, 0, None),
       "epub" => ("epub", epub(file)?, None, 0, None),
       "eml" => {
@@ -159,7 +164,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg, xps/oxps, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg, xps/oxps, vsdx/vsdm, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };
@@ -769,6 +774,126 @@ fn xps_xml(path: &Path, part: &str) -> Result<String, ExtError> {
     }
   }
   Err(ExtError::Failed(format!("missing xps part {part}")))
+}
+
+// MARK: - Visio VSDX / VSDM
+
+/// Visio `.vsdx` / `.vsdm` 取文（v0.9.27 ⑫-1）：按 `visio/pages/pages.xml` 的
+/// Page 顺序读 `visio/pages/pageN.xml`，抽取 `<Text>` 节点文本（含嵌套 cp 格式
+/// 与实体反转义）；输出每页 `## Page N — name`。只读 pages 部件，忽略
+/// `visio/media`、`visio/solutions`、`visio/validation.xml` 与 vbaProject.bin。
+fn vsdx(path: &Path) -> Result<(String, usize), ExtError> {
+  let pages_xml = zip_entry(path, "visio/pages/pages.xml")
+    .map_err(|_| ExtError::Failed("vsdx has no visio/pages/pages.xml".into()))?;
+  let mut page_names: Vec<String> = Vec::new();
+  {
+    let mut reader = quick_xml::Reader::from_str(&pages_xml);
+    loop {
+      match reader.read_event() {
+        Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+          if local_name(event.name().as_ref()) == "Page" {
+            let name = attribute(&event, "Name")
+              .filter(|value| !value.trim().is_empty())
+              .or_else(|| attribute(&event, "NameU"))
+              .unwrap_or_default();
+            page_names.push(name.trim().to_string());
+            if page_names.len() >= 200 {
+              break;
+            }
+          }
+        }
+        Ok(quick_xml::events::Event::Eof) => break,
+        Err(error) => return Err(ExtError::Failed(format!("vsdx pages xml: {error}"))),
+        _ => {}
+      }
+    }
+  }
+  if page_names.is_empty() {
+    return Err(ExtError::Failed("vsdx has no pages".into()));
+  }
+  let mut out = String::new();
+  for (index, name) in page_names.iter().enumerate() {
+    let part = format!("visio/pages/page{}.xml", index + 1);
+    let page_xml =
+      zip_entry(path, &part).map_err(|_| ExtError::Failed(format!("missing vsdx part {part}")))?;
+    let mut reader = quick_xml::Reader::from_str(&page_xml);
+    let mut in_text = false;
+    let mut current = String::new();
+    let mut text = String::new();
+    loop {
+      match reader.read_event() {
+        Ok(quick_xml::events::Event::Start(event))
+          if local_name(event.name().as_ref()) == "Text" =>
+        {
+          in_text = true;
+          current.clear();
+        }
+        Ok(quick_xml::events::Event::End(event))
+          if in_text && local_name(event.name().as_ref()) == "Text" =>
+        {
+          in_text = false;
+          let cleaned = normalize_vsdx_text(&current);
+          if !cleaned.is_empty() {
+            if !text.is_empty() {
+              text.push('\n');
+            }
+            text.push_str(&cleaned);
+          }
+          current.clear();
+        }
+        Ok(quick_xml::events::Event::Text(event)) if in_text => {
+          current.push_str(&event_text(&event));
+        }
+        Ok(quick_xml::events::Event::GeneralRef(event)) if in_text => {
+          if event.is_char_ref() {
+            if let Ok(Some(ch)) = event.resolve_char_ref() {
+              current.push(ch);
+            }
+          } else {
+            let name: &str = event.as_ref();
+            let decoded = match name {
+              "amp" => "&",
+              "lt" => "<",
+              "gt" => ">",
+              "quot" => "\"",
+              "apos" => "'",
+              _ => "",
+            };
+            current.push_str(decoded);
+          }
+        }
+        Ok(quick_xml::events::Event::CData(event)) if in_text => {
+          current.push_str(event.as_ref());
+        }
+        Ok(quick_xml::events::Event::Eof) => break,
+        Err(error) => return Err(ExtError::Failed(format!("vsdx page xml: {error}"))),
+        _ => {}
+      }
+    }
+    if !out.is_empty() {
+      out.push('\n');
+    }
+    if name.is_empty() {
+      out.push_str(&format!("## Page {}\n", index + 1));
+    } else {
+      out.push_str(&format!("## Page {} — {}\n", index + 1, name));
+    }
+    out.push_str(collapse_blank_lines(&text).trim());
+    if !out.ends_with('\n') {
+      out.push('\n');
+    }
+  }
+  Ok((out.trim_end().to_string(), page_names.len()))
+}
+
+fn normalize_vsdx_text(raw: &str) -> String {
+  let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
+  let lines: Vec<&str> = normalized
+    .split('\n')
+    .map(|line| line.trim())
+    .filter(|line| !line.is_empty())
+    .collect();
+  lines.join("\n")
 }
 
 // MARK: - EPUB
@@ -3215,5 +3340,130 @@ mod xps_tests {
     ]);
     assert!(xps(&no_pages).is_err());
     let _ = std::fs::remove_file(&no_pages);
+  }
+}
+
+#[cfg(test)]
+mod vsdx_tests {
+  use super::*;
+  use std::io::Write;
+
+  fn write_zip(files: &[(&str, &str)]) -> std::path::PathBuf {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+      "desire-extract-vsdx-test-{}-{}-{sequence}.zip",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut writer = zip::ZipWriter::new(file);
+    for (name, body) in files {
+      writer
+        .start_file(*name, zip::write::SimpleFileOptions::default())
+        .unwrap();
+      writer.write_all(body.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+    path
+  }
+
+  #[test]
+  fn vsdx_extracts_pages_in_order_and_skips_media_vba() {
+    let path = write_zip(&[
+      (
+        "visio/pages/pages.xml",
+        r#"<Pages xmlns="http://schemas.microsoft.com/office/visio/2012/main">
+  <Page ID="0" NameU="Flow" Name="封面"/>
+  <Page ID="1" NameU="Architecture" Name="过程图"/>
+</Pages>"#,
+      ),
+      (
+        "visio/pages/page1.xml",
+        r#"<PageContents xmlns="http://schemas.microsoft.com/office/visio/2012/main">
+  <Shapes><Shape ID="1"><Text>Start &amp; Init</Text></Shape>
+  <Shape ID="2"><Text>Next step</Text></Shape></Shapes>
+</PageContents>"#,
+      ),
+      (
+        "visio/pages/page2.xml",
+        r#"<PageContents><Shapes><Shape ID="3"><Text>Service A</Text></Shape>
+  <Shape ID="4"><Text>Service B</Text></Shape></Shapes></PageContents>"#,
+      ),
+      ("visio/media/image1.png", "MEDIA-SECRET"),
+      ("visio/solutions/solution.xml", "<sol>SOLUTION-SECRET</sol>"),
+      ("visio/validation.xml", "<val>VALIDATION-SECRET</val>"),
+      ("vbaProject.bin", "VBA-SECRET"),
+    ]);
+    let (text, pages) = vsdx(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(pages, 2, "{text}");
+    assert!(text.contains("## Page 1 — 封面"), "{text}");
+    assert!(text.contains("Start & Init"), "{text}");
+    let next = text.find("Next step").unwrap();
+    let page2 = text.find("## Page 2 — 过程图").unwrap();
+    let service_a = text.find("Service A").unwrap();
+    let service_b = text.find("Service B").unwrap();
+    assert!(
+      next < page2 && page2 < service_a && service_a < service_b,
+      "{text}"
+    );
+    assert!(!text.contains("MEDIA-SECRET"), "{text}");
+    assert!(!text.contains("SOLUTION-SECRET"), "{text}");
+    assert!(!text.contains("VALIDATION-SECRET"), "{text}");
+    assert!(!text.contains("VBA-SECRET"), "{text}");
+  }
+
+  #[test]
+  fn vsdx_normalizes_text_and_handles_formatting_nodes() {
+    let path = write_zip(&[
+      (
+        "visio/pages/pages.xml",
+        r#"<Pages><Page ID="0" NameU="Page-1"/></Pages>"#,
+      ),
+      (
+        "visio/pages/page1.xml",
+        r#"<PageContents><Shapes>
+  <Shape ID="1"><Text>
+    Line one &lt;tag&gt;
+    <cp IX="0"/>Line two
+  </Text></Shape>
+  <Shape ID="2"><Text>   </Text></Shape>
+</Shapes></PageContents>"#,
+      ),
+    ]);
+    let (text, pages) = vsdx(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(pages, 1);
+    assert!(text.contains("## Page 1"), "{text}");
+    assert!(text.contains("Line one <tag>"), "{text}");
+    assert!(text.contains("Line two"), "{text}");
+    assert!(text.lines().all(|line| line.trim() == line), "{text}");
+    assert!(
+      text.contains("## Page 1 — Page-1"),
+      "NameU fallback: {text}"
+    );
+  }
+
+  #[test]
+  fn vsdx_rejects_bad_packages_or_missing_pages() {
+    let missing = write_zip(&[("visio/pages/page1.xml", "<PageContents/>")]);
+    assert!(vsdx(&missing).is_err());
+    let _ = std::fs::remove_file(&missing);
+    let empty = write_zip(&[(
+      "visio/pages/pages.xml",
+      "<Pages xmlns=\"http://schemas.microsoft.com/office/visio/2012/main\"></Pages>",
+    )]);
+    assert!(vsdx(&empty).is_err());
+    let _ = std::fs::remove_file(&empty);
+    let no_page_file = write_zip(&[(
+      "visio/pages/pages.xml",
+      "<Pages><Page ID=\"0\" Name=\"A\"/></Pages>",
+    )]);
+    assert!(vsdx(&no_page_file).is_err());
+    let _ = std::fs::remove_file(&no_page_file);
   }
 }

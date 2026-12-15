@@ -164567,6 +164567,166 @@
           }
         }
       }
+    },
+    "Workflows that cross tabs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨标签页的工作流"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨標籤頁的工作流"
+          }
+        }
+      }
+    },
+    "Open a new tab from a workflow, extract text, input values, attributes, titles or URLs into {{variables}}, switch back and fill forms or assert with them — extracted values stay out of run history and logs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在工作流里打开新标签页，把文本、输入值、属性、标题或 URL 提取到 {{variables}}，再切回原页填写表单或做断言——提取值不会进入运行历史与日志。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在工作流里打開新標籤頁，把文本、輸入值、屬性、標題或 URL 提取到 {{variables}}，再切回原頁填寫表單或做斷言——提取值不會進入運行歷史與日誌。"
+          }
+        }
+      }
+    },
+    "Bring archived turns back": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把已归档轮次找回来"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把已歸檔輪次找回來"
+          }
+        }
+      }
+    },
+    "Browse, search and restore compacted conversation history with a role breakdown; restoring writes a .archive.json.bak backup first, merges by id and removes the archive.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览、搜索并恢复被压缩的早期对话，按角色统计；恢复前先写 .archive.json.bak 备份，按 id 合并去重并移除归档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瀏覽、搜索並恢復被壓縮的早期對話，按角色統計；恢復前先寫 .archive.json.bak 備份，按 id 合併去重並移除歸檔。"
+          }
+        }
+      }
+    },
+    "Webhooks you can verify": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可验签的 Webhook"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可驗簽的 Webhook"
+          }
+        }
+      }
+    },
+    "Sign webhook requests with HMAC-SHA256 in X-Desire-Signature-256; missing or wrong signatures get 401 without firing or spending the throttle window. Generate, rotate or disable each task's secret on its card.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 HMAC-SHA256 在 X-Desire-Signature-256 中为 Webhook 请求签名；缺失或错误签名直接 401，不触发也不占用节流窗口。可在任务卡上生成、轮换或关闭密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 HMAC-SHA256 在 X-Desire-Signature-256 中為 Webhook 請求籤名；缺失或錯誤簽名直接 401，不觸發也不佔用節流窗口。可在任務卡上生成、輪換或關閉密鑰。"
+          }
+        }
+      }
+    },
+    "Alpha video and true 16-bit PSD": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明通道视频与真 16 位 PSD"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明通道視頻與真 16 位 PSD"
+          }
+        }
+      }
+    },
+    "Set a canvas background to transparent and export ProRes 4444 (.mov) with alpha, verify corners stay transparent while other codecs fill black; PSD export keeps 16-bit depth for 16-bit documents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画布背景可选透明并导出带 Alpha 的 ProRes 4444（.mov），其他编码则按黑底合成；16 位文档导出 PSD 保持 16 位深度。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "畫布背景可選透明並導出帶 Alpha 的 ProRes 4444（.mov），其他編碼則按黑底合成；16 位文檔導出 PSD 保持 16 位深度。"
+          }
+        }
+      }
+    },
+    "Comments, colors, Visio text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批注、配色与 Visio 文本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批注、配色與 Visio 文本"
+          }
+        }
+      }
+    },
+    "Read and edit legacy PowerPoint slide comments with backups, choose custom reader background/text/accent colors with contrast warnings, and extract text from Visio .vsdx/.vsdm diagrams.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取并编辑 PowerPoint 幻灯片批注（带备份），自定义阅读器背景/正文/强调色并提示对比度，还能提取 Visio .vsdx/.vsdm 图表文本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀取並編輯 PowerPoint 幻燈片批注（帶備份），自定義閱讀器背景/正文/強調色並提示對比度，還能提取 Visio .vsdx/.vsdm 圖表文本。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -474,6 +474,76 @@ def main():
               and result.get("pageCount") == 1 and "OpenXPS 文本" in text,
               (r.get("ok"), result.get("kind"), text[:200]))
 
+        # Visio VSDX / VSDM（v0.9.27 ⑫-1）：按 pages.xml 顺序读 pageN.xml 的 Text；忽略 media/vba。
+        vsdx = os.path.join(tmp, "sample.vsdx")
+        with zipfile.ZipFile(vsdx, "w") as archive:
+            archive.writestr(
+                "visio/pages/pages.xml",
+                '<Pages xmlns="http://schemas.microsoft.com/office/visio/2012/main">'
+                '<Page ID="0" NameU="Flow" Name="流程"/>'
+                '<Page ID="1" NameU="Detail" Name="细节"/></Pages>')
+            archive.writestr(
+                "visio/pages/page1.xml",
+                '<PageContents xmlns="http://schemas.microsoft.com/office/visio/2012/main">'
+                '<Shapes><Shape ID="1"><Text>开始 &amp; 初始化</Text></Shape>'
+                '<Shape ID="2"><Text>下一步</Text></Shape></Shapes></PageContents>')
+            archive.writestr(
+                "visio/pages/page2.xml",
+                '<PageContents><Shapes><Shape ID="3"><Text>Detail node</Text></Shape></Shapes></PageContents>')
+            archive.writestr("visio/media/image1.png", "MEDIA-SECRET")
+            archive.writestr("visio/solutions/sol.xml", "<x>SOLUTION-SECRET</x>")
+            archive.writestr("visio/validation.xml", "<x>VALIDATION-SECRET</x>")
+            archive.writestr("vbaProject.bin", "VBA-SECRET")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": vsdx}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        state = call("/state", timeout=5)
+        data_dir = (state.get("startup") or {}).get("dataDir") or ""
+        workspace_fixture = os.path.join(data_dir, "agent-workspace", "sidecar-e2e")
+        agent_text = ""
+        if data_dir:
+            os.makedirs(workspace_fixture, exist_ok=True)
+            with open(vsdx, "rb") as src, open(os.path.join(workspace_fixture, "sample.vsdx"), "wb") as dst:
+                dst.write(src.read())
+            chain_res = call("/diag/tool-chain", {"steps": [
+                {"tool": "readDocument", "args": {"path": "sidecar-e2e/sample.vsdx"}}]}, timeout=60)
+            agent_text = chain_res.get("text") or ""
+            try:
+                os.remove(os.path.join(workspace_fixture, "sample.vsdx"))
+            except OSError:
+                pass
+        check("document 读 vsdx 分页与 Text、忽略 media/vba；readDocument 路由带 Pages",
+              r.get("ok") is True and result.get("kind") == "vsdx"
+              and result.get("pageCount") == 2
+              and "## Page 1 — 流程" in text and "开始 & 初始化" in text
+              and "## Page 2 — 细节" in text and "Detail node" in text
+              and all(secret not in text for secret in
+                      ("MEDIA-SECRET", "SOLUTION-SECRET", "VALIDATION-SECRET", "VBA-SECRET"))
+              and "Document text (vsdx, sample.vsdx)" in agent_text
+              and "Pages: 2" in agent_text,
+              (r.get("ok"), result.get("kind"), result.get("pageCount"), text[:200], agent_text[:200]))
+
+        vsdm = os.path.join(tmp, "sample.vsdm")
+        with zipfile.ZipFile(vsdm, "w") as archive:
+            archive.writestr(
+                "visio/pages/pages.xml",
+                '<Pages><Page ID="0" Name="Macro page"/></Pages>')
+            archive.writestr(
+                "visio/pages/page1.xml",
+                '<PageContents><Shapes><Shape ID="1"><Text>Macro deck text &lt;ok&gt;</Text>'
+                '</Shape></Shapes></PageContents>')
+            archive.writestr("vbaProject.bin", "VBA-SECRET-2")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": vsdm}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 vsdm（只读 pages，不碰 vba）",
+              r.get("ok") is True and result.get("kind") == "vsdm"
+              and result.get("pageCount") == 1
+              and "## Page 1 — Macro page" in text
+              and "Macro deck text <ok>" in text
+              and "VBA-SECRET-2" not in text,
+              (r.get("ok"), result.get("kind"), result.get("pageCount"), text[:200]))
+
         epub = os.path.join(tmp, "sample.epub")
         with zipfile.ZipFile(epub, "w") as archive:
             archive.writestr(

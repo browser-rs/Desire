@@ -1,8 +1,8 @@
 # v0.9.27 规划稿（2026-12-15）—— 串得起来 · 找得回来 · 签得可信
 
-> **状态**：规划中（待用户过目，未动工）。**基线**：v0.9.26 发版分支 `release/v0.9.26`
-> （`e28354a0`，构建 667；云端 release run `49508815278` 已触发，tag 由云端全绿后创建）。
-> **分支**：`feat/v0.9.27`（从 main 切出，开发期只提交不推送）。
+> **状态**：实施完成（2026-12-15，待用户「发」）。**基线**：v0.9.26 已发版（tag `v0.9.26`
+> → `e28354a0`，构建 667，云端 run `49508815278` 四作业全绿）。
+> **分支**：`feat/v0.9.27`（从 main 切出，开发期只提交不推送；已合入 v0.9.26 release 冻结）。
 > 版本号规则：0.9 段 patch 递增（下一版 `0.9.27`）。
 > **主题**：① 阅读器自定义配色；② 会话归档浏览与恢复；③ **工作流 2.2：跨标签页 + 页面变量
 > （旗舰）**；④ Webhook HMAC 签名校验；⑤ 透明画布 + ProRes 4444（Alpha）导出；⑥ PSD 16-bit
@@ -662,3 +662,26 @@ llms.txt 与 tag 对齐；release.sh 同步 zh/en/llms/sitemap 版本字段，�
 | 扩展商店 / 真 Service Worker | PARTIAL | 本地导入 + 常驻 webview | XL / L |
 | DPP Studio 动作试跑 | MISSING | Studio 只试跑 view 抽取；动作有副作用需审批设计 | M–L |
 | 本版已排 | ③-1/②-1/④-1/①-1/⑤-1/⑥-1/⑦-1/⑫-1 | 见上 | — |
+
+
+---
+
+## 附：v0.9.27 实施与验证记录（2026-12-15）
+
+- 分支/提交：`feat/v0.9.27`；批 A 旗舰工作流 2.2 `4a1770e6`、归档 `7e27c4d5`；批 B Webhook HMAC `596e3b1a`、阅读器配色 `93a5f839`；批 C 透明画布/ProRes 4444 `ac341bed`、PSD 16-bit `ac7a4845`、PPTX 批注 `f6cfe00e`；批 D Rust Visio/文档收口（本提交）。
+- alpha spike：ProRes 4444 + 32BGRA + CI 透明帧通过（ffprobe `yuva444p12le`，角落 alpha 0/中心 255），未触发裁剪。
+- harness：**7622 项，失败 0 项**（本地化 / 格式 / What's New / 评估登记 / 动作表 / 工具夹具 / 约定 / 定向登记 / 路由全过）。
+- Rust：`cargo test -p desire-ext-extract` 46 项全过；DPP 一致性 `tools/dpp_consistency.py --check-gallery` 通过（本版无 DPP 核心变更；Studio 动作试跑留在候补池）。
+- 定向 E2E：
+  - `workflow-vars` 18/18 + E96 49/49；回归 `workflow-flow` 17/17、`workflow-assert` 17/17、`workflow-edit` 15/15。
+  - `archive-browser` 18/18；回归 `agent-find` 16/16、`archive-search` 17/17、`agent-json` 22/22。
+  - `webhook-signature` 19/19；回归 `webhook-trigger` 14/14、`task-conditions` 15/15。
+  - `reader-colors` 桥层 8/8（环境锁屏/无人在场，进入阅读模式的前台部分按约定退出码 3 跳过；`reader-typography` 同样桥层通过、前台跳过）；`reader-target` 7/7。
+  - `video-alpha-export` 12/12；回归 `video-frame-export` 17/17、`video-animation-export` 16/16。
+  - `psd-16bit` 11/11；回归 `imagepro-e2e --section psd` 4/4。
+  - `pptx-comments` 14/14；回归 `pptx-image-crop` 18/18、`pptx-export-images` 9/9、`pptx-export` 24/24。
+  - `sidecar` 64/64（新增 vsdx/vsdm 与 readDocument Pages 断言）。
+- 快照：`workflowedit`（含 openTab/extract/switchTab/closeTab 行）、`agentarchive`、`readercolors`、`pptxcomments` 均可拍。
+- 构建：最终 Debug 构建零警告（Xcode 27.3 自动更新后 SDK 变更期间重编一次；CI/Release 仍固定 xcode-27/Xcode 27.1）。
+- 未跑项与原因：阅读模式前台 computed 样式/重载（锁屏），待用户解锁后可用 `bash tests/run-targeted.sh reader-colors` 复测；发版闸门（Release 增量 + 冒烟）与按需 190/agentEval 待用户说「发」后按 `docs/VERSION-PLANNING.md` 执行；Website 发版日清单（⑪）待发版当天逐项核。
+- 裁剪项：无（⑤ alpha spike 通过，未裁剪）。

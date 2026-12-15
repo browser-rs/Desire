@@ -106,6 +106,33 @@ curl -s -X POST $B/video/edit -d '{"action":"exportanimation","format":"gif","pa
 curl -s -X POST $B/image/edit -d '{"action":"layer","op":"stack","mode":"median","align":true,"transform":true}'
 ```
 
+## v0.9.27 新端点速查
+
+```bash
+# 工作流 2.2：extract/openTab/switchTab/closeTab 步骤 + {{variable}} 插值
+curl -s -X POST $B/workflow/edit -d '{"name":"flow","op":"insert","index":1,"kind":"extract","selectors":["#order-id"],"variableName":"order","extractMode":"text"}'
+curl -s -X POST $B/workflow/edit -d '{"name":"flow","op":"insert","index":2,"kind":"openTab","url":"https://example.com/item/{{order}}","variableName":"detail"}'
+
+# 会话归档浏览/恢复/清空（恢复前写 .archive.json.bak）
+curl -s "$B/agent/archive?q=deploy"
+curl -s -X POST $B/agent/archive/restore -d '{}'
+curl -s -X POST $B/agent/archive/clear -d '{}'
+
+# Webhook HMAC 签名：enable/disable/rotate/set（完整密钥只在成功配置时回显一次）
+curl -s -X POST $B/agent/tasks/webhook/signing -d '{"name":"deploy hook","action":"rotate"}'
+
+# 阅读器自定义配色（custom 主题三色）
+curl -s -X POST $B/reader/settings -d '{"theme":"custom","customBackground":"#FBF7EE","customText":"#2B2620","customAccent":"#2F6FEB"}'
+
+# 透明画布 + ProRes 4444（Alpha）导出 / 预设
+curl -s -X POST $B/video/edit -d '{"action":"canvas","op":"set","background":"transparent"}'
+curl -s -X POST $B/video/edit -d '{"action":"export","path":"/tmp/a.mov","preset":"ProRes 4444 (Alpha)"}'
+
+# PPTX legacy 批注：add/delete（原地留 .pptx.bak 或 inPlace:false + output）；GET 读取字段见 /documents/presentation comments
+curl -s -X POST $B/documents/pptx/comments -d '{"path":"/tmp/deck.pptx","slide":1,"op":"add","text":"Tighten this slide","author":"Reviewer"}'
+curl -s -X POST $B/documents/pptx/comments -d '{"path":"/tmp/deck.pptx","slide":1,"op":"delete","idx":1}'
+```
+
 ## 表单保护（beforeunload）
 
 ```bash
@@ -147,7 +174,7 @@ curl -s -X POST $B/workflow/run -d '{"name":"login flow"}'       # 回放（敏�
 curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"update","step":"<uuid>","value":"new"}'   # 改值 / 选择器 / URL / 备注 / 敏感
 curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"move","from":2,"to":0}'                   # 移动
 curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"delete","step":"<uuid>"}'                 # 删除（至少留一步）
-curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"insert","index":0,"kind":"navigate","url":"https://example.com/"}'   # 只能插 navigate/waitFor/key
+curl -s -X POST $B/workflow/edit -d '{"name":"login flow","op":"insert","index":0,"kind":"navigate","url":"https://example.com/"}'   # insert/replace/update 支持 navigate/waitFor/key/assert/openTab/switchTab/closeTab/extract 与 variableName/extractMode/extractAttribute
 ```
 
 ## 弹窗（v0.9.21 ①-1）

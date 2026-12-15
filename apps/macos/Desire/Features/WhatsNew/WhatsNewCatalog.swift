@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.27", highlights: [
+            .init(icon: "arrow.triangle.branch",
+                  title: String(localized: "Workflows that cross tabs"),
+                  detail: String(localized: "Open a new tab from a workflow, extract text, input values, attributes, titles or URLs into {{variables}}, switch back and fill forms or assert with them — extracted values stay out of run history and logs.")),
+            .init(icon: "archivebox",
+                  title: String(localized: "Bring archived turns back"),
+                  detail: String(localized: "Browse, search and restore compacted conversation history with a role breakdown; restoring writes a .archive.json.bak backup first, merges by id and removes the archive.")),
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Webhooks you can verify"),
+                  detail: String(localized: "Sign webhook requests with HMAC-SHA256 in X-Desire-Signature-256; missing or wrong signatures get 401 without firing or spending the throttle window. Generate, rotate or disable each task's secret on its card.")),
+            .init(icon: "film.stack",
+                  title: String(localized: "Alpha video and true 16-bit PSD"),
+                  detail: String(localized: "Set a canvas background to transparent and export ProRes 4444 (.mov) with alpha, verify corners stay transparent while other codecs fill black; PSD export keeps 16-bit depth for 16-bit documents.")),
+            .init(icon: "text.bubble",
+                  title: String(localized: "Comments, colors, Visio text"),
+                  detail: String(localized: "Read and edit legacy PowerPoint slide comments with backups, choose custom reader background/text/accent colors with contrast warnings, and extract text from Visio .vsdx/.vsdm diagrams.")),
+        ]),
         .init(version: "0.9.26", highlights: [
             .init(icon: "arrow.triangle.branch",
                   title: String(localized: "Workflows that branch and repeat"),

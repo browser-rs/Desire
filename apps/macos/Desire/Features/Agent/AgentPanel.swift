@@ -436,8 +436,13 @@ struct AgentPanel: View {
             }
 
             if store.messages.isEmpty {
-                AgentEmptyStateView { action in
-                    store.performQuickAction(action)
+                // 空态放进 ScrollView：窗口矮时先压缩/滚动内容，不能把底部输入栏
+                // 挤出窗口（此前 EmptyState 的 maxHeight: .infinity 让 VStack 在
+                // 矮窗下仍按内容理想高度排，输入框底部被裁掉）。
+                ScrollView {
+                    AgentEmptyStateView { action in
+                        store.performQuickAction(action)
+                    }
                 }
             } else {
                 messageScrollView

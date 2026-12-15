@@ -423,10 +423,7 @@ struct ContentView: View {
         // 子树，挂在前面时 overlay 内容是兄弟节点，`\.appAccent` 拿不到设置值，
         // 悬浮球会退回系统蓝（用户实测"全面展开颜色主题脱离配置偏好"）。
         .appAccent(settings.accentColor.color)
-        // 工作台模式（agentFocus）让主窗恢复顶部安全区：AgentWindowRoot 的
-        // NavigationSplitView 依赖它把侧栏/会话列排在标题栏/侧栏按钮下方；
-        // 浏览器模式的顶栏仍按原样伸到标题栏下（自绘红绿灯留白）。
-        .ignoresSafeArea(.all, edges: usageMode.mode == .agentFocus ? [] : .top)
+        .ignoresSafeArea(.all, edges: .top)
         .overlay(alignment: .topTrailing) {
             if windowContext.isGuest {
                 HStack(spacing: 8) {

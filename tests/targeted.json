@@ -2527,6 +2527,18 @@
         }
       ]
     },
+    "psd-16bit": {
+      "what": "PSD 16-bit 导出往返（16-bit PNG 打开、选区蒙版、PSD header depth=16、composite/图层/蒙版 16-bit 大端通道、.psd.bak、PSDLayerParser 重开 bitDepth=16、8-bit 仍 depth=8、源不变）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/psd-16bit-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
     "video-alpha-export": {
       "what": "VideoPro 透明画布 + ProRes 4444 (Alpha) 导出（透明 PNG 片段、pix_fmt 含 alpha、角落 alpha=0/中心 255、非透明画布全 255、透明+H.264 黑底、预设 save/list/apply、非法参数拒绝、快照、静态闸门）",
       "checks": [

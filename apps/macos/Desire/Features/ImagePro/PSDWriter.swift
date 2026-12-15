@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// ImagePro 的 PSD 导出 IO（v0.9.11 ⑥-1）：把文档图层渲染成 8-bit 直通
-/// RGBA，交给 `PSDWriterCore`；覆盖前留 `.psd.bak`。调整层跳过并计入警告。
+/// ImagePro 的 PSD 导出 IO（v0.9.11 ⑥-1；v0.9.27 ⑥-1 支持 16 位）：把文档
+/// 合成与图层渲染成直通 RGBA（8-bit 或 16-bit 大端），交给 `PSDWriterCore`；
+/// 覆盖前留 `.psd.bak`。调整层跳过并计入警告。
 @MainActor
 enum PSDWriter {
     struct Result {
@@ -35,10 +36,27 @@ enum PSDWriter {
               Int(document.canvasSize.width) * Int(document.canvasSize.height) <= PSDWriterCore.maxPixels
         else { throw ExportError.tooLarge }
         guard let composite = document.flattened(over: nil),
-              let croppedComposite = document.croppedForExport(composite) as CGImage?,
-              let compositeBytes = rgbaBytes(from: croppedComposite) else {
+              let croppedComposite = document.croppedForExport(composite) as CGImage? else {
             throw ExportError.noImage
         }
+        var depth = document.pixelFormat.clampedBitDepth >= 16 ? 16 : 8
+        var downgraded = false
+        var compositeBytes: [UInt8]?
+        if depth == 16 {
+            if let bytes16 = rgba16Bytes(from: croppedComposite) {
+                compositeBytes = bytes16
+            } else {
+                depth = 8
+                downgraded = true
+            }
+        }
+        if compositeBytes == nil {
+            guard let bytes8 = rgbaBytes(from: croppedComposite) else {
+                throw ExportError.noImage
+            }
+            compositeBytes = bytes8
+        }
+        guard let compositeBytes else { throw ExportError.noImage }
         var entries: [PSDWriterCore.Entry] = []
         var skipped = 0
         var groups = 0
@@ -61,7 +79,8 @@ enum PSDWriter {
                     groups += 1
                     for memberIndex in memberIndices {
                         appendEntry(for: all[memberIndex], document: document,
-                                    namePrefix: nil, entries: &entries, skipped: &skipped,
+                                    namePrefix: nil, depth: depth,
+                                    entries: &entries, skipped: &skipped,
                                     flattenedVectorMasks: &flattenedVectorMasks)
                     }
                     entries.append(.groupEnd)
@@ -76,13 +95,13 @@ enum PSDWriter {
                 flattenedGroupIDs.contains(id) ? document.groups[id]?.name : nil
             }
             appendEntry(for: layer, document: document, namePrefix: prefix,
-                        entries: &entries, skipped: &skipped,
+                        depth: depth, entries: &entries, skipped: &skipped,
                         flattenedVectorMasks: &flattenedVectorMasks)
             index += 1
         }
         let doc = PSDWriterCore.Document(
             width: croppedComposite.width, height: croppedComposite.height,
-            compositeRGBA: compositeBytes, entries: entries)
+            compositeRGBA: compositeBytes, entries: entries, depth: depth)
         let backup = url.deletingPathExtension().appendingPathExtension("psd.bak")
         let fm = FileManager.default
         if fm.fileExists(atPath: url.path) {
@@ -102,7 +121,7 @@ enum PSDWriter {
         }
         return Result(layers: layerCount,
                       skipped: skipped,
-                      downgradedTo8Bit: document.pixelFormat.bitDepth > 8,
+                      downgradedTo8Bit: downgraded,
                       groups: groups, flattenedGroups: flattenedGroups,
                       flattenedVectorMasks: flattenedVectorMasks)
     }
@@ -110,6 +129,7 @@ enum PSDWriter {
     private static func appendEntry(for layer: ImageEditorLayer,
                                     document: ImageEditorDocument,
                                     namePrefix: String?,
+                                    depth: Int,
                                     entries: inout [PSDWriterCore.Entry],
                                     skipped: inout Int,
                                     flattenedVectorMasks: inout Int) {
@@ -134,7 +154,7 @@ enum PSDWriter {
         }
         guard let rawImage = document.renderedLayerForPSD(layer),
               let image = document.croppedForExport(rawImage) as CGImage?,
-              let bytes = rgbaBytes(from: image) else {
+              let bytes = (depth == 16 ? rgba16Bytes(from: image) : rgbaBytes(from: image)) else {
             skipped += 1
             return
         }
@@ -205,6 +225,41 @@ enum PSDWriter {
 
     /// CGImage → 直通 alpha 的 RGBA。CGContext 输出预乘 alpha；这里反乘，
     /// 让 PSD 图层保持 Photoshop 的 straight alpha。
+    /// CGImage → 直通 alpha 的大端 16-bit RGBA（每像素 8 字节）。输入按
+    /// premultipliedLast 渲染进 16-bit sRGB 上下文，再按 65535 反预乘。
+    static func rgba16Bytes(from image: CGImage) -> [UInt8]? {
+        let width = image.width
+        let height = image.height
+        guard width > 0, height > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 8)
+        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue
+            | CGBitmapInfo.byteOrder16Big.rawValue)
+        guard let ctx = CGContext(
+            data: &pixels, width: width, height: height,
+            bitsPerComponent: 16, bytesPerRow: width * 8,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: bitmapInfo.rawValue) else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        func sample(_ index: Int) -> Int {
+            Int(pixels[index]) << 8 | Int(pixels[index + 1])
+        }
+        func write(_ index: Int, _ value: Int) {
+            let clamped = UInt16(min(65535, max(0, value)))
+            pixels[index] = UInt8(clamped >> 8)
+            pixels[index + 1] = UInt8(clamped & 0xFF)
+        }
+        for pixel in 0..<(width * height) {
+            let base = pixel * 8
+            let alpha = sample(base + 6)
+            guard alpha > 0, alpha < 65535 else { continue }
+            for channel in 0..<3 {
+                let offset = base + channel * 2
+                write(offset, sample(offset) * 65535 / alpha)
+            }
+        }
+        return pixels
+    }
+
     static func rgbaBytes(from image: CGImage) -> [UInt8]? {
         let width = image.width
         let height = image.height

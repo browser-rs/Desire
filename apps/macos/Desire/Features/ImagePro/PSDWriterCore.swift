@@ -2,9 +2,13 @@ import Foundation
 
 /// PSD 8-bit RGB 写出子集（v0.9.11 起；v0.9.12 加组/蒙版，Foundation-only）。
 ///
-/// 写：8BPS v1、RGB、8-bit、raw channel、像素层、组（lsct）与图层蒙版
-/// （channel -2）、拼合预览。不写调整层/文字层/智能对象/图层效果/CMYK；
-/// 不承诺 Photoshop 全兼容，验收以 `PSDLayerParser` 往返 + ImageIO 为下限。
+/// 写：8BPS v1、RGB、8/16-bit（v0.9.27 ⑥-1）、raw channel、像素层、组（lsct）与
+/// 图层蒙版（channel -2，16 位时按 8→16 扩展）、拼合预览。不写调整层/文字层/
+/// 智能对象/图层效果/CMYK；不承诺 Photoshop 全兼容，验收以 `PSDLayerParser`
+/// 往返 + ImageIO 为下限。
+///
+/// 16 位缓冲区布局：`compositeRGBA` 与 `Layer.rgba` 均为直通 alpha 的大端
+/// 16-bit RGBA（每像素 8 字节：Rhi,Rlo,Ghi,Glo,Bhi,Blo,Ahi,Alo）。
 nonisolated enum PSDWriterCore {
     struct Layer {
         var name: String
@@ -44,6 +48,13 @@ nonisolated enum PSDWriterCore {
         var compositeRGBA: [UInt8]
         /// 自下而上（与编辑器 layers 顺序一致）；组需由调用方排成连续块。
         var entries: [Entry]
+        /// 8 或 16（v0.9.27 ⑥-1）；其它值按 8 处理。
+        var depth: Int = 8
+    }
+
+    /// 仅支持 8/16；其它位深一律归 8。
+    static func normalizedDepth(_ raw: Int) -> Int {
+        raw == 16 ? 16 : 8
     }
 
     enum WriteError: Error, Equatable {
@@ -58,10 +69,11 @@ nonisolated enum PSDWriterCore {
     static let maxBytes = 2 * 1024 * 1024 * 1024
 
     static func estimatedBytes(_ doc: Document) -> Int {
-        let base = doc.width * doc.height * 4
+        let bytesPerSample = normalizedDepth(doc.depth) / 8
+        let base = doc.width * doc.height * 4 * bytesPerSample
         return base + doc.entries.reduce(0) { sum, entry in
             guard case .layer(let layer) = entry else { return sum + 256 }
-            return sum + layer.width * layer.height * 4 * 2 + 512
+            return sum + layer.width * layer.height * 4 * bytesPerSample * 2 + 512
         }
     }
 
@@ -71,7 +83,9 @@ nonisolated enum PSDWriterCore {
             throw WriteError.invalidSize
         }
         guard doc.width * doc.height <= maxPixels else { throw WriteError.tooLarge }
-        guard doc.compositeRGBA.count == doc.width * doc.height * 4 else {
+        let depth = normalizedDepth(doc.depth)
+        let bytesPerSample = depth / 8
+        guard doc.compositeRGBA.count == doc.width * doc.height * 4 * bytesPerSample else {
             throw WriteError.invalidLayer
         }
         for entry in doc.entries {
@@ -81,7 +95,7 @@ nonisolated enum PSDWriterCore {
                 throw WriteError.invalidLayer
             }
             if layer.adjustment == nil,
-               layer.rgba.count != layer.width * layer.height * 4 {
+               layer.rgba.count != layer.width * layer.height * 4 * bytesPerSample {
                 throw WriteError.invalidLayer
             }
             if let mask = layer.mask, mask.count != layer.width * layer.height {
@@ -93,7 +107,7 @@ nonisolated enum PSDWriterCore {
         var out = Data()
         out.reserveCapacity(min(estimatedBytes(doc), 64 * 1024 * 1024))
         appendHeader(to: &out, width: doc.width, height: doc.height,
-                     channels: 4, depth: 8, colorMode: 3)
+                     channels: 4, depth: depth, colorMode: 3)
         appendU32(0, to: &out)   // color mode data
         appendU32(0, to: &out)   // image resources
         appendLayerAndMask(to: &out, doc: doc)
@@ -106,10 +120,10 @@ nonisolated enum PSDWriterCore {
     }
 
     /// 供 harness 断言：文件头固定 26 字节。
-    static func header(width: Int, height: Int) -> Data {
+    static func header(width: Int, height: Int, depth: Int = 8) -> Data {
         var out = Data()
         appendHeader(to: &out, width: width, height: height,
-                     channels: 4, depth: 8, colorMode: 3)
+                     channels: 4, depth: normalizedDepth(depth), colorMode: 3)
         return out
     }
 
@@ -126,14 +140,16 @@ nonisolated enum PSDWriterCore {
     }
 
     private static func appendLayerAndMask(to out: inout Data, doc: Document) {
+        let depth = normalizedDepth(doc.depth)
         var info = Data()
         appendU16(UInt16(doc.entries.count), to: &info)
         var channelData = Data()
         for entry in doc.entries {
             switch entry {
             case .layer(let layer):
-                appendLayerRecord(layer, canvasWidth: doc.width, canvasHeight: doc.height, to: &info)
-                appendLayerChannels(layer, to: &channelData)
+                appendLayerRecord(layer, canvasWidth: doc.width, canvasHeight: doc.height,
+                                  depth: depth, to: &info)
+                appendLayerChannels(layer, depth: depth, to: &channelData)
             case .groupStart(let group):
                 appendGroupRecord(name: group.name, visible: group.visible,
                                   start: true, canvasWidth: doc.width,
@@ -153,7 +169,7 @@ nonisolated enum PSDWriterCore {
 
     private static func appendLayerRecord(_ layer: Layer,
                                           canvasWidth: Int, canvasHeight: Int,
-                                          to out: inout Data) {
+                                          depth: Int, to out: inout Data) {
         appendI32(0, to: &out)
         appendI32(0, to: &out)
         appendI32(Int32(canvasHeight), to: &out)
@@ -165,7 +181,8 @@ nonisolated enum PSDWriterCore {
             channelIDs = layer.mask == nil ? [-1, 0, 1, 2] : [-2, -1, 0, 1, 2]
         }
         appendU16(UInt16(channelIDs.count), to: &out)
-        let channelLength = UInt32(2 + layer.width * layer.height)
+        let bytesPerSample = normalizedDepth(depth) / 8
+        let channelLength = UInt32(2 + layer.width * layer.height * bytesPerSample)
         for id in channelIDs {
             appendI16(Int16(id), to: &out)
             appendU32(channelLength, to: &out)
@@ -248,39 +265,71 @@ nonisolated enum PSDWriterCore {
         out.append(contentsOf: bytes)
     }
 
-    private static func appendLayerChannels(_ layer: Layer, to out: inout Data) {
+    private static func appendLayerChannels(_ layer: Layer, depth: Int, to out: inout Data) {
         guard layer.adjustment == nil else { return }
+        let bytesPerSample = normalizedDepth(depth) / 8
         let count = layer.width * layer.height
-        var planes = [[UInt8]](repeating: [UInt8](repeating: 0, count: count), count: 4)
-        for index in 0..<count {
-            let base = index * 4
-            planes[0][index] = layer.rgba[base]
-            planes[1][index] = layer.rgba[base + 1]
-            planes[2][index] = layer.rgba[base + 2]
-            planes[3][index] = layer.rgba[base + 3]
+        if bytesPerSample == 1 {
+            var planes = [[UInt8]](repeating: [UInt8](repeating: 0, count: count), count: 4)
+            for index in 0..<count {
+                let base = index * 4
+                planes[0][index] = layer.rgba[base]
+                planes[1][index] = layer.rgba[base + 1]
+                planes[2][index] = layer.rgba[base + 2]
+                planes[3][index] = layer.rgba[base + 3]
+            }
+            if let mask = layer.mask {
+                appendU16(0, to: &out)
+                out.append(contentsOf: mask)
+            }
+            for plane in [planes[3], planes[0], planes[1], planes[2]] {
+                appendU16(0, to: &out)
+                out.append(contentsOf: plane)
+            }
+            return
         }
+        // 16-bit：mask（若存在）按 8→16 扩展（v*257 = 高字节+低字节同值）；
+        // 通道顺序与 8-bit 一致（alpha, R, G, B），每样本大端 2 字节。
         if let mask = layer.mask {
             appendU16(0, to: &out)
-            out.append(contentsOf: mask)
+            for value in mask {
+                out.append(value)
+                out.append(value)
+            }
         }
-        for plane in [planes[3], planes[0], planes[1], planes[2]] {
+        for channel in [3, 0, 1, 2] {
             appendU16(0, to: &out)
-            out.append(contentsOf: plane)
+            for index in 0..<count {
+                let base = (index * 4 + channel) * 2
+                out.append(layer.rgba[base])
+                out.append(layer.rgba[base + 1])
+            }
         }
     }
 
     private static func appendComposite(to out: inout Data, doc: Document) {
         appendU16(0, to: &out)                 // raw
+        let bytesPerSample = normalizedDepth(doc.depth) / 8
         let count = doc.width * doc.height
-        var planes = [[UInt8]](repeating: [UInt8](repeating: 0, count: count), count: 4)
-        for index in 0..<count {
-            let base = index * 4
-            planes[0][index] = doc.compositeRGBA[base]
-            planes[1][index] = doc.compositeRGBA[base + 1]
-            planes[2][index] = doc.compositeRGBA[base + 2]
-            planes[3][index] = doc.compositeRGBA[base + 3]
+        if bytesPerSample == 1 {
+            var planes = [[UInt8]](repeating: [UInt8](repeating: 0, count: count), count: 4)
+            for index in 0..<count {
+                let base = index * 4
+                planes[0][index] = doc.compositeRGBA[base]
+                planes[1][index] = doc.compositeRGBA[base + 1]
+                planes[2][index] = doc.compositeRGBA[base + 2]
+                planes[3][index] = doc.compositeRGBA[base + 3]
+            }
+            for plane in planes { out.append(contentsOf: plane) }
+            return
         }
-        for plane in planes { out.append(contentsOf: plane) }
+        for channel in 0..<4 {
+            for index in 0..<count {
+                let base = (index * 4 + channel) * 2
+                out.append(doc.compositeRGBA[base])
+                out.append(doc.compositeRGBA[base + 1])
+            }
+        }
     }
 
     static func blendKeyBytes(_ raw: String) -> [UInt8] {

@@ -30326,6 +30326,161 @@ func testVideoAlphaCore() {
 }
 testVideoAlphaCore()
 
+func testPSD16Core() {
+    check("PSD16：深度规范化 8/16",
+          PSDWriterCore.normalizedDepth(8) == 8
+          && PSDWriterCore.normalizedDepth(16) == 16
+          && PSDWriterCore.normalizedDepth(12) == 8
+          && PSDWriterCore.normalizedDepth(99) == 8)
+    let h8 = [UInt8](PSDWriterCore.header(width: 4, height: 3, depth: 8))
+    let h16 = [UInt8](PSDWriterCore.header(width: 4, height: 3, depth: 16))
+    check("PSD16：文件头 depth 字段写 8/16",
+          h8.count == 26 && h16.count == 26
+          && h8[22] == 0 && h8[23] == 8
+          && h16[22] == 0 && h16[23] == 16
+          && PSDWriterCore.header(width: 4, height: 3).count == 26)
+
+    // 1x2 16-bit 文档：铺出可辨认的大端样本，断言 composite 平面顺序/字节序。
+    let comp16: [UInt8] = [
+        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+        0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00,
+    ]
+    // 图层：像素0 (R=0xA1B2,G=0xC3D4,B=0xE5F6,A=0x8000)；像素1 全 0。
+    let layer16: [UInt8] = [
+        0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6, 0x80, 0x00,
+        0, 0, 0, 0, 0, 0, 0, 0,
+    ]
+    let mask: [UInt8] = [0x00, 0x80]
+    let layer16Model = PSDWriterCore.Layer(name: "L16", width: 1, height: 2,
+                                           rgba: layer16, mask: mask)
+    let doc16 = PSDWriterCore.Document(width: 1, height: 2, compositeRGBA: comp16,
+                                       entries: [.layer(layer16Model)], depth: 16)
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("psd16-\(UUID().uuidString).psd")
+    defer { try? FileManager.default.removeItem(at: url) }
+    var raw: [UInt8] = []
+    do {
+        try PSDWriterCore.write(doc16, to: url)
+        raw = [UInt8](try Data(contentsOf: url))
+    } catch {
+        check("PSD16：写出 16 位 PSD 成功", false, "\(error)")
+    }
+    func be32(_ b: [UInt8], _ i: Int) -> Int {
+        Int(b[i]) << 24 | Int(b[i + 1]) << 16 | Int(b[i + 2]) << 8 | Int(b[i + 3])
+    }
+    // 定位 composite：header 26 → color(0) → resources(0) → layer/mask → composite
+    var pos = 26
+    pos += 4
+    pos += 4
+    let layerLen = be32(raw, pos); pos += 4 + layerLen
+    let globalLen = be32(raw, pos); pos += 4 + globalLen
+    let compStart = pos
+    let expectedComposite: [UInt8] = [0, 0,
+        0x11, 0x22, 0x99, 0xAA,   // R
+        0x33, 0x44, 0xBB, 0xCC,   // G
+        0x55, 0x66, 0xDD, 0xEE,   // B
+        0x77, 0x88, 0xFF, 0x00,   // A
+    ]
+    check("PSD16：composite raw 平面顺序与 16-bit 大端字节",
+          raw.count >= 26 && raw[23] == 16
+          && Array(raw[compStart..<min(raw.count, compStart + expectedComposite.count)])
+             == expectedComposite,
+          "compStart=\(compStart) total=\(raw.count) bytes=\(Array(raw[compStart..<min(raw.count, compStart + 20)]))")
+
+    // 图层记录：channel 数 5（-2,-1,0,1,2），每通道长度 = 2 + 1*2*2 = 6。
+    var rpos = 26 + 4 + 4
+    let layerInfoLen = be32(raw, rpos); rpos += 4
+    let layerCount = Int(raw[rpos]) << 8 | Int(raw[rpos + 1]); rpos += 2
+    rpos += 16 // rect
+    let channelCount = Int(raw[rpos]) << 8 | Int(raw[rpos + 1]); rpos += 2
+    var channelInfo: [(Int, Int)] = []
+    for _ in 0..<channelCount {
+        let id = Int(Int16(bitPattern: UInt16(raw[rpos]) << 8 | UInt16(raw[rpos + 1])))
+        rpos += 2
+        let length = be32(raw, rpos); rpos += 4
+        channelInfo.append((id, length))
+    }
+    check("PSD16：图层记录 5 通道与 16-bit 通道长度（含 mask）",
+          layerCount == 1 && layerInfoLen > 0 && channelCount == 5
+          && channelInfo.map(\.0) == [-2, -1, 0, 1, 2]
+          && channelInfo.allSatisfy { $0.1 == 2 + 1 * 2 * 2 },
+          "\(layerCount) \(channelInfo)")
+
+    // 图层通道数据：在 record 之后（含 extra 长度/extra）找到 channel data。
+    // 用 parser 回读更稳：检查 depth/位深/蒙版存在，同时从原始字节找 mask 扩展。
+    if let parsed = PSDLayerParser.parse(data: Data(raw)) {
+        let bottom = parsed.layers.first
+        check("PSD16：PSDLayerParser 往返读回 depth=16/16-bit 图层/蒙版",
+              parsed.depth == 16 && parsed.width == 1 && parsed.height == 2
+              && parsed.layers.count == 1
+              && bottom?.bitmap?.bitsPerComponent == 16
+              && bottom?.mask != nil,
+              "depth=\(parsed.depth) bpc=\(bottom?.bitmap?.bitsPerComponent ?? -1) mask=\(bottom?.mask != nil)")
+    } else {
+        check("PSD16：PSDLayerParser 往返读回 depth=16/16-bit 图层/蒙版", false, "parse nil")
+    }
+    // 8-bit 路径兼容：同尺寸写出 depth=8、通道长度 2 + count
+    let byteLayer = PSDWriterCore.Layer(name: "L8", width: 1, height: 2,
+                                        rgba: [10, 20, 30, 255, 40, 50, 60, 128])
+    let doc8 = PSDWriterCore.Document(width: 1, height: 2,
+                                      compositeRGBA: [1, 2, 3, 4, 5, 6, 7, 8],
+                                      entries: [.layer(byteLayer)])
+    let url8 = FileManager.default.temporaryDirectory
+        .appendingPathComponent("psd8-\(UUID().uuidString).psd")
+    defer { try? FileManager.default.removeItem(at: url8) }
+    do {
+        try PSDWriterCore.write(doc8, to: url8)
+        let d8 = [UInt8](try Data(contentsOf: url8))
+        check("PSD8：默认 depth=8 且 8-bit 通道长度不变",
+              d8[23] == 8 && PSDWriterCore.normalizedDepth(doc8.depth) == 8)
+        if let parsed8 = PSDLayerParser.parse(data: Data(d8)) {
+            check("PSD8：8-bit 往返仍解析图层",
+                  parsed8.depth == 8 && parsed8.layers.count == 1
+                  && parsed8.layers.first?.bitmap?.bitsPerComponent == 8)
+        } else { check("PSD8：8-bit 往返仍解析图层", false) }
+    } catch {
+        check("PSD8：默认 depth=8 且 8-bit 通道长度不变", false, "\(error)")
+    }
+    do {
+        let bad = PSDWriterCore.Document(width: 1, height: 2,
+                                         compositeRGBA: Array(comp16.dropLast()),
+                                         entries: [], depth: 16)
+        let badURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("psd16bad-\(UUID().uuidString).psd")
+        defer { try? FileManager.default.removeItem(at: badURL) }
+        do {
+            try PSDWriterCore.write(bad, to: badURL)
+            check("PSD16：16-bit composite 长度不匹配被拒", false)
+        } catch PSDWriterCore.WriteError.invalidLayer {
+            check("PSD16：16-bit composite 长度不匹配被拒", true)
+        } catch {
+            check("PSD16：16-bit composite 长度不匹配被拒", false, "\(error)")
+        }
+    }
+    let doc16Base = PSDWriterCore.Document(
+        width: 10, height: 10,
+        compositeRGBA: [UInt8](repeating: 0, count: 10 * 10 * 4 * 2),
+        entries: [], depth: 16)
+    let doc8Base = PSDWriterCore.Document(
+        width: 10, height: 10,
+        compositeRGBA: [UInt8](repeating: 0, count: 10 * 10 * 4),
+        entries: [], depth: 8)
+    check("PSD16：估计字节随位深翻倍",
+          PSDWriterCore.estimatedBytes(doc16Base)
+          == PSDWriterCore.estimatedBytes(doc8Base) * 2)
+    check("PSD16：非法 depth 按 8 写出",
+          PSDWriterCore.normalizedDepth(12) == 8
+          && PSDWriterCore.normalizedDepth(0) == 8)
+    // 16-bit mask 扩展字节：mask [0x00,0x80] → [00 00 80 80]。
+    let maskIdx = raw.indices.contains { index in
+        index + 3 < raw.count && raw[index] == 0x00 && raw[index + 1] == 0x00
+            && raw[index + 2] == 0x80 && raw[index + 3] == 0x80
+    }
+    check("PSD16：mask 通道按 8→16 扩展（v→v,v）",
+          maskIdx, "mask pattern not found")
+}
+testPSD16Core()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

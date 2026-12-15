@@ -946,7 +946,9 @@ final class ImageEditorDocument: ObservableObject {
         copy.blend = .normal
         return ImageEditorRaster.composite(
             layers: [copy], bitmaps: bitmaps, size: canvasSize,
-            masks: masks, format: ImagePixelFormat(space: pixelFormat.space, bitDepth: 8))
+            masks: masks,
+            format: ImagePixelFormat(space: pixelFormat.space,
+                                     bitDepth: pixelFormat.clampedBitDepth))
     }
 
     // MARK: - PSD 图层导入（v0.8.88 批 3 件 9）

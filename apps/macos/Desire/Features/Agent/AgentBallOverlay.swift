@@ -45,7 +45,6 @@ struct AgentBallOverlay: View {
     @State private var dragStartCenter: CGPoint?
     @State private var dragged = false
     @State private var lastTap: Date?
-    @State private var dragTilt: Double = 0
     @State private var hoverScale: CGFloat = 1.0
     /// 拖拽投递悬停（v4）：拖链接/选区悬到球上时球放大 + 强调环。
     @State private var dropHover = false
@@ -219,10 +218,12 @@ struct AgentBallOverlay: View {
         // 展开时球微缩退后（v7 精修）：视觉焦点让给触盘，球从"操作对象"
         // 变"关闭按钮"。压感 0.9 与之复合。
         .scaleEffect(dropHover ? 1.16 : hoverScale * (pressing ? 0.9 : 1) * (state.isExpanded ? 0.94 : 1))
-        .rotationEffect(.degrees(dragTilt))
+        // 稳定命中区域：视觉缩放不能改变悬停/拖动边界。
+        .frame(width: ballSize, height: ballSize)
         .brightness(hoverScale > 1 ? 0.03 : 0)
         .contentShape(Circle())
         .onHover { hovering in
+            guard !dragged else { return }
             ballHovering = hovering
             withAnimation(.easeOut(duration: 0.15)) { hoverScale = hovering ? 1.05 : 1.0 }
         }
@@ -294,37 +295,39 @@ struct AgentBallOverlay: View {
                 guard !state.isExpanded else { return }
                 if dragStartCenter == nil {
                     dragStartCenter = restingCenter(in: size)
-                }
-                // 按压回弹（v7 精修）：压下/释放都走弹簧，不再瞬时突变。
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) {
-                    pressing = dragged == false
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) {
+                        pressing = true
+                    }
                 }
                 let t = value.translation
-                if abs(t.width) > 4 || abs(t.height) > 4 {
-                    dragged = true
-                    withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) {
+                if !dragged, abs(t.width) > 4 || abs(t.height) > 4 {
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        dragged = true
                         pressing = false
+                        hoverScale = 1
+                        ballHovering = false
                     }
                 }
                 if dragged, let start = dragStartCenter {
                     var c = CGPoint(x: start.x + t.width, y: start.y + t.height)
                     c.x = min(max(c.x, ballSize / 2 + sideInset), max(ballSize / 2 + sideInset, size.width - ballSize / 2 - sideInset))
                     c.y = min(max(c.y, ballSize / 2 + edgeInset), max(ballSize / 2 + edgeInset, size.height - ballSize / 2 - edgeInset))
-                    dragPos = c
-                    dragTilt = max(-10, min(10, value.velocity.width / 36))
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { dragPos = c }
                 }
             }
             .onEnded { _ in
                 defer {
                     pressStarted = nil
                     dragStartCenter = nil
-                    dragPos = nil
                     dragged = false
                     withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) {
                         pressing = false
                     }
                 }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { dragTilt = 0 }
                 if dragged {
                     snapToEdge(in: size)
                     lastTap = nil
@@ -367,6 +370,8 @@ struct AgentBallOverlay: View {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
             edge = toLeft ? "left" : "right"
             offsetFraction = min(max((c.y - ballSize / 2 - edgeInset) / travel, 0), 1)
+            // 临时坐标与吸附目标在同一动画事务切换，避免先跳回旧位置。
+            dragPos = nil
         }
     }
 

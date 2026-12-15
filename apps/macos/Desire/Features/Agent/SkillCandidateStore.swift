@@ -200,6 +200,7 @@ final class SkillCandidateStore: ObservableObject {
             return AdoptOutcome(ok: false, error: error.localizedDescription, backupPath: nil)
         }
         SkillStore.shared.reload()
+        _ = SkillHistoryStore.shared.snapshot(skillName: skill.name, content: patched)
         remove(candidate)
         Log.agent.info("skill patch adopted: \(skill.name, privacy: .public), backup=\(backup.lastPathComponent, privacy: .public)")
         return AdoptOutcome(ok: true, error: nil, backupPath: backup.path)

@@ -545,6 +545,7 @@ final class SkillStore: ObservableObject {
             throw ImportError.noSkill
         }
         reload()
+        _ = SkillHistoryStore.shared.snapshotFile(skillName: installed.name, url: installed.url)
         Self.log.info("skill imported: \(installed.name, privacy: .public) (\(installed.directory != nil ? "directory" : "file", privacy: .public))")
         return installed
     }

@@ -37,6 +37,8 @@ struct AgentSkillsView: View {
     @State private var shareSkill: SkillStore.Skill?
     /// 检查更新的进行中标记（skill 名）。
     @State private var updateChecking: String?
+    /// 版本历史 sheet（v0.9.25 ②-1）。
+    @State private var historySkill: SkillStore.Skill?
     /// nil = 新建；非 nil = 编辑该技能（写入它的 url，同名即覆盖）。
     @State private var editingSkill: SkillStore.Skill?
     @State private var isCreating = false
@@ -124,7 +126,8 @@ struct AgentSkillsView: View {
                                 onUse: { handleUse(name: $0) },
                                 onExport: { exportSkill($0) },
                                 onShare: { shareSkill = $0 },
-                                onUpdateCheck: { checkForUpdate($0) }
+                                onUpdateCheck: { checkForUpdate($0) },
+                                onHistory: { historySkill = skill }
                             )
                         }
                     }
@@ -153,6 +156,9 @@ struct AgentSkillsView: View {
         }
         .sheet(item: $shareSkill) { skill in
             SkillShareSheet(skill: skill)
+        }
+        .sheet(item: $historySkill) { skill in
+            SkillHistorySheet(skillName: skill.name)
         }
         .sheet(isPresented: $showGallery) {
             SkillGallerySheet()
@@ -496,6 +502,8 @@ private struct AgentSkillCard: View {
     var onShare: ((SkillStore.Skill) -> Void)? = nil
     /// 检查更新（v0.8.11）：远程内容 hash 比对。
     var onUpdateCheck: ((SkillStore.Skill) -> Void)? = nil
+    /// 版本历史（v0.9.25 ②-1）。
+    var onHistory: (() -> Void)? = nil
 
     /// **健康展示**（B3）：SkillHealth 语义 → 卡片底行。只提示不硬闸。
     /// 键用 \(x) 内插形式（目录键自动成 %lld/%@）；字面 % 不能进键。
@@ -599,6 +607,9 @@ private struct AgentSkillCard: View {
             }
             if skill.sourceURL != nil, let onUpdateCheck {
                 Button(String(localized: "Check for Updates")) { onUpdateCheck(skill) }
+            }
+            if let onHistory {
+                Button(String(localized: "Version History…")) { onHistory() }
             }
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([skill.url])
@@ -749,6 +760,7 @@ struct AgentSkillEditorSheet: View {
         }
         do {
             try markdown.write(to: target, atomically: true, encoding: .utf8)
+            _ = SkillHistoryStore.shared.snapshot(skillName: cleanName, content: markdown)
             onSaved()
             dismiss()
         } catch {

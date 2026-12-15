@@ -352,6 +352,9 @@ struct Toolbar: View {
         }
     }
 
+    /// 导航组与地址栏共享高度，保持工具栏的视觉基线一致。
+    private static let inputRowHeight: CGFloat = 34
+
     // MARK: - Nav Group
 
     private var navGroup: some View {
@@ -366,7 +369,7 @@ struct Toolbar: View {
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: 30)
+        .frame(height: Self.inputRowHeight)
         .background(
             // 导航组要"有边界"（v0.9.2 件 16）：旧版用 controlBackgroundColor，
             // 在 `.bar` 材质上与底色完全相同（深色下都是 0.146），胶囊看不见，
@@ -660,7 +663,7 @@ struct Toolbar: View {
             searchEngineButton
         }
         .padding(.horizontal, 10)
-        .frame(height: 34)
+        .frame(height: Self.inputRowHeight)
         .background(
             // v0.8.95：输入框要"看得出来"。旧版用 controlBackgroundColor，在
             // `.bar` 材质上两种主题里几乎同色（用户反馈"背景没了"）——改成

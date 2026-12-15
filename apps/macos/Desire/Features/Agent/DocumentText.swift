@@ -8,7 +8,7 @@ import Foundation
 /// 纯文本 → `readFile`。本工具只负责"富文本容器 → 纯文本"。
 enum DocumentText {
     static let supportedExtensions: Set<String> = [
-        "docx", "doc", "docm", "dotx", "rtf", "rtfd", "odt", "html", "htm", "wordml",
+        "docx", "doc", "docm", "dotx", "rtf", "rtfd", "odt", "odp", "odg", "html", "htm", "wordml",
     ]
 
     /// 富文本 → 纯文本（最多 maxChars）；转换失败/空文档返回 nil。

@@ -370,6 +370,60 @@ def main():
               r.get("ok") is True and "ODT 标题" in text and "ODT 正文" in text
               and "列一 | 列二" in text, text[:240])
 
+        # ODP / ODG（v0.9.25 ⑫-1）：按 draw:page 分页；跳过批注/脚本；不读 styles
+        odp = os.path.join(tmp, "sample.odp")
+        with zipfile.ZipFile(odp, "w") as archive:
+            archive.writestr(
+                "content.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<office:document-content xmlns:office="urn:oasis" '
+                'xmlns:text="urn:oasis:text" xmlns:draw="urn:oasis:draw" '
+                'xmlns:table="urn:oasis:table" xmlns:script="urn:oasis:script">'
+                '<office:body><office:presentation>'
+                '<draw:page draw:name="封面"><text:h>ODP 第一页</text:h>'
+                '<text:p>演示要点</text:p>'
+                '<office:annotation><text:p>ODP 批注隐藏</text:p></office:annotation>'
+                '<script:event-listener><script:script>evil()</script:script>'
+                '</script:event-listener></draw:page>'
+                '<draw:page draw:name="数据"><text:p>第二页</text:p>'
+                '<table:table><table:table-row>'
+                '<table:table-cell><text:p>列甲</text:p></table:table-cell>'
+                '<table:table-cell><text:p>42</text:p></table:table-cell>'
+                '</table:table-row></table:table></draw:page>'
+                '</office:presentation></office:body></office:document-content>')
+        r = call("/sidecar/run", {"command": "document", "args": {"path": odp}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 odp 分页（Slide 1/2、表格、跳过批注与脚本）",
+              r.get("ok") is True and result.get("kind") == "odp"
+              and result.get("slideCount") == 2
+              and "ODP 第一页" in text and "演示要点" in text and "第二页" in text
+              and "列甲 | 42" in text
+              and "ODP 批注隐藏" not in text and "evil()" not in text,
+              (r.get("ok"), result.get("slideCount"), text[:240]))
+
+        odg = os.path.join(tmp, "sample.odg")
+        with zipfile.ZipFile(odg, "w") as archive:
+            archive.writestr(
+                "styles.xml",
+                '<office:document-styles xmlns:text="urn:oasis:text">'
+                '<text:p>STYLES-SECRET</text:p></office:document-styles>')
+            archive.writestr(
+                "content.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<office:document-content xmlns:office="urn:oasis" '
+                'xmlns:text="urn:oasis:text" xmlns:draw="urn:oasis:draw">'
+                '<office:body><office:drawing><draw:page draw:name="Page 1">'
+                '<draw:frame><draw:text-box><text:p>ODG 图形标题</text:p></draw:text-box></draw:frame>'
+                '</draw:page></office:drawing></office:body></office:document-content>')
+        r = call("/sidecar/run", {"command": "document", "args": {"path": odg}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 odg 图形文本且不读 styles.xml",
+              r.get("ok") is True and result.get("kind") == "odg"
+              and "ODG 图形标题" in text and "STYLES-SECRET" not in text,
+              (r.get("ok"), result.get("kind"), text[:240]))
+
         epub = os.path.join(tmp, "sample.epub")
         with zipfile.ZipFile(epub, "w") as archive:
             archive.writestr(

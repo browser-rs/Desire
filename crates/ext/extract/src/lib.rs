@@ -27,7 +27,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing (odt/odp/odg), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -103,6 +103,11 @@ impl Extension for Document {
       "mhtml" | "mht" => ("mhtml", mhtml_document(file)?, None, 0, None),
       "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0, None),
       "odt" => ("odt", odt(file)?, None, 0, None),
+      "odp" => {
+        let (text, slides) = odp(file)?;
+        ("odp", text, None, slides, None)
+      }
+      "odg" => ("odg", odg(file)?, None, 0, None),
       "rtf" => ("rtf", rtf_document(file)?, None, 0, None),
       "epub" => ("epub", epub(file)?, None, 0, None),
       "eml" => {
@@ -149,7 +154,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };
@@ -547,6 +552,111 @@ fn odt(path: &Path) -> Result<String, ExtError> {
     }
   }
   Ok(collapse_blank_lines(&out))
+}
+
+// MARK: - ODP / ODG
+
+/// OpenDocument 演示/绘图取文（v0.9.25 ⑫-1）：只读 `content.xml`，按
+/// `<draw:page>` 分页抽段落/标题/表格单元格；跳过批注、脚注与脚本事件，
+/// 不读其他 zip 部件、不执行任何内容。
+fn odf_presentation_text(path: &Path, slide_headings: bool) -> Result<(String, usize), ExtError> {
+  let xml = zip_entry(path, "content.xml")?;
+  let mut reader = quick_xml::Reader::from_str(&xml);
+  let mut out = String::new();
+  let mut in_paragraph = false;
+  let mut in_cell = false;
+  let mut cell_open = false;
+  let mut skip_depth = 0usize;
+  let mut slides = 0usize;
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) => {
+        let name = local_name(event.name().as_ref());
+        if matches!(name.as_str(), "annotation" | "script" | "event-listener") {
+          skip_depth += 1;
+          continue;
+        }
+        if skip_depth > 0 {
+          continue;
+        }
+        match name.as_str() {
+          "page" => {
+            slides += 1;
+            if !out.is_empty() && !out.ends_with('\n') {
+              out.push('\n');
+            }
+            if !out.is_empty() {
+              out.push('\n');
+            }
+            if slide_headings {
+              out.push_str(&format!("## Slide {slides}\n"));
+            }
+          }
+          "p" | "h" => in_paragraph = true,
+          "table-cell" => {
+            in_cell = true;
+            if cell_open {
+              out.push_str(" | ");
+            }
+            cell_open = true;
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Empty(event)) => {
+        if skip_depth > 0 {
+          continue;
+        }
+        match local_name(event.name().as_ref()).as_str() {
+          "line-break" if in_paragraph => out.push('\n'),
+          "tab" if in_paragraph => out.push('\t'),
+          "s" if in_paragraph && !out.ends_with([' ', '\n', '\t']) => out.push(' '),
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        let name = local_name(event.name().as_ref());
+        if matches!(name.as_str(), "annotation" | "script" | "event-listener") {
+          skip_depth = skip_depth.saturating_sub(1);
+          continue;
+        }
+        if skip_depth > 0 {
+          continue;
+        }
+        match name.as_str() {
+          "p" | "h" => {
+            if in_paragraph {
+              if !in_cell {
+                out.push('\n');
+              }
+              in_paragraph = false;
+            }
+          }
+          "table-cell" => in_cell = false,
+          "table-row" => {
+            out.push('\n');
+            cell_open = false;
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) if skip_depth == 0 && (in_paragraph || in_cell) => {
+        out.push_str(&event_text(&event));
+      }
+      Ok(quick_xml::events::Event::Eof) => break,
+      Err(error) => return Err(ExtError::Failed(format!("odf xml: {error}"))),
+      _ => {}
+    }
+  }
+  Ok((collapse_blank_lines(&out), slides))
+}
+
+fn odp(path: &Path) -> Result<(String, usize), ExtError> {
+  odf_presentation_text(path, true)
+}
+
+fn odg(path: &Path) -> Result<String, ExtError> {
+  Ok(odf_presentation_text(path, false)?.0)
 }
 
 // MARK: - EPUB
@@ -2812,5 +2922,100 @@ abc=0Adef\r\n\
     assert_eq!(value[0]["name"], "../evil/report.txt");
     assert_eq!(value[0]["size"], 17);
     let _ = std::fs::remove_dir_all(&root);
+  }
+}
+
+#[cfg(test)]
+mod odp_odg_tests {
+  use super::*;
+  use std::io::Write;
+
+  fn write_zip(files: &[(&str, &str)]) -> std::path::PathBuf {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+      "desire-extract-odp-test-{}-{}-{sequence}.zip",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut writer = zip::ZipWriter::new(file);
+    for (name, body) in files {
+      writer
+        .start_file(*name, zip::write::SimpleFileOptions::default())
+        .unwrap();
+      writer.write_all(body.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+    path
+  }
+
+  #[test]
+  fn odp_extracts_slides_and_skips_annotations_and_scripts() {
+    let path = write_zip(&[(
+      "content.xml",
+      r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis" xmlns:text="urn:oasis:text" xmlns:draw="urn:oasis:draw" xmlns:table="urn:oasis:table" xmlns:script="urn:oasis:script">
+  <office:body><office:presentation>
+    <draw:page draw:name="封面">
+      <text:h text:outline-level="1">季度汇报</text:h>
+      <text:p>第一页 <text:s/>要点</text:p>
+      <office:annotation><text:p>批注不应出现</text:p></office:annotation>
+      <script:event-listener script:event-name="dom:click"><script:script>evil()</script:script></script:event-listener>
+    </draw:page>
+    <draw:page draw:name="数据">
+      <text:p>第二页正文</text:p>
+      <table:table><table:table-row>
+        <table:table-cell><text:p>指标</text:p></table:table-cell>
+        <table:table-cell><text:p>42</text:p></table:table-cell>
+      </table:table-row></table:table>
+    </draw:page>
+  </office:presentation></office:body>
+</office:document-content>"#,
+    )]);
+    let (text, slides) = odp(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(slides, 2, "{text}");
+    assert!(text.contains("## Slide 1"), "{text}");
+    assert!(text.contains("季度汇报"), "{text}");
+    assert!(text.contains("第一页 要点"), "{text}");
+    assert!(text.contains("## Slide 2"), "{text}");
+    assert!(text.contains("第二页正文"), "{text}");
+    assert!(text.contains("指标 | 42"), "{text}");
+    assert!(!text.contains("批注不应出现"), "{text}");
+    assert!(!text.contains("evil()"), "{text}");
+  }
+
+  #[test]
+  fn odg_extracts_shape_text_and_skips_styles() {
+    let path = write_zip(&[
+      (
+        "styles.xml",
+        r#"<office:document-styles xmlns:text="urn:oasis:text"><text:p>STYLES-SECRET</text:p></office:document-styles>"#,
+      ),
+      (
+        "content.xml",
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis" xmlns:text="urn:oasis:text" xmlns:draw="urn:oasis:draw">
+  <office:body><office:drawing>
+    <draw:page draw:name="Page 1">
+      <draw:frame><draw:text-box><text:p>流程图标题</text:p></draw:text-box></draw:frame>
+      <draw:frame><draw:text-box><text:p>节点 A → 节点 B</text:p></draw:text-box>
+        <office:annotation><text:p>隐藏批注</text:p></office:annotation>
+      </draw:frame>
+    </draw:page>
+  </office:drawing></office:body>
+</office:document-content>"#,
+      ),
+    ]);
+    let text = odg(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(text.contains("流程图标题"), "{text}");
+    assert!(text.contains("节点 A → 节点 B"), "{text}");
+    assert!(!text.contains("隐藏批注"), "{text}");
+    assert!(!text.contains("STYLES-SECRET"), "{text}");
   }
 }

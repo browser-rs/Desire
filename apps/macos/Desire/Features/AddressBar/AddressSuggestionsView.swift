@@ -31,7 +31,17 @@ struct AddressSuggestionsView: View {
         }
     }
 
-    private static let rowHeight: CGFloat = 54
+    private static let singleLineRowHeight: CGFloat = 30
+    private static let doubleLineRowHeight: CGFloat = 36
+
+    private func rowHeight(for suggestion: AddressSuggestion) -> CGFloat {
+        showsSubtitle(suggestion) ? Self.doubleLineRowHeight : Self.singleLineRowHeight
+    }
+
+    private var cardHeight: CGFloat {
+        let rows = model.suggestions.reduce(CGFloat(0)) { $0 + rowHeight(for: $1) }
+        return min(rows + 8, 332)
+    }
 
     private var suggestionCard: some View {
         ScrollViewReader { proxy in
@@ -45,7 +55,7 @@ struct AddressSuggestionsView: View {
                 .padding(4)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(CGFloat(model.suggestions.count) * Self.rowHeight + 8, 332))
+            .frame(height: cardHeight)
             .frame(maxWidth: maxWidth, alignment: .leading)
             .background(Color(nsColor: .controlBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: .radiusPopover))
@@ -71,7 +81,7 @@ struct AddressSuggestionsView: View {
     private func row(for suggestion: AddressSuggestion, at index: Int) -> some View {
         HStack(spacing: 10) {
             leadingIcon(for: suggestion)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(displayTitle(for: suggestion))
                     .font(.system(size: 13, weight: index == model.selectedIndex ? .medium : .regular))
                     .lineLimit(1)
@@ -81,7 +91,7 @@ struct AddressSuggestionsView: View {
                     Text(suggestion.url)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -92,7 +102,7 @@ struct AddressSuggestionsView: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 12)
-        .frame(height: Self.rowHeight)
+        .frame(height: rowHeight(for: suggestion))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(index == model.selectedIndex ? appAccent.opacity(0.15) : .clear,
                     in: RoundedRectangle(cornerRadius: 6))

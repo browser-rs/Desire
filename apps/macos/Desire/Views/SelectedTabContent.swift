@@ -262,6 +262,44 @@ struct SelectedTabContent: View {
                 LinkPreviewBar(browser: tab.browser)
             }
         }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            // 本容器（含工具栏/书签栏）的全局 frame：下拉的相对偏移 =
+            // 地址栏全局 frame - 本容器全局原点。必须量外层容器，不能量
+            // mainPane（其原点在书签栏下方，会把下拉推到内容区顶部）。
+            proxy.frame(in: .global)
+        } action: { frame in
+            if frame.minX != containerGlobalX || frame.minY != containerGlobalY {
+                containerGlobalX = frame.minX
+                containerGlobalY = frame.minY
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if content.isUrlFocused, content.urlFieldFrame.width > 1 {
+                AddressSuggestionsView(
+                    maxWidth: nil,
+                    model: content.suggestionModel,
+                    engineName: content.settings.effectiveEngineName,
+                    searchHistoryStore: content.searchHistoryStore,
+                    onSelect: { sug in
+                        content.suggestionModel.reset()
+                        content.isUrlFocused = false
+                        actions.navigateToURL(sug.url, for: tab)
+                    },
+                    onSearchHistorySelect: { query in
+                        content.suggestionModel.reset()
+                        content.isUrlFocused = false
+                        let url = content.settings.searchURLTemplate
+                            + (query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&="))) ?? query)
+                        actions.navigateToURL(url, for: tab)
+                    }
+                )
+                // 与地址栏同宽同起点、紧贴其下沿（覆盖书签栏/内容区）。
+                .frame(width: content.urlFieldFrame.width, alignment: .leading)
+                .padding(.top, max(0, content.urlFieldFrame.maxY - containerGlobalY))
+                .padding(.leading, max(0, content.urlFieldFrame.minX - containerGlobalX))
+                .transition(.opacity)
+            }
+        }
     }
 
     // MARK: - 文件拖入打开
@@ -868,45 +906,7 @@ struct SelectedTabContent: View {
                 }
             }
         }
-        .onGeometryChange(for: CGRect.self) { proxy in
-            // 本容器自身的全局 frame：下拉的相对偏移 = 地址栏全局 frame - 本容器全局原点。
-            proxy.frame(in: .global)
-        } action: { frame in
-            // 比较整个 origin：只比 minY 的话，"只有 X 变了"时 X 不会更新。
-            if frame.minX != containerGlobalX || frame.minY != containerGlobalY {
-                containerGlobalX = frame.minX
-                containerGlobalY = frame.minY
-            }
-        }
         .id(tab.id)
-        .overlay(alignment: .topLeading) {
-            if content.isUrlFocused, content.urlFieldFrame.width > 1 {
-                AddressSuggestionsView(
-                    maxWidth: nil,
-                    model: content.suggestionModel,
-                    engineName: content.settings.effectiveEngineName,
-                    searchHistoryStore: content.searchHistoryStore,
-                    onSelect: { sug in
-                        content.suggestionModel.reset()
-                        content.isUrlFocused = false
-                        actions.navigateToURL(sug.url, for: tab)
-                    },
-                    onSearchHistorySelect: { query in
-                        content.suggestionModel.reset()
-                        content.isUrlFocused = false
-                        let url = content.settings.searchURLTemplate
-                            + (query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&="))) ?? query)
-                        actions.navigateToURL(url, for: tab)
-                    }
-                )
-                // 与地址栏**同宽同起点**、紧贴其下沿。两者都按全局坐标测，这里取差值
-                // ——不依赖命名坐标空间是否解析成功，所以不会多出/少掉一段偏移。
-                .frame(width: content.urlFieldFrame.width, alignment: .leading)
-                .padding(.top, max(0, content.urlFieldFrame.maxY - containerGlobalY))
-                .padding(.leading, max(0, content.urlFieldFrame.minX - containerGlobalX))
-                .transition(.opacity)
-            }
-        }
         .overlay {
             if let error = tab.browser.lastError, !tab.isOnNewTabPage {
                 ErrorPageView(error: error, tab: tab)

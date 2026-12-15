@@ -353,7 +353,7 @@ struct Toolbar: View {
     }
 
     /// 导航组与地址栏共享高度，保持工具栏的视觉基线一致。
-    private static let inputRowHeight: CGFloat = 34
+    private static let inputRowHeight: CGFloat = 30
 
     // MARK: - Nav Group
 

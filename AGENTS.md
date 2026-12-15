@@ -183,6 +183,8 @@ Desire/
 - **查编译警告只有一种正确姿势**：`xcodebuild … clean build 2>&1 | grep -E "warning:"`——路径在
   `warning:` **之前**（`warning:.*\.swift` 一条都匹配不到）；增量构建只重编改动的文件，下"零警告"
   的结论必须 clean build。`appintentsmetadataprocessor` 那行不是代码警告。**没构建过不许说完成。**
+  **2026-12-15 起警告不再是发版/CI 硬门**（用户决定：warning 不是 error）——release.yml /
+  ci.yml / release-gates 只把 `warning:` 记为非阻塞提示；本地仍应尽量清零，但不要因警告拦发版。
 - 应用以 `--automation` 启动后 `127.0.0.1:8799` 提供完整 JSON 接口（端点见 `docs/BRIDGE.md` 与
   `AutomationServer.swift` 头注释）。"打开某页面"一律 `POST /navigate`；**禁止** System Events
   键盘注入 / 坐标点击，禁止把"打开页面"做成 UI 操作。
@@ -281,29 +283,36 @@ Desire/
 
 完整规范见 `docs/VERSION-PLANNING.md`（§4.2 闸门、§5 发版）；这里只记操作事实与坑。
 
-- **只在用户明确说「发」之后发版。** 入口 `scripts/release.sh <版本号>`，在 `main` 上、工作区
-  干净时跑。合并前先 `git fetch origin` 并把 `origin/main` 合进功能分支，再 ff `main`；合并时的
+- **只在用户明确说「发」之后发版。** 入口 `scripts/release.sh <版本号>`，工作区干净；新发版在
+  `main` 上跑（脚本自动创建 `release/v<版本>` 分支），重试则在 `release/v<版本>` 分支上跑。
+  合并前先 `git fetch origin` 并把 `origin/main` 合进功能分支，再 ff `main`；合并时的
   `Cargo.lock` 冲突用纯 git 取一侧、立刻提交，别让合并悬着。
-- **调度前先出闸门回执**：`scripts/release-gates.sh <版本>`——默认只跑 Release 增量构建零警告 +
-  Release 冒烟（后台封闭实例，全自动，约 8 分钟），写并提交
+- **调度前先出闸门回执**：`scripts/release-gates.sh <版本>`——默认只跑 Release 增量构建 + Release
+  冒烟（后台封闭实例，全自动，约 8 分钟；警告只记录不阻塞），写并提交
   `tests/.release-gates-<版本>.json`；`release.sh` 经 `scripts/check-gate-receipt.py` 校验，回执
   缺失/过期、或回执之后又改了代码/测试/工具/脚本即拒绝。失败先看日志修因，再 `--resume` 只补未过
   的格，不整链重跑；190 / agent-eval / perf 是按需闸门（`--only` 点名，perf 要前台、是手动项）。
+- **发版分支隔离（2026-12-15 定）**：新发版从 main 创建独立 `release/v<版本>` 分支，冻结
+  CHANGELOG/版本号/website 都在该分支；main 不冻结、可继续推进下一版。云端 tag 指向 release
+  分支已验证的 SHA；失败修复 cherry-pick 回 release 分支重跑闸门+release.sh，不影响 main/下一版；
+  成功后把 release 分支合回 main。`release.sh` 拒绝在 main 之外创建新发版分支、也拒绝在已有
+  release 分支之外重跑。
 - `release.sh` 自己会跑 harness（`tests/run.sh`）、Rust（`scripts/check-rust.sh`：fmt / clippy /
-  test）、What's New 闸门（`WhatsNewCatalog` 按版本维护，每版 ≥3 条三语亮点），然后冻结 CHANGELOG、
-  改版本号与构建号、提交推送 main、触发云端。
+  test）、What's New 闸门（`WhatsNewCatalog` 按版本维护，每版 ≥3 条三语亮点），然后在
+  `release/v<版本>` 分支冻结 CHANGELOG、改版本号与构建号、提交推送该分支、触发云端。
 - **Debug / Release 的结论分开写**：E2E、桥探针跑的是 Debug，证明"应用行为"不证明"发版构建"；
-  Debug 零警告 ≠ Release 零警告（`#if !DEBUG` 分支不编译——v0.8.35 就是在这里被云端拦下的）。
-  本地闸门是增量 Release 构建，clean 的零警告由云端双架构强制。
-- **runner 一致性是硬要求**：云端固定 `xcode-27` / Xcode 27.1（与本机同编译器）。一趟
-  **57–78 分钟**是正常的，慢不是挂了——不要因为"看着慢"取消，也不要切
+  Debug/Release 都仍应看警告（`#if !DEBUG` 分支只在 Release 编译），但 2026-12-15 起警告只记录
+  不阻塞发版。本地闸门是增量 Release 构建，云端双架构 clean 构建只报告警告。
+- **runner 一致性是硬要求**：云端固定 `xcode-27` / Xcode 27.1（与本机同编译器）。release.yml
+  先用 `preflight` 快速跑纯逻辑单测（约 2 分钟），通过后才开始 arm64/x86_64 clean 构建，失败不再
+  浪费一小时。一趟双架构 **57–78 分钟**是正常的，慢不是挂了——不要因为"看着慢"取消，也不要切
   `macos-latest`/`macos-26`（SDK 旧，编不过 macOS 27 API）。要取消或换镜像，先对照历史时长并
-  取得用户同意。
+  取得用户同意。CI（`ci.yml`）只在 PR/手动触发，不再每次 push main 全量构建。
 - 看进度用 `gh run view <id> --json status,conclusion` 轮询到 `completed`，再核四个作业全绿；
   **不要管道 `gh run watch`**（退出码会丢，一次 API 502 就误报失败）。`gh` 在
   `/opt/homebrew/bin`，先 `export PATH`。
-- **tag 由云端创建**（只存在于远端）：双架构零警告构建 + 单测全过才 publish——在已验证的 SHA 上
-  建 tag 并上传资产；构建失败则 tag 与 Release 都不存在。本地核对前先 `git fetch --tags`。不监听
+- **tag 由云端创建**（只存在于远端）：preflight 单测 + 双架构构建全过才 publish——在已验证的 SHA
+  上建 tag 并上传资产；构建失败则 tag 与 Release 都不存在。本地核对前先 `git fetch --tags`。不监听
   tag push（避免手工 tag 绕过闸门）。
 - publish 幂等：Release 已存在则更新，资产逐个 `--clobber` 上传并校验 size/sha256；上传/网络失败
   `gh run rerun <id> --failed`。

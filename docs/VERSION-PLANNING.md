@@ -107,7 +107,7 @@
 
 ### 4.1 条目级（随实现交）
 
-- **构建**：Debug 构建零警告；改 Swift 的条目至少跑一次相关定向检查。
+- **构建**：Debug 构建通过（警告尽量清零，但 2026-12-15 起警告不阻塞发版/CI）；改 Swift 的条目至少跑一次相关定向检查。
 - **纯逻辑**：能抽的抽成 Foundation-only 文件进 `tests/run.sh`（新增文件同步加
   SOURCES）。
 - **E2E**：浏览器/Agent 路径的条目进对应定向套件；只跑点名的检查
@@ -124,7 +124,7 @@
 
 | 闸门 | 命令/口径 | 通过线 | 何时跑 |
 |---|---|---|---|
-| **发布产物（每版必跑）** | `scripts/release-gates.sh <版本>`：Release 增量构建零警告 + Release 冒烟（`tests/release-smoke.py`，后台封闭实例） | 零警告；冒烟全过 | 每个 tag，全自动，约 8 分钟；clean 的零警告由云端双架构构建强制 |
+| **发布产物（每版必跑）** | `scripts/release-gates.sh <版本>`：Release 增量构建 + Release 冒烟（`tests/release-smoke.py`，后台封闭实例） | 构建/冒烟全过；警告只记录不阻塞（2026-12-15 用户决定） | 每个 tag，全自动，约 8 分钟；云端双架构也仅把警告标成 warning |
 | 纯逻辑 | `bash tests/run.sh` | 全过 | `release.sh` 自带 |
 | What's New | `check-whatsnew.py --require <version>` | 有当版记录 | `release.sh` 自带 |
 | 190 全量 | `bash tests/run-190.sh`（`release-gates.sh --only 190` 并入回执） | 全过 | 本版改了浏览器/Agent 运行路径（会话循环、审批与污点、WebView 容器、启动）时**一次**；纯 UI/文档版本不跑，发版记录写一句 |
@@ -147,11 +147,20 @@
 ## 5. 发版流程
 
 1. **合分支**：`git checkout main && git merge --ff-only feat/<version>`（工作区
-   必须干净；发版内容冻结）。
-2. **跑脚本**：`bash scripts/release.sh <version>`（自动：冻结 CHANGELOG、改
-   website/pbxproj 版本号、跑 `tests/run.sh`、提交、推 main、触发 release.yml）。
+   必须干净；发版内容冻结）；在 main 上先跑 `scripts/release-gates.sh <version>`
+   并提交回执。
+2. **跑脚本**：`bash scripts/release.sh <version>`（自动从 main 创建独立
+   **`release/v<version>`** 分支；在该分支冻结 CHANGELOG、改 website/pbxproj 版本号、
+   跑 `tests/run.sh`、提交并推该分支、触发 `release.yml --ref release/v<version>`）。
+   **main 不参与冻结，可立即继续下一版开发**；云端 tag 指向 release 分支上已验证的
+   SHA。发版成功后把 `release/v<version>` 合回 main（带入版本号/CHANGELOG）。
+   失败重试：修复提交 cherry-pick 到 `release/v<version>`，在该分支重跑
+   `release-gates.sh` + `release.sh`（版本号/CHANGELOG 幂等），无需等 main 或阻塞下一版。
 3. **云端**：`xcode-27` 镜像 / Xcode **27.1**（与本机同编译器）；Rust 质量门 +
-   arm64/x86_64 clean Release 零警告；全绿后**才**创建 tag 并上传资产。
+   - **快速失败**：先跑 `preflight`（纯逻辑单测，约 2 分钟），通过后才启动
+     arm64/x86_64 clean Release 构建；单测失败不会再把双架构构建跑满一小时。
+   - **警告放宽**（2026-12-15 用户决定）：构建/单测必须通过，但编译 `warning:` 只作为
+     非阻塞提示记录下来，不再因零警告硬门拦发版；本地仍用 clean build 查警告，尽量清零。
    - **runner 一致性是硬要求**（2026-12-08 用户当场纠正）：不要切
      `macos-latest`/`macos-26`（SDK 不匹配）、不要因为"看着慢"取消运行。
      基线：双架构约 45–55 分钟，总时长 57–65 分钟；成功案例
@@ -164,9 +173,11 @@
      commit/build/tag/run/闸门数字；推送 docs 到 main。
    - 清理测试痕迹：`defaults delete me.siwi.Desire.automation`、确认用户偏好
      `aiActiveProfileID` 与钥匙串条目数未变、无遗留假端点/占用端口。
-6. **失败语义**：构建/单测失败 → 无 tag、无 Release，修好重跑同一命令（版本段
-   已冻结、版本号幂等）；publish 阶段失败 → tag 已指向已验证 SHA，
-   `gh run rerun <id> --failed` 补完。
+6. **失败语义**：构建/单测失败 → 无 tag、无 Release；在 `release/v<version>` 上修复
+   （cherry-pick 回 release 分支）并重跑 `release-gates.sh` + `release.sh`（幂等），
+   main 和下一版分支不受影响；publish 阶段失败 → tag 已指向已验证 SHA，
+   `gh run rerun <id> --failed` 补完。CI（`ci.yml`）只在 PR / `workflow_dispatch`
+   运行，不再在每次 push main 时跑全量双架构构建。
 
 ## 6. 文档维护
 

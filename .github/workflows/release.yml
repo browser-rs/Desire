@@ -2,10 +2,14 @@ name: Release
 
 # 手动触发（scripts/release.sh 负责冻结版本并调度）：
 #   workflow_dispatch(version, publish)
-#   1) 与本地完全相同的 Xcode 27.1 (27A9275) + xcode-27 镜像，双架构零警告构建；
-#   2) 构建全部通过后才执行 publish：用 GITHUB_TOKEN 创建 tag（--target 本次已验证
+#   1) preflight 先快速跑纯逻辑单测（约 2 分钟）；失败立刻停，不启动双架构 clean 构建；
+#   2) 与本地完全相同的 Xcode 27.1 (27A9275) + xcode-27 镜像，双架构构建（警告只报告，
+#      不阻塞——2026-12-15 用户决定放宽 zero warnings 硬门）；
+#   3) 构建全部通过后才执行 publish：用 GITHUB_TOKEN 创建 tag（--target 本次已验证
 #      的 SHA）并上传资产——构建失败则 tag/Release 都不存在（铁律：发版必须成功）；
-#   3) publish=false 可只跑构建（发版前自检）。
+#   4) publish=false 可只跑构建（发版前自检）。
+# 发版在独立 release/v<version> 分支上进行（scripts/release.sh 创建），main 可继续推进
+# 下一版开发；失败修复 cherry-pick 回 release 分支重跑，不影响 main。
 # 不监听 tag push：tag 只能由这条已验证的流水线创建，避免把未验证的 tag 发布出去。
 on:
   workflow_dispatch:
@@ -42,8 +46,8 @@ jobs:
       - name: Rust build
         run: cargo build --workspace
 
-  build-arm64:
-    name: Build arm64 (zero warnings)
+  preflight:
+    name: Preflight (pure-logic tests)
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +63,22 @@ jobs:
       - name: Pure-logic unit tests
         run: bash tests/run.sh
 
-      - name: Rust sidecar (toolchain, targets, tests)
+  build-arm64:
+    name: Build arm64
+    needs: [quality, preflight]
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 27.1 (same build as local)
+        run: |
+          XCODE=/Applications/Xcode_27.1.app
+          [ -d "$XCODE" ] || { echo "::error::pinned Xcode 27.1 missing"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcodebuild -version | grep -q "Xcode 27.1" || { echo "::error::expected Xcode 27.1"; exit 1; }
+
+      - name: Rust sidecar (toolchain, tests)
         run: |
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -89,10 +108,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             clean build 2>&1 | tee build-arm64.log
+          # 2026-12-15：警告只报告不阻塞（用户决定放宽 zero warnings 硬门）。
           if grep -E "warning:" build-arm64.log | grep -v appintentsmetadataprocessor | grep -q .; then
-            echo "::error::arm64 build emitted warnings"
+            echo "::warning::arm64 build emitted warnings (non-blocking)"
             grep -E "warning:" build-arm64.log | grep -v appintentsmetadataprocessor | head -30
-            exit 1
           fi
           APP="$RUNNER_TEMP/dd-arm64/Build/Products/Release/Desire.app"
           VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
@@ -119,7 +138,8 @@ jobs:
           if-no-files-found: error
 
   build-x86_64:
-    name: Build x86_64 (zero warnings)
+    name: Build x86_64
+    needs: [quality, preflight]
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -164,9 +184,8 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             clean build 2>&1 | tee build-x86.log
           if grep -E "warning:" build-x86.log | grep -v appintentsmetadataprocessor | grep -q .; then
-            echo "::error::x86_64 build emitted warnings"
+            echo "::warning::x86_64 build emitted warnings (non-blocking)"
             grep -E "warning:" build-x86.log | grep -v appintentsmetadataprocessor | head -30
-            exit 1
           fi
           APP="$RUNNER_TEMP/dd-x86/Build/Products/Release/Desire.app"
           VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")

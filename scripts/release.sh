@@ -1,14 +1,16 @@
 #!/bin/bash
 # Desire 发版（2026-10-21 定稿：云端用与本机完全相同的 Xcode 27.1 构建，全绿才建 tag）
 #
-#   scripts/release.sh 0.7.27             # 冻结版本 → 推送 → 触发云端；约 30 秒返回
+#   scripts/release.sh 0.7.27             # 从 main 建 release/v0.7.27 → 冻结/推送/触发云端
 #   scripts/release.sh 0.7.27 --build-only # 只跑构建自检（publish=false，不建 tag）
 #   scripts/release.sh --status            # 看最近几次 Release 工作流
 #
-# 保证与不阻塞：
-#   • CI 与本地同编译器：xcode-27 镜像 / Xcode 27.1 (27A9275) == 本机版本；
-#     本地零警告构建与 CI 结论一致（2026-10-21 实测 26.6 的 18 条隔离警告已修）。
-#   • tag 由云端在双架构零警告构建 + 单测全部通过后创建（gh release create --target
+# 保证与不阻塞（2026-12-15 重设计）：
+#   • 发版在独立 release/v<版本> 分支上冻结与打 tag；main 不冻结，可继续下一版开发。
+#     失败时修复 cherry-pick 回 release 分支重跑（版本号/CHANGELOG 幂等）。
+#   • 云端用与本机完全相同的 xcode-27 / Xcode 27.1；先跑 preflight 纯逻辑单测快速失败，
+#     通过后才开始双架构 clean 构建。编译警告只报告不阻塞（用户决定：warning 不是 error）。
+#   • tag 由云端在 preflight + 双架构构建全部通过后创建（gh release create --target
 #     已验证的 SHA）——构建失败则 tag/Release 都不存在。
 #   • 本地命令只做准备与调度，几秒返回；构建/上传在云端异步跑，开发继续。
 #   • 发布 job 幂等：上传/网络失败只需 `gh run rerun <id> --failed`，不换 tag、不改代码。
@@ -51,8 +53,26 @@ case "$V" in v*) die "版本号不要带 v 前缀：scripts/release.sh ${V#v}" ;
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "版本号格式应为 X.Y.Z：$V"
 TAG="v$V"
 
-[ "$(git branch --show-current)" = "main" ] || die "必须在 main 上发版"
 [ -z "$(git status --porcelain)" ] || die "工作区必须干净——先提交或暂存当前变更"
+
+# ── 发版分支隔离（2026-12-15 用户要求）─────────────────────
+# 发版在独立的 release/v<version> 分支上冻结/打 tag；main 保持可继续推进下一版。
+# 失败重试：修复提交 cherry-pick 回该分支，再在本分支重跑 release-gates + release.sh。
+REL_BRANCH="release/v$V"
+CURRENT_BRANCH="$(git branch --show-current)"
+if git show-ref --verify --quiet "refs/heads/$REL_BRANCH"; then
+  [ "$CURRENT_BRANCH" = "$REL_BRANCH" ] \
+    || die "发版分支 $REL_BRANCH 已存在；重试/修复请切到 $REL_BRANCH 后运行（main 继续下一版开发）"
+  echo "续跑已有发版分支 $REL_BRANCH"
+elif git ls-remote --exit-code --heads origin "$REL_BRANCH" >/dev/null 2>&1; then
+  git fetch -q origin "$REL_BRANCH:$REL_BRANCH" || die "无法取回远端发版分支 $REL_BRANCH"
+  git checkout -q "$REL_BRANCH" || die "无法切到发版分支 $REL_BRANCH"
+  echo "已切到远端发版分支 $REL_BRANCH（续跑）"
+else
+  [ "$CURRENT_BRANCH" = "main" ] || die "新发版必须从 main 创建 $REL_BRANCH（当前在 $CURRENT_BRANCH）"
+  git checkout -q -b "$REL_BRANCH" || die "无法创建发版分支 $REL_BRANCH"
+  echo "已从 main 创建发版分支 $REL_BRANCH（main 不随发版冻结，可继续推进下一版）"
+fi
 
 if [ "$BUILD_ONLY" = 0 ]; then
   if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then die "本地已有 tag $TAG"; fi
@@ -188,14 +208,14 @@ UNEXPECTED=$(git diff --cached --name-only | while IFS= read -r p; do
 done)
 [ -z "$UNEXPECTED" ] || die "staging 出现未允许文件：$UNEXPECTED"
 git diff --cached --quiet || git commit -m "release(v$V): v$V — freeze changelog and bump version (${NEXT_BUILD})"
-git push origin main
+git push -u origin "$REL_BRANCH"
 HEAD_SHA=$(git rev-parse HEAD)
 
 # ── 5. 触发云端 ────────────────────────────────────────────
 log "触发云端发版（构建全绿后才建 tag）"
-gh workflow run release.yml --repo "$GH_REPO" --ref main \
+gh workflow run release.yml --repo "$GH_REPO" --ref "$REL_BRANCH" \
   -f version="$V" -F publish="$([ "$BUILD_ONLY" = 1 ] && echo false || echo true)" \
-  || die "无法触发 release.yml（workflow 文件是否已推到 main？）"
+  || die "无法触发 release.yml（workflow 文件是否已推到 $REL_BRANCH？）"
 
 RUN_ID=""
 RUN_URL=""
@@ -218,7 +238,7 @@ if [ -z "$RUN_ID" ]; then
       --jq ".[] | select(.event == \"workflow_dispatch\" and .headSha != \"$HEAD_SHA\") | .databaseId"); do
     gh run cancel "$id" --repo "$GH_REPO" >/dev/null 2>&1 || true
   done
-  die "没有找到本次提交的云端运行（调度可能解析到了更新的 main）——已取消错位运行，请重跑本命令"
+  die "没有找到本次提交的云端运行（调度可能解析到了更新的 $REL_BRANCH）——已取消错位运行，请重跑本命令"
 fi
 
 log "已触发（本地可以继续开发）"
@@ -226,9 +246,10 @@ echo "run    : $RUN_URL"
 if [ "$BUILD_ONLY" = 1 ]; then
   echo "模式   : 仅构建自检（publish=false，不会建 tag）"
 else
-  echo "模式   : 双架构零警告构建 + 单测全绿 → 自动创建 tag $TAG 并发布；失败则无 tag"
+  echo "模式   : preflight 单测 + 双架构构建全绿（警告不阻塞）→ 自动创建 tag $TAG 并发布；失败则无 tag"
 fi
 echo "进度   : gh run watch $RUN_ID"
 echo "状态   : scripts/release.sh --status"
-echo "tag 指向：$(printf '%s' "$HEAD_SHA" | cut -c1-8)（后续提交不影响本次发布）"
+echo "分支   : $REL_BRANCH（tag 指向 ${HEAD_SHA:0:8}；main 可继续下一版开发）"
+echo "成功后 : git checkout main && git merge $REL_BRANCH && git push origin main（把冻结的版本号/CHANGELOG 合回 main）"
 echo "说明   : tag 由云端工作流在建 tag 后才存在于远端——本地 git fetch --tags 同步（本仓库已配 fetch.tagOpt=--tags，日常 fetch 自动带）"

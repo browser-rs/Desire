@@ -111,6 +111,8 @@ class AgentSessionStore: ObservableObject {
     @Published var awaitingQuestion = false
     @Published var streamingVersion = 0
     @Published var conversationId: UUID?
+    /// 当前会话伴生归档条数（缓存；恢复/清理/加载/归档时更新）。
+    @Published private(set) var archiveCount: Int = 0
     /// 会话级临时指令（内存镜像；持久化在 Conversation.directive）。
     /// 切会话时由 loadConversation 路径刷新。
     @Published private(set) var activeDirective: String?
@@ -958,6 +960,10 @@ class AgentSessionStore: ObservableObject {
         else { return }
         let (capped, _) = ArchiveGC.truncateArchive(merged)
         DiskStore.save(capped, key: key)
+        archiveCount = capped.count
+        if let id = conversationId {
+            conversationStore.invalidateArchiveCache(for: id)
+        }
     }
 
     /// **旁路语义摘要**（v0.8.71 批 3，替代机械动作清单）：被裁轮次交给
@@ -1238,6 +1244,64 @@ class AgentSessionStore: ObservableObject {
         guard let key = archiveKey else { return nil }
         let archived = DiskStore.load([AgentMessage].self, key: key)
         return (archived?.isEmpty == false) ? archived : nil
+    }
+
+    func refreshArchiveCount() {
+        archiveCount = archivedMessages()?.count ?? 0
+    }
+
+    /// 归档摘要（条数 + 角色统计）；独立读盘，不走 ConversationStore 的 10s 缓存。
+    func archiveSummary() -> (count: Int, stats: AgentArchiveCore.Stats) {
+        let archived = archivedMessages() ?? []
+        return (archived.count, AgentArchiveCore.stats(archived))
+    }
+
+    /// 把伴生归档合并回当前会话：先备份归档为 `.archive.json.bak`，再写合并后的
+    /// 当前会话并移除归档文件。失败原因面向 UI/桥。
+    func restoreArchivedMessages() -> Result<Int, ArchiveRestoreError> {
+        guard let id = conversationId, let key = archiveKey else {
+            return .failure(.noConversation)
+        }
+        guard let archived = DiskStore.load([AgentMessage].self, key: key), !archived.isEmpty else {
+            return .failure(.noArchive)
+        }
+        guard AgentArchiveCore.backupKey(for: key) != nil else {
+            return .failure(.writeFailed)
+        }
+        let plan = AgentArchiveCore.restorePlan(archived: archived, live: messages)
+        // 先落一份完整备份（DiskStore 同编码路径复制旧文件到 .json.bak），
+        // 再移除归档；flushSync 把防抖窗口内的顺序写/删变成确定性结果。
+        DiskStore.saveWithBackup(archived, key: key)
+        DiskStore.flushSync()
+        messages = plan.messages
+        saveCurrentConversation()
+        DiskStore.remove(key: key)
+        conversationStore.invalidateArchiveCache(for: id)
+        archiveCount = 0
+        DiskStore.flushSync()
+        streamingVersion += 1
+        Log.agent.info("archive restored: \(archived.count) archived, \(plan.restoredCount) new, \(plan.messages.count) total")
+        return .success(plan.restoredCount)
+    }
+
+    /// 清空伴生归档（先写 `.archive.json.bak` 再移除主文件；备份保留）。
+    func clearArchivedMessages() -> Result<Int, ArchiveRestoreError> {
+        guard let id = conversationId, let key = archiveKey else {
+            return .failure(.noConversation)
+        }
+        guard let archived = DiskStore.load([AgentMessage].self, key: key), !archived.isEmpty else {
+            return .failure(.noArchive)
+        }
+        guard AgentArchiveCore.backupKey(for: key) != nil else {
+            return .failure(.writeFailed)
+        }
+        DiskStore.saveWithBackup(archived, key: key)
+        DiskStore.flushSync()
+        DiskStore.remove(key: key)
+        DiskStore.flushSync()
+        conversationStore.invalidateArchiveCache(for: id)
+        archiveCount = 0
+        return .success(archived.count)
     }
 
     private func performSlash(_ text: String) {
@@ -2229,6 +2293,7 @@ class AgentSessionStore: ObservableObject {
         messages.removeAll()
         answerVariants = [:]
         conversationId = nil
+        archiveCount = 0
         conversationModelProfileID = nil
         conversationTitle = nil
         lastRetentionCount = 0
@@ -2325,6 +2390,8 @@ class AgentSessionStore: ObservableObject {
         messages = conv.messages
         answerVariants = conv.answerVariants ?? [:]
         conversationId = conv.id
+        archiveCount = archivedMessages()?.count ?? 0
+        conversationStore.invalidateArchiveCache(for: conv.id)
         conversationProfileID = conv.profileID
         conversationProfileResolved = true
         attachedPackIDs = conv.contextPackIDs ?? []

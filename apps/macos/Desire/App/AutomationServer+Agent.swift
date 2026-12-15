@@ -131,6 +131,112 @@ extension AutomationServer {
                        : ["ok": false, "reason": "the trailing message is not an unanswered user prompt"]
     }
 
+    // MARK: - 会话归档浏览/恢复（v0.9.27 ②-1）
+
+    static func agentArchiveList(window: String? = nil, query: String? = nil) -> [String: Any] {
+        guard let session = resolveSession(window) else {
+            return ["ok": false, "error": "no live agent session"]
+        }
+        guard let conversationID = session.conversationId else {
+            return ["ok": false, "error": ArchiveRestoreError.noConversation.errorDescription ?? "no active conversation"]
+        }
+        let archived = session.archivedMessages() ?? []
+        let filtered = AgentArchiveCore.filter(archived, query: query ?? "")
+        let stats = AgentArchiveCore.stats(archived)
+        let slice = Array(filtered.suffix(AgentArchiveCore.maxBridgeMessages))
+        let rows: [[String: Any]] = slice.map { message in
+            let rawText = AgentArchiveCore.messageText(message)
+            let collapsedCount = rawText.split(whereSeparator: { $0.isWhitespace })
+                .joined(separator: " ").count
+            var row: [String: Any] = [
+                "id": message.id.uuidString,
+                "role": message.role.rawValue,
+                "createdAt": message.createdAt.timeIntervalSince1970,
+                "preview": AgentArchiveCore.preview(rawText, maxChars: AgentArchiveCore.maxPreview),
+                "previewTruncated": collapsedCount > AgentArchiveCore.maxPreview,
+                "chars": rawText.count,
+            ]
+            if let toolName = message.toolName { row["toolName"] = toolName }
+            if let reasoning = message.reasoning, !reasoning.isEmpty {
+                row["reasoningPreview"] = AgentArchiveCore.preview(reasoning,
+                                                                   maxChars: AgentArchiveCore.maxPreview)
+            }
+            if let calls = message.toolCalls {
+                row["toolCalls"] = calls.map(\.function.name)
+            }
+            return row
+        }
+        var statsDict: [String: Any] = [
+            "total": stats.total, "user": stats.user,
+            "assistant": stats.assistant, "tool": stats.tool,
+        ]
+        if let oldest = stats.oldest { statsDict["oldest"] = oldest.timeIntervalSince1970 }
+        if let newest = stats.newest { statsDict["newest"] = newest.timeIntervalSince1970 }
+        return [
+            "ok": true,
+            "conversationId": conversationID.uuidString,
+            "title": session.conversationTitle ?? "",
+            "count": archived.count,
+            "matched": filtered.count,
+            "truncated": filtered.count > AgentArchiveCore.maxBridgeMessages,
+            "stats": statsDict,
+            "messages": rows,
+        ]
+    }
+
+    static func agentArchiveRestore(window: String? = nil) -> [String: Any] {
+        guard let session = resolveSession(window) else {
+            return ["ok": false, "error": "no live agent session"]
+        }
+        guard let conversationID = session.conversationId else {
+            return ["ok": false, "error": ArchiveRestoreError.noConversation.errorDescription ?? "no active conversation"]
+        }
+        switch session.restoreArchivedMessages() {
+        case .success(let count):
+            let archiveKey = AgentArchiveCore.archiveKey(for: conversationID)
+            let backupPath = AgentArchiveCore.backupKey(for: archiveKey)
+                .map { DiskStore.directory.appendingPathComponent($0).path } ?? ""
+            let archivePath = DiskStore.directory.appendingPathComponent("\(archiveKey).json").path
+            return [
+                "ok": true,
+                "conversationId": conversationID.uuidString,
+                "restoredCount": count,
+                "backupPath": backupPath,
+                "archiveRemoved": !FileManager.default.fileExists(atPath: archivePath),
+                "messages": session.messages.count,
+                "archiveCount": session.archiveCount,
+            ]
+        case .failure(let error):
+            return ["ok": false, "error": error.errorDescription ?? "restore failed"]
+        }
+    }
+
+    static func agentArchiveClear(window: String? = nil) -> [String: Any] {
+        guard let session = resolveSession(window) else {
+            return ["ok": false, "error": "no live agent session"]
+        }
+        guard let conversationID = session.conversationId else {
+            return ["ok": false, "error": ArchiveRestoreError.noConversation.errorDescription ?? "no active conversation"]
+        }
+        switch session.clearArchivedMessages() {
+        case .success(let count):
+            let archiveKey = AgentArchiveCore.archiveKey(for: conversationID)
+            let backupPath = AgentArchiveCore.backupKey(for: archiveKey)
+                .map { DiskStore.directory.appendingPathComponent($0).path } ?? ""
+            let archivePath = DiskStore.directory.appendingPathComponent("\(archiveKey).json").path
+            return [
+                "ok": true,
+                "conversationId": conversationID.uuidString,
+                "clearedCount": count,
+                "backupPath": backupPath,
+                "archiveRemoved": !FileManager.default.fileExists(atPath: archivePath),
+                "archiveCount": session.archiveCount,
+            ]
+        case .failure(let error):
+            return ["ok": false, "error": error.errorDescription ?? "clear failed"]
+        }
+    }
+
     static func agentMessages(window: String? = nil) throws -> [String: Any] {
         guard let session = resolveSession(window) else {
             return ["error": "no live agent session"]

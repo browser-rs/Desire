@@ -29977,6 +29977,109 @@ func testWorkflowVarsCore() {
                                        step: Workflow.Step(kind: .openTab, url: "ftp://x/y"))
             == .failure(.invalidOpenURL))
 }
+func testAgentArchiveCore() {
+    func makeMessage(id: UUID = UUID(), role: String, content: String? = nil,
+                     reasoning: String? = nil, toolName: String? = nil,
+                     toolCalls: [[String: Any]]? = nil, offset: Double = 0) -> AgentMessage? {
+        var obj: [String: Any] = [
+            "id": id.uuidString, "role": role,
+            "createdAt": 700_000_000.0 + offset,
+        ]
+        if let content { obj["content"] = content }
+        if let reasoning { obj["reasoning"] = reasoning }
+        if let toolName { obj["toolName"] = toolName }
+        if let toolCalls { obj["toolCalls"] = toolCalls }
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return nil }
+        return try? JSONDecoder().decode(AgentMessage.self, from: data)
+    }
+    let call: [[String: Any]] = [[
+        "id": "call_1", "type": "function",
+        "function": ["name": "readFile", "arguments": #"{"path":"/tmp/deploy.log"}"#],
+    ]]
+    let m1 = makeMessage(role: "user", content: "Please deploy the release", offset: 20)
+    let m2 = makeMessage(role: "assistant", content: nil, reasoning: "Need to inspect the ARCHIVE first",
+                         toolCalls: call, offset: 10)
+    let m3 = makeMessage(role: "tool", content: "log line", toolName: "readFile", offset: 15)
+    let m4 = makeMessage(role: "system", content: "note", offset: 5)
+    let messages = [m1, m2, m3, m4].compactMap { $0 }
+
+    check("归档：空 query 保留全部，匹配正文大小写不敏感",
+          AgentArchiveCore.filter(messages, query: "").count == 4
+          && AgentArchiveCore.filter(messages, query: "  ").count == 4
+          && AgentArchiveCore.filter(messages, query: "PLEASE DEPLOY").map(\.id) == [m1!.id])
+    check("归档：匹配思考内容与工具名",
+          AgentArchiveCore.filter(messages, query: "archive").map(\.id) == [m2!.id]
+          && AgentArchiveCore.filter(messages, query: "READFILE").count == 2)
+    check("归档：匹配工具调用名称与参数",
+          AgentArchiveCore.filter(messages, query: "release? no").isEmpty
+          && AgentArchiveCore.filter(messages, query: "deploy.log").map(\.id) == [m2!.id]
+          && AgentArchiveCore.filter(messages, query: "deploy.log").count == 1)
+
+    let stats = AgentArchiveCore.stats(messages)
+    check("归档：统计 total/user/assistant/tool 与最老/最新时间",
+          stats.total == 4 && stats.user == 1 && stats.assistant == 1 && stats.tool == 1
+          && stats.oldest == Date(timeIntervalSinceReferenceDate: 700_000_000.0 + 5)
+          && stats.newest == Date(timeIntervalSinceReferenceDate: 700_000_000.0 + 20))
+    let emptyStats = AgentArchiveCore.stats([])
+    check("归档：空列表统计为零且无时间",
+          emptyStats.total == 0 && emptyStats.oldest == nil && emptyStats.newest == nil)
+
+    check("归档：预览折叠换行/空白并按上限截断",
+          AgentArchiveCore.preview("  hello\n\nworld\t  again  ") == "hello world again"
+          && AgentArchiveCore.preview("abcdefghij", maxChars: 5).count == 5
+          && AgentArchiveCore.preview("abcdefghij", maxChars: 5).hasSuffix("…")
+          && AgentArchiveCore.preview("abcdefghij", maxChars: 5).hasPrefix("abcd")
+          && AgentArchiveCore.preview("short", maxChars: 5) == "short"
+          && AgentArchiveCore.preview("anything", maxChars: 0) == "")
+
+    let toolOnly = makeMessage(role: "assistant", toolCalls: call, offset: 30)
+    let toolNameOnly = makeMessage(role: "tool", toolName: "listFiles", offset: 31)
+    check("归档：messageText 回退顺序（正文→思考→工具调用→工具名）",
+          AgentArchiveCore.messageText(m1!) == "Please deploy the release"
+          && AgentArchiveCore.messageText(m2!) == "Need to inspect the ARCHIVE first"
+          && AgentArchiveCore.messageText(toolOnly!).contains("readFile(")
+          && AgentArchiveCore.messageText(toolNameOnly!) == "listFiles")
+
+    let aLate = makeMessage(role: "user", content: "late", offset: 30)
+    let aEarly = makeMessage(role: "assistant", content: "early", offset: 10)
+    let aMid = makeMessage(role: "tool", content: "mid", offset: 20)
+    let live1 = makeMessage(role: "user", content: "live-one", offset: 40)
+    let live2 = makeMessage(role: "assistant", content: "live-two", offset: 50)
+    let plan = AgentArchiveCore.restorePlan(archived: [aLate!, aEarly!, aMid!],
+                                            live: [live1!, live2!])
+    check("归档：restorePlan 归档按时间稳定升序在前、live 顺序在后",
+          plan.messages.map { $0.content ?? "" } == ["early", "mid", "late", "live-one", "live-two"]
+          && plan.restoredCount == 3 && plan.skippedDuplicateIDs.isEmpty)
+
+    let dupArchived1 = makeMessage(id: aMid!.id, role: "tool", content: "dup-a", offset: 1)
+    let overlapLive = makeMessage(id: aLate!.id, role: "assistant", content: "live-dup", offset: 99)
+    let plan2 = AgentArchiveCore.restorePlan(archived: [dupArchived1!, aMid!, aLate!],
+                                             live: [overlapLive!, live1!])
+    check("归档：restorePlan 按 id 去重（归档优先、跳过的 id 记录、live 顺序不变）",
+          plan2.messages.map(\.id) == [aMid!.id, aLate!.id, live1!.id]
+          && plan2.restoredCount == 1
+          && Set(plan2.skippedDuplicateIDs) == Set([aMid!.id, aLate!.id]))
+    let emptyArchived = AgentArchiveCore.restorePlan(archived: [], live: [live1!, live2!])
+    let emptyLive = AgentArchiveCore.restorePlan(archived: [aLate!, aEarly!], live: [])
+    check("归档：restorePlan 空归档/空 live 边界",
+          emptyArchived.messages.map(\.id) == [live1!.id, live2!.id]
+          && emptyArchived.restoredCount == 0
+          && emptyLive.messages.map(\.id) == [aEarly!.id, aLate!.id]
+          && emptyLive.restoredCount == 2)
+
+    let uuid = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!
+    let key = AgentArchiveCore.archiveKey(for: uuid)
+    check("归档：archive key / backup key 校验",
+          key == "conversation-00000000-0000-0000-0000-0000000000AA.archive"
+          && AgentArchiveCore.isArchiveKey(key)
+          && !AgentArchiveCore.isArchiveKey("conversation-\(uuid.uuidString)")
+          && !AgentArchiveCore.isArchiveKey("conversation-not-a-uuid.archive")
+          && !AgentArchiveCore.isArchiveKey("other.archive")
+          && AgentArchiveCore.backupKey(for: key) == key + ".json.bak"
+          && AgentArchiveCore.backupKey(for: "conversation-\(uuid.uuidString)") == nil)
+}
+testAgentArchiveCore()
+
 testWorkflowVarsCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

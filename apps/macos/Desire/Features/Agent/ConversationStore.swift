@@ -130,6 +130,11 @@ class ConversationStore: ObservableObject {
         return messages
     }
 
+    /// 恢复/清理归档后立刻丢掉 10s 缓存，避免搜索/导出读到旧归档。
+    func invalidateArchiveCache(for id: UUID) {
+        archiveCache[id] = nil
+    }
+
     /// 关键词检索历史对话（标题 + 正文，大小写不敏感）——与历史面板里的搜索同一口径。
     /// 供 Agent 工具与桥端点共用；`excluding` 用来排除当前对话（它已在模型上下文里）。
     /// 正文命中含压缩归档（v0.9.3 件 2-1），`matchedIn` = "archive" 表示只在归档里命中。

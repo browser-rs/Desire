@@ -13,6 +13,9 @@ struct AgentHeaderView: View {
     /// 改价（或在设置里填价）后头部不会重绘，chip 会一直不出现（实测踩到）。
     @ObservedObject var preference: AgentPreferenceStore
     let hasHistory: Bool
+    var hasArchive: Bool = false
+    /// 归档回合入口（v0.9.27 ②-1）：当前会话有归档时可用。
+    var onShowArchive: (() -> Void)?
     /// 历史入口（独立窗口里上移到侧栏会话区 → 传 nil 隐藏头部按钮）。
     var onShowHistory: (() -> Void)?
     var onShowCapabilities: (() -> Void)?
@@ -139,6 +142,16 @@ struct AgentHeaderView: View {
                     action: onToggleBall,
                     help: "Agent floating ball"
                 )
+            }
+
+            if let onShowArchive {
+                HoverIcon(
+                    systemName: "archivebox",
+                    action: onShowArchive,
+                    help: "Archived turns"
+                )
+                .opacity(hasArchive ? 1 : 0.35)
+                .disabled(!hasArchive)
             }
 
             if let onShowHistory {

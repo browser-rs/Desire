@@ -2572,6 +2572,18 @@
         }
       ]
     },
+    "archive-browser": {
+      "what": "会话归档浏览与恢复（列表/统计/搜索/预览截断、restore 合并+去重/备份 .archive.json.bak/删除归档、再次 restore 报无归档、clear 留备份清空、无会话/未知窗口 error、agentarchive 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/archive-browser-e2e.py"
+          ],
+          "timeout": 120
+        }
+      ]
+    },
     "workflow-vars": {
       "what": "工作流 2.2 跨标签 + 页面变量（openTab/switchTab/closeTab/extract 五种模式、{{var}} 插值/转义、导航/断言插值、未定义/缺失失败、历史不含值、循环覆盖、offscreen 拒绝、非法编辑、workflowedit 快照）",
       "checks": [

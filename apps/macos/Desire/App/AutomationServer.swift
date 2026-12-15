@@ -744,6 +744,9 @@ final class AutomationServer {
         ep("POST", "/agent/weekly-digest", "Weekly report actions: run-now (templated digest → session note + routine notification) / run-pipeline (digest → seed weekly board template → append digest block → optional Notes write) / enable / disable", params: ["action", "writeToNotes?:bool (run-pipeline)", "conversationId?:uuid (run-pipeline; default = delivery target)"], example: #"-d '{"action":"run-pipeline"}'"#)
         ep("GET", "/agent/rule-draft", "Derive Output-Rule drafts from a trace turn's failure/slow patterns (templated, no model call)", params: ["conversation?:uuid", "turn?:int (default last)"], example: "…/agent/rule-draft")
         ep("GET", "/agent/find", "Find messages in the live conversation (v0.9.25 ②-2: substring or regex, whole-word, case-sensitive, optional field filter; fields: content/reasoning/quoted/toolCall/toolResult; returns ids + hits with field/snippet)", params: ["q:string", "window?:string", "mode?:substring|regex", "wholeWord?:bool", "caseSensitive?:bool", "fields?:comma list"], example: "…/agent/find?q=deploy&mode=regex")
+        ep("GET", "/agent/archive", "Browse archived turns of the live/selected conversation (v0.9.27 ②-1): count/stats/messages (latest 200, previews truncated to 200 chars); q filters content/reasoning/tool name+args", params: ["window?:string", "q?:string"], example: "…/agent/archive?q=deploy")
+        ep("POST", "/agent/archive/restore", "Merge archived turns back into the current conversation (backup written to .archive.json.bak first; archive removed)", params: ["window?:string"], example: "-d '{}'")
+        ep("POST", "/agent/archive/clear", "Clear the archived turns of the current conversation (keeps .archive.json.bak backup)", params: ["window?:string"], example: "-d '{}'")
         ep("POST", "/memory/checkup", "Run a memory checkup now: merge near-duplicates (0.9 threshold), retire stale facts, report pending conflicts. Removed originals archived", example: "-d '{}'")
         ep("GET", "/memory/conflicts", "Pending memory-conflict reviews (approximate relatedness; queue from auto-extraction)", example: "…/memory/conflicts")
         ep("GET", "/memory/site", "Per-site agent-memory switch (v0.9.7): ?host=example.com", example: "…/memory/site?host=example.com")
@@ -4009,6 +4012,14 @@ case ("GET", "/state"):
                     wholeWord: ["1", "true", "yes"].contains((Self.string(query, "wholeWord") ?? "").lowercased()),
                     caseSensitive: ["1", "true", "yes"].contains((Self.string(query, "caseSensitive") ?? "").lowercased()),
                     fields: Self.string(query, "fields")))
+            case ("GET", "/agent/archive"):
+                return try Self.json(Self.agentArchiveList(
+                    window: Self.string(query, "window"),
+                    query: Self.string(query, "q")))
+            case ("POST", "/agent/archive/restore"):
+                return try Self.json(Self.agentArchiveRestore(window: Self.string(body, "window")))
+            case ("POST", "/agent/archive/clear"):
+                return try Self.json(Self.agentArchiveClear(window: Self.string(body, "window")))
             case ("GET", "/bilingual"):
                 return try Self.json(Self.bilingualState())
             case ("POST", "/bilingual"):
@@ -10896,6 +10907,54 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("notificationhistory-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "records": preview.count,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "agentarchive" {
+            // 归档回合面板（v0.9.27 ②-1）：夹具数据在 init 里备好，不读真实磁盘。
+            let fixture = [
+                AgentMessage(role: .user,
+                             content: "Summarize the release notes and list any breaking changes."),
+                AgentMessage(role: .assistant, content: nil,
+                             toolCalls: [AgentToolCall(
+                                id: "call_archive_1", type: "function",
+                                function: AgentToolFunction(
+                                    name: "readFile",
+                                    arguments: #"{"path":"/tmp/release-notes.md"}"#))],
+                             reasoning: "Let me read the release notes file first to check every section."),
+                AgentMessage(role: .tool,
+                             content: "## Release Notes\n- Cross-tab workflows\n- Archive browser\n- Webhook HMAC signatures\n" + String(repeating: "Details and migration notes. ", count: 12),
+                             toolCallId: "call_archive_1", toolName: "readFile"),
+                AgentMessage(role: .assistant,
+                             content: "### Summary\nThe release adds cross-tab workflows with page variables, an archived-turns browser, and HMAC verification for webhooks. No breaking changes were found."),
+            ]
+            let size = NSSize(width: max(520, width ?? 620), height: max(420, height ?? 560))
+            let hostView = NSHostingView(
+                rootView: AnyView(AgentArchiveSheet(
+                    conversationTitle: "Release notes review",
+                    initialMessages: fixture))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("agentarchive-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "messages": fixture.count,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "workflowedit" {

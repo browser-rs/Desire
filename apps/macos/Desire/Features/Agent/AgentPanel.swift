@@ -65,6 +65,8 @@ struct AgentPanel: View {
     /// 上一次的文本变化来自历史回填（据此区分"用户手打" → 退出翻阅）。
     @State private var recalledFromHistory = false
     @State private var showHistory = false
+    /// 归档回合面板（v0.9.27 ②-1）。
+    @State private var showArchive = false
     // 从会话提炼技能（v0.7.22 旗舰）：跑一次旁路调用 → 编辑器预填草稿。
     @State private var distillRunning = false
     @State private var distillDraft: SkillDistill.Draft?
@@ -203,6 +205,14 @@ struct AgentPanel: View {
                 SkillStore.shared.reload()
             }
         }
+        .sheet(isPresented: $showArchive) {
+            AgentArchiveSheet(
+                conversationTitle: store.conversationTitle ?? "",
+                initialMessages: store.archivedMessages() ?? [],
+                onRestore: { store.restoreArchivedMessages() },
+                onClear: { store.clearArchivedMessages() }
+            )
+        }
         .sheet(item: $variantCompare) { request in
             let list = store.variantList(forUserMessage: request.userMessage)
             let activeIndex = store.variantPosition(forUserMessage: request.userMessage)?.index
@@ -227,6 +237,7 @@ struct AgentPanel: View {
             Text(distillError ?? "")
         }
         .onAppear {
+            store.refreshArchiveCount()
             if let text = draftInbox.take() {
                 inputText = text
             }
@@ -259,6 +270,11 @@ struct AgentPanel: View {
                 store: store,
                 preference: store.preference,
                 hasHistory: !conversationStore.conversations.isEmpty,
+                hasArchive: store.archiveCount > 0,
+                onShowArchive: {
+                    store.refreshArchiveCount()
+                    showArchive = true
+                },
                 onShowHistory: hidesHeaderNavigation ? nil : { showHistory = true },
                 onShowCapabilities: hidesHeaderNavigation ? nil : { showCapabilities = true },
                 onDistillSkill: { distillCurrentConversation() },

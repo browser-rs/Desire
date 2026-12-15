@@ -54,6 +54,7 @@ struct AgentBallOverlay: View {
     @State private var toastTask: Task<Void, Never>?
     /// 触盘弹入驱动（HubContent 拿它做按钮 stagger）。
     @State private var hubAppeared = false
+    @State private var measuredHubHeight: CGFloat?
 
     // 触盘几何（照原型 V3 定稿：2×2 大圆按钮）。v6：尺寸随设置页
     // 「触盘尺寸」档位整体缩放（紧凑 0.86 / 标准 1.0 / 宽松 1.14）。
@@ -414,11 +415,10 @@ struct AgentBallOverlay: View {
 
     private func hub(in size: CGSize) -> some View {
         let c = restingCenter(in: size)
-        // 同时约束宽高，避免全览盘在窄窗里横向越界。
-        let fit = max(0.01, min(1,
-            (size.height - 16) / max(hubHeight, 1),
-            (size.width - 16) / max(hubWidth, 1)))
-        let shown = hubHeight * fit
+        // 宽度不足才缩放；高度不足用滚动保留按钮热区和文字尺寸。
+        let fit = max(0.01, min(1, (size.width - 16) / max(hubWidth, 1)))
+        let viewportHeight = min(measuredHubHeight ?? hubHeight, max(1, (size.height - 16) / fit))
+        let shown = viewportHeight * fit
         let roomAbove = c.y - ballSize / 2 - 10 - shown >= 8
         let roomBelow = c.y + ballSize / 2 + 10 + shown <= size.height - 8
         // 与 v3 起的口径一致：上方放得下就放上方，否则放下方（`below` = 实际放在了下方）。
@@ -429,14 +429,23 @@ struct AgentBallOverlay: View {
         hubY = min(max(hubY, shown / 2 + 8), max(shown / 2 + 8, size.height - shown / 2 - 8))
         let halfW = hubWidth * fit / 2
         let hubX = min(max(c.x, halfW + 6), max(halfW + 6, size.width - halfW - 6))
-        return AgentBallHub(state: state, cellSize: state.hubShowsAll ? hubCellSmall : hubCell,
+        return ScrollView(.vertical) {
+            AgentBallHub(state: state, cellSize: state.hubShowsAll ? hubCellSmall : hubCell,
                             scale: hubScale,
                             appear: hubAppeared, animate: hubAnimation,
                             // 弹入方向 = 从球的一侧进入：盘在球上方时格子自下
                             // 而上浮入（+14），盘在下方时自上而下（-14）——
                             // 此前固定 +14，盘在球下方时方向是反的。
                             enterOffset: below ? -14 : 14)
-            .frame(width: hubWidth)
+                .frame(width: hubWidth)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    measuredHubHeight = height
+                }
+        }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: hubWidth, height: viewportHeight)
+            .clipShape(.rect(cornerRadius: 26))
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
             // v5 · 方向 A「绽放」：盘从球的位置弹性放大（锚点朝球一侧）。
             // v6：弹入动画可在设置子页整体关闭（绽放/弹入/掠光全跳过，盘直接出现）。
@@ -466,6 +475,7 @@ struct AgentBallOverlay: View {
             }
             .onDisappear {
                 hubAppeared = false
+                measuredHubHeight = nil
                 shimmer = false
             }
     }

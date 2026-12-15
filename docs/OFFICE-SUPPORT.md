@@ -1,8 +1,17 @@
-# 办公文件支持矩阵（v0.9.27；2026-12-15 补 PPTX 批注、PSD 16-bit 导出与 Visio .vsdx 取文）
+# 办公文件支持矩阵（v0.9.28；2026-12-16 补 PDF 视觉对比、.fb2 与扁平 ODF 取文）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.28**：PDF 对比新增**渲染级视觉对比**（UI 默认开启：A/B/并排/覆盖 + 透明度 + 差异框；
+> 每页白底 800px 渲染、通道/alpha 差 >24、变化占比阈值、最多 8 个归一化框，视觉上限 100 页，
+> 超出标 skipped；桥 `POST /documents/pdf/compare` 加 `visual?:bool` 默认 false，Agent
+> `comparePDFs` 加 `visual` 并在报告追加视觉摘要）。`readDocument` 新增 FictionBook `.fb2`
+> （UTF-8/UTF-16/windows-1251；标题/作者/递归 section 标题与段落；跳过 binary/annotation；
+> 回 `sectionCount` → Sections）与扁平单文件 ODF `.fodt/.fods/.fodp`（`office:document` 单 XML；
+> FODT 段落/标题、FODP `## Slide N` + `slideCount` → Slides、FODS `## Sheet N` Markdown 表格 +
+> `sheets` 数组 → Sheets；支持 maxRows/maxCols 与重复行列）。
+>
 > **v0.9.19**：XLSX 结构（合并单元格/列宽/行高/冻结窗格/超链接）可读可写
 > （桥 `GET/POST /documents/spreadsheet/structure`）；DOCX 内嵌图片在查看器里
 > 显示、可替换（桥 `/documents/docx/images|html|replace-image`）；PPTX 查看器
@@ -30,9 +39,9 @@
 
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
-| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本对比** v0.9.25） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25）** |
+| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本/视觉对比** v0.9.25/v0.9.28） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25；v0.9.28 visual）** |
 | Word .docx/.doc | 文档查看器（textutil 保结构；**内嵌图片显示**，v0.9.19） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑 + 词句级粗体/斜体/下划线（v0.9.21 ⑦-2）**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读；**内嵌图片可替换**（按文档顺序，输出新文件；同扩展名覆盖 media，异扩展名补 rel/Content-Type） | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
-| RTF / ODT / ODP / ODG / HTML | 文档查看器（ODP/ODG 只走 readDocument） | 只读 | → pdf | readDocument（ODP 回 slideCount） |
+| RTF / ODT / ODP / ODG / FODT / FODP / FODS / HTML / FB2 | 文档查看器（ODP/ODG/FODT/FODP/FODS/FB2 只走 readDocument） | 只读 | → pdf | readDocument（ODP/FODP 回 slideCount、FODS 回 sheets、FB2 回 sectionCount） |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
 | PowerPoint .pptx | 演示文稿查看器（标题/要点/备注/**批注** + **图片页/缩略图**，v0.9.15；v0.9.19 缩略图可点开预览；v0.9.27 批注区 + 新增/删除） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；**legacy 批注读写**（v0.9.27：`p:cmLst` + `commentAuthors.xml` + slide rels/Content_Types 最小补丁，`.pptx.bak`，现代 threaded 只读）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件）；**替换已有图片**（缩略图右键，共用 media 新增一份、只改本页 rel） | → md/txt/html/docx/rtf/pdf（含 Comments）；**.pptx 再导出保留图片** | readPresentation（含 comments/commentCount/commentsUnsupported；`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
 | Visio .vsdx/.vsdm | 不直接开（Agent 取文） | 只读（不碰 media/solutions/validation/vba） | — | readDocument（按 pages.xml 顺序抽 pageN.xml 的 Text；回 pageCount → Pages） |

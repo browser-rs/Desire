@@ -165735,6 +165735,198 @@
           }
         }
       }
+    },
+    "Workflows that take input and retry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流支持输入参数与步骤重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流支援輸入參數與步驟重試"
+          }
+        }
+      }
+    },
+    "Give a workflow named inputs — required or optional, with secrets supplied only by hand — and set per-step retries and timeouts so a flaky page no longer stops the run. Input values stay out of results, history and logs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为工作流添加命名输入（必填或可选，敏感输入只能手动提供），并给步骤设置重试次数与超时，页面偶发失败不再中断整个运行。输入值不会进入结果、历史或日志。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為工作流加入具名輸入（必填或選填，敏感輸入只能手動提供），並為步驟設定重試次數與逾時，頁面偶發失敗不再中斷整個執行。輸入值不會進入結果、歷史或日誌。"
+          }
+        }
+      }
+    },
+    "Scale text without stretching the page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只放大文字，不拉伸页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只放大文字，不拉伸頁面"
+          }
+        }
+      }
+    },
+    "Text-only zoom from 75% to 200% (global or per site) enlarges body text while images and layout widths stay put; restoring returns every original inline size.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯文本缩放在 75%–200% 间调整（全局或按站点），只放大正文文字，图片与页面布局宽度不变；恢复后还原每个元素原本的内联字号。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "純文字縮放在 75%–200% 間調整（全域或依站點），只放大正文文字，圖片與頁面版面寬度不變；還原後恢復每個元素原本的內聯字號。"
+          }
+        }
+      }
+    },
+    "MCP prompts and resources workbench": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 提示与资源工作台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 提示與資源工作台"
+          }
+        }
+      }
+    },
+    "Fill a prompt's arguments and render it in place, read resources with truncation markers, copy, insert into an Agent draft or save to a file, and refresh the catalog without reconnecting.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在工作台里填写提示参数并直接渲染预览、读取带截断标记的资源、复制内容、插入 Agent 草稿或保存文件，并可手动刷新目录而无需重新连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在工作台裡填寫提示參數並直接算繪預覽、讀取帶截斷標記的資源、複製內容、插入 Agent 草稿或儲存檔案，並可手動重新整理目錄而無需重新連線。"
+          }
+        }
+      }
+    },
+    "Webhooks with timestamps and old keys": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带时间戳与旧密钥宽限的 Webhook"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帶時間戳與舊密鑰寬限的 Webhook"
+          }
+        }
+      }
+    },
+    "Reject stale or replayed webhook requests with X-Desire-Timestamp and a 10-minute replay guard, and rotate keys with a 24-hour grace window so old senders keep working until retired.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 X-Desire-Timestamp 与 10 分钟重放缓存拒绝过期或重放请求；轮换密钥默认保留 24 小时宽限期，旧发送方仍可工作，直到手动停用旧密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 X-Desire-Timestamp 與 10 分鐘重播快取拒絕過期或重播請求；輪換密鑰預設保留 24 小時寬限期，舊發送方仍可運作，直到手動停用舊密鑰。"
+          }
+        }
+      }
+    },
+    "Bake LUTs and clean photos in bulk": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "烘焙 LUT，批量清理照片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "烘焙 LUT，批次清理照片"
+          }
+        }
+      }
+    },
+    "Export a clip's full grade as a .cube LUT and apply it to every video clip in one undo; batch-clear GPS or all metadata (or set title/artist/copyright/keywords) into a new folder with a manifest while sources stay untouched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把片段的完整调色烘焙导出为 .cube LUT，并可一步应用到所有视频片段；批量清除 GPS 或全部元数据（或写入标题/作者/版权/关键词）到带清单的新文件夹，源文件保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將片段的完整調色烘焙匯出為 .cube LUT，並可一步套用到所有影片片段；批次清除 GPS 或全部中繼資料（或寫入標題/作者/版權/關鍵詞）到含清單的新資料夾，來源檔案保持不變。"
+          }
+        }
+      }
+    },
+    "PDF pixels and new document formats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 像素对比与新文档格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 像素對比與新文件格式"
+          }
+        }
+      }
+    },
+    "Compare PDFs visually page by page with A/B/side-by-side/overlay views and difference boxes; read FictionBook .fb2 ebooks and flat .fodt/.fods/.fodp documents from the reader.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按页渲染 PDF 进行视觉对比，支持 A/B/并排/覆盖查看与差异框；文档阅读器新增 FictionBook .fb2 电子书与单文件 .fodt/.fods/.fodp 文档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐頁算繪 PDF 進行視覺對比，支援 A/B/並排/覆蓋檢視與差異框；文件閱讀器新增 FictionBook .fb2 電子書與單檔案 .fodt/.fods/.fodp 文件。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

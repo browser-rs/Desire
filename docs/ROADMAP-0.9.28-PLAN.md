@@ -1,8 +1,9 @@
 # v0.9.28 规划稿（2026-12-16）—— 跑得稳 · 对得真 · 管得全
 
-> **状态**：规划中（待用户过目；用户说「按默认开始」后开工）。**基线**：v0.9.27 已发版
+> **状态**：已实施完成（2026-12-16；用户说「按默认开始」后 8 项全部落地并定向验收，待用户说「发」后走发版闸门）。**基线**：v0.9.27 已发版
 > （tag `v0.9.27` → `28243a52`，构建 668；main 当前 `e672154e`）。
 > **分支**：`feat/v0.9.28`（从 main 切出；开发期只提交不推送）。
+> **实施记录（2026-12-16）**：批 A ③-1 `ff673853`；批 B ④-1 `ad9e168a`、①-1 `d8fbb65a`、②-1 `61e2fede`；批 C ⑤-1 `03d7c24d`、⑦-1 `3eb5c5de`、⑥-1 `52b4c6b8`；批 D ⑫-1 `675b72f4`；收口文档/What's New 提交见后续 commit。harness **7726/0**（本地化/格式/工具夹具/动作表/路由静态闸门全过）；定向：`workflow-params` 21/21 + E97 49/49、`webhook-replay` 25/25、`text-zoom` 15/15、`mcp-catalog` 19/19、`video-lut-export` 17/17、`pdf-visual-compare` 12/12、`image-batch-exif` 13/13、`sidecar` 66/66；Rust `check-rust.sh` fmt/clippy/test 全过（extract 46→53）；回归：workflow-vars/flow/assert/edit、`webhook-signature` 20/20、`webhook-trigger` 14/14、`task-conditions` 15/15、`mcp-edit`/`mcp-oauth`/`mcp-reverse`、`site-settings-center` 14/14、`pdf-compare` 15/15；DPP 一致性检查通过（本版无 DPP 核心变更）；Website 发版日清单待发版当天执行。
 > **主题**：① 网页纯文本缩放；② MCP 提示与资源工作台；③ **工作流 2.3：输入参数 +
 > 步骤重试/超时（旗舰）**；④ Webhook 2.0：时间戳防重放 + 多密钥轮换窗口；
 > ⑤ VideoPro 调色 3D LUT 烘焙导出与跨片段复用；⑥ ImagePro 批量 EXIF/隐私清理；
@@ -420,6 +421,16 @@
 - **开放问题处理**：若用户未另行指示，按 §0.4 建议默认执行；任何一条若用户否决，在开工前更新本规划稿并记录。
 
 ---
+
+## 实施与验收记录（2026-12-16，待发版）
+
+- **分支/提交**：`feat/v0.9.28`；③-1 `ff673853`、④-1 `ad9e168a`、①-1 `d8fbb65a`、②-1 `61e2fede`、⑤-1 `03d7c24d`、⑦-1 `3eb5c5de`、⑥-1 `52b4c6b8`、⑫-1 `675b72f4`（收口文档/What's New 见本版分支后续 commit）。
+- **harness**：7622→**7726**（纯逻辑 7726/0，静态闸门全过；新增 SiteFont/MCPCatalogCore/Webhook timestamp+ReplayGuard/LUT cube/ImageBatchEXIFCore/PDFVisualDiffCore 断言）。
+- **定向 E2E**：`workflow-params` 21/21、E97 `workflow-inputs` 49/49、`webhook-replay` 25/25、`text-zoom` 15/15、`mcp-catalog` 19/19、`video-lut-export` 17/17、`pdf-visual-compare` 12/12、`image-batch-exif` 13/13、`sidecar` 66/66。
+- **回归**：`workflow-vars`/`workflow-flow`/`workflow-assert`/`workflow-edit`（已随 ③-1 验证）、`webhook-signature` 20/20、`webhook-trigger` 14/14、`task-conditions` 15/15、`mcp-edit`/`mcp-oauth` 20/20/`mcp-reverse` 18/18、`site-settings-center` 14/14、`pdf-compare` 15/15。
+- **Rust**：`scripts/check-rust.sh`（fmt/clippy `-D warnings`/workspace tests）通过；extract crate 46→**53** 项（fb2 UTF-8/1251/UTF-16、fodt/fodp/fods、坏 XML/非 ODF 拒绝）。
+- **构建**：Debug 构建通过（无警告）；Release 构建与闸门回执待「发」后按 §发版闸门执行。
+- **DPP / Website / 裁剪**：⑩ 本版无 DPP 核心变更（`tools/dpp_consistency.py --check-gallery` 13 包通过）；⑪ Website 发版日清单待发版日；无裁剪项（8 项全落地）。
 
 ## 附：版本验收记录模板（发版后填）
 

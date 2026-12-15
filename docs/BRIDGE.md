@@ -106,6 +106,42 @@ curl -s -X POST $B/video/edit -d '{"action":"exportanimation","format":"gif","pa
 curl -s -X POST $B/image/edit -d '{"action":"layer","op":"stack","mode":"median","align":true,"transform":true}'
 ```
 
+## v0.9.28 新端点速查
+
+```bash
+# 网页纯文本缩放（75-200，100 = 关闭；站点 nil 跟随全局）；总览/读取回显 textScale/siteTextScale
+curl -s -X POST $B/site-settings/font -d '{"host":"example.com","textScale":150}'
+curl -s "$B/site-settings?host=example.com"
+
+# MCP 提示与资源工作台（缺 required 本地拦截；预览截断 20k/60k；refresh 替换缓存）
+curl -s "$B/mcp/catalog?server=local"
+curl -s -X POST $B/mcp/prompt -d '{"server":"local","name":"summarize","arguments":{"topic":"MCP"}}'
+curl -s -X POST $B/mcp/resource -d '{"server":"local","uri":"file:///tmp/readme.txt"}'
+curl -s -X POST $B/mcp/catalog/refresh -d '{"server":"local"}'
+
+# 工作流 2.3：inputs 声明/运行（敏感输入只能手动/桥提供）+ 步骤 retryCount/timeoutSeconds
+curl -s -X POST $B/workflow/edit -d '{"name":"flow","op":"inputs","inputs":[{"name":"order","required":true}]}'
+curl -s -X POST $B/workflow/run -d '{"name":"flow","inputs":{"order":"A-1"}}'
+curl -s -X POST $B/workflow/edit -d '{"name":"flow","op":"update","step":"<uuid>","retryCount":2,"timeoutSeconds":15}'
+
+# Webhook 2.0：任务创建 requireTimestamp=true；签名头 X-Desire-Timestamp ±300s + "<ts>.<body>"；
+# 600s 重放缓存；rotate 默认 graceHours=24；retire 清旧密钥
+curl -s -X POST $B/agent/tasks/create -d '{"name":"hook","prompt":"run","hours":24,"minutes":0,"trigger":{"kind":"webhook","requireTimestamp":true,"requireSignature":true}}'
+curl -s -X POST $B/agent/tasks/webhook/signing -d '{"name":"hook","action":"rotate","graceHours":24}'
+curl -s -X POST $B/agent/tasks/webhook/signing -d '{"name":"hook","action":"retire"}'
+
+# VideoPro：调色烘焙导出 .cube + 批量套 LUT（ids 或 allVideoClips:true；一步 undo）
+curl -s -X POST $B/video/edit -d '{"action":"color","op":"exportlut","id":"<clip>","path":"/tmp/grade.cube","dimension":17,"title":"Grade"}'
+curl -s -X POST $B/video/edit -d '{"action":"color","op":"applylut","path":"/tmp/grade.cube","allVideoClips":true}'
+
+# ImagePro：批量 EXIF/隐私清理（新目录输出、manifest.json、绝不改源文件；≤200 文件）
+curl -s -X POST $B/image/batch-exif -d '{"folder":"/tmp/photos","recursive":true,"clearGPS":true,"artist":"Desire"}'
+curl -s -X POST $B/image/batch-exif -d '{"folder":"/tmp/photos","clearAll":true}'
+
+# PDF 视觉对比：visual=true 渲染页像素差异（max 100 页、longEdge 800、boxes 归一化）
+curl -s -X POST $B/documents/pdf/compare -d '{"a":"/tmp/a.pdf","b":"/tmp/b.pdf","visual":true}'
+```
+
 ## v0.9.27 新端点速查
 
 ```bash

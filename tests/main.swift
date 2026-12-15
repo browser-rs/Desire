@@ -30150,6 +30150,125 @@ func testWebhookSignatureCore() {
 }
 testWebhookSignatureCore()
 
+func testReaderThemeCore() {
+    check("阅读配色：HEX 归一化（#RGB 展开、大小写、空白、非法拒绝）",
+          ReaderThemeCore.normalizeHex("#abc") == "#AABBCC"
+          && ReaderThemeCore.normalizeHex("  #AbCdEf ") == "#ABCDEF"
+          && ReaderThemeCore.normalizeHex("aabbcc") == nil
+          && ReaderThemeCore.normalizeHex("#abcd") == nil
+          && ReaderThemeCore.normalizeHex("#GGGGGG") == nil
+          && ReaderThemeCore.normalizeHex("") == nil
+          && ReaderThemeCore.normalizeHex(nil) == nil)
+    let defaults = ReaderThemeCore.defaultPalette
+    check("阅读配色：默认配色与逐分量清洗",
+          defaults.background == "#FBF7EE" && defaults.text == "#2B2620"
+          && defaults.accent == "#2F6FEB"
+          && ReaderThemeCore.sanitized(.init(background: "bad", text: "#123",
+                                             accent: "#abcdef"))
+             == ReaderThemeCore.Palette(background: "#FBF7EE", text: "#112233",
+                                        accent: "#ABCDEF"))
+
+    let maxRatio = ReaderThemeCore.contrastRatio(text: "#000000", background: "#FFFFFF")
+    let minRatio = ReaderThemeCore.contrastRatio(text: "#777777", background: "#777777")
+    let defaultRatio = ReaderThemeCore.contrastRatio(text: defaults.text,
+                                                      background: defaults.background)
+    check("阅读配色：WCAG 对比度（黑白 21、同色 1、默认 > 3）",
+          abs(maxRatio - 21.0) < 0.01 && abs(minRatio - 1.0) < 0.001
+          && defaultRatio > 3.0,
+          "\(maxRatio) / \(minRatio) / \(defaultRatio)")
+    check("阅读配色：低对比度才给出警告",
+          ReaderThemeCore.warning(palette: defaults) == nil
+          && ReaderThemeCore.warning(palette: .init(background: "#FFFFFF", text: "#000000",
+                                                    accent: "#0000FF")) == nil
+          && ReaderThemeCore.warning(palette: .init(background: "#888888", text: "#777777",
+                                                    accent: "#00FF00")) != nil)
+
+    let light = "body { color: #1a1a1a; background: #ffffff; } a { color: #007aff; } pre, code { background: #f5f5f5; } blockquote { color: #555; }"
+    let sepia = "body { color: #4a4234; background: #f4ecd8; } a { color: #9a6b00; } pre, code { background: #e8dcc0; } blockquote { color: #7a6a52; }"
+    let dark = "body { color: #e0e0e0; background: #1c1c1e; } a { color: #5ac8fa; } pre, code { background: #2c2c2e; } blockquote { color: #aaa; }"
+    let auto = [
+        "body { color: #1a1a1a; background: transparent; }",
+        "a { color: #007aff; }",
+        "pre, code { background: #f5f5f5; }",
+        "blockquote { color: #555; }",
+        "@media (prefers-color-scheme: dark) {",
+        "    body { color: #e0e0e0; background: #1c1c1e; }",
+        "    a { color: #5ac8fa; }",
+        "    pre, code { background: #2c2c2e; }",
+        "    blockquote { color: #aaa; }",
+        "}",
+    ].joined(separator: "\n")
+    check("阅读配色：auto/light/sepia/dark CSS 与旧输出逐字节一致",
+          ReaderThemeCore.css(theme: "auto") == auto
+          && ReaderThemeCore.css(theme: "light") == light
+          && ReaderThemeCore.css(theme: "sepia") == sepia
+          && ReaderThemeCore.css(theme: "dark") == dark
+          && ReaderThemeCore.css(theme: "unknown") == auto)
+    let customCSS = ReaderThemeCore.css(theme: "custom", palette: defaults)
+    check("阅读配色：custom CSS 含三色与派生色",
+          customCSS.contains("color: #2B2620; background: #FBF7EE")
+          && customCSS.contains("a { color: #2F6FEB; }")
+          && customCSS.contains("pre, code { background: #EAE6DE; }")
+          && customCSS.contains("blockquote { color: #746F68; }")
+          && !customCSS.contains("#1a1a1a"),
+          customCSS)
+    let sanitizedCSS = ReaderThemeCore.css(theme: "custom",
+                                           palette: .init(background: "nope", text: "#12",
+                                                          accent: "#abc"))
+    check("阅读配色：custom CSS 清洗非法分量后仍只含合法 hex",
+          sanitizedCSS == ReaderThemeCore.css(theme: "custom",
+                                              palette: .init(background: "#FBF7EE",
+                                                             text: "#2B2620",
+                                                             accent: "#AABBCC"))
+          && sanitizedCSS.contains("a { color: #AABBCC; }"),
+          sanitizedCSS)
+    check("阅读配色：mix 边界与线性混合",
+          ReaderThemeCore.mix("#000000", "#FFFFFF", ratio: 0) == "#000000"
+          && ReaderThemeCore.mix("#000000", "#FFFFFF", ratio: 1) == "#FFFFFF"
+          && ReaderThemeCore.mix("#FBF7EE", "#2B2620", ratio: 0.08) == "#EAE6DE"
+          && ReaderThemeCore.mix("#FBF7EE", "#2B2620", ratio: 0.65) == "#746F68"
+          && ReaderThemeCore.mix("#000000", "#FFFFFF", ratio: 2) == "#FFFFFF")
+
+    let typed = ReaderTypographyCore.sanitized(
+        fontSize: 20, theme: "custom", lineSpacing: 1.8, fontFamily: "serif",
+        pageWidth: "wide", textAlign: "justify",
+        customBackground: "#112233", customText: "#445566", customAccent: "#778899")
+    check("阅读配色：Typography 接受 custom 主题与配色",
+          ReaderTypographyCore.allowedThemes.contains("custom")
+          && ReaderTypographyCore.allowedThemes.contains("auto")
+          && typed.theme == "custom" && typed.customPalette
+             == .init(background: "#112233", text: "#445566", accent: "#778899"))
+    let global = ReaderTypographyCore.Values(theme: "custom", customPalette: defaults)
+    let merged = ReaderTypographyCore.effective(
+        global: global,
+        overrides: ["theme": "light", "customAccent": "#ABCDEF"])
+    check("阅读配色：站点覆盖按分量合并配色并生效",
+          merged.theme == "light"
+          && merged.customPalette == .init(background: "#FBF7EE", text: "#2B2620",
+                                           accent: "#ABCDEF"),
+          "\(merged.customPalette)")
+    let site = ReaderTypographyCore.Values(theme: "custom",
+                                           customPalette: .init(background: "#000000",
+                                                                text: "#FFFFFF",
+                                                                accent: "#FF0000"))
+    let diff = ReaderTypographyCore.siteOverride(settings: site, global: global)
+    let unchanged = ReaderTypographyCore.siteOverride(settings: global, global: global)
+    check("阅读配色：站点差异包含 custom 三键且相同则不写",
+          diff.count == 3
+          && diff["customBackground"] == "#000000"
+          && diff["customText"] == "#FFFFFF"
+          && diff["customAccent"] == "#FF0000"
+          && unchanged.isEmpty,
+          "\(diff) / \(unchanged)")
+    check("阅读配色：updateKey 随自定义配色变化",
+          ReaderTypographyCore.updateKey(global)
+          != ReaderTypographyCore.updateKey(ReaderTypographyCore.Values(
+                theme: "custom",
+                customPalette: .init(background: "#000000", text: "#2B2620",
+                                     accent: "#2F6FEB"))))
+}
+testReaderThemeCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

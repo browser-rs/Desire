@@ -31,6 +31,8 @@ struct ReaderView: View {
     @StateObject private var readerController = ReaderController()
     @ObservedObject private var highlightStore = ReaderHighlightStore.shared
     @State private var showHighlights = false
+    /// 自定义阅读配色面板（v0.9.27 ①-1）。
+    @State private var showColors = false
     /// 朗读源剥离 HTML 后的纯文本（body 出现一次后缓存，避免每帧重剥）。
     @State private var plainText: String = ""
     /// "保存离线"的瞬时反馈（v0.7.28）。
@@ -326,14 +328,21 @@ struct ReaderView: View {
                 .frame(width: 20)
                 .help(String(localized: "Page width & alignment"))
 
-                // 主题
+                // 主题（v0.9.27 ①-1 加自定义配色入口）
                 Menu {
                     ForEach(ReaderSettings.Theme.allCases) { theme in
-                        Button(theme.rawValue.capitalized) {
+                        Button(theme == .custom
+                               ? String(localized: "Custom")
+                               : theme.rawValue.capitalized) {
                             settings.theme = theme
                             settings.save()
                         }
                     }
+                    Divider()
+                    Button(String(localized: "Custom Colors…")) {
+                        showColors = true
+                    }
+                    .accessibilityIdentifier("reader.colors.open")
                 } label: {
                     Image(systemName: "circle.lefthalf.filled")
                         .font(.system(size: 12))
@@ -436,6 +445,9 @@ struct ReaderView: View {
             ReaderSummarySheet(model: summaryModel,
                                articleText: speechText.isEmpty
                                    ? Self.stripHTML(contentHTML) : speechText)
+        }
+        .sheet(isPresented: $showColors) {
+            ReaderColorsSheet(settings: $settings)
         }
         .sheet(isPresented: $showHighlights) {
             ReaderHighlightsSheet(url: pageURLString,
@@ -599,28 +611,8 @@ struct ReaderView: View {
     }
 
     private var wrappedHTML: String {
-        let themeCSS: String
-        switch settings.theme {
-        case .auto:
-            themeCSS = """
-            body { color: #1a1a1a; background: transparent; }
-            a { color: #007aff; }
-            pre, code { background: #f5f5f5; }
-            blockquote { color: #555; }
-            @media (prefers-color-scheme: dark) {
-                body { color: #e0e0e0; background: #1c1c1e; }
-                a { color: #5ac8fa; }
-                pre, code { background: #2c2c2e; }
-                blockquote { color: #aaa; }
-            }
-            """
-        case .light:
-            themeCSS = "body { color: #1a1a1a; background: #ffffff; } a { color: #007aff; } pre, code { background: #f5f5f5; } blockquote { color: #555; }"
-        case .sepia:
-            themeCSS = "body { color: #4a4234; background: #f4ecd8; } a { color: #9a6b00; } pre, code { background: #e8dcc0; } blockquote { color: #7a6a52; }"
-        case .dark:
-            themeCSS = "body { color: #e0e0e0; background: #1c1c1e; } a { color: #5ac8fa; } pre, code { background: #2c2c2e; } blockquote { color: #aaa; }"
-        }
+        let themeCSS = ReaderThemeCore.css(theme: settings.theme.rawValue,
+                                           palette: settings.customPalette)
         return """
         <!DOCTYPE html>
         <html>

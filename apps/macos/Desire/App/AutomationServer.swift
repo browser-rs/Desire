@@ -1093,8 +1093,8 @@ final class AutomationServer {
         ep("POST", "/auth/respond", "Answer the pending HTTP auth prompt (cancel=true cancels)", params: ["user?:string", "password?:string", "cancel?:bool", "index?:int"], example: #"-d '{"user":"ada","password":"secret"}'"#)
         ep("POST", "/beforeunload/resolve", "Resolve guard (leave=true navigates)", params: ["leave:bool", "index?:int"], example: "-d '{\"leave\":false}'")
         ep("GET", "/reader", "Reader-mode extraction state (includes style summary: fontFamily/pageWidth/maxWidth/textAlign/fontSize/lineSpacing)", params: ["index?:int"], example: "…/reader")
-        ep("GET", "/reader/settings", "Reader typography settings: global, effective and site override (v0.9.26 ①-1)", params: ["host?:string"], example: "…/reader/settings?host=example.com")
-        ep("POST", "/reader/settings", "Update reader typography (fontFamily:system|serif|sans|mono, pageWidth:narrow|normal|wide, textAlign:left|justify, fontSize:12-36, lineSpacing:1.0-3.0, theme:auto|light|sepia|dark; forSite + host writes only keys differing from global)", params: ["host?:string", "forSite?:bool", "fontFamily?:string", "pageWidth?:string", "textAlign?:string", "fontSize?:int", "lineSpacing?:number", "theme?:string"], example: #"-d '{"fontFamily":"serif","pageWidth":"wide"}'"#)
+        ep("GET", "/reader/settings", "Reader typography settings: global, effective and site override (v0.9.27 ①-1 adds customColors background/text/accent/contrast)", params: ["host?:string"], example: "…/reader/settings?host=example.com")
+        ep("POST", "/reader/settings", "Update reader typography (fontFamily:system|serif|sans|mono, pageWidth:narrow|normal|wide, textAlign:left|justify, fontSize:12-36, lineSpacing:1.0-3.0, theme:auto|light|sepia|dark|custom, customBackground/customText/customAccent:#RGB|#RRGGBB; forSite + host writes only keys differing from global)", params: ["host?:string", "forSite?:bool", "fontFamily?:string", "pageWidth?:string", "textAlign?:string", "fontSize?:int", "lineSpacing?:number", "theme?:string", "customBackground?:string", "customText?:string", "customAccent?:string"], example: ##"-d '{"theme":"custom","customBackground":"#FBF7EE","customText":"#2B2620","customAccent":"#2F6FEB"}'"##)
         ep("POST", "/reader/settings/clear-site", "Clear a site's reader typography override (falls back to global)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/reader/translate", "Set the Reader translation target (empty/system = follow system; zh-Hans/zh-Hant/en/ja)", params: ["target?:string"], example: #"-d '{"target":"ja"}'"#)
         ep("GET", "/console", "Console messages", params: ["count?:int"], example: "…/console?count=20")
@@ -10572,6 +10572,41 @@ case ("GET", "/state"):
             // 这一页在**窄面板**下最容易挤坏，要能按 420/900 两种宽度各拍一张。
             return try await agentStatsSnapshot(width: width ?? 420, height: height ?? 900)
         }
+        if name == "readercolors" {
+            // 阅读器自定义配色面板（v0.9.27 ①-1）：夹具设置数据在 init 里备好。
+            var fixture = ReaderSettings()
+            fixture.customBackground = "#FBF7EE"
+            fixture.customText = "#2B2620"
+            fixture.customAccent = "#2F6FEB"
+            fixture.theme = .custom
+            let size = NSSize(width: max(420, width ?? 520), height: max(360, height ?? 460))
+            let hostView = NSHostingView(
+                rootView: AnyView(ReaderColorsSheet(settings: .constant(fixture)))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("readercolors-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "theme": fixture.theme.rawValue]
+        }
         if name == "agenttasks" {
             // 值守周视图（v0.8.83 批 4）：宽/窄两档各拍一张，确认 7 天网格不挤坏。
             return try await agentTasksSnapshot(width: width ?? 420, height: height ?? 900)
@@ -11472,6 +11507,10 @@ case ("GET", "/state"):
         let state = tab.browser
         let host = URL(string: state.readerBaseURLString)?.host
         let style = ReaderSettings.load(host: host).values
+        var styleJSON = Self.readerTypographyJSON(style)
+        if style.theme != "custom" {
+            styleJSON.removeValue(forKey: "customColors")
+        }
         return [
             "isReadingMode": state.isReadingMode,
             "loading": state.isReaderLoading,
@@ -11479,7 +11518,7 @@ case ("GET", "/state"):
             "contentChars": state.readerContent.count,
             "translationTarget": AppPrefs.defaults.string(
                 forKey: "reader.translation.target") ?? "",
-            "style": Self.readerTypographyJSON(style),
+            "style": styleJSON,
         ]
     }
 

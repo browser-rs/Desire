@@ -2572,6 +2572,18 @@
         }
       ]
     },
+    "reader-colors": {
+      "what": "阅读器自定义配色（默认 customColors、三色 HEX 归一化、非法值拒绝、低对比度 warning、站点差异与 clear-site、阅读模式 style 摘要与重载生效、readercolors 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/reader-colors-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
     "webhook-signature": {
       "what": "Webhook HMAC 签名校验（显式/自动密钥、X-Desire-Signature-256 原始字节验签、401 不触发不占节流、conditions-unmet、验签优先条件、rotate/disable/set、triggers 只给 hint、非法密钥/非 webhook 拒绝、agenttasks 快照）",
       "checks": [

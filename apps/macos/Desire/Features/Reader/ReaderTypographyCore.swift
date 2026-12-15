@@ -41,13 +41,17 @@ nonisolated enum ReaderTypographyCore {
         var fontFamily: FontFamily = .system
         var pageWidth: PageWidth = .normal
         var textAlign: TextAlign = .left
+        var customPalette: ReaderThemeCore.Palette = ReaderThemeCore.defaultPalette
     }
 
-    static let allowedThemes: Set<String> = ["auto", "light", "sepia", "dark"]
+    static let allowedThemes: Set<String> = ["auto", "light", "sepia", "dark", "custom"]
 
     static func sanitized(fontSize: Int, theme: String, lineSpacing: Double,
                           fontFamily: String?, pageWidth: String?,
-                          textAlign: String?) -> Values {
+                          textAlign: String?,
+                          customBackground: String? = nil,
+                          customText: String? = nil,
+                          customAccent: String? = nil) -> Values {
         let size: Int
         if fontSize > 0 {
             size = min(36, max(12, fontSize))
@@ -56,13 +60,18 @@ nonisolated enum ReaderTypographyCore {
         }
         let themeValue = allowedThemes.contains(theme) ? theme : "auto"
         let spacing = lineSpacing.isFinite ? min(3.0, max(1.0, lineSpacing)) : 1.7
+        let palette = ReaderThemeCore.sanitized(ReaderThemeCore.Palette(
+            background: customBackground ?? ReaderThemeCore.defaultPalette.background,
+            text: customText ?? ReaderThemeCore.defaultPalette.text,
+            accent: customAccent ?? ReaderThemeCore.defaultPalette.accent))
         return Values(
             fontSize: size,
             theme: themeValue,
             lineSpacing: spacing,
             fontFamily: fontFamily.flatMap(FontFamily.init(rawValue:)) ?? .system,
             pageWidth: pageWidth.flatMap(PageWidth.init(rawValue:)) ?? .normal,
-            textAlign: textAlign.flatMap(TextAlign.init(rawValue:)) ?? .left)
+            textAlign: textAlign.flatMap(TextAlign.init(rawValue:)) ?? .left,
+            customPalette: palette)
     }
 
     /// 全局值 + 站点覆盖字典（键：fontSize/theme/lineSpacing/fontFamily/pageWidth/textAlign）。
@@ -73,8 +82,15 @@ nonisolated enum ReaderTypographyCore {
         let family = overrides["fontFamily"] ?? global.fontFamily.rawValue
         let width = overrides["pageWidth"] ?? global.pageWidth.rawValue
         let align = overrides["textAlign"] ?? global.textAlign.rawValue
+        let palette = ReaderThemeCore.sanitized(ReaderThemeCore.Palette(
+            background: overrides["customBackground"] ?? global.customPalette.background,
+            text: overrides["customText"] ?? global.customPalette.text,
+            accent: overrides["customAccent"] ?? global.customPalette.accent))
         return sanitized(fontSize: size, theme: theme, lineSpacing: spacing,
-                         fontFamily: family, pageWidth: width, textAlign: align)
+                         fontFamily: family, pageWidth: width, textAlign: align,
+                         customBackground: palette.background,
+                         customText: palette.text,
+                         customAccent: palette.accent)
     }
 
     /// 只返回与全局不同的键（站点覆盖只写差异）。
@@ -98,6 +114,15 @@ nonisolated enum ReaderTypographyCore {
         if settings.textAlign != global.textAlign {
             diff["textAlign"] = settings.textAlign.rawValue
         }
+        if settings.customPalette.background != global.customPalette.background {
+            diff["customBackground"] = settings.customPalette.background
+        }
+        if settings.customPalette.text != global.customPalette.text {
+            diff["customText"] = settings.customPalette.text
+        }
+        if settings.customPalette.accent != global.customPalette.accent {
+            diff["customAccent"] = settings.customPalette.accent
+        }
         return diff
     }
 
@@ -112,6 +137,6 @@ nonisolated enum ReaderTypographyCore {
     }
 
     static func updateKey(_ values: Values) -> String {
-        "\(values.fontSize)-\(values.theme)-\(values.lineSpacing)-\(values.fontFamily.rawValue)-\(values.pageWidth.rawValue)-\(values.textAlign.rawValue)"
+        "\(values.fontSize)-\(values.theme)-\(values.lineSpacing)-\(values.fontFamily.rawValue)-\(values.pageWidth.rawValue)-\(values.textAlign.rawValue)-\(values.customPalette.background)-\(values.customPalette.text)-\(values.customPalette.accent)"
     }
 }

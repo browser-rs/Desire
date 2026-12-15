@@ -9,19 +9,32 @@ struct ReaderSettings {
     var fontFamily: ReaderTypographyCore.FontFamily = .system
     var pageWidth: ReaderTypographyCore.PageWidth = .normal
     var textAlign: ReaderTypographyCore.TextAlign = .left
+    /// 自定义配色（v0.9.27 ①-1）：Optional 存储，读取缺键回默认。
+    var customBackground: String? = nil
+    var customText: String? = nil
+    var customAccent: String? = nil
 
     enum Theme: String, CaseIterable, Identifiable {
-        case auto, light, sepia, dark
+        case auto, light, sepia, dark, custom
         var id: String { rawValue }
     }
 
     static let siteKeys = ["fontSize", "theme", "lineSpacing",
-                           "fontFamily", "pageWidth", "textAlign"]
+                           "fontFamily", "pageWidth", "textAlign",
+                           "customBackground", "customText", "customAccent"]
+
+    var customPalette: ReaderThemeCore.Palette {
+        ReaderThemeCore.sanitized(ReaderThemeCore.Palette(
+            background: customBackground ?? ReaderThemeCore.defaultPalette.background,
+            text: customText ?? ReaderThemeCore.defaultPalette.text,
+            accent: customAccent ?? ReaderThemeCore.defaultPalette.accent))
+    }
 
     var values: ReaderTypographyCore.Values {
         ReaderTypographyCore.Values(fontSize: fontSize, theme: theme.rawValue,
                                     lineSpacing: lineSpacing, fontFamily: fontFamily,
-                                    pageWidth: pageWidth, textAlign: textAlign)
+                                    pageWidth: pageWidth, textAlign: textAlign,
+                                    customPalette: customPalette)
     }
 
     static func from(_ values: ReaderTypographyCore.Values) -> ReaderSettings {
@@ -30,7 +43,10 @@ struct ReaderSettings {
                        lineSpacing: values.lineSpacing,
                        fontFamily: values.fontFamily,
                        pageWidth: values.pageWidth,
-                       textAlign: values.textAlign)
+                       textAlign: values.textAlign,
+                       customBackground: values.customPalette.background,
+                       customText: values.customPalette.text,
+                       customAccent: values.customPalette.accent)
     }
 
     static func load() -> ReaderSettings {
@@ -41,7 +57,10 @@ struct ReaderSettings {
             lineSpacing: d.object(forKey: "reader.lineSpacing") as? Double ?? 1.7,
             fontFamily: d.string(forKey: "reader.fontFamily"),
             pageWidth: d.string(forKey: "reader.pageWidth"),
-            textAlign: d.string(forKey: "reader.textAlign"))
+            textAlign: d.string(forKey: "reader.textAlign"),
+            customBackground: d.string(forKey: "reader.custom.background"),
+            customText: d.string(forKey: "reader.custom.text"),
+            customAccent: d.string(forKey: "reader.custom.accent"))
         return from(values)
     }
 
@@ -83,6 +102,10 @@ struct ReaderSettings {
         d.set(fontFamily.rawValue, forKey: "reader.fontFamily")
         d.set(pageWidth.rawValue, forKey: "reader.pageWidth")
         d.set(textAlign.rawValue, forKey: "reader.textAlign")
+        let palette = customPalette
+        d.set(palette.background, forKey: "reader.custom.background")
+        d.set(palette.text, forKey: "reader.custom.text")
+        d.set(palette.accent, forKey: "reader.custom.accent")
     }
 
     /// 把当前设置钉在该站点（只写与全局不同的键；相同项移除覆盖）。

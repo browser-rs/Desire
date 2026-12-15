@@ -68,15 +68,21 @@ extension AutomationServer {
     }
 
     static func readerTypographyJSON(_ values: ReaderTypographyCore.Values) -> [String: Any] {
-        ["fontFamily": values.fontFamily.rawValue,
-         "pageWidth": values.pageWidth.rawValue,
-         "maxWidth": values.pageWidth.maxWidth,
-         "textAlign": values.textAlign.rawValue,
-         "fontSize": values.fontSize,
-         "lineSpacing": values.lineSpacing,
-         "theme": values.theme,
-         "fontFamilyCSS": values.fontFamily.css,
-         "cssVariables": ReaderTypographyCore.cssVariables(values)]
+        let palette = values.customPalette
+        return ["fontFamily": values.fontFamily.rawValue,
+                "pageWidth": values.pageWidth.rawValue,
+                "maxWidth": values.pageWidth.maxWidth,
+                "textAlign": values.textAlign.rawValue,
+                "fontSize": values.fontSize,
+                "lineSpacing": values.lineSpacing,
+                "theme": values.theme,
+                "fontFamilyCSS": values.fontFamily.css,
+                "cssVariables": ReaderTypographyCore.cssVariables(values),
+                "customColors": ["background": palette.background,
+                                 "text": palette.text,
+                                 "accent": palette.accent,
+                                 "contrast": ReaderThemeCore.contrastRatio(
+                                    text: palette.text, background: palette.background)]]
     }
 
     static func readerSettingsGet(query: [String: Any]) -> [String: Any] {
@@ -123,9 +129,31 @@ extension AutomationServer {
         }
         if let raw = Self.string(body, "theme") {
             guard ReaderTypographyCore.allowedThemes.contains(raw) else {
-                return ["ok": false, "error": "theme must be auto|light|sepia|dark"]
+                return ["ok": false, "error": "theme must be auto|light|sepia|dark|custom"]
             }
             values.theme = raw
+        }
+        let customDict = body["customColors"] as? [String: Any]
+        func customRaw(_ key: String) -> String? {
+            Self.string(body, key) ?? customDict.flatMap { Self.string($0, key) }
+        }
+        if let raw = customRaw("customBackground") {
+            guard let normalized = ReaderThemeCore.normalizeHex(raw) else {
+                return ["ok": false, "error": "customBackground must be #RGB or #RRGGBB"]
+            }
+            values.customPalette.background = normalized
+        }
+        if let raw = customRaw("customText") {
+            guard let normalized = ReaderThemeCore.normalizeHex(raw) else {
+                return ["ok": false, "error": "customText must be #RGB or #RRGGBB"]
+            }
+            values.customPalette.text = normalized
+        }
+        if let raw = customRaw("customAccent") {
+            guard let normalized = ReaderThemeCore.normalizeHex(raw) else {
+                return ["ok": false, "error": "customAccent must be #RGB or #RRGGBB"]
+            }
+            values.customPalette.accent = normalized
         }
         if let size = body["fontSize"] as? Int {
             guard (12...36).contains(size) else {

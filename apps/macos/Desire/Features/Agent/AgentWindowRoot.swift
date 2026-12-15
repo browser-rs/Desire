@@ -31,40 +31,16 @@ struct AgentWindowRoot: View {
     var onToggleBall: (() -> Void)? = nil
     /// 侧栏展开/收起后回调（宿主借此调整窗口 minSize、放宽过窄的窗口）。
     var onSidebarVisibilityChanged: ((Bool) -> Void)? = nil
-    /// 可选的外部显隐绑定（v0.9.25：工作台模式复用两栏布局，header 的
-    /// 侧栏按钮控制显隐、默认展开）。nil = 独立窗口模式（内部读写偏好）。
-    var sidebarExpanded: Binding<Bool>? = nil
 
-    @State private var internalSidebarExpanded: Bool
+    @State private var isSidebarExpanded = AppPrefs.defaults.bool(forKey: AgentWindowRoot.sidebarKey)
     @State private var destination: AgentWindowDestination = .chat
 
     /// `bool(forKey:)` 对不存在的键返回 false = 默认折叠。
     static let sidebarKey = "agent.window.sidebarExpanded"
 
     /// 与 isSidebarExpanded 双向映射（NavigationSplitView 的显隐枚举）。
-    @State private var columnVisibility: NavigationSplitViewVisibility
-
-    init(store: AgentSessionStore,
-         conversationStore: ConversationStore,
-         onToggleWhiteboard: (() -> Void)? = nil,
-         onToggleBall: (() -> Void)? = nil,
-         onSidebarVisibilityChanged: ((Bool) -> Void)? = nil,
-         sidebarExpanded: Binding<Bool>? = nil) {
-        self.store = store
-        self.conversationStore = conversationStore
-        self.onToggleWhiteboard = onToggleWhiteboard
-        self.onToggleBall = onToggleBall
-        self.onSidebarVisibilityChanged = onSidebarVisibilityChanged
-        self.sidebarExpanded = sidebarExpanded
-        let initial = sidebarExpanded?.wrappedValue
-            ?? AppPrefs.defaults.bool(forKey: Self.sidebarKey)
-        _internalSidebarExpanded = State(initialValue: initial)
-        _columnVisibility = State(initialValue: initial ? .all : .detailOnly)
-    }
-
-    private var isSidebarExpanded: Bool {
-        sidebarExpanded?.wrappedValue ?? internalSidebarExpanded
-    }
+    @State private var columnVisibility: NavigationSplitViewVisibility =
+        AppPrefs.defaults.bool(forKey: AgentWindowRoot.sidebarKey) ? .all : .detailOnly
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -89,11 +65,6 @@ struct AgentWindowRoot: View {
         // 这里回写权威状态（持久化 + 宿主 minSize 回调）。
         .onChange(of: columnVisibility) { _, newValue in
             setSidebarExpanded(newValue != .detailOnly)
-        }
-        .onChange(of: sidebarExpanded?.wrappedValue) { _, newValue in
-            guard let newValue else { return }
-            let target: NavigationSplitViewVisibility = newValue ? .all : .detailOnly
-            if columnVisibility != target { columnVisibility = target }
         }
     }
 
@@ -176,17 +147,12 @@ struct AgentWindowRoot: View {
     private func setSidebarExpanded(_ expanded: Bool) {
         guard isSidebarExpanded != expanded else { return }
         withAnimation(.transitionNormal) {
-            internalSidebarExpanded = expanded
-            if let sidebarExpanded {
-                sidebarExpanded.wrappedValue = expanded
-            }
+            isSidebarExpanded = expanded
             // columnVisibility 的 onChange 会再进一次 setSidebarExpanded，
             // 此时 isSidebarExpanded 已同步、guard 直接返回——无递归。
             columnVisibility = expanded ? .all : .detailOnly
         }
-        if sidebarExpanded == nil {
-            AppPrefs.defaults.set(expanded, forKey: Self.sidebarKey)
-        }
+        AppPrefs.defaults.set(expanded, forKey: Self.sidebarKey)
         onSidebarVisibilityChanged?(expanded)
     }
 }

@@ -15,15 +15,11 @@ struct AgentWorkspaceView: View {
     let content: ContentView
     var onExit: () -> Void
 
-    /// 工作台两栏布局的侧栏显隐（v0.9.25：复用独立 Agent 窗口现成的
-    /// `AgentWindowRoot` / `AgentWindowSidebar`；默认展开、独立持久化）。
-    @State private var sidebarExpanded: Bool =
-        AppPrefs.defaults.object(forKey: "agent.workspace.sidebarExpanded") == nil
-        ? true
-        : AppPrefs.defaults.bool(forKey: "agent.workspace.sidebarExpanded")
     @State private var paneExpanded = false
     /// 面板是因为 Peek 自动展开的（结束时自动收回；用户手动展开的不动）。
     @State private var peekAutoExpanded = false
+
+    private var pane: TabManager? { paneStore.manager }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,17 +28,15 @@ struct AgentWorkspaceView: View {
                 Divider()
             }
             HStack(spacing: 0) {
-                // 两栏布局（v0.9.25）：与浏览器 toolbar 打开的独立 Agent 窗口同一套
-                // AgentWindowRoot（左侧 AgentWindowSidebar：目的地导航 + 会话列表，
-                // 右侧聊天/子页）；工作台此前直接渲染裸 AgentPanel，把现成的侧栏丢了。
+                // 同一套：独立 Agent 窗口（浏览器 toolbar 打开的那个）的根视图
+                // AgentWindowRoot，两栏布局/侧栏/偏好完全复用，不再自绘顶栏。
                 AgentWindowRoot(
                     store: store,
                     conversationStore: conversationStore,
                     onToggleWhiteboard: { WhiteboardPanel.shared.toggle() },
-                    onToggleBall: { AgentBallPanel.shared.toggle() },
-                    sidebarExpanded: $sidebarExpanded)
+                    onToggleBall: { AgentBallPanel.shared.toggle() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if paneExpanded, let pane = paneStore.manager {
+                if paneExpanded, let pane {
                     Divider()
                     paneColumn(pane)
                         .frame(minWidth: 380, idealWidth: 520, maxWidth: .infinity)
@@ -51,11 +45,7 @@ struct AgentWorkspaceView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .toolbar { workspaceToolbar }
         .onAppear { AgentPaneManager.shared.ensure() }
-        .onChange(of: sidebarExpanded) { _, expanded in
-            AppPrefs.defaults.set(expanded, forKey: "agent.workspace.sidebarExpanded")
-        }
         .onChange(of: peek.active?.id) { _, newID in
             if newID != nil {
                 if !paneExpanded { peekAutoExpanded = true }
@@ -95,31 +85,6 @@ struct AgentWorkspaceView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(appAccent.opacity(0.08))
-    }
-
-    @ToolbarContentBuilder
-    private var workspaceToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    paneExpanded.toggle()
-                }
-                if paneExpanded { AgentPaneManager.shared.ensure() }
-            } label: {
-                Label(paneExpanded
-                      ? String(localized: "Hide Browser")
-                      : String(localized: "Show Browser"),
-                      systemImage: paneExpanded
-                      ? "rectangle.compress.vertical"
-                      : "rectangle.expand.vertical")
-            }
-            .help(paneExpanded
-                  ? String(localized: "Hide Browser")
-                  : String(localized: "Show Browser"))
-            Button(String(localized: "Back to Browsing")) {
-                onExit()
-            }
-        }
     }
 
     private func paneColumn(_ pane: TabManager) -> some View {

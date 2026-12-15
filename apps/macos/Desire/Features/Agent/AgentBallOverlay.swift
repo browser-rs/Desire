@@ -234,7 +234,6 @@ struct AgentBallOverlay: View {
         .animation(.spring(response: 0.32, dampingFraction: 0.7), value: state.replyFlash)
         // 拖拽投递（v4）：拖链接/选区文本到球上 → 球放大 + 强调环提示，松手
         // 以带上下文的提示起回合。悬停态优先于普通 hover 缩放。
-        .scaleEffect(dropHover ? 1.16 : hoverScale)
         .overlay {
             if dropHover {
                 Circle()
@@ -290,10 +289,10 @@ struct AgentBallOverlay: View {
     private func dragGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.overlaySpace))
             .onChanged { value in
+                if pressStarted == nil { pressStarted = Date() }
                 guard !state.isExpanded else { return }
                 if dragStartCenter == nil {
                     dragStartCenter = restingCenter(in: size)
-                    pressStarted = Date()
                 }
                 // 按压回弹（v7 精修）：压下/释放都走弹簧，不再瞬时突变。
                 withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) {
@@ -316,6 +315,7 @@ struct AgentBallOverlay: View {
             }
             .onEnded { _ in
                 defer {
+                    pressStarted = nil
                     dragStartCenter = nil
                     dragPos = nil
                     dragged = false
@@ -414,15 +414,16 @@ struct AgentBallOverlay: View {
 
     private func hub(in size: CGSize) -> some View {
         let c = restingCenter(in: size)
-        // 全量盘比 2×2 高得多：窗口里放不下就整体等比缩小（下限 0.6），再放不下就贴着
-        // 窗口内侧收——宁可不挨着球，也不被窗口裁掉一截。
-        let fit = min(1, max(0.6, (size.height - 16) / max(hubHeight, 1)))
+        // 同时约束宽高，避免全览盘在窄窗里横向越界。
+        let fit = max(0.01, min(1,
+            (size.height - 16) / max(hubHeight, 1),
+            (size.width - 16) / max(hubWidth, 1)))
         let shown = hubHeight * fit
         let roomAbove = c.y - ballSize / 2 - 10 - shown >= 8
         let roomBelow = c.y + ballSize / 2 + 10 + shown <= size.height - 8
-        // 与 v3 起的口径一致：上方放得下就放上方，否则放下方（`above` = 实际放在了下方）。
-        let above = !roomAbove && roomBelow
-        var hubY = above
+        // 与 v3 起的口径一致：上方放得下就放上方，否则放下方（`below` = 实际放在了下方）。
+        let below = !roomAbove && roomBelow
+        var hubY = below
             ? c.y + ballSize / 2 + 10 + shown / 2
             : c.y - ballSize / 2 - 10 - shown / 2
         hubY = min(max(hubY, shown / 2 + 8), max(shown / 2 + 8, size.height - shown / 2 - 8))
@@ -434,12 +435,12 @@ struct AgentBallOverlay: View {
                             // 弹入方向 = 从球的一侧进入：盘在球上方时格子自下
                             // 而上浮入（+14），盘在下方时自上而下（-14）——
                             // 此前固定 +14，盘在球下方时方向是反的。
-                            enterOffset: above ? 14 : -14)
+                            enterOffset: below ? -14 : 14)
             .frame(width: hubWidth)
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
             // v5 · 方向 A「绽放」：盘从球的位置弹性放大（锚点朝球一侧）。
             // v6：弹入动画可在设置子页整体关闭（绽放/弹入/掠光全跳过，盘直接出现）。
-            .scaleEffect(hubAppeared || !hubAnimation ? 1 : 0.55, anchor: above ? .bottom : .top)
+            .scaleEffect(hubAppeared || !hubAnimation ? 1 : 0.55, anchor: below ? .top : .bottom)
             // 适配缩放以盘中心为锚：上面按缩放后的尺寸定过位，绕别的锚点会偏。
             .scaleEffect(fit, anchor: .center)
             .animation(hubAnimation ? .spring(response: 0.42, dampingFraction: 0.78) : nil,

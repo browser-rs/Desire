@@ -4,9 +4,13 @@
 > **交付清单与定向验证**：③-1 工作流 2.1（`workflow-flow` 17/17 + workflow-assert 17/17 + E95）；
 > ②-1 searchFiles（`workspace-search` 14/14 + E94）；④-1 任务触发条件（`task-conditions` 15/15）；
 > ④-2 通知历史（`notification-history` 11/11）；①-1 阅读排版（`reader-typography` 10/10）；
-> ⑤-1 视频帧序列导出（`video-frame-export` 17/17，回归 video-animation-export 16/16 待跑）；
+> ⑤-1 视频帧序列导出（`video-frame-export` 17/17，回归 video-animation-export 16/16 通过）；
 > ⑥-1 帧序列编辑器（`image-frame-edit` 14/14）；⑦-1 XLSX 大表（`xlsx-large-sheet` 13/13）；
-> ⑫-1 Rust `.xps/.oxps`（crate 43 测试通过，sidecar-e2e 待跑）。
+> ⑫-1 Rust `.xps/.oxps`（crate 43 测试通过，sidecar-e2e 62/62）。
+> 回归：image-animated-import 12/12、image-animation 9/9、spreadsheet-writeback 27/27、
+> spreadsheet-format 9/9、xlsx-structure 17/17、xlsx-conditional 18/18、xlsx-chart 8/8、
+> xlsx-chart-write 13/13、workflow-edit 15/15、reader-target、webhook-trigger 14/14、
+> task-run-history 13/13 全部通过。
 > **本地闸门**：harness 7534 项全过（批次 A/B/C 核心 + 回归）；Debug 构建零警告。
 > 版本号规则：0.9 段 patch 递增（下一版 `0.9.26`）。
 > **主题**：① 阅读模式排版自定义；② 工作区全文搜索 `searchFiles`；③ **工作流 2.1：条件分支 +

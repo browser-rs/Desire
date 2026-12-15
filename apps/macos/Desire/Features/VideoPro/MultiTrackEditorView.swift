@@ -2893,6 +2893,7 @@ private struct ColorInspector: View {
     let clip: TimelineCore.Clip
     @State private var baseline: TimelineCore.Project?
     @State private var lutError = ""
+    @State private var lutNotice = ""
     @State private var showScopes = false
     @State private var scopeResult: VideoScopeCore.Result?
 
@@ -3024,6 +3025,24 @@ private struct ColorInspector: View {
                         .buttonStyle(.borderless)
                         .font(.system(size: 10))
                 }
+            }
+            HStack(spacing: 6) {
+                Button(String(localized: "Export LUT…")) { exportLUT() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .accessibilityIdentifier("video.lut.export")
+                Button(String(localized: "Apply LUT to All Clips")) { applyLUTToAllClips() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .accessibilityIdentifier("video.lut.applyAll")
+                if !lutNotice.isEmpty {
+                    Text(lutNotice)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer()
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
                       alignment: .leading, spacing: 4) {
@@ -3160,8 +3179,51 @@ private struct ColorInspector: View {
         do {
             try store.importColorLUT(from: url, on: clip.id)
             lutError = ""
+            lutNotice = ""
         } catch {
             lutError = error.localizedDescription
+            lutNotice = ""
+        }
+    }
+
+    /// 把当前片段完整调色烘焙为 .cube（v0.9.28 ⑤-1）。
+    private func exportLUT() {
+        let panel = NSSavePanel()
+        panel.directoryURL = StorageRoot.requiredDownloadsDirectory
+        panel.nameFieldStringValue = "DesireGrade.cube"
+        if let type = UTType(filenameExtension: "cube") { panel.allowedContentTypes = [type] }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            _ = try store.exportLUT(clipID: clip.id, to: url, dimension: 17)
+            lutError = ""
+            lutNotice = String(format: String(localized: "Exported LUT to %@"),
+                               url.lastPathComponent)
+        } catch {
+            lutError = error.localizedDescription
+            lutNotice = ""
+        }
+    }
+
+    /// 选一个 .cube 一次性套到所有视频/图片片段（确认后一步 undo）。
+    private func applyLUTToAllClips() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if let type = UTType(filenameExtension: "cube") { panel.allowedContentTypes = [type] }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Apply LUT to All Clips")
+        alert.informativeText = String(localized: "Apply this LUT to every video clip? One undo reverts all of them.")
+        alert.addButton(withTitle: String(localized: "Apply"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            let count = try store.applyLUTToClips(ids: store.allVideoClipIDs, path: url.path)
+            lutError = ""
+            lutNotice = String(format: String(localized: "Applied LUT to %lld clips"), count)
+        } catch {
+            lutError = error.localizedDescription
+            lutNotice = ""
         }
     }
 }

@@ -2740,6 +2740,18 @@
         }
       ]
     },
+    "video-lut-export": {
+      "what": "调色 3D LUT 烘焙导出 + 跨片段批量复用（v0.9.28 ⑤-1）：cube 头/行数/回放色差/已有 LUT 混合/33³/applylut ids+all+一步 undo/校验",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-lut-export-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "video-frame-export": {
       "what": "VideoPro PNG/JPEG 帧序列导出（尺寸/帧数/范围/调色/拒绝/工程不变/快照/静态闸门）",
       "checks": [

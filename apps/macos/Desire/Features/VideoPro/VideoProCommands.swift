@@ -1183,14 +1183,49 @@ enum VideoProCommands {
         }
     }
 
-    /// 调色（v0.8.89）：op set（默认，缺省字段保持现值）/ preset / clear / lut / lutoff。
+    /// 调色（v0.8.89；v0.9.28 加烘焙导出/批量复用）：
+    /// op set（默认，缺省字段保持现值）/ preset / clear / lut / lutoff / exportlut / applylut。
     /// - set：id + exposure/contrast/saturation/warmth/tint/highlights/shadows/
     ///   sharpen/vignette/lutIntensity（只给要改的字段；全中性自动清除）。
     /// - preset：id + name: none|mono|warm|cool|film|clarity
     /// - lut：id + path（.cube 复制进受管目录）；lutoff：id（移除 LUT）
+    /// - exportlut：id + path + dimension?（2-64 默认 17）+ title?（烘焙当前完整 grade 写出 .cube）
+    /// - applylut：path + ids? 或 allVideoClips?:true（一次性套到多条视频/图片片段，一步 undo）
     private static func colorOp(_ body: [String: Any],
                                 store: VideoEditorStore) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? "set"
+        if op == "applylut" {
+            guard let rawPath = body["path"] as? String, !rawPath.isEmpty else {
+                throw VideoProError(message: "color applylut needs path (.cube)")
+            }
+            let hasAllKey = body["allVideoClips"] != nil && !(body["allVideoClips"] is NSNull)
+            let all = (body["allVideoClips"] as? Bool) == true
+            if hasAllKey, !all {
+                throw VideoProError(message: "allVideoClips must be true when provided")
+            }
+            var ids: [UUID] = []
+            let hasIDsKey = body["ids"] != nil && !(body["ids"] is NSNull)
+            if hasIDsKey {
+                guard let rawIDs = body["ids"] as? [String] else {
+                    throw VideoProError(message: "ids must be an array of clip UUID strings")
+                }
+                for raw in rawIDs {
+                    guard let parsed = UUID(uuidString: raw) else {
+                        throw VideoProError(message: "invalid clip id: \(raw)")
+                    }
+                    ids.append(parsed)
+                }
+            }
+            if all && hasIDsKey {
+                throw VideoProError(message: "applylut takes ids or allVideoClips:true, not both")
+            }
+            guard all || hasIDsKey else {
+                throw VideoProError(message: "applylut needs ids or allVideoClips:true")
+            }
+            let targets = all ? store.allVideoClipIDs : ids
+            let updated = try store.applyLUTToClips(ids: targets, path: rawPath)
+            return ["ok": true, "updated": updated, "allVideoClips": all]
+        }
         guard let id = Self.uuid(body["id"]) else {
             throw VideoProError(message: "color needs id (clip)")
         }
@@ -1252,8 +1287,22 @@ enum VideoProCommands {
             grade.preset = .custom
         case "lutoff":
             grade.lutPath = ""
+        case "exportlut":
+            guard let rawPath = body["path"] as? String, !rawPath.isEmpty else {
+                throw VideoProError(message: "color exportlut needs path (.cube)")
+            }
+            let url = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
+            let dimension = Int(Self.number(body["dimension"]) ?? 17)
+            let title = body["title"] as? String
+            let result = try store.exportLUT(clipID: id, to: url, dimension: dimension,
+                                             title: title)
+            return ["ok": true,
+                    "path": result["path"] ?? url.path,
+                    "dimension": result["dimension"] ?? dimension,
+                    "bytes": result["bytes"] ?? 0,
+                    "title": result["title"] ?? ""]
         default:
-            throw VideoProError(message: "color op must be set|preset|clear|lut|lutoff")
+            throw VideoProError(message: "color op must be set|preset|clear|lut|lutoff|exportlut|applylut")
         }
         guard let next = TimelineCore.setColorGrade(store.project, clipID: id, grade: grade) else {
             throw VideoProError(message: "color rejected")

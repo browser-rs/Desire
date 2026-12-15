@@ -1822,7 +1822,52 @@ nonisolated enum TimelineCore {
             case missingSize, unsupportedSize(Int), badLine(Int), wrongCount(expected: Int, got: Int)
         }
 
+        static let minDimension = 2
         static let maxDimension = 64
+
+        /// `.cube` 文本写出（v0.9.28 ⑤-1）：标准头 + 红最快顶点顺序，
+        /// 每行 `%.6f %.6f %.6f`；TITLE 去引号/换行/控制字符、限 60 字。
+        /// dimension 非法或 rgba 数量不匹配返回空串（调用方已验证）。
+        static func cubeText(title: String, dimension: Int, rgba: [Float]) -> String {
+            guard (minDimension...maxDimension).contains(dimension) else { return "" }
+            let cubeCount = dimension * dimension * dimension
+            guard rgba.count >= cubeCount * 4 else { return "" }
+            let safeTitle = sanitizedCubeTitle(title)
+            var lines: [String] = []
+            lines.reserveCapacity(cubeCount + 4)
+            lines.append("TITLE \"\(safeTitle)\"")
+            lines.append("LUT_3D_SIZE \(dimension)")
+            lines.append("DOMAIN_MIN 0 0 0")
+            lines.append("DOMAIN_MAX 1 1 1")
+            let posix = Locale(identifier: "en_US_POSIX")
+            for index in 0..<cubeCount {
+                let base = index * 4
+                let r = min(1, max(0, Double(rgba[base])))
+                let g = min(1, max(0, Double(rgba[base + 1])))
+                let b = min(1, max(0, Double(rgba[base + 2])))
+                lines.append(String(format: "%.6f %.6f %.6f", locale: posix, r, g, b))
+            }
+            return lines.joined(separator: "\n") + "\n"
+        }
+
+        /// TITLE 清理：去双引号/常见空白控制字符与 #（会截断 parser 注释），
+        /// trim 后限 60 字符；空标题回退 Desire Grade。
+        static func sanitizedCubeTitle(_ raw: String) -> String {
+            var out = ""
+            for ch in raw {
+                if ch == "\"" || ch == "#" || ch.isNewline || ch == "\t" || ch == "\0" {
+                    out.append(" ")
+                } else {
+                    out.append(ch)
+                }
+            }
+            var trimmed = out.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            if trimmed.count > 60 {
+                trimmed = String(trimmed.prefix(60))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return trimmed.isEmpty ? "Desire Grade" : trimmed
+        }
 
         /// 解析 .cube 文本。
         static func parse(_ text: String) -> Result<ColorLUT, ParseError> {

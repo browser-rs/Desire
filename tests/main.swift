@@ -14537,6 +14537,79 @@ func testMediaEditCore() {
     check("LUT：坏行报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 2\n0 0\n") == .failure(.badLine(2)))
     check("LUT：过大报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 65\n") == .failure(.unsupportedSize(65)))
 
+    // .cube 写出（v0.9.28 ⑤-1）：header/顺序/往返/标题清理/边界。
+    let identity2 = TimelineCore.ColorLUT.identity(dimension: 2)
+    let cube2Text = TimelineCore.ColorLUT.cubeText(
+        title: " identity ", dimension: 2, rgba: identity2.rgba)
+    let cube2Lines = cube2Text.split(separator: "\n", omittingEmptySubsequences: false)
+        .map(String.init)
+    check("LUT 写出：标准头与数据行数",
+          cube2Lines.first == "TITLE \"identity\""
+          && cube2Lines.contains("LUT_3D_SIZE 2")
+          && cube2Lines.contains("DOMAIN_MIN 0 0 0")
+          && cube2Lines.contains("DOMAIN_MAX 1 1 1")
+          && cube2Lines.filter { !$0.isEmpty }.count == 8 + 4)
+    let cube2DataLines = cube2Lines.filter { !$0.isEmpty }
+    check("LUT 写出：红最快顶点顺序与 6 位小数",
+          cube2Lines.contains("1.000000 0.000000 0.000000")
+          && cube2Lines.contains("0.000000 1.000000 0.000000")
+          && cube2Lines.contains("0.000000 0.000000 1.000000")
+          && cube2DataLines.last == "1.000000 1.000000 1.000000")
+    if case .success(let parsed2) = TimelineCore.ColorLUT.parse(cube2Text) {
+        check("LUT 写出：identity 往返 title/维度/顶点",
+              parsed2.title == "identity" && parsed2.dimension == 2
+              && parsed2.domainMin == 0 && parsed2.domainMax == 1
+              && parsed2.rgba.count == identity2.rgba.count
+              && zip(parsed2.rgba, identity2.rgba).allSatisfy { abs($0 - $1) < 1e-6 })
+    } else {
+        check("LUT 写出：identity 往返 title/维度/顶点", false)
+    }
+    var randomRGBA = [Float](repeating: 1, count: 3 * 3 * 3 * 4)
+    for index in 0..<(3 * 3 * 3) {
+        randomRGBA[index * 4] = Float(index % 7) / 9
+        randomRGBA[index * 4 + 1] = Float(index % 5) / 8
+        randomRGBA[index * 4 + 2] = Float(index % 3) / 4
+    }
+    let randomText = TimelineCore.ColorLUT.cubeText(title: "random", dimension: 3,
+                                                     rgba: randomRGBA)
+    if case .success(let parsed3) = TimelineCore.ColorLUT.parse(randomText) {
+        let toleranceOK = zip(parsed3.rgba, randomRGBA).allSatisfy { abs($0 - $1) <= 1e-5 }
+        check("LUT 写出：3³ 顶点往返容差 1e-5",
+              parsed3.dimension == 3 && parsed3.rgba.count == randomRGBA.count && toleranceOK)
+    } else {
+        check("LUT 写出：3³ 顶点往返容差 1e-5", false)
+    }
+    let nastyTitle = TimelineCore.ColorLUT.sanitizedCubeTitle(
+        "\"A\"#B\nC\t" + String(repeating: "x", count: 80))
+    check("LUT 写出：TITLE 去引号/换行/# 并限 60 字符",
+          nastyTitle.count <= 60
+          && !nastyTitle.contains("\"")
+          && !nastyTitle.contains("\n")
+          && !nastyTitle.contains("#")
+          && nastyTitle.hasPrefix("A B C x"))
+    check("LUT 写出：空 TITLE 回退 Desire Grade",
+          TimelineCore.ColorLUT.sanitizedCubeTitle(" \n\t ") == "Desire Grade")
+    let nastyCube = TimelineCore.ColorLUT.cubeText(title: "A\"\nB", dimension: 2,
+                                                    rgba: identity2.rgba)
+    if case .success(let parsedTitle) = TimelineCore.ColorLUT.parse(nastyCube) {
+        check("LUT 写出：异常 TITLE 仍可被 parser 往返",
+              parsedTitle.title == "A B")
+    } else {
+        check("LUT 写出：异常 TITLE 仍可被 parser 往返", false)
+    }
+    check("LUT 写出：非法 dimension/顶点不足返回空串",
+          TimelineCore.ColorLUT.cubeText(title: "x", dimension: 1,
+                                         rgba: identity2.rgba).isEmpty
+          && TimelineCore.ColorLUT.cubeText(title: "x", dimension: 65,
+                                            rgba: identity2.rgba).isEmpty
+          && TimelineCore.ColorLUT.cubeText(title: "x", dimension: 2,
+                                            rgba: [1, 1, 1, 1]).isEmpty)
+    check("LUT 写出：写出前 clamp 顶点到 0…1",
+          TimelineCore.ColorLUT.cubeText(title: "clamp", dimension: 2,
+                                         rgba: [2, -1, 0.5, 1]
+                                            + [Float](repeating: 0, count: 7 * 4))
+              .contains("1.000000 0.000000 0.500000"))
+
     // ---- 音频自动化（v0.8.89）：增益 / 闪避 / 速度曲线 ----
     var aclip = TimelineCore.Clip(start: 1, duration: 4, sourceURL: URL(fileURLWithPath: "/tmp/a.m4a"),
                                   volume: 1)

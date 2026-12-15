@@ -165303,6 +165303,86 @@
           }
         }
       }
+    },
+    "Export LUT…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 LUT…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出 LUT…"
+          }
+        }
+      }
+    },
+    "Apply LUT to All Clips": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 LUT 应用到所有片段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將 LUT 套用到所有片段"
+          }
+        }
+      }
+    },
+    "Apply this LUT to every video clip? One undo reverts all of them.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将此 LUT 应用到所有视频片段？一次撤销可全部恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將此 LUT 套用到所有影片片段？一次復原可全部還原。"
+          }
+        }
+      }
+    },
+    "Exported LUT to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 LUT 至 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已匯出 LUT 至 %@"
+          }
+        }
+      }
+    },
+    "Applied LUT to %lld clips": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将 LUT 应用到 %lld 个片段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將 LUT 套用到 %lld 個片段"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

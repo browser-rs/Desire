@@ -11,6 +11,34 @@ import QuartzCore
 /// （AVMutableComposition 按工程实时拼装）/ 导出（HighestQuality 重编码 +
 /// 文字轨经 CoreAnimationTool 烧录；无视频片段则出 m4a）。
 /// 纯编辑操作在 TimelineCore（harness 覆盖）；本文件只管 AVFoundation 侧。
+/// LUT 烘焙导出/批量复用错误（v0.9.28 ⑤-1）。
+nonisolated enum LUTExportError: Error, Equatable, LocalizedError {
+    case clipNotFound
+    case neutralGrade
+    case invalidDimension
+    case lutLoadFailed(String)
+    case lutFileNotFound(String)
+    case badLUT(String)
+    case noClips
+    case unknownClip(String)
+    case writeFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .clipNotFound: return "clip not found"
+        case .neutralGrade: return "grade has no effect"
+        case .invalidDimension: return "LUT dimension must be 2-64"
+        case .lutLoadFailed(let detail): return "LUT load failed: \(detail)"
+        case .lutFileNotFound(let name):
+            return name.isEmpty ? "LUT path is required" : "lut file not found: \(name)"
+        case .badLUT(let detail): return "LUT parse failed: \(detail)"
+        case .noClips: return "no video clips to update"
+        case .unknownClip(let id): return "unknown video clip: \(id)"
+        case .writeFailed(let detail): return "write LUT failed: \(detail)"
+        }
+    }
+}
+
 @MainActor
 final class VideoEditorStore: ObservableObject {
 
@@ -891,6 +919,127 @@ final class VideoEditorStore: ObservableObject {
         guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else { return }
         setTitleStyle(TimelineCore.TitleStyle.applying(preset: preset, to: clip.titleStyle),
                       on: clipID)
+    }
+
+    /// 当前可套 LUT 的片段（视频轨上带源文件的视频/图片，不含文字片段）。
+    var allVideoClipIDs: [UUID] {
+        project.tracks.filter { $0.kind == .video }
+            .flatMap(\.clips)
+            .filter { $0.sourceURL != nil }
+            .map(\.id)
+    }
+
+    /// 把片段当前完整调色（滑杆/预设/已有 LUT 混合）烘焙导出为 .cube
+    /// （v0.9.28 ⑤-1）。全中性拒绝；不改片段原调色；目标已存在先写 .bak。
+    @discardableResult
+    func exportLUT(clipID: UUID, to url: URL, dimension: Int = 17,
+                   title: String? = nil) throws -> [String: Any] {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else {
+            throw LUTExportError.clipNotFound
+        }
+        guard let grade = clip.colorGrade,
+              TimelineCore.ColorGrade.normalize(grade) != nil else {
+            throw LUTExportError.neutralGrade
+        }
+        var existing: TimelineCore.ColorLUT?
+        if !grade.lutPath.isEmpty {
+            do {
+                existing = try ColorGrading.loadLUT(path: grade.lutPath)
+            } catch {
+                throw LUTExportError.lutLoadFailed(error.localizedDescription)
+            }
+        }
+        let baked: TimelineCore.ColorLUT
+        switch ColorGrading.bakedLUT(grade: grade, existingLUT: existing,
+                                     dimension: dimension) {
+        case .success(let lut):
+            baked = lut
+        case .failure(let error):
+            switch error {
+            case .neutralGrade: throw LUTExportError.neutralGrade
+            case .invalidDimension: throw LUTExportError.invalidDimension
+            case .renderFailed: throw LUTExportError.writeFailed("render failed")
+            }
+        }
+        let target = url.standardizedFileURL
+        let titleText = title ?? target.deletingPathExtension().lastPathComponent
+        let cube = TimelineCore.ColorLUT.cubeText(
+            title: titleText, dimension: baked.dimension, rgba: baked.rgba)
+        guard !cube.isEmpty else {
+            throw LUTExportError.writeFailed("empty cube output")
+        }
+        let data = Data(cube.utf8)
+        let partial = URL(fileURLWithPath: target.path + ".partial")
+        do {
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: partial, options: .atomic)
+            if FileManager.default.fileExists(atPath: target.path) {
+                let bak = URL(fileURLWithPath: target.path + ".bak")
+                if FileManager.default.fileExists(atPath: bak.path) {
+                    try? FileManager.default.removeItem(at: bak)
+                }
+                try? FileManager.default.copyItem(at: target, to: bak)
+                _ = try FileManager.default.replaceItemAt(target, withItemAt: partial)
+            } else {
+                try FileManager.default.moveItem(at: partial, to: target)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: partial)
+            throw LUTExportError.writeFailed(error.localizedDescription)
+        }
+        return ["path": target.path, "dimension": baked.dimension,
+                "bytes": data.count, "title": TimelineCore.ColorLUT.sanitizedCubeTitle(titleText)]
+    }
+
+    /// 把指定 .cube 一次性套到多条视频/图片片段（保留各自已有滑杆/预设），
+    /// 只 commit 一次（一步 undo）。ids 为空/含未知或非视频片段 → 整体拒绝不部分写。
+    @discardableResult
+    func applyLUTToClips(ids: [UUID], path: String) throws -> Int {
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw LUTExportError.lutFileNotFound("") }
+        guard !ids.isEmpty else { throw LUTExportError.noClips }
+        let source = URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            throw LUTExportError.lutFileNotFound(source.lastPathComponent)
+        }
+        do {
+            _ = try ColorGrading.loadLUT(path: source.path)
+        } catch {
+            throw LUTExportError.badLUT(error.localizedDescription)
+        }
+        let managed: URL
+        do {
+            managed = try ColorGrading.importLUT(from: source)
+            _ = try ColorGrading.loadLUT(path: managed.path)
+        } catch {
+            throw LUTExportError.badLUT(error.localizedDescription)
+        }
+        var seen = Set<UUID>()
+        let unique = ids.filter { seen.insert($0).inserted }
+        for id in unique {
+            guard let (track, clip) = TimelineCore.clip(project, withID: id),
+                  track.kind == .video, clip.sourceURL != nil else {
+                throw LUTExportError.unknownClip(id.uuidString)
+            }
+        }
+        var updated = project
+        var count = 0
+        for id in unique {
+            guard let (track, clip) = TimelineCore.clip(updated, withID: id),
+                  let trackIndex = updated.tracks.firstIndex(where: { $0.id == track.id }),
+                  let clipIndex = updated.tracks[trackIndex].clips.firstIndex(where: { $0.id == id })
+            else { continue }
+            var grade = clip.colorGrade ?? TimelineCore.ColorGrade()
+            grade.lutPath = managed.path
+            grade.lutIntensity = 1
+            updated.tracks[trackIndex].clips[clipIndex].colorGrade =
+                TimelineCore.ColorGrade.normalize(grade)
+            count += 1
+        }
+        guard count > 0 else { throw LUTExportError.noClips }
+        commit(updated)
+        return count
     }
 
     /// 导入 .cube（复制进受管目录后写入片段）。返回受管路径；失败抛错。

@@ -170,6 +170,8 @@ final class VideoEditorStore: ObservableObject {
     @Published private(set) var exportState: ExportState = .idle
     /// 片段导出 GIF/APNG（v0.9.25 ⑤-1）的独立进度状态。
     @Published private(set) var animationExportState: AnimationExportState = .idle
+    /// 片段导出 PNG/JPEG 帧序列（v0.9.26 ⑤-1）的独立进度状态。
+    @Published private(set) var frameSequenceExportState: AnimationExportState = .idle
     @Published private(set) var canUndo = false
     /// 会话内导出历史（新→旧，cap 8）——对齐下载中心的产物直达体感。
     @Published private(set) var exportHistory: [URL] = []
@@ -181,6 +183,7 @@ final class VideoEditorStore: ObservableObject {
     private var rebuildTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var animationExportTask: Task<Void, Never>?
+    private var frameSequenceExportTask: Task<Void, Never>?
     /// 播放头由观察者推进时不再回写 seek（防回环）。
     private var isScrubbingProgrammatically = false
     /// 是否已把本会话交给系统「正在播放」（媒体键/控制中心）。
@@ -3000,6 +3003,75 @@ final class VideoEditorStore: ObservableObject {
                                    detail: "\(result.format.label) · \(result.width)×\(result.height) · \(result.frames) frames",
                                    artifactURL: result.url.path)
             recordExportHistory(result.url)
+            return result
+        } catch is CancellationError {
+            JobStore.shared.finish(job, state: .cancelled, detail: "Cancelled")
+            throw CancellationError()
+        } catch {
+            JobStore.shared.finish(job, state: .failed, error: error.localizedDescription)
+            throw error
+        }
+    }
+
+    // MARK: - 帧序列导出 PNG / JPEG（v0.9.26 ⑤-1）
+
+    func exportFrameSequence(plan: FrameSequenceExportCore.Plan, directory: URL, prefix: String) {
+        guard !isExportingFrameSequence else { return }
+        frameSequenceExportState = .running(0)
+        let store = self
+        frameSequenceExportTask = Task { [weak self] in
+            do {
+                let result = try await store.runFrameSequenceExport(
+                    plan: plan, directory: directory, prefix: prefix) { fraction in
+                    Task { @MainActor in
+                        store.frameSequenceExportState = .running(min(0.99, fraction))
+                    }
+                }
+                await MainActor.run {
+                    self?.frameSequenceExportState = .done(result.directory)
+                }
+            } catch is CancellationError {
+                await MainActor.run { self?.frameSequenceExportState = .idle }
+            } catch {
+                await MainActor.run {
+                    self?.frameSequenceExportState = .failed(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func cancelFrameSequenceExport() {
+        frameSequenceExportTask?.cancel()
+    }
+
+    func resetFrameSequenceExportState() {
+        if case .running = frameSequenceExportState { return }
+        frameSequenceExportState = .idle
+    }
+
+    var isExportingFrameSequence: Bool {
+        if case .running = frameSequenceExportState { return true }
+        return false
+    }
+
+    /// 执行一次帧序列导出（命令/桥与 UI 共用）：进 Jobs 台账，成功后进 exportHistory。
+    @discardableResult
+    func runFrameSequenceExport(plan: FrameSequenceExportCore.Plan, directory: URL,
+                                prefix: String,
+                                progress: @escaping @Sendable (Double) -> Void) async throws -> FrameSequenceExporter.Result {
+        let snapshot = project
+        let job = JobStore.shared.start(
+            title: String(localized: "Frame sequence export"), kind: .media,
+            detail: "\(plan.format.label) · \(Int(plan.fps))fps · \(plan.maxWidth.pixelWidth.map(String.init) ?? "source")px · \(plan.frameCount) frames",
+            source: "videopro")
+        do {
+            let result = try await FrameSequenceExporter.export(
+                project: snapshot, plan: plan, directory: directory,
+                prefix: prefix, progress: progress)
+            JobStore.shared.finish(job, state: .done,
+                                   detail: "\(result.format.label) · \(result.width)×\(result.height) · \(result.frames) frames · \(result.prefix)",
+                                   artifactURL: result.directory.path)
+            recordExportHistory(result.directory)
             return result
         } catch is CancellationError {
             JobStore.shared.finish(job, state: .cancelled, detail: "Cancelled")

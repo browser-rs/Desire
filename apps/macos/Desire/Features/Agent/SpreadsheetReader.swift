@@ -97,7 +97,7 @@ nonisolated enum SpreadsheetReader {
         let formats = parsed.formats.prefix(maxRows).map { Array($0.prefix(maxCols)) }
         let hasFormatting = formats.contains { row in row.contains { $0 != nil } }
         let cellCount = rows.reduce(0) { $0 + $1.count }
-        let displayRows: [[String]]? = hasFormatting && cellCount <= 1_000_000
+        let displayRows: [[String]]? = hasFormatting && cellCount <= SpreadsheetLimitsCore.maxDisplayFormatCells
             ? SpreadsheetNumberFormatCore.displayRows(rows: rows, formats: formats,
                                                        styles: styles, date1904: date1904)
             : nil
@@ -307,13 +307,13 @@ nonisolated enum SpreadsheetReader {
 
     /// xl/worksheets/sheetN.xml → 行数组（按单元格 r 引用补空位）。
     /// `rowCap` 兜底：超大表提前 abortParsing（已收的行仍然可用）。
-    nonisolated static func parseSheetRows(xml: Data, sharedStrings: [String], rowCap: Int = 5_000) -> [[String]] {
+    nonisolated static func parseSheetRows(xml: Data, sharedStrings: [String], rowCap: Int = 20_000) -> [[String]] {
         parseSheet(xml: xml, sharedStrings: sharedStrings, rowCap: rowCap).rows
     }
 
     /// 行列 + 公式一起解析（v0.9.6 件 7-1）。
     nonisolated static func parseSheet(xml: Data, sharedStrings: [String],
-                                       rowCap: Int = 5_000) -> (rows: [[String]],
+                                       rowCap: Int = 20_000) -> (rows: [[String]],
                                                                 formulas: [String: CellFormula],
                                                                 formats: [[Int?]],
                                                                 rowNumbers: [Int]) {

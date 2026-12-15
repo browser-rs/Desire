@@ -43,67 +43,46 @@ nonisolated enum VideoAnimationExporter {
                        destination: URL,
                        progress: @escaping @Sendable (Double) -> Void) async throws -> Result {
         try Task.checkCancellation()
-        let composed = await VideoEditorStore.composed(for: project)
-        let composition = composed.composition
-        let tracks = composition.tracks(withMediaType: .video)
-        guard !tracks.isEmpty else { throw Failure.noVideo }
-        let natural = tracks.first(where: {
-            $0.naturalSize.width > 0 && $0.naturalSize.height > 0
-        })?.naturalSize ?? CGSize(width: 1280, height: 720)
-        let base = VideoEditorStore.baseRenderSize(project: project, natural: natural)
-        let output = VideoAnimationExportCore.scaledSize(
-            width: Int(base.width.rounded()),
-            height: Int(base.height.rounded()),
-            maxWidth: plan.maxWidth)
-        let renderSize = CGSize(width: output.width, height: output.height)
         let times = VideoAnimationExportCore.frameIndices(plan: plan)
         guard !times.isEmpty else { throw Failure.noVideo }
+        let sampler: TimelineFrameSampler.Session
+        do {
+            sampler = try await TimelineFrameSampler.prepare(
+                project: project, times: times, maxWidth: plan.maxWidth, fps: plan.fps)
+        } catch TimelineFrameSampler.Failure.noVideo {
+            throw Failure.noVideo
+        } catch let failure as TimelineFrameSampler.Failure {
+            if case .renderFailed(let index) = failure {
+                throw Failure.renderFailed(index)
+            }
+            throw Failure.noVideo
+        }
+        let output = sampler.output
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
 
-        let generator = AVAssetImageGenerator(asset: composition)
-        generator.appliesPreferredTrackTransform = false
-        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.01, preferredTimescale: 600)
-        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.01, preferredTimescale: 600)
-        generator.maximumSize = renderSize
-        if let builder = composed.videoConfig {
-            var config = builder(renderSize)
-            config.renderSize = renderSize
-            generator.videoComposition = AVVideoComposition(configuration: config)
-        } else {
-            var config = AVVideoComposition.Configuration()
-            config.renderSize = renderSize
-            config.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.fps))))
-            generator.videoComposition = AVVideoComposition(configuration: config)
-        }
-
         switch plan.format {
         case .gif:
-            return try await exportGIF(generator: generator, times: times, plan: plan,
+            return try await exportGIF(sampler: sampler, plan: plan,
                                        output: output, destination: destination, progress: progress)
         case .apng:
-            return try await exportAPNG(generator: generator, times: times, plan: plan,
+            return try await exportAPNG(sampler: sampler, plan: plan,
                                         output: output, destination: destination, progress: progress)
         }
     }
 
-    private static func image(from generator: AVAssetImageGenerator, at seconds: Double,
+    private static func image(from sampler: TimelineFrameSampler.Session, at seconds: Double,
                               index: Int) async throws -> CGImage {
-        try Task.checkCancellation()
         do {
-            let (image, _) = try await generator.image(
-                at: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
-            if Task.isCancelled { throw CancellationError() }
-            return image
-        } catch is CancellationError {
-            throw CancellationError()
+            return try await TimelineFrameSampler.image(from: sampler, at: seconds, index: index)
+        } catch TimelineFrameSampler.Failure.renderFailed(let failed) {
+            throw Failure.renderFailed(failed)
         } catch {
-            if Task.isCancelled { throw CancellationError() }
-            throw Failure.renderFailed(index + 1)
+            throw error
         }
     }
 
-    private static func exportGIF(generator: AVAssetImageGenerator, times: [Double],
+    private static func exportGIF(sampler: TimelineFrameSampler.Session,
                                   plan: VideoAnimationExportCore.Plan,
                                   output: VideoAnimationExportCore.Size,
                                   destination: URL,
@@ -113,8 +92,9 @@ nonisolated enum VideoAnimationExporter {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         var frames: [URL] = []
+        let times = sampler.times
         for (index, time) in times.enumerated() {
-            let image = try await image(from: generator, at: time, index: index)
+            let image = try await image(from: sampler, at: time, index: index)
             // GIFEncoder 的 ffmpeg 调色按 frame_%05d.png（从 0 连续）找帧。
             let frameURL = directory.appendingPathComponent(
                 String(format: "frame_%05lld.png", index))
@@ -142,11 +122,12 @@ nonisolated enum VideoAnimationExporter {
         }
     }
 
-    private static func exportAPNG(generator: AVAssetImageGenerator, times: [Double],
+    private static func exportAPNG(sampler: TimelineFrameSampler.Session,
                                    plan: VideoAnimationExportCore.Plan,
                                    output: VideoAnimationExportCore.Size,
                                    destination: URL,
                                    progress: @escaping @Sendable (Double) -> Void) async throws -> Result {
+        let times = sampler.times
         let writer: AnimationAPNGWriter
         do {
             writer = try AnimationAPNGWriter(url: destination, loop: plan.loop,
@@ -156,7 +137,7 @@ nonisolated enum VideoAnimationExporter {
         }
         do {
             for (index, time) in times.enumerated() {
-                let image = try await image(from: generator, at: time, index: index)
+                let image = try await image(from: sampler, at: time, index: index)
                 writer.add(image, delay: plan.frameDelay)
                 progress(Double(index + 1) / Double(times.count))
             }

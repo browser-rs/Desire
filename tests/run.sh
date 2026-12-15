@@ -324,6 +324,9 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/FileReadCore.swift
   apps/macos/Desire/Features/Agent/WorkspaceSearchCore.swift
   apps/macos/Desire/Features/Reader/ReaderTypographyCore.swift
+  apps/macos/Desire/Features/VideoPro/FrameSequenceExportCore.swift
+  apps/macos/Desire/Features/ImagePro/FrameSequenceEditCore.swift
+  apps/macos/Desire/Features/Agent/SpreadsheetLimitsCore.swift
   apps/macos/Desire/Features/Agent/DirectoryListCore.swift
   apps/ios/DesireRemote/RemoteModels.swift
   apps/macos/Desire/Features/Agent/AgentApproval.swift

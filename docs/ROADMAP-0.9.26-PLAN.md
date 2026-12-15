@@ -1,7 +1,13 @@
 # v0.9.26 规划稿（2026-12-15）—— 找得全 · 控得住 · 导得出
 
-> **状态**：规划中（待用户过目，未动工）。**基线**：v0.9.25 发版提交 `0be7bc78`（构建 **666**；
-> 云端 release run `49473552732` 已触发，tag 由云端全绿后创建，tag 只存在于远端）。
+> **状态**：实施完成、待发版（分支 `feat/v0.9.26`；基线 v0.9.25 发版提交 `0be7bc78`，构建 666）。
+> **交付清单与定向验证**：③-1 工作流 2.1（`workflow-flow` 17/17 + workflow-assert 17/17 + E95）；
+> ②-1 searchFiles（`workspace-search` 14/14 + E94）；④-1 任务触发条件（`task-conditions` 15/15）；
+> ④-2 通知历史（`notification-history` 11/11）；①-1 阅读排版（`reader-typography` 10/10）；
+> ⑤-1 视频帧序列导出（`video-frame-export` 17/17，回归 video-animation-export 16/16 待跑）；
+> ⑥-1 帧序列编辑器（`image-frame-edit` 14/14）；⑦-1 XLSX 大表（`xlsx-large-sheet` 13/13）；
+> ⑫-1 Rust `.xps/.oxps`（crate 43 测试通过，sidecar-e2e 待跑）。
+> **本地闸门**：harness 7534 项全过（批次 A/B/C 核心 + 回归）；Debug 构建零警告。
 > 版本号规则：0.9 段 patch 递增（下一版 `0.9.26`）。
 > **主题**：① 阅读模式排版自定义；② 工作区全文搜索 `searchFiles`；③ **工作流 2.1：条件分支 +
 > 循环（旗舰）**；④ 任务触发条件表达式 + 通知历史中心；⑤ 视频导出图片序列；⑥ 帧序列编辑器；

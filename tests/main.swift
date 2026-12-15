@@ -10138,20 +10138,20 @@ testTaskConditionCore()
 func testNotificationHistoryCore() {
     let base = Date(timeIntervalSince1970: 1_800_000_000)
     func rec(_ title: String, outcome: String = "delivered", tier: String = "routine",
-             at offset: Double = 0, id: UUID = UUID(), source: String? = "test",
+             offset: Double = 0, id: UUID = UUID(), source: String? = "test",
              body: String = "body") -> NotificationHistoryCore.Record {
         NotificationHistoryCore.Record(id: id, title: title, body: body, tier: tier,
                                        outcome: outcome, createdAt: base.addingTimeInterval(offset),
                                        source: source)
     }
     let first = rec("first", id: UUID())
-    let second = rec("second", outcome: "held", tier: "urgent", at offset: -10)
+    let second = rec("second", outcome: "held", tier: "urgent", offset: -10)
     let appended = NotificationHistoryCore.append([first], new: second)
     check("通知历史：追加新→旧与同 id 去重",
           appended.map(\.title) == ["second", "first"]
           && NotificationHistoryCore.append(appended, new: second).count == 2)
     let many = (0..<205).reduce([NotificationHistoryCore.Record]()) { acc, i in
-        NotificationHistoryCore.append(acc, new: rec("t\(i)", at offset: Double(i)), cap: 200)
+        NotificationHistoryCore.append(acc, new: rec("t\(i)", offset: Double(i)), cap: 200)
     }
     check("通知历史：封顶 200 只留最新",
           many.count == 200 && many.first?.title == "t204" && many.last?.title == "t5")
@@ -29717,6 +29717,153 @@ func testPPTXCropCore() {
           && images[1].crop?.left == 0.1 && images[1].crop?.bottom == 0.15)
 }
 testPPTXCropCore()
+
+func testFrameSequenceExportCore() {
+    let base = FrameSequenceExportCore.plan(rangeStart: nil, rangeEnd: nil,
+                                              timelineDuration: 4)
+    if case .success(let plan) = base {
+        check("帧序列导出：默认计划 PNG/source/12fps/整条 48 帧",
+              plan.format == .png && plan.maxWidth == .source
+              && plan.fps == 12 && abs(plan.start) < 1e-9 && abs(plan.end - 4) < 1e-9
+              && plan.frameCount == 48 && plan.quality == 0.9)
+        let times = FrameSequenceExportCore.frameTimes(plan: plan)
+        check("帧序列导出：帧时间含首不含尾",
+              times.count == 48 && times.first == 0
+              && abs((times.last ?? 0) - 47.0 / 12.0) < 1e-9
+              && times.allSatisfy { $0 < plan.end })
+    } else { check("帧序列导出：默认计划", false); check("帧序列导出：帧时间含首不含尾", false) }
+    if case .success(let clamped) = FrameSequenceExportCore.plan(
+        rangeStart: -1, rangeEnd: 99, timelineDuration: 4, fps: 5, maxWidth: .w480,
+        format: .jpg, quality: 2) {
+        check("帧序列导出：范围夹取/JPEG 质量夹取/帧数",
+              clamped.start == 0 && clamped.end == 4 && clamped.frameCount == 20
+              && clamped.format == .jpg && clamped.maxWidth == .w480
+              && clamped.quality == 1.0)
+    } else { check("帧序列导出：范围夹取", false) }
+    func fails(_ start: Double?, _ end: Double?, _ duration: Double,
+               fps: Double = 12, format: FrameSequenceExportCore.Format = .png)
+        -> FrameSequenceExportCore.Failure? {
+        if case .failure(let f) = FrameSequenceExportCore.plan(
+            rangeStart: start, rangeEnd: end, timelineDuration: duration,
+            fps: fps, format: format) { return f }
+        return nil
+    }
+    check("帧序列导出：空时间线/start≥end/超 120s 拒绝",
+          fails(nil, nil, 0) == .emptyTimeline
+          && fails(2, 2, 10) == .invalidRange
+          && fails(0, 121, 121) == .exceedsDurationLimit)
+    check("帧序列导出：fps 越界与帧数超 1800 拒绝",
+          fails(0, 1, 4, fps: 0) == .invalidFPS
+          && fails(0, 1, 4, fps: 61) == .invalidFPS
+          && fails(0, 120, 120, fps: 60) == .tooManyFrames)
+    check("帧序列导出：文件名 1-based 与前缀消毒",
+          FrameSequenceExportCore.fileName(prefix: "my clip/01", index: 1, format: .png)
+            == "myclip01_00001.png"
+          && FrameSequenceExportCore.fileName(prefix: "", index: 12, format: .jpg)
+            == "frame_00012.jpg"
+          && FrameSequenceExportCore.sanitizePrefix("...").isEmpty == false
+          && FrameSequenceExportCore.sanitizePrefix(String(repeating: "a", count: 100)).count == 64)
+    check("帧序列导出：目标目录校验（不存在/空目录可写，文件/非空拒绝）",
+          FrameSequenceExportCore.validateDestination(exists: false, isDirectory: false, entries: 0) == nil
+          && FrameSequenceExportCore.validateDestination(exists: true, isDirectory: true, entries: 0) == nil
+          && FrameSequenceExportCore.validateDestination(exists: true, isDirectory: false, entries: 0) == .destinationNotDirectory
+          && FrameSequenceExportCore.validateDestination(exists: true, isDirectory: true, entries: 2) == .destinationNotEmpty)
+    check("帧序列导出：宽度缩放只缩不放",
+          FrameSequenceExportCore.scaledSize(width: 640, height: 360, maxWidth: .source)
+            == .init(width: 640, height: 360)
+          && FrameSequenceExportCore.scaledSize(width: 640, height: 360, maxWidth: .w480)
+            == .init(width: 480, height: 270)
+          && FrameSequenceExportCore.scaledSize(width: 320, height: 180, maxWidth: .w1920)
+            == .init(width: 320, height: 180)
+          && FrameSequenceExportCore.MaxWidth(rawOrInt: "source") == .source
+          && FrameSequenceExportCore.MaxWidth(rawOrInt: "1920") == .w1920
+          && FrameSequenceExportCore.MaxWidth(rawOrInt: "500") == nil)
+}
+testFrameSequenceExportCore()
+
+func testFrameSequenceEditCore() {
+    let a = UUID(), b = UUID(), c = UUID()
+    let frames = [FrameSequenceEditCore.Frame(id: a, name: "A", delay: 0.05),
+                  FrameSequenceEditCore.Frame(id: b, name: "B", delay: 0.2),
+                  FrameSequenceEditCore.Frame(id: c, name: "C", delay: nil)]
+    let moved = FrameSequenceEditCore.move(frames, from: 0, to: 2)
+    check("帧序列编辑：移动帧同时携带延时", moved?.map(\.id) == [b, c, a]
+          && moved?.map(\.delay) == [0.2, nil, 0.05]
+          && FrameSequenceEditCore.move(frames, from: 0, to: 9) == nil)
+    let removed = FrameSequenceEditCore.remove(frames, at: 1)
+    check("帧序列编辑：删除保留其他帧，拒绝删最后一帧",
+          removed?.map(\.id) == [a, c]
+          && FrameSequenceEditCore.remove([frames[0]], at: 0) == nil)
+    let dup = FrameSequenceEditCore.duplicate(frames, at: 1, newID: UUID())
+    check("帧序列编辑：复制帧插在其后并复制延时",
+          dup?.count == 4 && dup?[2].id != b && dup?[2].delay == 0.2
+          && dup?[2].name.contains("copy") == true)
+    let maxed = (0..<FrameSequenceEditCore.maxFrames).map {
+        FrameSequenceEditCore.Frame(id: UUID(), name: "F\($0)", delay: nil)
+    }
+    check("帧序列编辑：复制上限 120 拒绝",
+          FrameSequenceEditCore.duplicate(maxed, at: 0) == nil)
+    let set = FrameSequenceEditCore.setDelay(frames, at: 2, seconds: 1.0)
+    check("帧序列编辑：单帧延时从 nil 展开并设置",
+          set?.map(\.delay) == [0.05, 0.2, 1.0]
+          && FrameSequenceEditCore.setDelay(frames, at: 0, seconds: 99)?.first?.delay == 10.0
+          && FrameSequenceEditCore.setDelay(frames, at: 0, seconds: .nan) == nil
+          && FrameSequenceEditCore.setDelay(frames, at: 9, seconds: 1) == nil)
+    check("帧序列编辑：reset 清空延时",
+          FrameSequenceEditCore.resetDelays(frames).allSatisfy { $0.delay == nil })
+    check("帧序列编辑：validate 空/超 120/重复 ID/非法延时",
+          FrameSequenceEditCore.validate(frames: []) == .emptySequence
+          && FrameSequenceEditCore.validate(frames: maxed) == nil
+          && FrameSequenceEditCore.validate(frames: maxed + [maxed[0]]) != nil
+          && FrameSequenceEditCore.validate(frames: [
+            .init(id: a, name: "A", delay: nil), .init(id: a, name: "B", delay: nil)]) == .duplicateID
+          && FrameSequenceEditCore.validate(frames: [
+            .init(id: a, name: "A", delay: 0.01)]) == .invalidDelay)
+    check("帧序列编辑：delaysAligned 补齐/截断/展开",
+          FrameSequenceEditCore.delaysAligned(nil, count: 3, defaultDelay: 0.1) == [0.1, 0.1, 0.1]
+          && FrameSequenceEditCore.delaysAligned([0.2], count: 3, defaultDelay: 0.1) == [0.2, 0.1, 0.1]
+          && FrameSequenceEditCore.delaysAligned([0.2, 0.3, 0.4], count: 2) == [0.2, 0.3])
+    check("帧序列编辑：previewPlan 使用延时并可回落默认",
+          FrameSequenceEditCore.previewPlan(frames: frames) == [
+            .init(id: a, delay: 0.05), .init(id: b, delay: 0.2),
+            .init(id: c, delay: FrameSequenceEditCore.defaultDelay)])
+}
+testFrameSequenceEditCore()
+
+func testSpreadsheetLimitsCore() {
+    check("表格上限：常量 20k/100/1M",
+          SpreadsheetLimitsCore.viewerMaxRows == 20_000
+          && SpreadsheetLimitsCore.viewerMaxCols == 100
+          && SpreadsheetLimitsCore.maxDisplayFormatCells == 1_000_000)
+    check("表格上限：行上限命中 19,999/20,000/20,001",
+          !SpreadsheetLimitsCore.rowCapHit(rowCount: 19_999)
+          && SpreadsheetLimitsCore.rowCapHit(rowCount: 20_000)
+          && SpreadsheetLimitsCore.rowCapHit(rowCount: 20_001))
+    check("表格上限：列上限命中",
+          !SpreadsheetLimitsCore.columnCapHit(columnCount: 99)
+          && SpreadsheetLimitsCore.columnCapHit(columnCount: 100)
+          && SpreadsheetLimitsCore.columnCapHit(columnCount: 101))
+    check("表格上限：xlsx 超行/超列仍允许按格补丁保存",
+          SpreadsheetLimitsCore.savePolicy(isXLSX: true, rowCapHit: true,
+                                           columnCapHit: true) == .allowed)
+    check("表格上限：CSV 超行/超列阻止覆盖保存",
+          SpreadsheetLimitsCore.savePolicy(isXLSX: false, rowCapHit: true,
+                                           columnCapHit: false) == .blockedCSVOverflow
+          && SpreadsheetLimitsCore.savePolicy(isXLSX: false, rowCapHit: false,
+                                              columnCapHit: true) == .blockedColumnOverflow
+          && SpreadsheetLimitsCore.savePolicy(isXLSX: false, rowCapHit: false,
+                                              columnCapHit: false) == .allowed)
+    check("表格上限：状态文案键",
+          SpreadsheetLimitsCore.statusKind(rowCapHit: false, isXLSX: true) == .complete
+          && SpreadsheetLimitsCore.statusKind(rowCapHit: true, isXLSX: true) == .cappedXLSX
+          && SpreadsheetLimitsCore.statusKind(rowCapHit: true, isXLSX: false) == .cappedCSV)
+    check("表格上限：读取上限透传",
+          SpreadsheetLimitsCore.readLimits(isXLSX: true)
+            == .init(maxRows: 20_000, maxCols: 100)
+          && SpreadsheetLimitsCore.readLimits(isXLSX: false)
+            == .init(maxRows: 20_000, maxCols: 100))
+}
+testSpreadsheetLimitsCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

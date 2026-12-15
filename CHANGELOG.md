@@ -1,3 +1,25 @@
+## [Unreleased]
+### Added
+
+- **工作流 2.1：条件分支与循环（v0.9.26 ③-1）**：工作流新增 if/else 与 repeat N（1–50、嵌套 ≤5、执行上限 500），可嵌套并在循环内使用断言；条件复用 7 种断言，循环体失败立即停止并保留失败步/截图/历史；编辑器显示缩进块与次数 Stepper，桥 `workflow/edit` 支持 `replace` 整份保存（编译校验配对/嵌套/断言/次数），`GET /workflow/list` 回显 repeatCount；旧工作流零迁移；E95 + `workflow-flow` 17/17。
+- **工作区全文搜索 searchFiles（v0.9.26 ②-1）**：Agent 新增只读工具 `searchFiles` 与桥 `POST /workspace/search`，支持字面量/正则（防嵌套量词）、glob、wholeWord、caseSensitive、上下文 0–2 行与最多 200 条上限；跳过隐藏/依赖目录、符号链接、二进制与 >2MB 文件，UTF-8/UTF-16/GB18030 解码复用；返回路径:行号+列+上下文与截断/扫描计数；源文件永不修改；E94 + `workspace-search` 14/14。
+- **任务触发条件表达式（v0.9.26 ④-1）**：订阅源/Webhook 触发新增排除词与 AND 条件列表（12 种 op、点/方括号路径、大小写与正则安全校验）；Webhook 条件不匹配返回 200 fired=false reason=conditions-unmet 且不占节流；feed 过滤记录 lastSkipReason；任务编辑表单可编排除词/条件，桥新增 `/agent/tasks/conditions/test` 与 `/agent/tasks/conditions`；E2E `task-conditions` 15/15。
+- **通知历史中心（v0.9.26 ④-2）**：主动通知的 delivered/held/digest 结果持久化（封顶 200，遵守预览脱敏），设置 ▸ 通知与 Agent 收件箱可打开「Notification History」搜索/按 tier/outcome 过滤/清空；桥 `GET /notifications/history`、`POST /notifications/history/clear`；离屏快照 `notificationhistory`；E2E 11/11。
+- **阅读模式排版自定义（v0.9.26 ①-1）**：阅读器新增字体族（System/Serif/Sans/Mono）、版心（Narrow 560/Normal 680/Wide 820）与左对齐/两端对齐，支持按站点只记忆差异项；桥 `GET/POST /reader/settings`、`POST /reader/settings/clear-site`，`GET /reader` 返回 style 摘要；E2E `reader-typography` 10/10。
+- **VideoPro 导出图片序列（v0.9.26 ⑤-1）**：命令 `exportframes`/导出菜单「Export Frame Sequence…」把时间线范围按 fps（1–60）、宽度（source/320…1920）与 PNG/JPEG（质量 0.5–1）输出编号帧到空目录（≤120 秒/1800 帧，失败/取消清理本次文件，共享合成器与调色/转场/文字）；E2E `video-frame-export` 17/17。
+- **ImagePro 帧序列编辑器（v0.9.26 ⑥-1）**：动图帧序列可列表查看缩略图/序号/单帧延时，上移下移/复制/删除/重置延时与逐帧预览；所有操作可撤销（撤销快照含 frameSequence/frameDelays），上限 120 帧；导出菜单「Edit Frame Sequence…」与桥 `image/edit frames`；E2E `image-frame-edit` 14/14。
+- **XLSX 大表支持 20,000 行（v0.9.26 ⑦-1）**：表格查看器可编辑上限从 5,000 提到 20,000 行/100 列，xlsx 保存继续按格补丁保留未载入尾部，CSV/TSV 超限阻止覆盖保存；状态条显示上限提示；E2E `xlsx-large-sheet` 13/13（6,000 行读/编辑/尾部保留，20,001 行截断）。
+- **XPS / OpenXPS 文档提取（v0.9.26 ⑫-1）**：Rust extract 新增 `.xps`/`.oxps`（按 FixedDocumentSequence→FixedDocument→FixedPage 顺序抽取 Glyphs UnicodeString，每页 `## Page N`、返回 pageCount，忽略媒体/脚本），`readDocument` 侧路由并显示 Pages；crate 43 测试全过，`sidecar-e2e` 增 2 项。
+
+
+
+
+
+
+
+
+
+
 ## [v0.9.25] - 2026-12-15
 ### Fixed
 

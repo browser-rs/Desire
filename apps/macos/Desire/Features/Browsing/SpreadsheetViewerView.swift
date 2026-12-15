@@ -178,11 +178,13 @@ struct SpreadsheetViewerView: View {
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let sheet: SpreadsheetReader.Sheet?
+            let limits = SpreadsheetLimitsCore.readLimits(isXLSX: ext == "xlsx")
             if ext == "xlsx" {
                 sheet = SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: activeSheetIndex,
-                                                   maxRows: 5_000, maxCols: 100)
+                                                   maxRows: limits.maxRows, maxCols: limits.maxCols)
             } else {
-                sheet = SpreadsheetReader.readCSV(from: fileURL, maxRows: 5_000, maxCols: 100)
+                sheet = SpreadsheetReader.readCSV(from: fileURL, maxRows: limits.maxRows,
+                                                  maxCols: limits.maxCols)
             }
             DispatchQueue.main.async {
                 guard let sheet else {
@@ -207,8 +209,10 @@ struct SpreadsheetViewerView: View {
                 } else {
                     sheetDisplayRows.removeValue(forKey: activeSheetIndex)
                 }
-                rowCapHit = sheet.rows.count >= 5_000
-                columnCapHit = (sheet.rows.first?.count ?? 0) >= 100
+                rowCapHit = sheet.truncatedRows > 0
+                    || SpreadsheetLimitsCore.rowCapHit(rowCount: sheet.rows.count)
+                columnCapHit = SpreadsheetLimitsCore.columnCapHit(
+                    columnCount: sheet.rows.first?.count ?? 0)
                 canUndo = false
                 canRedo = false
                 selectionAnchor = nil
@@ -226,9 +230,14 @@ struct SpreadsheetViewerView: View {
         let ext = fileURL.pathExtension.lowercased()
         // CSV/TSV 没有原始 XML 可做"只改编辑格"的补丁；超过查看上限时整表
         // 重写会把未载入的行/列写没。xlsx 走按格补丁，未载入部分原样保留。
-        if !isXLSX, rowCapHit || columnCapHit {
+        switch SpreadsheetLimitsCore.savePolicy(isXLSX: isXLSX,
+                                                rowCapHit: rowCapHit,
+                                                columnCapHit: columnCapHit) {
+        case .blockedCSVOverflow, .blockedColumnOverflow:
             flash(String(localized: "This table is larger than the editable view; saving is blocked to avoid data loss."))
             return
+        case .allowed:
+            break
         }
         if isXLSX {
             // 共享/数组公式首版只读：先给出具体格号，别让按格补丁写坏整组语义。
@@ -303,11 +312,16 @@ struct SpreadsheetViewerView: View {
             if let cached = sheetBuffers[sheet.index] {
                 payload.append((sheet.name, cached.rows))
             } else if isXLSX,
-                      let read = SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheet.index,
-                                                            maxRows: 5_000, maxCols: 100) {
+                      let read = SpreadsheetReader.readXLSX(
+                        from: fileURL, sheetIndex: sheet.index,
+                        maxRows: SpreadsheetLimitsCore.viewerMaxRows,
+                        maxCols: SpreadsheetLimitsCore.viewerMaxCols) {
                 payload.append((sheet.name, read.rows))
             } else if !isXLSX,
-                      let read = SpreadsheetReader.readCSV(from: fileURL, maxRows: 5_000, maxCols: 100) {
+                      let read = SpreadsheetReader.readCSV(
+                        from: fileURL,
+                        maxRows: SpreadsheetLimitsCore.viewerMaxRows,
+                        maxCols: SpreadsheetLimitsCore.viewerMaxCols) {
                 payload.append((sheet.name, read.rows))
             }
         }
@@ -1264,8 +1278,8 @@ struct SpreadsheetViewerView: View {
                     .font(.system(size: 10, design: .monospaced))
                 if rowCapHit || columnCapHit {
                     Text(isXLSX
-                         ? String(localized: "Showing the first rows/columns; the rest is preserved on save")
-                         : String(localized: "Showing the first rows/columns; editing is read-only for this file"))
+                         ? String(localized: "Showing the first \(SpreadsheetLimitsCore.viewerMaxRows) rows / \(SpreadsheetLimitsCore.viewerMaxCols) cols; the rest is preserved on save")
+                         : String(localized: "Showing the first \(SpreadsheetLimitsCore.viewerMaxRows) rows / \(SpreadsheetLimitsCore.viewerMaxCols) cols; editing is read-only for this file"))
                         .font(.system(size: 10))
                         .foregroundStyle(.orange)
                         .lineLimit(1)

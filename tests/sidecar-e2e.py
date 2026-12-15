@@ -424,6 +424,56 @@ def main():
               and "ODG 图形标题" in text and "STYLES-SECRET" not in text,
               (r.get("ok"), result.get("kind"), text[:240]))
 
+        # XPS / OpenXPS（v0.9.26 ⑫-1）：fdseq → fdoc → fpage，Glyphs 按 XML 顺序；忽略媒体。
+        xps = os.path.join(tmp, "sample.xps")
+        with zipfile.ZipFile(xps, "w") as archive:
+            archive.writestr(
+                "FixedDocumentSequence.fdseq",
+                '<FixedDocumentSequence xmlns="http://schemas.microsoft.com/xps/2005/06">'
+                '<DocumentReference Source="/Documents/1/FixedDocument.fdoc"/></FixedDocumentSequence>')
+            archive.writestr(
+                "Documents/1/FixedDocument.fdoc",
+                '<FixedDocument xmlns="http://schemas.microsoft.com/xps/2005/06">'
+                '<PageContent Source="/Documents/1/Pages/1.fpage"/>'
+                '<PageContent Source="/Documents/1/Pages/2.fpage"/></FixedDocument>')
+            archive.writestr(
+                "Documents/1/Pages/1.fpage",
+                '<FixedPage xmlns="http://schemas.microsoft.com/xps/2005/06">'
+                '<Glyphs UnicodeString="XPS 第一页"/></FixedPage>')
+            archive.writestr(
+                "Documents/1/Pages/2.fpage",
+                '<FixedPage xmlns="http://schemas.microsoft.com/xps/2005/06">'
+                '<Glyphs UnicodeString="Second page"/></FixedPage>')
+            archive.writestr("Resources/evil.js", "evil()")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": xps}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 xps 分页与 Glyphs、忽略脚本",
+              r.get("ok") is True and result.get("kind") == "xps"
+              and result.get("pageCount") == 2
+              and "## Page 1" in text and "XPS 第一页" in text
+              and "## Page 2" in text and "Second page" in text
+              and "evil()" not in text,
+              (r.get("ok"), result.get("pageCount"), text[:240]))
+        oxps = os.path.join(tmp, "sample.oxps")
+        with zipfile.ZipFile(oxps, "w") as archive:
+            archive.writestr(
+                "FixedDocumentSequence.fdseq",
+                '<FixedDocumentSequence><DocumentReference Source="/Documents/1/FixedDocument.fdoc"/></FixedDocumentSequence>')
+            archive.writestr(
+                "Documents/1/FixedDocument.fdoc",
+                '<FixedDocument><PageContent Source="/Documents/1/Pages/1.fpage"/></FixedDocument>')
+            archive.writestr(
+                "Documents/1/Pages/1.fpage",
+                '<FixedPage><Glyphs UnicodeString="OpenXPS 文本"/></FixedPage>')
+        r = call("/sidecar/run", {"command": "document", "args": {"path": oxps}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 oxps",
+              r.get("ok") is True and result.get("kind") == "oxps"
+              and result.get("pageCount") == 1 and "OpenXPS 文本" in text,
+              (r.get("ok"), result.get("kind"), text[:200]))
+
         epub = os.path.join(tmp, "sample.epub")
         with zipfile.ZipFile(epub, "w") as archive:
             archive.writestr(

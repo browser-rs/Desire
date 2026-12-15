@@ -27,7 +27,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing (odt/odp/odg), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing (odt/odp/odg), EPUB (epub), XPS/OpenXPS (xps/oxps), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -108,6 +108,11 @@ impl Extension for Document {
         ("odp", text, None, slides, None)
       }
       "odg" => ("odg", odg(file)?, None, 0, None),
+      "xps" | "oxps" => {
+        let (text, pages) = xps(file)?;
+        let kind = if extension == "oxps" { "oxps" } else { "xps" };
+        (kind, text, None, 0, Some(json!({"pageCount": pages})))
+      }
       "rtf" => ("rtf", rtf_document(file)?, None, 0, None),
       "epub" => ("epub", epub(file)?, None, 0, None),
       "eml" => {
@@ -154,7 +159,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg, xps/oxps, epub, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };
@@ -657,6 +662,113 @@ fn odp(path: &Path) -> Result<(String, usize), ExtError> {
 
 fn odg(path: &Path) -> Result<String, ExtError> {
   Ok(odf_presentation_text(path, false)?.0)
+}
+
+// MARK: - XPS / OpenXPS
+
+/// XPS / OpenXPS 取文（v0.9.26 ⑫-1）：固定页顺序
+/// `FixedDocumentSequence.fdseq` → DocumentReference Source 指向的 `.fdoc` →
+/// PageContent Source 指向的 `.fpage`；按 XML 顺序抽取 `<Glyphs UnicodeString="…">`，
+/// 每页输出 `## Page N`。只读这些 XML 部件，忽略媒体/脚本。
+fn xps(path: &Path) -> Result<(String, usize), ExtError> {
+  let fdseq = xps_xml(path, "FixedDocumentSequence.fdseq")?;
+  let mut document_parts: Vec<String> = Vec::new();
+  {
+    let mut reader = quick_xml::Reader::from_str(&fdseq);
+    loop {
+      match reader.read_event() {
+        Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+          if local_name(event.name().as_ref()) == "DocumentReference"
+            && let Some(source) = attribute(&event, "Source")
+          {
+            document_parts.push(source);
+          }
+        }
+        Ok(quick_xml::events::Event::Eof) => break,
+        Err(error) => return Err(ExtError::Failed(format!("xps fdseq xml: {error}"))),
+        _ => {}
+      }
+    }
+  }
+  if document_parts.is_empty() {
+    return Err(ExtError::Failed("xps has no document references".into()));
+  }
+  let mut page_parts: Vec<String> = Vec::new();
+  for document in document_parts {
+    let document_xml = xps_xml(path, &document)?;
+    let mut reader = quick_xml::Reader::from_str(&document_xml);
+    let mut found = 0usize;
+    loop {
+      match reader.read_event() {
+        Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+          if local_name(event.name().as_ref()) == "PageContent"
+            && let Some(source) = attribute(&event, "Source")
+          {
+            page_parts.push(source);
+            found += 1;
+          }
+        }
+        Ok(quick_xml::events::Event::Eof) => break,
+        Err(error) => return Err(ExtError::Failed(format!("xps fdoc xml: {error}"))),
+        _ => {}
+      }
+    }
+    if found == 0 {
+      return Err(ExtError::Failed(format!(
+        "xps document has no pages: {document}"
+      )));
+    }
+  }
+  let mut out = String::new();
+  for (index, page) in page_parts.iter().enumerate() {
+    let page_xml = xps_xml(path, page)?;
+    let mut reader = quick_xml::Reader::from_str(&page_xml);
+    let mut text = String::new();
+    loop {
+      match reader.read_event() {
+        Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+          if local_name(event.name().as_ref()) == "Glyphs"
+            && let Some(unicode) = attribute(&event, "UnicodeString")
+          {
+            text.push_str(&unicode);
+          }
+        }
+        Ok(quick_xml::events::Event::Eof) => break,
+        Err(error) => return Err(ExtError::Failed(format!("xps fpage xml: {error}"))),
+        _ => {}
+      }
+    }
+    if !out.is_empty() {
+      out.push('\n');
+    }
+    out.push_str(&format!("## Page {}\n", index + 1));
+    let trimmed = collapse_blank_lines(&text);
+    out.push_str(trimmed.trim());
+    if !out.ends_with('\n') {
+      out.push('\n');
+    }
+  }
+  Ok((out.trim_end().to_string(), page_parts.len()))
+}
+
+/// 读 XPS 包内 XML：按条目名精确匹配；Source 可能带前导 `/`，zip 条目通常不带；
+/// 再退一步按大小写不敏感的后缀匹配（不同打包器路径大小写不一致）。
+fn xps_xml(path: &Path, part: &str) -> Result<String, ExtError> {
+  let normalized = part.trim_start_matches('/').replace('\\', "/");
+  if let Ok(xml) = zip_entry(path, &normalized) {
+    return Ok(xml);
+  }
+  if let Ok(xml) = zip_entry(path, part) {
+    return Ok(xml);
+  }
+  let target = normalized.to_ascii_lowercase();
+  for name in zip_names(path)? {
+    let candidate = name.trim_start_matches('/').replace('\\', "/");
+    if candidate.to_ascii_lowercase() == target {
+      return zip_entry(path, &name);
+    }
+  }
+  Err(ExtError::Failed(format!("missing xps part {part}")))
 }
 
 // MARK: - EPUB
@@ -3017,5 +3129,91 @@ mod odp_odg_tests {
     assert!(text.contains("节点 A → 节点 B"), "{text}");
     assert!(!text.contains("隐藏批注"), "{text}");
     assert!(!text.contains("STYLES-SECRET"), "{text}");
+  }
+}
+
+#[cfg(test)]
+mod xps_tests {
+  use super::*;
+  use std::io::Write;
+
+  fn write_zip(files: &[(&str, &str)]) -> std::path::PathBuf {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+      "desire-extract-xps-test-{}-{}-{sequence}.zip",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut writer = zip::ZipWriter::new(file);
+    for (name, body) in files {
+      writer
+        .start_file(*name, zip::write::SimpleFileOptions::default())
+        .unwrap();
+      writer.write_all(body.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+    path
+  }
+
+  #[test]
+  fn xps_extracts_pages_and_glyphs_in_order() {
+    let path = write_zip(&[
+      (
+        "FixedDocumentSequence.fdseq",
+        r#"<FixedDocumentSequence xmlns="http://schemas.microsoft.com/xps/2005/06">
+  <DocumentReference Source="/Documents/1/FixedDocument.fdoc"/>
+</FixedDocumentSequence>"#,
+      ),
+      (
+        "Documents/1/FixedDocument.fdoc",
+        r#"<FixedDocument xmlns="http://schemas.microsoft.com/xps/2005/06">
+  <PageContent Source="/Documents/1/Pages/1.fpage"/>
+  <PageContent Source="/Documents/1/Pages/2.fpage"/>
+</FixedDocument>"#,
+      ),
+      (
+        "Documents/1/Pages/1.fpage",
+        r#"<FixedPage xmlns="http://schemas.microsoft.com/xps/2005/06">
+  <Glyphs UnicodeString="Quarterly "/><Glyphs UnicodeString="Report"/>
+  <Path Data="M0,0"/>
+</FixedPage>"#,
+      ),
+      (
+        "Documents/1/Pages/2.fpage",
+        r#"<FixedPage xmlns="http://schemas.microsoft.com/xps/2005/06">
+  <Glyphs UnicodeString="Page two text"/>
+</FixedPage>"#,
+      ),
+      ("Resources/Script.js", "evil()"),
+    ]);
+    let (text, pages) = xps(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(pages, 2, "{text}");
+    assert!(text.contains("## Page 1"), "{text}");
+    assert!(text.contains("Quarterly Report"), "{text}");
+    assert!(text.contains("## Page 2"), "{text}");
+    assert!(text.contains("Page two text"), "{text}");
+    assert!(!text.contains("evil()"), "{text}");
+  }
+
+  #[test]
+  fn xps_rejects_missing_or_empty_pages() {
+    let missing = write_zip(&[("FixedDocumentSequence.fdseq", "<FixedDocumentSequence/>")]);
+    assert!(xps(&missing).is_err());
+    let _ = std::fs::remove_file(&missing);
+    let no_pages = write_zip(&[
+      (
+        "FixedDocumentSequence.fdseq",
+        r#"<FixedDocumentSequence><DocumentReference Source="/Documents/1/FixedDocument.fdoc"/></FixedDocumentSequence>"#,
+      ),
+      ("Documents/1/FixedDocument.fdoc", "<FixedDocument/>"),
+    ]);
+    assert!(xps(&no_pages).is_err());
+    let _ = std::fs::remove_file(&no_pages);
   }
 }

@@ -454,6 +454,8 @@ enum VideoProCommands {
                 return try await export(body, store: store)
             case "exportanimation":
                 return try await exportAnimationOp(body, store: store)
+            case "exportframes":
+                return try await exportFramesOp(body, store: store)
             case "addsubtitles":
                 guard let path = body["path"] as? String, !path.isEmpty else {
                     return ["error": "addsubtitles needs path (.srt/.vtt/.ass)"]
@@ -742,7 +744,7 @@ enum VideoProCommands {
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "subtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
-        "recipe", "exportsegments", "exportanimation",
+        "recipe", "exportsegments", "exportanimation", "exportframes",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -2147,6 +2149,60 @@ enum VideoProCommands {
                 "start": result.start, "end": result.end, "fps": result.fps,
                 "loop": result.loop, "duration": result.end - result.start,
                 "usedFFmpeg": result.usedFFmpeg]
+    }
+
+    /// 导出 PNG / JPEG 帧序列（v0.9.26 ⑤-1）：directory 必须为空/不存在；
+    /// range/fps/maxWidth 校验在 FrameSequenceExportCore。
+    private static func exportFramesOp(_ body: [String: Any],
+                                       store: VideoEditorStore) async throws -> [String: Any] {
+        guard let rawDirectory = body["directory"] as? String, !rawDirectory.isEmpty else {
+            throw VideoProError(message: "exportframes needs directory")
+        }
+        let formatRaw = ((body["format"] as? String) ?? "png").lowercased()
+        let format: FrameSequenceExportCore.Format
+        if let parsed = FrameSequenceExportCore.Format(rawValue: formatRaw) {
+            format = parsed
+        } else if formatRaw == "jpeg" {
+            format = .jpg
+        } else {
+            throw VideoProError(message: "format must be png or jpg")
+        }
+        let fps = Self.number(body["fps"]) ?? FrameSequenceExportCore.defaultFPS
+        let widthText: String
+        if let raw = body["maxWidth"] as? String {
+            widthText = raw
+        } else if let number = Self.number(body["maxWidth"]) {
+            widthText = String(Int(number))
+        } else {
+            widthText = "source"
+        }
+        guard let maxWidth = FrameSequenceExportCore.MaxWidth(rawOrInt: widthText) else {
+            throw VideoProError(message: "maxWidth must be source|320|480|640|960|1280|1920")
+        }
+        let quality = Self.number(body["quality"])
+        let duration = TimelineCore.projectDuration(store.project)
+        let planned = FrameSequenceExportCore.plan(
+            rangeStart: Self.number(body["start"]),
+            rangeEnd: Self.number(body["end"]),
+            timelineDuration: duration, fps: fps, maxWidth: maxWidth,
+            format: format, quality: quality)
+        let plan: FrameSequenceExportCore.Plan
+        switch planned {
+        case .failure(let failure):
+            throw VideoProError(message: "exportframes rejected: \(failure.rawValue)")
+        case .success(let success):
+            plan = success
+        }
+        let directory = URL(fileURLWithPath: (rawDirectory as NSString).expandingTildeInPath)
+        let prefix = (body["prefix"] as? String) ?? store.project.title
+        let result = try await store.runFrameSequenceExport(
+            plan: plan, directory: directory, prefix: prefix, progress: { _ in })
+        return ["ok": true, "directory": result.directory.path,
+                "path": result.directory.path, "prefix": result.prefix,
+                "format": result.format.rawValue, "frames": result.frames,
+                "width": result.width, "height": result.height,
+                "start": result.start, "end": result.end, "fps": result.fps,
+                "quality": result.quality, "duration": result.end - result.start]
     }
 
     /// 不入队时**合成只构建一次**、逐段复用；queue=true 逐段入队（每段各建合成）。

@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.26", highlights: [
+            .init(icon: "arrow.triangle.branch",
+                  title: String(localized: "Workflows that branch and repeat"),
+                  detail: String(localized: "Add if/else conditions and repeat blocks to a workflow — nested, capped and validated, with loop results and failure screenshots kept in run history. Existing workflows keep working unchanged.")),
+            .init(icon: "magnifyingglass",
+                  title: String(localized: "Search a whole workspace"),
+                  detail: String(localized: "The new searchFiles tool searches text across files with literal or regex matching, glob filters, whole-word and context lines, skipping binaries, huge files and dependency folders — read-only.")),
+            .init(icon: "line.3.horizontal.decrease.circle",
+                  title: String(localized: "Triggers with conditions"),
+                  detail: String(localized: "Feeds and webhooks can filter by exclude keywords and AND rules on JSON fields — equals, contains, numeric comparisons, regex and more — with a test endpoint and readable skip reasons.")),
+            .init(icon: "bell.badge",
+                  title: String(localized: "Notification history"),
+                  detail: String(localized: "Delivered, held and digest notifications are recorded locally (up to 200), searchable and filterable from Settings and the Agent Inbox, with redacted previews preserved.")),
+            .init(icon: "doc.richtext",
+                  title: String(localized: "Reader typography"),
+                  detail: String(localized: "Choose a reader font family, page width and justification, globally or per site, with only differences from the global settings stored per site.")),
+            .init(icon: "film.stack",
+                  title: String(localized: "Frame sequences, out and in"),
+                  detail: String(localized: "Export a VideoPro range as numbered PNG or JPEG frames, edit imported frame sequences frame by frame with per-frame delays, and open spreadsheets up to 20,000 rows.")),
+        ]),
         .init(version: "0.9.25", highlights: [
             .init(icon: "checklist",
                   title: String(localized: "Workflows that prove they worked"),

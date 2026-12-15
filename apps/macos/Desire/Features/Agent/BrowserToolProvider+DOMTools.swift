@@ -3862,7 +3862,7 @@ extension BrowserToolProvider {
                 let ext = fileURL.pathExtension.lowercased()
                 // EPUB（v0.9.3 可选轨道 ③）/ ODP/ODG（v0.9.25 ⑫-1）：zip + 内部 XML
                 // 取文，只走随包 Rust 提取器（textutil 不支持这些容器）。
-                if ["epub", "odp", "odg"].contains(ext) {
+                if ["epub", "odp", "odg", "xps", "oxps"].contains(ext) {
                     guard FileManager.default.fileExists(atPath: fileURL.path) else {
                         return Self.fail("File not found: \(fileURL.path)")
                     }
@@ -3872,6 +3872,10 @@ extension BrowserToolProvider {
                         var out = "Document text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
                         if ext == "odp", let slides = value["slideCount"] as? Int, slides > 0 {
                             out += "\n\nSlides: \(slides)"
+                        }
+                        if ext == "xps" || ext == "oxps",
+                           let pages = value["pageCount"] as? Int, pages > 0 {
+                            out += "\n\nPages: \(pages)"
                         }
                         return out
                     }

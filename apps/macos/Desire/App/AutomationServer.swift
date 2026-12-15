@@ -570,7 +570,7 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
         ep("POST", "/video/multicam/autosync", "Auto-sync the open multicam group from the first 60 seconds of audio; writes offsets once (one undo)", example: "-d '{}'")
@@ -10769,6 +10769,89 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("videoanimation-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videoframes" {
+            // 帧序列导出弹层（v0.9.26 ⑤-1）：纯内容视图 + 夹具时长，动作 no-op。
+            let size = NSSize(width: max(380, width ?? 440), height: max(300, height ?? 430))
+            let hostView = NSHostingView(
+                rootView: AnyView(FrameSequenceSheetContent(
+                    duration: 6.0, state: .idle, defaultPrefix: "demo",
+                    initialDirectory: "/tmp/frames",
+                    onExport: { _, _, _ in }, onCancelRunning: {},
+                    onReveal: { _ in }, onDone: {}))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("videoframes-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imageframes" {
+            // 帧序列编辑器（v0.9.26 ⑥-1）：夹具三帧 + 逐帧延时，动作 no-op。
+            func makeFrame(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage? {
+                guard let ctx = CGContext(data: nil, width: 64, height: 64,
+                                          bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                    return nil
+                }
+                ctx.setFillColor(CGColor(red: r, green: g, blue: b, alpha: 1))
+                ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+                return ctx.makeImage()
+            }
+            let frames: [CGImage] = [makeFrame(0.9, 0.2, 0.2),
+                                     makeFrame(0.2, 0.8, 0.3),
+                                     makeFrame(0.2, 0.4, 0.95)].compactMap { $0 }
+            guard let firstFrame = frames.first else { return ["error": "fixture image failed"] }
+            let document = ImageEditorDocument(image: firstFrame, name: "Fixture")
+            if frames.count >= 3 {
+                document.importAnimatedFrames(frames, frameDuration: 0.1,
+                                              frameDelays: [0.05, 0.2, 0.05])
+            }
+            let size = NSSize(width: max(480, width ?? 620), height: max(360, height ?? 500))
+            let hostView = NSHostingView(
+                rootView: AnyView(ImageFrameSequenceSheet(document: document, onClose: {}))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("imageframes-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "frames": frames.count,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "notificationhistory" {
             let now = Date()

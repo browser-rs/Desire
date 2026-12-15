@@ -145,6 +145,9 @@ final class ImageEditorDocument: ObservableObject {
         var selection: ImageEditorSelection
         var canvasSize: CGSize
         var cropRect: CGRect? = nil
+        /// 帧序列/逐帧延时（v0.9.26 ⑥-1）：撤销恢复序列编辑；旧状态 nil 安全。
+        var frameSequence: [UUID]? = nil
+        var frameDelays: [Double]? = nil
     }
 
     // MARK: - 初始化
@@ -359,7 +362,9 @@ final class ImageEditorDocument: ObservableObject {
                                  masks: masks, groups: groups,
                                  activeLayerID: activeLayerID,
                                  selection: selection, canvasSize: canvasSize,
-                                 cropRect: cropRect)))
+                                 cropRect: cropRect,
+                                 frameSequence: frameSequence,
+                                 frameDelays: frameDelays)))
     }
 
     /// 入栈 + 预算：全量快照按 maxHistory、补丁按条数与字节总预算（384MB）
@@ -436,7 +441,9 @@ final class ImageEditorDocument: ObservableObject {
                                             bitmaps: bitmaps, masks: masks,
                                             groups: groups, activeLayerID: activeLayerID,
                                             selection: selection, canvasSize: canvasSize,
-                                            cropRect: cropRect)))
+                                            cropRect: cropRect,
+                                            frameSequence: frameSequence,
+                                            frameDelays: frameDelays)))
             restore(snapshot)
         case .patch(let patch):
             if let restored = applyingPatch(patch, useBefore: true) {
@@ -495,6 +502,8 @@ final class ImageEditorDocument: ObservableObject {
         selection = snapshot.selection
         canvasSize = snapshot.canvasSize
         cropRect = snapshot.cropRect
+        frameSequence = snapshot.frameSequence
+        frameDelays = snapshot.frameDelays
         compositeCache = nil
     }
 
@@ -1232,6 +1241,135 @@ final class ImageEditorDocument: ObservableObject {
         guard let small = ImageTransforms.resized(bitmap, width: w, height: h) else { return nil }
         thumbnailCache[id] = (revision, small)
         return small
+    }
+
+    // MARK: - 帧序列编辑（v0.9.26 ⑥-1）
+
+    /// 当前帧列表（无 frameSequence 的普通文档返回空数组）。
+    func frameSequenceFrames() -> [FrameSequenceEditCore.Frame] {
+        guard let ids = frameSequence, !ids.isEmpty else { return [] }
+        let names = Dictionary(uniqueKeysWithValues: layers.map { ($0.id, $0.name) })
+        let delays = frameDelays.flatMap { $0.count == ids.count ? $0 : nil }
+        return FrameSequenceEditCore.frames(ids: ids, names: names, delays: delays)
+    }
+
+    private var uniformFrameDefault: Double {
+        suggestedFrameAnimationDuration ?? FrameSequenceEditCore.defaultDelay
+    }
+
+    private func commitFrameSequence(title: String, ids: [UUID], delays: [Double]?) -> Bool {
+        guard ids.count >= 1, ids.count <= FrameSequenceEditCore.maxFrames else { return false }
+        if let delays, delays.count != ids.count { return false }
+        if let delay = delays?.first(where: { !$0.isFinite || $0 < FrameSequenceEditCore.minDelay || $0 > FrameSequenceEditCore.maxDelay }) {
+            _ = delay
+            return false
+        }
+        pushHistory(title)
+        frameSequence = ids
+        frameDelays = delays
+        compositeCache = nil
+        commit()
+        return true
+    }
+
+    @discardableResult
+    func moveFrame(from: Int, to: Int) -> FrameSequenceEditCore.Failure? {
+        guard let ids = frameSequence, !ids.isEmpty else { return .noSequence }
+        guard ids.indices.contains(from), ids.indices.contains(to) else { return .indexOutOfRange }
+        guard from != to else { return nil }
+        var nextIDs = ids
+        let moved = nextIDs.remove(at: from)
+        nextIDs.insert(moved, at: to)
+        var nextDelays: [Double]?
+        if frameDelays != nil {
+            var delays = FrameSequenceEditCore.delaysAligned(
+                frameDelays, count: ids.count, defaultDelay: uniformFrameDefault)
+            let movedDelay = delays.remove(at: from)
+            delays.insert(movedDelay, at: to)
+            nextDelays = delays
+        }
+        guard commitFrameSequence(title: "Move Frame", ids: nextIDs, delays: nextDelays) else {
+            return .indexOutOfRange
+        }
+        return nil
+    }
+
+    @discardableResult
+    func deleteFrame(at index: Int) -> FrameSequenceEditCore.Failure? {
+        guard let ids = frameSequence, !ids.isEmpty else { return .noSequence }
+        guard ids.indices.contains(index) else { return .indexOutOfRange }
+        guard ids.count > 1 else { return .emptySequence }
+        var nextIDs = ids
+        nextIDs.remove(at: index)
+        var nextDelays: [Double]?
+        if frameDelays != nil {
+            var delays = FrameSequenceEditCore.delaysAligned(
+                frameDelays, count: ids.count, defaultDelay: uniformFrameDefault)
+            delays.remove(at: index)
+            nextDelays = delays
+        }
+        guard commitFrameSequence(title: "Delete Frame", ids: nextIDs, delays: nextDelays) else {
+            return .emptySequence
+        }
+        return nil
+    }
+
+    @discardableResult
+    func duplicateFrame(at index: Int) -> FrameSequenceEditCore.Failure? {
+        guard let ids = frameSequence, !ids.isEmpty else { return .noSequence }
+        guard ids.indices.contains(index) else { return .indexOutOfRange }
+        guard ids.count < FrameSequenceEditCore.maxFrames else { return .tooManyFrames }
+        guard let source = layers.first(where: { $0.id == ids[index] }) else {
+            return .indexOutOfRange
+        }
+        pushHistory("Duplicate Frame")
+        var copy = source
+        copy.id = UUID()
+        copy.name = "\(source.name) copy"
+        let sourceLayerIndex = layers.firstIndex(where: { $0.id == source.id }) ?? (layers.count - 1)
+        layers.insert(copy, at: sourceLayerIndex + 1)
+        if let bitmap = bitmaps[source.id] { bitmaps[copy.id] = bitmap }
+        if let mask = masks[source.id] { masks[copy.id] = mask }
+        var nextIDs = ids
+        nextIDs.insert(copy.id, at: index + 1)
+        var nextDelays: [Double]?
+        if frameDelays != nil {
+            var delays = FrameSequenceEditCore.delaysAligned(
+                frameDelays, count: ids.count, defaultDelay: uniformFrameDefault)
+            delays.insert(delays[index], at: index + 1)
+            nextDelays = delays
+        }
+        frameSequence = nextIDs
+        frameDelays = nextDelays
+        compositeCache = nil
+        commit()
+        return nil
+    }
+
+    @discardableResult
+    func setFrameDelay(at index: Int, seconds: Double) -> FrameSequenceEditCore.Failure? {
+        guard let ids = frameSequence, !ids.isEmpty else { return .noSequence }
+        guard ids.indices.contains(index) else { return .indexOutOfRange }
+        guard let clamped = FrameSequenceEditCore.clampedDelay(seconds) else {
+            return .invalidDelay
+        }
+        var delays = FrameSequenceEditCore.delaysAligned(
+            frameDelays, count: ids.count, defaultDelay: uniformFrameDefault)
+        delays[index] = clamped
+        guard commitFrameSequence(title: "Frame Delay", ids: ids, delays: delays) else {
+            return .invalidDelay
+        }
+        return nil
+    }
+
+    @discardableResult
+    func resetFrameDelays() -> FrameSequenceEditCore.Failure? {
+        guard let ids = frameSequence, !ids.isEmpty else { return .noSequence }
+        guard frameDelays != nil else { return nil }
+        guard commitFrameSequence(title: "Reset Frame Timing", ids: ids, delays: nil) else {
+            return .invalidDelay
+        }
+        return nil
     }
 
     /// 拖拽排序：传入"自下而上"的新顺序。

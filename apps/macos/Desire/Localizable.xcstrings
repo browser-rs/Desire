@@ -163191,6 +163191,390 @@
           }
         }
       }
+    },
+    "Changes apply immediately and can be undone from the History panel.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改立即生效，可在历史面板撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改立即生效，可在歷史面板撤銷。"
+          }
+        }
+      }
+    },
+    "Edit Frame Sequence": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑帧序列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯幀序列"
+          }
+        }
+      }
+    },
+    "Edit Frame Sequence…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑帧序列…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯幀序列…"
+          }
+        }
+      }
+    },
+    "Empty folder for the frames": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于存放帧序列的空文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用於存放幀序列的空文件夾"
+          }
+        }
+      }
+    },
+    "Export Frame Sequence": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出帧序列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出幀序列"
+          }
+        }
+      }
+    },
+    "Export Frame Sequence…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出帧序列…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出幀序列…"
+          }
+        }
+      }
+    },
+    "Frame sequence export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帧序列导出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幀序列導出"
+          }
+        }
+      }
+    },
+    "JPEG quality": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 质量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 質量"
+          }
+        }
+      }
+    },
+    "Numbered PNG/JPEG files into an empty folder. No audio. Max 120 seconds / 1800 frames.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将编号 PNG/JPEG 图片写入空文件夹。无音频。最长 120 秒 / 1800 帧。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將編號 PNG/JPEG 圖片寫入空文件夾。無音頻。最長 120 秒 / 1800 幀。"
+          }
+        }
+      }
+    },
+    "Play Preview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放預覽"
+          }
+        }
+      }
+    },
+    "Reset Timing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置延时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置延時"
+          }
+        }
+      }
+    },
+    "This document has no frame sequence. Import an animated image first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文档没有帧序列。请先导入动图。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文檔沒有幀序列。請先導入動圖。"
+          }
+        }
+      }
+    },
+    "Workflows that branch and repeat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会分支、会循环的工作流"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會分支、會循環的工作流"
+          }
+        }
+      }
+    },
+    "Add if/else conditions and repeat blocks to a workflow — nested, capped and validated, with loop results and failure screenshots kept in run history. Existing workflows keep working unchanged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流支持 if/else 条件与 repeat 循环块——可嵌套、有上限并统一校验，循环结果与失败截图保留在运行历史中；旧工作流无需迁移。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流支持 if/else 條件與 repeat 循環塊——可嵌套、有上限並統一校驗，循環結果與失敗截圖保留在運行歷史中；舊工作流無需遷移。"
+          }
+        }
+      }
+    },
+    "Search a whole workspace": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索整个工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索整個工作區"
+          }
+        }
+      }
+    },
+    "The new searchFiles tool searches text across files with literal or regex matching, glob filters, whole-word and context lines, skipping binaries, huge files and dependency folders — read-only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的 searchFiles 工具支持字面量/正则、glob、全词与上下文行，跳过二进制、超大文件与依赖目录——只读不改源文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的 searchFiles 工具支持字面量/正則、glob、全詞與上下文行，跳過二進制、超大文件與依賴目錄——只讀不改源文件。"
+          }
+        }
+      }
+    },
+    "Triggers with conditions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带条件的触发器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帶條件的觸發器"
+          }
+        }
+      }
+    },
+    "Feeds and webhooks can filter by exclude keywords and AND rules on JSON fields — equals, contains, numeric comparisons, regex and more — with a test endpoint and readable skip reasons.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅源与 Webhook 可用排除词和 JSON 字段 AND 条件过滤——等于、包含、数值比较、正则等——支持条件测试与可读的跳过原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訂閱源與 Webhook 可用排除詞和 JSON 字段 AND 條件過濾——等於、包含、數值比較、正則等——支持條件測試與可讀的跳過原因。"
+          }
+        }
+      }
+    },
+    "Notification history": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知历史"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知歷史"
+          }
+        }
+      }
+    },
+    "Delivered, held and digest notifications are recorded locally (up to 200), searchable and filterable from Settings and the Agent Inbox, with redacted previews preserved.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已送达、被扣留与摘要通知保存在本地（最多 200 条），可在设置与 Agent 收件箱中搜索/过滤，预览脱敏保持生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已送達、被扣留與摘要通知保存在本地（最多 200 條），可在設置與 Agent 收件箱中搜索/過濾，預覽脫敏保持生效。"
+          }
+        }
+      }
+    },
+    "Reader typography": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读排版"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閱讀排版"
+          }
+        }
+      }
+    },
+    "Choose a reader font family, page width and justification, globally or per site, with only differences from the global settings stored per site.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读模式可选字体族、版心宽度与两端对齐，全局或按站点记住，站点只保存与全局不同的项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閱讀模式可選字體族、版心寬度與兩端對齊，全局或按站點記住，站點只保存與全局不同的項。"
+          }
+        }
+      }
+    },
+    "Frame sequences, out and in": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帧序列导出与编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幀序列導出與編輯"
+          }
+        }
+      }
+    },
+    "Export a VideoPro range as numbered PNG or JPEG frames, edit imported frame sequences frame by frame with per-frame delays, and open spreadsheets up to 20,000 rows.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 可把时间线范围导出为编号 PNG/JPEG 帧，导入的动图帧序列可逐帧调整延时与顺序，表格查看器支持到 20,000 行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 可把時間線範圍導出為編號 PNG/JPEG 幀，導入的動圖幀序列可逐幀調整延時與順序，表格查看器支持到 20,000 行。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

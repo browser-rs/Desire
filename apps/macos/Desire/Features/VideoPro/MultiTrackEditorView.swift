@@ -39,6 +39,7 @@ struct MultiTrackEditorView: View {
     @State private var audioFXEditor: UUID?
     /// 片段导出 GIF/APNG 弹层（v0.9.25 ⑤-1）。
     @State private var showAnimationSheet = false
+    @State private var showFrameSequenceSheet = false
     /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
     @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
     private var sidebarCollapsed = false
@@ -111,6 +112,9 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showAnimationSheet) {
             VideoAnimationSheet(store: store)
+        }
+        .sheet(isPresented: $showFrameSequenceSheet) {
+            FrameSequenceSheet(store: store)
         }
         .sheet(item: $renamingMarker) { marker in
             VStack(alignment: .leading, spacing: 12) {
@@ -1117,6 +1121,11 @@ struct MultiTrackEditorView: View {
                     }
                     .disabled(store.projectDuration <= 0)
                     .accessibilityIdentifier("video.export.animation")
+                    Button(String(localized: "Export Frame Sequence…")) {
+                        showFrameSequenceSheet = true
+                    }
+                    .disabled(store.projectDuration <= 0)
+                    .accessibilityIdentifier("video.export.frames")
                 } label: {
                     Label(presetSummary, systemImage: "slider.horizontal.3")
                 }

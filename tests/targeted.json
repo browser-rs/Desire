@@ -2619,6 +2619,42 @@
           "timeout": 180
         }
       ]
+    },
+    "video-frame-export": {
+      "what": "VideoPro PNG/JPEG 帧序列导出（尺寸/帧数/范围/调色/拒绝/工程不变/快照/静态闸门）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-frame-export-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
+    "image-frame-edit": {
+      "what": "ImagePro 帧序列编辑器（list/move/duplicate/delay/delete/reset/undo/120 上限/普通图/快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-frame-edit-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
+    "xlsx-large-sheet": {
+      "what": "XLSX 大表 20,000 行（6k 读取/尾部写回/20,001 截断/CSV 上限）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/xlsx-large-sheet-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

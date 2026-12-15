@@ -28,6 +28,8 @@ struct ImageEditorView: View {
     @State private var showExportSheet = false
     /// 逐帧动画导出弹层（v0.9.21 ⑥-1）。
     @State private var showFrameAnimationSheet = false
+    /// 帧序列编辑弹层（v0.9.26 ⑥-1）。
+    @State private var showFrameSequenceSheet = false
     @State private var showStackSheet = false
     @State private var showPrintSheet = false
     @State private var showAI = false
@@ -436,6 +438,9 @@ struct ImageEditorView: View {
                 Button(String(localized: "Export as TIFF…")) { export(as: "tiff") }
                 Button(String(localized: "Export as PSD…")) { export(as: "psd") }
                 Button(String(localized: "Export Frame Animation…")) { showFrameAnimationSheet = true }
+                Button(String(localized: "Edit Frame Sequence…")) { showFrameSequenceSheet = true }
+                    .disabled(session.document.frameSequence == nil)
+                    .accessibilityIdentifier("image.export.frames")
                 Divider()
                 Button(String(localized: "Export and Add to VideoPro")) { exportToVideoPro() }
                 Divider()
@@ -448,6 +453,11 @@ struct ImageEditorView: View {
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .help(String(localized: "Export"))
+            .sheet(isPresented: $showFrameSequenceSheet) {
+                ImageFrameSequenceSheet(document: session.document) {
+                    showFrameSequenceSheet = false
+                }
+            }
             .sheet(isPresented: $showFrameAnimationSheet) {
                 FrameAnimationSheet(
                     visibleLayers: session.document.frameSequence?.count

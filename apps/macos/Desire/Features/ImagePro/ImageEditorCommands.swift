@@ -1296,6 +1296,76 @@ enum ImageEditorCommands {
                     return ["error": "No image on the clipboard (or provide path/base64)"]
                 }
                 return ["ok": true, "layer": id.uuidString]
+            case "frames":
+                // 帧序列编辑（v0.9.26 ⑥-1）：list / move / delete / duplicate / delay / reset。
+                let op = (body["op"] as? String ?? "list").lowercased()
+                func payload() -> [String: Any] {
+                    let frames = document.frameSequenceFrames()
+                    let rows: [[String: Any]] = frames.map { frame in
+                        var row: [String: Any] = ["id": frame.id.uuidString, "name": frame.name]
+                        if let delay = frame.delay { row["delay"] = delay } else { row["delay"] = NSNull() }
+                        return row
+                    }
+                    var out: [String: Any] = [
+                        "ok": true, "frames": rows, "count": frames.count,
+                        "hasSequence": document.frameSequence != nil,
+                    ]
+                    if let delays = document.frameDelays {
+                        out["frameDelays"] = delays
+                    } else {
+                        out["frameDelays"] = NSNull()
+                    }
+                    return out
+                }
+                guard document.frameSequence != nil else {
+                    if op == "list" { return payload() }
+                    return ["error": FrameSequenceEditCore.Failure.noSequence.rawValue]
+                }
+                switch op {
+                case "list":
+                    return payload()
+                case "move":
+                    guard let from = Self.number(body["from"]).map({ Int($0) }),
+                          let to = Self.number(body["to"]).map({ Int($0) }) else {
+                        return ["error": "move needs from and to"]
+                    }
+                    if let failure = document.moveFrame(from: from, to: to) {
+                        return ["error": failure.rawValue]
+                    }
+                    return payload()
+                case "delete":
+                    guard let index = Self.number(body["index"] ?? body["at"]).map({ Int($0) }) else {
+                        return ["error": "delete needs index"]
+                    }
+                    if let failure = document.deleteFrame(at: index) {
+                        return ["error": failure.rawValue]
+                    }
+                    return payload()
+                case "duplicate":
+                    guard let index = Self.number(body["index"] ?? body["at"]).map({ Int($0) }) else {
+                        return ["error": "duplicate needs index"]
+                    }
+                    if let failure = document.duplicateFrame(at: index) {
+                        return ["error": failure.rawValue]
+                    }
+                    return payload()
+                case "delay":
+                    guard let index = Self.number(body["index"] ?? body["at"]).map({ Int($0) }),
+                          let seconds = Self.number(body["seconds"]) else {
+                        return ["error": "delay needs index and seconds"]
+                    }
+                    if let failure = document.setFrameDelay(at: index, seconds: seconds) {
+                        return ["error": failure.rawValue]
+                    }
+                    return payload()
+                case "reset":
+                    if let failure = document.resetFrameDelays() {
+                        return ["error": failure.rawValue]
+                    }
+                    return payload()
+                default:
+                    return ["error": "frames op must be list|move|delete|duplicate|delay|reset"]
+                }
             case "exportanimation":
                 // 逐帧动画（v0.9.21 ⑥-1）：可见图层逐帧导出 GIF / APNG。
                 guard let path = body["path"] as? String, !path.isEmpty else {

@@ -164503,6 +164503,70 @@
           }
         }
       }
+    },
+    "Add Comment…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加批注…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加批注…"
+          }
+        }
+      }
+    },
+    "Modern comments aren't supported": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持现代批注"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持現代批注"
+          }
+        }
+      }
+    },
+    "Comment added · backup: .pptx.bak": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加批注 · 备份：.pptx.bak"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加批注 · 備份：.pptx.bak"
+          }
+        }
+      }
+    },
+    "Comment deleted · backup: .pptx.bak": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除批注 · 备份：.pptx.bak"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已刪除批注 · 備份：.pptx.bak"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

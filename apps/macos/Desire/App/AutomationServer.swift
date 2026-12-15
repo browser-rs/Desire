@@ -609,7 +609,8 @@ final class AutomationServer {
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
         ep("POST", "/documents/pdf/compare", "Compare two PDFs by page text (v0.9.25 ⑦-1): page-by-page same/changed/added/removed + line diffs + Markdown report; encrypted PDFs refused", params: ["a:string", "b:string", "ignoreWhitespace?:bool", "ignoreCase?:bool"], example: #"-d '{"a":"/tmp/old.pdf","b":"/tmp/new.pdf"}'"#)
         ep("POST", "/documents/pptx/crop-image", "Crop a PPTX picture (v0.9.25 ⑦-2): rectangular a:srcRect l/t/r/b fractions 0–0.49 (opposite sums ≤0.98; zero/nil removes crop); in-place save keeps .pptx.bak + zip/readback checks, inPlace=false writes output", params: ["path:string", "slide:int (1-based presentation order)", "imageIndex:int (0-based on that slide)", "crop?:{l,t,r,b}", "inPlace?:bool (default true)", "output?:string"], example: #"-d '{"path":"/tmp/deck.pptx","slide":2,"imageIndex":0,"crop":{"l":0.1,"t":0.05,"r":0.1,"b":0.05}}'"#)
-        ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes) — same reader as the presentation viewer", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
+        ep("POST", "/documents/pptx/comments", "Read/add/delete legacy PPTX slide comments (v0.9.27 ⑦-1): p:cmLst + ppt/commentAuthors.xml; add {op:add,text,author?,slide} / delete {op:delete,slide,idx}; in-place saves keep .pptx.bak, inPlace=false writes output; modern threaded comments are rejected without touching the file", params: ["path:string", "slide:int (1-based presentation order)", "op:add|delete", "idx?:int (existing comment id for delete)", "text?:string (add)", "author?:string (add; default Desire User)", "inPlace?:bool (default true)", "output?:string"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"op":"add","text":"Tighten this slide","author":"Reviewer"}'"#)
+        ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes, comments) — same reader as the presentation viewer; returns comments/commentCount/commentsUnsupported", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/reexport", "Re-export a .pptx preserving slide images to a new file (never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck-out.pptx"}'"#)
         ep("POST", "/documents/presentation/export-pdf", "Render visible slides (text + images, viewer layout) to PDF or self-contained HTML (v0.9.22 ⑦-2; never overwrites)", params: ["path:string", "output:string", "format?:pdf|html", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck.pdf"}'"#)
@@ -4233,6 +4234,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.jsonValidate(body))
             case ("POST", "/documents/pdf/compare"):
                 return try Self.json(await Self.pdfCompareEndpoint(body))
+            case ("POST", "/documents/pptx/comments"):
+                return try Self.json(Self.pptxCommentsEndpoint(body))
             case ("POST", "/documents/pptx/crop-image"):
                 return try Self.json(Self.pptxCropEndpoint(body))
             case ("POST", "/documents/presentation"):
@@ -10750,6 +10753,40 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = StorageRoot.directory.appendingPathComponent("imagestack-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "pptxcomments" {
+            // PPTX 批注 sheet（v0.9.27 ⑦-1）：夹具文本/作者，不触发磁盘写入。
+            let size = NSSize(width: max(380, width ?? 420), height: max(300, height ?? 360))
+            let hostView = NSHostingView(
+                rootView: AnyView(PPTXCommentSheet(
+                    fileURL: URL(fileURLWithPath: "/tmp/fixture.pptx"),
+                    slideIndex: 1,
+                    initialText: "Tighten this slide and add the launch date.",
+                    initialAuthor: "Reviewer",
+                    onSaved: { _ in }))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("pptxcomments-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

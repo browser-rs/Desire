@@ -40,6 +40,9 @@ nonisolated enum PresentationReader {
         // 这里只取 v0.9.20 留在 `<p:sldId>` 上的旧标记，与放映顺序一一对应，只为认旧文件。
         let legacyHidden = PPTXSlideStructureCore.entries(presentationText)?.map(\.hidden) ?? []
 
+        let authorsXML = unzipEntry(url, PPTXCommentCore.authorsPartPath)
+            .flatMap { String(data: $0, encoding: .utf8) }
+        let authors = authorsXML.map(PPTXCommentCore.parseAuthors) ?? [:]
         var slides: [PresentationSlide] = []
         let limit = min(order.count, max(1, maxSlides))
         for (offset, rID) in order.prefix(limit).enumerated() {
@@ -51,10 +54,31 @@ nonisolated enum PresentationReader {
             slide.hidden = PPTXSlideStructureCore.isHidden(
                 legacyFlag: legacyHidden.indices.contains(offset) && legacyHidden[offset],
                 slideXML: slideXML)
+            var slideRelsXML: String?
             if let relsEntry = relsEntry(forSlideEntry: entry),
                let relsData = unzipEntry(url, relsEntry),
                let relsXML = String(data: relsData, encoding: .utf8) {
+                slideRelsXML = relsXML
                 slide.images = PPTXImageCore.images(slideXML: slideXML, relsXML: relsXML)
+            }
+            if PPTXCommentCore.hasModernComments(slideXML: slideXML, relsXML: slideRelsXML) {
+                slide.commentsUnsupported = true
+            } else if let relsXML = slideRelsXML,
+                      let target = PPTXCommentCore.commentsTarget(inRelsXML: relsXML) {
+                if PPTXCommentCore.isModernCommentPart(target) {
+                    slide.commentsUnsupported = true
+                } else {
+                    let commentEntry = "ppt/" + normalize(target)
+                    if let commentData = unzipEntry(url, commentEntry),
+                       let commentXML = String(data: commentData, encoding: .utf8) {
+                        if PPTXCommentCore.hasModernCommentXML(commentXML) {
+                            slide.commentsUnsupported = true
+                        } else {
+                            slide.comments = PPTXCommentCore.parseComments(
+                                commentXML, slideIndex: offset + 1, authors: authors).comments
+                        }
+                    }
+                }
             }
             if includeNotes, let notesEntry = notesEntry(forSlideEntry: entry, archive: url),
                let notesData = unzipEntry(url, notesEntry),

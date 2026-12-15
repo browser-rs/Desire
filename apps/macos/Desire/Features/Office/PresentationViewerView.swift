@@ -31,6 +31,8 @@ struct PresentationViewerView: View {
     @State private var pendingDelete: Int?
     /// 图片裁剪 sheet（v0.9.25 ⑦-2）。
     @State private var cropRequest: PresentationCropRequest?
+    /// 添加批注 sheet（v0.9.27 ⑦-1）。
+    @State private var commentRequest: PresentationCommentRequest?
 
     private struct PresentationCropRequest: Identifiable {
         let id = UUID()
@@ -38,6 +40,11 @@ struct PresentationViewerView: View {
         let pictureIndex: Int
         let name: String
         let initialCrop: PPTXCropCore.Crop?
+    }
+
+    private struct PresentationCommentRequest: Identifiable {
+        let id = UUID()
+        let slideIndex: Int
     }
 
     var body: some View {
@@ -81,6 +88,13 @@ struct PresentationViewerView: View {
                 load()
                 flash(String(localized: "Slide text saved · backup: .pptx.bak"))
             }
+        }
+        .sheet(item: $commentRequest) { req in
+            PPTXCommentSheet(fileURL: fileURL, slideIndex: req.slideIndex) { note in
+                flash(note)
+                load()
+            }
+            .id(req.id)
         }
         .sheet(item: $cropRequest) { req in
             PPTXCropSheet(fileURL: fileURL, slideIndex: req.slideIndex,
@@ -206,6 +220,12 @@ struct PresentationViewerView: View {
             if fileURL.pathExtension.lowercased() == "pptx" {
                 Button(String(localized: "Edit Text…")) { showTextEditor = true }
                     .disabled(document == nil)
+                Button(String(localized: "Add Comment…")) {
+                    if let first = document?.slides.first {
+                        commentRequest = PresentationCommentRequest(slideIndex: first.index)
+                    }
+                }
+                .disabled(document == nil)
                 Button(String(localized: "Insert Image Slide…")) { insertImageSlide() }
                     .disabled(document == nil || exporting)
                 Divider()
@@ -330,6 +350,21 @@ struct PresentationViewerView: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
                 .padding(.leading, 30)
             }
+            if slide.commentsUnsupported {
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.bubble")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.orange)
+                    Text(String(localized: "Modern comments aren't supported"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.orange)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 30)
+                .accessibilityIdentifier("pptx.comments.unsupported.\(slide.index)")
+            } else if !slide.comments.isEmpty {
+                commentsSection(slide)
+            }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .textBackgroundColor)))
@@ -365,10 +400,94 @@ struct PresentationViewerView: View {
         .accessibilityChildren { slideActions(slide) }
     }
 
+    private func commentsSection(_ slide: PresentationSlide) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: "text.bubble")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                Text(String(localized: "Comments"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button(String(localized: "Add Comment…")) {
+                    commentRequest = PresentationCommentRequest(slideIndex: slide.index)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("pptx.comments.add.\(slide.index)")
+            }
+            ForEach(Array(slide.comments.enumerated()), id: \.element.id) { _, comment in
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "text.bubble.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            Text(comment.author.isEmpty ? "Author \(comment.authorId)" : comment.author)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            if let date = comment.date, !date.isEmpty {
+                                Text(date)
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Text(comment.text)
+                            .font(.system(size: 11.5))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Spacer(minLength: 0)
+                    Button(String(localized: "Delete")) { deleteComment(slide: slide, comment: comment) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("pptx.comments.delete.\(slide.index).\(comment.id)")
+                }
+                .padding(7)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.07)))
+                .accessibilityIdentifier("pptx.comments.row.\(slide.index).\(comment.id)")
+            }
+        }
+        .padding(.leading, 30)
+        .accessibilityIdentifier("pptx.comments.section")
+    }
+
+    private func deleteComment(slide: PresentationSlide, comment: PPTXCommentCore.Comment) {
+        let source = fileURL
+        let slideIndex = slide.index
+        let idx = comment.id
+        Task { @MainActor in
+            let outcome = await Task.detached {
+                Result { try PPTXCommentPatcher.delete(from: source, slideIndex: slideIndex,
+                                                       idx: idx, inPlace: true) }
+            }.value
+            switch outcome {
+            case .success(let result):
+                let backupName = result.backupPath.map { ($0 as NSString).lastPathComponent }
+                    ?? ".pptx.bak"
+                flash(String(localized: "Comment deleted · backup: \(backupName)"))
+                load()
+            case .failure(let error):
+                flash(error.localizedDescription)
+            }
+        }
+    }
+
     /// 右键菜单与 ⋯ 菜单的菜单项（只对 .pptx 显示）。
     @ViewBuilder
     private func slideActions(_ slide: PresentationSlide) -> some View {
         if isRestructurable {
+            Button(String(localized: "Add Comment…")) {
+                commentRequest = PresentationCommentRequest(slideIndex: slide.index)
+            }
+            .disabled(slide.commentsUnsupported)
+            .accessibilityIdentifier("pptx.comments.add.menu.\(slide.index)")
+            Divider()
             Button(String(localized: "Duplicate Slide")) {
                 restructure(.duplicate(slide.index - 1))
             }

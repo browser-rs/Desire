@@ -38,6 +38,14 @@ extension AutomationServer {
                     return row
                 }
             }
+            let commentRows: [[String: Any]] = document.slides.flatMap { slide in
+                slide.comments.map { comment -> [String: Any] in
+                    ["slide": slide.index, "id": comment.id,
+                     "authorId": comment.authorId, "author": comment.author,
+                     "text": comment.text,
+                     "date": comment.date ?? NSNull()]
+                }
+            }
             return ["ok": true,
                     "title": document.title,
                     "slides": document.slides.count,
@@ -45,6 +53,9 @@ extension AutomationServer {
                     "images": document.slides.reduce(0) { $0 + $1.images.count },
                     "imageSlides": document.slides.filter { !$0.images.isEmpty }.map(\.index),
                     "imageDetails": imageDetails,
+                    "comments": commentRows,
+                    "commentCount": commentRows.count,
+                    "commentsUnsupported": document.slides.filter(\.commentsUnsupported).map(\.index),
                     "markdown": String(markdown.prefix(40_000))]
         }
     }
@@ -967,6 +978,69 @@ extension AutomationServer {
                 "imageIndex": result.pictureIndex,
                 "crop": ["l": result.crop.left, "t": result.crop.top,
                          "r": result.crop.right, "b": result.crop.bottom],
+            ]
+            if let backup = result.backupPath { payload["backup"] = backup }
+            return payload
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+}
+
+
+extension AutomationServer {
+    /// `POST /documents/pptx/comments`（v0.9.27 ⑦-1）：add / delete legacy 批注。
+    static func pptxCommentsEndpoint(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        guard let slide = body["slide"] as? Int, slide >= 1 else {
+            return ["ok": false, "error": "slide (1-based) required"]
+        }
+        let op = (Self.string(body, "op") ?? "").lowercased()
+        let inPlace = (body["inPlace"] as? Bool) ?? true
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            return ["ok": false, "error": "File not found: \(source.path)"]
+        }
+        var outputURL: URL?
+        if !inPlace {
+            if let outRaw = Self.string(body, "output"), !outRaw.isEmpty {
+                outputURL = URL(fileURLWithPath: (outRaw as NSString).expandingTildeInPath)
+            } else {
+                let base = source.deletingPathExtension().lastPathComponent
+                outputURL = source.deletingLastPathComponent()
+                    .appendingPathComponent("\(base)-commented.pptx")
+            }
+        }
+        do {
+            let result: PPTXCommentPatcher.Result
+            switch op {
+            case "add":
+                guard let text = Self.string(body, "text") else {
+                    return ["ok": false, "error": "text required for add"]
+                }
+                result = try PPTXCommentPatcher.add(
+                    from: source, slideIndex: slide, text: text,
+                    author: Self.string(body, "author"),
+                    inPlace: inPlace, output: outputURL)
+            case "delete":
+                guard let idx = body["idx"] as? Int else {
+                    return ["ok": false, "error": "idx (1-based comment index) required for delete"]
+                }
+                result = try PPTXCommentPatcher.delete(
+                    from: source, slideIndex: slide, idx: idx,
+                    inPlace: inPlace, output: outputURL)
+            default:
+                return ["ok": false, "error": "op must be add|delete"]
+            }
+            var payload: [String: Any] = [
+                "ok": true, "path": result.path, "slide": result.slideIndex,
+                "comments": result.comments.map { comment -> [String: Any] in
+                    ["slide": comment.slideIndex, "id": comment.id,
+                     "authorId": comment.authorId, "author": comment.author,
+                     "text": comment.text, "date": comment.date ?? NSNull()]
+                },
             ]
             if let backup = result.backupPath { payload["backup"] = backup }
             return payload

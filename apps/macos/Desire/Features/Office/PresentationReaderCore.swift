@@ -18,6 +18,10 @@ nonisolated struct PresentationSlide: Equatable, Sendable {
     /// v0.9.21 ⑦-1a：隐藏页（导出 Markdown / PDF 时跳过）。标记在幻灯片部件根元素的 `show="0"`，
     /// v0.9.20 写在放映顺序条目上的旧标记也认（见 `PPTXSlideStructureCore.isHidden`）。
     var hidden: Bool = false
+    /// v0.9.27 ⑦-1：legacy 批注（p:cmLst + commentAuthors）。
+    var comments: [PPTXCommentCore.Comment] = []
+    /// 该页使用现代 threaded comments（只读标记，写入被拒）。
+    var commentsUnsupported: Bool = false
 }
 
 nonisolated enum PresentationReaderCore {
@@ -52,9 +56,9 @@ nonisolated enum PresentationReaderCore {
 
     // MARK: - 渲染
 
-    /// Markdown 大纲：# 标题 + ## 页标题 + 要点 + 备注引用。
+    /// Markdown 大纲：# 标题 + ## 页标题 + 要点 + 备注引用 + 批注（有则追加）。
     nonisolated static func markdown(title: String, slides: [PresentationSlide],
-                         includeNotes: Bool) -> String {
+                         includeNotes: Bool, includeComments: Bool = true) -> String {
         var lines: [String] = []
         if !title.isEmpty { lines.append("# \(title)"); lines.append("") }
         for slide in slides {
@@ -67,6 +71,14 @@ nonisolated enum PresentationReaderCore {
             if includeNotes, !slide.notes.isEmpty {
                 lines.append("")
                 lines.append("> Notes: " + slide.notes.joined(separator: " / "))
+            }
+            if includeComments, !slide.comments.isEmpty {
+                lines.append("")
+                let rendered = slide.comments.map { comment -> String in
+                    let who = comment.author.isEmpty ? "Author \(comment.authorId)" : comment.author
+                    return "\(who): \(comment.text)"
+                }.joined(separator: " / ")
+                lines.append("Comments: " + rendered)
             }
             lines.append("")
         }
@@ -82,7 +94,8 @@ nonisolated enum PresentationReaderCore {
     /// 供查看器/打印用的一页 HTML。`imageData` 按 mediaPath 给图片字节（缺省 =
     /// 只导文字，老调用方行为不变）。
     static func html(title: String, slides: [PresentationSlide], includeNotes: Bool,
-                     imageData: [String: ImagePayload] = [:]) -> String {
+                     imageData: [String: ImagePayload] = [:],
+                     includeComments: Bool = true) -> String {
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "&", with: "&amp;")
                 .replacingOccurrences(of: "<", with: "&lt;")
@@ -111,6 +124,13 @@ nonisolated enum PresentationReaderCore {
             }
             if includeNotes, !slide.notes.isEmpty {
                 body += "<div class=\"notes\"><strong>Notes</strong><br>\(esc(slide.notes.joined(separator: " / ")))</div>"
+            }
+            if includeComments, !slide.comments.isEmpty {
+                let rendered = slide.comments.map { comment -> String in
+                    let who = comment.author.isEmpty ? "Author \(comment.authorId)" : comment.author
+                    return "\(esc(who)): \(esc(comment.text))"
+                }.joined(separator: " / ")
+                body += "<div class=\"notes comments\"><strong>Comments</strong><br>\(rendered)</div>"
             }
             body += "</section>"
         }

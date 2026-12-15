@@ -1814,7 +1814,7 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readPresentation",
-                description: "Read a PowerPoint .pptx as a Markdown outline: slides in presentation order with title, bullet points (indentation preserved) and speaker notes. Legacy .ppt (binary) is not supported — ask the user to save as .pptx. Use readDocument for Word/RTF, readSpreadsheet for tables.",
+                description: "Read a PowerPoint .pptx as a Markdown outline: slides in presentation order with title, bullet points (indentation preserved), speaker notes and legacy slide comments. Legacy .ppt (binary) is not supported — ask the user to save as .pptx. Use readDocument for Word/RTF, readSpreadsheet for tables.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "path": AgentJSONSchemaValue(type: "string", description: "Presentation path (.pptx)"),
                     "maxSlides": AgentJSONSchemaValue(type: "number", description: "Cap on slides (default 60)"),

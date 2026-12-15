@@ -2527,6 +2527,18 @@
         }
       ]
     },
+    "pptx-comments": {
+      "what": "PPTX legacy 批注读写（add/delete、commentN.xml/commentAuthors.xml/rels/Content_Types、其它部件字节不变、.pptx.bak、unzip -t、readPresentation 回读与 markdown、inPlace=false、非法参数、现代 threaded 批注只读保护、pptxcomments 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-comments-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
     "psd-16bit": {
       "what": "PSD 16-bit 导出往返（16-bit PNG 打开、选区蒙版、PSD header depth=16、composite/图层/蒙版 16-bit 大端通道、.psd.bak、PSDLayerParser 重开 bitDepth=16、8-bit 仍 depth=8、源不变）",
       "checks": [

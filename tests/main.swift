@@ -30481,6 +30481,156 @@ func testPSD16Core() {
 }
 testPSD16Core()
 
+func testPPTXCommentCore() {
+    let authorsXML = """
+    <p:cmAuthors xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+    <p:cmAuthor id="0" name="Alice &amp; Co" initials="AC" lastIdx="2" clrIdx="0"/>
+    <p:cmAuthor id="2" name="Bob" initials="B" lastIdx="1" clrIdx="1"/>
+    </p:cmAuthors>
+    """
+    let authors = PPTXCommentCore.parseAuthors(authorsXML)
+    check("PPTX 批注：parseAuthors 解析 id→名字（含实体）",
+          authors[0] == "Alice & Co" && authors[2] == "Bob" && authors.count == 2)
+    check("PPTX 批注：escapeXML / unescapeXML 往返",
+          PPTXCommentCore.unescapeXML(PPTXCommentCore.escapeXML("a < b & \"c\" 'd'"))
+          == "a < b & \"c\" 'd'")
+
+    let commentsXML = """
+    <p:cmLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+    <p:cm authorId="0" dt="2026-12-15T10:00:00.000" idx="1"><p:pos x="10" y="10"/><p:text>First &lt;note&gt;</p:text></p:cm>
+    <p:cm authorId="2" dt="2026-12-15T10:01:00.000" idx="4"><p:text>Second</p:text></p:cm>
+    </p:cmLst>
+    """
+    let parsed = PPTXCommentCore.parseComments(commentsXML, slideIndex: 2, authors: authors)
+    check("PPTX 批注：parseComments 解析作者/文本/日期/序号与 nextIdx",
+          parsed.comments.count == 2
+          && parsed.comments[0].id == 1 && parsed.comments[0].authorId == 0
+          && parsed.comments[0].author == "Alice & Co"
+          && parsed.comments[0].text == "First <note>"
+          && parsed.comments[0].date == "2026-12-15T10:00:00.000"
+          && parsed.comments[0].slideIndex == 2
+          && parsed.comments[1].id == 4 && parsed.comments[1].author == "Bob"
+          && parsed.nextIdx == 5,
+          "\(parsed)")
+    let emptyParsed = PPTXCommentCore.parseComments("<p:cmLst/>", slideIndex: 1)
+    check("PPTX 批注：空批注部件 nextIdx=1",
+          emptyParsed.comments.isEmpty && emptyParsed.nextIdx == 1)
+
+    let fragment = PPTXCommentCore.commentXML(id: 7, authorId: 3, idx: 7,
+                                              date: "2026-12-15T12:00:00.000",
+                                              text: "Hello <world> & \"x\"")
+    check("PPTX 批注：commentXML 写 idx/authorId/dt 并转义文本",
+          fragment.contains("authorId=\"3\"")
+          && fragment.contains("idx=\"7\"")
+          && fragment.contains("dt=\"2026-12-15T12:00:00.000\"")
+          && fragment.contains("Hello &lt;world&gt; &amp; &quot;x&quot;")
+          && fragment.hasPrefix("<p:cm "))
+    let appended = PPTXCommentCore.appendComment(to: commentsXML, comment: fragment)
+    let reparsed = PPTXCommentCore.parseComments(appended, slideIndex: 2, authors: authors)
+    check("PPTX 批注：appendComment 保留既有批注并追加新 idx",
+          reparsed.comments.count == 3 && reparsed.comments.last?.id == 7
+          && reparsed.nextIdx == 8)
+    let newPart = PPTXCommentCore.appendComment(to: nil, comment: fragment)
+    check("PPTX 批注：appendComment 可从零生成 cmLst 根",
+          newPart.contains("<p:cmLst") && newPart.contains("xmlns:p=")
+          && newPart.contains("idx=\"7\""))
+
+    guard let deleted = PPTXCommentCore.deleteComment(xml: commentsXML, idx: 1) else {
+        check("PPTX 批注：deleteComment 只删指定 idx", false)
+        return
+    }
+    let afterDelete = PPTXCommentCore.parseComments(deleted, slideIndex: 2, authors: authors)
+    check("PPTX 批注：deleteComment 只删指定 idx",
+          afterDelete.comments.count == 1 && afterDelete.comments[0].id == 4
+          && PPTXCommentCore.deleteComment(xml: commentsXML, idx: 9) == nil)
+
+    check("PPTX 批注：validate 文本/作者约束与默认作者",
+          PPTXCommentCore.normalizedAuthor(nil) == "Desire User"
+          && PPTXCommentCore.normalizedAuthor("  ") == "Desire User"
+          && PPTXCommentCore.normalizedAuthor(" Alice ") == "Alice"
+          && PPTXCommentCore.validate(text: "hello", author: nil) == nil
+          && PPTXCommentCore.validate(text: "   ", author: "A") != nil
+          && PPTXCommentCore.validate(text: String(repeating: "x", count: 2001), author: "A") != nil
+          && PPTXCommentCore.validate(text: "ok", author: String(repeating: "a", count: 81)) != nil
+          && PPTXCommentCore.validate(text: "ok", author: String(repeating: "a", count: 80)) == nil)
+
+    let addedAuthor = PPTXCommentCore.authorsXML(existing: authorsXML, name: "Carol")
+    let addedMap = PPTXCommentCore.parseAuthors(addedAuthor.xml)
+    check("PPTX 批注：authorsXML 新作者 id=最大+1 且保留原有作者",
+          addedAuthor.changed && addedAuthor.authorID == 3
+          && addedMap[0] == "Alice & Co" && addedMap[2] == "Bob"
+          && addedMap[3] == "Carol")
+    let reusedAuthor = PPTXCommentCore.authorsXML(existing: authorsXML, name: "bob")
+    check("PPTX 批注：authorsXML 同名作者复用不重复",
+          reusedAuthor.authorID == 2 && !reusedAuthor.changed
+          && PPTXCommentCore.parseAuthors(reusedAuthor.xml).count == 2)
+    let freshAuthors = PPTXCommentCore.authorsXML(existing: nil, name: "Solo")
+    check("PPTX 批注：authorsXML 无原表时生成合法根",
+          freshAuthors.authorID == 0
+          && PPTXCommentCore.parseAuthors(freshAuthors.xml)[0] == "Solo")
+
+    let paths = ["ppt/comments/comment1.xml", "ppt/comments/comment4.xml"]
+    let newPath = PPTXCommentCore.commentPartPath(slideIndex: 2, existing: paths)
+    let relsResult = PPTXCommentCore.relsPatch(
+        relsXML: "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide\" Target=\"../notesSlides/notesSlide1.xml\"/></Relationships>",
+        commentPart: newPath)
+    check("PPTX 批注：commentPartPath 取现有最大编号+1，relsPatch 加 rId2",
+          newPath == "ppt/comments/comment5.xml"
+          && relsResult.added && relsResult.relID == "rId2"
+          && relsResult.xml.contains("Target=\"../comments/comment5.xml\"")
+          && relsResult.xml.contains("relationships/comments\""),
+          "\(relsResult)")
+    let existingRels = relsResult.xml
+    let again = PPTXCommentCore.relsPatch(relsXML: existingRels, commentPart: newPath)
+    check("PPTX 批注：relsPatch 找到已有批注关系不重复添加",
+          !again.added && again.relID == "rId2"
+          && again.xml == existingRels
+          && PPTXCommentCore.commentsTarget(inRelsXML: existingRels) == "../comments/comment5.xml")
+
+    let typesXML = """
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>
+    """
+    let patchedTypes = PPTXCommentCore.contentTypesPatch(
+        xml: typesXML, partPaths: ["ppt/commentAuthors.xml", "ppt/comments/comment5.xml"])
+    let patchedAgain = PPTXCommentCore.contentTypesPatch(
+        xml: patchedTypes, partPaths: ["ppt/commentAuthors.xml", "ppt/comments/comment5.xml"])
+    check("PPTX 批注：contentTypesPatch 补两类 Override 且幂等",
+          patchedTypes.contains("PartName=\"/ppt/commentAuthors.xml\"")
+          && patchedTypes.contains("ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.commentAuthors+xml\"")
+          && patchedTypes.contains("PartName=\"/ppt/comments/comment5.xml\"")
+          && patchedTypes.contains("ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.comments+xml\"")
+          && patchedAgain == patchedTypes,
+          patchedTypes)
+
+    let threadXML = """
+    <p:cmLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p188="http://schemas.microsoft.com/office/powerpoint/2018/8/main"><p188:cm id="1"/></p:cmLst>
+    """
+    let modernSlide = "<p:sld xmlns:p188=\"x\"><p188:cm id=\"1\"/></p:sld>"
+    guard let deleted2 = PPTXCommentCore.deleteComment(xml: commentsXML, idx: 4) else {
+        check("PPTX 批注：deleteComment 删除最后一个批注后保留根", false)
+        return
+    }
+    let afterDelete2 = PPTXCommentCore.parseComments(deleted2, slideIndex: 2, authors: authors)
+    check("PPTX 批注：deleteComment 删除最后一个批注后保留根",
+          afterDelete2.comments.count == 1 && afterDelete2.comments[0].id == 1
+          && deleted2.contains("</p:cmLst>"))
+    check("PPTX 批注：现代 threaded 批注识别（部件/XML/rels）",
+          PPTXCommentCore.isModernCommentPart("ppt/comments/modernComment1.xml")
+          && !PPTXCommentCore.isModernCommentPart("ppt/comments/comment1.xml")
+          && PPTXCommentCore.hasModernCommentXML(threadXML)
+          && !PPTXCommentCore.hasModernCommentXML(commentsXML)
+          && PPTXCommentCore.hasModernComments(slideXML: modernSlide, relsXML: nil)
+          && !PPTXCommentCore.hasModernComments(slideXML: "<p:sld/>", relsXML: "")
+          && PPTXCommentCore.hasModernComments(
+                slideXML: "<p:sld/>",
+                relsXML: "<Relationships><Relationship Id=\"rId9\" Type=\"http://schemas.microsoft.com/office/2018/10/relationships/comments\" Target=\"../comments/modernComment1.xml\"/></Relationships>"))
+    check("PPTX 批注：commentPartNumber 解析编号",
+          PPTXCommentCore.commentPartNumber("ppt/comments/comment12.xml") == 12
+          && PPTXCommentCore.commentPartNumber("ppt/comments/modernComment1.xml") == nil
+          && PPTXCommentCore.commentPartNumber("ppt/slides/slide1.xml") == nil)
+}
+testPPTXCommentCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

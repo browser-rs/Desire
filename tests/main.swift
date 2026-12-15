@@ -24205,6 +24205,186 @@ do {
           && LinkDownloadPlan.filename(for: URL(string: "https://a.test/a/b.pdf")!, index: 0) == "b.pdf")
 }
 
+func testMCPCatalogCore() {
+    // 解析
+    let parsedPrompt = MCPCatalogCore.parsePrompt([
+        "name": " summarize ",
+        "description": " Summarize text ",
+        "arguments": [
+            ["name": "topic", "description": " Topic ", "required": true],
+            ["name": "style"],
+            ["description": "missing name"],
+            "junk",
+        ],
+    ])
+    check("MCP 目录：prompt 解析 name/description/arguments",
+          parsedPrompt?.name == "summarize"
+          && parsedPrompt?.description == "Summarize text"
+          && parsedPrompt?.arguments.count == 2
+          && parsedPrompt?.arguments.first?.name == "topic"
+          && parsedPrompt?.arguments.first?.description == "Topic"
+          && parsedPrompt?.arguments.first?.required == true
+          && parsedPrompt?.arguments.last?.required == false,
+          "\(String(describing: parsedPrompt))")
+    check("MCP 目录：缺 name 的 prompt/arg 与未知参数类型忽略",
+          MCPCatalogCore.parsePrompt(["description": "x"]) == nil
+          && MCPCatalogCore.parsePrompt([
+              "name": "p",
+              "arguments": [["description": "no name"], "junk", 3],
+          ])?.arguments.isEmpty == true)
+    let parsedResource = MCPCatalogCore.parseResource([
+        "uri": " file:///a.txt ", "name": " ", "description": "",
+        "mimeType": "text/plain",
+    ])
+    check("MCP 目录：resource 解析且空字符串归 nil",
+          parsedResource?.uri == "file:///a.txt"
+          && parsedResource?.name == nil
+          && parsedResource?.description == nil
+          && parsedResource?.mimeType == "text/plain")
+    check("MCP 目录：resource 缺/空 uri 忽略",
+          MCPCatalogCore.parseResource(["name": "x"]) == nil
+          && MCPCatalogCore.parseResource(["uri": "  "]) == nil)
+    let sorted = MCPCatalogCore.parseCatalog(
+        prompts: [["name": "z"], ["name": "a"]],
+        resources: [["uri": "file:///z"], ["uri": "file:///a"]])
+    check("MCP 目录：按 name/uri 确定性排序",
+          sorted.prompts.map(\.name) == ["a", "z"]
+          && sorted.resources.map(\.uri) == ["file:///a", "file:///z"])
+
+    // 参数校验
+    let declared = [
+        MCPCatalogCore.Argument(name: "topic", description: "", required: true),
+        MCPCatalogCore.Argument(name: "style", description: "", required: false),
+    ]
+    func validationFailure(_ result: Result<[String: String], MCPCatalogCore.Failure>)
+        -> MCPCatalogCore.Failure? {
+        if case .failure(let failure) = result { return failure }
+        return nil
+    }
+    check("MCP 目录：缺必填参数拒绝",
+          validationFailure(MCPCatalogCore.validate(arguments: [:], against: declared))
+          == .missingRequiredArgument("topic")
+          && validationFailure(MCPCatalogCore.validate(arguments: ["topic": "  "],
+                                                      against: declared))
+          == .missingRequiredArgument("topic"))
+    if case .success(let resolved) = MCPCatalogCore.validate(
+        arguments: ["topic": "  MCP ", "style": " short ", "extra": "ignored"],
+        against: declared) {
+        check("MCP 目录：参数 trim、未知参数忽略且只返回声明参数",
+              resolved == ["topic": "MCP", "style": "short"], "\(resolved)")
+    } else {
+        check("MCP 目录：参数 trim、未知参数忽略且只返回声明参数", false)
+    }
+    if case .success(let omitted) = MCPCatalogCore.validate(
+        arguments: ["topic": "MCP"], against: declared) {
+        check("MCP 目录：未提供的可选参数不进入结果", omitted == ["topic": "MCP"])
+    } else {
+        check("MCP 目录：未提供的可选参数不进入结果", false)
+    }
+    let maxArg = String(repeating: "x", count: MCPCatalogCore.maxArgumentCharacters)
+    if case .success = MCPCatalogCore.validate(arguments: ["topic": maxArg],
+                                               against: declared) {
+        check("MCP 目录：4000 字符参数接受",
+              validationFailure(MCPCatalogCore.validate(
+                  arguments: ["topic": maxArg + "y"], against: declared))
+              == .argumentTooLong("topic"))
+    } else {
+        check("MCP 目录：4000 字符参数接受", false)
+    }
+
+    // Prompt 渲染 + 截断
+    let messages: [[String: Any]] = [
+        ["role": "user", "content": ["type": "text", "text": "Hello"]],
+        ["role": "assistant", "content": ["type": "text", "text": "Hi"]],
+    ]
+    check("MCP 目录：prompt messages 渲染 [role] content 行",
+          MCPCatalogCore.renderPromptMessages(messages) == "[user] Hello\n[assistant] Hi")
+    check("MCP 目录：缺省 role=user、图片/二进制资源占位",
+          MCPCatalogCore.renderPromptMessages([["content": ["type": "text", "text": "plain"]]])
+              == "[user] plain"
+          && MCPCatalogCore.renderPromptMessages([["role": "user",
+                                                   "content": ["type": "image"]]])
+              == "[user] [image]"
+          && MCPCatalogCore.renderPromptMessages([[
+              "role": "user",
+              "content": ["type": "resource",
+                          "resource": ["uri": "file:///x", "blob": "QUJD"]],
+          ]]) == "[user] [binary resource, 4 base64 chars]")
+    check("MCP 目录：空 messages 显示 (empty prompt)",
+          MCPCatalogCore.renderPromptMessages([]) == "(empty prompt)")
+    check("MCP 目录：截断边界（精确长度不标 truncated）",
+          MCPCatalogCore.truncate("abc", limit: 3).text == "abc"
+          && !MCPCatalogCore.truncate("abc", limit: 3).truncated
+          && MCPCatalogCore.truncate("abcd", limit: 3).text == "abc"
+          && MCPCatalogCore.truncate("abcd", limit: 3).truncated)
+    let hugePrompt = MCPCatalogCore.promptPreview(messages: [[
+        "role": "user",
+        "content": ["type": "text", "text": String(repeating: "y", count: 25_000)],
+    ]])
+    check("MCP 目录：prompt 预览 20,000 上限并标记 truncated",
+          hugePrompt.truncated && hugePrompt.text.count == MCPCatalogCore.promptPreviewLimit)
+    let exactPrompt = MCPCatalogCore.promptPreview(messages: [[
+        "role": "user",
+        "content": ["type": "text",
+                    "text": String(repeating: "p",
+                                   count: MCPCatalogCore.promptPreviewLimit - 7)],
+    ]])
+    check("MCP 目录：prompt 恰好 20,000 字符不截断",
+          !exactPrompt.truncated
+          && exactPrompt.text.count == MCPCatalogCore.promptPreviewLimit)
+    let hugeResourceText = String(repeating: "r", count: 60_001)
+    let hugeResource = MCPCatalogCore.resourcePreview(text: hugeResourceText)
+    let exactResource = MCPCatalogCore.resourcePreview(
+        text: String(repeating: "r", count: MCPCatalogCore.resourcePreviewLimit))
+    check("MCP 目录：resource 预览 60,000 上限并标记 truncated",
+          hugeResource.truncated
+          && hugeResource.text.count == MCPCatalogCore.resourcePreviewLimit
+          && !exactResource.truncated
+          && exactResource.text.count == MCPCatalogCore.resourcePreviewLimit)
+    let blankResource = MCPCatalogCore.resourcePreview(text: "   \n ")
+    check("MCP 目录：空白资源显示 (empty resource)",
+          blankResource.text == "(empty resource)" && !blankResource.truncated)
+
+    // 文件名清理 + 错误文案
+    let sanitized = MCPCatalogCore.sanitizedFileName("  a/b\\c:d  ")
+    check("MCP 目录：保存文件名剥离路径分隔/冒号",
+          sanitized == "a-b-c-d", sanitized)
+    check("MCP 目录：空/点/超长文件名回退与截断",
+          MCPCatalogCore.sanitizedFileName("") == "resource"
+          && MCPCatalogCore.sanitizedFileName("..") == "resource"
+          && MCPCatalogCore.sanitizedFileName(String(repeating: "z", count: 200)).count == 120)
+    let fromURI = MCPCatalogCore.suggestedFileName(name: nil, uri: "file:///docs/readme.md")
+    let fromBadName = MCPCatalogCore.suggestedFileName(name: "../evil/name", uri: "file:///x")
+    check("MCP 目录：建议文件名优先 name、空名取 URI 末段且无分隔符",
+          fromURI == "readme.md"
+          && !fromBadName.contains("/")
+          && !fromBadName.contains("\\")
+          && fromBadName != "..")
+    check("MCP 目录：错误文案统一 Error: 前缀",
+          MCPCatalogCore.Failure.unknownServer("s").message
+              == "Error: unknown MCP server: s"
+          && MCPCatalogCore.Failure.unknownPrompt("p").message
+              == "Error: unknown MCP prompt: p"
+          && MCPCatalogCore.Failure.unknownResource("u").message
+              == "Error: unknown MCP resource: u"
+          && MCPCatalogCore.Failure.missingRequiredArgument("a").message
+              == "Error: missing required argument: a"
+          && MCPCatalogCore.Failure.argumentTooLong("a").message
+              == "Error: argument is too long: a"
+          && MCPCatalogCore.Failure.transport("boom").message == "Error: boom"
+          && MCPCatalogCore.Failure.transport("Error: already").message == "Error: already")
+    check("MCP 目录：server/URI 校验 helper",
+          MCPCatalogCore.isValidServerName("local-1")
+          && MCPCatalogCore.isValidServerName("本地服务")
+          && !MCPCatalogCore.isValidServerName("  ")
+          && !MCPCatalogCore.isValidServerName("a\nb")
+          && MCPCatalogCore.isValidURI("file:///tmp/readme.md")
+          && MCPCatalogCore.isValidURI("docs://guide")
+          && !MCPCatalogCore.isValidURI("")
+          && !MCPCatalogCore.isValidURI("a\rb"))
+}
+testMCPCatalogCore()
+
 func testImageStraighten() {
     func makeImage(_ w: Int, _ h: Int) -> CGImage? {
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,

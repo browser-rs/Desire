@@ -2464,7 +2464,7 @@ extension BrowserToolProvider {
             ),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "mcpGetPrompt",
-                description: "Fetch a rendered prompt template from an MCP server.",
+                description: "Fetch a rendered prompt template from an MCP server. The Prompts & Resources workbench can also render prompts directly.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "server": AgentJSONSchemaValue(type: "string", description: "MCP server name (from mcpPrompts)"),
                     "name": AgentJSONSchemaValue(type: "string", description: "Prompt name (from mcpPrompts)"),
@@ -2478,7 +2478,7 @@ extension BrowserToolProvider {
             ),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "mcpReadResource",
-                description: "Read a resource from an MCP server by uri (returns its text content).",
+                description: "Read a resource from an MCP server by uri (returns its text content). The Prompts & Resources workbench can also read and preview resources directly.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "server": AgentJSONSchemaValue(type: "string", description: "MCP server name (from mcpResources)"),
                     "uri": AgentJSONSchemaValue(type: "string", description: "Resource uri (from mcpResources)"),

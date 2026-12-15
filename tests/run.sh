@@ -428,6 +428,7 @@ SOURCES=(
   apps/macos/Desire/Features/MCP/MCPToolRisk.swift
   apps/macos/Desire/Features/MCP/MCPOAuthCore.swift
   apps/macos/Desire/Features/MCP/MCPContentCore.swift
+  apps/macos/Desire/Features/MCP/MCPCatalogCore.swift
   apps/macos/Desire/Features/MCP/MCPReverseCore.swift
   apps/macos/Desire/Features/MCP/MCPArgumentGuard.swift
   apps/macos/Desire/Features/Agent/PageAssetPlan.swift

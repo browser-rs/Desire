@@ -845,6 +845,146 @@ class MCPStore: ObservableObject {
         }
     }
 
+    // MARK: - 工作台目录 / 渲染 / 读取 / 刷新（v0.9.28 ②-1）
+
+    /// 按名查服务器（大小写不敏感；服务器名在添加/编辑时已拒绝重复）。
+    func server(named name: String) -> MCPServer? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return servers.first { $0.name.lowercased() == trimmed.lowercased() }
+    }
+
+    /// 该服务器的 prompt / resource 目录（仅启用且已连接缓存；确定性排序）。
+    /// 未知服务器返回 nil；已知但禁用/未连接返回空目录。
+    func catalog(serverName: String) -> MCPCatalogCore.Catalog? {
+        guard let server = server(named: serverName) else { return nil }
+        guard server.isEnabled else { return MCPCatalogCore.Catalog() }
+        return MCPCatalogCore.catalog(prompts: serverPrompts[server.id] ?? [],
+                                      resources: serverResources[server.id] ?? [])
+    }
+
+    /// 渲染 prompt（先按声明的 arguments 校验，缺 required 不调用服务器）。
+    func renderPrompt(server serverName: String, name: String,
+                      arguments: [String: String])
+        async -> Result<MCPCatalogCore.PromptPreview, MCPCatalogCore.Failure> {
+        guard let server = server(named: serverName) else {
+            return .failure(.unknownServer(serverName))
+        }
+        guard server.isEnabled else {
+            return .failure(.transport("MCP server is disabled: \(server.name)"))
+        }
+        let catalog = MCPCatalogCore.catalog(prompts: serverPrompts[server.id] ?? [],
+                                             resources: [])
+        guard let prompt = catalog.prompts.first(where: { $0.name == name }) else {
+            return .failure(.unknownPrompt(name))
+        }
+        let resolved: [String: String]
+        switch MCPCatalogCore.validate(arguments: arguments, against: prompt.arguments) {
+        case .success(let value):
+            resolved = value
+        case .failure(let failure):
+            return .failure(failure)
+        }
+        let messages: [[String: Any]]
+        if let stdio = stdioConnections[server.id] {
+            do {
+                let result = try await stdio.getPrompt(named: name, arguments: resolved)
+                messages = result["messages"] as? [[String: Any]] ?? []
+            } catch {
+                return .failure(.transport("MCP prompt error: \(error.localizedDescription)"))
+            }
+        } else {
+            guard var conn = connections[server.id] else {
+                return .failure(.transport("MCP server not connected: \(serverName)"))
+            }
+            do {
+                let result = try await conn.getPrompt(named: name, arguments: resolved)
+                connections[server.id] = conn
+                messages = result["messages"] as? [[String: Any]] ?? []
+            } catch {
+                connections[server.id] = conn
+                return .failure(.transport("MCP prompt error: \(error.localizedDescription)"))
+            }
+        }
+        return .success(MCPCatalogCore.promptPreview(messages: messages))
+    }
+
+    /// 读取资源预览：校验 URI 属于该 server 的已拉列表（未知 URI 不调用服务器），
+    /// 复用现有文本/binary 说明语义并按 60,000 字符截断。
+    func readResourcePreview(server serverName: String, uri: String)
+        async -> Result<MCPCatalogCore.ResourcePreview, MCPCatalogCore.Failure> {
+        guard let server = server(named: serverName) else {
+            return .failure(.unknownServer(serverName))
+        }
+        guard server.isEnabled else {
+            return .failure(.transport("MCP server is disabled: \(server.name)"))
+        }
+        let trimmedURI = uri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard MCPCatalogCore.isValidURI(trimmedURI),
+              let catalog = catalog(serverName: server.name),
+              catalog.resources.contains(where: { $0.uri == trimmedURI }) else {
+            return .failure(.unknownResource(trimmedURI.isEmpty ? uri : trimmedURI))
+        }
+        let text: String
+        if let stdio = stdioConnections[server.id] {
+            do {
+                text = try await stdio.readResource(uri: trimmedURI)
+            } catch {
+                return .failure(.transport("MCP resource error: \(error.localizedDescription)"))
+            }
+        } else {
+            guard var conn = connections[server.id] else {
+                return .failure(.transport("MCP server not connected: \(serverName)"))
+            }
+            do {
+                text = try await conn.readResource(uri: trimmedURI)
+                connections[server.id] = conn
+            } catch {
+                connections[server.id] = conn
+                return .failure(.transport("MCP resource error: \(error.localizedDescription)"))
+            }
+        }
+        return .success(MCPCatalogCore.resourcePreview(text: text))
+    }
+
+    /// 重新拉取 prompts/list + resources/list：成功替换缓存，任一失败保留旧缓存并返回错误。
+    func refreshCatalog(serverName: String)
+        async -> Result<MCPCatalogCore.Catalog, MCPCatalogCore.Failure> {
+        guard let server = server(named: serverName) else {
+            return .failure(.unknownServer(serverName))
+        }
+        guard server.isEnabled else {
+            return .failure(.transport("MCP server is disabled: \(server.name)"))
+        }
+        if var conn = connections[server.id] {
+            do {
+                let prompts = try await conn.listPrompts()
+                let resources = try await conn.listResources()
+                connections[server.id] = conn
+                serverPrompts[server.id] = prompts
+                serverResources[server.id] = resources
+                return .success(MCPCatalogCore.catalog(prompts: prompts,
+                                                       resources: resources))
+            } catch {
+                connections[server.id] = conn
+                return .failure(.transport("MCP catalog refresh failed: \(error.localizedDescription)"))
+            }
+        }
+        if let stdio = stdioConnections[server.id] {
+            do {
+                let prompts = try await stdio.listPrompts()
+                let resources = try await stdio.listResources()
+                serverPrompts[server.id] = prompts
+                serverResources[server.id] = resources
+                return .success(MCPCatalogCore.catalog(prompts: prompts,
+                                                       resources: resources))
+            } catch {
+                return .failure(.transport("MCP catalog refresh failed: \(error.localizedDescription)"))
+            }
+        }
+        return .failure(.transport("MCP server not connected: \(serverName)"))
+    }
+
     private func rebuildTools() {
         var defs: [AgentToolDef] = []
         var routes: [String: (serverID: UUID, toolName: String)] = [:]

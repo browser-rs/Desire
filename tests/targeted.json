@@ -2342,6 +2342,18 @@
         }
       ]
     },
+    "mcp-catalog": {
+      "what": "MCP 提示与资源工作台（v0.9.28 ②-1）：目录/参数必填本地拦截/渲染预览 20k/资源读取 60k/refresh 新 prompt/未知错误/mcpcatalog 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/mcp-catalog-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "text-zoom": {
       "what": "网页纯文本缩放（v0.9.28 ①-1）：textScale=150/90 只缩放文字不改图片/布局、动态节点、min+scale 组合、100 还原、站点隔离、桥/总览/快照",
       "checks": [

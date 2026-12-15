@@ -1121,6 +1121,10 @@ final class AutomationServer {
         ep("POST", "/privacy/cookie-policy", "Set cookie policy: always | never | onlyFromMainDocumentDomain (the latter compiles a real third-party block-cookies rule list)", params: ["policy:string"], example: #"-d '{"policy":"onlyFromMainDocumentDomain"}'"#)
         ep("GET", "/privacy/webrtc", "WebRTC JavaScript block state (peer connections + camera/mic/screen capture; applies to new tabs; not a network kill switch)", example: "…/privacy/webrtc")
         ep("POST", "/privacy/webrtc", "Enable/disable the WebRTC JavaScript block for new tabs", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/mcp/catalog", "MCP prompts & resources catalog for one server (v0.9.28 ②-1): prompt argument declarations + resource uri/name/description/mimeType; unknown server error", params: ["server:string"], example: "…/mcp/catalog?server=local")
+        ep("POST", "/mcp/prompt", "Render an MCP prompt through the workbench: validates declared arguments (required/4000 chars, unknown ignored) before calling the server; returns text + truncated flag (20,000 chars cap); Error: prefix on failure", params: ["server:string", "name:string", "arguments?:object"], example: #"-d '{"server":"local","name":"summarize","arguments":{"topic":"MCP"}}'"#)
+        ep("POST", "/mcp/resource", "Read an MCP resource via the workbench: URI must belong to that server's cached list; returns text + truncated flag (60,000 chars cap); Error: prefix on failure", params: ["server:string", "uri:string"], example: #"-d '{"server":"local","uri":"file:///tmp/readme.txt"}'"#)
+        ep("POST", "/mcp/catalog/refresh", "Re-fetch prompts/list + resources/list for an MCP server (replaces cache on success, keeps old cache on failure) and return the refreshed catalog", params: ["server:string"], example: #"-d '{"server":"local"}'"#)
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)
         ep("POST", "/mcp/tools", "Enable or disable one tool of an MCP server (disabled tools leave the tool list and the prompt)", params: ["name:string", "tool:string", "enabled:bool"], example: #"-d '{"name":"remote","tool":"deleteRepo","enabled":false}'"#)
@@ -5413,6 +5417,56 @@ case ("GET", "/state"):
                 }
                 MCPStore.shared.signOutOAuth(for: server.id)
                 return try Self.json(["ok": true, "authorized": false])
+            case ("GET", "/mcp/catalog"):
+                let serverName = Self.string(query, "server") ?? ""
+                guard let catalog = MCPStore.shared.catalog(serverName: serverName) else {
+                    return try Self.json(["ok": false,
+                                          "error": "unknown MCP server: \(serverName)"])
+                }
+                let canonical = MCPStore.shared.server(named: serverName)?.name ?? serverName
+                return try Self.json(Self.mcpCatalogPayload(server: canonical, catalog: catalog))
+            case ("POST", "/mcp/prompt"):
+                let serverName = Self.string(body, "server") ?? ""
+                let promptName = Self.string(body, "name") ?? ""
+                guard !serverName.isEmpty, !promptName.isEmpty else {
+                    return try Self.json(["ok": false,
+                                          "error": "Error: server and name required"])
+                }
+                let arguments = Self.mcpArgumentMap(body["arguments"])
+                switch await MCPStore.shared.renderPrompt(
+                    server: serverName, name: promptName, arguments: arguments) {
+                case .success(let preview):
+                    return try Self.json(["ok": true, "text": preview.text,
+                                          "truncated": preview.truncated])
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "error": failure.message])
+                }
+            case ("POST", "/mcp/resource"):
+                let serverName = Self.string(body, "server") ?? ""
+                let uri = Self.string(body, "uri") ?? ""
+                guard !serverName.isEmpty, !uri.isEmpty else {
+                    return try Self.json(["ok": false,
+                                          "error": "Error: server and uri required"])
+                }
+                switch await MCPStore.shared.readResourcePreview(server: serverName, uri: uri) {
+                case .success(let preview):
+                    return try Self.json(["ok": true, "text": preview.text,
+                                          "truncated": preview.truncated])
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "error": failure.message])
+                }
+            case ("POST", "/mcp/catalog/refresh"):
+                let serverName = Self.string(body, "server") ?? ""
+                guard !serverName.isEmpty else {
+                    return try Self.json(["ok": false, "error": "Error: server required"])
+                }
+                switch await MCPStore.shared.refreshCatalog(serverName: serverName) {
+                case .success(let catalog):
+                    let canonical = MCPStore.shared.server(named: serverName)?.name ?? serverName
+                    return try Self.json(Self.mcpCatalogPayload(server: canonical, catalog: catalog))
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "error": failure.message])
+                }
             case ("GET", "/mcp"):
                 let store = MCPStore.shared
                 let servers = store.servers.map { server -> [String: Any] in
@@ -10725,6 +10779,57 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("sitecontrols-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "host": host,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "mcpcatalog" {
+            // MCP 提示与资源工作台（v0.9.28 ②-1）：夹具 prompt 参数 + resource 列表，不联网。
+            let fixture = MCPCatalogCore.Catalog(
+                prompts: [
+                    MCPCatalogCore.Prompt(
+                        name: "summarize",
+                        description: "Summarize a document with a short style hint",
+                        arguments: [
+                            MCPCatalogCore.Argument(name: "topic", description: "Topic to summarize",
+                                                    required: true),
+                            MCPCatalogCore.Argument(name: "style", description: "Optional style",
+                                                    required: false),
+                        ]),
+                ],
+                resources: [
+                    MCPCatalogCore.Resource(uri: "file:///docs/readme.md", name: "readme.md",
+                                            description: "Project readme", mimeType: "text/markdown"),
+                    MCPCatalogCore.Resource(uri: "file:///docs/data.json", name: "data.json",
+                                            description: "Structured payload",
+                                            mimeType: "application/json"),
+                ])
+            let size = NSSize(width: max(520, width ?? 620), height: max(420, height ?? 560))
+            let hostView = NSHostingView(
+                rootView: AnyView(MCPCatalogSheet(serverName: "fixture-server",
+                                                  initialCatalog: fixture))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("mcpcatalog-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "prompts": fixture.prompts.count,
+                    "resources": fixture.resources.count,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "sitefont" {

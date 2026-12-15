@@ -1061,11 +1061,16 @@ final class ImageEditorSession: ObservableObject {
         return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 
+    /// 最近一次导出是否因无法保持 16 位而降级（仅 PSD；桥/工具回执用）。
+    private(set) var lastExportDowngradedTo8Bit = false
+
     func export(format: String, to url: URL, quality: Double = 0.92,
                 scale: Double = 1, options: ImageSaveOptions = .default) -> Bool {
+        lastExportDowngradedTo8Bit = false
         if format.lowercased() == "psd" {
             do {
                 let result = try PSDWriter.export(document: document, to: url)
+                lastExportDowngradedTo8Bit = result.downgradedTo8Bit
                 var note = String(localized: "Exported PSD with \(result.layers) layer(s)")
                 if result.skipped > 0 {
                     note += " · " + String(localized: "\(result.skipped) layer(s) skipped")

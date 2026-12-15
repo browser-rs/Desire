@@ -247,6 +247,11 @@ def main() -> int:
         ok("agenttasks 快照可拍（含签名任务卡）",
            shot_path.is_file() and shot_path.stat().st_size > 1000,
            json.dumps({k: v for k, v in shot.items() if k != "path"}, ensure_ascii=False))
+        editor_shot = call("GET", "/panel/snapshot?name=agenttaskeditor", timeout=60)
+        editor_path = pathlib.Path(editor_shot.get("path") or "")
+        ok("agenttaskeditor 快照可拍（webhook 签名表单）",
+           editor_path.is_file() and editor_path.stat().st_size > 1000,
+           json.dumps({k: v for k, v in editor_shot.items() if k != "path"}, ensure_ascii=False))
     finally:
         for n in (name_a, name_b, name_c, name_a + " bad"):
             try:

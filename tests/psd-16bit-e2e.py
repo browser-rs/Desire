@@ -218,9 +218,10 @@ def main() -> int:
 
         exported = edit(session16, {"action": "export", "path": str(out_psd),
                                     "format": "psd"})
-        ok("16-bit 导出 PSD 成功且生成文件",
+        ok("16-bit 导出 PSD 成功且生成文件（downgradedTo8Bit=false）",
            exported.get("ok") is True and out_psd.is_file()
-           and out_psd.stat().st_size > 200,
+           and out_psd.stat().st_size > 200
+           and exported.get("downgradedTo8Bit") is False,
            exported)
         if not out_psd.is_file():
             return 1
@@ -306,6 +307,7 @@ def main() -> int:
         ok("8-bit 文档导出 PSD 仍为 depth=8（不回归）",
            bool(session8) and (st8.get("pixelFormat") or {}).get("bitDepth") == 8
            and exported8.get("ok") is True and psd8.get("ok") is True
+           and exported8.get("downgradedTo8Bit") is False
            and psd8.get("depth") == 8
            and all(clen == 2 + width * height for _, clen in
                    ((psd8.get("layers") or [{}])[0].get("channels") or [])),

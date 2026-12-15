@@ -119,6 +119,7 @@ curl -s -X POST $B/agent/archive/restore -d '{}'
 curl -s -X POST $B/agent/archive/clear -d '{}'
 
 # Webhook HMAC 签名：enable/disable/rotate/set（完整密钥只在成功配置时回显一次）
+# 注：webhook 监听仅绑定 127.0.0.1，HMAC 覆盖原始请求体字节，不含时间戳/重放窗口
 curl -s -X POST $B/agent/tasks/webhook/signing -d '{"name":"deploy hook","action":"rotate"}'
 
 # 阅读器自定义配色（custom 主题三色）

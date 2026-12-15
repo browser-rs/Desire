@@ -10610,6 +10610,38 @@ case ("GET", "/state"):
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "theme": fixture.theme.rawValue]
         }
+        if name == "agenttaskeditor" {
+            // 新建任务表单（v0.9.27 ④-1 加 webhook HMAC 签名区）：夹具预填，不落盘。
+            let size = NSSize(width: max(420, width ?? 420), height: max(600, height ?? 760))
+            let hostView = NSHostingView(
+                rootView: AnyView(AgentTaskEditorSheet(
+                    initialTriggerKind: "webhook",
+                    initialRequireSignature: true,
+                    initialSigningSecret: String(repeating: "ab", count: 16)))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("agenttaskeditor-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "agenttasks" {
             // 值守周视图（v0.8.83 批 4）：宽/窄两档各拍一张，确认 7 天网格不挤坏。
             return try await agentTasksSnapshot(width: width ?? 420, height: height ?? 900)

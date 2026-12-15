@@ -1441,6 +1441,10 @@ enum ImageEditorCommands {
                                         to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath),
                                         quality: quality, scale: scale,
                                         options: options)
+                if format.lowercased() == "psd" {
+                    return ["ok": ok, "path": path,
+                            "downgradedTo8Bit": session.lastExportDowngradedTo8Bit]
+                }
                 return ["ok": ok, "path": path]
             case "zoom", "fit":
                 if action == "fit" || (body["scale"] as? String) == "fit" {

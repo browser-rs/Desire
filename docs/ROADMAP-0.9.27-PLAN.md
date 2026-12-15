@@ -675,7 +675,7 @@ llms.txt 与 tag 对齐；release.sh 同步 zh/en/llms/sitemap 版本字段，�
 - 定向 E2E：
   - `workflow-vars` 18/18 + E96 49/49；回归 `workflow-flow` 17/17、`workflow-assert` 17/17、`workflow-edit` 15/15。
   - `archive-browser` 18/18；回归 `agent-find` 16/16、`archive-search` 17/17、`agent-json` 22/22。
-  - `webhook-signature` 19/19；回归 `webhook-trigger` 14/14、`task-conditions` 15/15。
+  - `webhook-signature` 20/20；回归 `webhook-trigger` 14/14、`task-conditions` 15/15。
   - `reader-colors` 桥层 8/8（环境锁屏/无人在场，进入阅读模式的前台部分按约定退出码 3 跳过；`reader-typography` 同样桥层通过、前台跳过）；`reader-target` 7/7。
   - `video-alpha-export` 12/12；回归 `video-frame-export` 17/17、`video-animation-export` 16/16。
   - `psd-16bit` 11/11；回归 `imagepro-e2e --section psd` 4/4。

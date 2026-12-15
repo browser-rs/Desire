@@ -488,7 +488,7 @@ struct AgentTasksView: View {
 /// 新建任务表单（任务页头部 + 号）：名称 + 提示词 + 周期两档
 /// （每 N 分钟 / 每天 HH:MM）。目标窗口创建后按卡片上的选择器改
 /// （默认跟随最新窗口）。与 AgentScheduler.add 同一条写入路径。
-private struct AgentTaskEditorSheet: View {
+struct AgentTaskEditorSheet: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     @Environment(\.dismiss) private var dismiss
@@ -523,6 +523,13 @@ private struct AgentTaskEditorSheet: View {
     @State private var triggerSigningSecret = ""
     /// 任务时区（IANA；空 = 本机）。
     @State private var taskTimeZone = ""
+
+    init(initialTriggerKind: String = "", initialRequireSignature: Bool = false,
+         initialSigningSecret: String = "") {
+        _triggerKind = State(initialValue: initialTriggerKind)
+        _triggerRequireSignature = State(initialValue: initialRequireSignature)
+        _triggerSigningSecret = State(initialValue: initialSigningSecret)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

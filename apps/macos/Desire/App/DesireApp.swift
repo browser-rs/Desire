@@ -61,6 +61,8 @@ struct DesireApp: App {
         // 封闭实例的第二道：窗口位置自动保存绕过 AppPrefs 直写真实偏好，在任何窗口
         // 出现之前掐断入口（HermeticWindowAutosave）。
         HermeticWindowAutosave.installIfNeeded()
+        // 页面标签由 TabManager 管理，禁止 AppKit 再生成一排窗口标签。
+        NativeWindowTabbingGuard.install()
         // 退出时自动清除的补清（v0.9.22 ①-2）：正常退出应已清完，这里兜底
         // （上次退出被强杀/超时才会留下标记）。
         Task { await ClearOnQuitStore.shared.performPendingClearIfNeeded() }

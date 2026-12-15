@@ -61,6 +61,8 @@ struct WindowChromeGuard: NSViewRepresentable {
 
         func protect(window: NSWindow, onBecomeKey: (() -> Void)?) {
             protectedWindow = window
+            // 同时禁止手动「显示标签栏」/窗口合并，避免与浏览器标签栏重复。
+            window.tabbingMode = .disallowed
             // 关掉 macOS 的窗口级还原（NSPersistentUI）：实测它会把关掉的
             // 窗口在下次启动"复活"（App 自己有会话恢复，这份重复的窗口集
             // 只会制造幽灵窗口与 session-index 污染）。

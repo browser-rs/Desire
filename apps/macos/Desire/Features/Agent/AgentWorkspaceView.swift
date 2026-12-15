@@ -25,15 +25,12 @@ struct AgentWorkspaceView: View {
     /// 面板是因为 Peek 自动展开的（结束时自动收回；用户手动展开的不动）。
     @State private var peekAutoExpanded = false
 
-    private var pane: TabManager? { paneStore.manager }
-
     var body: some View {
         VStack(spacing: 0) {
-            header
             if let request = peek.active {
                 peekBanner(request)
+                Divider()
             }
-            Divider()
             HStack(spacing: 0) {
                 // 两栏布局（v0.9.25）：与浏览器 toolbar 打开的独立 Agent 窗口同一套
                 // AgentWindowRoot（左侧 AgentWindowSidebar：目的地导航 + 会话列表，
@@ -45,7 +42,7 @@ struct AgentWorkspaceView: View {
                     onToggleBall: { AgentBallPanel.shared.toggle() },
                     sidebarExpanded: $sidebarExpanded)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if paneExpanded, let pane {
+                if paneExpanded, let pane = paneStore.manager {
                     Divider()
                     paneColumn(pane)
                         .frame(minWidth: 380, idealWidth: 520, maxWidth: .infinity)
@@ -54,6 +51,7 @@ struct AgentWorkspaceView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar { workspaceToolbar }
         .onAppear { AgentPaneManager.shared.ensure() }
         .onChange(of: sidebarExpanded) { _, expanded in
             AppPrefs.defaults.set(expanded, forKey: "agent.workspace.sidebarExpanded")
@@ -99,33 +97,9 @@ struct AgentWorkspaceView: View {
         .background(appAccent.opacity(0.08))
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(appAccent)
-            Text(String(localized: "Agent Workspace"))
-                .font(.system(size: 13, weight: .semibold))
-            if let pane {
-                let current = pane.selectedTab?.displayTitle ?? String(localized: "New Tab")
-                let count = String(localized: "\(pane.tabs.count) tab(s) in the background")
-                Text("\(current) · \(count)")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    sidebarExpanded.toggle()
-                }
-            } label: {
-                Label(String(localized: "Sidebar"), systemImage: "sidebar.left")
-                    .font(.system(size: 11))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(sidebarExpanded ? appAccent : Color.secondary)
-            .help(String(localized: "Sidebar"))
+    @ToolbarContentBuilder
+    private var workspaceToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     paneExpanded.toggle()
@@ -138,20 +112,14 @@ struct AgentWorkspaceView: View {
                       systemImage: paneExpanded
                       ? "rectangle.compress.vertical"
                       : "rectangle.expand.vertical")
-                    .font(.system(size: 11))
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .disabled(pane == nil && false)
+            .help(paneExpanded
+                  ? String(localized: "Hide Browser")
+                  : String(localized: "Show Browser"))
             Button(String(localized: "Back to Browsing")) {
                 onExit()
             }
-            .font(.system(size: 11, weight: .medium))
-            .buttonStyle(.plain)
-            .foregroundStyle(appAccent)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
     }
 
     private func paneColumn(_ pane: TabManager) -> some View {

@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.27] - 2026-12-15
 ### Added
 
 - **工作流 2.2：跨标签页 + 页面变量（v0.9.27 ③-1，旗舰）**：工作流新增 openTab / switchTab / closeTab / extract 步骤（text/value/attribute/title/url 五种抽取模式），支持 `{{name}}` 变量插值到导航 URL、输入值与断言期望；变量值/展开 URL 不进入结果、历史与日志；离屏/定时回放预检拒绝跨标签步骤；编辑器与桥 `workflow/edit` 支持新字段，离屏快照 `workflowedit` 更新；harness `WorkflowVarsCore`、E96 + `workflow-vars` 18/18。

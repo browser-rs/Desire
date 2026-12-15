@@ -31,16 +31,21 @@ struct AddressSuggestionsView: View {
         }
     }
 
+    private static let rowHeight: CGFloat = 54
+
     private var suggestionCard: some View {
         ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { index, suggestion in
-                    row(for: suggestion, at: index)
-                    if index < model.suggestions.count - 1 {
-                        Divider()
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { index, suggestion in
+                        row(for: suggestion, at: index)
+                            .id(suggestion.id)
                     }
                 }
+                .padding(4)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(CGFloat(model.suggestions.count) * Self.rowHeight + 8, 332))
             .frame(maxWidth: maxWidth, alignment: .leading)
             .background(Color(nsColor: .controlBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: .radiusPopover))
@@ -66,24 +71,31 @@ struct AddressSuggestionsView: View {
     private func row(for suggestion: AddressSuggestion, at index: Int) -> some View {
         HStack(spacing: 10) {
             leadingIcon(for: suggestion)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(displayTitle(for: suggestion))
+                    .font(.system(size: 13, weight: index == model.selectedIndex ? .medium : .regular))
                     .lineLimit(1)
-                    .foregroundStyle(suggestion.kind == .navigate ? .primary : .primary)
+                    .truncationMode(.tail)
+                    .foregroundStyle(.primary)
                 if showsSubtitle(suggestion) {
                     Text(suggestion.url)
                         .lineLimit(1)
-                        .font(.caption)
+                        .truncationMode(.middle)
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            .help(showsSubtitle(suggestion) ? suggestion.title + "\n" + suggestion.url : displayTitle(for: suggestion))
             kindBadge(for: suggestion)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .frame(height: Self.rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(index == model.selectedIndex ? appAccent.opacity(0.15) : .clear)
+        .background(index == model.selectedIndex ? appAccent.opacity(0.15) : .clear,
+                    in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .onTapGesture {
             onSelect(suggestion)
@@ -136,11 +148,11 @@ struct AddressSuggestionsView: View {
 
     private func showsSubtitle(_ suggestion: AddressSuggestion) -> Bool {
         switch suggestion.kind {
-        case .navigate, .bookmark, .history, .related:
+        case .navigate, .bookmark, .history, .related, .openTab:
             return true
         case .searchDefault, .searchSuggestion:
             return false
-        case .openTab, .calculator:
+        case .calculator:
             return false
         }
     }

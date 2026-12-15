@@ -9,6 +9,8 @@ nonisolated enum PPTXImageCore {
         var mediaPath: String
         var name: String
         var altText: String
+        /// 图片裁剪（v0.9.25 ⑦-2；无 srcRect = nil）。
+        var crop: PPTXCropCore.Crop? = nil
     }
 
     static let imageRelationshipSuffix = "/image"
@@ -55,10 +57,12 @@ nonisolated enum PPTXImageCore {
 
     static func images(slideXML: String, relsXML: String) -> [SlideImage] {
         let relations = imageRelationships(relsXML)
-        return pictures(inSlideXML: slideXML).compactMap { picture in
+        return pictures(inSlideXML: slideXML).enumerated().compactMap { index, picture in
             guard let media = relations[picture.relID] else { return nil }
+            let crop = PPTXCropCore.read(slideXML: slideXML, pictureIndex: index)
             return SlideImage(relationshipID: picture.relID, mediaPath: media,
-                              name: picture.name, altText: picture.alt)
+                              name: picture.name, altText: picture.alt,
+                              crop: (crop?.isZero ?? true) ? nil : crop)
         }
     }
 

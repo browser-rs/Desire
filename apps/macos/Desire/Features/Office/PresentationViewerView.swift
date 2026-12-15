@@ -29,6 +29,16 @@ struct PresentationViewerView: View {
     @State private var showThumbnailPreview = false
     /// 待确认删除的幻灯片号（v0.9.21 ⑦-1a）：nil = 没有弹确认。
     @State private var pendingDelete: Int?
+    /// 图片裁剪 sheet（v0.9.25 ⑦-2）。
+    @State private var cropRequest: PresentationCropRequest?
+
+    private struct PresentationCropRequest: Identifiable {
+        let id = UUID()
+        let slideIndex: Int
+        let pictureIndex: Int
+        let name: String
+        let initialCrop: PPTXCropCore.Crop?
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -71,6 +81,15 @@ struct PresentationViewerView: View {
                 load()
                 flash(String(localized: "Slide text saved · backup: .pptx.bak"))
             }
+        }
+        .sheet(item: $cropRequest) { req in
+            PPTXCropSheet(fileURL: fileURL, slideIndex: req.slideIndex,
+                          pictureIndex: req.pictureIndex, pictureName: req.name,
+                          preview: previewForCrop(req), initialCrop: req.initialCrop) { note in
+                flash(note)
+                load()
+            }
+            .id(req.id)
         }
         .sheet(isPresented: $showThumbnailPreview) {
             VStack(spacing: 12) {
@@ -256,6 +275,15 @@ struct PresentationViewerView: View {
                             Button(String(localized: "Replace Image…")) {
                                 replaceImage(slide: slide, image: image)
                             }
+                            Button(String(localized: "Crop Image…")) {
+                                let picIndex = slide.images.firstIndex {
+                                    $0.relationshipID == image.relationshipID
+                                } ?? 0
+                                cropRequest = PresentationCropRequest(
+                                    slideIndex: slide.index, pictureIndex: picIndex,
+                                    name: image.name, initialCrop: image.crop)
+                            }
+                            .accessibilityIdentifier("pptx.crop.entry.\(slide.index).\(image.mediaPath)")
                         }
                     }
                     if slide.images.count > 4 {
@@ -628,6 +656,13 @@ struct PresentationViewerView: View {
         } catch {
             flash(String(localized: "Replace failed: \(error.localizedDescription)"))
         }
+    }
+
+    private func previewForCrop(_ req: PresentationCropRequest) -> NSImage? {
+        guard let document, document.slides.indices.contains(req.slideIndex - 1) else { return nil }
+        let slide = document.slides[req.slideIndex - 1]
+        guard slide.images.indices.contains(req.pictureIndex) else { return nil }
+        return thumbnails[slide.images[req.pictureIndex].mediaPath]
     }
 
     private func flash(_ text: String) {

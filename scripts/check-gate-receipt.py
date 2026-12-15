@@ -9,9 +9,11 @@
     既然跑了，failed 就不能发版；not_run 必须带原因（会打印出来，照抄进发版记录）。
     发版只测"这一版改过的东西"——未修改功能的套件不每版重跑，功能项落地时的定向
     检查记在规划稿里即算数；harness 由 release.sh 自己跑；
-  • 回执提交之后到 HEAD 之间没有代码/测试/工具/脚本变更（文档/CHANGELOG/website/
-    AGENTS.md 与回执文件本身允许——它们不影响被测的二进制）——防止"跑完闸门又继续
-    改代码"。
+  • 回执提交之后到 HEAD 之间没有影响被测二进制的改动——防止"跑完闸门又继续改代码"。
+    允许：文档/CHANGELOG/website/AGENTS.md/回执文件本身、tests/、scripts/、.github/
+    （测试与流程脚本不改变 App 二进制；harness 由 release.sh/云端 preflight 覆盖），
+    以及 project.pbxproj 里仅 MARKETING_VERSION / CURRENT_PROJECT_VERSION 的版本号行
+    （发版冻结提交只改这两处）。任何 apps/ 或 crates/ 源码改动仍使回执失效。
 
 用法：python3 scripts/check-gate-receipt.py <版本>
 退出码：0 = 可发版；1 = 拒绝（原因打印到 stderr）。
@@ -24,7 +26,9 @@ import sys
 REQUIRED = ("releaseBuild", "smoke")
 OPTIONAL = ("harness", "190", "agentEval", "perf")
 ALL_GATES = REQUIRED + OPTIONAL
-ALLOWED_CHANGES = ("CHANGELOG.md", "docs/", "website/", ".gitignore", "AGENTS.md")
+ALLOWED_CHANGES = ("CHANGELOG.md", "docs/", "website/", ".gitignore", "AGENTS.md",
+                   "tests/", "scripts/", ".github/")
+PBX = "apps/macos/Desire.xcodeproj/project.pbxproj"
 
 
 def fail(message: str) -> "NoReturn":  # noqa: F821
@@ -74,9 +78,27 @@ def main() -> int:
             fail(f"{gate} 记了 not_run 但没写原因")
 
     changed = [line for line in git("diff", "--name-only", commit, "HEAD").splitlines() if line]
-    offenders = [p for p in changed
-                 if not p.startswith("tests/.release-gates-")
-                 and not any(p.startswith(prefix) for prefix in ALLOWED_CHANGES)]
+    offenders = []
+    for path in changed:
+        if path.startswith("tests/.release-gates-"):
+            continue
+        if any(path.startswith(prefix) for prefix in ALLOWED_CHANGES):
+            continue
+        if path == PBX:
+            # 发版冻结提交只允许改版本号/构建号两行；其它 pbxproj 改动按源码变更处理。
+            diff = git("diff", "-U0", commit, "HEAD", "--", path)
+            risky = []
+            for line in diff.splitlines():
+                if line.startswith(("+++", "---", "@@")):
+                    continue
+                if line.startswith(("+", "-")):
+                    body = line[1:].strip()
+                    if "MARKETING_VERSION" not in body and "CURRENT_PROJECT_VERSION" not in body:
+                        risky.append(line)
+            if risky:
+                offenders.append(path)
+            continue
+        offenders.append(path)
     if offenders:
         fail("回执之后有代码/测试/工具变更，闸门结论不覆盖它们：\n  " + "\n  ".join(offenders))
 

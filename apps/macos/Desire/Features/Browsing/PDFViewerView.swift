@@ -39,6 +39,13 @@ struct PDFViewerView: View {
     /// 安全入口的面板与确认（v0.9.21 ⑦-1b）：水印 / 打开密码 / 涂黑副本。
     @State private var securitySheet: SecuritySheet?
     @State private var pendingRedact = false
+    /// PDF 对比审阅（v0.9.25 ⑦-1）：选另一份 PDF 作为 B。
+    @State private var compareRequest: PDFCompareRequest?
+
+    struct PDFCompareRequest: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
 
     enum SecuritySheet: String, Identifiable {
         case watermark, password, compress
@@ -88,6 +95,9 @@ struct PDFViewerView: View {
         }
         .overlay(alignment: .bottom) {
             if let model { PDFStatusNoteOverlay(model: model) }
+        }
+        .sheet(item: $compareRequest) { request in
+            PDFCompareSheet(aURL: URL(fileURLWithPath: fileURL.path), bURL: request.url)
         }
         .background {
             // ⇧⌘C 原样复制（v0.8.18）：⌘C 走段落化（PDFView.copy override），
@@ -823,10 +833,26 @@ struct PDFViewerView: View {
         Button(String(localized: "Compress…")) { securitySheet = .compress }
             .accessibilityIdentifier("pdf-export-compress")
         Divider()
+        Button(String(localized: "Compare with PDF…")) { pickComparePDF() }
+            .accessibilityIdentifier("pdf-export-compare")
+        Divider()
         Button(String(localized: "Add Watermark…")) { securitySheet = .watermark }
             .accessibilityIdentifier("pdf-export-watermark")
         Button(String(localized: "Set Open Password…")) { securitySheet = .password }
             .accessibilityIdentifier("pdf-export-password")
+    }
+
+    private func pickComparePDF() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Compare with PDF")
+        panel.allowedContentTypes = [.pdf]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            compareRequest = PDFCompareRequest(url: url)
+        }
     }
 
     /// 压缩到新文件（v0.9.23 ⑦-2）：不覆盖源；报告省下多少。

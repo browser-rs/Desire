@@ -483,6 +483,37 @@ c.addEventListener('click', function(ev) {
             _write_plain("EVAL-ROLE-DONE", "chatcmpl-role-done")
             return
 
+        # E93 PDF 对比工具（v0.9.25 ⑦-1）：模型调用 comparePDFs，工具结果里应有
+        # 变更页报告；随后回执完成。固定路径由 case_pdf_compare 写入 /tmp。
+        if "EVAL-PDFCMP" in mode_text:
+            _tool_text = " ".join(
+                (m.get("content") if isinstance(m.get("content"), str)
+                 else json.dumps(m.get("content"), ensure_ascii=False))
+                for m in round_msgs if m.get("role") == "tool")
+            record["pdfcmpMain"] = True
+            record["pdfcmpToolText"] = _tool_text[:4000]
+            if not has_tool:
+                call = {"index": 0, "id": "call_pdfcmp", "type": "function",
+                        "function": {"name": "comparePDFs",
+                                     "arguments": json.dumps({
+                                         "a": "/tmp/eval-pdfcmp-a.pdf",
+                                         "b": "/tmp/eval-pdfcmp-b.pdf"})}}
+                chunk = {"id": "chatcmpl-pdfcmp", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                              "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-pdfcmp", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            _write_plain("EVAL-PDFCMP-DONE", "chatcmpl-pdfcmp-done")
+            return
+
         # 附件扫描（v0.9.20 H0 / E77）：在整份请求体里找附件块带来的编号——
         # 编号只可能来自 `<attachment>` 块（提示词里没有它）。
         if "ATTACHSCAN" in mode_text and not has_tool:
@@ -3581,6 +3612,36 @@ def case_quote():
     check("E87 消息上带着引用摘要",
           (user.get("quoted") or {}).get("excerpt") == marker, user.get("quoted"))
 
+
+
+def case_pdf_compare():
+    """E93 PDF 对比工具（v0.9.25 ⑦-1）：脚本模型调用 comparePDFs（两份单页 PDF：
+    一行变更），工具回执里的 Markdown 报告应含页级 changed 与新旧行文本，随后回合完成。"""
+    ensure_full_access()
+    make_minimal_pdf(pathlib.Path("/tmp/eval-pdfcmp-a.pdf"),
+                     "Project Version 1 Status DRAFT")
+    make_minimal_pdf(pathlib.Path("/tmp/eval-pdfcmp-b.pdf"),
+                     "Project Version 2 Status FINAL")
+    new_agent_conversation()
+    run_case("EVAL-PDFCMP compare the two PDFs")
+    deadline = time.time() + 90
+    got = ""
+    answer = ""
+    while time.time() < deadline:
+        msgs = bridge("GET", "/agent/messages").get("messages") or []
+        assistant = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+        answer = assistant.get("content") or ""
+        reqs = [r for r in result_requests()
+                if r.get("pdfcmpMain") and "EVAL-PDFCMP" in (r.get("lastUserFull") or "")]
+        got = next((r.get("pdfcmpToolText") or "" for r in reqs if r.get("pdfcmpToolText")), "")
+        if "EVAL-PDFCMP-DONE" in answer and got:
+            break
+        time.sleep(0.5)
+    check("E93 主回合完成", "EVAL-PDFCMP-DONE" in answer, answer[:120])
+    check("E93 comparePDFs 回执是 PDF 对比报告", "PDF Compare Report" in got, got[:200])
+    check("E93 报告含 changed 页与变更行",
+          "## Page 1" in got and "changed" in got and "Version 2" in got and "Version 1" in got,
+          got[:400])
 
 
 def case_subagent_roles():
@@ -7288,6 +7349,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E87 quote", case_quote),
         ("E89 answer-variants", case_answer_variants),
         ("E92 subagent-roles", case_subagent_roles),
+        ("E93 pdf-compare", case_pdf_compare),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

@@ -2527,6 +2527,18 @@
         }
       ]
     },
+    "video-alpha-export": {
+      "what": "VideoPro 透明画布 + ProRes 4444 (Alpha) 导出（透明 PNG 片段、pix_fmt 含 alpha、角落 alpha=0/中心 255、非透明画布全 255、透明+H.264 黑底、预设 save/list/apply、非法参数拒绝、快照、静态闸门）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-alpha-export-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "video-animation-export": {
       "what": "VideoPro 片段导出 GIF / APNG（范围/帧数/宽度/延时读回/调色路径/拒绝/快照）",
       "checks": [

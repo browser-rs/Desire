@@ -813,7 +813,7 @@ nonisolated enum TimelineCore {
         var height: Int
         /// 24/25/30/50/60；其余值在 `clamped()` 里归到最近档。
         var frameRate: Int
-        /// 背景色 `#RRGGBB`（留边区域）；nil = 黑。
+        /// 背景色 `#RRGGBB`（留边区域）或 `"transparent"` 哨兵；nil = 黑。
         var background: String?
 
         static let frameRates: [Int] = [24, 25, 30, 50, 60]
@@ -857,20 +857,31 @@ nonisolated enum TimelineCore {
             return frameRates.min { abs($0 - value) < abs($1 - value) } ?? 30
         }
 
-        /// `#RRGGBB` 规范化；空/非法 → nil。
+        /// `#RRGGBB` 规范化；`"transparent"`（大小写不敏感）归一为小写哨兵；空/非法 → nil。
         static func normalizedBackground(_ hex: String?) -> String? {
-            guard var text = hex?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !text.isEmpty else { return nil }
+            guard let raw = hex?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty else { return nil }
+            if raw.lowercased() == "transparent" { return "transparent" }
+            var text = raw
             if text.hasPrefix("#") { text.removeFirst() }
             guard text.count == 6, text.allSatisfy(\.isHexDigit) else { return nil }
             return "#" + text.uppercased()
         }
 
-        /// 背景色的 0…1 分量（黑 = nil）。
+        /// 背景是否为透明哨兵（大小写不敏感）。
+        var isTransparent: Bool {
+            background?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "transparent"
+        }
+
+        var backgroundIsTransparent: Bool { isTransparent }
+
+        /// 背景色的 0…1 分量（黑/透明 = nil）。
         var backgroundComponents: (red: Double, green: Double, blue: Double)? {
-            guard let hex = background else { return nil }
+            guard !isTransparent, var hex = background else { return nil }
+            if hex.hasPrefix("#") { hex.removeFirst() }
+            guard hex.count == 6 else { return nil }
             var value: UInt64 = 0
-            guard Scanner(string: String(hex.dropFirst())).scanHexInt64(&value) else { return nil }
+            guard Scanner(string: hex).scanHexInt64(&value) else { return nil }
             return (Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255,
                     Double(value & 0xFF) / 255)
         }

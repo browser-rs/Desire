@@ -32,9 +32,23 @@ struct CanvasMenu: View {
                 ColorPicker(
                     String(localized: "Background"),
                     selection: Binding(
-                        get: { Color(nsColor: TitleRenderer.color(effective.background ?? "#000000")) },
+                        get: {
+                            Color(nsColor: TitleRenderer.color(
+                                effective.backgroundIsTransparent ? "#000000"
+                                    : (effective.background ?? "#000000")))
+                        },
                         set: { store.setCanvasBackground(TitleRenderer.hex(NSColor($0))) }),
                     supportsOpacity: false)
+                Button {
+                    store.setCanvasBackground("transparent")
+                } label: {
+                    if effective.backgroundIsTransparent {
+                        Label(String(localized: "Transparent"), systemImage: "checkmark")
+                    } else {
+                        Text(String(localized: "Transparent"))
+                    }
+                }
+                .accessibilityIdentifier("canvas.transparent")
                 Button(String(localized: "Automatic (from first clip)")) {
                     store.setCanvas(nil)
                 }

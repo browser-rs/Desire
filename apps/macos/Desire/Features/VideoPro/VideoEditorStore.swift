@@ -2125,23 +2125,32 @@ final class VideoEditorStore: ObservableObject {
                         end: CMTime(seconds: t1, preferredTimescale: 600))
         }
         // 该区间的底色：闪黑/闪白转场区间内用转场底色，否则画布底色。
-        func backgroundFor(_ t0: Double, _ t1: Double) -> (red: Double, green: Double, blue: Double)? {
+        // v0.9.27 ⑤-1：透明画布返回 alpha 0（保留留边/底色的透明度）。
+        func backgroundFor(_ t0: Double, _ t1: Double) -> (red: Double, green: Double, blue: Double, alpha: Double)? {
             for (_, transition) in outgoing {
                 if let color = transition.type.backgroundColor,
                    t0 >= transition.start - 1e-6, t1 <= transition.start + transition.duration + 1e-6 {
-                    return color
+                    return (color.red, color.green, color.blue, 1)
                 }
             }
-            return canvas?.backgroundComponents
+            if canvas?.backgroundIsTransparent == true {
+                return (0, 0, 0, 0)
+            }
+            return canvas?.backgroundComponents.map { ($0.red, $0.green, $0.blue, 1) }
         }
         func gradedBackgroundFor(_ t0: Double, _ t1: Double) -> GradedBackground? {
-            backgroundFor(t0, t1).map { GradedBackground(red: $0.red, green: $0.green, blue: $0.blue) }
+            backgroundFor(t0, t1).map {
+                GradedBackground(red: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha)
+            }
         }
         func cgBackgroundFor(_ t0: Double, _ t1: Double) -> CGColor? {
-            backgroundFor(t0, t1).map { CGColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: 1) }
+            backgroundFor(t0, t1).map {
+                CGColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: $0.alpha)
+            }
         }
         // 有片段带调色 → 自定义合成器（CI 逐层调色后再合成）；否则内置路径不变。
         // 调色或混合模式任一存在 → 自定义合成器（内置合成器只有 source-over）。
+        // v0.9.27 ⑤-1：透明画布强制走自定义合成器，逐层保留 alpha（内置路径会给不透明底）。
         let graded = videoSorted.contains {
             $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal
                 || ($0.clip.chromaKey?.enabled ?? false)
@@ -2150,7 +2159,7 @@ final class VideoEditorStore: ObservableObject {
             $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal
                 || ($0.clip.chromaKey?.enabled ?? false)
                 || ($0.clip.deflicker?.gains?.isEmpty == false)
-        }
+        } || canvas?.backgroundIsTransparent == true
         if graded {
             config.customVideoCompositorClass = GradedVideoCompositor.self
             // 自定义合成器自己铺底色（不读 config.backgroundColor）。

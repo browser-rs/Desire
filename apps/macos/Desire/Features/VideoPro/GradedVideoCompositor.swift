@@ -23,10 +23,19 @@ struct GradedCropRect: Sendable {
 
 /// 画布底色（v0.8.90；自定义合成器不读 `AVVideoComposition.backgroundColor`，
 /// 留边区域由这里铺）。nil = 黑。
-struct GradedBackground: Sendable {
+nonisolated struct GradedBackground: Sendable {
     let red: Double
     let green: Double
     let blue: Double
+    /// 底色不透明度（v0.9.27 ⑤-1：透明画布 = 0；默认 1 保持旧行为）。
+    let alpha: Double
+
+    init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.alpha = alpha
+    }
 }
 
 /// 一个图层在一段时间内的采样（600/s 刻度）。
@@ -156,7 +165,8 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
             let base = instruction.background
             var composed: CIImage? = CIImage(color: CIColor(red: base?.red ?? 0,
                                                             green: base?.green ?? 0,
-                                                            blue: base?.blue ?? 0))
+                                                            blue: base?.blue ?? 0,
+                                                            alpha: base?.alpha ?? 1))
                 .cropped(to: CGRect(origin: .zero, size: renderSize))
             for layer in instruction.layers.reversed() {
                 guard let buffer = request.sourceFrame(byTrackID: layer.trackID) else { continue }

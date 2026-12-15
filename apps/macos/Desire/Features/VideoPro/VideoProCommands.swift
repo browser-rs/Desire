@@ -1500,7 +1500,7 @@ enum VideoProCommands {
                 } else if let normalized = TimelineCore.Canvas.normalizedBackground(background) {
                     canvas.background = normalized
                 } else {
-                    return ["error": "background must be #RRGGBB"]
+                    return ["error": "background must be #RRGGBB or transparent"]
                 }
             }
             let clamped = canvas.clamped()
@@ -1523,6 +1523,7 @@ enum VideoProCommands {
         return ["width": canvas.width, "height": canvas.height,
                 "frameRate": canvas.frameRate,
                 "background": canvas.background ?? "",
+                "transparent": canvas.backgroundIsTransparent,
                 "portrait": canvas.isPortrait]
     }
 
@@ -1958,7 +1959,7 @@ enum VideoProCommands {
     }
 
     /// 导出预设（v0.8.89）：op list | save | delete | import | export | apply。
-    /// - save：name + codec（h264|hevc|prores422|audio）+ height?/frameRate?/
+    /// - save：name + codec（h264|hevc|prores422|prores4444|audio）+ height?/frameRate?/
     ///   videoBitrateKbps?/audioBitrateKbps?/id?（有 id = 更新）
     /// - delete：id 或 name；import/export：path；apply：name（设为 UI 默认导出预设）
     private static func exportPresetOp(_ body: [String: Any],
@@ -1976,7 +1977,7 @@ enum VideoProCommands {
             guard let name = body["name"] as? String, !name.isEmpty,
                   let rawCodec = (body["codec"] as? String)?.lowercased(),
                   let codec = VideoExportPreset.Codec(rawValue: rawCodec) else {
-                throw VideoProError(message: "exportpreset save needs name and codec (h264|hevc|prores422|audio)")
+                throw VideoProError(message: "exportpreset save needs name and codec (h264|hevc|prores422|prores4444|audio)")
             }
             var preset = Self.uuid(body["id"]).flatMap { id in
                 VideoExportPresetStore.shared.presets.first { $0.id == id }

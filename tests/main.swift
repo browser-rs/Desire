@@ -14620,7 +14620,7 @@ func testMediaEditCore() {
           abs(TimelineCore.TitleLayoutCore.textBoxWidth(renderWidth: 1200, style: TS(maxWidth: 0.5)) - 600) < 1e-6)
 
     // ---- 导出预设（v0.8.89）----
-    check("预设：内置 4 个", VideoExportPreset.builtins.count == 4)
+    check("预设：内置 5 个", VideoExportPreset.builtins.count == 5)
     check("预设：ProRes 码率 0 哨兵不被钳", {
         var p = VideoExportPreset(name: "p", codec: .prores422)
         p.videoBitrateKbps = 0
@@ -14632,7 +14632,7 @@ func testMediaEditCore() {
         return p.clamped().videoBitrateKbps == 500
     }())
     check("预设：容器扩展名", VideoExportPreset.builtins.map(\.fileExtension)
-        == ["mp4", "mp4", "mov", "m4a"])
+        == ["mp4", "mp4", "mov", "mov", "m4a"])
     check("预设：height=0 表示源分辨率", VideoExportPreset.builtins[2].height == 0)
     if let data = try? JSONEncoder().encode(VideoExportPreset.builtins),
        let back = try? JSONDecoder().decode([VideoExportPreset].self, from: data) {
@@ -30268,6 +30268,63 @@ func testReaderThemeCore() {
                                      accent: "#2F6FEB"))))
 }
 testReaderThemeCore()
+
+func testVideoAlphaCore() {
+    let transparent = TimelineCore.Canvas.normalizedBackground("transparent")
+    check("视频透明画布：背景哨兵大小写规范化与其他色值",
+          transparent == "transparent"
+          && TimelineCore.Canvas.normalizedBackground(" TRANSPARENT ") == "transparent"
+          && TimelineCore.Canvas.normalizedBackground("#ff0000") == "#FF0000"
+          && TimelineCore.Canvas.normalizedBackground("clear") == nil
+          && TimelineCore.Canvas.normalizedBackground("") == nil)
+    let canvas = TimelineCore.Canvas(width: 1920, height: 1080, frameRate: 30,
+                                     background: "Transparent").clamped()
+    check("视频透明画布：clamped 保留哨兵且 isTransparent/backgroundIsTransparent",
+          canvas.background == "transparent" && canvas.isTransparent
+          && canvas.backgroundIsTransparent
+          && canvas.backgroundComponents == nil)
+    let blackCanvas = TimelineCore.Canvas(width: 1920, height: 1080, frameRate: 30,
+                                          background: nil)
+    check("视频透明画布：nil/黑画布不误判透明",
+          !blackCanvas.isTransparent && !blackCanvas.backgroundIsTransparent
+          && blackCanvas.backgroundComponents == nil)
+    let colorCanvas = TimelineCore.Canvas(width: 1920, height: 1080, frameRate: 30,
+                                          background: "#112233")
+    check("视频透明画布：普通背景仍返回 RGB 分量且非透明",
+          !colorCanvas.isTransparent && colorCanvas.backgroundComponents != nil
+          && abs((colorCanvas.backgroundComponents?.red ?? 0) - 17.0 / 255.0) < 1e-6)
+    let alphaPreset = VideoExportPreset(name: "a", codec: .prores4444)
+    check("ProRes 4444：容器 .mov、码率强制 0、内置预设存在",
+          alphaPreset.fileExtension == "mov"
+          && alphaPreset.clamped().videoBitrateKbps == 0
+          && VideoExportPreset.builtins.count == 5
+          && VideoExportPreset.builtins.contains { $0.codec == .prores4444 && $0.height == 0 })
+    var dirty = VideoExportPreset(name: "dirty", codec: .prores4444)
+    dirty.videoBitrateKbps = 25_000
+    check("ProRes 4444：非法/高码率被钳回 0",
+          dirty.clamped().videoBitrateKbps == 0)
+    if let data = try? JSONEncoder().encode(alphaPreset),
+       let back = try? JSONDecoder().decode(VideoExportPreset.self, from: data) {
+        check("ProRes 4444：预设编码往返", back.codec == .prores4444 && back == alphaPreset)
+    } else { check("ProRes 4444：预设编码往返", false) }
+    let legacy = #"[{"id":"11111111-1111-1111-1111-111111111111","name":"Old","codec":"prores422","height":1080,"frameRate":0,"videoBitrateKbps":8000,"audioBitrateKbps":128}]"#
+        .data(using: .utf8)!
+    if let decoded = try? JSONDecoder().decode([VideoExportPreset].self, from: legacy) {
+        check("ProRes 4444：旧预设 JSON（无新字段）仍解码",
+              decoded.count == 1 && decoded[0].codec == .prores422
+              && decoded[0].name == "Old")
+    } else { check("ProRes 4444：旧预设 JSON（无新字段）仍解码", false) }
+    var cleaned = alphaPreset
+    cleaned.name = String(repeating: "x", count: 100)
+    cleaned.height = 10
+    check("ProRes 4444：name/height 仍按既有规则钳制",
+          cleaned.clamped().name.count == 60 && cleaned.clamped().height == 144)
+    check("ProRes 4444：与 ProRes 422 判定互不混淆",
+          VideoExportPreset.Codec.prores4444 != .prores422
+          && VideoExportPreset(name: "a", codec: .prores4444).fileExtension
+             == VideoExportPreset(name: "b", codec: .prores422).fileExtension)
+}
+testVideoAlphaCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

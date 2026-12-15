@@ -35,11 +35,19 @@ nonisolated enum VideoExportEngine {
                                    precomposed: Composed? = nil,
                                    progress: @escaping @Sendable (Double) -> Void) async throws {
         let preset = rawPreset.clamped()
+        // 透明画布仅由 ProRes 4444 保留 alpha；其它编码（H.264/HEVC/ProRes 422）
+        // 无 alpha 通道，按黑底合成（不报错，也不留下半透明假象）。
+        var exportProject = project
+        var mustRecompose = false
+        if preset.codec != .prores4444, exportProject.canvas?.backgroundIsTransparent == true {
+            exportProject.canvas?.background = nil
+            mustRecompose = true
+        }
         let composed: Composed
-        if let precomposed {
+        if let precomposed, !mustRecompose {
             composed = precomposed
         } else {
-            composed = await VideoEditorStore.composed(for: project)
+            composed = await VideoEditorStore.composed(for: exportProject)
         }
         let composition = composed.composition
         try? FileManager.default.removeItem(at: destination)
@@ -130,7 +138,8 @@ nonisolated enum VideoExportEngine {
             }
         }
 
-        let fileType: AVFileType = preset.codec == .prores422 ? .mov : .mp4
+        let fileType: AVFileType = (preset.codec == .prores422 || preset.codec == .prores4444)
+            ? .mov : .mp4
         let writer: AVAssetWriter
         do {
             writer = try AVAssetWriter(outputURL: destination, fileType: fileType)
@@ -144,7 +153,8 @@ nonisolated enum VideoExportEngine {
         ]
         var compression: [String: Any] = [:]
         // ProRes 不支持 AverageBitRate（传了会抛异常），只有 H.264/HEVC 设码率。
-        if preset.videoBitrateKbps > 0, preset.codec != .prores422 {
+        if preset.videoBitrateKbps > 0, preset.codec != .prores422,
+           preset.codec != .prores4444 {
             compression[AVVideoAverageBitRateKey] = preset.videoBitrateKbps * 1000
         }
         if preset.frameRate > 0 {
@@ -324,6 +334,7 @@ nonisolated enum VideoExportEngine {
         switch codec {
         case .hevc: return .hevc
         case .prores422: return .proRes422
+        case .prores4444: return .proRes4444
         default: return .h264
         }
     }

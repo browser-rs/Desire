@@ -29961,11 +29961,13 @@ func testWorkflowVarsCore() {
                                                  variableName: "order", extractMode: "text"))
           && !WorkflowLogic.isValid(Workflow.Step(kind: .extract, selectors: [],
                                                   variableName: "order", extractMode: "value")))
+    let insertedExtract = WorkflowEditCore.inserted(
+        [], at: 0,
+        step: Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "v", extractMode: "text"))
+    let insertedExtractOK: Bool
+    if case .success = insertedExtract { insertedExtractOK = true } else { insertedExtractOK = false }
     check("工作流变量：编辑插入允许四种新步骤/非法 extract 被拒",
-          WorkflowEditCore.inserted([], at: 0,
-                                    step: Workflow.Step(kind: .extract, selectors: ["#x"],
-                                                        variableName: "v", extractMode: "text"))
-            != nil
+          insertedExtractOK
           && WorkflowEditCore.inserted([], at: 0,
                                        step: Workflow.Step(kind: .extract, selectors: [],
                                                            variableName: "", extractMode: "text"))

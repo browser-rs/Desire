@@ -1,19 +1,21 @@
 #!/bin/bash
-# Desire 发版（2026-10-21 定稿：云端用与本机完全相同的 Xcode 27.1 构建，全绿才建 tag）
+# Desire 发版（2026-12-16 起默认本地构建上传；--cloud 走原 GitHub Actions 轨道）
 #
-#   scripts/release.sh 0.7.27             # 从 main 建 release/v0.7.27 → 冻结/推送/触发云端
-#   scripts/release.sh 0.7.27 --build-only # 只跑构建自检（publish=false，不建 tag）
+#   scripts/release.sh 0.9.28              # 从 main 建 release/v0.9.28 → 冻结/推送 → 本地双架构构建+上传+验证
+#   scripts/release.sh 0.9.28 --cloud      # 云端轨道（release.yml，固定 xcode-27 / Xcode 27.1）
+#   scripts/release.sh 0.9.28 --cloud --build-only # 云端只构建自检（publish=false，不建 tag）
 #   scripts/release.sh --status            # 看最近几次 Release 工作流
 #
-# 保证与不阻塞（2026-12-15 重设计）：
+# 保证与不阻塞（2026-12-15 重设计；2026-12-16 本地默认）：
 #   • 发版在独立 release/v<版本> 分支上冻结与打 tag；main 不冻结，可继续下一版开发。
 #     失败时修复 cherry-pick 回 release 分支重跑（版本号/CHANGELOG 幂等）。
-#   • 云端用与本机完全相同的 xcode-27 / Xcode 27.1；先跑 preflight 纯逻辑单测快速失败，
-#     通过后才开始双架构 clean 构建。编译警告只报告不阻塞（用户决定：warning 不是 error）。
-#   • tag 由云端在 preflight + 双架构构建全部通过后创建（gh release create --target
-#     已验证的 SHA）——构建失败则 tag/Release 都不存在。
-#   • 本地命令只做准备与调度，几秒返回；构建/上传在云端异步跑，开发继续。
-#   • 发布 job 幂等：上传/网络失败只需 `gh run rerun <id> --failed`，不换 tag、不改代码。
+#   • 默认本地构建上传：scripts/release-local.sh 双架构 Release 构建 → 签名 → 打包 →
+#     gh release create --target 已验证 SHA → 逐资产上传/校验。hosted xcode-27 runner
+#     容量不足（2026-12-15 v0.9.27 实测排队 15 分钟被取消）时不受影响；`--cloud` 保留
+#     云端轨道（preflight 快速失败 + 双架构 clean 构建；编译警告只报告不阻塞）。
+#   • 本地/云端都只在构建全部通过后创建 tag（gh release create --target 已验证 SHA）；
+#     构建失败则 tag/Release 都不存在。publish 幂等：重复上传只补缺失/不同 digest 资产。
+#   • 本地构建失败/上传失败可直接重跑 scripts/release-local.sh <版本> --from package|publish|verify。
 #
 # 触发前本地验证（发版构建同编译器，但仍建议）：
 #   • bash tests/run.sh（脚本自带）
@@ -41,14 +43,17 @@ fi
 
 V=""
 BUILD_ONLY=0
+CLOUD=0
 for arg in "$@"; do
   case "$arg" in
+    --cloud) CLOUD=1 ;;
     --build-only) BUILD_ONLY=1 ;;
     -*) die "未知参数：$arg" ;;
     *) if [ -z "$V" ]; then V="$arg"; else die "多余参数：$arg"; fi ;;
   esac
 done
-[ -n "$V" ] || { sed -n '2,22p' "$0" | sed 's/^# \?//'; exit 1; }
+if [ "$BUILD_ONLY" = 1 ] && [ "$CLOUD" = 0 ]; then CLOUD=1; fi
+[ -n "$V" ] || { sed -n '2,23p' "$0" | sed 's/^# \?//'; exit 1; }
 case "$V" in v*) die "版本号不要带 v 前缀：scripts/release.sh ${V#v}" ;; esac
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "版本号格式应为 X.Y.Z：$V"
 TAG="v$V"
@@ -211,7 +216,17 @@ git diff --cached --quiet || git commit -m "release(v$V): v$V — freeze changel
 git push -u origin "$REL_BRANCH"
 HEAD_SHA=$(git rev-parse HEAD)
 
-# ── 5. 触发云端 ────────────────────────────────────────────
+# ── 5. 发布：默认本地构建上传；--cloud 走原云端轨道 ──────────
+if [ "$CLOUD" = 0 ]; then
+  log "本地构建并上传 Release（scripts/release-local.sh）"
+  GH_REPO="$GH_REPO" bash "$REPO_ROOT/scripts/release-local.sh" "$V" --from build \
+    || die "本地构建/上传失败——修复后可重跑 scripts/release-local.sh $V --from package|publish|verify（${REL_BRANCH} 已推送）"
+  echo "分支   : ${REL_BRANCH}（tag 指向 ${HEAD_SHA:0:8}；main 可继续下一版开发）"
+  echo "成功后 : git checkout main && git merge $REL_BRANCH && git push origin main（把冻结的版本号/CHANGELOG 合回 main）"
+  exit 0
+fi
+
+# ── 5b. 触发云端（备用轨道）────────────────────────────────
 log "触发云端发版（构建全绿后才建 tag）"
 gh workflow run release.yml --repo "$GH_REPO" --ref "$REL_BRANCH" \
   -f version="$V" -F publish="$([ "$BUILD_ONLY" = 1 ] && echo false || echo true)" \

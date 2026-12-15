@@ -40,7 +40,16 @@ gh secret set MACOS_SIGNING_IDENTITY --body "Desire Local Signing" --repo browse
   --options runtime --timestamp=none`，随后 `codesign --verify`；
 - secrets 缺失 → 打印 "leaving app unsigned (adhoc)"，保持旧行为，不阻塞发版。
 
-CI（push 触发的零警告构建）不签名，仍用 `CODE_SIGNING_ALLOWED=NO`。
+**本地发版（`scripts/release-local.sh`，2026-12-16 起默认）**：本机签名身份保存在
+`~/.config/desire-signing/env.sh`（0600；目录 `~/.config/desire-signing/`，**不提交
+仓库**），脚本启动时自动加载并调用同一个 `scripts/sign-app.sh`。没有身份时脚本默认拒绝
+发布，只有显式 `--allow-adhoc` 才允许 ad-hoc——**ad-hoc 包会被旧版应用内更新拒绝**
+（`UpdateChecker` 要求新包与运行中的 app 叶子证书 DER 完全一致；v0.9.27 首轮本地构建曾因
+此报 “updated app is not signed with a certificate”，已用原证书重签重发恢复）。
+2026-12-16 经批准用一次性加密 workflow 从 GitHub secrets 取回旧 `DesireLocalSigning`
+后保存到本机，后续本地构建继续用同一证书；不要把 p12/口令/密码写进仓库或日志。
+
+CI（push 触发的构建）不签名，仍用 `CODE_SIGNING_ALLOWED=NO`。
 
 ## 本地验证过的事实
 

@@ -151,22 +151,35 @@
    并提交回执。
 2. **跑脚本**：`bash scripts/release.sh <version>`（自动从 main 创建独立
    **`release/v<version>`** 分支；在该分支冻结 CHANGELOG、改 website/pbxproj 版本号、
-   跑 `tests/run.sh`、提交并推该分支、触发 `release.yml --ref release/v<version>`）。
-   **main 不参与冻结，可立即继续下一版开发**；云端 tag 指向 release 分支上已验证的
-   SHA。发版成功后把 `release/v<version>` 合回 main（带入版本号/CHANGELOG）。
+   跑 `tests/run.sh` + Rust 质量门、提交并推该分支；**2026-12-16 起默认调用
+   `scripts/release-local.sh <version>` 在本机双架构构建、签名、打包、创建 tag/Release 并
+   上传验证**）。**main 不参与冻结，可立即继续下一版开发**；tag 指向 release 分支上
+   已验证的 SHA。发版成功后把 `release/v<version>` 合回 main（带入版本号/CHANGELOG）。
    失败重试：修复提交 cherry-pick 到 `release/v<version>`，在该分支重跑
-   `release-gates.sh` + `release.sh`（版本号/CHANGELOG 幂等），无需等 main 或阻塞下一版。
-3. **云端**：`xcode-27` 镜像 / Xcode **27.1**（与本机同编译器）；Rust 质量门 +
-   - **快速失败**：先跑 `preflight`（纯逻辑单测，约 2 分钟），通过后才启动
-     arm64/x86_64 clean Release 构建；单测失败不会再把双架构构建跑满一小时。
-   - **警告放宽**（2026-12-15 用户决定）：构建/单测必须通过，但编译 `warning:` 只作为
-     非阻塞提示记录下来，不再因零警告硬门拦发版；本地仍用 clean build 查警告，尽量清零。
-   - **runner 一致性是硬要求**（2026-12-08 用户当场纠正）：不要切
+   `release-gates.sh` + `release.sh`（版本号/CHANGELOG 幂等），或单独用
+   `scripts/release-local.sh <version> --from package|publish|verify` 续跑；无需等 main
+   或阻塞下一版。`--cloud` 仍可走原 GitHub Actions 轨道。
+3. **构建与上传**：
+   - **本地默认（2026-12-16 用户决定）**：GitHub hosted `xcode-27` runner 容量不足时会
+     排队 15 分钟后取消；`scripts/release-local.sh` 在本机做双架构 Release 构建（arm64 +
+     x86_64；16GB 机器 x86_64 whole-module 编译耗时且会换页，v0.9.27 实测约 13 分钟）→
+     校验版本/构建号/主程序与 sidecar 架构/握手/`codesign --verify --deep --strict` →
+     `ditto -c -k --norsrc --keepParent` 打包 + `SHASUMS256.txt` →
+     `gh release create --target <已验证 SHA>` 建 tag/Release → 逐资产上传（按远端 digest
+     跳过相同资产、失败重试）→ `scripts/verify-release-assets.py` 回验。**签名必须用稳定
+     证书**：本机身份在 `~/.config/desire-signing/env.sh`（0600，不进仓库），`release-local.sh`
+     自动加载并调用 `scripts/sign-app.sh`；缺身份时默认拒绝发布（不能静默 ad-hoc，应用内更新
+     只认与当前安装包相同的叶子证书；v0.9.27 首轮本地 ad-hoc 包曾导致旧版自动更新报签名
+     失败，已取回原证书重签重发恢复）。无 Rosetta 的机器跳过 x86_64 sidecar 执行握手（仍校验
+     架构与签名）。差量包是可选资产，本地轨道默认不构建（客户端回退全量）。
+   - **云端备用（`--cloud`）**：`xcode-27` 镜像 / Xcode **27.1**（与本机同编译器）；先跑
+     `preflight`（纯逻辑单测，约 2 分钟）快速失败，通过后才启动 arm64/x86_64 clean Release
+     构建；单测失败不会再把双架构构建跑满一小时。runner 一致性是硬要求：不要切
      `macos-latest`/`macos-26`（SDK 不匹配）、不要因为"看着慢"取消运行。
-     基线：双架构约 45–55 分钟，总时长 57–65 分钟；成功案例
-     run #138 65m22s、v0.9.1 57m35s。要取消/换镜像必须先对照历史时长并取得
-     用户同意。
-4. **不要管道 `gh run watch`**（退出码会丢）；轮询 `gh run view --json`。
+   - **警告放宽**（2026-12-15 用户决定）：构建/单测必须通过，但编译 `warning:` 只作为
+     非阻塞提示记录下来，不再因零警告硬门拦发版；本地仍尽量查警告清零。
+4. **云端轮询**：不要管道 `gh run watch`（退出码会丢）；用 `gh run view --json` 轮询到
+   `completed` 并逐 job 核对。本地轨道不需要轮询，`release-local.sh` 同步返回结果。
 5. **发版后记录**（必做）：
    - `git fetch --tags`；核验 tag 指向的 SHA、Release 资产名与大小/差量。
    - `docs/ROADMAP.md` 加当版摘要段 + 版本索引行；规划稿状态回填
@@ -174,9 +187,10 @@
    - 清理测试痕迹：`defaults delete me.siwi.Desire.automation`、确认用户偏好
      `aiActiveProfileID` 与钥匙串条目数未变、无遗留假端点/占用端口。
 6. **失败语义**：构建/单测失败 → 无 tag、无 Release；在 `release/v<version>` 上修复
-   （cherry-pick 回 release 分支）并重跑 `release-gates.sh` + `release.sh`（幂等），
-   main 和下一版分支不受影响；publish 阶段失败 → tag 已指向已验证 SHA，
-   `gh run rerun <id> --failed` 补完。CI（`ci.yml`）只在 PR / `workflow_dispatch`
+   （cherry-pick 回 release 分支）并重跑 `release-gates.sh`、`release.sh` 或
+   `release-local.sh --from` 阶段（幂等），main 和下一版分支不受影响；publish 阶段失败 →
+   tag 已指向已验证 SHA，重跑 `scripts/release-local.sh --from publish`（本地）或
+   `gh run rerun <id> --failed`（云端）补完。CI（`ci.yml`）只在 PR / `workflow_dispatch`
    运行，不再在每次 push main 时跑全量双架构构建。
 
 ## 6. 文档维护

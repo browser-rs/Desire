@@ -286,42 +286,55 @@ Desire/
 - **只在用户明确说「发」之后发版。** 入口 `scripts/release.sh <版本号>`，工作区干净；新发版在
   `main` 上跑（脚本自动创建 `release/v<版本>` 分支），重试则在 `release/v<版本>` 分支上跑。
   合并前先 `git fetch origin` 并把 `origin/main` 合进功能分支，再 ff `main`；合并时的
-  `Cargo.lock` 冲突用纯 git 取一侧、立刻提交，别让合并悬着。
+  `Cargo.lock` 冲突用纯 git 取一侧、立刻提交，别让合并悬着。**2026-12-16 起默认本地 build +
+  上传**（`scripts/release-local.sh`）；`--cloud` 保留原 GitHub Actions 轨道。续跑单跑
+  `scripts/release-local.sh <版本> --from build|package|publish|verify`。
 - **调度前先出闸门回执**：`scripts/release-gates.sh <版本>`——默认只跑 Release 增量构建 + Release
   冒烟（后台封闭实例，全自动，约 8 分钟；警告只记录不阻塞），写并提交
   `tests/.release-gates-<版本>.json`；`release.sh` 经 `scripts/check-gate-receipt.py` 校验，回执
   缺失/过期、或回执之后又改了代码/测试/工具/脚本即拒绝。失败先看日志修因，再 `--resume` 只补未过
   的格，不整链重跑；190 / agent-eval / perf 是按需闸门（`--only` 点名，perf 要前台、是手动项）。
 - **发版分支隔离（2026-12-15 定）**：新发版从 main 创建独立 `release/v<版本>` 分支，冻结
-  CHANGELOG/版本号/website 都在该分支；main 不冻结、可继续推进下一版。云端 tag 指向 release
-  分支已验证的 SHA；失败修复 cherry-pick 回 release 分支重跑闸门+release.sh，不影响 main/下一版；
+  CHANGELOG/版本号/website 都在该分支；main 不冻结、可继续推进下一版。tag 指向 release 分支
+  已验证的 SHA；失败修复 cherry-pick 回 release 分支重跑闸门+release.sh，不影响 main/下一版；
   成功后把 release 分支合回 main。`release.sh` 拒绝在 main 之外创建新发版分支、也拒绝在已有
   release 分支之外重跑。
 - `release.sh` 自己会跑 harness（`tests/run.sh`）、Rust（`scripts/check-rust.sh`：fmt / clippy /
   test）、What's New 闸门（`WhatsNewCatalog` 按版本维护，每版 ≥3 条三语亮点），然后在
-  `release/v<版本>` 分支冻结 CHANGELOG、改版本号与构建号、提交推送该分支、触发云端。
+  `release/v<版本>` 分支冻结 CHANGELOG、改版本号与构建号、提交推送该分支；默认随后调用
+  `scripts/release-local.sh` 本机双架构构建/签名/打包/发布/回验，`--cloud` 才触发 release.yml。
 - **Debug / Release 的结论分开写**：E2E、桥探针跑的是 Debug，证明"应用行为"不证明"发版构建"；
   Debug/Release 都仍应看警告（`#if !DEBUG` 分支只在 Release 编译），但 2026-12-15 起警告只记录
   不阻塞发版。本地闸门是增量 Release 构建，云端双架构 clean 构建只报告警告。
-- **runner 一致性是硬要求**：云端固定 `xcode-27` / Xcode 27.1（与本机同编译器）。release.yml
-  先用 `preflight` 快速跑纯逻辑单测（约 2 分钟），通过后才开始 arm64/x86_64 clean 构建，失败不再
-  浪费一小时。一趟双架构 **57–78 分钟**是正常的，慢不是挂了——不要因为"看着慢"取消，也不要切
-  `macos-latest`/`macos-26`（SDK 旧，编不过 macOS 27 API）。要取消或换镜像，先对照历史时长并
-  取得用户同意。CI（`ci.yml`）只在 PR/手动触发，不再每次 push main 全量构建。
-- 看进度用 `gh run view <id> --json status,conclusion` 轮询到 `completed`，再核四个作业全绿；
+- **runner 一致性与本地构建坑**：云端轨道（`--cloud`）固定 `xcode-27` / Xcode 27.1，先跑
+  `preflight` 快速失败再双架构 clean 构建（一趟 **57–78 分钟**正常；不要切
+  `macos-latest`/`macos-26`，取消/换镜像先对照历史时长并取得用户同意）。**GitHub hosted
+  `xcode-27` 容量不足时 job 排队 15 分钟会被取消**（2026-12-15 v0.9.27 实测，不是代码失败）；
+  默认本地轨道用本机 Xcode（当前 27.3）做 arm64 + x86_64 Release 构建：16GB 机器上 x86_64
+  whole-module 编译会吃满内存/换页，约 13 分钟，属正常；CoreML 编译需非 `/tmp` 符号链接的
+  DerivedData 路径；Rust 官方源慢时可用镜像装 x86_64 target。**本地必须用稳定证书签名**
+  （本机身份在 `~/.config/desire-signing/env.sh`，0600、不进仓库；`release-local.sh` 自动加载并
+  调用 `sign-app.sh`）：应用内更新要求新包与运行中的 app 同证书（叶子证书 DER 一致），
+  缺身份时脚本默认拒绝发布、禁止静默 ad-hoc（v0.9.27 首轮本地包因 ad-hoc 导致旧版更新报
+  “updated app is not signed with a certificate”，删除重签后恢复）。无 Rosetta 时 x86_64
+  sidecar 跳过执行握手（仍校验架构与签名）。CI（`ci.yml`）只在 PR/手动
+  触发，不再每次 push main 全量构建。
+- 云端看进度用 `gh run view <id> --json status,conclusion` 轮询到 `completed`，再核四个作业全绿；
   **不要管道 `gh run watch`**（退出码会丢，一次 API 502 就误报失败）。`gh` 在
-  `/opt/homebrew/bin`，先 `export PATH`。
-- **tag 由云端创建**（只存在于远端）：preflight 单测 + 双架构构建全过才 publish——在已验证的 SHA
-  上建 tag 并上传资产；构建失败则 tag 与 Release 都不存在。本地核对前先 `git fetch --tags`。不监听
-  tag push（避免手工 tag 绕过闸门）。
-- publish 幂等：Release 已存在则更新，资产逐个 `--clobber` 上传并校验 size/sha256；上传/网络失败
+  `/opt/homebrew/bin`，先 `export PATH`。本地轨道脚本同步返回，不需要轮询。
+- **tag 由发布流程创建**（本地 `gh release create --target <已验证 SHA>` 或云端 publish）：只有
+  双架构构建/单测通过后才创建并上传资产；构建失败则 tag 与 Release 都不存在。本地核对前先
+  `git fetch --tags`。工作流不监听 tag push（避免手工 tag 绕过闸门）。
+- publish 幂等：本地 `release-local.sh` 逐资产上传、远端已有同 size/sha256 则跳过、失败重试 4 次，
+  最后用 `scripts/verify-release-assets.py` 回验；云端 Release 已存在则更新，资产逐个
+  `--clobber` 上传并校验 size/sha256；上传/网络失败 `--from publish` 续传或
   `gh run rerun <id> --failed`。
-- 失败语义：构建/单测失败 → 无 tag，修好重跑同一命令（版本号幂等）；publish 失败 → tag 已指向
-  已验证的 SHA，rerun 补完。
-- 自检：`scripts/release.sh <版本号> --build-only`（只构建不建 tag）、`--status` 看进度。产品页
-  部署是手工步。
-- 别绕的坑：发布前冻结发布内容（本次提交里不混入下一版开发；调度后继续开发不受影响，云端 run
-  钉在调度时的 SHA）；多资产一次性 `gh release create` 偶发 408——先建 Release 再逐个上传；安装
+- 失败语义：构建/单测失败 → 无 tag，修好重跑同一命令（版本号幂等）或 `release-local.sh --from`
+  补段；publish 失败 → tag 已指向已验证的 SHA，本地 `--from publish` / 云端 rerun 补完。
+- 自检：`scripts/release.sh <版本号> --cloud --build-only`（云端只构建不建 tag；等价于
+  `--build-only`）、`--status` 看云端进度。产品页部署是手工步。
+- 别绕的坑：发布前冻结发布内容（本次提交里不混入下一版开发；调度后继续开发不受影响，tag 钉在
+  已验证的 SHA）；多资产一次性 `gh release create` 偶发 408——先建 Release 再逐个上传；安装
   说明单一真相 = `scripts/install-note.template.md`；带 Rust 改动的提交推送后扫一眼 `gh run list`
   确认 CI 绿。
 

@@ -1,7 +1,8 @@
 # v0.9.27 规划稿（2026-12-15）—— 串得起来 · 找得回来 · 签得可信
 
-> **状态**：实施完成（2026-12-15，待用户「发」）。**基线**：v0.9.26 已发版（tag `v0.9.26`
-> → `e28354a0`，构建 667，云端 run `49508815278` 四作业全绿）。
+> **状态**：**已发版（2026-12-16，tag `v0.9.27` → `28243a52`，构建 668；本地双架构构建上传，
+> 无云端 run）**。**基线**：v0.9.26 已发版（tag `v0.9.26` → `e28354a0`，构建 667，云端
+> run `49508815278` 四作业全绿）。`release/v0.9.27` 已合回 main。
 > **分支**：`feat/v0.9.27`（从 main 切出，开发期只提交不推送；已合入 v0.9.26 release 冻结）。
 > 版本号规则：0.9 段 patch 递增（下一版 `0.9.27`）。
 > **主题**：① 阅读器自定义配色；② 会话归档浏览与恢复；③ **工作流 2.2：跨标签页 + 页面变量
@@ -685,3 +686,17 @@ llms.txt 与 tag 对齐；release.sh 同步 zh/en/llms/sitemap 版本字段，�
 - 构建：最终 Debug 构建零警告（Xcode 27.3 自动更新后 SDK 变更期间重编一次；CI/Release 仍固定 xcode-27/Xcode 27.1）。
 - 未跑项与原因：发版闸门（Release 增量 + 冒烟）与按需 190/agentEval 待用户说「发」后按 `docs/VERSION-PLANNING.md` 执行；Website 发版日清单（⑪）待发版当天逐项核。
 - 裁剪项：无（⑤ alpha spike 通过，未裁剪）。
+
+---
+
+## 附：v0.9.27 发版记录（2026-12-16）
+
+- 发版提交/构建号：`28243a52` / 构建 668（`release/v0.9.27`；tag `v0.9.27` 指向同一提交，已 ff 合回 main）。
+- 发布方式：本地双架构构建上传（`scripts/release-local.sh`，不依赖 GitHub hosted runner；`release.sh --cloud` 保留原云端轨道备用）。云端 run `49565308290`/`49579829916` 均因 hosted `xcode-27` 容量不足被取消，无云端发布。
+- 资产（GitHub Release `v0.9.27`，2026-12-16 用旧证书重签后重新发布）：
+  - `Desire-v0.9.27-macos-arm64.zip`：69,223,909 B，SHA-256 `8bda179e2907aaf30030bdfb73475265c45cc2638686abfa792bfe77c988b4c5`
+  - `Desire-v0.9.27-macos-x86_64.zip`：72,387,904 B，SHA-256 `069e341bf6fcfdfac4f3180fc4b6896a0bfc3d0182bd480bf287d06e246ec50a`
+  - `SHASUMS256.txt`、`rollout.json`（100%）；远端 digest 三方一致。差量包未构建（可选资产，客户端回退全量）。
+- 签名与自动更新：首轮本地包因本机无 `MACOS_SIGNING_P12` 落成 ad-hoc，旧版 v0.9.26 自动更新报 “updated app is not signed with a certificate”；删除首轮 Release 后，经批准用一次性加密 workflow 从 GitHub secrets 取回旧 `DesireLocalSigning` 存本机（`~/.config/desire-signing/env.sh`，0600，不进仓库），`release-local.sh` 自动加载并默认拒绝无稳定身份的发布（仅 `--allow-adhoc` 放行），再用原证书 `Desire Local Signing`（certificate root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）重签双架构并重新发布 `v0.9.27`（tag 仍指向 `28243a52`）。x86_64 无 Rosetta 跳过 sidecar 执行握手，架构/签名校验通过；发布包 arm64 解包后冒烟 **48/48**。
+- 闸门：回执 `0735da0e`（Release 增量零警告 + 冒烟 48/48）；按需 190/agentEval 未跑（本版改动以定向 E2E/harness 覆盖，按 §4.2 选择）；Website 版本号/llms/sitemap 已由 `release.sh` 同步，站点部署与其余发版日清单项待手工完成。
+- 流程沉淀：`scripts/release-local.sh`（build/package/publish/verify 可 `--from` 续跑）；`scripts/release.sh` 默认本地、`--cloud` 备用；文档已回填 `AGENTS.md`、`docs/VERSION-PLANNING.md`、`docs/SIGNING.md`、`docs/ROADMAP.md`、`docs/AGENT-HISTORY.md`。

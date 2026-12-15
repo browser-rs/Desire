@@ -26266,8 +26266,10 @@ func testLayerStackSimilarity() {
     let started = Date()
     _ = LayerStackCore.alignSimilarity(base: base, layer: combined, search: 16)
     let elapsed = Date().timeIntervalSince(started)
-    check("相似对齐：96×96 估计耗时 < 2s（实测 \(String(format: "%.3f", elapsed))s）",
-          elapsed < 2.0)
+    // CI 共享 runner 比本机慢（2026-12-15 arm64 runner 实测 2.39s）：这里防的是算法
+    // 退化成分钟级/死循环，阈值留足余量；本机通常 < 0.5s。
+    check("相似对齐：96×96 估计耗时 < 8s（实测 \(String(format: "%.3f", elapsed))s）",
+          elapsed < 8.0)
     check("相似对齐：评估次数上限常量合理", LayerStackCore.evaluationCap >= 156)
 }
 testLayerStackSimilarity()

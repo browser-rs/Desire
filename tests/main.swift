@@ -29940,7 +29940,8 @@ func testWorkflowVarsCore() {
     if let decoded = try? JSONDecoder().decode(Workflow.Step.self, from: old) {
         check("工作流变量：旧步骤缺新字段解码为 nil",
               decoded.variableName == nil && decoded.extractMode == nil
-              && decoded.extractAttribute == nil && decoded.kind == .openTab)
+              && decoded.extractAttribute == nil && decoded.kind == .openTab
+              && decoded.retryCount == nil && decoded.timeoutSeconds == nil)
     } else { check("工作流变量：旧步骤缺新字段解码为 nil", false) }
     let newStep = Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "v",
                                 extractMode: "attribute", extractAttribute: "href")
@@ -30083,6 +30084,149 @@ func testAgentArchiveCore() {
 testAgentArchiveCore()
 
 testWorkflowVarsCore()
+testWorkflowInputsCore()
+
+func testWorkflowInputsCore() {
+    let inputs: [Workflow.Input] = [
+        Workflow.Input(name: "order", description: "Order id", defaultValue: "A-1", required: true),
+        Workflow.Input(name: "note"),
+        Workflow.Input(name: "token", required: true, sensitive: true),
+    ]
+    check("工作流输入：声明校验通过与数量/名字/重复/敏感默认/长度/冲突",
+          WorkflowInputsCore.validationFailure(inputs: inputs, steps: []) == nil
+          && WorkflowInputsCore.validationFailure(
+                inputs: Array(repeating: Workflow.Input(name: "x"), count: 17), steps: []) == .tooManyInputs
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "bad-name")], steps: []) == .invalidInputName("bad-name")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "main")], steps: []) == .invalidInputName("main")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "a"), Workflow.Input(name: "a")], steps: [])
+                == .duplicateInputName("a")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "s", defaultValue: "x", sensitive: true)], steps: [])
+                == .sensitiveDefaultForbidden("s")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "a", defaultValue: String(repeating: "x", count: 4_001))],
+                steps: []) == .inputValueTooLong("a")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "a", description: String(repeating: "x", count: 501))],
+                steps: []) == .inputDescriptionTooLong("a")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "order")],
+                steps: [Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "order")])
+                == .inputNameConflict("order")
+          && WorkflowInputsCore.validationFailure(
+                inputs: [Workflow.Input(name: "detailTab")],
+                steps: [Workflow.Step(kind: .openTab, url: "https://x", variableName: "detailTab")])
+                == .inputNameConflict("detailTab"))
+
+    let resolved = WorkflowInputsCore.resolveInputs(inputs: inputs, provided: ["token": "secret-value"])
+    let resolvedValues: [String: String]
+    if case .success(let values) = resolved { resolvedValues = values } else { resolvedValues = [:] }
+    check("工作流输入：resolveInputs 默认值/覆盖/可选空串/敏感值保留在内存",
+          resolvedValues == ["order": "A-1", "note": "", "token": "secret-value"])
+    check("工作流输入：resolveInputs 必填/未知名/超长拒绝",
+          WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "q", required: true)], provided: [:])
+            == .failure(.missingRequiredInput("q"))
+          && WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "q", required: true)], provided: ["q": ""])
+            == .failure(.missingRequiredInput("q"))
+          && WorkflowInputsCore.resolveInputs(
+            inputs: inputs, provided: ["token": "t", "extra": "x"])
+            == .failure(.unknownInput("extra"))
+          && WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "q")], provided: ["q": String(repeating: "x", count: 4_001)])
+            == .failure(.inputValueTooLong("q")))
+
+    let navigate = Workflow.Step(kind: .navigate, url: "https://example.com", retryCount: 3, timeoutSeconds: 60)
+    let openTabStep = Workflow.Step(kind: .openTab, url: "https://example.com", timeoutSeconds: 1)
+    let waitStep = Workflow.Step(kind: .waitFor, selectors: ["body"], timeoutSeconds: 30)
+    let clickStep = Workflow.Step(kind: .click, selectors: ["body"])
+    check("工作流时序：允许的 retry/timeout 与非法边界/控制流拒绝",
+          WorkflowInputsCore.timingFailure(for: navigate) == nil
+          && WorkflowInputsCore.timingFailure(for: openTabStep) == nil
+          && WorkflowInputsCore.timingFailure(for: waitStep) == nil
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", retryCount: 4)) == .invalidRetryCount
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", retryCount: -1)) == .invalidRetryCount
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", timeoutSeconds: 0)) == .invalidTimeout
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .navigate, url: "https://x", timeoutSeconds: 61)) == .invalidTimeout
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .click, selectors: ["body"], timeoutSeconds: 10))
+                == .timeoutNotAllowed
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .ifCondition, selectors: ["body"], retryCount: 0))
+                == .controlFlowTiming
+          && WorkflowInputsCore.timingFailure(
+                for: Workflow.Step(kind: .repeatBlock, repeatCount: 2, timeoutSeconds: 5))
+                == .controlFlowTiming
+          && WorkflowInputsCore.timingFailure(for: clickStep) == nil)
+
+    if case .success(let withTiming) = WorkflowEditCore.updated(
+        navigate, retryCount: 2, timeoutSeconds: 15) {
+        check("工作流时序：编辑设置 retry/timeout",
+              withTiming.retryCount == 2 && withTiming.timeoutSeconds == 15)
+    } else { check("工作流时序：编辑设置 retry/timeout", false) }
+    if case .success(let cleared) = WorkflowEditCore.updated(
+        navigate, clearRetryCount: true, clearTimeoutSeconds: true) {
+        check("工作流时序：编辑清除 retry/timeout",
+              cleared.retryCount == nil && cleared.timeoutSeconds == nil)
+    } else { check("工作流时序：编辑清除 retry/timeout", false) }
+    let insertedWait: Bool
+    if case .success = WorkflowEditCore.inserted(
+        [], at: 0,
+        step: Workflow.Step(kind: .waitFor, selectors: ["body"], retryCount: 1, timeoutSeconds: 5)) {
+        insertedWait = true
+    } else { insertedWait = false }
+    check("工作流时序：编辑拒绝非法值与控制流时序",
+          WorkflowEditCore.updated(navigate, retryCount: 5) == .failure(.invalidRetryCount)
+          && WorkflowEditCore.updated(navigate, timeoutSeconds: 0) == .failure(.invalidTimeout)
+          && WorkflowEditCore.updated(clickStep, timeoutSeconds: 10) == .failure(.timeoutNotAllowed)
+          && insertedWait
+          && WorkflowEditCore.inserted([], at: 0,
+                step: Workflow.Step(kind: .navigate, url: "https://x", retryCount: 9))
+                == .failure(.invalidRetryCount))
+
+    check("工作流输入：inputsValidation 映射失败与预检提示",
+          WorkflowEditCore.inputsValidation(inputs, steps: []) == nil
+          && WorkflowEditCore.inputsValidation(
+                [Workflow.Input(name: "order")],
+                steps: [Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "order")])
+                == .inputVariableConflict
+          && WorkflowInputsCore.preflightFailure(inputs: [Workflow.Input(name: "token", sensitive: true)])
+                == "scheduled/offscreen runs cannot fill sensitive inputs — run it manually"
+          && WorkflowInputsCore.preflightFailure(inputs: [Workflow.Input(name: "q", required: true)])
+                == "required input needs a default value: q"
+          && WorkflowInputsCore.preflightFailure(
+                inputs: [Workflow.Input(name: "q", defaultValue: "A", required: true)]) == nil
+          && WorkflowInputsCore.preflightFailure(inputs: [Workflow.Input(name: "optional")]) == nil)
+
+    let oldRunStep = #"{"index":0,"kind":"navigate","ok":true,"message":"navigated"}"#.data(using: .utf8)!
+    if let decoded = try? JSONDecoder().decode(WorkflowRunStep.self, from: oldRunStep) {
+        check("工作流输入：旧运行步骤缺 attempts 解码为 nil", decoded.attempts == nil)
+    } else { check("工作流输入：旧运行步骤缺 attempts 解码为 nil", false) }
+    if let data = try? JSONEncoder().encode(Workflow.Input(name: "order", defaultValue: "A", required: true)),
+       let round = try? JSONDecoder().decode(Workflow.Input.self, from: data) {
+        check("工作流输入：输入声明往返",
+              round.name == "order" && round.defaultValue == "A" && round.required)
+    } else { check("工作流输入：输入声明往返", false) }
+    let oldWorkflow = """
+    {"id":"00000000-0000-0000-0000-0000000000AB","name":"old","host":"example.com","startURL":"https://example.com","createdAt":0,"updatedAt":0,"steps":[]}
+    """.data(using: .utf8)!
+    if let decoded = try? JSONDecoder().decode(Workflow.self, from: oldWorkflow) {
+        check("工作流输入：旧工作流缺 inputs 解码为 nil", decoded.inputs == nil)
+    } else { check("工作流输入：旧工作流缺 inputs 解码为 nil", false) }
+    if let data = try? JSONEncoder().encode(navigate),
+       let round = try? JSONDecoder().decode(Workflow.Step.self, from: data) {
+        check("工作流时序：retry/timeout 步骤往返",
+              round.retryCount == 3 && round.timeoutSeconds == 60)
+    } else { check("工作流时序：retry/timeout 步骤往返", false) }
+}
 
 func testWebhookSignatureCore() {
     let secret = "0123456789abcdef0123456789abcdef"

@@ -2739,6 +2739,18 @@
           "timeout": 180
         }
       ]
+    },
+    "workflow-params": {
+      "what": "工作流 2.3 输入参数 + 重试/超时（input 校验/默认值/必填/敏感拒绝工具、桥 inputs 插值、历史不含值、定时/离屏预检、retry/timeout 校验与 attempts 历史、extract 变量冲突、workflowedit 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-params-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

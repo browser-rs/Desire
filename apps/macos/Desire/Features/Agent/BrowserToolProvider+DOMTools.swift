@@ -2217,8 +2217,13 @@ extension BrowserToolProvider {
             if workflows.isEmpty { return "No saved workflows. Use startWorkflowRecording to record one." }
             return "Workflows:\n" + workflows.map { workflow in
                 let sensitive = workflow.steps.filter(\.sensitive).count
+                let inputs = workflow.inputs ?? []
+                let inputText = inputs.isEmpty ? "" : ", inputs: " + inputs.map { input in
+                    "\(input.name)\(input.required ? "*" : "")\(input.sensitive ? " (sensitive, manual only)" : "")"
+                }.joined(separator: ", ")
                 return "- \(workflow.name) [\(workflow.host)] \(workflow.steps.count) step(s)"
                     + (sensitive > 0 ? ", \(sensitive) need input at run time" : "")
+                    + inputText
             }.joined(separator: "\n")
 
         case "startWorkflowRecording":
@@ -2256,16 +2261,41 @@ extension BrowserToolProvider {
                     }
                 }
             }
+            var inputs: [String: String] = [:]
+            if let raw = args["inputs"] {
+                guard let map = raw as? [String: Any] else {
+                    return Self.fail("inputs must be an object of string values")
+                }
+                for (key, value) in map {
+                    guard let text = value as? String else {
+                        return Self.fail("inputs values must be strings")
+                    }
+                    inputs[key] = text
+                }
+            }
+            if let sensitiveInput = workflow.inputs?.first(where: {
+                $0.sensitive && inputs.keys.contains($0.name)
+            }) {
+                return Self.fail("Sensitive workflow input '\(sensitiveInput.name)' must be supplied manually, not through the runWorkflow tool")
+            }
+            switch WorkflowInputsCore.resolveInputs(inputs: workflow.inputs, provided: inputs) {
+            case .failure(let failure):
+                return Self.fail(failure.message)
+            case .success:
+                break
+            }
             let missing = WorkflowLogic.missingSensitiveValues(workflow, values: values)
             guard missing.isEmpty else {
                 return Self.fail("Missing sensitive values for steps: "
                                  + missing.map(\.uuidString).joined(separator: ", "))
             }
             let host = surface.tabManager.map { TabManagerWorkflowHost(manager: $0) }
-            let result = await WorkflowPlayer.run(workflow, values: values, in: webView,
-                                                  trigger: "tool", host: host)
+            let result = await WorkflowPlayer.run(workflow, values: values, inputs: inputs,
+                                                  in: webView, trigger: "tool", host: host)
             let lines = result.results.map { step in
-                "#\(step.index + 1) \(step.kind.rawValue): \(step.ok ? "ok" : "FAILED") — \(step.message)"
+                "#\(step.index + 1) \(step.kind.rawValue): \(step.ok ? "ok" : "FAILED")"
+                    + (step.attempts > 1 ? " (×\(step.attempts))" : "")
+                    + " — \(step.message)"
             }
             return (result.ok ? "Workflow \"\(workflow.name)\" completed:\n"
                               : "Workflow \"\(workflow.name)\" stopped:\n")

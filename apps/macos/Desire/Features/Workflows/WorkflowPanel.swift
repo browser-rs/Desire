@@ -147,7 +147,8 @@ struct WorkflowPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(workflow.name)
                     .font(.system(size: 12.5, weight: .medium))
-                Text("\(workflow.host) · \(workflow.steps.count) step(s)")
+                Text("\(workflow.host) · \(workflow.steps.count) step(s)"
+                    + ((workflow.inputs ?? []).isEmpty ? "" : " · \(workflow.inputs?.count ?? 0) input(s)"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 OffscreenProfileBadge(profileID: workflow.profileID,
@@ -262,6 +263,10 @@ struct WorkflowPanel: View {
             note = String(localized: "This workflow has sensitive steps — scheduled runs can't fill values.")
             return
         }
+        if let inputError = WorkflowInputsCore.preflightFailure(inputs: workflow.inputs) {
+            note = inputError
+            return
+        }
         if let task = scheduler.scheduleWorkflow(workflow, recurrence: recurrence) {
             note = String(localized: "Scheduled “\(workflow.name)” \(task.recurrenceText).")
         }
@@ -323,9 +328,24 @@ private struct WorkflowRunSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var values: [UUID: String] = [:]
+    @State private var inputValues: [String: String] = [:]
     @State private var running = false
     @State private var error: String?
     @State private var result: WorkflowPlayer.RunResult?
+
+    init(workflow: Workflow, onFinish: @escaping ([WorkflowPlayer.StepResult]) -> Void) {
+        self.workflow = workflow
+        self.onFinish = onFinish
+        var initial: [String: String] = [:]
+        for input in workflow.inputs ?? [] where !input.sensitive {
+            initial[input.name] = input.defaultValue ?? ""
+        }
+        _inputValues = State(initialValue: initial)
+    }
+
+    private var inputDefinitions: [Workflow.Input] {
+        workflow.inputs ?? []
+    }
 
     private var sensitiveSteps: [Workflow.Step] {
         workflow.steps.filter(\.sensitive)
@@ -341,15 +361,46 @@ private struct WorkflowRunSheet: View {
 
             if let result {
                 resultView(result)
-            } else if !sensitiveSteps.isEmpty {
-                Text("This recording never stored these values — enter them for this run:")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ForEach(sensitiveSteps) { step in
-                    TextField(step.note ?? step.selectors.first ?? "Value",
-                              text: Binding(get: { values[step.id] ?? "" },
-                                            set: { values[step.id] = $0 }))
-                        .textFieldStyle(.roundedBorder)
+            } else {
+                if !inputDefinitions.isEmpty {
+                    Text("Workflow inputs — used for this run only, never saved:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(inputDefinitions, id: \.name) { input in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(input.name)\(input.required ? " *" : "")")
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            if let description = input.description, !description.isEmpty {
+                                Text(description)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if input.sensitive {
+                                SecureField(input.name, text: Binding(
+                                    get: { inputValues[input.name] ?? "" },
+                                    set: { inputValues[input.name] = $0 }))
+                                    .textFieldStyle(.roundedBorder)
+                                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
+                            } else {
+                                TextField(input.name, text: Binding(
+                                    get: { inputValues[input.name] ?? "" },
+                                    set: { inputValues[input.name] = $0 }))
+                                    .textFieldStyle(.roundedBorder)
+                                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
+                            }
+                        }
+                    }
+                }
+                if !sensitiveSteps.isEmpty {
+                    Text("This recording never stored these values — enter them for this run:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(sensitiveSteps) { step in
+                        TextField(step.note ?? step.selectors.first ?? "Value",
+                                  text: Binding(get: { values[step.id] ?? "" },
+                                                set: { values[step.id] = $0 }))
+                            .textFieldStyle(.roundedBorder)
+                    }
                 }
             }
 
@@ -387,8 +438,15 @@ private struct WorkflowRunSheet: View {
                         Image(systemName: step.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundStyle(step.ok ? Color.green : Color.red)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("#\(step.index + 1) \(step.kind.label)")
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            HStack(spacing: 4) {
+                                Text("#\(step.index + 1) \(step.kind.label)")
+                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                if step.attempts > 1 {
+                                    Text("×\(step.attempts)")
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundStyle(.orange)
+                                }
+                            }
                             Text(step.message)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -421,6 +479,13 @@ private struct WorkflowRunSheet: View {
             error = String(localized: "No active tab.")
             return
         }
+        switch WorkflowInputsCore.resolveInputs(inputs: workflow.inputs, provided: inputValues) {
+        case .failure(let failure):
+            error = failure.message
+            return
+        case .success:
+            break
+        }
         let missing = WorkflowLogic.missingSensitiveValues(workflow, values: values)
         guard missing.isEmpty else {
             error = String(localized: "Fill every value first.")
@@ -429,7 +494,8 @@ private struct WorkflowRunSheet: View {
         running = true
         let host = manager.map { TabManagerWorkflowHost(manager: $0) }
         Task { @MainActor in
-            let outcome = await WorkflowPlayer.run(workflow, values: values, in: webView,
+            let outcome = await WorkflowPlayer.run(workflow, values: values,
+                                                   inputs: inputValues, in: webView,
                                                    trigger: "manual", host: host)
             running = false
             result = outcome
@@ -493,7 +559,8 @@ private struct WorkflowHistorySheet: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
                 if let failed = run.results.first(where: { !$0.ok }) {
-                    Text("#\(failed.index + 1) \(failed.kind)")
+                    Text("#\(failed.index + 1) \(failed.kind)"
+                        + (failed.attempts.map { $0 > 1 ? " ×\($0)" : "" } ?? ""))
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(.red)
                 }

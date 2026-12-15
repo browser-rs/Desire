@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import CoreFoundation
 import os
 import WebKit
 
@@ -1207,6 +1208,9 @@ extension AutomationServer {
         guard !workflow.steps.contains(where: { $0.sensitive }) else {
             return ["error": "workflow has sensitive steps; scheduled runs can't fill values"]
         }
+        if let inputError = WorkflowInputsCore.preflightFailure(inputs: workflow.inputs) {
+            return ["error": inputError]
+        }
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         if let dailyAt = Self.string(body, "dailyAt") {
             let parts = dailyAt.split(separator: ":")
@@ -1266,6 +1270,9 @@ extension AutomationServer {
         guard let workflow = resolveWorkflow(body) else {
             return ["error": "workflow not found"]
         }
+        if body["inputs"] != nil {
+            return ["error": "offscreen runs use default inputs — explicit inputs are not supported"]
+        }
         let result = await WorkflowScheduledRunner.run(workflow, trigger: "offscreen")
         var payload: [String: Any] = [
             "ok": result.ok,
@@ -1274,6 +1281,7 @@ extension AutomationServer {
                 var row: [String: Any] = ["index": step.index, "kind": step.kind.rawValue,
                                           "ok": step.ok, "message": step.message]
                 if let type = step.assertionType { row["assertionType"] = type }
+                if step.attempts > 1 { row["attempts"] = step.attempts }
                 return row
             }]
         if let runID = result.runID { payload["runId"] = runID.uuidString }
@@ -1306,6 +1314,8 @@ extension AutomationServer {
              if let variableName = step.variableName { row["variableName"] = variableName }
              if let extractMode = step.extractMode { row["extractMode"] = extractMode }
              if let extractAttribute = step.extractAttribute { row["extractAttribute"] = extractAttribute }
+             if let retryCount = step.retryCount { row["retryCount"] = retryCount }
+             if let timeoutSeconds = step.timeoutSeconds { row["timeoutSeconds"] = timeoutSeconds }
              if let assertion = step.assertion {
                  var a: [String: Any] = ["type": assertion.type.rawValue]
                  if let expected = assertion.expected { a["expected"] = expected }
@@ -1314,9 +1324,78 @@ extension AutomationServer {
              }
              return row
          }]
+        row["inputs"] = inputSummaryRows(workflow.inputs)
+        if !(workflow.inputs ?? []).isEmpty {
+            row["inputCount"] = workflow.inputs?.count ?? 0
+        }
         row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
                                                   containerID: workflow.containerID)) { _, new in new }
         return row
+    }
+
+    /// 输入声明静态摘要（v0.9.28 ③-1）：绝不包含运行时的输入值；敏感输入也没有默认值。
+    static func inputSummaryRows(_ inputs: [Workflow.Input]?) -> [[String: Any]] {
+        (inputs ?? []).map { input in
+            var row: [String: Any] = ["name": input.name,
+                                      "required": input.required,
+                                      "sensitive": input.sensitive]
+            if let description = input.description, !description.isEmpty {
+                row["description"] = description
+            }
+            if !input.sensitive, let defaultValue = input.defaultValue {
+                row["defaultValue"] = defaultValue
+            }
+            return row
+        }
+    }
+
+    static func parseWorkflowInputs(_ raw: Any?) -> (inputs: [Workflow.Input]?, error: String?) {
+        guard let rows = raw as? [[String: Any]] else {
+            return (nil, "inputs array required")
+        }
+        var out: [Workflow.Input] = []
+        for row in rows {
+            guard let name = Self.string(row, "name"), !name.isEmpty else {
+                return (nil, "input name is required")
+            }
+            if row["required"] != nil, !(row["required"] is Bool) {
+                return (nil, "input required must be a boolean")
+            }
+            if row["sensitive"] != nil, !(row["sensitive"] is Bool) {
+                return (nil, "input sensitive must be a boolean")
+            }
+            out.append(Workflow.Input(
+                name: name,
+                description: Self.string(row, "description"),
+                defaultValue: Self.string(row, "defaultValue"),
+                required: row["required"] as? Bool ?? false,
+                sensitive: row["sensitive"] as? Bool ?? false))
+        }
+        return (out, nil)
+    }
+
+    static func parseOptionalStepTiming(
+        from row: [String: Any]
+    ) -> (retryCount: Int?, clearRetry: Bool, timeoutSeconds: Int?, clearTimeout: Bool,
+          error: String?) {
+        func parse(_ key: String) -> (present: Bool, value: Int?, clear: Bool, error: String?)? {
+            guard row.keys.contains(key) else { return nil }
+            let raw = row[key]
+            if raw is NSNull { return (true, nil, true, nil) }
+            if let number = raw as? NSNumber {
+                if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                    return (true, nil, false, "\(key) must be an integer or null")
+                }
+                return (true, number.intValue, false, nil)
+            }
+            if let number = raw as? Int { return (true, number, false, nil) }
+            return (true, nil, false, "\(key) must be an integer or null")
+        }
+        let retry = parse("retryCount")
+        let timeout = parse("timeoutSeconds")
+        if let error = retry?.error ?? timeout?.error { return (nil, false, nil, false, error) }
+        return (retry?.value, retry?.clear ?? false,
+                timeout?.value, timeout?.clear ?? false, nil)
     }
 
     static func workflowRun(body: [String: Any]) async throws -> [String: Any] {
@@ -1339,12 +1418,30 @@ extension AutomationServer {
                 }
             }
         }
+        var inputs: [String: String] = [:]
+        if let raw = body["inputs"] {
+            guard let map = raw as? [String: Any] else {
+                return ["error": "inputs must be an object of string values"]
+            }
+            for (key, value) in map {
+                guard let text = value as? String else {
+                    return ["error": "inputs values must be strings"]
+                }
+                inputs[key] = text
+            }
+        }
+        switch WorkflowInputsCore.resolveInputs(inputs: workflow.inputs, provided: inputs) {
+        case .failure(let failure):
+            return ["error": failure.message]
+        case .success:
+            break
+        }
         let missing = WorkflowLogic.missingSensitiveValues(workflow, values: values)
         guard missing.isEmpty else {
             return ["error": "missing sensitive values", "missing": missing.map(\.uuidString)]
         }
         let result = await WorkflowPlayer.run(
-            workflow, values: values, in: tab.browser.webView,
+            workflow, values: values, inputs: inputs, in: tab.browser.webView,
             trigger: "manual", host: TabManagerWorkflowHost(manager: tm))
         var payload: [String: Any] = [
             "ok": result.ok,
@@ -1354,6 +1451,7 @@ extension AutomationServer {
                                           "ok": step.ok,
                                           "message": step.message]
                 if let type = step.assertionType { row["assertionType"] = type }
+                if step.attempts > 1 { row["attempts"] = step.attempts }
                 return row
             }]
         if let runID = result.runID { payload["runId"] = runID.uuidString }
@@ -1372,6 +1470,10 @@ extension AutomationServer {
         switch op {
         case "update":
             guard let stepID else { return ["error": "step id required"] }
+            let timing = Self.parseOptionalStepTiming(from: body)
+            if let timingError = timing.error {
+                return ["error": timingError]
+            }
             failure = store.updateStep(
                 workflow.id, stepID: stepID,
                 selectors: body["selectors"] as? [String],
@@ -1383,7 +1485,11 @@ extension AutomationServer {
                 repeatCount: body["repeatCount"] as? Int,
                 variableName: Self.string(body, "variableName"),
                 extractMode: Self.string(body, "extractMode"),
-                extractAttribute: Self.string(body, "extractAttribute"))
+                extractAttribute: Self.string(body, "extractAttribute"),
+                retryCount: timing.retryCount,
+                clearRetryCount: timing.clearRetry,
+                timeoutSeconds: timing.timeoutSeconds,
+                clearTimeoutSeconds: timing.clearTimeout)
         case "move":
             guard let from = body["from"] as? Int, let to = body["to"] as? Int else {
                 return ["error": "from / to required"]
@@ -1408,6 +1514,8 @@ extension AutomationServer {
                     return ["error": "invalid step kind"]
                 }
                 let id = Self.string(row, "id").flatMap { UUID(uuidString: $0) } ?? UUID()
+                let timing = Self.parseOptionalStepTiming(from: row)
+                if let timingError = timing.error { return ["error": timingError] }
                 parsed.append(Workflow.Step(
                     id: id, kind: kind,
                     selectors: row["selectors"] as? [String] ?? [],
@@ -1419,7 +1527,9 @@ extension AutomationServer {
                     repeatCount: row["repeatCount"] as? Int,
                     variableName: Self.string(row, "variableName"),
                     extractMode: Self.string(row, "extractMode"),
-                    extractAttribute: Self.string(row, "extractAttribute")))
+                    extractAttribute: Self.string(row, "extractAttribute"),
+                    retryCount: timing.retryCount,
+                    timeoutSeconds: timing.timeoutSeconds))
             }
             failure = store.replaceSteps(workflow.id, steps: parsed)
         case "insert":
@@ -1428,6 +1538,8 @@ extension AutomationServer {
                   let kind = Workflow.Step.Kind(rawValue: rawKind) else {
                 return ["error": "kind required (navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat|openTab|switchTab|closeTab|extract)"]
             }
+            let timing = Self.parseOptionalStepTiming(from: body)
+            if let timingError = timing.error { return ["error": timingError] }
             let step = Workflow.Step(kind: kind,
                                      selectors: body["selectors"] as? [String] ?? [],
                                      value: Self.string(body, "value"),
@@ -1437,10 +1549,16 @@ extension AutomationServer {
                                      repeatCount: body["repeatCount"] as? Int,
                                      variableName: Self.string(body, "variableName"),
                                      extractMode: Self.string(body, "extractMode"),
-                                     extractAttribute: Self.string(body, "extractAttribute"))
+                                     extractAttribute: Self.string(body, "extractAttribute"),
+                                     retryCount: timing.retryCount,
+                                     timeoutSeconds: timing.timeoutSeconds)
             failure = store.insertStep(workflow.id, at: index, step: step)
+        case "inputs":
+            let parsed = Self.parseWorkflowInputs(body["inputs"])
+            if let error = parsed.error { return ["error": error] }
+            failure = store.replaceInputs(workflow.id, inputs: parsed.inputs ?? [])
         default:
-            return ["error": "unknown op '\(op)' (update|move|delete|insert|replace)"]
+            return ["error": "unknown op '\(op)' (update|move|delete|insert|replace|inputs)"]
         }
         if let failure { return ["error": failure.rawValue] }
         guard let updated = store.workflows.first(where: { $0.id == workflow.id }) else {
@@ -1483,6 +1601,7 @@ extension AutomationServer {
                     var s: [String: Any] = ["index": step.index, "kind": step.kind,
                                             "ok": step.ok, "message": step.message]
                     if let type = step.assertionType { s["assertionType"] = type }
+                    if let attempts = step.attempts { s["attempts"] = attempts }
                     return s
                 },
             ]

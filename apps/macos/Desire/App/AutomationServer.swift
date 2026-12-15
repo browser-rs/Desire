@@ -512,10 +512,10 @@ final class AutomationServer {
         ep("POST", "/diag/upload", "Upload a diagnostics archive to the configured HTTPS endpoint; dryRun packages only, confirm:true is required for network", params: ["dryRun?:bool", "confirm?:bool"], example: #"-d '{"dryRun":true}'"#)
         ep("POST", "/workflow/start", "Start recording a web workflow on the active tab", example: "-d '{}'")
         ep("POST", "/workflow/stop", "Stop recording and save the workflow", params: ["name:string"], example: #"-d '{"name":"login flow"}'"#)
-        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count)", example: "…/workflow/list")
-        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive values via values map). Supports cross-tab steps (openTab/switchTab/closeTab) and page variables (extract + {{name}} in url/value/assertion.expected); extracted values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}"], example: #"-d '{"name":"login flow","values":{"<step-uuid>":"…"}}'"#)
+        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions — never runtime input values)", example: "…/workflow/list")
+        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected) and step retries/timeouts; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"order":"A-1"},"values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
-        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat|openTab|switchTab|closeTab|extract, url?/selectors?/value?/note?/assertion?/repeatCount?/variableName?/extractMode?/extractAttribute?} | replace {steps:[{kind, selectors?, value?, url?, note?, assertion?, repeatCount?, sensitive?, variableName?, extractMode?, extractAttribute?}]} (whole array must balance; assertion: {type:text-present|text-absent|selector-exists|selector-absent|title-contains|url-contains|value-equals, expected?, caseSensitive?}; repeatCount 1..50 for repeat)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"insert","index":1,"kind":"assert","assertion":{"type":"text-present","expected":"Done"}}'"#)
+        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount|retryCount|timeoutSeconds; null clears timing} | move {from,to} | delete {step|index} | insert {index, kind:..., timing?} | replace {steps:[{kind, selectors?, value?, url?, note?, sensitive?, assertion?, repeatCount?, variableName?, extractMode?, extractAttribute?, retryCount?, timeoutSeconds?}]} (whole array must balance; retryCount 0..3; timeoutSeconds 1..60 only navigate/openTab/waitFor) | inputs {inputs:[{name, description?, defaultValue?, required?, sensitive?}]} (max 16; sensitive forbids default; names cannot clash with extract/openTab variables)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"inputs","inputs":[{"name":"order","required":true}]}'"#)
         ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
         ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
@@ -523,7 +523,7 @@ final class AutomationServer {
         ep("POST", "/workflow/template", "Create a generic workflow from the template library (url defaults to the active tab)", params: ["template:dismiss-banners|load-more|expand-read-more", "url?:string"], example: #"-d '{"template":"load-more"}'"#)
         ep("POST", "/workflow/schedule", "Schedule a workflow: everyMinutes (>=5) or dailyAt \"HH:MM\"", params: ["id?/name?", "everyMinutes?:string", "dailyAt?:string"], example: #"-d '{"name":"Load more","dailyAt":"09:00"}'"#)
         ep("POST", "/workflow/unschedule", "Remove a workflow's schedule (id or name)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
-        ep("POST", "/workflow/run-offscreen", "Replay a workflow now in an off-screen webview (no tab switch)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
+        ep("POST", "/workflow/run-offscreen", "Replay a workflow now in an off-screen webview (no tab switch); uses declared input defaults only (explicit inputs rejected; sensitive inputs require a manual run)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
         ep("POST", "/workflow/suggestion/dismiss", "Dismiss the current page's workflow suggestion", example: "-d '{}'")
         ep("POST", "/backup/export", "Write a full backup JSON (settings/bookmarks/history/reading list/quick dials/Agent memory; no keys)", params: ["path:string (file or directory)"], example: #"-d '{"path":"/tmp/desire-backup.json"}'"#)
         ep("POST", "/backup/import", "Restore a backup: mode=merge (add missing) | replace (overwrite); optional domains filter", params: ["path:string", "mode?:merge|replace", "domains?:[settings|bookmarks|history|readingList|quickDials|agentMemory|readerHighlights|workflows]"], example: #"-d '{"path":"/tmp/desire-backup.json","mode":"merge","domains":["bookmarks"]}'"#)
@@ -11072,7 +11072,7 @@ case ("GET", "/state"):
                 startURL: "https://example.com/",
                 steps: [
                     Workflow.Step(kind: .navigate, url: "https://example.com/login",
-                                  note: "Open the login page"),
+                                  note: "Open the login page", retryCount: 1, timeoutSeconds: 20),
                     Workflow.Step(kind: .ifCondition, selectors: ["#login"],
                                   note: "If the sign-in form is shown",
                                   assertion: Workflow.Assertion(type: .selectorExists)),
@@ -11082,7 +11082,8 @@ case ("GET", "/state"):
                                   value: "alice@example.com", note: "Type the email"),
                     Workflow.Step(kind: .elseBranch, note: "Otherwise"),
                     Workflow.Step(kind: .waitFor, selectors: ["#dashboard"],
-                                  note: "Wait for the dashboard"),
+                                  note: "Wait for the dashboard",
+                                  retryCount: 2, timeoutSeconds: 10),
                     Workflow.Step(kind: .endIf, note: "End if"),
                     Workflow.Step(kind: .repeatBlock, note: "Repeat loading more",
                                   repeatCount: 3),
@@ -11096,8 +11097,13 @@ case ("GET", "/state"):
                     Workflow.Step(kind: .switchTab, value: "main", note: "Back to the form"),
                     Workflow.Step(kind: .closeTab, note: "Close the order tab"),
                     Workflow.Step(kind: .key, value: "Enter", note: "Submit"),
+                ],
+                inputs: [
+                    Workflow.Input(name: "order", description: "Order id",
+                                   defaultValue: "A-1", required: true),
+                    Workflow.Input(name: "token", required: true, sensitive: true),
                 ])
-            let size = NSSize(width: max(420, width ?? 560), height: max(420, height ?? 560))
+            let size = NSSize(width: max(420, width ?? 560), height: max(420, height ?? 640))
             let hostView = NSHostingView(
                 rootView: AnyView(WorkflowStepEditorSheet(workflow: fixture, onClose: { _ in }))
                     .appAccent(AppAccent.current)

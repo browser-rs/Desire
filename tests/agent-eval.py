@@ -564,6 +564,101 @@ c.addEventListener('click', function(ev) {
             _write_plain("EVAL-SEARCH-DONE", "chatcmpl-search-done")
             return
 
+        # E97 工作流 2.3 输入参数（v0.9.28 ③-1）：listWorkflows 回执带输入声明；
+        # runWorkflow 传非敏感 inputs 运行成功且回执不含值；敏感输入被工具拒绝。
+        if "EVAL-WFPARAM" in mode_text:
+            _tool_text = " ".join(
+                (m.get("content") if isinstance(m.get("content"), str)
+                 else json.dumps(m.get("content"), ensure_ascii=False))
+                for m in round_msgs if m.get("role") == "tool")
+            if "EVAL-WFPARAM-BAD" in mode_text:
+                record["wfparamBad"] = True
+                _tool_msgs = [m.get("content") if isinstance(m.get("content"), str)
+                              else json.dumps(m.get("content"), ensure_ascii=False)
+                              for m in round_msgs if m.get("role") == "tool"]
+                record["wfparamBadToolText"] = (_tool_msgs[-1] if _tool_msgs else "")[:2000]
+                if len(_tool_msgs) == 0:
+                    call = {"index": 0, "id": "call_wfparam_bad_list", "type": "function",
+                            "function": {"name": "listWorkflows", "arguments": json.dumps({})}}
+                    chunk = {"id": "chatcmpl-wfparam-bad-list", "object": "chat.completion.chunk",
+                             "created": int(time.time()), "model": model,
+                             "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                                  "tool_calls": [call]},
+                                          "finish_reason": None}]}
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                    done = {"id": "chatcmpl-wfparam-bad-list", "object": "chat.completion.chunk",
+                            "created": int(time.time()), "model": model,
+                            "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                    self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush(); self.close_connection = True
+                    return
+                if len(_tool_msgs) == 1:
+                    parsed = re.search(r"- (.+?) \[", _tool_msgs[0])
+                    wf_name = parsed.group(1).strip() if parsed else "E97Params"
+                    call = {"index": 0, "id": "call_wfparam_bad", "type": "function",
+                            "function": {"name": "runWorkflow",
+                                         "arguments": json.dumps({
+                                             "name": wf_name,
+                                             "inputs": {"order": "EVAL-97", "token": "ATK-97"}})}}
+                    chunk = {"id": "chatcmpl-wfparam-bad", "object": "chat.completion.chunk",
+                             "created": int(time.time()), "model": model,
+                             "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                                  "tool_calls": [call]},
+                                          "finish_reason": None}]}
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                    done = {"id": "chatcmpl-wfparam-bad", "object": "chat.completion.chunk",
+                            "created": int(time.time()), "model": model,
+                            "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                    self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush(); self.close_connection = True
+                    return
+                _write_plain("EVAL-WFPARAM-BAD-DONE", "chatcmpl-wfparam-bad-done")
+                return
+            record["wfparamMain"] = True
+            record["wfparamToolText"] = _tool_text[:4000]
+            tool_count = len([m for m in round_msgs if m.get("role") == "tool"])
+            if tool_count == 0:
+                call = {"index": 0, "id": "call_wfparam_list", "type": "function",
+                        "function": {"name": "listWorkflows", "arguments": json.dumps({})}}
+                chunk = {"id": "chatcmpl-wfparam-list", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                              "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-wfparam-list", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            if tool_count == 1:
+                parsed = re.search(r"- (.+?) \[", _tool_text)
+                wf_name = parsed.group(1).strip() if parsed else "E97Params"
+                call = {"index": 0, "id": "call_wfparam_run", "type": "function",
+                        "function": {"name": "runWorkflow",
+                                     "arguments": json.dumps({
+                                         "name": wf_name,
+                                         "inputs": {"order": "EVAL-97"}})}}
+                chunk = {"id": "chatcmpl-wfparam-run", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                              "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-wfparam-run", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            _write_plain("EVAL-WFPARAM-DONE", "chatcmpl-wfparam")
+            return
+
         # 附件扫描（v0.9.20 H0 / E77）：在整份请求体里找附件块带来的编号——
         # 编号只可能来自 `<attachment>` 块（提示词里没有它）。
         if "ATTACHSCAN" in mode_text and not has_tool:
@@ -3960,6 +4055,110 @@ def case_workflow_vars():
                       for s in off.get("steps") or []),
               off)
         del listed, row
+    finally:
+        if wf_id:
+            try:
+                bridge("POST", "/workflow/delete", body={"id": wf_id})
+                bridge("POST", "/workflow/runs/clear", body={"name": name})
+            except Exception:
+                pass
+        server.shutdown()
+
+
+def case_workflow_params():
+    """E97 工作流 2.3 输入参数（v0.9.28 ③-1）：脚本化模型先 listWorkflows 看输入声明，
+    再用 runWorkflow 传非敏感 input 运行（回执不含值、页面写入成功）；第二轮传敏感
+    input 被工具拒绝（Error: 前缀、不回显值）。"""
+    import http.server as _http
+
+    class Page(_http.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            body = ("<!doctype html><title>E97 Params</title>"
+                    "<input id='out'><div id='marker'>E97</div>").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_address[1]}"
+    name = ""
+    wf_id = ""
+    try:
+        ensure_full_access()
+        bridge("POST", "/navigate", body={"url": origin + "/params"})
+        time.sleep(0.8)
+        made = bridge("POST", "/workflow/template",
+                      body={"template": "load-more", "url": origin + "/params"})
+        wf = made.get("workflow") or {}
+        name = wf.get("name") or ""
+        wf_id = wf.get("id") or ""
+        inputs = bridge("POST", "/workflow/edit", body={
+            "name": name, "op": "inputs",
+            "inputs": [{"name": "order", "required": True},
+                       {"name": "token", "sensitive": True}]})
+        steps = [
+            {"kind": "navigate", "url": origin + "/params", "selectors": [], "sensitive": False},
+            {"kind": "input", "selectors": ["#out"], "value": "{{order}}", "sensitive": False},
+            {"kind": "assert", "selectors": ["#out"], "sensitive": False,
+             "assertion": {"type": "value-equals", "expected": "{{order}}"}},
+        ]
+        replaced = bridge("POST", "/workflow/edit",
+                          body={"name": name, "op": "replace", "steps": steps})
+        check("E97 创建带输入的工作流", bool(wf_id) and inputs.get("ok") is True
+              and replaced.get("ok") is True, (made, inputs, replaced))
+
+        new_agent_conversation()
+        run_case("EVAL-WFPARAM run the workflow with order EVAL-97")
+        deadline = time.time() + 90
+        answer = ""
+        text = ""
+        while time.time() < deadline:
+            msgs = bridge("GET", "/agent/messages").get("messages") or []
+            assistant = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+            answer = assistant.get("content") or ""
+            reqs = [r for r in result_requests()
+                    if r.get("wfparamMain") and "EVAL-WFPARAM-BAD" not in (r.get("lastUserFull") or "")]
+            text = next((r.get("wfparamToolText") or "" for r in reversed(reqs)
+                         if r.get("wfparamToolText")), "")
+            if "EVAL-WFPARAM-DONE" in answer and text:
+                break
+            time.sleep(0.5)
+        check("E97 主回合完成", "EVAL-WFPARAM-DONE" in answer, answer[:120])
+        check("E97 listWorkflows 回执含输入声明与敏感标记",
+              bool(name) and name in text and "inputs:" in text and "order*" in text
+              and "token (sensitive, manual only)" in text, text[:500])
+        check("E97 runWorkflow 传非敏感 inputs 成功且回执不含值",
+              "completed:" in text and "FAILED" not in text and "EVAL-97" not in text,
+              text[:500])
+        value = bridge("POST", "/execute", body={"js": "document.getElementById('out').value"})
+        check("E97 页面写入输入值", value.get("result") == "EVAL-97", value)
+
+        new_agent_conversation()
+        run_case("EVAL-WFPARAM-BAD pass secret input")
+        deadline = time.time() + 90
+        bad_answer = ""
+        bad_text = ""
+        while time.time() < deadline:
+            msgs = bridge("GET", "/agent/messages").get("messages") or []
+            assistant = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+            bad_answer = assistant.get("content") or ""
+            reqs = [r for r in result_requests()
+                    if r.get("wfparamBad") and "EVAL-WFPARAM-BAD" in (r.get("lastUserFull") or "")]
+            bad_text = next((r.get("wfparamBadToolText") or "" for r in reversed(reqs)
+                             if r.get("wfparamBadToolText")), "")
+            if "EVAL-WFPARAM-BAD-DONE" in bad_answer and bad_text:
+                break
+            time.sleep(0.5)
+        check("E97 敏感输入工具回合完成", "EVAL-WFPARAM-BAD-DONE" in bad_answer, bad_answer[:120])
+        check("E97 runWorkflow 拒绝敏感输入（Error: 前缀且不回显值）",
+              bad_text.startswith("Error:") and "Sensitive workflow input" in bad_text
+              and "ATK-97" not in bad_text, bad_text[:300])
     finally:
         if wf_id:
             try:
@@ -7679,6 +7878,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E94 search-files", case_search_files),
         ("E95 workflow-flow", case_workflow_flow),
         ("E96 workflow-vars", case_workflow_vars),
+        ("E97 workflow-inputs", case_workflow_params),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

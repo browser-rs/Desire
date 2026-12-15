@@ -12,6 +12,8 @@ final class WorkflowPlaybackContext {
     let host: WorkflowTabHost?
     var variables: [String: String] = [:]
     var tabHandles: [String: WKWebView] = [:]
+    /// 本次运行累计尝试次数（v0.9.28 ③-1）：重试也计入总上限。
+    var totalAttempts: Int = 0
 
     init(mainWebView: WKWebView, host: WorkflowTabHost?) {
         self.mainWebView = mainWebView
@@ -28,14 +30,16 @@ enum WorkflowPlayer {
         let ok: Bool
         let message: String
         var assertionType: String? = nil
+        var attempts: Int = 1
 
         init(index: Int, kind: Workflow.Step.Kind, ok: Bool, message: String,
-             assertionType: String? = nil) {
+             assertionType: String? = nil, attempts: Int = 1) {
             self.index = index
             self.kind = kind
             self.ok = ok
             self.message = message
             self.assertionType = assertionType
+            self.attempts = attempts
         }
     }
 
@@ -55,80 +59,96 @@ enum WorkflowPlayer {
     }
 
     static func run(_ workflow: Workflow, values: [UUID: String],
+                    inputs: [String: String] = [:],
                     in webView: WKWebView, trigger: String = "manual",
                     host: WorkflowTabHost? = nil) async -> RunResult {
         let started = Date()
         let runID = UUID()
-        let steps = WorkflowLogic.stepsForReplay(workflow, values: values)
-        // 从录制起点开始（第一步本身就是 navigate 时由它负责）。
-        if steps.first?.kind != .navigate,
-           let start = URL(string: workflow.startURL),
-           webView.url?.absoluteString != workflow.startURL {
-            webView.load(URLRequest(url: start))
-            _ = await waitForLoad(webView)
-        }
         let context = WorkflowPlaybackContext(mainWebView: webView, host: host)
+        let steps = WorkflowLogic.stepsForReplay(workflow, values: values)
+        var preflightError: String?
+        switch WorkflowInputsCore.resolveInputs(inputs: workflow.inputs, provided: inputs) {
+        case .success(let resolved):
+            context.variables = resolved
+        case .failure(let failure):
+            preflightError = "input error: \(failure.message)"
+        }
         var results: [StepResult] = []
         var failed = false
-        switch WorkflowFlowCore.compile(steps: steps) {
-        case .failure(let failure):
+        if let preflightError {
             failed = true
-            let kind = steps.first?.kind ?? .navigate
-            results.append(StepResult(index: 0, kind: kind, ok: false,
-                                      message: "flow error: \(failure.rawValue)"))
-        case .success(let program):
-            var state = WorkflowFlowCore.FlowState(program: program)
-            var action = state.start()
-            flowLoop: while true {
-                switch action {
-                case .runStep(let index):
-                    let step = steps[index]
-                    let (ok, message) = await perform(step, index: index, in: context)
-                    let assertionType = step.kind == .assert ? step.assertion?.type.rawValue : nil
-                    results.append(StepResult(index: index, kind: step.kind, ok: ok,
-                                              message: message, assertionType: assertionType))
-                    if !ok {
-                        failed = true
-                        action = state.afterStep(ok: false)
-                        continue
-                    }
-                    try? await Task.sleep(for: .milliseconds(120))
-                    action = state.afterStep(ok: true)
-                case .evaluateCondition(let index, let assertion, let selectors):
-                    let resolved: Workflow.Assertion
-                    switch resolveAssertion(assertion, variables: context.variables) {
-                    case .success(let value):
-                        resolved = value
-                    case .failure(let failure):
-                        failed = true
-                        results.append(StepResult(index: index, kind: .ifCondition, ok: false,
-                                                  message: failure.message,
+            results.append(StepResult(index: 0, kind: workflow.steps.first?.kind ?? .navigate,
+                                      ok: false, message: preflightError))
+        } else {
+            // 从录制起点开始（第一步本身就是 navigate 时由它负责）。
+            if steps.first?.kind != .navigate,
+               let start = URL(string: workflow.startURL),
+               webView.url?.absoluteString != workflow.startURL {
+                webView.load(URLRequest(url: start))
+                _ = await waitForLoad(webView)
+            }
+            switch WorkflowFlowCore.compile(steps: steps) {
+            case .failure(let failure):
+                failed = true
+                let kind = steps.first?.kind ?? .navigate
+                results.append(StepResult(index: 0, kind: kind, ok: false,
+                                          message: "flow error: \(failure.rawValue)"))
+            case .success(let program):
+                var state = WorkflowFlowCore.FlowState(program: program)
+                var action = state.start()
+                flowLoop: while true {
+                    switch action {
+                    case .runStep(let index):
+                        let step = steps[index]
+                        let outcome = await performStepWithRetry(step, index: index, in: context)
+                        let assertionType = step.kind == .assert ? step.assertion?.type.rawValue : nil
+                        results.append(StepResult(index: index, kind: step.kind, ok: outcome.ok,
+                                                  message: outcome.message,
+                                                  assertionType: assertionType,
+                                                  attempts: outcome.attempts))
+                        if !outcome.ok {
+                            failed = true
+                            action = state.afterStep(ok: false)
+                            continue
+                        }
+                        try? await Task.sleep(for: .milliseconds(120))
+                        action = state.afterStep(ok: true)
+                    case .evaluateCondition(let index, let assertion, let selectors):
+                        let resolved: Workflow.Assertion
+                        switch resolveAssertion(assertion, variables: context.variables) {
+                        case .success(let value):
+                            resolved = value
+                        case .failure(let failure):
+                            failed = true
+                            results.append(StepResult(index: index, kind: .ifCondition, ok: false,
+                                                      message: failure.message,
+                                                      assertionType: assertion.type.rawValue))
+                            break flowLoop
+                        }
+                        let snapshot = await pageSnapshot(context.currentWebView,
+                                                          selectors: selectors)
+                        let evaluated = WorkflowAssertCore.evaluate(assertion: resolved,
+                                                                    selectors: selectors,
+                                                                    page: snapshot)
+                        let detail = safeAssertionDetail(original: assertion, resolved: resolved,
+                                                        ok: evaluated.ok, detail: evaluated.detail)
+                        let branch = evaluated.ok ? "then" : "else"
+                        results.append(StepResult(index: index, kind: .ifCondition, ok: true,
+                                                  message: "if: \(detail) — \(branch)",
                                                   assertionType: assertion.type.rawValue))
+                        try? await Task.sleep(for: .milliseconds(30))
+                        action = state.afterCondition(matched: evaluated.ok)
+                    case .finish:
+                        break flowLoop
+                    case .fail(let flowFailure):
+                        failed = true
+                        if case .executionLimit = flowFailure {
+                            results.append(StepResult(
+                                index: steps.count, kind: .repeatBlock, ok: false,
+                                message: "flow error: \(WorkflowFlowCore.Failure.executionLimit.rawValue)"))
+                        }
                         break flowLoop
                     }
-                    let snapshot = await pageSnapshot(context.currentWebView,
-                                                      selectors: selectors)
-                    let evaluated = WorkflowAssertCore.evaluate(assertion: resolved,
-                                                                selectors: selectors,
-                                                                page: snapshot)
-                    let detail = safeAssertionDetail(original: assertion, resolved: resolved,
-                                                    ok: evaluated.ok, detail: evaluated.detail)
-                    let branch = evaluated.ok ? "then" : "else"
-                    results.append(StepResult(index: index, kind: .ifCondition, ok: true,
-                                              message: "if: \(detail) — \(branch)",
-                                              assertionType: assertion.type.rawValue))
-                    try? await Task.sleep(for: .milliseconds(30))
-                    action = state.afterCondition(matched: evaluated.ok)
-                case .finish:
-                    break flowLoop
-                case .fail(let flowFailure):
-                    failed = true
-                    if case .executionLimit = flowFailure {
-                        results.append(StepResult(
-                            index: steps.count, kind: .repeatBlock, ok: false,
-                            message: "flow error: \(WorkflowFlowCore.Failure.executionLimit.rawValue)"))
-                    }
-                    break flowLoop
                 }
             }
         }
@@ -136,7 +156,7 @@ enum WorkflowPlayer {
             results = Array(results.prefix(WorkflowFlowCore.executionLimit))
         }
         let passed = !failed && results.allSatisfy(\.ok)
-        let screenshotPath: String? = failed
+        let screenshotPath: String? = (failed && preflightError == nil)
             ? await captureFailureScreenshot(webView: context.currentWebView,
                                              workflowID: workflow.id, runID: runID)
             : nil
@@ -152,7 +172,8 @@ enum WorkflowPlayer {
             results: results.map {
                 WorkflowRunStep(index: $0.index, kind: $0.kind.rawValue,
                                 ok: $0.ok, message: $0.message,
-                                assertionType: $0.assertionType)
+                                assertionType: $0.assertionType,
+                                attempts: $0.attempts)
             },
             screenshotPath: screenshotPath,
             trigger: trigger)
@@ -164,6 +185,36 @@ enum WorkflowPlayer {
             summary: "Workflow \"\(workflow.name)\" on \(workflow.host): \(runResult.ok ? "ok" : "failed")",
             host: workflow.host)
         return runResult
+    }
+
+    /// 步骤执行 + 可选重试（v0.9.28 ③-1）：最多 4 次尝试，间隔 300ms；
+    /// 总尝试上限由 context.totalAttempts 守。
+    private static func performStepWithRetry(
+        _ step: Workflow.Step, index: Int, in context: WorkflowPlaybackContext
+    ) async -> (ok: Bool, message: String, attempts: Int) {
+        let retry = min(max(step.retryCount ?? 0, 0), WorkflowInputsCore.maxRetryCount)
+        let maxAttempts = 1 + retry
+        var attempts = 0
+        var ok = false
+        var message = ""
+        while attempts < maxAttempts {
+            attempts += 1
+            context.totalAttempts += 1
+            if context.totalAttempts > WorkflowInputsCore.maxTotalAttempts {
+                return (false, "flow error: execution limit exceeded", attempts)
+            }
+            let outcome = await perform(step, index: index, in: context)
+            ok = outcome.0
+            message = outcome.1
+            if ok { break }
+            if attempts < maxAttempts {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
+        if attempts > 1, !ok {
+            message += " (attempts: \(attempts))"
+        }
+        return (ok, message, attempts)
     }
 
     /// 敏感步骤阻断的定时/离屏预检失败也要留一条运行记录（v0.9.25 ③-1）。
@@ -199,7 +250,7 @@ enum WorkflowPlayer {
             guard let url = URL(string: resolved) else { return (false, "invalid URL") }
             if webView.url?.absoluteString == resolved { return (true, "already there") }
             webView.load(URLRequest(url: url))
-            let loaded = await waitForLoad(webView)
+            let loaded = await waitForLoad(webView, timeout: Double(step.timeoutSeconds ?? 20))
             return loaded ? (true, "navigated") : (false, "navigation timed out")
         case .openTab:
             guard let host = context.host else {
@@ -228,7 +279,7 @@ enum WorkflowPlayer {
             }
             if let handle, !handle.isEmpty { context.tabHandles[handle] = newWebView }
             context.currentWebView = newWebView
-            let loaded = await waitForLoad(newWebView, timeout: 10)
+            let loaded = await waitForLoad(newWebView, timeout: Double(step.timeoutSeconds ?? 10))
             guard loaded else { return (false, "new tab did not load") }
             return (true, WorkflowVarsCore.openTabSummary(handle: handle))
         case .switchTab:
@@ -298,7 +349,8 @@ enum WorkflowPlayer {
             return (true, WorkflowVarsCore.extractSummary(
                 variableName: name, valueLength: value.count, truncated: truncated))
         case .waitFor:
-            let found = await waitForElement(webView, selectors: step.selectors, timeout: 10)
+            let found = await waitForElement(webView, selectors: step.selectors,
+                                             timeout: Double(step.timeoutSeconds ?? 10))
             return found ? (true, "appeared") : (false, "element did not appear")
         case .assert:
             guard let assertion = step.assertion else {

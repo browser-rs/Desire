@@ -18,6 +18,14 @@ enum WorkflowScheduledRunner {
                 index: sensitiveIndex(in: workflow) ?? 0,
                 trigger: trigger)
         }
+        if let inputError = WorkflowInputsCore.preflightFailure(inputs: workflow.inputs) {
+            return WorkflowPlayer.recordPreflightFailure(
+                workflow,
+                message: inputError,
+                kind: workflow.steps.first?.kind ?? .navigate,
+                index: 0,
+                trigger: trigger)
+        }
         let crossTabKinds: [Workflow.Step.Kind] = [.openTab, .switchTab, .closeTab]
         if let tabStep = workflow.steps.first(where: { crossTabKinds.contains($0.kind) }),
            let tabIndex = workflow.steps.firstIndex(where: { $0.id == tabStep.id }) {
@@ -32,7 +40,8 @@ enum WorkflowScheduledRunner {
             profileID: workflow.profileID, containerID: workflow.containerID)
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = BrowserState._desktopSafariUA
-        return await WorkflowPlayer.run(workflow, values: [:], in: webView, trigger: trigger)
+        return await WorkflowPlayer.run(workflow, values: [:], inputs: [:],
+                                        in: webView, trigger: trigger)
     }
 
     private static func sensitiveIndex(in workflow: Workflow) -> Int? {

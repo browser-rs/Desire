@@ -11,6 +11,7 @@ struct WorkflowStepEditorSheet: View {
 
     @ObservedObject private var store = WorkflowStore.shared
     @State private var steps: [Workflow.Step]
+    @State private var inputs: [Workflow.Input]
     @State private var selected: UUID?
     @State private var errorMessage: String?
     @State private var insertKind: Workflow.Step.Kind = .navigate
@@ -21,12 +22,15 @@ struct WorkflowStepEditorSheet: View {
         self.workflow = workflow
         self.onClose = onClose
         _steps = State(initialValue: workflow.steps)
+        _inputs = State(initialValue: workflow.inputs ?? [])
         _selected = State(initialValue: workflow.steps.first?.id)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            Divider()
+            inputsSection
             Divider()
             stepList
             Divider()
@@ -44,7 +48,7 @@ struct WorkflowStepEditorSheet: View {
             Divider()
             footer
         }
-        .frame(width: 560, height: 560)
+        .frame(width: 560, height: 640)
         .accessibilityIdentifier("workflow.edit.sheet")
     }
 
@@ -97,6 +101,116 @@ struct WorkflowStepEditorSheet: View {
             .buttonStyle(.borderedProminent)
         }
         .padding(12)
+    }
+
+    // MARK: - Inputs
+
+    private var inputsSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("Workflow inputs")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("passed as {{name}} at run time")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Add Input") { addInput() }
+                    .controlSize(.small)
+                    .disabled(inputs.count >= WorkflowInputsCore.maxInputs)
+            }
+            if inputs.isEmpty {
+                Text("No inputs. Add one to ask for values before replay.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach(Array(inputs.enumerated()), id: \.offset) { index, _ in
+                            inputRow(index)
+                        }
+                    }
+                }
+                .frame(maxHeight: 104)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .accessibilityIdentifier("workflow.edit.inputs")
+    }
+
+    private func addInput() {
+        guard inputs.count < WorkflowInputsCore.maxInputs else { return }
+        let base = "input\(inputs.count + 1)"
+        var name = base
+        var suffix = 2
+        while inputs.contains(where: { $0.name == name }) {
+            name = "\(base)_\(suffix)"
+            suffix += 1
+        }
+        inputs.append(Workflow.Input(name: name))
+        errorMessage = nil
+    }
+
+    private func inputRow(_ index: Int) -> some View {
+        let input = inputs[index]
+        return HStack(spacing: 4) {
+            TextField("Name", text: Binding(
+                get: { inputs.indices.contains(index) ? inputs[index].name : "" },
+                set: { value in
+                    guard inputs.indices.contains(index) else { return }
+                    inputs[index].name = value
+                    errorMessage = nil
+                }))
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 10.5, design: .monospaced))
+                .frame(width: 92)
+                .accessibilityIdentifier("workflow.edit.input.\(index).name")
+            TextField("Default", text: Binding(
+                get: { inputs.indices.contains(index) ? (inputs[index].defaultValue ?? "") : "" },
+                set: { value in
+                    guard inputs.indices.contains(index) else { return }
+                    inputs[index].defaultValue = value.isEmpty ? nil : value
+                    errorMessage = nil
+                }))
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 10.5))
+                .disabled(input.sensitive)
+                .accessibilityIdentifier("workflow.edit.input.\(index).default")
+            Toggle("Req", isOn: Binding(
+                get: { inputs.indices.contains(index) ? inputs[index].required : false },
+                set: { value in
+                    guard inputs.indices.contains(index) else { return }
+                    inputs[index].required = value
+                    errorMessage = nil
+                }))
+                .toggleStyle(.checkbox)
+                .controlSize(.mini)
+                .font(.system(size: 9.5))
+                .help("Required before replay")
+            Toggle("Secret", isOn: Binding(
+                get: { inputs.indices.contains(index) ? inputs[index].sensitive : false },
+                set: { value in
+                    guard inputs.indices.contains(index) else { return }
+                    inputs[index].sensitive = value
+                    if value { inputs[index].defaultValue = nil }
+                    errorMessage = nil
+                }))
+                .toggleStyle(.checkbox)
+                .controlSize(.mini)
+                .font(.system(size: 9.5))
+                .help("Sensitive inputs never store a default value and are not passable through tools")
+            Button {
+                guard inputs.indices.contains(index) else { return }
+                inputs.remove(at: index)
+                errorMessage = nil
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 10))
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help("Remove input")
+        }
     }
 
     // MARK: - Steps list
@@ -291,6 +405,9 @@ struct WorkflowStepEditorSheet: View {
                         .disabled(step.sensitive)
                 }
                 field(String(localized: "Note"), text: textBinding(\.note, fallback: ""))
+                if !WorkflowInputsCore.isControlFlowMarker(step.kind) {
+                    timingEditor
+                }
             }
             .padding(12)
             // 贴内容高：VStack 有多余空间时会把子块居中，详情区会被拉开半屏空档。
@@ -303,6 +420,65 @@ struct WorkflowStepEditorSheet: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(12)
         }
+    }
+
+    private var timingEditor: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 4) {
+                Text("Retries")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Picker("", selection: retryBinding()) {
+                    Text("Default").tag(Optional<Int>.none)
+                    ForEach(0...WorkflowInputsCore.maxRetryCount, id: \.self) { count in
+                        Text("\(count)").tag(Optional(count))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 78)
+                .accessibilityIdentifier("workflow.edit.retryCount")
+            }
+            if WorkflowInputsCore.timeoutAllowed(stepKindForEditor) {
+                HStack(spacing: 4) {
+                    Text("Timeout")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: timeoutBinding()) {
+                        Text("Default").tag(Optional<Int>.none)
+                        ForEach([1, 2, 3, 5, 10, 15, 20, 30, 60], id: \.self) { seconds in
+                            Text("\(seconds)s").tag(Optional(seconds))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 88)
+                    .accessibilityIdentifier("workflow.edit.timeoutSeconds")
+                }
+            }
+        }
+    }
+
+    private var stepKindForEditor: Workflow.Step.Kind {
+        selectedIndex.map { steps[$0].kind } ?? .navigate
+    }
+
+    private func retryBinding() -> Binding<Int?> {
+        Binding(
+            get: { selectedIndex.flatMap { steps[$0].retryCount } },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                steps[index].retryCount = value
+                errorMessage = nil
+            })
+    }
+
+    private func timeoutBinding() -> Binding<Int?> {
+        Binding(
+            get: { selectedIndex.flatMap { steps[$0].timeoutSeconds } },
+            set: { value in
+                guard let index = selectedIndex else { return }
+                steps[index].timeoutSeconds = value
+                errorMessage = nil
+            })
     }
 
     private var extractNeedsSelectors: Bool {
@@ -614,7 +790,7 @@ struct WorkflowStepEditorSheet: View {
             }
             return copy
         }
-        if let failure = store.replaceSteps(workflow.id, steps: prepared) {
+        if let failure = store.replaceDraft(workflow.id, steps: prepared, inputs: inputs) {
             errorMessage = message(failure)
             return
         }
@@ -637,6 +813,17 @@ struct WorkflowStepEditorSheet: View {
         case .invalidFlow: String(localized: "Control-flow blocks are unbalanced or nest too deeply.")
         case .tooManySteps: String(localized: "A workflow holds at most 200 steps.")
         case .lastStep: String(localized: "A workflow needs at least one step.")
+        case .tooManyInputs: String(localized: "A workflow holds at most 16 inputs.")
+        case .invalidInputName: String(localized: "Input names must start with a letter or underscore and use only letters, digits or underscores (not main).")
+        case .duplicateInputName: String(localized: "Input names must be unique.")
+        case .sensitiveInputDefault: String(localized: "Sensitive inputs cannot store a default value.")
+        case .invalidInputValue: String(localized: "An input value is too long.")
+        case .invalidInputDescription: String(localized: "An input description is too long.")
+        case .inputVariableConflict: String(localized: "Input names cannot reuse a step variable name.")
+        case .invalidRetryCount: String(localized: "Retry count must be between 0 and 3.")
+        case .invalidTimeout: String(localized: "Timeout must be between 1 and 60 seconds.")
+        case .timeoutNotAllowed: String(localized: "Timeout is only supported for navigate, open tab and wait steps.")
+        case .controlFlowTiming: String(localized: "Control-flow steps cannot have retries or a timeout.")
         }
     }
 }

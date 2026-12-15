@@ -164727,6 +164727,310 @@
           }
         }
       }
+    },
+    "A workflow holds at most 16 inputs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个工作流最多 16 个输入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一個工作流最多 16 個輸入。"
+          }
+        }
+      }
+    },
+    "Add Input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增輸入"
+          }
+        }
+      }
+    },
+    "An input description is too long.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入说明过长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入說明過長。"
+          }
+        }
+      }
+    },
+    "An input value is too long.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入值过长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入值過長。"
+          }
+        }
+      }
+    },
+    "Control-flow steps cannot have retries or a timeout.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制流步骤不能设置重试或超时。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制流步驟不能設定重試或逾時。"
+          }
+        }
+      }
+    },
+    "Input names cannot reuse a step variable name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入名称不能与步骤变量名重复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入名稱不能與步驟變數名稱重複。"
+          }
+        }
+      }
+    },
+    "Input names must be unique.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入名称必须唯一。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入名稱必須唯一。"
+          }
+        }
+      }
+    },
+    "Input names must start with a letter or underscore and use only letters, digits or underscores (not main).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入名称必须以字母或下划线开头，只能包含字母、数字或下划线（不能使用 main）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入名稱必須以字母或底線開頭，只能包含字母、數字或底線（不能使用 main）。"
+          }
+        }
+      }
+    },
+    "No inputs. Add one to ask for values before replay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有输入。添加一个输入即可在回放前询问取值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有輸入。新增一個輸入即可在重播前詢問取值。"
+          }
+        }
+      }
+    },
+    "Remove input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除輸入"
+          }
+        }
+      }
+    },
+    "Required before replay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回放前必填"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重播前必填"
+          }
+        }
+      }
+    },
+    "Retry count must be between 0 and 3.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试次数必须在 0 到 3 之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試次數必須在 0 到 3 之間。"
+          }
+        }
+      }
+    },
+    "Sensitive inputs cannot store a default value.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感输入不能保存默认值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感輸入不能儲存預設值。"
+          }
+        }
+      }
+    },
+    "Sensitive inputs never store a default value and are not passable through tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感输入不会保存默认值，也不能通过工具传入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感輸入不會儲存預設值，也不能透過工具傳入"
+          }
+        }
+      }
+    },
+    "Timeout is only supported for navigate, open tab and wait steps.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超时只支持跳转、打开标签和等待步骤。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逾時只支援跳轉、開啟分頁和等待步驟。"
+          }
+        }
+      }
+    },
+    "Timeout must be between 1 and 60 seconds.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超时必须在 1 到 60 秒之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逾時必須在 1 到 60 秒之間。"
+          }
+        }
+      }
+    },
+    "Workflow inputs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流輸入"
+          }
+        }
+      }
+    },
+    "Workflow inputs — used for this run only, never saved:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流输入 — 仅用于本次运行，不会保存："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流輸入 — 僅用於本次執行，不會儲存："
+          }
+        }
+      }
+    },
+    "passed as {{name}} at run time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行时作为 {{name}} 传入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行時作為 {{name}} 傳入"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

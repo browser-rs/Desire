@@ -73,6 +73,39 @@ curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","ou
 curl -s -X POST $B/documents/presentation/image-slide -d '{"path":"/tmp/a.pptx","imagePath":"/tmp/photo.png","output":"/tmp/a-plus.pptx"}'
 ```
 
+## v0.9.25 新端点速查
+
+```bash
+# 站点设置总览 / 清理（浏览覆盖 + Agent 偏好 + 权限 + 站点记忆开关）
+curl -s "$B/settings/sites?q=js:off"
+curl -s -X POST $B/settings/sites/clear -d '{"host":"example.com"}'
+
+# 技能版本历史
+curl -s "$B/skills/versions?name=my-skill"
+curl -s "$B/skills/versions/diff?name=my-skill&id=20261215-010203-456.md"
+curl -s -X POST $B/skills/versions/restore -d '{"name":"my-skill","id":"…"}'
+
+# 工作流运行历史 / 断言编辑 / 清空
+curl -s "$B/workflow/runs?name=My%20flow&limit=5"
+curl -s -X POST $B/workflow/runs/clear -d '{"name":"My flow"}'
+curl -s -X POST $B/workflow/edit -d '{"name":"My flow","op":"insert","index":1,"kind":"assert","selectors":["#qty"],"assertion":{"type":"value-equals","expected":"42"}}'
+
+# 任务运行历史 2.0 / 重放（每任务 60s 冷却）
+curl -s "$B/agent/tasks/runs?name=nightly&limit=20"
+curl -s -X POST $B/agent/tasks/rerun -d '{"runId":"<uuid>"}'
+
+# 会话查找 2.1：mode=regex + wholeWord + caseSensitive + fields
+curl -s "$B/agent/find?q=deploy&mode=regex&wholeWord=true&caseSensitive=true&fields=content,reasoning"
+
+# PDF 对比 / PPTX 图片裁剪
+curl -s -X POST $B/documents/pdf/compare -d '{"a":"/tmp/a.pdf","b":"/tmp/b.pdf","ignoreWhitespace":true,"ignoreCase":false}'
+curl -s -X POST $B/documents/pptx/crop-image -d '{"path":"/tmp/deck.pptx","slide":2,"imageIndex":0,"crop":{"l":0.1,"t":0.05,"r":0.2,"b":0.15},"inPlace":true}'
+
+# VideoPro 片段导出动图 / ImagePro 堆栈相似变换 / 导出选项
+curl -s -X POST $B/video/edit -d '{"action":"exportanimation","format":"gif","path":"/tmp/out.gif","start":0,"end":3,"fps":12,"maxWidth":640,"loop":0}'
+curl -s -X POST $B/image/edit -d '{"action":"layer","op":"stack","mode":"median","align":true,"transform":true}'
+```
+
 ## 表单保护（beforeunload）
 
 ```bash

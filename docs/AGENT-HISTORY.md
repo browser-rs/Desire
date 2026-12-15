@@ -1182,3 +1182,81 @@ email-extract`；agent-eval `--only E89`；harness `bash tests/run.sh`（7209 �
 - agent-eval E90（②-2 可选）/E91（④-2 可选）未写（功能由桥 E2E + harness 覆盖）。
 - v0.9.23 网站发版日清单（What's New 0.9.23 上线、下载链接）待发版时执行。
 - 发版闸门回执（release-gates 0.9.23）未跑——只在用户说「发」之后跑。
+
+
+## v0.9.25 增补（2026-12-15）
+
+**主题「查得清 · 改得细 · 跑得稳」**（旗舰 ③-1 工作流 2.0）。全部在 `feat/v0.9.25` 落地；
+harness 7433/0，Rust extract 41 项，Debug 零警告。落地汇总与验收数字见
+`docs/ROADMAP-0.9.25-PLAN.md`「落地汇总」。
+
+- **③-1 工作流 2.0**：`Workflow.Assertion`（7 种）+ `WorkflowAssertCore` 纯断言/summary/历史裁剪；
+  `WorkflowPlayer` 返回 `runId`/`screenshotPath`/`assertionType`，失败时 `takeSnapshot` 存
+  `workflow-runs/<wfID>/<runID>.png`；历史存 `WorkflowStore.runs`（每工作流 20、全局 200、失败截图
+  留最近 10 张）；`WorkflowRunSheet`/`WorkflowHistorySheet`；桥 `/workflow/runs`、
+  `/workflow/runs/clear`，`/workflow/edit` 支持 assertion。**经验**：`valueEquals` 的 detail 不能
+  回显期望/实际值（敏感输入步会把 SECRET 写进运行历史持久化）；`GET /workflow/runs` 原来把空
+  `body` 传给 handler，`?name=`/`limit=` 全部失效——GET 路由必须传 `query`（`workflowRuns` 同时
+  兼容 query 的字符串 limit）。offscreen 模板回放要确保 fixture 页面真有可点击元素（load-more
+  模板找 `text:Load more`）。
+- **①-1 站点总览**：`SiteSettingsOverviewCore`（徽标/搜索/合并）+ `Model`（四 Store 适配与清理）+
+  `View`（Settings ▸ Sites）；桥 `/settings/sites`、`/settings/sites/clear`。**经验**：
+  `SiteAgentPreferenceCore.apply` 里 requireConfirmation 会压掉 autoOperate；`PermissionStore.setCamera`
+  会同时写 camera 与 cameraAndMicrophone 两条规则，测试按真实存储语义断言。
+- **②-1 技能历史**：`SkillHistoryCore`（UTC 文件名/保留 10 版/LCS diff/安全校验）+
+  `SkillHistoryStore`（`skill-backups/history/<safeName>/`，恢复前先快照当前）+ `SkillHistorySheet`；
+  保存/导入/更新/修补/恢复路径全部接快照；桥 `/skills/versions*`。**经验**：测试时间戳期望必须按
+  UTC 算（DateFormatter 用 en_US_POSIX + UTC）。
+- **②-2 会话查找 2.1**：`AgentMessageSearch.Query`（substring/regex、wholeWord、caseSensitive、
+  fields）与 `compiled`（长度 200、嵌套量词拒绝、非法正则错误）+ 查找条 `.*`/全词/区分大小写/字段菜单；
+  桥 `/agent/find` 参数扩展。**经验**：导入会话会重映射消息 id，E2E 不要拿导入前 id 断言命中。
+- **④-1 任务运行历史 2.0**：`TaskRunHistoryCore`（分类/重放计划/冷却）+ RunRecord `context/origin` +
+  `AgentScheduler.rerun`（每任务 60 秒冷却；先落 queued 记录再 `deliver`，锁屏/免打扰顺延时不丢历史；
+  原记录不改）+ `AgentTaskRunsSheet`（失败分类 chip/提示词与上下文展开/Replay 确认）；桥
+  `/agent/tasks/runs`、`/agent/tasks/rerun`。**经验**：重放还没跑时不要依赖 `deliver()` 同步建记录；
+  冷却必须按任务维度（不同任务互不影响）。
+- **⑤-1 视频导出 GIF/APNG**：`VideoAnimationExportCore`（范围夹取/≤30s/≤360 帧/fps 5–30/宽度白名单/
+  循环 0–1000/取帧时间点/等比缩放）+ `VideoAnimationExporter`（同一 `VideoEditorStore.composed(for:)`
+  合成 + AVAssetImageGenerator 带自定义 videoComposition）+ 共享 `AnimationImageWriter`/`AnimationAPNGWriter`
+  （从 ImagePro 抽出，帧动画导出改用它）+ `GIFEncoder` 增加 `loop` 参数 + `VideoAnimationSheet`；
+  命令 `exportanimation` 同步 actionNames/工具描述/桥 ep。**经验**：0.4s×5fps 的帧数是 2 不是 3
+  （`ceil(span*fps - ε)`）；VideoPro 的 `action` 文档三处同步由 `video-pro-actions.py` 守门。
+- **⑥-1 图层堆栈自动对齐旋转/缩放**：`LayerStackCore.Transform` + `downsampled` + `alignSimilarity`
+  （先试纯平移，48/32 降采样粗搜角度 2°/缩放 0.02 联合平移，再整幅精修 0.5°/0.005，跳过越界样本与
+  边缘 margin；低置信度回退平移）+ 文档层 solo 合成渲染（含 rotation/scale/offset）+ CGContext
+  重采样 + `LayerStackSheet`；桥 `layer stack` 增 `transform`（缺省 false 兼容）/`align:"full"` 并返回
+  transforms。**经验**：逐像素白噪会被双线性重采样模糊淹没（正确变换后残差仍高、错误缩放反而更
+  匹配），测试 fixture 必须用平滑多频纹理+斑点；平移搜索不能用会要求"比零位移改善 70%"的旧
+  `align`（已经对齐的候选会被误拒），也不要用稀疏采样（噪声下会过拟合假位移）；文档画布以前只画
+  offset 忽略 rotation/scale，所以 E2E 必须走 solo composite。
+- **⑥-2 动图逐帧延时**：`AnimatedFrameImportCore.perFrameDelays`（0.02–10 夹取、全同/数量不符→nil）+
+  `ImageEditorDocument.frameDelays` + `FrameAnimationCore.Plan.frameDelays`（长度与每项范围校验，
+  `delayCentiseconds([Double])`）+ GIF/APNG 写回逐帧延时 + `FrameAnimationSheet`「Use source timing」+
+  命令 `uniform:true`/state 回显。**经验**：`validateDelays` 不能把 nil（不启用）当失败返回；
+  固定 `(frameDuration: 0.5)` 时源延时优先，uniform 才用统一值；桥 E2E 源用 Python 生成三帧
+  不同延时的 APNG 夹具。
+- **⑦-1 PDF 对比**：`PDFCompareCore` + `PDFCompareService`（detached PDFKit）+ `PDFCompareSheet` +
+  PDF 查看器导出菜单；`comparePDFs` 工具 + 桥 `/documents/pdf/compare` + E93。**经验**：
+  PDFKit `page.string` 在抽取阶段就归一了空白（多空格/空行/首尾空格被折叠），所以
+  `ignoreWhitespace=false` 在桥级无法与 true 产生差异；选项语义由核心/harness 覆盖。
+- **⑦-2 PPTX 图片裁剪**：`PPTXCropCore`（Crop 0–49%、对边和 ≤98%、千分比 1/100000、只改指定
+  `<p:pic>` 的 blipFill，插入位于 `<a:blip>` 后/`<a:stretch>` 前）+ `PresentationImageCropper`
+  （临时解包/re-zip/`unzip -t`/PresentationReader 回读，默认原地 `.pptx.bak` 或另存）+ `PPTXCropSheet`
+  + 查看器右键/桥 `/documents/pptx/crop-image` + `readPresentation.imageDetails[].crop`。**经验**：
+  真实 PPTX 的 blipFill 元素是 `<p:blipFill>`（不是 `<a:blipFill>`）；对边和 0.49+0.49=0.98 是合法边界
+  （至少留 2%），不是非法。
+- **⑧-1 工作台矮窗收口**：`AgentWorkspaceView` 直接渲染 `AgentWindowRoot`（去掉自绘顶栏/工具条/分栏），
+  `AgentEmptyStateView` 包进 `ScrollView`（矮窗口 652/800 高度 AX 实测输入栏不再被裁）；CHANGELOG +
+  本段记录；`DPP-IMPLEMENTATION-STATUS.md` forms 行勘误为已实装（v0.9.21 `bb7278fc`），本版无 DPP
+  协议变更。E90/E91 维持 `check-eval-registry.py` UNUSED 豁免（桥 E2E 覆盖）。
+- **⑫-1 Rust `.odp/.odg`**：extract 新增 `odf_presentation_text`（按 `draw:page` 分页、抽 `text:p`/`text:h`/
+  表格单元格、跳过 annotation/script/event-listener、不读 styles.xml）；分发 `odp`/`odg`；Swift
+  `DocumentText.supportedExtensions` + `readDocument` 路由 + sidecar 桥级断言（60/60）。
+- **v0.9.24 发版核对（2026-12-15，补记）**：tag `v0.9.24` → `380ce353` / 构建 665 / run
+  `49424343002` 四作业绿；arm64 资产 SHA-256 与 `ditto -x -k` + codesign 通过；发布包 arm64 冒烟
+  48/48；发版后 `main` 工作台修复未进入 380ce353 产物，随 v0.9.25 发布。
+
+**v0.9.25 回归入口**：`bash tests/run-targeted.sh workflow-assert site-settings-center skill-history
+task-run-history pdf-compare video-animation-export pptx-image-crop image-stack-autotransform
+image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation`）；harness
+`bash tests/run.sh`（7433 项）；Rust `cargo test -p desire-ext-extract`（41 项）。

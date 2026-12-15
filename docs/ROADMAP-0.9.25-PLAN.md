@@ -1,9 +1,9 @@
 # v0.9.25 规划稿（2026-12-15）—— 查得清 · 改得细 · 跑得稳
 
-> **状态**：规划中（待用户过目，未动工）。**基线**：v0.9.24 发布提交 `380ce353`（构建 **665**；
-> 云端 release run `49424343002` 进行中，arm64 已绿，tag 由云端全绿后创建，tag 只存在于远端）；
-> 当前 `main` 为 `a7f62e03`（含发版后 Agent 工作台两栏/矮窗修复 `5be02bd0`、`66fcb7b3`、`a7f62e03`）。
-> 版本号规则：0.9 段 patch 递增（下一版 `0.9.25`）。
+> **状态**：实施完成（2026-12-15；用户「按默认开始」后全项落地；未发版，等待用户「发」）。
+> **基线**：v0.9.24 发布提交 `380ce353`（构建 **665**；云端 release run `49424343002` 四作业全绿，
+> tag `v0.9.24` 只存在于远端）；开发分支 `feat/v0.9.25` 自 `main` `a7f62e03` 开出（含发版后
+> Agent 工作台两栏/矮窗修复 `5be02bd0`、`66fcb7b3`、`a7f62e03`）。
 > **主题**：① 站点设置总览；② **技能版本历史与回滚** + 会话查找 2.1；③ **工作流 2.0：断言 +
 > 失败现场 + 运行历史（旗舰）**；④ 任务运行历史 2.0（分类/提示词/重放）；⑤ 视频片段导出 GIF/APNG
 > （顺延收口）；⑥ 图层堆栈自动对齐旋转/缩放 + 动图逐帧延时；⑦ PDF 对比审阅 + PPTX 图片裁剪。
@@ -937,6 +937,52 @@ Rust 改动后 `bash scripts/check-rust.sh` 并在推送后 `gh run list` 看 CI
   必须 `check-localization-coverage.py`。
 - Website 发版日清单（⑪）在发版当天逐项核；DPP 文档勘误（⑩）随收口提交。
 - 只在用户说「发」之后调度；runner 固定 `xcode-27`；`gh` 用 `/opt/homebrew/bin`；不管道 watch。
+
+---
+
+## 落地汇总（2026-12-15）
+
+**落地内容**：①-1 站点设置总览（Settings ▸ Sites + `/settings/sites`、`/settings/sites/clear`）；
+②-1 技能版本历史（最新 10 份快照/行级 diff/恢复，`/skills/versions*`，卡片右键 Version History）；
+②-2 会话查找 2.1（正则/全词/大小写/字段筛选，查找条 + `/agent/find` 参数）；③-1 工作流 2.0
+（7 种断言步骤、失败现场截图、运行历史/清空、offscreen/scheduled 历史、值断言不回显敏感值，
+`/workflow/runs`、`/workflow/runs/clear`）；④-1 任务运行历史 2.0（失败分类/prompt/context/origin、
+按任务 60 秒冷却重放且先落 queued 记录，`/agent/tasks/runs`、`/agent/tasks/rerun`）；⑤-1 VideoPro
+导出 GIF/APNG（`exportanimation` + 弹层 + 共享 APNG writer + GIF 循环次数）；⑥-1 图层堆栈相似
+变换对齐（降采样粗搜 + 整幅精修 + 低置信度回退平移，UI Align & Stack 弹层，`image` layer stack
+`transform:true`/`align:"full"` 返回 transforms）；⑥-2 动图逐帧延时（导入保留、GIF/APNG 写回、
+Use source timing 开关、`uniform` 覆盖 + state 回显）；⑦-1 PDF 对比审阅（查看器 Compare with
+PDF、PDFCompareCore/Service/Sheet、`comparePDFs` 工具 + E93、`/documents/pdf/compare`）；⑦-2 PPTX
+图片裁剪（`a:srcRect` 读写、`.pptx.bak`、`unzip -t` + 回读校验、`/documents/pptx/crop-image`、
+imageDetails 回显 crop、裁剪弹层）；⑫-1 Rust `.odp`/`.odg` 提取（按 draw:page 分页、跳过批注/脚本，
+sidecar 桥级断言）；⑧-1 工作台矮窗修复收口（复用 AgentWindowRoot、空态 ScrollView；CHANGELOG +
+AGENT-HISTORY 记录）；⑩ DPP 状态勘误（forms 字段类型已实装）；本地化 7699 键三语齐全；What's New
+0.9.25（31 个版本记录、6 条三语亮点）；CHANGELOG `[Unreleased]` 12 条 Added + 1 条 Fixed。
+
+**验收数字（落地时）**：
+- ③-1 工作流 2.0：`workflow-assert` **17/17**；harness `WorkflowAssertCore` 16+ 项（含历史封顶/截图保留）。
+- ①-1 站点总览：`site-settings-center` **14/14**；harness `SiteSettingsOverviewCore` 用例。
+- ②-1 技能历史：`skill-history` **13/13**；harness `SkillHistoryCore`（命名/保留 10/diff/restore 校验）。
+- ②-2 查找 2.1：`agent-find` **16/16**；harness `AgentMessageSearchV3`（正则/全词/大小写/字段/拒绝）。
+- ④-1 任务历史 2.0：`task-run-history` **13/13**；harness `TaskRunHistoryCore`（分类/重放计划/冷却）。
+- ⑤-1 视频 GIF/APNG：`video-animation-export` **16/16**（GIF/APNG 字节读回帧数/尺寸/延时/循环、范围夹取、调色路径、拒绝、本体未改、快照）；harness `VideoAnimationExportCore` 15 项。
+- ⑥-1 自动对齐旋转/缩放：`image-stack-autotransform` **13/13**；旧 `image-stack` **8/8**；harness 相似对齐 16 项（平滑纹理误差门限/低置信度/采样上限/耗时）。
+- ⑥-2 逐帧延时：`image-animated-import` **12/12**；旧 `image-animation` **9/9**；harness 逐帧延时 11 项。
+- ⑦-1 PDF 对比：`pdf-compare` **15/15**；E93 登记（`check-eval-registry` 82 项）；harness `PDFCompareCore` 16 项。
+- ⑦-2 PPTX 裁剪：`pptx-image-crop` **18/18**；harness `PPTXCropCore` 17 项。
+- ⑫-1 Rust `.odp/.odg`：`cargo test -p desire-ext-extract` **41/41**（+2）；`sidecar` **60/60**（含桥级 odp/odg 断言）；`readDocument` 路由同步。
+- 静态闸门：harness **7433/0**（本地化/格式/What's New/评估登记/动作表/工具夹具/约定/定向登记/路由全过）；
+  最终 Debug 构建零警告（`BUILD OK (v0925n) warnings=`）。
+- v0.9.24 发版后核对：tag/资产 SHA-256/`ditto -x -k` + codesign 通过；发布包 arm64 冒烟 **48/48**。
+
+**未验 / 欠账 / 注意**：
+- ⑧-1：E90/E91 维持 `check-eval-registry.py` UNUSED 豁免（会话 JSON / 任务 DAG 由桥 E2E 覆盖）；
+  工作台矮窗布局已通过 AX 在 652/800 高度实测（空态 ScrollView）；未新增独立自动化布局脚本。
+- 网站发版日清单（⑪）与最终 relaxation/发版闸门回执待用户说「发」后执行；v0.9.24 网站已同步。
+- `190` / `agent-eval` / `perf` 按 2026-12-13 收窄口径按需运行；本版改动面以定向 E2E + harness 覆盖。
+- PDFKit `page.string` 抽取时会归一空白，`ignoreWhitespace=false` 对普通空格/换行差异在桥级不可分辨；
+  核心逻辑与 harness 保留该选项语义。
+- PPTX 裁剪只支持矩形 `<a:srcRect>`（保留其他属性），不裁剪媒体字节；PowerPoint/Keynote 人工打开未在 CI 验证。
 
 ---
 

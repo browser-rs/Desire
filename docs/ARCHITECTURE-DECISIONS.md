@@ -310,6 +310,13 @@
   ScrollView（快捷按钮行），把它撑成一大块空白，按钮看起来"悬在面板中间"。改法：
   弹性挂在 reader 上 + 按钮行固定高度。**注意**：给横向 ScrollView 加
   `fixedSize(vertical:)` 会让内容塌成 0 高（整排按钮消失），要用 `.frame(height:)`。
+- **Agent 工作台直接复用独立 Agent 窗口的两栏视图；矮窗口空态必须可滚动（2026-12-15）**：
+  `AgentWorkspaceView` 不再自绘顶栏/工具条/分栏，直接渲染 `AgentWindowRoot`（与工具栏打开的独立
+  Agent 窗口同一份 `NavigationSplitView` + 记忆侧栏）；唯一的动作区是由工作台自己控制的右侧面板。
+  `AgentPanel` 的空态块若以 `VStack + maxHeight:.infinity` 放在消息列里，会反过来把面板的
+  最小高度撑到 ~825pt：窗口矮到 652pt 时输入栏被挤出可视区、侧栏顶进标题栏。修法是把
+  `AgentEmptyStateView` 包进 `ScrollView`。验证这类"矮窗口裁切"别靠截图猜：用 AX 在
+  652/800 高度量输入控件与窗口底边、侧栏顶部间距。
 - **Agent 聊天面板的两条铁律（2026-09-21 用户实测反馈后修）**：① **滚动锚点不能
   无条件钉在底部**——`ScrollView` 上的 `.defaultScrollAnchor(.bottom)` 会在**内容长高时
   把视口拽回底部**，流式期间用户根本没法上滑看历史；要按"是否贴底"在 `.bottom` 与

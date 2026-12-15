@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.25", highlights: [
+            .init(icon: "checklist",
+                  title: String(localized: "Workflows that prove they worked"),
+                  detail: String(localized: "Add assertion steps to a workflow — text, element, title, URL or field value — and when a run fails you get the failing step and a full-page screenshot. Run history keeps the last twenty runs per workflow, and sensitive typed values never land in it.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "Keep yesterday's version"),
+                  detail: String(localized: "Every save, import, update or restore of a skill keeps a snapshot (latest ten) with a line-by-line diff and one-click rollback that backs up the current content first. Task history records why a run failed, the prompt and context it used, and can replay it with a 60-second cooldown per task.")),
+            .init(icon: "globe.badge.chevron.backward",
+                  title: String(localized: "Every site override in one place"),
+                  detail: String(localized: "Settings ▸ Sites gathers zoom, dark mode, autoplay, JavaScript, permissions, Agent preferences and site-memory switches into one searchable list. Clearing removes only overrides — cookies, storage, bookmarks and history stay put.")),
+            .init(icon: "doc.on.doc",
+                  title: String(localized: "Compare PDFs, crop a slide image"),
+                  detail: String(localized: "Open Compare with PDF from the viewer to see same/changed/added/removed pages and line-level diffs, with a Markdown report and a comparePDFs tool for the Agent. PowerPoint viewers can crop a picture in place with a backup, or to a new file, without touching the media.")),
+            .init(icon: "photo.stack",
+                  title: String(localized: "Animated clips, per-frame timing"),
+                  detail: String(localized: "Export a range of a VideoPro timeline straight to GIF or APNG (up to 30 seconds) using the same grading and compositing pipeline. Imported animated images keep their per-frame delays, and frame animation can export with them or fall back to one uniform duration.")),
+            .init(icon: "square.stack.3d.down.right",
+                  title: String(localized: "Stack photos that drifted and zoomed"),
+                  detail: String(localized: "Align & Stack now estimates small rotations and zoom as well as shifts, with a confidence check that falls back to translation when the content is uncertain. Search in conversations also learned regular expressions, whole-word, case-sensitive and field filters.")),
+        ]),
         .init(version: "0.9.24", highlights: [
             .init(icon: "person.2.badge.gearshape",
                   title: String(localized: "Roles for every helper"),

@@ -28,10 +28,10 @@
 - ✅ **审计修复轮（2026-10-02）**：审批闸门接线（outbound/danger → dangerous 强制审批）、
   容错解码 + warnings、L1/L0 选择器修复（探针实证）、pageAction 失败可见 + required/precondition、
   事件滑窗限频 + 0→正 跳变、导航竞态清理、context 注入、contentMain 生效、模式持久化对齐
-- ⬜ forms profile 字段语义标注（data-dpp-field 支持 type=email/tel/date 等类型提示）
+- ✅ forms profile 字段语义标注（data-dpp-field 支持 type=email/tel/date 等类型提示；v0.9.21 `bb7278fc` 字段类型透传 + `FormFillPlan.validationErrors`，`dpp-forms` 13/13）
 - ✅ monitor profile 变化阈值事件（`on: text-change` + `compare: {gt|lt|eq}`，DPPEventCore，v0.9.0）
 
-### 三期（状态对账，2026-12-12；v0.9.24 盘点：无核心变更）
+### 三期（状态对账，2026-12-12；v0.9.24 盘点：无核心变更；v0.9.25 ⑩ 勘误：forms 字段类型已实装，v0.9.25 无 DPP 协议/核心变更）
 - ✅ well-known 登录态指引 + 测试账号声明（v0.8.8 / v0.9.0）
 - ✅ MCP 联动：`run: {"mcp": {"server": …, "tool": …, "args": …}}`，风险下限 dangerous
 - ✅ 跨源 iframe 穿透（v0.9.20 ③-1）：通用工具的 `frame` 参数 + `listFrames` 直接对

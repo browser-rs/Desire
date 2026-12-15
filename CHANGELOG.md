@@ -1,3 +1,24 @@
+## [Unreleased]
+### Fixed
+
+- **工作流历史过滤与调度重放收口（v0.9.25 ③-1/④-1）**：`GET /workflow/runs` 正确读取查询参数按工作流/limit 过滤；任务重放先落 queued 记录（锁屏/免打扰顺延也不丢历史）且冷却改为按任务独立，不再因另一条任务的重放误报冷却。
+
+### Added
+
+- **工作流 2.0：断言与失败现场（v0.9.25 ③-1）**：工作流可插入 7 种断言步骤（文本出现/缺失、元素存在/缺失、标题/URL 包含、值等于）；失败时记录失败步与 assertionType，并保存整页截图；每个工作流保留最近 20 条运行（全局封顶 200，失败截图留最近 10 张），运行历史 sheet 可回看结果/失败截图/清空；离屏/定时回放也写历史（`trigger=offscreen|scheduled`）；值断言详情不回显输入值，敏感值不落运行历史；桥 `GET /workflow/runs`、`POST /workflow/runs/clear`，`/workflow/edit` 支持 assertion。
+- **站点设置总览（v0.9.25 ①-1）**：设置 ▸ 站点把浏览覆盖（缩放/深色/自动播放/静音/字体/JS/拦截/双语/广告豁免）、Agent 偏好、权限规则与站点记忆禁用量合并成一行徽标，可搜索/按徽标过滤，单站或全部清除只清覆盖不碰 Cookie/存储/书签/历史；桥 `GET /settings/sites`、`POST /settings/sites/clear`。
+- **技能版本历史（v0.9.25 ②-1）**：技能每次保存/导入/更新/修补/恢复自动保留版本快照（最新 10 份），技能卡片右键「Version History…」查看版本列表与行级 diff 并一键恢复（恢复前先备份当前内容）；桥 `/skills/versions`、`/skills/versions/diff`、`/skills/versions/restore`、`/skills/versions/snapshot`。
+- **任务运行历史 2.0（v0.9.25 ④-1）**：任务运行记录带失败分类、实际提示词、触发上下文与来源（schedule/manual/event/rerun）；运行历史 sheet 可展开提示词/上下文并「Replay Run」按原 prompt/context 重新投递（每任务 60 秒冷却、任务运行中/已删除拒绝，原记录不改）；桥 `GET /agent/tasks/runs`、`POST /agent/tasks/rerun`。
+- **会话查找 2.1（v0.9.25 ②-2）**：会话内查找支持正则（防嵌套量词/长度上限）、全词、大小写敏感与字段筛选（正文/思考/引用/工具参数/工具结果）；查找条加 `.*`、Whole word、Case sensitive 与字段菜单，非法正则实时提示；桥 `GET /agent/find` 新增 mode/wholeWord/caseSensitive/fields 参数。
+- **PDF 对比审阅（v0.9.25 ⑦-1）**：PDF 查看器导出菜单「Compare with PDF…」按页比较文本差异（相同/变更/新增/删除页，行级删除红/新增绿，忽略空白/大小写选项），可复制摘要或导出 Markdown 报告；扫描/无文本页标注 textless 不当作相同；Agent 新增 `comparePDFs` 工具（E93），桥 `POST /documents/pdf/compare`；加密/超 300 页/文本超限拒绝。
+- **PPTX 图片裁剪（v0.9.25 ⑦-2）**：演示文稿查看器图片缩略图右键「Crop Image…」按四边百分比（0–49）裁剪，只改 slide XML 的 `<a:srcRect>` 不动媒体/布局，默认原地保存先留 `.pptx.bak` 并 `unzip -t` + 回读校验，也可另存新文件；桥 `POST /documents/pptx/crop-image`，`readPresentation` 的 imageDetails 回显 crop。
+- **视频片段导出 GIF / APNG（v0.9.25 ⑤-1）**：VideoPro 导出菜单「Export Animation…」/命令 `exportanimation` 把时间线范围（≤30 秒、≤360 帧、fps 5–30、宽 320/480/640/960）导出 GIF（可选 ffmpeg 调色）或 APNG（全彩），复用调色/去闪烁/文字/转场的同一条合成；无音频、不修改工程，产物进导出历史与 Jobs 台账。
+- **图层堆栈自动对齐旋转/缩放（v0.9.25 ⑥-1）**：ImagePro「对齐并堆栈」新增旋转（±10°）与缩放（±10%）估计与校正（降采样粗搜+整幅精修，低置信度回退平移；旧 `transform=false` 路径保持兼容），画布菜单新增 Align & Stack 弹层；桥 `image layer stack` 支持 `transform:true`/`align:"full"` 并返回每层 transforms 估计。
+- **动图逐帧延时保留与导出（v0.9.25 ⑥-2）**：导入 GIF/APNG 为帧序列时保留逐帧延时，帧动画导出 GIF/APNG 按逐帧延时写入；帧动画弹层在存在源时序时显示「Use source timing」（默认开），命令 `exportanimation` 支持 `uniform:true` 强制统一时长并返回 frameDelays/uniform；`state` 回显 frameDelayCount/frameDelays/uniform。
+- **OpenDocument 演示/绘图提取（v0.9.25 ⑫-1）**：Rust extract 新增 `.odp`/`.odg`（按 `draw:page` 分页抽标题/段落/表格单元格，跳过批注与脚本，不读 styles.xml/不执行宏），`readDocument`/桥同步路由；`.odp` 返回 slideCount。
+- **Agent 工作台矮窗口收口（v0.9.25 ⑧-1）**：工作台直接复用独立 Agent 窗口的两栏视图 `AgentWindowRoot`，去掉重复顶栏/工具条；空态改为可滚动，矮窗口不再挤压/遮挡输入栏。
+
+
 ## [v0.9.24] - 2026-12-15
 ### Added
 

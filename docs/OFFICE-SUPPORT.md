@@ -12,12 +12,19 @@
 > 查看器「Conditional Formatting…」sheet、Agent `editDocument op:"conditional"`、
 > 桥 `GET/POST /documents/xlsx/conditional`）；未知规则保留，新增的带填充规则追加
 > dxf 并引用新索引；公式类规则只写不本地求值；原地写先留 `.bak` 且 `unzip -t`。
+>
+> **v0.9.25**：PDF 查看器「Compare with PDF…」按页文本对比（same/changed/added/removed +
+> 行级 diff，可忽略空白/大小写，导出 Markdown 报告；桥 `POST /documents/pdf/compare`，
+> Agent 工具 `comparePDFs`；扫描/无文本页标 textless，不做 OCR）；PPTX 图片缩略图右键
+> 「Crop Image…」写 `<a:srcRect>`（不碰媒体/布局，默认原地保存留 `.pptx.bak` + `unzip -t`
+> + 回读校验，或另存新文件；桥 `POST /documents/pptx/crop-image`）；`readDocument` 新增
+> `.odp`/`.odg`（Rust extract 按 `draw:page` 分页取文，跳过批注/脚本）。
 
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
-| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）** | readPdf / pdfPageScreenshot / mergePDFs / splitPDF |
+| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本对比** v0.9.25） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25）** |
 | Word .docx/.doc | 文档查看器（textutil 保结构；**内嵌图片显示**，v0.9.19） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑 + 词句级粗体/斜体/下划线（v0.9.21 ⑦-2）**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读；**内嵌图片可替换**（按文档顺序，输出新文件；同扩展名覆盖 media，异扩展名补 rel/Content-Type） | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
-| RTF / ODT / HTML | 文档查看器 | 只读 | → pdf | readDocument |
+| RTF / ODT / ODP / ODG / HTML | 文档查看器（ODP/ODG 只走 readDocument） | 只读 | → pdf | readDocument（ODP 回 slideCount） |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
 | PowerPoint .pptx | 演示文稿查看器（标题/要点/备注 + **图片页/缩略图**，v0.9.15；v0.9.19 缩略图可点开预览） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件）；**替换已有图片**（缩略图右键，共用 media 新增一份、只改本页 rel） | → md/txt/html/docx/rtf/pdf；**.pptx 再导出保留图片** | readPresentation（`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
 | 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变；**合并单元格跨列渲染、文件列宽/行高、超链接可点**，v0.9.19） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv；**结构写回**（合并/拆分/列宽/行高/冻结/超链接，桥 `/documents/spreadsheet/structure`，新文件或原地 `.bak`，未编辑表逐字节保留） | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
@@ -37,7 +44,7 @@ SmartArt 不在可编辑范围；输出尺寸/版式/主题/动画不重排。v0
 解析并显示 slide 里的 `<p:pic>`（含 alt 与框），再导出原样复制、保留原
 slide XML、关系、`ppt/media` 与主题；「Insert Image Slide…」可向既有 deck
 追加一页全屏 PNG/JPEG，输出到新文件（原文件不动，其余部件逐字节保留）。
-**v0.9.19 起已有图片可替换**（PPTX 缩略图右键 / 桥 `replace-image`；共用 media 新增一份、只改本页 rel）；仍不做图片裁剪。
+**v0.9.19 起已有图片可替换**（PPTX 缩略图右键 / 桥 `replace-image`；共用 media 新增一份、只改本页 rel）；**v0.9.25 起图片可裁剪**（缩略图右键「Crop Image…」/ 桥 `crop-image`：只改该 `<p:pic>` 的 `<a:srcRect>`，不裁剪媒体字节、不动 xfrm/布局；原地保存先留 `.pptx.bak` 并 `unzip -t` + `PresentationReader` 回读，或另存新文件；矩形裁剪支持 0–49% 四边、对边和 ≤98%）。
 **幻灯片结构**（v0.9.20 桥 `/documents/presentation/structure`，v0.9.21 进界面：卡片的 ⋯ 菜单与右键菜单）：
 复制 / 移动 / 删除 / 隐藏 / 显示，编号一律放映顺序；复制页共享媒体、不继承备注；删除不动节、自定义放映
 与跳页链接（确认框里写明）。**隐藏页**的标记按规范写在幻灯片部件的根元素上（`<p:sld show="0">`）——
@@ -55,7 +62,7 @@ v0.9.20 把它写在了 `presentation.xml` 的 `<p:sldId>` 上（规范里没有
 抽取含段落/表格/批注/外部超链接与脚注/尾注（分隔项跳过、内部锚点不展开），
 页眉页脚读取已交付（v0.9.7）且 v0.9.10 起可编辑已有 part（图片/图表仍不抽取）；v0.9.11 起表格单元格可编辑（合并/嵌套/多段落只改第一段，其他内容原样保留）；v0.9.12 起简单表支持插/删行、列与水平合并/拆分（同步 tblGrid；嵌套/垂直合并/复杂表拒绝）；
 pptx 读取
-不渲染版式/主题（文本大纲 + 图片页；v0.9.19 起图片可替换，仍不裁剪）；
+不渲染版式/主题（文本大纲 + 图片页；v0.9.19 起图片可替换，v0.9.25 起图片可裁剪）；
 查看器路由的压缩包只支持 .zip（`ArchiveKit` 解包支持更多格式，但查看器只挂 .zip）；
 HEIC 导出失败会回退 PNG。webp 未接入图片编辑器路由（`imageExtensions` 不含 webp）。
 v0.9.19 XLSX 结构的已知边界：跨行合并只画锚点行、冻结列未做视觉钉列（首行表头本就钉住）；

@@ -107,6 +107,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageLookCompare.swift
   apps/macos/Desire/Features/ImagePro/ImagePixelFormat.swift
   apps/macos/Desire/Features/ImagePro/ImageColorGrading.swift
+  apps/macos/Desire/Features/ImagePro/ImageBatchEXIFCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorBlend.swift
   apps/macos/Desire/Features/ImagePro/ImageProFilter.swift
   apps/macos/Desire/Features/ImagePro/ImageTransforms.swift

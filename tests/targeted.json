@@ -2752,6 +2752,18 @@
         }
       ]
     },
+    "image-batch-exif": {
+      "what": "ImagePro 批量 EXIF / 隐私清理（v0.9.28 ⑥-1）：clearGPS/clearAll/字段写入/递归跳过输出目录/重名 -2/坏文件 failures/skipped/manifest/校验/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-batch-exif-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "video-lut-export": {
       "what": "调色 3D LUT 烘焙导出 + 跨片段批量复用（v0.9.28 ⑤-1）：cube 头/行数/回放色差/已有 LUT 混合/33³/applylut ids+all+一步 undo/校验",
       "checks": [

@@ -126,7 +126,7 @@ struct ImageEXIFPanel: View {
 
     private func load() {
         summary = ImageEXIF.read(from: fileURL)
-        titleText = summary?.cameraModel ?? ""
+        titleText = summary?.title ?? summary?.cameraModel ?? ""
         artistText = summary?.artist ?? ""
         copyrightText = summary?.copyright ?? ""
         descriptionText = summary?.description ?? ""

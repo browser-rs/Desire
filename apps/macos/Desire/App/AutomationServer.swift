@@ -559,6 +559,7 @@ final class AutomationServer {
         ep("POST", "/bookmarks/health/check", "Start a background bookmark link check (nothing deleted automatically)", params: ["urls?:[string]", "limit?:int"], example: #"-d '{"limit":100}'"#)
         ep("POST", "/open-url", "Open an internal deep link (desire://tools[/<tool>]) in a new tab — same path external URL opens use", params: ["url:string"], example: #"-d '{"url":"desire://tools/mortgage"}'"#)
         ep("POST", "/open-file", "Open a local file through the viewer routing (PDF/tables/images/zip/JSON/PPTX/documents/media) in a new tab — same mapping as drag-and-drop and \"Open With\"", params: ["path:string"], example: #"-d '{"path":"/tmp/probe.json"}'"#)
+        ep("POST", "/image/batch-exif", "Batch EXIF metadata / privacy cleanup (v0.9.28 ⑥-1): writes title/artist/copyright/description/keywords and/or clearGPS/clearAll into a NEW folder (default <folder>/MetadataCleaned; never overwrites sources or existing outputs; jpg/jpeg/png/heic/tiff/tif; gif/webp/psd counted skipped; max 200 files; manifest.json written)", params: ["folder:string", "output?:string", "recursive?:bool", "limit?:int (1-200)", "title?:string", "artist?:string", "copyright?:string", "description?:string", "keywords?:string|[string]", "clearGPS?:bool", "clearAll?:bool"], example: #"-d '{"folder":"/tmp/photos","clearGPS":true,"artist":"Desire"}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
@@ -1396,6 +1397,8 @@ case ("GET", "/state"):
                 // ?window=<sessionKey|UUID|windowNumber>：指定窗口读状态
                 // （自动化用自己那扇窗，不碰用户的前台窗口）。
                 return try Self.json(Self.appState(window: Self.string(query, "window")))
+            case ("POST", "/image/batch-exif"):
+                return try Self.json(await Self.imageBatchEXIFEndpoint(body))
             case ("POST", "/image/edit"):
                 // ImagePro 命令 API（UI/Agent/桥共用）。坐标 = 图片像素。
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
@@ -10780,6 +10783,35 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "host": host,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imagebatchexif" {
+            // 批量 EXIF / 隐私清理 sheet（v0.9.28 ⑥-1）：夹具初始态，不触发写文件。
+            let size = NSSize(width: max(480, width ?? 540), height: max(500, height ?? 620))
+            let hostView = NSHostingView(
+                rootView: AnyView(ImageBatchEXIFSheet(initialFolder: "/Users/you/Pictures"))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("imagebatchexif-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "pdfcompare" {
             // PDF 对比审阅（v0.9.28 ⑦-1 视觉 tab）：夹具 report，不触发异步比较。

@@ -24611,6 +24611,169 @@ func testMCPCatalogCore() {
 }
 testMCPCatalogCore()
 
+func testImageBatchEXIFCore() {
+    typealias Core = ImageBatchEXIFCore
+    check("批量 EXIF：关键词按中英文逗号/顿号/换行拆分并 trim 去重",
+          Core.parseKeywords("  a, b，a、 c\n ") == ["a", "b", "c"])
+    let longKeyword = String(repeating: "k", count: 120)
+    let manyKeywords = (0..<60).map { "k\($0)" }.joined(separator: ",")
+    check("批量 EXIF：关键词每个限 100 字、最多 50 个",
+          Core.parseKeywords(longKeyword).first?.count == 100
+          && Core.parseKeywords(manyKeywords).count == 50
+          && Core.parseKeywords(manyKeywords).last == "k49")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "desire-exif-core-\(UUID().uuidString)", isDirectory: true)
+    let folder = root.appendingPathComponent("photos", isDirectory: true)
+    let output = folder.appendingPathComponent("MetadataCleaned", isDirectory: true)
+    let fm = FileManager.default
+    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+
+    check("批量 EXIF：默认输出 <folder>/MetadataCleaned",
+          Core.outputURL(folder: folder, output: nil).standardizedFileURL.path
+          == output.standardizedFileURL.path
+          && Core.outputURL(folder: folder, output: "") == Core.outputURL(folder: folder, output: nil)
+          && Core.outputURL(folder: folder, output: " /tmp/custom ").path == "/tmp/custom")
+    check("批量 EXIF：folder 不存在/不是目录被拒",
+          Core.validate(Core.Job(folder: root.appendingPathComponent("nope").path,
+                                 clearGPS: true)) == .folderMissing(root.appendingPathComponent("nope").path)
+          || {
+              if case .folderMissing = Core.validate(Core.Job(
+                    folder: root.appendingPathComponent("nope").path, clearGPS: true)) { return true }
+              return false
+          }())
+    let filePath = root.appendingPathComponent("plain.txt")
+    fm.createFile(atPath: filePath.path, contents: Data("x".utf8))
+    if case .folderNotDirectory = Core.validate(Core.Job(folder: filePath.path, clearGPS: true)) {
+        check("批量 EXIF：普通文件当 folder 拒绝", true)
+    } else { check("批量 EXIF：普通文件当 folder 拒绝", false) }
+    let aJpg = folder.appendingPathComponent("a.jpg")
+    let bPng = folder.appendingPathComponent("b.png")
+    let sub = folder.appendingPathComponent("sub", isDirectory: true)
+    try? fm.createDirectory(at: sub, withIntermediateDirectories: true)
+    let cTif = sub.appendingPathComponent("c.tif")
+    let gif = folder.appendingPathComponent("anim.gif")
+    let psd = folder.appendingPathComponent("layer.psd")
+    let txt = folder.appendingPathComponent("notes.txt")
+    for file in [aJpg, bPng, cTif, gif, psd, txt] {
+        fm.createFile(atPath: file.path, contents: Data([0x01, 0x02, 0x03]))
+    }
+    check("批量 EXIF：output 指向源目录拒绝",
+          Core.validate(Core.Job(folder: folder.path, output: folder.path,
+                                 clearGPS: true)) == .outputPointsToSource(folder.path))
+    check("批量 EXIF：无任何操作拒绝",
+          Core.validate(Core.Job(folder: folder.path)) == .noOperation)
+    check("批量 EXIF：limit 越界拒绝",
+          Core.validate(Core.Job(folder: folder.path, limit: 0, clearGPS: true)) == .invalidLimit
+          && Core.validate(Core.Job(folder: folder.path, limit: 201,
+                                    clearGPS: true)) == .invalidLimit)
+    let maxTitle = String(repeating: "t", count: Core.maxFieldLength)
+    let tooLongTitle = maxTitle + "x"
+    check("批量 EXIF：字段 500 字接受、501 拒绝（clearAll 忽略字段）",
+          Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                 title: maxTitle)) == nil
+          && Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                    title: tooLongTitle)) == .fieldTooLong("title")
+          && Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                    title: tooLongTitle, clearAll: true)) == nil)
+
+    // 扫描：支持扩展 / skipped / 递归 / 跳过输出目录
+    let outScan = Core.scan(folder: folder, output: output, recursive: false)
+    check("批量 EXIF：非递归只扫当前目录并计 skipped",
+          outScan.supported.map(\.lastPathComponent) == ["a.jpg", "b.png"]
+          && outScan.skipped.map(\.lastPathComponent) == ["anim.gif", "layer.psd", "notes.txt"])
+    try? fm.createDirectory(at: output, withIntermediateDirectories: true)
+    fm.createFile(atPath: output.appendingPathComponent("old.jpg").path,
+                  contents: Data([0xFF]))
+    let recScan = Core.scan(folder: folder, output: output, recursive: true)
+    check("批量 EXIF：递归包含子目录且跳过输出目录（不自吃）",
+          recScan.supported.map(\.lastPathComponent) == ["a.jpg", "b.png", "c.tif"]
+          && recScan.skipped.map(\.lastPathComponent) == ["anim.gif", "layer.psd", "notes.txt"],
+          "\(recScan.supported.map(\.path))")
+    check("批量 EXIF：超过 limit 拒绝",
+          Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 2,
+                                 clearGPS: true)) == .tooManyFiles(found: 3, limit: 2))
+    check("批量 EXIF：clearGPS/clearAll 正常通过",
+          Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                 clearGPS: true)) == nil
+          && Core.validate(Core.Job(folder: folder.path, recursive: true, limit: 3,
+                                    clearAll: true)) == nil)
+    let emptyFolder = root.appendingPathComponent("empty", isDirectory: true)
+    try? fm.createDirectory(at: emptyFolder, withIntermediateDirectories: true)
+    check("批量 EXIF：无支持图片文件拒绝",
+          Core.validate(Core.Job(folder: emptyFolder.path, clearGPS: true)) == .noInputFiles)
+
+    // 规范化 / 字段摘要
+    let normalized = Core.normalized(Core.Job(
+        folder: folder.path, title: "  Title  ", artist: "   ",
+        copyright: " © ", description: " Desc\n", keywords: [" a ", "a", "b,c"],
+        clearGPS: true))
+    check("批量 EXIF：normalize 去空白/关键词并保留清理位",
+          normalized.title == "Title" && normalized.artist == nil
+          && normalized.copyright == "©" && normalized.description == "Desc"
+          && normalized.keywords == ["a", "b", "c"] && normalized.clearGPS
+          && !normalized.clearAll)
+    let clearAllNormalized = Core.normalized(Core.Job(
+        folder: folder.path, title: "ignored", artist: "x", keywords: ["k"],
+        clearGPS: true, clearAll: true))
+    check("批量 EXIF：clearAll 优先并忽略字段",
+          clearAllNormalized.title == nil && clearAllNormalized.artist == nil
+          && clearAllNormalized.keywords.isEmpty && !clearAllNormalized.clearGPS
+          && clearAllNormalized.clearAll
+          && Core.fieldsApplied(Core.Job(folder: folder.path, title: "T", artist: "A",
+                                         keywords: ["k"], clearGPS: true))
+             == ["title", "artist", "keywords"]
+          && Core.fieldsApplied(Core.Job(folder: folder.path, title: "T", clearAll: true)).isEmpty
+          && Core.cleared(Core.Job(folder: folder.path, clearAll: true)) == ["all"]
+          && Core.cleared(Core.Job(folder: folder.path, clearGPS: true)) == ["gps"]
+          && Core.cleared(Core.Job(folder: folder.path)) == [])
+
+    // 输出命名避让：已存在 → -2；本次 reserved 冲突 → -3
+    fm.createFile(atPath: output.appendingPathComponent("a.jpg").path, contents: Data())
+    var reserved = Set<String>()
+    let firstOut = Core.uniqueOutputURL(for: aJpg, in: output, reserved: &reserved)
+    let secondOut = Core.uniqueOutputURL(for: aJpg, in: output, reserved: &reserved)
+    let otherSub = sub.appendingPathComponent("a.jpg")
+    let thirdOut = Core.uniqueOutputURL(for: otherSub, in: output, reserved: &reserved)
+    check("批量 EXIF：输出重名追加 -2/-3 且保留扩展名",
+          firstOut.url.lastPathComponent == "a-2.jpg" && firstOut.renamed
+          && secondOut.url.lastPathComponent == "a-3.jpg" && secondOut.renamed
+          && thirdOut.url.lastPathComponent == "a-4.jpg" && thirdOut.renamed)
+
+    // manifest 结构与 Job 旧 JSON 缺键安全
+    let skippedURL = folder.appendingPathComponent("anim.gif")
+    let manifest = Core.makeManifest(
+        job: Core.Job(folder: folder.path, recursive: true, title: "T", clearGPS: true),
+        output: output, processed: 2, total: 3, skipped: [skippedURL],
+        failures: [Core.FailureRow(source: "bad.jpg", error: "write failed")],
+        files: [Core.FileRow(source: aJpg.path, output: firstOut.url.path, renamed: true)])
+    check("批量 EXIF：manifest 字段/计数/清理摘要",
+          manifest.version == 1 && manifest.folder == folder.path
+          && manifest.output == output.path && manifest.processed == 2
+          && manifest.total == 3 && manifest.skipped == [skippedURL.path]
+          && manifest.failures.count == 1 && manifest.files.first?.renamed == true
+          && manifest.fieldsApplied == ["title"] && manifest.cleared == ["gps"])
+    if let data = try? JSONEncoder().encode(manifest),
+       let decoded = try? JSONDecoder().decode(Core.Manifest.self, from: data) {
+        check("批量 EXIF：manifest 编解码往返", decoded == manifest)
+    } else { check("批量 EXIF：manifest 编解码往返", false) }
+    let oldJobData = Data(#"{"folder":"/tmp/x"}"#.utf8)
+    if let job = try? JSONDecoder().decode(Core.Job.self, from: oldJobData) {
+        check("批量 EXIF：Job 旧 JSON 缺键安全默认",
+              job.folder == "/tmp/x" && job.output == nil && !job.recursive
+              && job.limit == 200 && job.keywords.isEmpty
+              && !job.clearGPS && !job.clearAll)
+    } else { check("批量 EXIF：Job 旧 JSON 缺键安全默认", false) }
+    let job = Core.Job(folder: folder.path, output: output.path, recursive: true,
+                       limit: 5, title: "T", keywords: ["a"], clearGPS: true,
+                       conversationID: UUID())
+    if let data = try? JSONEncoder().encode(job),
+       let decoded = try? JSONDecoder().decode(Core.Job.self, from: data) {
+        check("批量 EXIF：Job 编解码往返", decoded == job)
+    } else { check("批量 EXIF：Job 编解码往返", false) }
+}
+testImageBatchEXIFCore()
+
 func testImageStraighten() {
     func makeImage(_ w: Int, _ h: Int) -> CGImage? {
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,

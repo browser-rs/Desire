@@ -165559,6 +165559,182 @@
           }
         }
       }
+    },
+    "Batch EXIF / Privacy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量 EXIF / 隐私清理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次 EXIF / 隱私清理"
+          }
+        }
+      }
+    },
+    "Batch EXIF / Privacy…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量 EXIF / 隐私清理…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次 EXIF / 隱私清理…"
+          }
+        }
+      }
+    },
+    "Writes cleaned copies into a new folder. Source files are never modified.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将清理后的副本写入新文件夹，源文件永远不会被修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將清理後的副本寫入新資料夾，來源檔案永遠不會被修改。"
+          }
+        }
+      }
+    },
+    "Source Folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源資料夾"
+          }
+        }
+      }
+    },
+    "Output Folder (blank = MetadataCleaned)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件夹（留空 = MetadataCleaned）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出資料夾（留空 = MetadataCleaned）"
+          }
+        }
+      }
+    },
+    "Clear ALL metadata (overrides fields)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部元数据（覆盖上方字段）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部中繼資料（覆蓋上方欄位）"
+          }
+        }
+      }
+    },
+    "Clear ALL removes Exif, TIFF, IPTC, GPS and XMP; the fields above are ignored.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部会移除 Exif、TIFF、IPTC、GPS 与 XMP；上方字段会被忽略。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除全部會移除 Exif、TIFF、IPTC、GPS 與 XMP；上方欄位會被忽略。"
+          }
+        }
+      }
+    },
+    "Clear GPS removes the GPS dictionary only; use Clear ALL to also remove XMP.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除 GPS 只移除 GPS 字典；若要同时清除 XMP 请使用清除全部。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除 GPS 只移除 GPS 字典；若要同時清除 XMP 請使用清除全部。"
+          }
+        }
+      }
+    },
+    "Processing images…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理图片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在處理圖片…"
+          }
+        }
+      }
+    },
+    "Processed %lld/%lld images": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已处理 %lld/%lld 张图片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已處理 %lld/%lld 張圖片"
+          }
+        }
+      }
+    },
+    "Skipped: %lld · Failed: %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过：%lld · 失败：%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略過：%lld · 失敗：%lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

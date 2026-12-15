@@ -18,6 +18,7 @@ nonisolated enum ImageEXIF {
         var dateTimeOriginal: String?
         var copyright: String?
         var artist: String?
+        var title: String?
         var description: String?
         var keywords: [String]
         var gpsLatitude: Double?
@@ -36,7 +37,7 @@ nonisolated enum ImageEXIF {
         var summary = Summary(
             cameraMake: nil, cameraModel: nil, lensModel: nil,
             exposureTime: nil, fNumber: nil, iso: nil, focalLength: nil,
-            dateTimeOriginal: nil, copyright: nil, artist: nil,
+            dateTimeOriginal: nil, copyright: nil, artist: nil, title: nil,
             description: nil, keywords: [], gpsLatitude: nil, gpsLongitude: nil,
             orientation: nil, pixelWidth: nil, pixelHeight: nil,
             fileSize: nil, formatName: nil)
@@ -64,6 +65,7 @@ nonisolated enum ImageEXIF {
             if let model = tiff[kCGImagePropertyTIFFModel] as? String { summary.cameraModel = summary.cameraModel ?? model }
             if let copyright = tiff[kCGImagePropertyTIFFCopyright] as? String { summary.copyright = copyright }
             if let artist = tiff[kCGImagePropertyTIFFArtist] as? String { summary.artist = artist }
+            if let title = tiff[kCGImagePropertyTIFFImageDescription] as? String { summary.title = title }
         }
         if let iptc = props[kCGImagePropertyIPTCDictionary] as? [CFString: Any] {
             if let caption = iptc[kCGImagePropertyIPTCCaptionAbstract] as? String {
@@ -72,8 +74,15 @@ nonisolated enum ImageEXIF {
             if let keywords = iptc[kCGImagePropertyIPTCKeywords] as? [String] {
                 summary.keywords = keywords
             }
-            if let credit = iptc["By-line" as CFString] as? String {
+            if let credit = iptc[kCGImagePropertyIPTCByline] as? String {
                 summary.artist = summary.artist ?? credit
+            } else if let credits = iptc[kCGImagePropertyIPTCByline] as? [String] {
+                summary.artist = summary.artist ?? credits.first
+            } else if let credit = iptc["By-line" as CFString] as? String {
+                summary.artist = summary.artist ?? credit
+            }
+            if let title = iptc[kCGImagePropertyIPTCObjectName] as? String, !title.isEmpty {
+                summary.title = title
             }
         }
         if let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any] {
@@ -95,6 +104,50 @@ nonisolated enum ImageEXIF {
 
     /// 编辑核心字段并写回（不重编码像素）。`clearGPS` = 删除 GPS 字典。
     /// `clearAll` = 删除所有元数据（保留像素/尺寸/格式）。
+    /// 属性**覆盖字典**（v0.9.28 ⑥-1）：CGImageDestinationAddImageFromSource 会继承
+    /// 源属性，只返回要改/删的键；删除必须显式传 kCFNull（省略会保留源值）。
+    /// 字段同时写入 IPTC（By-line/CopyrightNotice/ObjectName/Caption/Keywords）与
+    /// TIFF/Exif，保证 ImageIO 各格式导出后读回一致。
+    private static func overrideProperties(
+        title: String?, artist: String?, copyright: String?,
+        description: String?, keywords: [String], clearGPS: Bool, clearAll: Bool
+    ) -> [CFString: Any] {
+        var props: [CFString: Any] = [:]
+        if clearAll {
+            props[kCGImagePropertyExifDictionary] = kCFNull
+            props[kCGImagePropertyTIFFDictionary] = kCFNull
+            props[kCGImagePropertyIPTCDictionary] = kCFNull
+            props[kCGImagePropertyGPSDictionary] = kCFNull
+            props["XMP" as CFString] = kCFNull
+            return props
+        }
+        if clearGPS { props[kCGImagePropertyGPSDictionary] = kCFNull }
+        var tiff: [CFString: Any] = [:]
+        var exif: [CFString: Any] = [:]
+        var iptc: [CFString: Any] = [:]
+        if let title {
+            tiff[kCGImagePropertyTIFFImageDescription] = title
+            iptc[kCGImagePropertyIPTCObjectName] = title
+        }
+        if let artist {
+            tiff[kCGImagePropertyTIFFArtist] = artist
+            iptc[kCGImagePropertyIPTCByline] = artist
+        }
+        if let copyright {
+            tiff[kCGImagePropertyTIFFCopyright] = copyright
+            iptc[kCGImagePropertyIPTCCopyrightNotice] = copyright
+        }
+        if let description {
+            exif[kCGImagePropertyExifUserComment] = description
+            iptc[kCGImagePropertyIPTCCaptionAbstract] = description
+        }
+        if !keywords.isEmpty { iptc[kCGImagePropertyIPTCKeywords] = keywords }
+        if !tiff.isEmpty { props[kCGImagePropertyTIFFDictionary] = tiff }
+        if !exif.isEmpty { props[kCGImagePropertyExifDictionary] = exif }
+        if !iptc.isEmpty { props[kCGImagePropertyIPTCDictionary] = iptc }
+        return props
+    }
+
     static func write(
         to url: URL, title: String?, artist: String?, copyright: String?,
         description: String?, keywords: [String], clearGPS: Bool, clearAll: Bool
@@ -105,32 +158,41 @@ nonisolated enum ImageEXIF {
             url as CFURL, type, CGImageSourceGetCount(source), nil) else { return false }
         let count = CGImageSourceGetCount(source)
         for index in 0..<count {
-            guard var props = CGImageSourceCopyPropertiesAtIndex(source, index, nil)
-                    as? [CFString: Any] else { continue }
-            if clearAll {
-                props.removeValue(forKey: kCGImagePropertyExifDictionary)
-                props.removeValue(forKey: kCGImagePropertyTIFFDictionary)
-                props.removeValue(forKey: kCGImagePropertyIPTCDictionary)
-                props.removeValue(forKey: kCGImagePropertyGPSDictionary)
-                props.removeValue(forKey: "XMP" as CFString)
-            } else {
-                if clearGPS {
-                    props.removeValue(forKey: kCGImagePropertyGPSDictionary)
-                }
-                var tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
-                if let artist { tiff[kCGImagePropertyTIFFArtist] = artist }
-                if let copyright { tiff[kCGImagePropertyTIFFCopyright] = copyright }
-                props[kCGImagePropertyTIFFDictionary] = tiff
-                var exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
-                if let description { exif[kCGImagePropertyExifUserComment] = description }
-                props[kCGImagePropertyExifDictionary] = exif
-                var iptc = props[kCGImagePropertyIPTCDictionary] as? [CFString: Any] ?? [:]
-                if let description { iptc[kCGImagePropertyIPTCCaptionAbstract] = description }
-                if !keywords.isEmpty { iptc[kCGImagePropertyIPTCKeywords] = keywords }
-                props[kCGImagePropertyIPTCDictionary] = iptc
-            }
+            let edited = overrideProperties(
+                title: title, artist: artist, copyright: copyright,
+                description: description, keywords: keywords,
+                clearGPS: clearGPS, clearAll: clearAll)
             CGImageDestinationAddImageFromSource(dest, source, index,
-                                                 props as CFDictionary)
+                                                 edited as CFDictionary)
+        }
+        return CGImageDestinationFinalize(dest)
+    }
+
+    /// 批量隐私清理/写字段：**只读 source，写到新 destination**（不覆盖源文件）；
+    /// 保留像素/尺寸/格式/帧数（CGImageDestinationAddImageFromSource）。
+    static func writeCopy(
+        from sourceURL: URL, to destinationURL: URL,
+        title: String?, artist: String?, copyright: String?,
+        description: String?, keywords: [String], clearGPS: Bool, clearAll: Bool
+    ) -> Bool {
+        guard sourceURL.standardizedFileURL.path != destinationURL.standardizedFileURL.path else {
+            return false
+        }
+        guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil) else {
+            return false
+        }
+        guard let type = CGImageSourceGetType(source) else { return false }
+        let count = CGImageSourceGetCount(source)
+        guard count > 0 else { return false }
+        guard let dest = CGImageDestinationCreateWithURL(
+            destinationURL as CFURL, type, count, nil) else { return false }
+        for index in 0..<count {
+            let edited = overrideProperties(
+                title: title, artist: artist, copyright: copyright,
+                description: description, keywords: keywords,
+                clearGPS: clearGPS, clearAll: clearAll)
+            CGImageDestinationAddImageFromSource(dest, source, index,
+                                                 edited as CFDictionary)
         }
         return CGImageDestinationFinalize(dest)
     }

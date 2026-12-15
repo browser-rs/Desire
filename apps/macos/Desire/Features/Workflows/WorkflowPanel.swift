@@ -416,8 +416,8 @@ private struct WorkflowRunSheet: View {
     }
 
     private func run() {
-        guard let webView = TabSessionCoordinator.shared.activeTabManager?
-            .selectedTab?.browser.webView else {
+        let manager = TabSessionCoordinator.shared.activeTabManager
+        guard let webView = manager?.selectedTab?.browser.webView else {
             error = String(localized: "No active tab.")
             return
         }
@@ -427,9 +427,10 @@ private struct WorkflowRunSheet: View {
             return
         }
         running = true
+        let host = manager.map { TabManagerWorkflowHost(manager: $0) }
         Task { @MainActor in
             let outcome = await WorkflowPlayer.run(workflow, values: values, in: webView,
-                                                   trigger: "manual")
+                                                   trigger: "manual", host: host)
             running = false
             result = outcome
             onFinish(outcome.results)

@@ -29865,6 +29865,120 @@ func testSpreadsheetLimitsCore() {
 }
 testSpreadsheetLimitsCore()
 
+func testWorkflowVarsCore() {
+    check("工作流变量：名字校验/保留 main/长度上限",
+          WorkflowVarsCore.isValidName("order_id")
+          && WorkflowVarsCore.isValidName("_x1")
+          && !WorkflowVarsCore.isValidName("")
+          && !WorkflowVarsCore.isValidName("1x")
+          && !WorkflowVarsCore.isValidName("a-b")
+          && !WorkflowVarsCore.isValidName("main")
+          && !WorkflowVarsCore.isValidName("Main")
+          && !WorkflowVarsCore.isValidName(String(repeating: "a", count: 33))
+          && !WorkflowVarsCore.isValidName(" name"))
+    check("工作流变量：模板扫描多个变量/空白/转义",
+          WorkflowVarsCore.templateVariables("https://x/{{ order }}/items/{{id}}")
+            == .success(["order", "id"])
+          && WorkflowVarsCore.templateVariables("literal \\{{notAVar}}") == .success([])
+          && WorkflowVarsCore.templateSyntaxValid("no vars")
+          && !WorkflowVarsCore.templateSyntaxValid("{{}}")
+          && !WorkflowVarsCore.templateSyntaxValid("{{bad-name}}")
+          && !WorkflowVarsCore.templateSyntaxValid("{{unclosed"))
+    let interp = WorkflowVarsCore.interpolate("https://x/{{ order }}?id={{id}}&lit=\\{{x}}",
+                                             values: ["order": "42", "id": "a b"])
+    check("工作流变量：插值替换/空白/转义字面量",
+          interp == .success("https://x/42?id=a b&lit={{x}}"), "\(interp)")
+    check("工作流变量：未知变量报名字、非法模板/过长失败",
+          WorkflowVarsCore.interpolate("{{missing}}", values: [:]) == .failure(.undefinedVariable("missing"))
+          && WorkflowVarsCore.interpolate("{{bad-name}}", values: [:]) == .failure(.invalidTemplate)
+          && WorkflowVarsCore.interpolate("{{unclosed", values: [:]) == .failure(.invalidTemplate)
+          && WorkflowVarsCore.interpolate("{{a}}", values: ["a": String(repeating: "x", count: 9_000)])
+            == .failure(.outputTooLong))
+    check("工作流变量：抽取清洗折叠空白/trim/截断 4000",
+          WorkflowVarsCore.sanitizeExtractValue("  hello\n\t world  ", mode: "text") == "hello world"
+          && WorkflowVarsCore.sanitizeExtractValue("  a  b  ", mode: "value") == "a  b"
+          && WorkflowVarsCore.sanitizeExtractValue(String(repeating: "x", count: 5_000)).count == 4_000)
+    let steps = [
+        Workflow.Step(kind: .openTab, url: "https://x/{{order}}", variableName: "tab"),
+        Workflow.Step(kind: .extract, selectors: ["#n"], variableName: "order", extractMode: "text"),
+        Workflow.Step(kind: .input, selectors: ["#q"], value: "{{order}}-{{order}}"),
+        Workflow.Step(kind: .assert, selectors: ["body"],
+                      assertion: Workflow.Assertion(type: .textPresent, expected: "{{title}}")),
+        Workflow.Step(kind: .navigate, url: "https://x/{{order}}"),
+    ]
+    check("工作流变量：扫描步骤引用（去重保序，覆盖 url/value/expected）",
+          WorkflowVarsCore.referencedVariables(in: steps) == ["order", "title"],
+          "\(WorkflowVarsCore.referencedVariables(in: steps))")
+    let summary = WorkflowVarsCore.extractSummary(variableName: "token", valueLength: 12)
+    check("工作流变量：安全摘要不含值且含变量名/长度",
+          summary == "extract → token (12 chars)" && !summary.contains("SECRET")
+          && WorkflowVarsCore.openTabSummary(handle: "orderTab") == "opened tab → orderTab"
+          && WorkflowVarsCore.openTabSummary(handle: nil) == "opened tab")
+    check("工作流变量：extract 校验各模式",
+          WorkflowVarsCore.isValidExtractStep(variableName: "v", extractMode: "text",
+                                              extractAttribute: nil, selectors: ["#x"])
+          && WorkflowVarsCore.isValidExtractStep(variableName: "v", extractMode: "attribute",
+                                                extractAttribute: "data-id", selectors: ["#x"])
+          && !WorkflowVarsCore.isValidExtractStep(variableName: "v", extractMode: "attribute",
+                                                  extractAttribute: "", selectors: ["#x"])
+          && !WorkflowVarsCore.isValidExtractStep(variableName: "v", extractMode: "text",
+                                                  extractAttribute: nil, selectors: [])
+          && WorkflowVarsCore.isValidExtractStep(variableName: "v", extractMode: "title",
+                                                extractAttribute: nil, selectors: [])
+          && !WorkflowVarsCore.isValidExtractStep(variableName: "main", extractMode: "title",
+                                                  extractAttribute: nil, selectors: [])
+          && !WorkflowVarsCore.isValidExtractStep(variableName: "v", extractMode: "html",
+                                                  extractAttribute: nil, selectors: ["#x"]))
+    check("工作流变量：openTab URL 校验（模板/协议/无 host）",
+          WorkflowVarsCore.isValidOpenURL("https://example.com/orders/{{id}}")
+          && WorkflowVarsCore.isValidOpenURL("http://127.0.0.1:8877/x")
+          && !WorkflowVarsCore.isValidOpenURL("ftp://example.com/x")
+          && !WorkflowVarsCore.isValidOpenURL("https://{{bad-name}}/x")
+          && !WorkflowVarsCore.isValidOpenURL("not a url")
+          && !WorkflowVarsCore.isValidOpenURL("https:///nohost"))
+    let old = #"{"id":"00000000-0000-0000-0000-000000000011","kind":"openTab","selectors":[],"sensitive":false}"#.data(using: .utf8)!
+    if let decoded = try? JSONDecoder().decode(Workflow.Step.self, from: old) {
+        check("工作流变量：旧步骤缺新字段解码为 nil",
+              decoded.variableName == nil && decoded.extractMode == nil
+              && decoded.extractAttribute == nil && decoded.kind == .openTab)
+    } else { check("工作流变量：旧步骤缺新字段解码为 nil", false) }
+    let newStep = Workflow.Step(kind: .extract, selectors: ["#x"], variableName: "v",
+                                extractMode: "attribute", extractAttribute: "href")
+    if let data = try? JSONEncoder().encode(newStep),
+       let round = try? JSONDecoder().decode(Workflow.Step.self, from: data) {
+        check("工作流变量：新字段往返",
+              round.variableName == "v" && round.extractMode == "attribute"
+              && round.extractAttribute == "href")
+    } else { check("工作流变量：新字段往返", false) }
+    check("工作流变量：合法性校验（openTab/switchTab/closeTab/extract）",
+          WorkflowLogic.isValid(Workflow.Step(kind: .openTab, url: "https://x/{{id}}"))
+          && !WorkflowLogic.isValid(Workflow.Step(kind: .openTab, url: "javascript:alert(1)"))
+          && WorkflowLogic.isValid(Workflow.Step(kind: .switchTab, value: "main"))
+          && WorkflowLogic.isValid(Workflow.Step(kind: .switchTab, value: "orderTab"))
+          && !WorkflowLogic.isValid(Workflow.Step(kind: .switchTab, value: "bad-name"))
+          && WorkflowLogic.isValid(Workflow.Step(kind: .closeTab))
+          && WorkflowLogic.isValid(Workflow.Step(kind: .extract, selectors: ["body"],
+                                                 variableName: "order", extractMode: "text"))
+          && !WorkflowLogic.isValid(Workflow.Step(kind: .extract, selectors: [],
+                                                  variableName: "order", extractMode: "value")))
+    check("工作流变量：编辑插入允许四种新步骤/非法 extract 被拒",
+          WorkflowEditCore.inserted([], at: 0,
+                                    step: Workflow.Step(kind: .extract, selectors: ["#x"],
+                                                        variableName: "v", extractMode: "text"))
+            != nil
+          && WorkflowEditCore.inserted([], at: 0,
+                                       step: Workflow.Step(kind: .extract, selectors: [],
+                                                           variableName: "", extractMode: "text"))
+            == .failure(.invalidExtract)
+          && WorkflowEditCore.inserted([], at: 0,
+                                       step: Workflow.Step(kind: .switchTab, value: "bad-name"))
+            == .failure(.invalidTab)
+          && WorkflowEditCore.inserted([], at: 0,
+                                       step: Workflow.Step(kind: .openTab, url: "ftp://x/y"))
+            == .failure(.invalidOpenURL))
+}
+testWorkflowVarsCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

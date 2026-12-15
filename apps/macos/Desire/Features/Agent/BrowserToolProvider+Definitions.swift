@@ -565,7 +565,7 @@ extension BrowserToolProvider {
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "listWorkflows", description: "List saved web workflows (recorded click/type/navigate sequences) with their site and step count. Replay with runWorkflow — it does not call the model.",
+                name: "listWorkflows", description: "List saved web workflows (click/type/navigate/openTab/switchTab/closeTab/extract/assert steps, page variables, cross-tab flow) with their site and step count. Replay with runWorkflow — it does not call the model.",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -579,7 +579,7 @@ extension BrowserToolProvider {
                 ], required: ["name"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "runWorkflow", description: "Replay a saved web workflow by name on the current tab. Provide values for sensitive steps (ids from listWorkflows) when needed. Returns per-step results; no model calls.",
+                name: "runWorkflow", description: "Replay a saved web workflow by name. Supports cross-tab steps (openTab/switchTab/closeTab) and {{variable}} interpolation from extract steps; extracted values stay out of results and history. Provide values for sensitive steps (ids from listWorkflows) when needed. Returns per-step results; no model calls.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "name": AgentJSONSchemaValue(type: "string", description: "Workflow name"),
                     "values": AgentJSONSchemaValue(type: "object", description: "Optional map of sensitive step id → value for this run"),

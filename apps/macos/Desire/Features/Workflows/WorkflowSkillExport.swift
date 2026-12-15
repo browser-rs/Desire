@@ -63,6 +63,18 @@ nonisolated enum WorkflowSkillExport {
             return "\(index + 1). repeat \(step.repeatCount ?? 2) times:"
         case .endRepeat:
             return "\(index + 1). end repeat"
+        case .openTab:
+            let handle = step.variableName.map { " → 句柄 `\($0)`" } ?? ""
+            return "\(index + 1). 打开新标签 `\(step.url ?? "")`\(handle)"
+        case .switchTab:
+            return "\(index + 1). 切换到标签 `\(step.value ?? "")`"
+        case .closeTab:
+            return "\(index + 1). 关闭当前标签"
+        case .extract:
+            let mode = step.extractMode ?? "text"
+            let target = [mode, step.extractAttribute, step.selectors.first]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+            return "\(index + 1). 抽取 `\(target)` 存入变量 `{{\(step.variableName ?? "value")}}`"
         }
     }
 

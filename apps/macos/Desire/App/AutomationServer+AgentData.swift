@@ -1252,6 +1252,9 @@ extension AutomationServer {
              if let url = step.url { row["url"] = url }
              if let note = step.note { row["note"] = note }
              if let repeatCount = step.repeatCount { row["repeatCount"] = repeatCount }
+             if let variableName = step.variableName { row["variableName"] = variableName }
+             if let extractMode = step.extractMode { row["extractMode"] = extractMode }
+             if let extractAttribute = step.extractAttribute { row["extractAttribute"] = extractAttribute }
              if let assertion = step.assertion {
                  var a: [String: Any] = ["type": assertion.type.rawValue]
                  if let expected = assertion.expected { a["expected"] = expected }
@@ -1289,8 +1292,9 @@ extension AutomationServer {
         guard missing.isEmpty else {
             return ["error": "missing sensitive values", "missing": missing.map(\.uuidString)]
         }
-        let result = await WorkflowPlayer.run(workflow, values: values, in: tab.browser.webView,
-                                              trigger: "manual")
+        let result = await WorkflowPlayer.run(
+            workflow, values: values, in: tab.browser.webView,
+            trigger: "manual", host: TabManagerWorkflowHost(manager: tm))
         var payload: [String: Any] = [
             "ok": result.ok,
             "results": result.results.map { step -> [String: Any] in
@@ -1325,7 +1329,10 @@ extension AutomationServer {
                 note: Self.string(body, "note"),
                 sensitive: body["sensitive"] as? Bool,
                 assertion: Self.parseWorkflowAssertion(body["assertion"]),
-                repeatCount: body["repeatCount"] as? Int)
+                repeatCount: body["repeatCount"] as? Int,
+                variableName: Self.string(body, "variableName"),
+                extractMode: Self.string(body, "extractMode"),
+                extractAttribute: Self.string(body, "extractAttribute"))
         case "move":
             guard let from = body["from"] as? Int, let to = body["to"] as? Int else {
                 return ["error": "from / to required"]
@@ -1358,14 +1365,17 @@ extension AutomationServer {
                     sensitive: row["sensitive"] as? Bool ?? false,
                     note: Self.string(row, "note"),
                     assertion: Self.parseWorkflowAssertion(row["assertion"]),
-                    repeatCount: row["repeatCount"] as? Int))
+                    repeatCount: row["repeatCount"] as? Int,
+                    variableName: Self.string(row, "variableName"),
+                    extractMode: Self.string(row, "extractMode"),
+                    extractAttribute: Self.string(row, "extractAttribute")))
             }
             failure = store.replaceSteps(workflow.id, steps: parsed)
         case "insert":
             guard let index = body["index"] as? Int else { return ["error": "index required"] }
             guard let rawKind = Self.string(body, "kind"),
                   let kind = Workflow.Step.Kind(rawValue: rawKind) else {
-                return ["error": "kind required (navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat)"]
+                return ["error": "kind required (navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat|openTab|switchTab|closeTab|extract)"]
             }
             let step = Workflow.Step(kind: kind,
                                      selectors: body["selectors"] as? [String] ?? [],
@@ -1373,7 +1383,10 @@ extension AutomationServer {
                                      url: Self.string(body, "url"),
                                      note: Self.string(body, "note"),
                                      assertion: Self.parseWorkflowAssertion(body["assertion"]),
-                                     repeatCount: body["repeatCount"] as? Int)
+                                     repeatCount: body["repeatCount"] as? Int,
+                                     variableName: Self.string(body, "variableName"),
+                                     extractMode: Self.string(body, "extractMode"),
+                                     extractAttribute: Self.string(body, "extractAttribute"))
             failure = store.insertStep(workflow.id, at: index, step: step)
         default:
             return ["error": "unknown op '\(op)' (update|move|delete|insert|replace)"]

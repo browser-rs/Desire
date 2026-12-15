@@ -163575,6 +163575,198 @@
           }
         }
       }
+    },
+    "Close tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉標籤"
+          }
+        }
+      }
+    },
+    "Close the current tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭当前标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉當前標籤"
+          }
+        }
+      }
+    },
+    "Extract into a variable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抽取到变量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抽取到變量"
+          }
+        }
+      }
+    },
+    "Extract needs a valid variable name, mode and selector.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抽取需要有效的变量名、模式和选择器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抽取需要有效的變量名、模式和選擇器。"
+          }
+        }
+      }
+    },
+    "Only navigate / wait / key / assert / extract / tab and control-flow marker steps can be added by hand — clicks and typing come from recording": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手动插入导航 / 等待 / 按键 / 断言 / 抽取 / 标签及控制流标记步骤——点击与输入来自录制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能手動插入導航 / 等待 / 按鍵 / 斷言 / 抽取 / 標籤及控制流標記步驟——點擊與輸入來自錄制"
+          }
+        }
+      }
+    },
+    "Open a new tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开新标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開新標籤"
+          }
+        }
+      }
+    },
+    "Open tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開標籤"
+          }
+        }
+      }
+    },
+    "Open tab step needs an http(s) URL.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开标签步骤需要 http(s) URL。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開標籤步驟需要 http(s) URL。"
+          }
+        }
+      }
+    },
+    "Switch tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換標籤"
+          }
+        }
+      }
+    },
+    "Switch tab needs main or a valid handle name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换标签需要 main 或有效的句柄名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換標籤需要 main 或有效的句柄名。"
+          }
+        }
+      }
+    },
+    "Tab target (main or a handle name)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签目标（main 或句柄名）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標籤目標（main 或句柄名）"
+          }
+        }
+      }
+    },
+    "Variable name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变量名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變量名"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

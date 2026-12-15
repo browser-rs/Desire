@@ -2572,6 +2572,18 @@
         }
       ]
     },
+    "workflow-vars": {
+      "what": "工作流 2.2 跨标签 + 页面变量（openTab/switchTab/closeTab/extract 五种模式、{{var}} 插值/转义、导航/断言插值、未定义/缺失失败、历史不含值、循环覆盖、offscreen 拒绝、非法编辑、workflowedit 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-vars-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "workspace-search": {
       "what": "工作区全文搜索 searchFiles / POST /workspace/search（字面量/正则/glob/上下文/忽略目录/二进制/截断/只读/访问闸门）",
       "checks": [

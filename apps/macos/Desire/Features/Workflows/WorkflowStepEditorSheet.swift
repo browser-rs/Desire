@@ -72,7 +72,8 @@ struct WorkflowStepEditorSheet: View {
             Menu {
                 ForEach(Workflow.Step.Kind.allCases, id: \.rawValue) { kind in
                     if [.navigate, .waitFor, .key, .assert, .ifCondition, .elseBranch,
-                        .endIf, .repeatBlock, .endRepeat].contains(kind) {
+                        .endIf, .repeatBlock, .endRepeat, .openTab, .switchTab,
+                        .closeTab, .extract].contains(kind) {
                         Button(kind.label) {
                             insert(kind)
                         }
@@ -83,7 +84,7 @@ struct WorkflowStepEditorSheet: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help(String(localized: "Only navigate / wait / key / assert and control-flow marker steps can be added by hand — clicks and typing come from recording"))
+            .help(String(localized: "Only navigate / wait / key / assert / extract / tab and control-flow marker steps can be added by hand — clicks and typing come from recording"))
             Spacer()
             Button(String(localized: "Cancel")) {
                 onClose(nil)
@@ -206,6 +207,17 @@ struct WorkflowStepEditorSheet: View {
         case .elseBranch: return String(localized: "Otherwise")
         case .endIf: return String(localized: "End if")
         case .endRepeat: return String(localized: "End repeat")
+        case .openTab:
+            let handle = step.variableName.map { " → \($0)" } ?? ""
+            return (step.url ?? "") + handle
+        case .switchTab: return step.value ?? ""
+        case .closeTab: return String(localized: "Close the current tab")
+        case .extract:
+            let name = step.variableName ?? "value"
+            let mode = WorkflowVarsCore.mode(step.extractMode)
+            let target = mode == "title" || mode == "url"
+                ? mode : (step.selectors.first ?? mode)
+            return "\(name) ← \(mode) \(target)"
         default: return step.selectors.first ?? ""
         }
     }
@@ -224,6 +236,10 @@ struct WorkflowStepEditorSheet: View {
         case .endIf: "arrow.triangle.merge"
         case .repeatBlock: "repeat"
         case .endRepeat: "repeat.1"
+        case .openTab: "plus.rectangle.on.rectangle"
+        case .switchTab: "rectangle.2.swap"
+        case .closeTab: "xmark.rectangle"
+        case .extract: "text.badge.plus"
         }
     }
 
@@ -238,16 +254,25 @@ struct WorkflowStepEditorSheet: View {
                     Text("#\(index + 1) \(step.kind.label)")
                         .font(.system(size: 12, weight: .semibold))
                     Spacer()
-                    if step.kind != .assert && step.kind != .ifCondition {
+                    if ![.assert, .ifCondition, .openTab, .switchTab, .closeTab, .extract].contains(step.kind) {
                         Toggle(String(localized: "Sensitive"), isOn: sensitiveBinding())
                             .toggleStyle(.switch)
                             .controlSize(.mini)
                             .help(String(localized: "Sensitive steps never store a value — the user types it before replay"))
                     }
                 }
-                if step.kind == .navigate {
+                if step.kind == .navigate || step.kind == .openTab {
                     field(String(localized: "URL"), text: textBinding(\.url, fallback: ""))
                         .disabled(false)
+                        .accessibilityIdentifier("workflow.edit.url")
+                }
+                if step.kind == .switchTab {
+                    field(String(localized: "Tab target (main or a handle name)"),
+                          text: textBinding(\.value, fallback: ""))
+                        .accessibilityIdentifier("workflow.edit.tabTarget")
+                }
+                if step.kind == .extract {
+                    extractEditor
                 }
                 if step.kind == .assert || step.kind == .ifCondition {
                     assertionEditor
@@ -256,6 +281,7 @@ struct WorkflowStepEditorSheet: View {
                     repeatCountEditor
                 }
                 if [.click, .input, .select, .waitFor].contains(step.kind)
+                    || (step.kind == .extract && extractNeedsSelectors)
                     || ((step.kind == .assert || step.kind == .ifCondition)
                         && selectorsNeededForAssertion) {
                     selectorsField
@@ -277,6 +303,52 @@ struct WorkflowStepEditorSheet: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(12)
         }
+    }
+
+    private var extractNeedsSelectors: Bool {
+        guard let idx = selectedIndex else { return true }
+        let mode = WorkflowVarsCore.mode(steps[idx].extractMode)
+        return mode != "title" && mode != "url"
+    }
+
+    private var extractEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            field(String(localized: "Variable name"),
+                  text: textBinding(\.variableName, fallback: ""))
+                .accessibilityIdentifier("workflow.edit.variableName")
+            HStack(spacing: 8) {
+                Text(String(localized: "Extract"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Picker("", selection: extractModeBinding()) {
+                    ForEach(["text", "value", "attribute", "title", "url"], id: \.self) { mode in
+                        Text(mode).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 110)
+                .accessibilityIdentifier("workflow.edit.extractMode")
+            }
+            if let idx = selectedIndex,
+               WorkflowVarsCore.mode(steps[idx].extractMode) == "attribute" {
+                field(String(localized: "Attribute"),
+                      text: textBinding(\.extractAttribute, fallback: ""))
+                    .accessibilityIdentifier("workflow.edit.extractAttribute")
+            }
+        }
+    }
+
+    private func extractModeBinding() -> Binding<String> {
+        Binding(
+            get: {
+                guard let idx = selectedIndex else { return "text" }
+                return WorkflowVarsCore.mode(steps[idx].extractMode)
+            },
+            set: { value in
+                guard let idx = selectedIndex else { return }
+                steps[idx].extractMode = value
+                errorMessage = nil
+            })
     }
 
     private var repeatCountEditor: some View {
@@ -507,6 +579,18 @@ struct WorkflowStepEditorSheet: View {
                                  repeatCount: 2)
         case .endRepeat:
             step = Workflow.Step(kind: .endRepeat, note: String(localized: "End repeat"))
+        case .openTab:
+            step = Workflow.Step(kind: .openTab, url: workflow.startURL,
+                                 note: String(localized: "Open a new tab"))
+        case .switchTab:
+            step = Workflow.Step(kind: .switchTab, value: "main",
+                                 note: String(localized: "Switch tab"))
+        case .closeTab:
+            step = Workflow.Step(kind: .closeTab, note: String(localized: "Close the current tab"))
+        case .extract:
+            step = Workflow.Step(kind: .extract, selectors: ["body"],
+                                 note: String(localized: "Extract into a variable"),
+                                 variableName: "value", extractMode: "text")
         default:
             step = Workflow.Step(kind: .key, value: "Enter",
                                  note: String(localized: "Press a key"))
@@ -543,6 +627,9 @@ struct WorkflowStepEditorSheet: View {
         case .invalidSelector: String(localized: "Every click / input / select step needs at least one valid selector.")
         case .missingURL: String(localized: "A navigate step needs a URL.")
         case .invalidURL: String(localized: "A navigate step needs an http(s) URL.")
+        case .invalidOpenURL: String(localized: "Open tab step needs an http(s) URL.")
+        case .invalidTab: String(localized: "Switch tab needs main or a valid handle name.")
+        case .invalidExtract: String(localized: "Extract needs a valid variable name, mode and selector.")
         case .sensitiveValue: String(localized: "Sensitive steps never store a value — the user types it before replay")
         case .kindNotInsertable: String(localized: "You can only insert navigate / wait / key / assert steps by hand.")
         case .invalidAssertion: String(localized: "An assertion step needs a complete assertion.")
@@ -570,6 +657,10 @@ extension Workflow.Step.Kind {
         case .endIf: String(localized: "End if")
         case .repeatBlock: String(localized: "Repeat")
         case .endRepeat: String(localized: "End repeat")
+        case .openTab: String(localized: "Open tab")
+        case .switchTab: String(localized: "Switch tab")
+        case .closeTab: String(localized: "Close tab")
+        case .extract: String(localized: "Extract")
         }
     }
 }

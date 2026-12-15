@@ -13,8 +13,11 @@ nonisolated enum WorkflowEditCore {
         case invalidSelector = "invalid selector"
         case missingURL = "navigate step needs a url"
         case invalidURL = "navigate step needs an http(s) url"
+        case invalidOpenURL = "open tab step needs an http(s) url"
+        case invalidTab = "switch tab needs main or a valid handle name"
+        case invalidExtract = "extract step needs a valid variable name, mode and selector"
         case sensitiveValue = "sensitive steps never store a value"
-        case kindNotInsertable = "only navigate / wait / key / assert or control-flow marker steps can be inserted by hand"
+        case kindNotInsertable = "only navigate / wait / key / assert / extract / tab or control-flow marker steps can be inserted by hand"
         case invalidAssertion = "assert step needs a complete assertion"
         case invalidRepeatCount = "repeat count must be between 1 and 50"
         case invalidFlow = "control-flow blocks are unbalanced or invalid"
@@ -43,7 +46,10 @@ nonisolated enum WorkflowEditCore {
         note: String? = nil,
         sensitive: Bool? = nil,
         assertion: Workflow.Assertion? = nil,
-        repeatCount: Int? = nil
+        repeatCount: Int? = nil,
+        variableName: String? = nil,
+        extractMode: String? = nil,
+        extractAttribute: String? = nil
     ) -> Result<Workflow.Step, Failure> {
         var copy = step
         if let selectors {
@@ -63,6 +69,11 @@ nonisolated enum WorkflowEditCore {
                       parsed.host?.isEmpty == false else {
                     return .failure(.invalidURL)
                 }
+            } else if step.kind == .openTab {
+                guard !trimmed.isEmpty else { return .failure(.missingURL) }
+                guard WorkflowVarsCore.isValidOpenURL(trimmed) else {
+                    return .failure(.invalidOpenURL)
+                }
             }
             // 非导航步骤没有 URL 概念：编辑器只有 navigate 行给 URL 框，这里照存不校验。
             copy.url = trimmed.isEmpty ? nil : trimmed
@@ -76,6 +87,15 @@ nonisolated enum WorkflowEditCore {
         }
         if let repeatCount {
             copy.repeatCount = repeatCount
+        }
+        if let variableName {
+            copy.variableName = variableName.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let extractMode {
+            copy.extractMode = extractMode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        if let extractAttribute {
+            copy.extractAttribute = extractAttribute.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if let sensitive {
             copy.sensitive = sensitive
@@ -95,6 +115,9 @@ nonisolated enum WorkflowEditCore {
         guard WorkflowLogic.isValid(step) else {
             switch step.kind {
             case .navigate: return .failure(.missingURL)
+            case .openTab: return .failure(.invalidOpenURL)
+            case .switchTab: return .failure(.invalidTab)
+            case .extract: return .failure(.invalidExtract)
             case .assert, .ifCondition: return .failure(.invalidAssertion)
             case .repeatBlock: return .failure(.invalidRepeatCount)
             default: return .failure(.invalidSelector)
@@ -136,6 +159,7 @@ nonisolated enum WorkflowEditCore {
         let insertable: [Workflow.Step.Kind] = [
             .navigate, .waitFor, .key, .assert,
             .ifCondition, .elseBranch, .endIf, .repeatBlock, .endRepeat,
+            .openTab, .switchTab, .closeTab, .extract,
         ]
         guard insertable.contains(step.kind) else {
             return .failure(.kindNotInsertable)

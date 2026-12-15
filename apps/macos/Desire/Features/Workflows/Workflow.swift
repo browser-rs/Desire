@@ -39,6 +39,12 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         var assertion: Assertion? = nil
         /// repeatBlock 的循环次数（v0.9.26 ③-1）：1…50；Optional 让旧文件缺键安全。
         var repeatCount: Int? = nil
+        /// 页面变量名 / 打开标签的句柄（v0.9.27 ③-1）；旧步骤缺键 = nil。
+        var variableName: String? = nil
+        /// extract 的抽取模式：text|value|attribute|title|url；缺省 text。
+        var extractMode: String? = nil
+        /// extract 的 attribute 模式属性名。
+        var extractAttribute: String? = nil
 
         enum Kind: String, Codable, CaseIterable {
             case navigate, click, input, select, key, waitFor, assert
@@ -48,12 +54,16 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
             case endIf = "endIf"
             case repeatBlock = "repeat"
             case endRepeat = "endRepeat"
+            // v0.9.27 ③-1 跨标签 + 页面变量
+            case openTab, switchTab, closeTab, extract
         }
 
         init(id: UUID = UUID(), kind: Kind, selectors: [String] = [],
              value: String? = nil, url: String? = nil,
              sensitive: Bool = false, note: String? = nil,
-             assertion: Assertion? = nil, repeatCount: Int? = nil) {
+             assertion: Assertion? = nil, repeatCount: Int? = nil,
+             variableName: String? = nil, extractMode: String? = nil,
+             extractAttribute: String? = nil) {
             self.id = id
             self.kind = kind
             self.selectors = selectors
@@ -63,6 +73,9 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
             self.note = note
             self.assertion = assertion
             self.repeatCount = repeatCount
+            self.variableName = variableName
+            self.extractMode = extractMode
+            self.extractAttribute = extractAttribute
         }
     }
 
@@ -171,6 +184,19 @@ nonisolated enum WorkflowLogic {
             return (1...WorkflowFlowCore.maxRepeatCount).contains(count)
         case .elseBranch, .endIf, .endRepeat:
             return true
+        case .openTab:
+            guard let url = step.url else { return false }
+            return WorkflowVarsCore.isValidOpenURL(url)
+        case .switchTab:
+            guard let target = step.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !target.isEmpty else { return false }
+            return target == WorkflowVarsCore.reservedName || WorkflowVarsCore.isValidTabHandle(target)
+        case .closeTab:
+            return true
+        case .extract:
+            return WorkflowVarsCore.isValidExtractStep(
+                variableName: step.variableName, extractMode: step.extractMode,
+                extractAttribute: step.extractAttribute, selectors: step.selectors)
         case .click, .input, .select, .key, .waitFor:
             return step.selectors.contains(where: isValidSelector)
                 || (step.kind == .key)

@@ -513,9 +513,9 @@ final class AutomationServer {
         ep("POST", "/workflow/start", "Start recording a web workflow on the active tab", example: "-d '{}'")
         ep("POST", "/workflow/stop", "Stop recording and save the workflow", params: ["name:string"], example: #"-d '{"name":"login flow"}'"#)
         ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count)", example: "…/workflow/list")
-        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive values via values map)", params: ["id?/name?", "values?:{stepId:value}"], example: #"-d '{"name":"login flow","values":{"<step-uuid>":"…"}}'"#)
+        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive values via values map). Supports cross-tab steps (openTab/switchTab/closeTab) and page variables (extract + {{name}} in url/value/assertion.expected); extracted values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}"], example: #"-d '{"name":"login flow","values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
-        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat, url?/selectors?/value?/note?/assertion?/repeatCount?} | replace {steps:[{kind, selectors?, value?, url?, note?, assertion?, repeatCount?, sensitive?}]} (whole array must balance; assertion: {type:text-present|text-absent|selector-exists|selector-absent|title-contains|url-contains|value-equals, expected?, caseSensitive?}; repeatCount 1..50 for repeat)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"insert","index":1,"kind":"assert","assertion":{"type":"text-present","expected":"Done"}}'"#)
+        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount} | move {from,to} | delete {step|index} | insert {index, kind:navigate|waitFor|key|assert|if|else|endIf|repeat|endRepeat|openTab|switchTab|closeTab|extract, url?/selectors?/value?/note?/assertion?/repeatCount?/variableName?/extractMode?/extractAttribute?} | replace {steps:[{kind, selectors?, value?, url?, note?, assertion?, repeatCount?, sensitive?, variableName?, extractMode?, extractAttribute?}]} (whole array must balance; assertion: {type:text-present|text-absent|selector-exists|selector-absent|title-contains|url-contains|value-equals, expected?, caseSensitive?}; repeatCount 1..50 for repeat)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"insert","index":1,"kind":"assert","assertion":{"type":"text-present","expected":"Done"}}'"#)
         ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
         ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
@@ -10922,6 +10922,13 @@ case ("GET", "/state"):
                                   repeatCount: 3),
                     Workflow.Step(kind: .click, selectors: ["#more"], note: "Click load more"),
                     Workflow.Step(kind: .endRepeat, note: "End repeat"),
+                    Workflow.Step(kind: .openTab, url: "https://example.com/orders/{{order}}",
+                                  note: "Open the order tab", variableName: "orderTab"),
+                    Workflow.Step(kind: .extract, selectors: ["#order-id"],
+                                  note: "Extract the order id",
+                                  variableName: "order", extractMode: "text"),
+                    Workflow.Step(kind: .switchTab, value: "main", note: "Back to the form"),
+                    Workflow.Step(kind: .closeTab, note: "Close the order tab"),
                     Workflow.Step(kind: .key, value: "Enter", note: "Submit"),
                 ])
             let size = NSSize(width: max(420, width ?? 560), height: max(420, height ?? 560))

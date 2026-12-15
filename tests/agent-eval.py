@@ -3858,6 +3858,118 @@ def case_workflow_flow():
         server.shutdown()
 
 
+def case_workflow_vars():
+    """E96 工作流 2.2 跨标签+变量（v0.9.27 ③-1）：本地两页夹具，openTab 开详情页
+    extract 订单号/输入值 → switchTab main 输入 {{order}} 并断言 → 关标签；未定义变量失败；
+    offscreen 预检拒绝跨标签；历史不含提取值。"""
+    import http.server as _http
+
+    class Pages(_http.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            path = urllib.parse.urlparse(self.path).path
+            if path == "/detail":
+                body = ("<!doctype html><title>Order 9001</title>"
+                        "<div id='order-id'>ORD-9001</div>"
+                        "<input id='qty' value='7'>").encode()
+            else:
+                body = ("<!doctype html><title>E96 List</title>"
+                        "<div id='row'>List</div><input id='out'>").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_address[1]}"
+    name = ""
+    wf_id = ""
+
+    def step(kind, **extra):
+        row = {"kind": kind, "selectors": [], "sensitive": False}
+        row.update(extra)
+        return row
+
+    try:
+        bridge("POST", "/navigate", body={"url": origin + "/list"})
+        time.sleep(0.8)
+        made = bridge("POST", "/workflow/template",
+                      body={"template": "load-more", "url": origin + "/list"})
+        wf = made.get("workflow") or {}
+        name = wf.get("name") or ""
+        wf_id = wf.get("id") or ""
+        check("E96 创建夹具工作流", bool(name) and bool(wf_id), made)
+        tabs_before = len(bridge("GET", "/state").get("tabs") or [])
+        steps = [
+            step("openTab", url=origin + "/detail", variableName="detailTab"),
+            step("extract", selectors=["#order-id"], variableName="order", extractMode="text"),
+            step("extract", selectors=["#qty"], variableName="qty", extractMode="value"),
+            step("switchTab", value="main"),
+            step("input", selectors=["#out"], value="{{order}}-{{qty}}"),
+            step("assert", selectors=["#out"],
+                 assertion={"type": "value-equals", "expected": "{{order}}-{{qty}}"}),
+            step("switchTab", value="detailTab"),
+            step("closeTab"),
+        ]
+        replaced = bridge("POST", "/workflow/edit",
+                          body={"name": name, "op": "replace", "steps": steps})
+        check("E96 写入跨标签+变量步骤", replaced.get("ok") is True, replaced)
+        run = bridge("POST", "/workflow/run", body={"name": name})
+        results = run.get("results") or []
+        value = bridge("POST", "/execute", body={"js": "document.getElementById('out').value"})
+        tabs_after = len(bridge("GET", "/state").get("tabs") or [])
+        check("E96 结果顺序正确、跨标签+变量执行成功",
+              run.get("ok") is True
+              and [r.get("kind") for r in results] ==
+                  ["openTab", "extract", "extract", "switchTab", "input", "assert",
+                   "switchTab", "closeTab"],
+              [(r.get("kind"), r.get("message")) for r in results])
+        check("E96 插值写入主标签输入框且关掉详情标签",
+              value.get("result") == "ORD-9001-7" and tabs_after == tabs_before,
+              f"value={value} tabs={tabs_before}->{tabs_after}")
+        runs = bridge("GET", f"/workflow/runs?name={urllib.parse.quote(name)}").get("runs") or []
+        raw = json.dumps(runs, ensure_ascii=False)
+        check("E96 历史与返回消息不含提取值",
+              len(runs) >= 1 and "ORD-9001" not in raw
+              and "ORD-9001" not in json.dumps(results, ensure_ascii=False),
+              raw[:300])
+
+        bridge("POST", "/workflow/edit", body={"name": name, "op": "replace", "steps": [
+            step("input", selectors=["#out"], value="{{missing}}")]})
+        bad = bridge("POST", "/workflow/run", body={"name": name})
+        bad_steps = bad.get("results") or []
+        check("E96 未定义变量失败并报变量名",
+              bad.get("ok") is False and len(bad_steps) == 1
+              and bad_steps[0].get("ok") is False
+              and "undefined variable missing" in str(bad_steps[0].get("message")),
+              bad_steps)
+
+        listed = bridge("GET", "/workflow/list").get("workflows") or []
+        row = next((w for w in listed if w.get("id") == wf_id), {})
+        bridge("POST", "/workflow/edit", body={"name": name, "op": "replace", "steps": [
+            step("openTab", url=origin + "/detail")]})
+        off = bridge("POST", "/workflow/run-offscreen", body={"name": name})
+        check("E96 offscreen 预检拒绝跨标签并写失败历史",
+              off.get("ok") is False
+              and any("cannot open or switch tabs" in str(s.get("message"))
+                      for s in off.get("steps") or []),
+              off)
+        del listed, row
+    finally:
+        if wf_id:
+            try:
+                bridge("POST", "/workflow/delete", body={"id": wf_id})
+                bridge("POST", "/workflow/runs/clear", body={"name": name})
+            except Exception:
+                pass
+        server.shutdown()
+
+
 def case_subagent_roles():
     """E92 子代理角色化（v0.9.24 ②-1）：名册加两个带语气的人设；主回合
     spawnSubagent 并行两任务各带 persona+model → 两个子代理请求各自带对应人设块
@@ -7566,6 +7678,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E93 pdf-compare", case_pdf_compare),
         ("E94 search-files", case_search_files),
         ("E95 workflow-flow", case_workflow_flow),
+        ("E96 workflow-vars", case_workflow_vars),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

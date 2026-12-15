@@ -196,7 +196,10 @@ final class WorkflowStore: ObservableObject {
                     url: String? = nil, note: String? = nil,
                     sensitive: Bool? = nil,
                     assertion: Workflow.Assertion? = nil,
-                    repeatCount: Int? = nil) -> WorkflowEditCore.Failure? {
+                    repeatCount: Int? = nil,
+                    variableName: String? = nil,
+                    extractMode: String? = nil,
+                    extractAttribute: String? = nil) -> WorkflowEditCore.Failure? {
         guard let index = workflows.firstIndex(where: { $0.id == workflowID }),
               let stepIndex = workflows[index].steps.firstIndex(where: { $0.id == stepID }) else {
             return .indexOutOfRange
@@ -204,7 +207,10 @@ final class WorkflowStore: ObservableObject {
         switch WorkflowEditCore.updated(workflows[index].steps[stepIndex],
                                         selectors: selectors, value: value, url: url,
                                         note: note, sensitive: sensitive,
-                                        assertion: assertion, repeatCount: repeatCount) {
+                                        assertion: assertion, repeatCount: repeatCount,
+                                        variableName: variableName,
+                                        extractMode: extractMode,
+                                        extractAttribute: extractAttribute) {
         case .failure(let failure):
             return failure
         case .success(let step):
@@ -273,6 +279,12 @@ final class WorkflowStore: ObservableObject {
             switch step.kind {
             case .navigate:
                 return step.url?.isEmpty == false ? .invalidURL : .missingURL
+            case .openTab:
+                return .invalidOpenURL
+            case .switchTab:
+                return .invalidTab
+            case .extract:
+                return .invalidExtract
             case .assert, .ifCondition:
                 return .invalidAssertion
             case .repeatBlock:

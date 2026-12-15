@@ -2261,7 +2261,9 @@ extension BrowserToolProvider {
                 return Self.fail("Missing sensitive values for steps: "
                                  + missing.map(\.uuidString).joined(separator: ", "))
             }
-            let result = await WorkflowPlayer.run(workflow, values: values, in: webView, trigger: "tool")
+            let host = surface.tabManager.map { TabManagerWorkflowHost(manager: $0) }
+            let result = await WorkflowPlayer.run(workflow, values: values, in: webView,
+                                                  trigger: "tool", host: host)
             let lines = result.results.map { step in
                 "#\(step.index + 1) \(step.kind.rawValue): \(step.ok ? "ok" : "FAILED") — \(step.message)"
             }

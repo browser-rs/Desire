@@ -18,6 +18,14 @@ enum WorkflowScheduledRunner {
                 index: sensitiveIndex(in: workflow) ?? 0,
                 trigger: trigger)
         }
+        let crossTabKinds: [Workflow.Step.Kind] = [.openTab, .switchTab, .closeTab]
+        if let tabStep = workflow.steps.first(where: { crossTabKinds.contains($0.kind) }),
+           let tabIndex = workflow.steps.firstIndex(where: { $0.id == tabStep.id }) {
+            return WorkflowPlayer.recordPreflightFailure(
+                workflow,
+                message: "scheduled/offscreen runs cannot open or switch tabs — run it manually",
+                kind: tabStep.kind, index: tabIndex, trigger: trigger)
+        }
         let config = WKWebViewConfiguration()
         // v0.9.3 件 3-1：用录制时所在档案/容器，而不是一律 Default。
         config.websiteDataStore = OffscreenProfileContext.dataStore(

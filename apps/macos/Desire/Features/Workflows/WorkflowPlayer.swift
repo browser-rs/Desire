@@ -4,6 +4,22 @@ import WebKit
 
 /// 工作流回放器（v0.7.29）：**不调用模型**，按步骤在给定 webview 里执行
 /// 点击/输入/选择/导航，并逐步收集成败。敏感值只存在于本次运行的内存里。
+/// 一次回放的可变上下文（v0.9.27 ③-1）：页面变量与标签句柄只在本次运行内存里。
+@MainActor
+final class WorkflowPlaybackContext {
+    let mainWebView: WKWebView
+    var currentWebView: WKWebView
+    let host: WorkflowTabHost?
+    var variables: [String: String] = [:]
+    var tabHandles: [String: WKWebView] = [:]
+
+    init(mainWebView: WKWebView, host: WorkflowTabHost?) {
+        self.mainWebView = mainWebView
+        self.currentWebView = mainWebView
+        self.host = host
+    }
+}
+
 @MainActor
 enum WorkflowPlayer {
     struct StepResult {
@@ -39,7 +55,8 @@ enum WorkflowPlayer {
     }
 
     static func run(_ workflow: Workflow, values: [UUID: String],
-                    in webView: WKWebView, trigger: String = "manual") async -> RunResult {
+                    in webView: WKWebView, trigger: String = "manual",
+                    host: WorkflowTabHost? = nil) async -> RunResult {
         let started = Date()
         let runID = UUID()
         let steps = WorkflowLogic.stepsForReplay(workflow, values: values)
@@ -50,6 +67,7 @@ enum WorkflowPlayer {
             webView.load(URLRequest(url: start))
             _ = await waitForLoad(webView)
         }
+        let context = WorkflowPlaybackContext(mainWebView: webView, host: host)
         var results: [StepResult] = []
         var failed = false
         switch WorkflowFlowCore.compile(steps: steps) {
@@ -65,7 +83,7 @@ enum WorkflowPlayer {
                 switch action {
                 case .runStep(let index):
                     let step = steps[index]
-                    let (ok, message) = await perform(step, index: index, in: webView)
+                    let (ok, message) = await perform(step, index: index, in: context)
                     let assertionType = step.kind == .assert ? step.assertion?.type.rawValue : nil
                     results.append(StepResult(index: index, kind: step.kind, ok: ok,
                                               message: message, assertionType: assertionType))
@@ -77,13 +95,27 @@ enum WorkflowPlayer {
                     try? await Task.sleep(for: .milliseconds(120))
                     action = state.afterStep(ok: true)
                 case .evaluateCondition(let index, let assertion, let selectors):
-                    let snapshot = await pageSnapshot(webView, selectors: selectors)
-                    let evaluated = WorkflowAssertCore.evaluate(assertion: assertion,
+                    let resolved: Workflow.Assertion
+                    switch resolveAssertion(assertion, variables: context.variables) {
+                    case .success(let value):
+                        resolved = value
+                    case .failure(let failure):
+                        failed = true
+                        results.append(StepResult(index: index, kind: .ifCondition, ok: false,
+                                                  message: failure.message,
+                                                  assertionType: assertion.type.rawValue))
+                        break flowLoop
+                    }
+                    let snapshot = await pageSnapshot(context.currentWebView,
+                                                      selectors: selectors)
+                    let evaluated = WorkflowAssertCore.evaluate(assertion: resolved,
                                                                 selectors: selectors,
                                                                 page: snapshot)
+                    let detail = safeAssertionDetail(original: assertion, resolved: resolved,
+                                                    ok: evaluated.ok, detail: evaluated.detail)
                     let branch = evaluated.ok ? "then" : "else"
                     results.append(StepResult(index: index, kind: .ifCondition, ok: true,
-                                              message: "if: \(evaluated.detail) — \(branch)",
+                                              message: "if: \(detail) — \(branch)",
                                               assertionType: assertion.type.rawValue))
                     try? await Task.sleep(for: .milliseconds(30))
                     action = state.afterCondition(matched: evaluated.ok)
@@ -105,7 +137,8 @@ enum WorkflowPlayer {
         }
         let passed = !failed && results.allSatisfy(\.ok)
         let screenshotPath: String? = failed
-            ? await captureFailureScreenshot(webView: webView, workflowID: workflow.id, runID: runID)
+            ? await captureFailureScreenshot(webView: context.currentWebView,
+                                             workflowID: workflow.id, runID: runID)
             : nil
         let runResult = RunResult(ok: passed, results: results, runID: runID,
                                   screenshotPath: screenshotPath)
@@ -151,16 +184,119 @@ enum WorkflowPlayer {
     // MARK: - 单步
 
     private static func perform(_ step: Workflow.Step, index: Int,
-                                in webView: WKWebView) async -> (Bool, String) {
+                                in context: WorkflowPlaybackContext) async -> (Bool, String) {
+        let webView = context.currentWebView
         switch step.kind {
         case .ifCondition, .elseBranch, .endIf, .repeatBlock, .endRepeat:
             return (false, "control-flow marker is not a page step")
         case .navigate:
-            guard let raw = step.url, let url = URL(string: raw) else { return (false, "invalid URL") }
-            if webView.url?.absoluteString == raw { return (true, "already there") }
+            guard let template = step.url else { return (false, "invalid URL") }
+            let resolved: String
+            switch WorkflowVarsCore.interpolate(template, values: context.variables) {
+            case .success(let value): resolved = value
+            case .failure(let failure): return (false, failure.message)
+            }
+            guard let url = URL(string: resolved) else { return (false, "invalid URL") }
+            if webView.url?.absoluteString == resolved { return (true, "already there") }
             webView.load(URLRequest(url: url))
             let loaded = await waitForLoad(webView)
             return loaded ? (true, "navigated") : (false, "navigation timed out")
+        case .openTab:
+            guard let host = context.host else {
+                return (false, "cross-tab steps need an interactive window")
+            }
+            guard let template = step.url else { return (false, "open tab needs a url") }
+            let resolved: String
+            switch WorkflowVarsCore.interpolate(template, values: context.variables) {
+            case .success(let value): resolved = value
+            case .failure(let failure): return (false, failure.message)
+            }
+            guard let url = URL(string: resolved),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https",
+                  url.host?.isEmpty == false else {
+                return (false, "open tab needs an http(s) url")
+            }
+            let handle = step.variableName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let handle, !handle.isEmpty,
+               context.tabHandles[handle] == nil,
+               context.tabHandles.count >= WorkflowVarsCore.maxVariables {
+                return (false, "tab handle limit reached")
+            }
+            guard let newWebView = await host.openWorkflowTab(url: url) else {
+                return (false, "could not open a new tab")
+            }
+            if let handle, !handle.isEmpty { context.tabHandles[handle] = newWebView }
+            context.currentWebView = newWebView
+            let loaded = await waitForLoad(newWebView, timeout: 10)
+            guard loaded else { return (false, "new tab did not load") }
+            return (true, WorkflowVarsCore.openTabSummary(handle: handle))
+        case .switchTab:
+            guard let host = context.host else {
+                return (false, "cross-tab steps need an interactive window")
+            }
+            guard let rawTarget = step.value,
+                  !rawTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return (false, "switch tab needs a target")
+            }
+            let target = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+            let destination: WKWebView?
+            if target == WorkflowVarsCore.reservedName {
+                destination = context.mainWebView
+            } else {
+                destination = context.tabHandles[target]
+            }
+            guard let destination else { return (false, "unknown tab target") }
+            guard host.activateWorkflowTab(destination) else {
+                return (false, "could not switch tab")
+            }
+            context.currentWebView = destination
+            return (true, "switched tab")
+        case .closeTab:
+            guard let host = context.host else {
+                return (false, "cross-tab steps need an interactive window")
+            }
+            if context.currentWebView === context.mainWebView {
+                return (false, "cannot close the main tab")
+            }
+            let closing = context.currentWebView
+            guard host.closeWorkflowTab(closing) else {
+                return (false, "could not close tab")
+            }
+            context.currentWebView = context.mainWebView
+            _ = host.activateWorkflowTab(context.mainWebView)
+            context.tabHandles = context.tabHandles.filter { $0.value !== closing }
+            return (true, "closed tab")
+        case .extract:
+            guard let name = step.variableName, WorkflowVarsCore.isValidName(name) else {
+                return (false, "extract needs a valid variable name")
+            }
+            let mode = WorkflowVarsCore.mode(step.extractMode)
+            if context.variables[name] == nil, context.variables.count >= WorkflowVarsCore.maxVariables {
+                return (false, "variable limit reached")
+            }
+            let js = extractScript(mode: mode, selectors: step.selectors,
+                                   attribute: step.extractAttribute ?? "")
+            let raw: Any?
+            do {
+                raw = try await webView.evaluateJavaScript(js)
+            } catch {
+                return (false, "extract failed")
+            }
+            guard let text = raw as? String,
+                  let data = text.data(using: .utf8),
+                  let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            else { return (false, "extract failed") }
+            guard (object["ok"] as? Bool) == true else {
+                let reason = (object["error"] as? String) ?? "extract failed"
+                return (false, reason == "attribute not found" ? "attribute not found" : "element not found")
+            }
+            let rawValue = (object["value"] as? String) ?? ""
+            let value = WorkflowVarsCore.sanitizeExtractValue(rawValue, mode: mode)
+            let truncated = rawValue.count > WorkflowVarsCore.maxValueLength
+            context.variables[name] = value
+            return (true, WorkflowVarsCore.extractSummary(
+                variableName: name, valueLength: value.count, truncated: truncated))
         case .waitFor:
             let found = await waitForElement(webView, selectors: step.selectors, timeout: 10)
             return found ? (true, "appeared") : (false, "element did not appear")
@@ -168,15 +304,29 @@ enum WorkflowPlayer {
             guard let assertion = step.assertion else {
                 return (false, "assert step has no assertion")
             }
-            guard WorkflowLogic.isValidAssertion(assertion, selectors: step.selectors) else {
+            let resolved: Workflow.Assertion
+            switch resolveAssertion(assertion, variables: context.variables) {
+            case .success(let value): resolved = value
+            case .failure(let failure): return (false, failure.message)
+            }
+            guard WorkflowLogic.isValidAssertion(resolved, selectors: step.selectors) else {
                 return (false, "assertion is incomplete")
             }
             let snapshot = await pageSnapshot(webView, selectors: step.selectors)
-            let result = WorkflowAssertCore.evaluate(assertion: assertion,
+            let result = WorkflowAssertCore.evaluate(assertion: resolved,
                                                      selectors: step.selectors, page: snapshot)
-            return (result.ok, result.detail)
+            let detail = safeAssertionDetail(original: assertion, resolved: resolved,
+                                             ok: result.ok, detail: result.detail)
+            return (result.ok, detail)
         case .click, .input, .select, .key:
-            let script = script(for: step)
+            var resolvedStep = step
+            if let rawValue = step.value {
+                switch WorkflowVarsCore.interpolate(rawValue, values: context.variables) {
+                case .success(let value): resolvedStep.value = value
+                case .failure(let failure): return (false, failure.message)
+                }
+            }
+            let script = script(for: resolvedStep)
             do {
                 let value = try await webView.evaluateJavaScript(script)
                 let text = (value as? String) ?? "\(value ?? "")"
@@ -185,6 +335,75 @@ enum WorkflowPlayer {
                 return (false, "JS error: \(error.localizedDescription)")
             }
         }
+    }
+
+    private static func resolveAssertion(_ assertion: Workflow.Assertion,
+                                         variables: [String: String])
+        -> Result<Workflow.Assertion, WorkflowVarsCore.Failure> {
+        guard let expected = assertion.expected else { return .success(assertion) }
+        switch WorkflowVarsCore.interpolate(expected, values: variables) {
+        case .success(let value):
+            var copy = assertion
+            copy.expected = value
+            return .success(copy)
+        case .failure(let failure):
+            return .failure(failure)
+        }
+    }
+
+    /// 模板断言的结果详情不回显展开值（避免页面变量进入历史/日志）。
+    private static func safeAssertionDetail(original: Workflow.Assertion,
+                                            resolved: Workflow.Assertion,
+                                            ok: Bool, detail: String) -> String {
+        if (original.expected ?? "").contains("{{") {
+            return "assert: \(original.type.rawValue) — \(ok ? "pass" : "fail")"
+        }
+        return detail
+    }
+
+    private static func extractScript(mode: String, selectors: [String],
+                                      attribute: String) -> String {
+        let modeLiteral = jsLiteral(mode)
+        let selectorsLiteral = jsLiteral(selectors)
+        let attrLiteral = jsLiteral(attribute)
+        return """
+        (function(){
+          var mode = \(modeLiteral);
+          var attr = \(attrLiteral);
+          var sels = \(selectorsLiteral);
+          function pick() {
+            for (var i=0;i<sels.length;i++) {
+              var s = sels[i];
+              if (s.indexOf('text:') === 0) {
+                var needle = s.slice(5).trim();
+                var nodes = document.querySelectorAll('a,button,[role=button],input[type=submit],[type=button],h1,h2,h3,p,span,div,li,td,th,label');
+                for (var j=0;j<nodes.length;j++) {
+                  var t = (nodes[j].innerText || nodes[j].textContent || '').replace(/\\s+/g,' ').trim();
+                  if (t === needle || (t && t.indexOf(needle) >= 0)) { return nodes[j]; }
+                }
+              } else {
+                try { var el = document.querySelector(s); if (el) { return el; } } catch(e) {}
+              }
+            }
+            return null;
+          }
+          if (mode === 'title') { return JSON.stringify({ok:true, value: document.title || ''}); }
+          if (mode === 'url') { return JSON.stringify({ok:true, value: location.href || ''}); }
+          var el = pick();
+          if (!el) { return JSON.stringify({ok:false, error:'element not found'}); }
+          var value = '';
+          if (mode === 'value') {
+            value = ('value' in el) ? String(el.value) : '';
+          } else if (mode === 'attribute') {
+            var got = el.getAttribute(attr);
+            if (got === null) { return JSON.stringify({ok:false, error:'attribute not found'}); }
+            value = String(got);
+          } else {
+            value = (el.innerText || el.textContent || '');
+          }
+          return JSON.stringify({ok:true, value: value});
+        })();
+        """
     }
 
     // MARK: - 断言快照 / 失败现场（v0.9.25 ③-1）
@@ -288,7 +507,8 @@ enum WorkflowPlayer {
         let selectors = jsLiteral(step.selectors)
         let value = jsLiteral(step.value ?? "")
         switch step.kind {
-        case .ifCondition, .elseBranch, .endIf, .repeatBlock, .endRepeat:
+        case .ifCondition, .elseBranch, .endIf, .repeatBlock, .endRepeat,
+             .openTab, .switchTab, .closeTab, .extract:
             return "flow-marker"
         case .click:
             return """

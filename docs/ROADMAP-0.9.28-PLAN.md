@@ -1,8 +1,8 @@
 # v0.9.28 规划稿（2026-12-16）—— 跑得稳 · 对得真 · 管得全
 
-> **状态**：已实施完成（2026-12-16；用户说「按默认开始」后 8 项全部落地并定向验收，待用户说「发」后走发版闸门）。**基线**：v0.9.27 已发版
-> （tag `v0.9.27` → `28243a52`，构建 668；main 当前 `e672154e`）。
-> **分支**：`feat/v0.9.28`（从 main 切出；开发期只提交不推送）。
+> **状态**：已发版（2026-12-16，tag `v0.9.28` → `3f332630`，构建 **669**；本地双架构构建上传，无云端 run；`release/v0.9.28` 已合回 main）。**基线**：v0.9.27 已发版
+> （tag `v0.9.27` → `28243a52`，构建 668）。
+> **分支**：`feat/v0.9.28`（从 main 切出；已合入 main 并切出 `release/v0.9.28`，开发期只提交不推送）。
 > **实施记录（2026-12-16）**：批 A ③-1 `ff673853`；批 B ④-1 `ad9e168a`、①-1 `d8fbb65a`、②-1 `61e2fede`；批 C ⑤-1 `03d7c24d`、⑦-1 `3eb5c5de`、⑥-1 `52b4c6b8`；批 D ⑫-1 `675b72f4`；收口文档/What's New 提交见后续 commit。harness **7726/0**（本地化/格式/工具夹具/动作表/路由静态闸门全过）；定向：`workflow-params` 21/21 + E97 49/49、`webhook-replay` 25/25、`text-zoom` 15/15、`mcp-catalog` 19/19、`video-lut-export` 17/17、`pdf-visual-compare` 12/12、`image-batch-exif` 13/13、`sidecar` 66/66；Rust `check-rust.sh` fmt/clippy/test 全过（extract 46→53）；回归：workflow-vars/flow/assert/edit、`webhook-signature` 20/20、`webhook-trigger` 14/14、`task-conditions` 15/15、`mcp-edit`/`mcp-oauth`/`mcp-reverse`、`site-settings-center` 14/14、`pdf-compare` 15/15；DPP 一致性检查通过（本版无 DPP 核心变更）；Website 发版日清单待发版当天执行。
 > **主题**：① 网页纯文本缩放；② MCP 提示与资源工作台；③ **工作流 2.3：输入参数 +
 > 步骤重试/超时（旗舰）**；④ Webhook 2.0：时间戳防重放 + 多密钥轮换窗口；
@@ -422,29 +422,29 @@
 
 ---
 
-## 实施与验收记录（2026-12-16，待发版）
+## 实施与验收记录（2026-12-16，已发版）
 
 - **分支/提交**：`feat/v0.9.28`；③-1 `ff673853`、④-1 `ad9e168a`、①-1 `d8fbb65a`、②-1 `61e2fede`、⑤-1 `03d7c24d`、⑦-1 `3eb5c5de`、⑥-1 `52b4c6b8`、⑫-1 `675b72f4`（收口文档/What's New 见本版分支后续 commit）。
 - **harness**：7622→**7726**（纯逻辑 7726/0，静态闸门全过；新增 SiteFont/MCPCatalogCore/Webhook timestamp+ReplayGuard/LUT cube/ImageBatchEXIFCore/PDFVisualDiffCore 断言）。
 - **定向 E2E**：`workflow-params` 21/21、E97 `workflow-inputs` 49/49、`webhook-replay` 25/25、`text-zoom` 15/15、`mcp-catalog` 19/19、`video-lut-export` 17/17、`pdf-visual-compare` 12/12、`image-batch-exif` 13/13、`sidecar` 66/66。
 - **回归**：`workflow-vars`/`workflow-flow`/`workflow-assert`/`workflow-edit`（已随 ③-1 验证）、`webhook-signature` 20/20、`webhook-trigger` 14/14、`task-conditions` 15/15、`mcp-edit`/`mcp-oauth` 20/20/`mcp-reverse` 18/18、`site-settings-center` 14/14、`pdf-compare` 15/15。
 - **Rust**：`scripts/check-rust.sh`（fmt/clippy `-D warnings`/workspace tests）通过；extract crate 46→**53** 项（fb2 UTF-8/1251/UTF-16、fodt/fodp/fods、坏 XML/非 ODF 拒绝）。
-- **构建**：Debug 构建通过（无警告）；Release 构建与闸门回执待「发」后按 §发版闸门执行。
+- **构建**：Debug 构建通过（无警告）；Release 闸门回执 `1a8c3bf9`（releaseBuild 零警告 + smoke 48/48；首个回执尝试 smoke 失败因 `tools/launch-hermetic.sh` 按 `.app` 目录 mtime 误选 `Desire-release-x86-v0.9.27` 的 x86_64 包，无 Rosetta 下 LaunchServices -10669；已改为按可执行文件 mtime 选最新并重跑通过）。本地双架构 Release 首次尝试在 `/private/tmp` DerivedData 因 CoreMLModelCompile 沙盒路径报权限 513，改用 home DerivedData（`Desire-release-arm64-v0.9.28` / `Desire-release-x86-v0.9.28`）后 arm64/x86_64 均零警告通过。
 - **DPP / Website / 裁剪**：⑩ 本版无 DPP 核心变更（`tools/dpp_consistency.py --check-gallery` 13 包通过）；⑪ Website 发版日清单待发版日；无裁剪项（8 项全落地）。
 
-## 附：版本验收记录模板（发版后填）
+## 发版验收记录（2026-12-16，已发版）
 
-- 分支/提交：
-- 发版提交/构建号：
-- 发布方式/run（本地构建或 --cloud）：
-- tag/资产/SHA-256：
-- harness：
-- agent-eval（E97）/定向 E2E（逐区数字）：
-- 190 / 冒烟 / perf（回执逐项；`not_run` 写原因）：
-- 构建警告（记录，不阻塞）：
-- 未跑项与原因：
-- 裁剪项与原因：
-- Website 清单与部署：
+- **分支/提交**：`feat/v0.9.28`（规划 `41766253`；③-1 `ff673853`、④-1 `ad9e168a`、①-1 `d8fbb65a`、②-1 `61e2fede`、⑤-1 `03d7c24d`、⑦-1 `3eb5c5de`、⑥-1 `52b4c6b8`、⑫-1 `675b72f4`、收口 `f86c7149`；发版工具修复 `0911084a`、闸门回执 `1a8c3bf9`）。
+- **发版提交/构建号**：`release/v0.9.28` 提交 `3f332630`（构建 **669**；CHANGELOG 冻结、版本号、website 同步）。
+- **发布方式/run**：默认本地轨道 `scripts/release-local.sh 0.9.28 --from build`（本机 Xcode 27.3 / 27C47；稳定签名身份 `Desire Local Signing`，certificate root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`；无云端 run；`release/v0.9.28` 已 ff 合回 main 并推送）。
+- **tag/资产/SHA-256**：tag `v0.9.28` → `3f332630487cd296f808e15d9c05727e76288103`；`Desire-v0.9.28-macos-arm64.zip` 69,638,162 B `83b39535687b696ac2fff66e30f9b6ca6ffabbb9dd1f1c2ce3b82e8cc663d0a8`；`Desire-v0.9.28-macos-x86_64.zip` 72,831,659 B `fe5d2b66a68e5adb894b6240fe86b264634246b46c2bf4f47ad6f2ffa55f14ca`；`SHASUMS256.txt` 195 B `bb77f90d66137c1c072ded197f4420e960b97806999a2fbc39e6f9d9937b90e2`；`rollout.json` 35 B `8ad5a47c082219cc3e75c2ba3becf216fe432da93fccf01a94d704dc851ae3eb`；远端 digest 三方一致（本地/上传/digest）；解包+codesign+版本/架构校验通过；差量包未构建（可选资产，客户端回退全量）。
+- **harness**：**7726/0**（本地化 904 键格式 0 问题、三语覆盖 7893 键、What's New 0.9.28 6 条、静态闸门全过）。
+- **agent-eval（E97）/定向 E2E**：E97 `workflow-inputs` 49/49；`workflow-params` 21/21、`webhook-replay` 25/25、`text-zoom` 15/15、`mcp-catalog` 19/19、`video-lut-export` 17/17、`pdf-visual-compare` 12/12、`image-batch-exif` 13/13、`sidecar` 66/66。
+- **190 / 冒烟 / perf（回执逐项）**：回执 `1a8c3bf9`：releaseBuild=passed（增量 Release 零警告）、smoke=passed（**48/48**）、harness/190/agentEval/perf=skipped（默认闸门口径；190 未跑，perf 未点名）。
+- **构建警告（记录，不阻塞）**：Debug 0 警告；Release 增量闸门 0 警告；本地双架构 Release 构建 arm64/x86_64 均 0 警告。
+- **未跑项与原因**：190 全量未跑（默认闸门不含，改动未落在共享回合/审批/WebView 创建路径）；perf 未点名（按 §发版闸门不需）；线上 Website 部署为手工步（版本号/llms/sitemap 已随发版提交同步）。
+- **裁剪项与原因**：无；8 项全部落地，另加两处发版工具修复（`launch-hermetic.sh` 最新可执行文件选择、本地构建 home DerivedData 注意事项记录）。
+- **Website 清单与部署**：release.sh 已同步中文/英文产品页版本号、llms.txt、sitemap 首页 lastmod；What's New 0.9.28 六条已入应用；SEO/可访问性季度巡检不在本次自动触发；线上部署为手工步。
 
 ---
 

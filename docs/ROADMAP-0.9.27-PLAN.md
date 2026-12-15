@@ -676,12 +676,12 @@ llms.txt 与 tag 对齐；release.sh 同步 zh/en/llms/sitemap 版本字段，�
   - `workflow-vars` 18/18 + E96 49/49；回归 `workflow-flow` 17/17、`workflow-assert` 17/17、`workflow-edit` 15/15。
   - `archive-browser` 18/18；回归 `agent-find` 16/16、`archive-search` 17/17、`agent-json` 22/22。
   - `webhook-signature` 20/20；回归 `webhook-trigger` 14/14、`task-conditions` 15/15。
-  - `reader-colors` 桥层 8/8（环境锁屏/无人在场，进入阅读模式的前台部分按约定退出码 3 跳过；`reader-typography` 同样桥层通过、前台跳过）；`reader-target` 7/7。
+  - `reader-colors` 11/11（解锁后复跑，含进入阅读模式/换配色/light 重载）；回归 `reader-typography` 10/10、`reader-target` 7/7。
   - `video-alpha-export` 12/12；回归 `video-frame-export` 17/17、`video-animation-export` 16/16、`video-pro-e2e.py canvas` 39/39、`video-pro-e2e.py export` 20/20。
   - `psd-16bit` 11/11；回归 `imagepro-e2e --section psd` 4/4。
   - `pptx-comments` 14/14；回归 `pptx-image-crop` 18/18、`pptx-export-images` 9/9、`pptx-export` 24/24。
   - `sidecar` 64/64（新增 vsdx/vsdm 与 readDocument Pages 断言）。
 - 快照：`workflowedit`（含 openTab/extract/switchTab/closeTab 行）、`agentarchive`、`readercolors`、`pptxcomments` 均可拍。
 - 构建：最终 Debug 构建零警告（Xcode 27.3 自动更新后 SDK 变更期间重编一次；CI/Release 仍固定 xcode-27/Xcode 27.1）。
-- 未跑项与原因：阅读模式前台 computed 样式/重载（锁屏），待用户解锁后可用 `bash tests/run-targeted.sh reader-colors` 复测；发版闸门（Release 增量 + 冒烟）与按需 190/agentEval 待用户说「发」后按 `docs/VERSION-PLANNING.md` 执行；Website 发版日清单（⑪）待发版当天逐项核。
+- 未跑项与原因：发版闸门（Release 增量 + 冒烟）与按需 190/agentEval 待用户说「发」后按 `docs/VERSION-PLANNING.md` 执行；Website 发版日清单（⑪）待发版当天逐项核。
 - 裁剪项：无（⑤ alpha spike 通过，未裁剪）。

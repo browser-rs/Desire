@@ -1163,11 +1163,12 @@ extension BrowserToolProvider {
                 ], required: ["percent"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "setSiteFont", description: "Adjust fonts for the current site: raise a minimum font size for text rendering too small, and/or set a default font family (font family only affects pages that don't set their own fonts; it won't break icon fonts). Applies per-site immediately. Omit a parameter to leave it unchanged; pass 0 / empty string to turn that part off for this site; pass followDefaults=true to clear both overrides.",
+                name: "setSiteFont", description: "Adjust fonts for the current site: raise a minimum font size for text rendering too small, scale text only without resizing images/layout (percent 75-200, 100 = off), and/or set a default font family (font family only affects pages that don't set their own fonts; it won't break icon fonts). Applies per-site immediately. Omit a parameter to leave it unchanged; pass 0 / 100 / empty string to turn that part off for this site; pass followDefaults=true to clear all overrides.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "minFontSize": AgentJSONSchemaValue(type: "number", description: "Minimum font size in px (0 = off for this site; clamped to 9-24)"),
+                    "textScale": AgentJSONSchemaValue(type: "number", description: "Text-only zoom percentage (75-200; 100 = off for this site)"),
                     "fontFamily": AgentJSONSchemaValue(type: "string", description: "Default font family, e.g. \"Songti SC\" (empty string = off)"),
-                    "followDefaults": AgentJSONSchemaValue(type: "boolean", description: "Clear both per-site overrides so the site follows global defaults again"),
+                    "followDefaults": AgentJSONSchemaValue(type: "boolean", description: "Clear all per-site overrides so the site follows global defaults again"),
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

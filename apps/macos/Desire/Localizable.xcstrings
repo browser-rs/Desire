@@ -165111,6 +165111,54 @@
           }
         }
       }
+    },
+    "Text Scale": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本缩放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字縮放"
+          }
+        }
+      }
+    },
+    "Scale text only without resizing images or layout widths (per site: the more menu ▸ Page Font…).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只缩放文字，不改变图片尺寸或页面布局宽度（按站点：更多菜单 ▸ Page Font…）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只縮放文字，不改變圖片尺寸或頁面版面寬度（依站點：更多選單 ▸ Page Font…）。"
+          }
+        }
+      }
+    },
+    "Minimum size raises text smaller than the limit. Text scale changes text size only and leaves images and layout widths unchanged. Font family only affects pages that do not set their own fonts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小字号会抬升小于下限的文字。文本缩放只改变文字大小，不改变图片和布局宽度。字体族只影响未自行指定字体的页面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小字號會抬升小於下限的文字。文字縮放只改變文字大小，不改變圖片和版面寬度。字體族只影響未自行指定字體的文字頁面。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

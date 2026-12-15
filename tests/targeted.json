@@ -2342,6 +2342,18 @@
         }
       ]
     },
+    "text-zoom": {
+      "what": "网页纯文本缩放（v0.9.28 ①-1）：textScale=150/90 只缩放文字不改图片/布局、动态节点、min+scale 组合、100 还原、站点隔离、桥/总览/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/text-zoom-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "webhook-replay": {
       "what": "Webhook 2.0（v0.9.28 ④-1）：时间戳防重放 + 多密钥轮换宽限（±300s/600s 重放缓存、rotate graceHours/retire/disable、旧任务兼容）",
       "checks": [

@@ -39,6 +39,7 @@ enum SettingsSync {
         number("defaultPageZoom", { $0.defaultPageZoom }, { s, v in s.defaultPageZoom = v }),
         number("defaultMinFontSize", { Double($0.defaultMinFontSize) }, { s, v in s.defaultMinFontSize = Int(v) }),
         text("defaultFontFamily", { $0.defaultFontFamily }, { s, v in s.defaultFontFamily = v }),
+        number("defaultTextScale", { Double($0.defaultTextScale) }, { s, v in s.defaultTextScale = SiteFont.clampTextScale(Int(v)) }),
         flag("warnDangerousDownloads", { $0.warnDangerousDownloads }, { s, v in s.warnDangerousDownloads = v }),
         rawEnum("startupBehavior", { $0.startupBehavior }, { s, v in s.startupBehavior = v }),
         rawEnum("autoPlayPolicy", { $0.autoPlayPolicy }, { s, v in s.autoPlayPolicy = v }),

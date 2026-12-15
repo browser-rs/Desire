@@ -26,6 +26,8 @@ struct SiteSettings: Codable {
     var minFontSize: Int?
     /// 站点级字体族（空串 = 本站不覆盖；nil = 跟随全局 `defaultFontFamily`）。
     var fontFamily: String?
+    /// 站点级纯文本缩放百分比（75–200，100 = 关闭；nil = 跟随全局 `defaultTextScale`）。
+    var textScale: Int?
     /// 站点级 JavaScript（v0.8.95 件 6）：nil = 跟随全局 `isJavaScriptEnabled`。
     var javaScript: Bool?
     /// 按站点暂停广告/追踪拦截（v0.9.19 ①-3）：nil = 不豁免（跟随全局）。
@@ -37,7 +39,7 @@ struct SiteSettings: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case zoom, darkMode, blockedSelectors, autoPlay, autoBilingual, muted
-        case minFontSize, fontFamily, javaScript, adBlockExempt
+        case minFontSize, fontFamily, textScale, javaScript, adBlockExempt
     }
 
     /// 手写解码（v0.9.19 F4）：`autoBilingual`/`muted` 是后加的**非 Optional**
@@ -55,6 +57,7 @@ struct SiteSettings: Codable {
         muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         minFontSize = try container.decodeIfPresent(Int.self, forKey: .minFontSize)
         fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily)
+        textScale = try container.decodeIfPresent(Int.self, forKey: .textScale)
         javaScript = try container.decodeIfPresent(Bool.self, forKey: .javaScript)
         adBlockExempt = try container.decodeIfPresent(Bool.self, forKey: .adBlockExempt)
     }

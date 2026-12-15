@@ -8918,6 +8918,38 @@ func testSiteFont() {
     check("字体：任一项开就激活",
           SiteFont(minFontSize: 12, fontFamily: "").isActive && SiteFont(minFontSize: 0, fontFamily: "Georgia").isActive)
     check("字体：档位表含关闭档", SiteFont.sizeChoices.first == 0 && SiteFont.familyChoices.first == "")
+    check("字体：文本缩放档位与范围（75…200、含 100 关闭）",
+          SiteFont.textScaleRange == 75...200
+          && SiteFont.defaultTextScale == 100
+          && SiteFont.textScaleChoices == [75, 90, 100, 110, 125, 150, 175, 200])
+    check("字体：clampTextScale 边界与钳制",
+          SiteFont.clampTextScale(75) == 75
+          && SiteFont.clampTextScale(200) == 200
+          && SiteFont.clampTextScale(150) == 150
+          && SiteFont.clampTextScale(10) == 75
+          && SiteFont.clampTextScale(-20) == 75
+          && SiteFont.clampTextScale(999) == 200)
+    check("字体：文本缩放默认 100 不激活",
+          !SiteFont(minFontSize: 0, fontFamily: "", textScale: 100).isActive
+          && SiteFont(minFontSize: 0, fontFamily: "", textScale: 150).isActive)
+    let scaledFollow = SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                                        defaultFamily: "", siteScale: nil, defaultScale: 150)
+    check("字体：站点无缩放跟随全局默认", scaledFollow.textScale == 150)
+    let scaledOverride = SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                                          defaultFamily: "", siteScale: 100, defaultScale: 150)
+    check("字体：站点 100 覆盖全局 150（本站关闭）", scaledOverride.textScale == 100)
+    check("字体：站点缩放越界被钳制",
+          SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                           defaultFamily: "", siteScale: 500, defaultScale: 150).textScale == 200
+          && SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                              defaultFamily: "", siteScale: 10, defaultScale: 150).textScale == 75)
+    check("字体：全局默认缩放越界也会归一",
+          SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                           defaultFamily: "", siteScale: nil, defaultScale: 999).textScale == 200
+          && SiteFont.resolve(siteMin: nil, siteFamily: nil, defaultMin: 0,
+                              defaultFamily: "", siteScale: nil, defaultScale: 1).textScale == 75)
+    check("字体：旧 resolve 调用默认缩放 100",
+          following.textScale == 100 && overridden.textScale == 100)
 }
 testSiteFont()
 
@@ -9676,7 +9708,8 @@ func testSiteSettingsOverviewCore() {
                                            blockedSelectorCount: 2, autoPlay: "block",
                                            autoBilingual: true, muted: true,
                                            minFontSize: 16, fontFamily: "Menlo",
-                                           javaScript: false, adBlockExempt: true),
+                                           javaScript: false, adBlockExempt: true,
+                                           textScale: 150),
         SiteSettingsOverviewCore.SiteInput(host: "b.test", zoom: 1.0),
     ]
     let prefs = [SiteSettingsOverviewCore.AgentPrefInput(
@@ -9696,6 +9729,7 @@ func testSiteSettingsOverviewCore() {
           && a.overrides.contains("blocked:2") && a.overrides.contains("autoplay:block")
           && a.overrides.contains("bilingual") && a.overrides.contains("muted")
           && a.overrides.contains("min-font:16") && a.overrides.contains("font:Menlo")
+          && a.overrides.contains("text-scale:150%")
           && a.overrides.contains("js:off") && a.overrides.contains("adblock-exempt"),
           "\(a.overrides)")
     check("站点总览：Agent 偏好徽标", a.agentFlags == ["agent-auto", "agent-confirm"])
@@ -26885,13 +26919,15 @@ func testSiteSettingsLegacyDecode() {
         eq("站点设置：旧存档 muted 兜默认", decoded.muted, false)
         eq("站点设置：旧存档保留缩放", decoded.zoom, 1.25)
         check("站点设置：旧存档深色保留", decoded.darkMode)
+        check("站点设置：旧存档缺 textScale 默认 nil", decoded.textScale == nil)
     } else {
         check("站点设置：旧存档可解码", false)
     }
-    let full = Data(#"{"zoom":1,"autoBilingual":true,"muted":true,"javaScript":false,"minFontSize":15}"#.utf8)
+    let full = Data(#"{"zoom":1,"autoBilingual":true,"muted":true,"javaScript":false,"minFontSize":15,"textScale":150}"#.utf8)
     if let decoded = try? JSONDecoder().decode(SiteSettings.self, from: full) {
         check("站点设置：新键解码", decoded.autoBilingual && decoded.muted
-              && decoded.javaScript == false && decoded.minFontSize == 15)
+              && decoded.javaScript == false && decoded.minFontSize == 15
+              && decoded.textScale == 150)
     } else {
         check("站点设置：新键解码", false)
     }
@@ -26900,9 +26936,11 @@ func testSiteSettingsLegacyDecode() {
     var round = SiteSettings(zoom: 2.0)
     round.muted = true
     round.autoPlay = .allow
+    round.textScale = 150
     if let data = try? JSONEncoder().encode(round),
        let back = try? JSONDecoder().decode(SiteSettings.self, from: data) {
-        check("站点设置：编解码往返", back.zoom == 2.0 && back.muted && back.autoPlay == .allow)
+        check("站点设置：编解码往返", back.zoom == 2.0 && back.muted
+              && back.autoPlay == .allow && back.textScale == 150)
     } else {
         check("站点设置：编解码往返", false)
     }

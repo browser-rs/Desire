@@ -710,7 +710,7 @@ final class AutomationServer {
         ep("GET", "/quickdial", "New-tab quick dial", example: "…/quickdial")
         ep("POST", "/quickdial/add", "Add dial", params: ["title:string", "url:string"], example: #"-d '{"title":"X","url":"https://a.b"}'"#)
         ep("POST", "/quickdial/delete", "Delete by URL", params: ["url:string"], example: #"-d '{"url":"https://a.b"}'"#)
-        ep("GET", "/site-settings", "Per-host zoom/darkMode/blockedSelectors/mute/autoBilingual", params: ["host:string"], example: "…/site-settings?host=example.com")
+        ep("GET", "/site-settings", "Per-host zoom/darkMode/blockedSelectors/mute/autoBilingual/fonts(textScale)", params: ["host:string"], example: "…/site-settings?host=example.com")
         ep("POST", "/site-settings/auto-bilingual", "Toggle automatic AI bilingual translation for a site", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/darkmode", "Set per-host dark mode", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/javascript", "Per-site JavaScript: {enabled:bool} or {follow:true} (v0.8.95)", params: ["host:string", "enabled?:bool", "follow?:bool"], example: #"-d '{"host":"example.com","enabled":false}'"#)
@@ -732,7 +732,7 @@ final class AutomationServer {
         ep("GET", "/popups/blocked", "Pop-ups blocked on this page (v0.9.21 ①-1): count since the last navigation + the policy in effect for the page host", params: ["index?:int"], example: "…/popups/blocked?index=0")
         ep("POST", "/popups/allow", "Always allow pop-ups for a host (site rule allow — overrides block-pop-ups; takes effect without a reload)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/site-settings/zoom", "Set per-host zoom", params: ["host:string", "zoom:double"], example: #"-d '{"host":"example.com","zoom":1.5}'"#)
-        ep("POST", "/site-settings/font", "Per-site fonts: minFontSize (0=off)/fontFamily (''=off)/null=follow default; re-injects immediately", params: ["host", "minFontSize?", "fontFamily?"], example: #"-d '{"host":"a.b","minFontSize":16}'"#)
+        ep("POST", "/site-settings/font", "Per-site fonts: minFontSize (0=off), textScale (75-200, 100=off), fontFamily (''=off), null/omitted=leave unchanged, textScale null=follow default; re-injects immediately", params: ["host", "minFontSize?", "textScale?", "fontFamily?"], example: #"-d '{"host":"a.b","minFontSize":16,"textScale":150}'"#)
         ep("POST", "/site-settings/autoplay", "Per-site auto-play override: mode allow|block|follow (follow = global / video-site default). Takes effect on the next webview (new tab).", params: ["host:string", "mode:string"], example: #"-d '{"host":"www.youtube.com","mode":"block"}'"#)
         ep("POST", "/site-settings/mute", "Per-site mute: pages on this host load muted (and the active tab is muted now)", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"a.b","enabled":true}'"#)
         ep("POST", "/site-settings/adblock", "Per-site ad/tracker blocking exemption (v0.9.19): true pauses both rule lists for this host on the next document commit", params: ["host:string", "exempt:bool"], example: #"-d '{"host":"a.b","exempt":true}'"#)
@@ -10727,6 +10727,39 @@ case ("GET", "/state"):
             return ["path": path, "host": host,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "sitefont" {
+            // 站点字体弹层（v0.9.28 ①-1 加 Text Scale Picker）：动作 no-op，只看布局。
+            guard let app = AppState.live else { return ["error": "app state not ready"] }
+            let host = "example.com"
+            let size = NSSize(width: max(360, width ?? 400), height: max(300, height ?? 360))
+            let hostView = NSHostingView(
+                rootView: AnyView(SiteFontSheet(
+                    host: host, store: app.siteSettingsStore, onReapply: {}))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("sitefont-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "host": host,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "imageanimation" {
             // 逐帧动画导出弹层（v0.9.21 ⑥-1）：动作 no-op，只看布局。
             let size = NSSize(width: max(320, width ?? 380), height: max(260, height ?? 320))
@@ -12392,6 +12425,7 @@ case ("GET", "/state"):
                 "zoom": store.zoom(for: host),
                 "darkMode": store.darkModeEnabled(for: host),
                 "minFontSize": font.minFontSize,
+                "textScale": font.textScale,
                 "fontFamily": font.fontFamily]
     }
 
@@ -12536,8 +12570,10 @@ case ("GET", "/state"):
                 "blockedSelectors": store.blockedSelectors(for: host),
                 // 生效值（站点覆盖或全局默认解析后）+ 站点显式值（null = 跟随默认）。
                 "minFontSize": font.minFontSize,
+                "textScale": font.textScale,
                 "fontFamily": font.fontFamily,
                 "siteMinFontSize": own.min.map { $0 as Any } ?? NSNull(),
+                "siteTextScale": own.scale.map { $0 as Any } ?? NSNull(),
                 "siteFontFamily": own.family.map { $0 as Any } ?? NSNull(),
                 // 自动播放：显式覆写（null = 跟随）+ 生效档位（含视频平台默认豁免）。
                 "siteAutoPlay": siteAutoPlay,
@@ -12781,6 +12817,15 @@ case ("GET", "/state"):
                 store.setMinFontSize(Int(value), for: host)
             }
         }
+        if body.keys.contains("textScale") {
+            if body["textScale"] is NSNull {
+                store.setTextScale(nil, for: host)
+            } else if let value = body["textScale"] as? Int {
+                store.setTextScale(value, for: host)
+            } else if let value = body["textScale"] as? Double {
+                store.setTextScale(Int(value), for: host)
+            }
+        }
         if body.keys.contains("fontFamily") {
             if body["fontFamily"] is NSNull {
                 store.setFontFamily(nil, for: host)
@@ -12797,8 +12842,10 @@ case ("GET", "/state"):
         return ["ok": true,
                 "host": host,
                 "minFontSize": font.minFontSize,
+                "textScale": font.textScale,
                 "fontFamily": font.fontFamily,
                 "siteMinFontSize": own.min.map { $0 as Any } ?? NSNull(),
+                "siteTextScale": own.scale.map { $0 as Any } ?? NSNull(),
                 "siteFontFamily": own.family.map { $0 as Any } ?? NSNull()]
     }
 

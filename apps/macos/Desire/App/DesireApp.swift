@@ -180,6 +180,7 @@ struct DesireApp: App {
                 permissionStore: appState.permissionStore,
                 historyStore: appState.historyStore,
                 privacyModeStore: appState.privacyModeStore,
+                siteSettingsStore: appState.siteSettingsStore,
                 shortcutStore: appState.system.keyboardShortcutStore
             )
             .frame(minWidth: 700, idealWidth: 900, minHeight: 480, idealHeight: 600)

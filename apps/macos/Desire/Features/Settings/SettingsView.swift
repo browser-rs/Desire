@@ -42,6 +42,7 @@ struct SettingsView: View {
         case autoplayDiagnostics
         case translation
         case storage
+        case sites
 
         var id: String { rawValue }
 
@@ -67,6 +68,7 @@ struct SettingsView: View {
             case .autoplayDiagnostics: "waveform.path.ecg"
             case .translation: "character.book.closed"
             case .storage: "internaldrive"
+            case .sites: "globe"
             }
         }
 
@@ -90,6 +92,7 @@ struct SettingsView: View {
             case .autoplayDiagnostics: "Autoplay Diagnostics"
             case .translation: "Translation"
             case .storage: "Storage"
+            case .sites: "Sites"
             }
         }
     }
@@ -106,6 +109,7 @@ struct SettingsView: View {
     @ObservedObject var permissionStore: PermissionStore
     @ObservedObject var historyStore: HistoryStore
     @ObservedObject var privacyModeStore: PrivacyModeStore
+    @ObservedObject var siteSettingsStore: SiteSettingsStore
     var shortcutStore: KeyboardShortcutStore
 
     /// 选中分区**提升到导航状态**（桥 `POST /settings/section` 可写）——
@@ -283,6 +287,9 @@ struct SettingsView: View {
             TranslationSettingsSection()
         case .storage:
             StorageSettingsSection()
+        case .sites:
+            SiteSettingsOverviewView(siteSettingsStore: siteSettingsStore,
+                                     permissionStore: permissionStore)
         }
     }
 }

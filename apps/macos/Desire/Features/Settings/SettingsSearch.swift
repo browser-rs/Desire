@@ -100,6 +100,10 @@ nonisolated enum SettingsSearch {
         .init(id: "storage.overview", section: "storage", title: "Storage",
               subtitle: "Disk use by type, cache cleanup and retention",
               keywords: ["存储", "磁盘", "缓存", "会话保留", "归档", "转存", "storage", "disk", "cache", "retention"]),
+        // Sites（v0.9.25 ①-1：全站覆盖总览）
+        .init(id: "sites.overview", section: "sites", title: "Sites",
+              subtitle: "Per-site overrides across browsing, Agent, permissions and memory",
+              keywords: ["站点", "网站设置", "站点覆盖", "权限", "缩放", "静音", "广告豁免", "不记忆", "sites", "site settings", "overrides", "per-site", "zoom", "permissions"]),
         // Agent
         .init(id: "ai.profiles", section: "ai", title: "Service Profiles",
               subtitle: "Endpoint, model and API key per service", keywords: ["服务", "档案", "端点", "API", "profiles", "endpoint"]),

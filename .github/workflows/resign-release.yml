@@ -1,0 +1,107 @@
+name: Resign release assets
+
+# 仅用仓库里的稳定签名密钥给已发布的双架构 zip 重签并覆盖上传（不构建）。
+# 2026-12-16：v0.9.27 本地构建时本机无 MACOS_SIGNING_P12，资产是 ad-hoc；
+# 应用内更新要求新包与运行中的 app 同证书签发，故用此任务用原 secrets 重签。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to re-sign (e.g. v0.9.27)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  resign:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing secret
+        env:
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+        run: |
+          set -euo pipefail
+          [ -n "${MACOS_SIGNING_P12:-}" ] || { echo "::error::MACOS_SIGNING_P12 missing"; exit 1; }
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          mkdir -p work/download work/dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "Desire-${TAG}-macos-*.zip" --dir work/download --clobber
+          ls -lh work/download
+
+      - name: Re-sign both architectures
+        env:
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+          MACOS_SIGNING_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_SIGNING_KEYCHAIN_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          [ -n "${MACOS_SIGNING_P12:-}" ] || { echo "::error::MACOS_SIGNING_P12 missing"; exit 1; }
+          : > work/dist/SHASUMS256.txt
+          for arch in arm64 x86_64; do
+            SRC="work/download/Desire-${TAG}-macos-${arch}.zip"
+            [ -f "$SRC" ] || { echo "::error::missing $SRC"; exit 1; }
+            DEST="$PWD/work/dist/Desire-${TAG}-macos-${arch}.zip"
+            rm -rf "work/unpack-$arch"
+            mkdir -p "work/unpack-$arch"
+            ditto -x -k "$SRC" "work/unpack-$arch"
+            APP="work/unpack-$arch/Desire.app"
+            [ -d "$APP" ] || { echo "::error::missing app after extract ($arch)"; exit 1; }
+            bash scripts/sign-app.sh "$APP"
+            codesign --verify --deep --strict "$APP"
+            if ! codesign -d -r- "$APP" 2>&1 | grep -q 'certificate root'; then
+              echo "::error::re-signed app is still not certificate-signed ($arch)"
+              exit 1
+            fi
+            SIDE="$APP/Contents/MacOS/desire-tools"
+            [ -x "$SIDE" ] || { echo "::error::sidecar missing ($arch)"; exit 1; }
+            codesign --verify --strict "$SIDE"
+            lipo -archs "$SIDE" | grep -qw "$arch" || { echo "::error::sidecar arch mismatch ($arch)"; exit 1; }
+            codesign -d -r- "$APP" 2>&1 | sed -n '1,3p'
+            ditto -c -k --norsrc --keepParent "$APP" "$DEST"
+            if unzip -l "$DEST" | grep -q '/\._'; then
+              echo "::error::AppleDouble (._) entries in $arch zip"
+              exit 1
+            fi
+            (cd work/dist && shasum -a 256 "Desire-${TAG}-macos-${arch}.zip" >> SHASUMS256.txt)
+          done
+          cat work/dist/SHASUMS256.txt
+
+      - name: Upload re-signed assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          for f in "work/dist/Desire-${TAG}-macos-arm64.zip" \
+                   "work/dist/Desire-${TAG}-macos-x86_64.zip" \
+                   "work/dist/SHASUMS256.txt"; do
+            OK=no
+            for attempt in 1 2 3 4; do
+              if gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY" --clobber; then
+                OK=yes
+                break
+              fi
+              echo "upload $f failed (attempt $attempt) — retrying"
+              sleep $((attempt * 10))
+            done
+            [ "$OK" = yes ] || { echo "::error::failed to upload $f"; exit 1; }
+          done
+
+      - name: Verify remote digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-release-assets.py "${{ inputs.tag }}" "$GITHUB_REPOSITORY" work/dist

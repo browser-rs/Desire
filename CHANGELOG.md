@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.26] - 2026-12-15
 ### Added
 
 - **工作流 2.1：条件分支与循环（v0.9.26 ③-1）**：工作流新增 if/else 与 repeat N（1–50、嵌套 ≤5、执行上限 500），可嵌套并在循环内使用断言；条件复用 7 种断言，循环体失败立即停止并保留失败步/截图/历史；编辑器显示缩进块与次数 Stepper，桥 `workflow/edit` 支持 `replace` 整份保存（编译校验配对/嵌套/断言/次数），`GET /workflow/list` 回显 repeatCount；旧工作流零迁移；E95 + `workflow-flow` 17/17。

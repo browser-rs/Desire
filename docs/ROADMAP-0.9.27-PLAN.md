@@ -677,7 +677,7 @@ llms.txt 与 tag 对齐；release.sh 同步 zh/en/llms/sitemap 版本字段，�
   - `archive-browser` 18/18；回归 `agent-find` 16/16、`archive-search` 17/17、`agent-json` 22/22。
   - `webhook-signature` 20/20；回归 `webhook-trigger` 14/14、`task-conditions` 15/15。
   - `reader-colors` 桥层 8/8（环境锁屏/无人在场，进入阅读模式的前台部分按约定退出码 3 跳过；`reader-typography` 同样桥层通过、前台跳过）；`reader-target` 7/7。
-  - `video-alpha-export` 12/12；回归 `video-frame-export` 17/17、`video-animation-export` 16/16。
+  - `video-alpha-export` 12/12；回归 `video-frame-export` 17/17、`video-animation-export` 16/16、`video-pro-e2e.py canvas` 39/39、`video-pro-e2e.py export` 20/20。
   - `psd-16bit` 11/11；回归 `imagepro-e2e --section psd` 4/4。
   - `pptx-comments` 14/14；回归 `pptx-image-crop` 18/18、`pptx-export-images` 9/9、`pptx-export` 24/24。
   - `sidecar` 64/64（新增 vsdx/vsdm 与 readDocument Pages 断言）。

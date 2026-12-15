@@ -10,10 +10,12 @@
 import json
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 import urllib.error
 import urllib.request
 
@@ -23,6 +25,8 @@ from e2e_guard import guard_single_dev_instance  # noqa: E402
 BASE = "http://127.0.0.1:8799"
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 FFPROBE = shutil.which("ffprobe") or "/opt/homebrew/bin/ffprobe"
+PROBE = pathlib.Path("/tmp/desire-animprobe")
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 checks = []
 
 
@@ -76,6 +80,43 @@ def wait_state(pred, timeout=15):
     return last
 
 
+def animprobe(path):
+    if not path.is_file():
+        return {}
+    out = subprocess.run([str(PROBE), str(path)], capture_output=True, text=True, timeout=60)
+    try:
+        return json.loads(out.stdout or "{}")
+    except json.JSONDecodeError:
+        return {}
+
+
+def apng_chunk(tag, data):
+    return (struct.pack(">I", len(data)) + tag + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+
+def animated_apng_bytes(width, height, colors, delays):
+    """最小 APNG 生成器：每帧纯色 + 独立延时（秒），供逐帧延时导入/导出断言。"""
+    png = bytearray(b"\x89PNG\r\n\x1a\n")
+    png += apng_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    png += apng_chunk(b"acTL", struct.pack(">II", len(colors), 0))
+    seq = 0
+    for index, (rgb, delay) in enumerate(zip(colors, delays)):
+        png += apng_chunk(b"fcTL", struct.pack(
+            ">IIIIIHHBB", seq, width, height, 0, 0,
+            max(1, int(round(delay * 1000))), 1000, 0, 0))
+        seq += 1
+        raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+        data = zlib.compress(raw)
+        if index == 0:
+            png += apng_chunk(b"IDAT", data)
+        else:
+            png += apng_chunk(b"fdAT", struct.pack(">I", seq) + data)
+            seq += 1
+    png += apng_chunk(b"IEND", b"")
+    return bytes(png)
+
+
 def close(tab_index):
     if tab_index is not None:
         try:
@@ -87,6 +128,8 @@ def close(tab_index):
 def main() -> int:
     guard_single_dev_instance()
     folder = pathlib.Path(tempfile.mkdtemp(prefix="desire-anim-"))
+    subprocess.run(["xcrun", "swiftc", "-O", str(ROOT / "tools" / "animprobe.swift"),
+                    "-o", str(PROBE)], check=True, capture_output=True)
     tabs = []
     try:
         for i, color in enumerate(("red", "green", "blue"), start=1):
@@ -128,15 +171,67 @@ def main() -> int:
                                     str(out)], capture_output=True, text=True, timeout=30)
             count = (probe.stdout.strip().split("\n") or ["0"])[0]
             ok("导出 GIF 实际帧数 3", count.strip() == "3", probe.stdout[:80])
+        # 逐帧延时（v0.9.25 ⑥-2）：源 APNG 三帧延时 0.05/0.2/0.05。
+        varying = folder / "varying.png"
+        varying.write_bytes(animated_apng_bytes(
+            64, 64, [(255, 0, 0), (0, 255, 0), (0, 0, 255)], [0.05, 0.2, 0.05]))
+        SESSION = wait_session(varying)
+        st_var = wait_state(lambda s: s.get("ok") is True and s.get("frameSequenceCount") == 3
+                            and s.get("frameDelayCount") == 3
+                            and s.get("uniform") is False)
+        got_delays = st_var.get("frameDelays") or []
+        ok("逐帧延时导入：state 带 frameDelays（0.05/0.2/0.05）且 uniform=false",
+           st_var.get("ok") is True and len(got_delays) == 3
+           and all(abs(a - b) < 0.02 for a, b in zip(got_delays, [0.05, 0.2, 0.05]))
+           and st_var.get("uniform") is False,
+           (got_delays, st_var.get("frameDelayCount"), st_var.get("uniform")))
+        vgif = folder / "varying.gif"
+        exported = edit({"action": "exportanimation", "path": str(vgif),
+                         "format": "gif", "frameDuration": 0.5, "loop": 0})
+        info = animprobe(vgif)
+        ok("导出 GIF 使用源逐帧延时（读回 0.05/0.2/0.05）",
+           exported.get("ok") is True and exported.get("uniform") is False
+           and len(exported.get("frameDelays") or []) == 3
+           and info.get("frames") == 3
+           and all(abs(a - b) < 0.03
+                   for a, b in zip(info.get("delays") or [0, 0, 0], [0.05, 0.2, 0.05])),
+           (exported, info))
+        vpng = folder / "varying-export.png"
+        exported = edit({"action": "exportanimation", "path": str(vpng),
+                         "format": "apng", "frameDuration": 0.5, "loop": 0})
+        info = animprobe(vpng)
+        ok("导出 APNG 使用源逐帧延时（读回 0.05/0.2/0.05）",
+           exported.get("ok") is True and exported.get("uniform") is False
+           and info.get("frames") == 3
+           and all(abs(a - b) < 0.02
+                   for a, b in zip(info.get("delays") or [0, 0, 0], [0.05, 0.2, 0.05])),
+           (exported, info))
+        unigif = folder / "uniform.gif"
+        exported = edit({"action": "exportanimation", "path": str(unigif),
+                         "format": "gif", "frameDuration": 0.3, "loop": 0,
+                         "uniform": True})
+        info = animprobe(unigif)
+        ok("uniform=true 强制统一时长且返回 frameDelays=null",
+           exported.get("ok") is True and exported.get("uniform") is True
+           and exported.get("frameDelays") is None
+           and info.get("frames") == 3
+           and all(abs(d - 0.3) < 0.03 for d in info.get("delays") or []),
+           (exported, info))
+        ok("uniform 导出弹层仍可拍（含 Use source timing 开关）",
+           call("GET", "/panel/snapshot?name=imageanimation", timeout=60)
+               .get("path", "") != "")
+
         # 普通 PNG 行为不变
         png = folder / "plain.png"
         shutil.copy(folder / "f1.png", png)
         SESSION = wait_session(png)
         st2 = wait_state(lambda s: s.get("ok") is True and len(s.get("layers") or []) == 1
                          and "frameSequenceCount" in s)
-        ok("普通 PNG 仍为 1 层无帧序列",
+        ok("普通 PNG 仍为 1 层无帧序列且无逐帧延时",
            st2.get("ok") is True and len(st2.get("layers") or []) == 1
-           and st2.get("frameSequenceCount") == 0, st2.get("frameSequenceCount"))
+           and st2.get("frameSequenceCount") == 0
+           and st2.get("frameDelayCount") == 0 and st2.get("uniform") is True,
+           (st2.get("frameSequenceCount"), st2.get("frameDelayCount")))
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     failed = [label for label, good in checks if not good]

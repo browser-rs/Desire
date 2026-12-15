@@ -181,7 +181,8 @@ final class ImageEditorSession: ObservableObject {
                 sourceName: resolved).get()
             let duration = plan?.frameDuration ?? 0.1
             document = ImageEditorDocument(image: animated.frames[0], name: resolved)
-            document.importAnimatedFrames(animated.frames, frameDuration: duration)
+            document.importAnimatedFrames(animated.frames, frameDuration: duration,
+                                          frameDelays: plan?.frameDelays)
             pendingAnimatedNotice = String(localized: "Imported \(animated.frames.count) frames — use Frame Animation to export")
         } else if ImageTransforms.animatedFrameCount(from: fileURL) > AnimatedFrameImportCore.maxFrames,
                   let image = ImageTransforms.load(from: fileURL) {

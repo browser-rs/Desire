@@ -27,6 +27,8 @@ nonisolated struct FrameAnimationCore {
         /// 0 = 无限循环。
         var loop: Int
         var format: Format
+        /// 逐帧延时（秒，v0.9.25 ⑥-2）；nil = 用 frameDuration 统一时长。
+        var frameDelays: [Double]? = nil
     }
 
     enum Failure: String, Error, Equatable {
@@ -34,6 +36,7 @@ nonisolated struct FrameAnimationCore {
         case tooManyFrames = "too many frames (limit 120)"
         case invalidDuration = "frame duration must be 0.02–10 seconds"
         case invalidLoop = "loop count must be 0–1000 (0 = forever)"
+        case invalidDelay = "per-frame delays must be 0.02–10 seconds and match the frame count"
     }
 
     static let maxFrames = 120
@@ -49,6 +52,16 @@ nonisolated struct FrameAnimationCore {
                      frameDuration: Double,
                      loop: Int,
                      format: Format) -> Result<Plan, Failure> {
+        plan(layers: layers, order: order, frameDuration: frameDuration,
+             loop: loop, format: format, frameDelays: nil)
+    }
+
+    static func plan(layers: [(id: UUID, visible: Bool)],
+                     order: FrameOrder,
+                     frameDuration: Double,
+                     loop: Int,
+                     format: Format,
+                     frameDelays: [Double]?) -> Result<Plan, Failure> {
         guard frameDuration.isFinite, frameDuration >= minDuration, frameDuration <= maxDuration else {
             return .failure(.invalidDuration)
         }
@@ -59,14 +72,26 @@ nonisolated struct FrameAnimationCore {
         guard !visible.isEmpty else { return .failure(.noVisibleLayers) }
         guard visible.count <= maxFrames else { return .failure(.tooManyFrames) }
         let ordered = order == .bottomUp ? visible : visible.reversed()
+        let validatedDelays: [Double]?
+        switch validateDelays(frameDelays, count: ordered.count) {
+        case .success(let value): validatedDelays = value
+        case .failure(let error): return .failure(error)
+        }
         return .success(Plan(layerIDs: Array(ordered), frameDuration: frameDuration,
-                             loop: loop, format: format))
+                             loop: loop, format: format, frameDelays: validatedDelays))
     }
 
     /// 显式帧序列计划（v0.9.24 ⑥-1）：按给定图层 id 顺序（topDown 反向），
     /// 不依赖可见性；校验参数与帧数上限与 `plan` 同口径。
     static func planExplicit(frameIDs: [UUID], order: FrameOrder, frameDuration: Double,
                              loop: Int, format: Format) -> Result<Plan, Failure> {
+        planExplicit(frameIDs: frameIDs, order: order, frameDuration: frameDuration,
+                     loop: loop, format: format, frameDelays: nil)
+    }
+
+    static func planExplicit(frameIDs: [UUID], order: FrameOrder, frameDuration: Double,
+                             loop: Int, format: Format,
+                             frameDelays: [Double]?) -> Result<Plan, Failure> {
         guard frameDuration.isFinite, frameDuration >= minDuration, frameDuration <= maxDuration else {
             return .failure(.invalidDuration)
         }
@@ -74,13 +99,36 @@ nonisolated struct FrameAnimationCore {
         guard !frameIDs.isEmpty else { return .failure(.noVisibleLayers) }
         guard frameIDs.count <= maxFrames else { return .failure(.tooManyFrames) }
         let ordered = order == .bottomUp ? frameIDs : frameIDs.reversed()
+        let validatedDelays: [Double]?
+        switch validateDelays(frameDelays, count: ordered.count) {
+        case .success(let value): validatedDelays = value
+        case .failure(let error): return .failure(error)
+        }
         return .success(Plan(layerIDs: Array(ordered), frameDuration: frameDuration,
-                             loop: loop, format: format))
+                             loop: loop, format: format, frameDelays: validatedDelays))
+    }
+
+    /// nil = 不启用逐帧延时；非 nil 必须长度匹配、每项有限且在 0.02…10 内（不静默钳制）。
+    private static func validateDelays(_ delays: [Double]?, count: Int)
+        -> Result<[Double]?, Failure> {
+        guard let delays else { return .success(nil) }
+        guard delays.count == count else { return .failure(.invalidDelay) }
+        for value in delays {
+            guard value.isFinite, value >= minDuration, value <= maxDuration else {
+                return .failure(.invalidDelay)
+            }
+        }
+        return .success(delays)
     }
 
     /// 一帧的延时（厘秒）：四舍五入并抬到 2 以上。
     static func delayCentiseconds(_ frameDuration: Double) -> Int {
         let clamped = min(max(frameDuration, minDuration), maxDuration)
         return max(minDelayCentiseconds, Int((clamped * 100).rounded()))
+    }
+
+    /// 逐帧延时 → GIF 厘秒数组（v0.9.25 ⑥-2）。
+    static func delayCentiseconds(_ delays: [Double]) -> [Int] {
+        delays.map { delayCentiseconds($0) }
     }
 }

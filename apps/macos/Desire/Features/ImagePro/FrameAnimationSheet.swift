@@ -5,23 +5,31 @@ import SwiftUI
 struct FrameAnimationSheet: View {
     let visibleLayers: Int
     var suggestedDuration: Double? = nil
+    /// 导入保留的逐帧延时（v0.9.25 ⑥-2）：非 nil 时显示「Use source timing」开关。
+    var sourceDelays: [Double]? = nil
     var onCancel: () -> Void
-    var onExport: (FrameAnimationCore.Format, FrameAnimationCore.FrameOrder, Double, Int) -> Void
+    var onExport: (FrameAnimationCore.Format, FrameAnimationCore.FrameOrder,
+                   Double, Int, Bool) -> Void
 
     @State private var format: FrameAnimationCore.Format = .gif
     @State private var order: FrameAnimationCore.FrameOrder = .bottomUp
     @State private var frameDuration: Double
     @State private var loopForever = true
     @State private var loopCount = 3
+    @State private var useSourceTiming: Bool
 
     init(visibleLayers: Int, suggestedDuration: Double? = nil,
+         sourceDelays: [Double]? = nil,
          onCancel: @escaping () -> Void,
-         onExport: @escaping (FrameAnimationCore.Format, FrameAnimationCore.FrameOrder, Double, Int) -> Void) {
+         onExport: @escaping (FrameAnimationCore.Format, FrameAnimationCore.FrameOrder,
+                              Double, Int, Bool) -> Void) {
         self.visibleLayers = visibleLayers
         self.suggestedDuration = suggestedDuration
+        self.sourceDelays = sourceDelays
         self.onCancel = onCancel
         self.onExport = onExport
         _frameDuration = State(initialValue: min(1, max(0.02, suggestedDuration ?? 0.1)))
+        _useSourceTiming = State(initialValue: sourceDelays != nil)
     }
 
     var body: some View {
@@ -59,11 +67,23 @@ struct FrameAnimationSheet: View {
                 .pickerStyle(.segmented)
             }
 
+            if sourceDelays != nil {
+                HStack(spacing: 8) {
+                    Toggle(String(localized: "Use source timing"), isOn: $useSourceTiming)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("image.anim.useSource")
+                    Text(String(localized: "Per-frame timing from import"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
             HStack(spacing: 8) {
                 Text(String(localized: "Frame duration"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 Slider(value: $frameDuration, in: 0.02...1, step: 0.01)
+                    .disabled(sourceDelays != nil && useSourceTiming)
                 Text(String(format: "%.2f s", frameDuration))
                     .font(.system(size: 11, design: .monospaced))
                     .frame(width: 52, alignment: .trailing)
@@ -94,7 +114,8 @@ struct FrameAnimationSheet: View {
                 Button(String(localized: "Cancel")) { onCancel() }
                     .keyboardShortcut(.cancelAction)
                 Button(String(localized: "Export")) {
-                    onExport(format, order, frameDuration, loopForever ? 0 : loopCount)
+                    let useSource = sourceDelays != nil && useSourceTiming
+                    onExport(format, order, frameDuration, loopForever ? 0 : loopCount, useSource)
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -109,5 +130,6 @@ struct FrameAnimationSheet: View {
 }
 
 #Preview {
-    FrameAnimationSheet(visibleLayers: 3, onCancel: {}, onExport: { _, _, _, _ in })
+    FrameAnimationSheet(visibleLayers: 3, sourceDelays: [0.05, 0.2, 0.05],
+                        onCancel: {}, onExport: { _, _, _, _, _ in })
 }

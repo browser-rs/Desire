@@ -18,6 +18,8 @@ enum FrameAnimationExport {
         let frameDuration: Double
         let loop: Int
         let usedFFmpeg: Bool
+        /// 逐帧延时（v0.9.25 ⑥-2）；nil = 统一帧时长。
+        let frameDelays: [Double]?
     }
 
     enum Failure: LocalizedError {
@@ -50,6 +52,7 @@ enum FrameAnimationExport {
                        order: FrameAnimationCore.FrameOrder,
                        frameDuration: Double,
                        loop: Int,
+                       frameDelays: [Double]? = nil,
                        to url: URL) throws -> Result {
         let plan: FrameAnimationCore.Plan
         // 动图导入的帧序列优先（v0.9.24 ⑥-1）：只保留仍存在的图层，不依赖可见性。
@@ -58,14 +61,15 @@ enum FrameAnimationExport {
         if sequence.count >= 2 {
             switch FrameAnimationCore.planExplicit(
                 frameIDs: sequence, order: order, frameDuration: frameDuration,
-                loop: loop, format: format) {
+                loop: loop, format: format, frameDelays: frameDelays) {
             case .failure(let failure): throw Failure.plan(failure)
             case .success(let success): plan = success
             }
         } else {
             switch FrameAnimationCore.plan(
                 layers: document.layers.map { ($0.id, $0.isVisible) },
-                order: order, frameDuration: frameDuration, loop: loop, format: format) {
+                order: order, frameDuration: frameDuration, loop: loop, format: format,
+                frameDelays: frameDelays) {
             case .failure(let failure): throw Failure.plan(failure)
             case .success(let success): plan = success
             }
@@ -102,14 +106,18 @@ enum FrameAnimationExport {
             try writePNG(image, to: frameURL)
             frames.append(frameURL)
         }
-        let delay = FrameAnimationCore.delayCentiseconds(plan.frameDuration)
+        let uniformDelay = FrameAnimationCore.delayCentiseconds(plan.frameDuration)
+        let delays = plan.frameDelays.map { FrameAnimationCore.delayCentiseconds($0) }
+            ?? frames.map { _ in uniformDelay }
         do {
-            let result = try GIFEncoder.encode(frames: frames, delays: frames.map { _ in delay },
-                                               to: url, ffmpeg: FFmpegExporter.locate())
+            let result = try GIFEncoder.encode(frames: frames, delays: delays,
+                                               to: url, ffmpeg: FFmpegExporter.locate(),
+                                               loop: plan.loop)
             return Result(url: result.url, format: .gif, frames: result.frames,
                           width: result.width, height: result.height,
                           frameDuration: plan.frameDuration, loop: plan.loop,
-                          usedFFmpeg: result.usedFFmpeg)
+                          usedFFmpeg: result.usedFFmpeg,
+                          frameDelays: plan.frameDelays)
         } catch {
             throw Failure.encodeFailed(error.localizedDescription)
         }
@@ -117,37 +125,20 @@ enum FrameAnimationExport {
 
     private static func writeAPNG(images: [CGImage], plan: FrameAnimationCore.Plan,
                                   to url: URL) throws -> Result {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
-        let partial = url.deletingPathExtension().appendingPathExtension("partial")
-            .appendingPathExtension(plan.format.fileExtension == "apng" ? "png" : plan.format.fileExtension)
-        try? FileManager.default.removeItem(at: partial)
-        guard let destination = CGImageDestinationCreateWithURL(
-            partial as CFURL, UTType.png.identifier as CFString, images.count, nil) else {
-            throw Failure.encodeFailed(String(localized: "The APNG file could not be created."))
-        }
-        CGImageDestinationSetProperties(destination, [
-            kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGLoopCount: plan.loop],
-        ] as CFDictionary)
-        for image in images {
-            CGImageDestinationAddImage(destination, image, [
-                kCGImagePropertyPNGDictionary: [
-                    kCGImagePropertyAPNGDelayTime: plan.frameDuration,
-                ],
-            ] as CFDictionary)
-        }
-        guard CGImageDestinationFinalize(destination) else {
-            try? FileManager.default.removeItem(at: partial)
-            throw Failure.encodeFailed(String(localized: "The APNG file could not be finalized."))
-        }
-        try? FileManager.default.removeItem(at: url)
-        try FileManager.default.moveItem(at: partial, to: url)
-        guard let first = images.first else {
-            throw Failure.plan(.noVisibleLayers)
+        guard let first = images.first else { throw Failure.plan(.noVisibleLayers) }
+        do {
+            // 共享 writer（v0.9.25 ⑤-1 抽出）：行为与原来完全一致（.partial.png → 改名）。
+            let delays = plan.frameDelays
+                ?? Array(repeating: plan.frameDuration, count: images.count)
+            try AnimationImageWriter.writeAPNG(images: images, delays: delays,
+                                               loop: plan.loop, to: url)
+        } catch {
+            throw Failure.encodeFailed(error.localizedDescription)
         }
         return Result(url: url, format: .apng, frames: images.count,
                       width: first.width, height: first.height,
-                      frameDuration: plan.frameDuration, loop: plan.loop, usedFFmpeg: false)
+                      frameDuration: plan.frameDuration, loop: plan.loop, usedFFmpeg: false,
+                      frameDelays: plan.frameDelays)
     }
 
     private static func writePNG(_ image: CGImage, to url: URL) throws {

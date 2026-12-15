@@ -1310,16 +1310,27 @@ enum ImageEditorCommands {
                 let frameDuration = Self.number(body["frameDuration"])
                     ?? Self.number(body["duration"]) ?? 0.1
                 let loop = Int(Self.number(body["loop"]) ?? 0)
+                let useUniform = (body["uniform"] as? Bool) == true
+                let delays = useUniform ? nil : document.frameDelays
                 do {
                     let result = try FrameAnimationExport.export(
                         document: document, format: format, order: order,
-                        frameDuration: frameDuration, loop: loop,
+                        frameDuration: frameDuration, loop: loop, frameDelays: delays,
                         to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
-                    return ["ok": true, "path": result.url.path,
-                            "format": result.format.rawValue, "frames": result.frames,
-                            "width": result.width, "height": result.height,
-                            "frameDuration": result.frameDuration, "loop": result.loop,
-                            "usedFFmpeg": result.usedFFmpeg]
+                    var payload: [String: Any] = [
+                        "ok": true, "path": result.url.path,
+                        "format": result.format.rawValue, "frames": result.frames,
+                        "width": result.width, "height": result.height,
+                        "frameDuration": result.frameDuration, "loop": result.loop,
+                        "usedFFmpeg": result.usedFFmpeg,
+                        "uniform": result.frameDelays == nil,
+                    ]
+                    if let frameDelays = result.frameDelays {
+                        payload["frameDelays"] = frameDelays
+                    } else {
+                        payload["frameDelays"] = NSNull()
+                    }
+                    return payload
                 } catch {
                     return ["error": error.localizedDescription]
                 }
@@ -2080,12 +2091,28 @@ enum ImageEditorCommands {
                   let mode = LayerStackCore.Mode(rawValue: modeRaw) else {
                 return ["error": "stack needs mode mean|median|max|min|sharpest"]
             }
-            guard let newID = document.alignAndStackSelectedLayers(
-                mode: mode, align: body["align"] as? Bool ?? true) else {
+            let alignFlag: Bool
+            if let flag = body["align"] as? Bool {
+                alignFlag = flag
+            } else if let raw = body["align"] as? String {
+                alignFlag = !["off", "none", "false"].contains(raw.lowercased())
+            } else {
+                alignFlag = true
+            }
+            let transformFlag = (body["transform"] as? Bool)
+                ?? ((body["align"] as? String)?.lowercased() == "full")
+            guard let outcome = document.alignAndStackSelectedLayersDetailed(
+                mode: mode, align: alignFlag, transform: transformFlag) else {
                 return ["error": "stack needs 2+ selected pixel layers (alignment may also reject low-texture references)"]
             }
-            return ["ok": true, "layer": newID.uuidString,
-                    "layers": document.layers.count]
+            let transforms: [[String: Any]] = outcome.transforms.map { item in
+                ["dx": item.dx, "dy": item.dy,
+                 "rotation": item.rotationDegrees, "scale": item.scale,
+                 "confidence": item.confidence]
+            }
+            return ["ok": true, "layer": outcome.layerID.uuidString,
+                    "layers": document.layers.count,
+                    "transform": transformFlag, "transforms": transforms]
         case "flatten":
             document.flattenLayers()
             return ["ok": true, "layers": document.layers.count]
@@ -2443,6 +2470,9 @@ enum ImageEditorCommands {
             "previewing": document.previewAdjust != nil || document.previewFilter != nil,
             "layers": layers,
             "frameSequenceCount": document.frameSequence?.count ?? 0,
+            "frameDelayCount": document.frameDelays?.count ?? 0,
+            "uniform": document.frameDelays == nil,
+            "frameDelays": document.frameDelays ?? [],
             // 多窗口会话清单：AI/脚本据此发现全部打开的编辑器，再用
             // session=<id> / file=<路径> 定向（缺省仍打 active）。
             "sessions": ImageEditorSession.liveSessions.map { s in

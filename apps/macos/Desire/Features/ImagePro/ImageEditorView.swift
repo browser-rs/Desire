@@ -28,6 +28,7 @@ struct ImageEditorView: View {
     @State private var showExportSheet = false
     /// 逐帧动画导出弹层（v0.9.21 ⑥-1）。
     @State private var showFrameAnimationSheet = false
+    @State private var showStackSheet = false
     @State private var showPrintSheet = false
     @State private var showAI = false
     @State private var showTextStyle = false
@@ -398,6 +399,11 @@ struct ImageEditorView: View {
                     showImageSize = true
                 }
                 Divider()
+                Button(String(localized: "Align & Stack…")) { showStackSheet = true }
+                    .disabled(session.document.layers.filter {
+                        session.document.selectedLayerIDs.contains($0.id) && !$0.isAdjustment
+                    }.count < 2)
+                Divider()
                 Button(String(localized: "Revert All")) {
                     if session.document.restoreOriginal() {
                         session.canvas.updateContent(
@@ -447,11 +453,36 @@ struct ImageEditorView: View {
                     visibleLayers: session.document.frameSequence?.count
                         ?? session.document.layers.filter(\.isVisible).count,
                     suggestedDuration: session.document.suggestedFrameAnimationDuration,
+                    sourceDelays: session.document.frameDelays,
                     onCancel: { showFrameAnimationSheet = false },
-                    onExport: { format, order, duration, loop in
+                    onExport: { format, order, duration, loop, useSourceTiming in
                         showFrameAnimationSheet = false
                         exportFrameAnimation(format: format, order: order,
-                                             frameDuration: duration, loop: loop)
+                                             frameDuration: duration, loop: loop,
+                                             frameDelays: useSourceTiming
+                                                ? session.document.frameDelays : nil)
+                    })
+            }
+            .sheet(isPresented: $showStackSheet) {
+                LayerStackSheet(
+                    selectedCount: session.document.layers.filter {
+                        session.document.selectedLayerIDs.contains($0.id) && !$0.isAdjustment
+                    }.count,
+                    onCancel: { showStackSheet = false },
+                    onStack: { mode, align, transform in
+                        showStackSheet = false
+                        Task { @MainActor in
+                            let result = await ImageEditorCommands.apply(
+                                ["action": "layer", "op": "stack",
+                                 "mode": mode.rawValue, "align": align,
+                                 "transform": transform],
+                                session: session)
+                            if let error = result["error"] as? String {
+                                session.flash(error)
+                            } else {
+                                session.flash(String(localized: "Aligned and stacked layers"))
+                            }
+                        }
                     })
             }
             .popover(isPresented: $showExportSheet, arrowEdge: .bottom) {
@@ -1386,7 +1417,8 @@ struct ImageEditorView: View {
     /// 逐帧动画导出（v0.9.21 ⑥-1）：先选格式/时长/循环，再选保存位置。
     private func exportFrameAnimation(format: FrameAnimationCore.Format,
                                       order: FrameAnimationCore.FrameOrder,
-                                      frameDuration: Double, loop: Int) {
+                                      frameDuration: Double, loop: Int,
+                                      frameDelays: [Double]? = nil) {
         let panel = NSSavePanel()
         let stem = session.fileURL.map { $0.deletingPathExtension().lastPathComponent }
             ?? session.displayName
@@ -1397,7 +1429,7 @@ struct ImageEditorView: View {
         do {
             let result = try FrameAnimationExport.export(
                 document: session.document, format: format, order: order,
-                frameDuration: frameDuration, loop: loop, to: url)
+                frameDuration: frameDuration, loop: loop, frameDelays: frameDelays, to: url)
             session.flash(String(format: String(localized: "Exported %lld frame(s) as %@"),
                                  result.frames, format.rawValue.uppercased()))
         } catch {

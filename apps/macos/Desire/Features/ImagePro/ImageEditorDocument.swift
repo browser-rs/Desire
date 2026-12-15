@@ -75,6 +75,8 @@ final class ImageEditorDocument: ObservableObject {
     @Published private(set) var frameSequence: [UUID]? = nil
     /// 导入动图的源帧间隔（供帧动画面板预填；nil = 用面板默认）。
     @Published private(set) var suggestedFrameAnimationDuration: Double? = nil
+    /// 动图导入保留的逐帧延时（秒，v0.9.25 ⑥-2）；nil = 统一帧时长。
+    @Published private(set) var frameDelays: [Double]? = nil
     @Published private(set) var isDirty = false
     /// 调整/滤镜的实时预览（不落库、不进历史；保存/导出不含预览）。
     @Published private(set) var previewAdjust: ImageAdjustParams?
@@ -292,7 +294,8 @@ final class ImageEditorDocument: ObservableObject {
 
     /// 用多帧图替换文档（v0.9.24 ⑥-1）：每帧一个像素层（首帧可见，其余隐藏），
     /// 帧顺序写入 `frameSequence` 供帧动画导出使用；普通编辑/撤销从该初始状态开始。
-    func importAnimatedFrames(_ frames: [CGImage], frameDuration: Double) {
+    func importAnimatedFrames(_ frames: [CGImage], frameDuration: Double,
+                              frameDelays: [Double]? = nil) {
         guard let first = frames.first, frames.count > 1 else { return }
         canvasSize = CGSize(width: first.width, height: first.height)
         pixelFormat = ImagePixelFormat.inferred(from: first)
@@ -310,6 +313,9 @@ final class ImageEditorDocument: ObservableObject {
         frameSequence = layers.map(\.id)
         suggestedFrameAnimationDuration = min(FrameAnimationCore.maxDuration,
                                               max(FrameAnimationCore.minDuration, frameDuration))
+        self.frameDelays = frameDelays.flatMap {
+            AnimatedFrameImportCore.perFrameDelays($0, count: frames.count)
+        }
         originalImage = first
         originalName = "Frame 1"
         cropRect = nil
@@ -745,6 +751,9 @@ final class ImageEditorDocument: ObservableObject {
         compositeCache = nil
         displayCache = nil
         originalImage = nil
+        frameSequence = nil
+        frameDelays = nil
+        suggestedFrameAnimationDuration = nil
         isDirty = false
         revision += 1
     }
@@ -1235,10 +1244,21 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
-    /// 自动对齐 + 堆栈（v0.9.20 ⑥-1）：选中的像素层各自渲染成画布位图，
-    /// 以第一层为基准做 SAD 平移对齐（LayerStackCore），按模式逐像素合成
+    struct StackResult {
+        let layerID: UUID
+        let transforms: [LayerStackCore.Transform]
+    }
+
+    /// 自动对齐 + 堆栈（v0.9.20 ⑥-1；v0.9.25 ⑥-1 增加旋转/缩放校正）：
+    /// 选中的像素层各自渲染成画布位图，以第一层为基准对齐，按模式逐像素合成
     /// 一个**新图层**插在最上层；原图层保持不动。一次 undo。返回新层 id。
+    @discardableResult
     func alignAndStackSelectedLayers(mode: LayerStackCore.Mode, align: Bool) -> UUID? {
+        alignAndStackSelectedLayersDetailed(mode: mode, align: align, transform: false)?.layerID
+    }
+
+    func alignAndStackSelectedLayersDetailed(mode: LayerStackCore.Mode, align: Bool,
+                                             transform: Bool) -> StackResult? {
         let selected = layers.indices.filter {
             selectedLayerIDs.contains(layers[$0].id) && bitmaps[layers[$0].id] != nil
         }
@@ -1248,46 +1268,107 @@ final class ImageEditorDocument: ObservableObject {
         guard w > 0, h > 0 else { return nil }
 
         // 渲染每层画布位图（先烘参数，再画到画布尺寸——与 mergeDown 同法）。
+        // transform=true 用合成器单独渲染该层：包含 rotation/scale/offset；
+        // transform=false 保持旧行为（只按 offset 平移，兼容旧桥/测试）。
         var canvases: [CGImage] = []
-        var renderIndices: [Int] = []
         for index in selected {
             bakeForMerge(at: index)
-            guard let bitmap = bitmaps[layers[index].id],
-                  let ctx = ImagePixelFormat.of(bitmap).makeContext(width: w, height: h) else {
-                continue
+            guard let bitmap = bitmaps[layers[index].id] else { continue }
+            let rendered: CGImage?
+            if transform {
+                var solo = layers[index]
+                solo.isVisible = true
+                solo.opacity = 1
+                solo.fillOpacity = 1
+                solo.blend = .normal
+                solo.groupID = nil
+                solo.clipsToLayerBelow = nil
+                rendered = ImageEditorRaster.composite(
+                    layers: [solo], bitmaps: bitmaps, size: size, masks: masks,
+                    format: ImagePixelFormat(space: pixelFormat.space, bitDepth: 8))
+            } else {
+                guard let ctx = ImagePixelFormat.of(bitmap).makeContext(width: w, height: h) else {
+                    continue
+                }
+                let layer = layers[index]
+                ctx.draw(bitmap, in: CGRect(x: layer.offset.width,
+                                            y: -layer.offset.height,
+                                            width: CGFloat(w), height: CGFloat(h)))
+                rendered = ctx.makeImage()
             }
-            let layer = layers[index]
-            ctx.draw(bitmap, in: CGRect(x: layer.offset.width,
-                                        y: -layer.offset.height,
-                                        width: CGFloat(w), height: CGFloat(h)))
-            guard let rendered = ctx.makeImage() else { continue }
-            canvases.append(rendered)
-            renderIndices.append(index)
+            if let rendered { canvases.append(rendered) }
         }
         guard canvases.count >= 2 else { return nil }
 
-        // 对齐：第一层为基准，其余求平移（canvas 坐标）。
-        var shifts: [(dx: Int, dy: Int)] = [(0, 0)]
+        var stackCanvases = canvases
+        var shifts: [(dx: Int, dy: Int)] = Array(repeating: (0, 0), count: canvases.count)
+        var transforms = Array(repeating: LayerStackCore.Transform.identity, count: canvases.count)
         if align {
             let baseGray = LayerStackCore.grayscale(canvases[0])
-            for image in canvases.dropFirst() {
-                let gray = LayerStackCore.grayscale(image)
-                switch LayerStackCore.align(base: baseGray, layer: gray) {
-                case .success(let alignment):
-                    shifts.append((alignment.dx, alignment.dy))
-                case .failure:
-                    return nil
+            if transform {
+                let rgba8 = ImagePixelFormat(space: pixelFormat.space, bitDepth: 8)
+                for index in 1..<canvases.count {
+                    let gray = LayerStackCore.grayscale(canvases[index])
+                    let estimated: LayerStackCore.Transform
+                    switch LayerStackCore.alignSimilarity(base: baseGray, layer: gray) {
+                    case .success(let value):
+                        estimated = value
+                    case .failure:
+                        // 低置信度回退到既有平移对齐，不让原本能跑通的堆栈失败。
+                        switch LayerStackCore.align(base: baseGray, layer: gray) {
+                        case .success(let alignment):
+                            estimated = LayerStackCore.Transform(
+                                dx: -Double(alignment.dx), dy: -Double(alignment.dy),
+                                rotationDegrees: 0, scale: 1, confidence: alignment.confidence)
+                        case .failure:
+                            return nil
+                        }
+                    }
+                    transforms[index] = estimated
+                    guard !estimated.isNearIdentity else { continue }
+                    guard let ctx = rgba8.makeContext(width: w, height: h) else { return nil }
+                    ctx.interpolationQuality = .high
+                    let cx = CGFloat(w) / 2, cy = CGFloat(h) / 2
+                    // 文档坐标 y 向下、正角度顺时针；CG 上为 y-up，平移 dy 取反、旋转取负。
+                    ctx.translateBy(x: cx + CGFloat(estimated.dx),
+                                    y: cy - CGFloat(estimated.dy))
+                    ctx.rotate(by: CGFloat(-estimated.rotationDegrees * .pi / 180))
+                    ctx.scaleBy(x: CGFloat(estimated.scale), y: CGFloat(estimated.scale))
+                    ctx.translateBy(x: -cx, y: -cy)
+                    ctx.draw(canvases[index], in: CGRect(x: 0, y: 0,
+                                                        width: CGFloat(w), height: CGFloat(h)))
+                    guard let aligned = ctx.makeImage() else { return nil }
+                    stackCanvases[index] = aligned
+                }
+                let summary = transforms.map {
+                    String(format: "r=%.2f s=%.3f d=%.1f,%.1f c=%.2f",
+                           $0.rotationDegrees, $0.scale, $0.dx, $0.dy, $0.confidence)
+                }.joined(separator: " | ")
+                Logger(subsystem: "me.siwi.Desire", category: "image")
+                    .info("stack similarity transforms: \(summary, privacy: .public)")
+            } else {
+                // 旧平移路径（行为保持）：shifts 来自 align，堆栈采样时再减。
+                for image in canvases.dropFirst() {
+                    let gray = LayerStackCore.grayscale(image)
+                    switch LayerStackCore.align(base: baseGray, layer: gray) {
+                    case .success(let alignment):
+                        shifts.append((alignment.dx, alignment.dy))
+                    case .failure:
+                        return nil
+                    }
+                }
+                transforms = shifts.map { shift in
+                    LayerStackCore.Transform(dx: -Double(shift.dx), dy: -Double(shift.dy),
+                                             rotationDegrees: 0, scale: 1, confidence: 0)
                 }
             }
-        } else {
-            shifts = Array(repeating: (0, 0), count: canvases.count)
         }
 
         // 逐像素堆栈（RGBA8）。
-        guard let baseData = canvases[0].dataProvider?.data else { return nil }
+        guard let baseData = stackCanvases[0].dataProvider?.data else { return nil }
         let baseCount = CFDataGetLength(baseData)
         var channelSets: [[UInt8]] = [Array((baseData as Data))]
-        for (_, image) in zip(shifts.dropFirst(), canvases.dropFirst()) {
+        for image in stackCanvases.dropFirst() {
             guard let data = image.dataProvider?.data else { return nil }
             channelSets.append(Array(data as Data))
         }
@@ -1332,7 +1413,7 @@ final class ImageEditorDocument: ObservableObject {
         releaseOrphanedClipping()
         compositeCache = nil
         commit()
-        return newID
+        return StackResult(layerID: newID, transforms: transforms)
     }
 
     /// 向下合并：当前图层按自身透明度/混合叠加到下方图层。

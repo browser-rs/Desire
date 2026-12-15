@@ -121,6 +121,13 @@ final class VideoEditorStore: ObservableObject {
         case failed(String)
     }
 
+    enum AnimationExportState: Equatable {
+        case idle
+        case running(Double)
+        case done(URL)
+        case failed(String)
+    }
+
     @Published var project = TimelineCore.Project()
     @Published var playhead: Double = 0
     /// 关键帧复制板（v0.9.13 ⑤-1）：只在本进程内，不落盘。
@@ -161,6 +168,8 @@ final class VideoEditorStore: ObservableObject {
     @Published private(set) var lastPreviewBuildMs: Double = 0
     @Published private(set) var lastPreviewRenderSize: CGSize = .zero
     @Published private(set) var exportState: ExportState = .idle
+    /// 片段导出 GIF/APNG（v0.9.25 ⑤-1）的独立进度状态。
+    @Published private(set) var animationExportState: AnimationExportState = .idle
     @Published private(set) var canUndo = false
     /// 会话内导出历史（新→旧，cap 8）——对齐下载中心的产物直达体感。
     @Published private(set) var exportHistory: [URL] = []
@@ -171,6 +180,7 @@ final class VideoEditorStore: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var rebuildTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
+    private var animationExportTask: Task<Void, Never>?
     /// 播放头由观察者推进时不再回写 seek（防回环）。
     private var isScrubbingProgrammatically = false
     /// 是否已把本会话交给系统「正在播放」（媒体键/控制中心）。
@@ -2934,6 +2944,79 @@ final class VideoEditorStore: ObservableObject {
 
     func cancelExport() {
         exportTask?.cancel()
+    }
+
+    // MARK: - 片段导出 GIF / APNG（v0.9.25 ⑤-1）
+
+    func exportAnimation(plan: VideoAnimationExportCore.Plan, to url: URL) {
+        guard !isExportingAnimation else { return }
+        animationExportState = .running(0)
+        let store = self
+        animationExportTask = Task { [weak self] in
+            do {
+                let result = try await store.runAnimationExport(plan: plan, to: url) { fraction in
+                    Task { @MainActor in
+                        store.animationExportState = .running(min(0.99, fraction))
+                    }
+                }
+                await MainActor.run {
+                    self?.animationExportState = .done(result.url)
+                }
+            } catch is CancellationError {
+                await MainActor.run { self?.animationExportState = .idle }
+            } catch {
+                await MainActor.run { self?.animationExportState = .failed(error.localizedDescription) }
+            }
+        }
+    }
+
+    func cancelAnimationExport() {
+        animationExportTask?.cancel()
+    }
+
+    func resetAnimationExportState() {
+        if case .running = animationExportState { return }
+        animationExportState = .idle
+    }
+
+    var isExportingAnimation: Bool {
+        if case .running = animationExportState { return true }
+        return false
+    }
+
+    /// 执行一次动画导出（命令/桥与 UI 共用）：进 Jobs 台账，成功后进 exportHistory。
+    @discardableResult
+    func runAnimationExport(plan: VideoAnimationExportCore.Plan, to url: URL,
+                            progress: @escaping @Sendable (Double) -> Void) async throws -> VideoAnimationExporter.Result {
+        let snapshot = project
+        let job = JobStore.shared.start(
+            title: String(localized: "Animation export"), kind: .media,
+            detail: "\(plan.format.label) · \(plan.frameCount) frames · \(plan.maxWidth)px",
+            source: "videopro")
+        do {
+            let result = try await VideoAnimationExporter.export(
+                project: snapshot, plan: plan, destination: url, progress: progress)
+            JobStore.shared.finish(job, state: .done,
+                                   detail: "\(result.format.label) · \(result.width)×\(result.height) · \(result.frames) frames",
+                                   artifactURL: result.url.path)
+            recordExportHistory(result.url)
+            return result
+        } catch is CancellationError {
+            JobStore.shared.finish(job, state: .cancelled, detail: "Cancelled")
+            throw CancellationError()
+        } catch {
+            JobStore.shared.finish(job, state: .failed, error: error.localizedDescription)
+            throw error
+        }
+    }
+
+    private func recordExportHistory(_ url: URL) {
+        if !exportHistory.contains(url) {
+            exportHistory.insert(url, at: 0)
+            if exportHistory.count > 8 {
+                exportHistory.removeLast(exportHistory.count - 8)
+            }
+        }
     }
 
     var isExporting: Bool {

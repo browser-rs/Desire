@@ -50,8 +50,10 @@ nonisolated enum GIFEncoder {
     ///   - delays: 逐帧延时（厘秒），与 frames 一一对应。
     ///   - ffmpeg: ffmpeg 可执行文件；nil = 不调色。调色失败只是少了这一步
     ///     （`usedFFmpeg == false`），不影响出片。
+    ///   - loop: 循环次数（v0.9.25 ⑤-1；0 = 无限，默认保持旧行为）。
     /// 先写 `<名字>.partial.gif`，成功才改名——中断不会留下半成品冒充成品。
-    static func encode(frames: [URL], delays: [Int], to url: URL, ffmpeg: URL?) throws -> Result {
+    static func encode(frames: [URL], delays: [Int], to url: URL, ffmpeg: URL?,
+                       loop: Int = 0) throws -> Result {
         guard !frames.isEmpty else { throw EncodeError.noFrames }
         let delays = Array((delays + frames.map { _ in GIFPolicy.nominalDelay(fps: GIFPolicy.defaultFrameRate) })
             .prefix(frames.count))
@@ -71,7 +73,7 @@ nonisolated enum GIFEncoder {
             if let paletteDirectory { try? FileManager.default.removeItem(at: paletteDirectory) }
         }
         do {
-            try encodeWithImageIO(frames: source, delays: delays, to: partial)
+            try encodeWithImageIO(frames: source, delays: delays, to: partial, loop: loop)
         } catch {
             try? FileManager.default.removeItem(at: partial)
             throw error
@@ -131,14 +133,15 @@ nonisolated enum GIFEncoder {
     }
 
     /// ImageIO 落盘（自带量化；输入已经是索引色 PNG 时沿用它的调色板）。
-    private static func encodeWithImageIO(frames: [URL], delays: [Int], to url: URL) throws {
+    private static func encodeWithImageIO(frames: [URL], delays: [Int], to url: URL, loop: Int) throws {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString,
                                                                 frames.count, nil) else {
             throw EncodeError.cannotCreateGIF
         }
         // 循环次数写在目的整体属性和首帧上两处（ImageIO 对哪一处生效随版本变过）。
-        let loop: CFDictionary = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary
-        CGImageDestinationSetProperties(destination, loop)
+        let loopCount = max(0, loop)
+        let loopProps: CFDictionary = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loopCount]] as CFDictionary
+        CGImageDestinationSetProperties(destination, loopProps)
         for (index, frame) in frames.enumerated() {
             guard let source = CGImageSourceCreateWithURL(frame as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -147,7 +150,7 @@ nonisolated enum GIFEncoder {
             var properties: [CFString: Any] = [
                 kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: Double(delays[index]) / 100],
             ]
-            if index == 0 { properties[kCGImagePropertyGIFLoopCount] = 0 }
+            if index == 0 { properties[kCGImagePropertyGIFLoopCount] = loopCount }
             CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         }
         guard CGImageDestinationFinalize(destination) else { throw EncodeError.cannotFinalize }

@@ -452,6 +452,8 @@ enum VideoProCommands {
                 return ["ok": true, "canUndo": store.canUndo]
             case "export":
                 return try await export(body, store: store)
+            case "exportanimation":
+                return try await exportAnimationOp(body, store: store)
             case "addsubtitles":
                 guard let path = body["path"] as? String, !path.isEmpty else {
                     return ["error": "addsubtitles needs path (.srt/.vtt/.ass)"]
@@ -740,7 +742,7 @@ enum VideoProCommands {
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "subtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
-        "recipe", "exportsegments",
+        "recipe", "exportsegments", "exportanimation",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -2097,6 +2099,56 @@ enum VideoProCommands {
     }
 
     /// 分段导出（v0.8.90）：按标记把时间线切成 N 段（首段从 0、末段到结尾）。
+    /// 片段导出 GIF / APNG（v0.9.25 ⑤-1）：format（缺省按扩展名）、path、start/end、fps、
+    /// maxWidth、loop。范围夹到时间线内；超 30s / 帧数 >360 / 参数越界直接报错。
+    private static func exportAnimationOp(_ body: [String: Any],
+                                         store: VideoEditorStore) async throws -> [String: Any] {
+        guard let rawPath = body["path"] as? String, !rawPath.isEmpty else {
+            throw VideoProError(message: "exportanimation needs path (.gif or .png)")
+        }
+        let format: VideoAnimationExportCore.Format
+        if let rawFormat = (body["format"] as? String)?.lowercased(), !rawFormat.isEmpty {
+            guard let parsed = VideoAnimationExportCore.Format(rawValue: rawFormat) else {
+                throw VideoProError(message: "format must be gif or apng")
+            }
+            format = parsed
+        } else {
+            format = (rawPath as NSString).pathExtension.lowercased() == "png" ? .apng : .gif
+        }
+        let fps = Self.number(body["fps"]) ?? VideoAnimationExportCore.defaultFPS
+        let maxWidth = Self.number(body["maxWidth"]).map { Int($0) }
+            ?? VideoAnimationExportCore.defaultWidth
+        let loop = Self.number(body["loop"]).map { Int($0) } ?? 0
+        let duration = TimelineCore.projectDuration(store.project)
+        let planned = VideoAnimationExportCore.plan(
+            rangeStart: Self.number(body["start"]),
+            rangeEnd: Self.number(body["end"]),
+            timelineDuration: duration,
+            fps: fps, maxWidth: maxWidth, loop: loop, format: format)
+        let plan: VideoAnimationExportCore.Plan
+        switch planned {
+        case .failure(let failure):
+            throw VideoProError(message: "exportanimation rejected: \(failure.rawValue)")
+        case .success(let success):
+            plan = success
+        }
+        let requested = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
+        let destination: URL
+        if requested.pathExtension.lowercased() == format.fileExtension {
+            destination = requested
+        } else {
+            destination = requested.deletingPathExtension()
+                .appendingPathExtension(format.fileExtension)
+        }
+        let result = try await store.runAnimationExport(plan: plan, to: destination,
+                                                        progress: { _ in })
+        return ["ok": true, "path": result.url.path, "format": result.format.rawValue,
+                "frames": result.frames, "width": result.width, "height": result.height,
+                "start": result.start, "end": result.end, "fps": result.fps,
+                "loop": result.loop, "duration": result.end - result.start,
+                "usedFFmpeg": result.usedFFmpeg]
+    }
+
     /// 不入队时**合成只构建一次**、逐段复用；queue=true 逐段入队（每段各建合成）。
     private static func exportSegmentsOp(_ body: [String: Any], store: VideoEditorStore) async throws -> [String: Any] {
         let duration = TimelineCore.projectDuration(store.project)

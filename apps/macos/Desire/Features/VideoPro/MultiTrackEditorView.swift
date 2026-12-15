@@ -37,6 +37,8 @@ struct MultiTrackEditorView: View {
     @State private var duckingEditor: UUID?
     /// 正在编辑音频处理链的片段（v0.9.19 ⑤-1）。
     @State private var audioFXEditor: UUID?
+    /// 片段导出 GIF/APNG 弹层（v0.9.25 ⑤-1）。
+    @State private var showAnimationSheet = false
     /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
     @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
     private var sidebarCollapsed = false
@@ -106,6 +108,9 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showMulticam) {
             MulticamSheet(store: store)
+        }
+        .sheet(isPresented: $showAnimationSheet) {
+            VideoAnimationSheet(store: store)
         }
         .sheet(item: $renamingMarker) { marker in
             VStack(alignment: .leading, spacing: 12) {
@@ -1106,6 +1111,12 @@ struct MultiTrackEditorView: View {
                            : String(localized: "Audio Only (m4a)")) {
                         store.exportAudioOnly.toggle()
                     }
+                    Divider()
+                    Button(String(localized: "Export Animation…")) {
+                        showAnimationSheet = true
+                    }
+                    .disabled(store.projectDuration <= 0)
+                    .accessibilityIdentifier("video.export.animation")
                 } label: {
                     Label(presetSummary, systemImage: "slider.horizontal.3")
                 }

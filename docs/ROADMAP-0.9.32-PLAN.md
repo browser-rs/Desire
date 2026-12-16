@@ -1,10 +1,10 @@
 # v0.9.32 规划稿（2026-12-17）—— 改得安全 · 留得完整 · 说得明白
 
-> **状态**：**实施完成待发版**（2026-12-17；五项全部落地并各自提交在 `feat/v0.9.32`，定向/回归/harness/Debug 构建通过；**尚未发版**，等用户明确说「发」后按 `VERSION-PLANNING.md` §4/§5 执行）。用户已说「按默认开始」，按 D1–D8 建议默认实施。
+> **状态**：**已发版**（2026-12-17；tag `v0.9.32` → `7483fe63` / 构建 **673**；本地双架构稳定签名构建上传，无云端 run；详见 §16.2 发版记录）。五项全部落地并各自提交在 `feat/v0.9.32`，定向/回归/harness/Debug 构建通过。
 > **主题**：⑤ VideoPro 快速编辑预览结果防覆盖（V-02，P0 旗舰）；⑦ 办公 DOCX/PPTX 源文件版本冲突保护（O-03，P0）；⑦ 办公 PDF 涂黑结果自动验证（O-04，P1）；⑥ ImagePro PSD/OpenRaster 导出降级摘要（I-02，P1）；① 浏览器隐私控件作用域说明（B-03，P1 小项）。
 > **参考分析**：[VideoPro 分析](ANALYSIS-VIDEOPRO-2026-12-16.md) V-02、[Office 分析](ANALYSIS-OFFICE-2026-12-16.md) O-03/O-04、[ImagePro 分析](ANALYSIS-IMAGEPRO-2026-12-16.md) I-02、[Browser 分析](ANALYSIS-BROWSER-2026-12-16.md) B-03；[跨模块分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) R3/R4；[后续候补池](ROADMAP-BACKLOG.md)「主题方向 B：产物与文件保持」。所有 `file:line` 已按 `a37d4652` 源码复核；分析报告原始结论不改写。
 > **交付清单（实际已运行）**：`video-preview-lifecycle` **16/16**、`office-source-conflict` **17/17**、`pdf-redaction-verify` **16/16**、`image-export-integrity` **16/16**、`privacy-scope` **18/18**；全部已登记 `tests/targeted.json`，实际结果与五维证据见 §16。
-> **最终闸门**：发版闸门（`release-gates.sh 0.9.32` / `release.sh 0.9.32`）**尚未运行**；harness/静态闸门与相关回归、Debug 构建通过；Rust 无改动（发版时仍跑 `check-rust.sh`）。
+> **最终闸门**：已运行 **通过**——`release-gates.sh 0.9.32` 回执 `da03b030`（Release 增量构建零警告 + 发版冒烟 **48/48**；harness/190/agentEval/perf 默认 skipped）；`release.sh 0.9.32` 内 harness **8044/0**、本地化 8355 键、What's New 38 条、约定巡检 1575 文件零违规、`check-rust.sh`（fmt/clippy/test）全过；双架构 Release 各 0 警告。结果与资产见 §16.2。
 > **范围守卫**：五项都围绕「已有机制的最小缺口 / 如实说明 / 可验证证据」，不新增音频视频引擎、不重写 OOXML/PDF 引擎、不引入自动合并、不新建同步域、不重开 App Sandbox、不新增 Agent 工具名、不触碰安装版。容量不足时固定裁剪顺序：B-03（最小）→ I-02 → O-04 → O-03；V-02 为 P0 旗舰不可半项。
 > **不做**：HDR/HLG、嵌套序列、实时电平表、自由画布；DOCX/PPTX 完整排版引擎或三方自动合并；PDF 内容流级涂黑或保证元数据/附件清除；RAW/CMYK/PatchMatch/超大图分块；50k 表格/公式引擎；网络层 WebRTC kill switch；新同步域。
 > **已核实剔除（不重复立项）**：V-01/V-03 已有共享合成器、混音快照（v0.9.30 `3db9edd5`）；I-01 透明裁边已完成（v0.9.30 `ab824557`）；I-03 `setCrop` 非破坏路径和工程字段已核对，破坏式 `flattenCrop` 只留文档说明；O-01/O-02 冻结窗格与公式状态已完成（v0.9.30 `a3fb2229`、v0.9.31 `cd4c0e90`）；B-02 下载恢复与 W-02 unknown 恢复已完成（v0.9.31 `e5c842e3`、`81997b20`）；O-05 防御性兼容矩阵维护不改写历史结论。
@@ -674,3 +674,14 @@ POST /video/preview/hold {"stage":"naturalSize","release":true}
   - B-03 WebRTC JS 脚本在配置创建时注入，关闭设置后既有页面/窗口需**新开标签或应用窗**才恢复（重载不撤旧脚本）；扩展宿主/离屏助手明确未应用，不宣称网络层 WebRTC 阻断。
   - V-02 不承诺 AVFoundation 合成计算可中断，只保证旧结果不应用；DEBUG `/video/preview/hold` 仅自动化/DEBUG 生效、10s 自动释放，不进 Agent 工具。
   - 本版无 Rust 改动、无新同步域、无新 Agent 工具名；不触碰安装版、不重开 App Sandbox。
+
+### 16.2 发版记录（2026-12-17）
+
+- 用户明确说「发」。`feat/v0.9.32` 快进合入 `main`（`fa67859f`），`scripts/release-gates.sh 0.9.32` 在 `main` 运行并提交闸门回执 `da03b030`：Release 增量构建零警告、发版冒烟 **48/48** 通过（harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.32` 从 `main` 创建并推送 `release/v0.9.32`，冻结提交 **`7483fe63080d8daa89ae9a7b2844963eabaae403`**（版本 0.9.32 / 构建号 **673**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8044/0**（本地化 8355 键三语齐全、What's New 38 条最新 0.9.32、约定巡检 1575 文件零违规、桥路由检查通过）、`check-rust.sh`（fmt/clippy/test）全过、What's New/回执校验通过。
+- `scripts/release-local.sh 0.9.32` 本机双架构构建、稳定签名、打包、上传与回验完成（无 Rosetta 跳过 x86_64 sidecar 执行握手，架构与签名仍校验；差量包未构建（可选））：
+  - arm64 `Desire-v0.9.32-macos-arm64.zip`：**71,111,837 B**，SHA-256 `80d338224d553d92662122c4244c59496d548d0f3ee86f01b5ef36aada50e21b`
+  - x86_64 `Desire-v0.9.32-macos-x86_64.zip`：**74,464,865 B**，SHA-256 `b679fa271de1ea0a96f947475dd99205ad9a873a14e49a5a5baf6bb94f1ca294`
+  - `SHASUMS256.txt`：195 B，SHA-256 `bf583f0d27044398344072882359847eeeaf6dddf09e927b930582c3c8ac749a`；`rollout.json`：35 B，SHA-256 `c4856895c5d8aeb1cc2025d73f5768971b882a13eac9f2d53eca5a0b5cc3a795`
+  - 远端资产 digest 与本地校验一致（`gh release view v0.9.32` 核对）；解包后两架构版本 0.9.32/构建 673、架构 arm64/x86_64、stable identity `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）签名验证通过；tag `v0.9.32` → `7483fe63`，Release 页 https://github.com/browser-rs/Desire/releases/tag/v0.9.32 。
+- 发版后 `release/v0.9.32` 已 ff 合回 `main` 并推送（`origin/main` = `7483fe63`），本地/远端 tag 已核对；后续 docs 回填提交不改 tag 指向。回填更新本稿、`docs/AGENT-HISTORY.md`、`docs/ROADMAP.md`、`docs/ROADMAP-BACKLOG.md`、记忆状态。

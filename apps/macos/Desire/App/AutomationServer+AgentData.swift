@@ -1287,6 +1287,12 @@ extension AutomationServer {
                                           "ok": step.ok, "message": step.message]
                 if let type = step.assertionType { row["assertionType"] = type }
                 if step.attempts > 1 { row["attempts"] = step.attempts }
+                if let failure = step.failure {
+                    row["failureCode"] = failure.code.rawValue
+                    row["pageActionAttempted"] = failure.pageActionAttempted
+                    row["outcomeKnown"] = failure.outcomeKnown
+                    row["retryable"] = failure.retryable
+                }
                 return row
             }]
         if let runID = result.runID { payload["runId"] = runID.uuidString }
@@ -1586,6 +1592,12 @@ extension AutomationServer {
                                           "message": step.message]
                 if let type = step.assertionType { row["assertionType"] = type }
                 if step.attempts > 1 { row["attempts"] = step.attempts }
+                if let failure = step.failure {
+                    row["failureCode"] = failure.code.rawValue
+                    row["pageActionAttempted"] = failure.pageActionAttempted
+                    row["outcomeKnown"] = failure.outcomeKnown
+                    row["retryable"] = failure.retryable
+                }
                 return row
             }]
         if let runID = result.runID { payload["runId"] = runID.uuidString }
@@ -1736,6 +1748,10 @@ extension AutomationServer {
                                             "ok": step.ok, "message": step.message]
                     if let type = step.assertionType { s["assertionType"] = type }
                     if let attempts = step.attempts { s["attempts"] = attempts }
+                    if let code = step.failureCode { s["failureCode"] = code }
+                    if let acted = step.pageActionAttempted { s["pageActionAttempted"] = acted }
+                    if let known = step.outcomeKnown { s["outcomeKnown"] = known }
+                    if let retry = step.retryable { s["retryable"] = retry }
                     return s
                 },
             ]

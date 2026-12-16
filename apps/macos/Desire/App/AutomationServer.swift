@@ -515,10 +515,10 @@ final class AutomationServer {
         ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions with type/choices/min/max + webhookEnabled/webhookEligible — never runtime input values or webhook tokens)", example: "…/workflow/list")
         ep("GET", "/workflow/webhook", "Workflow webhook status (v0.9.29 ③-1; v0.9.30 ④-1 signing): eligible/enabled/url + signingEnabled/authMode/requireTimestamp/secretState/secretHint/previousSecretHint/previousSecretExpiresAt/lastAuthFailure; never returns token or secret", params: ["id?:string", "name?:string"], example: "…/workflow/webhook?name=Load%20more")
         ep("POST", "/workflow/webhook", "Manage a workflow webhook: enabled:true/false toggles listener (needs eligible workflow + signing key when signed); rotate:true replaces the URL token immediately; v0.9.30 ④-1 signing action=enable|disable|rotate|retire|set (+secret for set, requireTimestamp?, graceHours 0-168 default 24 for rotate) stores keys in AppSecretsVault by ref; full secret returned once on generated enable/rotate only, rotate keeps previous key during grace, retire revokes immediately, 401 generic/429 Retry-After/503 never downgrades", params: ["id?:string", "name?:string", "enabled?:bool", "rotate?:bool", "action?:enable|disable|rotate|retire|set", "secret?:string (32-128 hex, for set)", "requireTimestamp?:bool", "graceHours?:int (0-168)"], example: #"-d '{"name":"Load more","action":"enable"}'"#)
-        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected), typed inputs (string/number/boolean/enum/url; canonicalized) and step retries/timeouts; validation failure returns error + errors[code,inputName]; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"limit":"42","enabled":"true"},"values":{"<step-uuid>":"…"}}'"#)
+        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected), typed inputs (string/number/boolean/enum/url; canonicalized) and step retries/timeouts; failures classify with failureCode/pageActionAttempted/outcomeKnown/retryable; validation failure returns error + errors[code,inputName]; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"limit":"42","enabled":"true"},"values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount|retryCount|timeoutSeconds; null clears timing} | move {from,to} | delete {step|index} | insert {index, kind:..., timing?} | replace {steps:[{kind, selectors?, value?, url?, note?, sensitive?, assertion?, repeatCount?, variableName?, extractMode?, extractAttribute?, retryCount?, timeoutSeconds?}]} (whole array must balance; retryCount 0..3; timeoutSeconds 1..60 only navigate/openTab/waitFor) | inputs {inputs:[{name, description?, defaultValue?, required?, sensitive?, type?:string|number|boolean|enum|url, choices?:[string], minimum?:number, maximum?:number}]} (max 16; sensitive forbids default; typed defaults/ranges validated; enum choices 1–32 unique ≤100 chars; names cannot clash with extract/openTab variables)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"inputs","inputs":[{"name":"order","required":true}]}'"#)
-        ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
+        ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1; v0.9.31 F-02 adds failureCode/pageActionAttempted/outcomeKnown/retryable): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
         ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
         ep("GET", "/workflow/schedules", "Scheduled workflows (off-screen replay, no model)", example: "…/workflow/schedules")
@@ -10628,6 +10628,38 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "workflowfailure" {
+            let size = NSSize(width: max(320, width ?? 420), height: max(140, height ?? 180))
+            let host = NSHostingView(
+                rootView: AnyView(WorkflowFailureNote(
+                    code: .assertionFailed, pageActionAttempted: true,
+                    outcomeKnown: false, retryable: false))
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_workflowfailure_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "code": WorkflowFailureCore.Code.assertionFailed.rawValue,
+                    "pageActionAttempted": true, "outcomeKnown": false, "retryable": false]
+        }
         if name == "approvalreasons" {
             let explanation = ApprovalDecisionCore.Explanation(
                 outcome: .needsConfirmation,

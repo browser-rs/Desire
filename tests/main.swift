@@ -33736,6 +33736,59 @@ func testApprovalDecisionCore() {
               && ApprovalDecisionCore.ReasonCode.dppSiteDeny.rawValue == "dpp-site-deny"
               && ApprovalDecisionCore.ReasonCode.dangerousRisk.rawValue == "dangerous-risk")
 }
+
+// ---------- WorkflowFailureCore（v0.9.31 F-02） ----------
+
+func testWorkflowFailureCore() {
+    let invalid = WorkflowFailureCore.classify(kind: "navigate", message: "input error: missing required input: x")
+    check("工作流失败：坏输入 invalid-input 且未发生页面动作/可重试",
+          invalid.code == .invalidInput && !invalid.pageActionAttempted
+              && invalid.outcomeKnown && invalid.retryable, "\(invalid)")
+    let missing = WorkflowFailureCore.classify(kind: "click", message: "not found")
+    check("工作流失败：目标缺失 target-not-found 未点击可重试",
+          missing.code == .targetNotFound && !missing.pageActionAttempted
+              && missing.outcomeKnown && missing.retryable, "\(missing)")
+    let ambiguous = WorkflowFailureCore.classify(kind: "click", message: "ambiguous: 2 visible matches for .dup")
+    check("工作流失败：多匹配 ambiguous-target 不猜点",
+          ambiguous.code == .ambiguousTarget && !ambiguous.pageActionAttempted
+              && ambiguous.outcomeKnown, "\(ambiguous)")
+    let unknown = WorkflowFailureCore.classify(kind: "click", message: "click failed: boom")
+    check("工作流失败：动作失败 outcome-unknown 禁止自动重试",
+          unknown.code == .outcomeUnknown && unknown.pageActionAttempted
+              && !unknown.outcomeKnown && !unknown.retryable, "\(unknown)")
+    let afterAction = WorkflowFailureCore.classify(kind: "assert", message: "assert: text-present “Done” — not found",
+                                                   assertionType: "text-present", priorPageAction: true)
+    check("工作流失败：页面动作后断言失败结果未知且不可自动重试",
+          afterAction.code == .assertionFailed && afterAction.pageActionAttempted
+              && !afterAction.outcomeKnown && !afterAction.retryable, "\(afterAction)")
+    let navigateTimeout = WorkflowFailureCore.classify(kind: "navigate", message: "navigation timed out")
+    check("工作流失败：导航超时 timed-out",
+          navigateTimeout.code == .timedOut && !navigateTimeout.pageActionAttempted
+              && navigateTimeout.outcomeKnown, "\(navigateTimeout)")
+    let navFail = WorkflowFailureCore.classify(kind: "openTab", message: "could not open a new tab")
+    check("工作流失败：导航失败 navigation-failed",
+          navFail.code == .navigationFailed && navFail.retryable, "\(navFail)")
+    let cancelled = WorkflowFailureCore.classify(kind: "click", message: "run cancelled")
+    check("工作流失败：取消不可重试", cancelled.code == .cancelled && !cancelled.retryable)
+    let precondition = WorkflowFailureCore.classify(kind: "assert", message: "assertion is incomplete")
+    check("工作流失败：断言不完整 precondition-unmet",
+          precondition.code == .preconditionUnmet && precondition.outcomeKnown)
+    let oldJSON = #"{"index":1,"kind":"click","ok":false,"message":"not found"}"#
+    let oldStep = try! JSONDecoder().decode(WorkflowRunStep.self, from: Data(oldJSON.utf8))
+    let oldClassified = WorkflowFailureCore.classification(for: oldStep)
+    check("工作流历史：旧记录缺新字段可解码并回退分类",
+          oldStep.failureCode == nil && oldStep.outcomeKnown == nil
+              && oldClassified?.code == .targetNotFound, "\(String(describing: oldClassified))")
+    let newStep = WorkflowRunStep(index: 1, kind: "click", ok: false, message: "click failed: x",
+                                   failureCode: "outcome-unknown", pageActionAttempted: true,
+                                   outcomeKnown: false, retryable: false)
+    let round = try! JSONDecoder().decode(WorkflowRunStep.self, from: try! JSONEncoder().encode(newStep))
+    check("工作流历史：新分类字段往返且旧结果字段仍在",
+          round.failureCode == "outcome-unknown" && round.pageActionAttempted == true
+              && round.outcomeKnown == false && round.retryable == false
+              && round.message == "click failed: x")
+}
+testWorkflowFailureCore()
 testApprovalDecisionCore()
 testWorkflowInputTypedCore()
 

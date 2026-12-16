@@ -260,6 +260,27 @@ nonisolated struct WorkflowRunStep: Codable, Equatable, Sendable {
     var assertionType: String? = nil
     /// 本步实际尝试次数（v0.9.28 ③-1）：仅 retryCount > 0 时可能出现 >1；旧记录缺键 nil。
     var attempts: Int? = nil
+    /// 失败分类（v0.9.31 F-02）；Optional 让旧运行历史缺键仍可读。
+    var failureCode: String? = nil
+    var pageActionAttempted: Bool? = nil
+    var outcomeKnown: Bool? = nil
+    var retryable: Bool? = nil
+
+    init(index: Int, kind: String, ok: Bool, message: String,
+         assertionType: String? = nil, attempts: Int? = nil,
+         failureCode: String? = nil, pageActionAttempted: Bool? = nil,
+         outcomeKnown: Bool? = nil, retryable: Bool? = nil) {
+        self.index = index
+        self.kind = kind
+        self.ok = ok
+        self.message = message
+        self.assertionType = assertionType
+        self.attempts = attempts
+        self.failureCode = failureCode
+        self.pageActionAttempted = pageActionAttempted
+        self.outcomeKnown = outcomeKnown
+        self.retryable = retryable
+    }
 }
 
 /// 站点触发的工作流提示（v0.8.0）：页面加载后显示非模态条，用户点 Run 才执行。

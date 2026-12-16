@@ -3003,6 +3003,18 @@
           "timeout": 300
         }
       ]
+    },
+    "workflow-failure": {
+      "what": "工作流失败分类与业务终态（v0.9.31 F-02）：元素缺失 target-not-found、同名多匹配 ambiguous-target 不点击、点击后断言失败 outcomeKnown=false 且不自动重试、动作脚本异常 outcome-unknown 只派发一次、导航超时 timed-out、坏输入零动作、历史字段持久化、workflowfailure 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-failure-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

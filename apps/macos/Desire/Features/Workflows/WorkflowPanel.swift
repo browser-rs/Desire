@@ -448,6 +448,14 @@ private struct WorkflowRunSheet: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if let failure = step.failure {
+                                WorkflowFailureNote(
+                                    code: failure.code,
+                                    pageActionAttempted: failure.pageActionAttempted,
+                                    outcomeKnown: failure.outcomeKnown,
+                                    retryable: failure.retryable)
+                                    .padding(.top, 2)
+                            }
                         }
                     }
                 }
@@ -616,6 +624,14 @@ private struct WorkflowHistorySheet: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
+                if let classification = WorkflowFailureCore.classification(for: failed) {
+                    WorkflowFailureNote(
+                        code: classification.code,
+                        pageActionAttempted: classification.pageActionAttempted,
+                        outcomeKnown: classification.outcomeKnown,
+                        retryable: classification.retryable)
+                        .accessibilityIdentifier("workflow.history.failure.code")
+                }
             }
             if let path = run.screenshotPath, let image = NSImage(contentsOfFile: path) {
                 Image(nsImage: image)

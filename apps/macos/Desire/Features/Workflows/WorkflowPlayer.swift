@@ -14,6 +14,8 @@ final class WorkflowPlaybackContext {
     var tabHandles: [String: WKWebView] = [:]
     /// 本次运行累计尝试次数（v0.9.28 ③-1）：重试也计入总上限。
     var totalAttempts: Int = 0
+    /// 本次运行是否已有成功的页面动作（v0.9.31 F-02，用于结果未知判断）。
+    var pageActionAttempted: Bool = false
 
     init(mainWebView: WKWebView, host: WorkflowTabHost?) {
         self.mainWebView = mainWebView
@@ -31,15 +33,18 @@ enum WorkflowPlayer {
         let message: String
         var assertionType: String? = nil
         var attempts: Int = 1
+        var failure: WorkflowFailureCore.Classification? = nil
 
         init(index: Int, kind: Workflow.Step.Kind, ok: Bool, message: String,
-             assertionType: String? = nil, attempts: Int = 1) {
+             assertionType: String? = nil, attempts: Int = 1,
+             failure: WorkflowFailureCore.Classification? = nil) {
             self.index = index
             self.kind = kind
             self.ok = ok
             self.message = message
             self.assertionType = assertionType
             self.attempts = attempts
+            self.failure = failure
         }
     }
 
@@ -77,8 +82,11 @@ enum WorkflowPlayer {
         var failed = false
         if let preflightError {
             failed = true
-            results.append(StepResult(index: 0, kind: workflow.steps.first?.kind ?? .navigate,
-                                      ok: false, message: preflightError))
+            let preflightKind = workflow.steps.first?.kind ?? .navigate
+            results.append(StepResult(
+                index: 0, kind: preflightKind, ok: false, message: preflightError,
+                failure: WorkflowFailureCore.classify(kind: preflightKind.rawValue,
+                                                       message: preflightError)))
         } else {
             // 从录制起点开始（第一步本身就是 navigate 时由它负责）。
             if steps.first?.kind != .navigate,
@@ -91,8 +99,11 @@ enum WorkflowPlayer {
             case .failure(let failure):
                 failed = true
                 let kind = steps.first?.kind ?? .navigate
+                let message = "flow error: \(failure.rawValue)"
                 results.append(StepResult(index: 0, kind: kind, ok: false,
-                                          message: "flow error: \(failure.rawValue)"))
+                                          message: message,
+                                          failure: WorkflowFailureCore.classify(
+                                            kind: kind.rawValue, message: message)))
             case .success(let program):
                 var state = WorkflowFlowCore.FlowState(program: program)
                 var action = state.start()
@@ -105,7 +116,8 @@ enum WorkflowPlayer {
                         results.append(StepResult(index: index, kind: step.kind, ok: outcome.ok,
                                                   message: outcome.message,
                                                   assertionType: assertionType,
-                                                  attempts: outcome.attempts))
+                                                  attempts: outcome.attempts,
+                                                  failure: outcome.failure))
                         if !outcome.ok {
                             failed = true
                             action = state.afterStep(ok: false)
@@ -120,9 +132,13 @@ enum WorkflowPlayer {
                             resolved = value
                         case .failure(let failure):
                             failed = true
-                            results.append(StepResult(index: index, kind: .ifCondition, ok: false,
-                                                      message: failure.message,
-                                                      assertionType: assertion.type.rawValue))
+                            results.append(StepResult(
+                                index: index, kind: .ifCondition, ok: false,
+                                message: failure.message,
+                                assertionType: assertion.type.rawValue,
+                                failure: WorkflowFailureCore.classify(
+                                    kind: "if", message: failure.message,
+                                    assertionType: assertion.type.rawValue)))
                             break flowLoop
                         }
                         let snapshot = await pageSnapshot(context.currentWebView,
@@ -143,9 +159,12 @@ enum WorkflowPlayer {
                     case .fail(let flowFailure):
                         failed = true
                         if case .executionLimit = flowFailure {
+                            let message = "flow error: \(WorkflowFlowCore.Failure.executionLimit.rawValue)"
                             results.append(StepResult(
                                 index: steps.count, kind: .repeatBlock, ok: false,
-                                message: "flow error: \(WorkflowFlowCore.Failure.executionLimit.rawValue)"))
+                                message: message,
+                                failure: WorkflowFailureCore.classify(
+                                    kind: "repeat", message: message)))
                         }
                         break flowLoop
                     }
@@ -173,7 +192,11 @@ enum WorkflowPlayer {
                 WorkflowRunStep(index: $0.index, kind: $0.kind.rawValue,
                                 ok: $0.ok, message: $0.message,
                                 assertionType: $0.assertionType,
-                                attempts: $0.attempts)
+                                attempts: $0.attempts,
+                                failureCode: $0.failure?.code.rawValue,
+                                pageActionAttempted: $0.failure?.pageActionAttempted,
+                                outcomeKnown: $0.failure?.outcomeKnown,
+                                retryable: $0.failure?.retryable)
             },
             screenshotPath: screenshotPath,
             trigger: trigger)
@@ -191,30 +214,50 @@ enum WorkflowPlayer {
     /// 总尝试上限由 context.totalAttempts 守。
     private static func performStepWithRetry(
         _ step: Workflow.Step, index: Int, in context: WorkflowPlaybackContext
-    ) async -> (ok: Bool, message: String, attempts: Int) {
+    ) async -> (ok: Bool, message: String, attempts: Int,
+                failure: WorkflowFailureCore.Classification?) {
         let retry = min(max(step.retryCount ?? 0, 0), WorkflowInputsCore.maxRetryCount)
         let maxAttempts = 1 + retry
+        let priorPageAction = context.pageActionAttempted
         var attempts = 0
         var ok = false
         var message = ""
+        var failure: WorkflowFailureCore.Classification?
         while attempts < maxAttempts {
             attempts += 1
             context.totalAttempts += 1
             if context.totalAttempts > WorkflowInputsCore.maxTotalAttempts {
-                return (false, "flow error: execution limit exceeded", attempts)
+                let limitMsg = "flow error: execution limit exceeded"
+                return (false, limitMsg, attempts,
+                        WorkflowFailureCore.classify(kind: step.kind.rawValue,
+                                                     message: limitMsg,
+                                                     priorPageAction: priorPageAction))
             }
             let outcome = await perform(step, index: index, in: context)
             ok = outcome.0
             message = outcome.1
-            if ok { break }
+            if ok {
+                failure = nil
+                if WorkflowFailureCore.pageActionKinds.contains(step.kind.rawValue) {
+                    context.pageActionAttempted = true
+                }
+                break
+            }
+            let classified = WorkflowFailureCore.classify(
+                kind: step.kind.rawValue, message: message,
+                assertionType: step.assertion?.type.rawValue,
+                priorPageAction: priorPageAction)
+            failure = classified
             if attempts < maxAttempts {
+                // v0.9.31 F-02：可能已派发页面动作/结果未知的失败不自动重点击。
+                guard classified.retryable, !classified.pageActionAttempted else { break }
                 try? await Task.sleep(for: .milliseconds(300))
             }
         }
         if attempts > 1, !ok {
             message += " (attempts: \(attempts))"
         }
-        return (ok, message, attempts)
+        return (ok, message, attempts, failure)
     }
 
     /// 敏感步骤阻断的定时/离屏预检失败也要留一条运行记录（v0.9.25 ③-1）。
@@ -222,11 +265,19 @@ enum WorkflowPlayer {
                                        kind: Workflow.Step.Kind, index: Int,
                                        trigger: String) -> RunResult {
         let runID = UUID()
-        let step = StepResult(index: index, kind: kind, ok: false, message: message)
+        let failure = WorkflowFailureCore.classify(kind: kind.rawValue,
+                                                   message: message)
+        let step = StepResult(index: index, kind: kind, ok: false,
+                              message: message, failure: failure)
         let record = WorkflowRunRecord(
             id: runID, workflowID: workflow.id, workflowName: workflow.name,
             startedAt: Date(), durationMs: 0, ok: false,
-            results: [WorkflowRunStep(index: index, kind: kind.rawValue, ok: false, message: message)],
+            results: [WorkflowRunStep(index: index, kind: kind.rawValue, ok: false,
+                                      message: message,
+                                      failureCode: failure.code.rawValue,
+                                      pageActionAttempted: failure.pageActionAttempted,
+                                      outcomeKnown: failure.outcomeKnown,
+                                      retryable: failure.retryable)],
             screenshotPath: nil, trigger: trigger)
         WorkflowStore.shared.recordRun(record)
         return RunResult(ok: false, results: [step], runID: runID, screenshotPath: nil)
@@ -566,24 +617,42 @@ enum WorkflowPlayer {
             return """
             (function(){
               var sels = \(selectors);
-              function pick() {
+              function visible(el) {
+                var r = el.getBoundingClientRect();
+                return (r.width > 0 || r.height > 0) || el.offsetParent !== null;
+              }
+              function pickAll() {
                 for (var i=0;i<sels.length;i++) {
                   var s = sels[i];
                   if (s.indexOf('text:') === 0) {
                     var needle = s.slice(5).trim();
                     var nodes = document.querySelectorAll('a,button,[role=button],input[type=submit],[type=button]');
+                    var out = [];
                     for (var j=0;j<nodes.length;j++) {
+                      if (!visible(nodes[j])) { continue; }
                       var t = (nodes[j].innerText || nodes[j].textContent || '').replace(/\\s+/g,' ').trim();
-                      if (t === needle || (t && t.indexOf(needle) >= 0)) { return nodes[j]; }
+                      if (t === needle || (t && t.indexOf(needle) >= 0)) { out.push(nodes[j]); }
                     }
+                    if (out.length) { return {sel: s, nodes: out}; }
                   } else {
-                    try { var el = document.querySelector(s); if (el) { return el; } } catch(e) {}
+                    try {
+                      var list = document.querySelectorAll(s);
+                      var out2 = [];
+                      for (var k=0;k<list.length;k++) {
+                        if (visible(list[k])) { out2.push(list[k]); }
+                      }
+                      if (out2.length) { return {sel: s, nodes: out2}; }
+                    } catch(e) {}
                   }
                 }
                 return null;
               }
-              var el = pick();
-              if (!el) { return 'not found'; }
+              var found = pickAll();
+              if (!found) { return 'not found'; }
+              if (found.nodes.length > 1) {
+                return 'ambiguous: ' + found.nodes.length + ' visible matches for ' + found.sel;
+              }
+              var el = found.nodes[0];
               el.scrollIntoView({block:'center'});
               try { el.click(); } catch(e) { return 'click failed: ' + e; }
               return 'ok';
@@ -594,15 +663,30 @@ enum WorkflowPlayer {
             (function(){
               var sels = \(selectors);
               var v = \(value);
-              function pick() {
+              function visible(el) {
+                var r = el.getBoundingClientRect();
+                return (r.width > 0 || r.height > 0) || el.offsetParent !== null;
+              }
+              function pickAll() {
                 for (var i=0;i<sels.length;i++) {
                   if (sels[i].indexOf('text:') === 0) { continue; }
-                  try { var el = document.querySelector(sels[i]); if (el) { return el; } } catch(e) {}
+                  try {
+                    var list = document.querySelectorAll(sels[i]);
+                    var out = [];
+                    for (var j=0;j<list.length;j++) {
+                      if (visible(list[j])) { out.push(list[j]); }
+                    }
+                    if (out.length) { return {sel: sels[i], nodes: out}; }
+                  } catch(e) {}
                 }
                 return null;
               }
-              var el = pick();
-              if (!el) { return 'not found'; }
+              var found = pickAll();
+              if (!found) { return 'not found'; }
+              if (found.nodes.length > 1) {
+                return 'ambiguous: ' + found.nodes.length + ' visible matches for ' + found.sel;
+              }
+              var el = found.nodes[0];
               el.scrollIntoView({block:'center'});
               el.focus();
               var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype
@@ -620,17 +704,33 @@ enum WorkflowPlayer {
             return """
             (function(){
               var sels = \(selectors);
-              function pick() {
+              var v = \(value);
+              function visible(el) {
+                var r = el.getBoundingClientRect();
+                return (r.width > 0 || r.height > 0) || el.offsetParent !== null;
+              }
+              function pickAll() {
                 for (var i=0;i<sels.length;i++) {
                   if (sels[i].indexOf('text:') === 0) { continue; }
-                  try { var el = document.querySelector(sels[i]); if (el) { return el; } } catch(e) {}
+                  try {
+                    var list = document.querySelectorAll(sels[i]);
+                    var out = [];
+                    for (var j=0;j<list.length;j++) {
+                      if (visible(list[j])) { out.push(list[j]); }
+                    }
+                    if (out.length) { return {sel: sels[i], nodes: out}; }
+                  } catch(e) {}
                 }
                 return null;
               }
-              var el = pick() || document.activeElement || document.body;
-              var ev = new KeyboardEvent('keydown', {key: \(value), bubbles:true});
+              var found = pickAll();
+              if (found && found.nodes.length > 1) {
+                return 'ambiguous: ' + found.nodes.length + ' visible matches for ' + found.sel;
+              }
+              var el = (found && found.nodes[0]) || document.activeElement || document.body;
+              var ev = new KeyboardEvent('keydown', {key: v, bubbles:true});
               el.dispatchEvent(ev);
-              el.dispatchEvent(new KeyboardEvent('keyup', {key: \(value), bubbles:true}));
+              el.dispatchEvent(new KeyboardEvent('keyup', {key: v, bubbles:true}));
               return 'ok';
             })();
             """

@@ -1,10 +1,11 @@
 # v0.9.31 规划稿（2026-12-16）—— 解释得清 · 等得明白 · 恢复得住
 
-> **状态**：实施中（2026-12-16；设计完成，按默认范围直接开发；分支 `feat/v0.9.31`；尚未发版）。
+> **状态**：**实施完成待发版**（2026-12-16；五项全部落地并各自提交在 `feat/v0.9.31`，定向/回归/harness/Debug 构建通过；**尚未发版**，等用户明确说「发」后按 `VERSION-PLANNING.md` §4/§5 执行）。
 > **基线**：v0.9.30 已发版（tag `v0.9.30` → `1e235233` / 构建 **671**）；规划基线 `main` / `5381c4c8`。
 > **主题**：① 权限决定解释（A-01，P0 旗舰）；② 工作流失败分类与业务终态（F-02，P0）；③ 未知副作用恢复指引（W-02，P1）；④ 下载恢复状态说明（B-02，P1）；⑤ XLSX 公式缓存/重算状态诚实（O-02，P1 小项）。
 > **参考分析**：[Agent 分析](ANALYSIS-AGENT-2026-12-16.md) A-01、[Fusion 分析](ANALYSIS-FUSION-2026-12-16.md) F-02、[Automation 分析](ANALYSIS-AUTOMATION-2026-12-16.md) W-02、[Browser 分析](ANALYSIS-BROWSER-2026-12-16.md) B-02、[Office 分析](ANALYSIS-OFFICE-2026-12-16.md) O-02；[后续候补池](ROADMAP-BACKLOG.md)「主题方向 A：解释与恢复」；[跨模块分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) R2/R5/R8。本稿取项前已按当前 `main` grep/读码复核，原始分析结论不改写。
-> **交付清单（待实施后回填实际数字）**：`approval-explain` ≥12、`workflow-failure` ≥12、`resident-unknown-recovery` ≥12、`download-recovery` ≥12、`xlsx-formula-status` ≥10。
+> **交付清单（实际已运行）**：`approval-explain` **13/13**、`workflow-failure` **12/12**、`resident-unknown-recovery` **13/13**、`download-recovery` **14/14**、`xlsx-formula-status` **13/13**；均已在 `tests/targeted.json` 登记，实际结果与五维证据见 §10.1。
+> **最终闸门**：发版闸门（`release-gates.sh 0.9.31` / `release.sh 0.9.31`）**尚未运行**；改动后 Debug 构建通过、`tests/run.sh` **8001/0**（本地化 8268 键三语齐全、What's New 37 条最新 0.9.31、约定 1563 文件零违规）、定向与相关回归通过。
 > **范围守卫**：五项都是"把已有机制解释清楚/补最小缺口/保留安全边界"，不新增大引擎、不改审批优先级/不自动放权、不自动重放 unknown、不重写下载/回合/分支/Reader 架构、不新增同步域、不重开 App Sandbox、不触碰安装版。容量不足的固定裁剪顺序：O-02（最小）→ B-02 → W-02；A-01/F-02 为主线不可半项。
 > **不做**：表达式 DSL/断点续跑；持久 Webhook 投递/幂等键；Studio 动作试跑；HDR/RAW/自由画布/50k 公式引擎；全量记忆/压缩重写；新 Agent 工具或新同步域。
 
@@ -132,3 +133,22 @@
 ## 10. 实际记录
 
 - 2026-12-16：完成当前源码复核与规划稿；准备按默认范围在 `feat/v0.9.31` 实施。实施/验收数字待各项完成后回填。
+
+### 10.1 实施记录（2026-12-16）
+
+**状态**：五项全部落地并各自提交在 `feat/v0.9.31`；实施完成待发版（未运行发版闸门、未签名/未打包/未发版）。基线：`main` `bd70eb8c`（v0.9.31 规划提交）；开发分支本地提交未推送。
+
+| 条目 | 提交 | 定向验收 | 实际结果与五维证据（声明/配置 → 执行接线 → 用户可见结果 → 持久化/重开 → 异常恢复） |
+|---|---|---|---|
+| A-01 权限决定解释（P0 旗舰） | `555721e6` | `approval-explain` | **13/13**。`ApprovalDecisionCore`（`Outcome`、稳定 `ReasonCode`、`Explanation` 规范化/去重/固定排序、未知码容错解码）进 harness；真实 `AgentSessionStore.gate` 分支把站点/全局规则、实际 allow/deny、forceConfirm、访问档、污点、危险守卫、hook、恢复/批量、DPP、自动编辑、白名单等真实分支写入 `explanation`；`ApprovalHistoryEntry`/`PendingToolApproval`/`PendingApprovalSnapshot` 新增 Optional `explanation` 并手写 Codable 兼容旧记录（缺省如实显示未保存依据）；`ToolApprovalBar`、恢复条与能力页历史显示本地化原因列表（无扩权按钮）；桥 `/approvals/history`、`/agent/approvals`、`/approvals/simulate` 保持同源，离屏快照 `approvalreasons`；不保存参数原文/秘密。 |
+| F-02 工作流失败分类与业务终态（P0） | `b465db4e` | `workflow-failure` | **12/12**。`WorkflowFailureCore` 分类 `invalid-input/precondition-unmet/target-not-found/ambiguous-target/navigation-failed/assertion-failed/timed-out/outcome-unknown/cancelled` 并生成 `pageActionAttempted/outcomeKnown/retryable`；断言失败优先于目标缺失（`assert: selector-exists` 报 assertion-failed）；click/input/select 脚本收集可见匹配，多个目标返回 `ambiguous-target` 且不点击；`performStepWithRetry` 仅对 `retryable && !pageActionAttempted` 继续，可能已派发页面动作的失败不再自动重点击；`WorkflowRunStep` 新增 Optional 分类字段兼容旧历史；运行结果/历史行显示本地化失败说明与安全重试提示（AX ids `workflow.run.failure.code` / `workflow.history.failure.code`）；桥 `/workflow/run`、`/workflow/runs`、离线/定时/Webhook 共用，快照 `workflowfailure`；回归 workflow-params/assert/flow/webhook/vars 通过。 |
+| W-02 未知副作用恢复指引（P1） | `81997b20` | `resident-unknown-recovery` | **13/13**。`UnknownRecoveryCore` 由 ledger + checkpoints 生成脱敏 unknown/started 条目（含合成缺 ledger 的调度检查点）并提供 `completed/retry/cancel` 原子解决（completed→ledger completed/resolved + checkpoint interrupted；retry→ledger failed + checkpoint interrupted；cancel→ledger failed/resolved + checkpoint failed；非法/未知/已解决拒绝且零写）；`SideEffectLedgerEntry` 新增 Optional `resolvedAction/resolvedBy/resolvedAt` 兼容旧账本，审计不存参数原文/秘密；`ResidentJobStore`/`ResidentJobCoordinator` 暴露脱敏 `unknownSideEffects` 到 `/resident/status` 与 `/resident/away-summary`；新增 `POST /resident/unknown/resolve`、DEBUG 自动化 `POST /resident/unknown/simulate`；JobsPanel 新增「Unknown side effects — check before retrying」区与 Completed / Allow Retry / Cancel 按钮（AX `jobs.unknown.<callID>.*`），unknown 仍绝不自动重放；快照 `residentunknown`；harness core 全过。 |
+| B-02 下载恢复状态说明（P1） | `e5c842e3` | `download-recovery` | **14/14**。`DownloadRecoveryCore` 阶段/保字节/重启后续传语义统一推导（queued/waiting-window/transferring/checkpoint-pending/paused-resumable/paused-session-only/paused-restart-required/resume-requested/completed/failed）并接入 `DownloadPanel.statusLine`（保留百分比/速度/ETA，AX `downloads.recovery.<id>`）与 `/downloads` 新字段（派生、无持久新字段）；`restartFromSource` 与 URLSession 行 `resumeAction`/`attachURLSessionTask` 保持同一下载 ID 并重置 partial，立即恢复/取消清 `pendingResumeIDs`（迟到断点不复活），`cancelAll` 同步清理；Rust 下载引擎在无显式代理参数时对回环 URL 直连（hyper-util macOS 系统代理忽略 ExceptionsList，否则系统代理开启/失效时本机下载全失败）；回归 `download-resume` 8/8、`download-queue` 7/7 + 跨重启 8/8、`download-validator` 5/5、`spreadsheet-writeback` 27/27 通过。 |
+| O-02 XLSX 公式缓存/重算状态诚实（P1 小项） | `cd4c0e90` | `xlsx-formula-status` | **13/13**。`SpreadsheetFormulaCore` 容错解析 workbook `<calcPr>`（属性乱序/单双引号/自闭合/缺失安全）并汇总普通/共享/数组/缓存展示数与 `cachedOnly/recalcOnOpen/recalcManual/noFormulas`（manual 优先于 fullCalcOnLoad）；`SpreadsheetReader.Sheet` 带 Optional 默认 `calcSettings`；`SpreadsheetViewerView` 按表显示本地化公式状态 chip（`spreadsheet.formula.status`）与缓存值/只读说明，保存成功同步 `fullCalcOnLoad=true`，不计算/伪造缓存值，CSV/TSV 不显示；`GET /spreadsheet` 新增 `calcSettings/formulaSummary`（旧 `rows/displayRows/formulas` 保持）；快照 `sheetformulastatus`；回归 `spreadsheet-writeback` 27/27 通过。 |
+
+- **纯逻辑 harness / 静态闸门**：`bash tests/run.sh` 通过——**8001 项 0 失败**；本地化覆盖 **8268 键**三语齐全，What's New **37 条**最新 0.9.31，约定巡检 **1563 文件**零违规，桥路由文档检查通过。
+- **定向**：`bash tests/run-targeted.sh download-recovery xlsx-formula-status` 通过（14/14、13/13）；A-01/F-02/W-02 自测分别 13/13、12/12、13/13；相关回归 `download-validator` 5/5、`download-resume` 8/8、`download-queue` 7/7 + 跨重启 8/8、`spreadsheet-writeback` 27/27 全过。
+- **构建**：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug build CODE_SIGNING_ALLOWED=NO` 通过（改动后增量编译，日志无 warning/error）；未运行 Release/clean 双架构构建，发版前由闸门执行。
+- **Rust**：改动仅 `crates/ext/download/src/lib.rs` 的回环代理旁路；`cargo fmt --check`、`cargo clippy -p desire-ext-download --all-targets -- -D warnings`、`cargo test -p desire-ext-download` **11/11** 通过；发版时仍由 `scripts/check-rust.sh` 做全工作区门。
+- **边界与回退**：A-01 旧历史 `explanation=nil` 显示缺失说明、不重建当前策略；F-02 旧历史读回按 Core 重算分类仅作展示，unknown 不自动重点击；W-02 cancel 只停后续/不再恢复，不承诺撤销已发生外部副作用；B-02 恢复字段全部派生，不改历史编码，`/downloads` 不泄漏凭据；O-02 永不本地计算公式；本版无新 Agent 工具、无新同步域、不触碰安装版/不重开沙箱。
+- **环境口径**：本机系统代理指向未监听端口（127.0.0.1:10809），Rust 下载测试因此暴露 loopback 代理旁路缺口并在本版修复；`download-recovery-e2e.py` 为覆盖 URLSession 异步断点路径临时把 `/sidecar/override` 指向无效路径，收尾恢复原路径并断言可用。

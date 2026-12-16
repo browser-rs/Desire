@@ -171767,6 +171767,166 @@
           }
         }
       }
+    },
+    "Why a tool still asks for approval": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为什么工具仍要求确认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為什麼工具仍要求確認"
+          }
+        }
+      }
+    },
+    "See the real decision snapshot behind every approval — site or global rule, effective mode, forced confirmation or taint — and old history honestly says no reasons were saved.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看每次审批背后的真实决策快照——站点或全局规则、生效模式、强制确认或污点来源——旧记录没有保存依据时会如实说明。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看每次審批背後的真實決策快照——站點或全域規則、生效模式、強制確認或污點來源——舊記錄沒有儲存依據時會如實說明。"
+          }
+        }
+      }
+    },
+    "Know where a workflow failed and what already ran": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看清工作流失败在哪、是否已执行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看清工作流程失敗在哪、是否已執行"
+          }
+        }
+      }
+    },
+    "Failures are classified as missing target, ambiguous target, navigation, timeout or assertion, and a page action that may already have happened blocks unsafe automatic retries. See which steps are safe to retry.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败会分类为目标缺失、目标不唯一、导航失败、超时或断言失败；可能已经执行的页面动作会阻止不安全的自动重试，并说明哪些步骤可以安全重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗會分類為目標缺失、目標不唯一、導航失敗、逾時或斷言失敗；可能已經執行的頁面動作會阻止不安全的自動重試，並說明哪些步驟可以安全重試。"
+          }
+        }
+      }
+    },
+    "Check unknown side effects before retrying": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试前先核对未知副作用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試前先核對未知副作用"
+          }
+        }
+      }
+    },
+    "After an interrupted job with unknown side effects, review the tool, reason and time, then mark completed, allow retry or cancel with an audit trail — unknown work never re-runs automatically.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务中断且副作用状态未知时，先核对工具、原因与时间，再标记完成、允许重试或取消并留下审计记录——未知操作绝不会自动重跑。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務中斷且副作用狀態未知時，先核對工具、原因與時間，再標記完成、允許重試或取消並留下稽核記錄——未知操作絕不會自動重跑。"
+          }
+        }
+      }
+    },
+    "Know whether a download will resume": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载暂停后是否续传一目了然"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載暫停後是否續傳一目了然"
+          }
+        }
+      }
+    },
+    "Paused downloads show whether they are saving a resume point, hold resumable bytes, can only continue this session or must restart from the beginning — and restarting keeps the same row instead of duplicating it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停的下载会显示正在保存续传断点、保留可续传字节、仅本次会话可续传，还是必须从头开始——重新开始也沿用同一行，不再复制新任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停的下載會顯示正在儲存續傳檢查點、保留可續傳位元組、僅本次工作階段可續傳，還是必須從頭開始——重新開始也沿用同一列，不再複製新任務。"
+          }
+        }
+      }
+    },
+    "See when spreadsheet formulas are just cached values": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看清表格公式只是缓存值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看清試算表公式只是快取值"
+          }
+        }
+      }
+    },
+    "The viewer shows formula counts and whether workbook values are cached, recalculated on open or pinned to manual calculation. Saving requests external recalculation without inventing new results.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看器显示公式数量，以及工作簿中的数值是缓存值、打开时重算还是手动计算。保存只会请求外部应用重算，不会伪造新的计算结果。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視器顯示公式數量，以及活頁簿中的數值是快取值、開啟時重算還是手動計算。儲存只會請求外部應用程式重算，不會偽造新的計算結果。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

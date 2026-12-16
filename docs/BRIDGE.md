@@ -73,6 +73,34 @@ curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","ou
 curl -s -X POST $B/documents/presentation/image-slide -d '{"path":"/tmp/a.pptx","imagePath":"/tmp/photo.png","output":"/tmp/a-plus.pptx"}'
 ```
 
+## v0.9.31 新端点速查
+
+```bash
+# A-01 权限决定解释：历史/待批记录带执行时 gate 快照 explanation（旧记录 null）；离屏快照 approvalreasons
+curl -s "$B/approvals/history?limit=5"
+curl -s "$B/agent/approvals"
+curl -s "$B/panel/snapshot?name=approvalreasons&w=420&h=220"
+
+# F-02 工作流失败分类：results/历史含 failureCode/pageActionAttempted/outcomeKnown/retryable；快照 workflowfailure
+curl -s -X POST $B/workflow/run -d '{"name":"login flow"}'
+curl -s "$B/workflow/runs?name=login%20flow"
+curl -s "$B/panel/snapshot?name=workflowfailure&w=420&h=180"
+
+# W-02 未知副作用恢复：脱敏 unknownSideEffects；显式 completed|retry|cancel 写审计；DEBUG 种子
+curl -s "$B/resident/status"
+curl -s "$B/resident/away-summary"
+curl -s -X POST $B/resident/unknown/resolve -d '{"callID":"call-1","action":"completed"}'
+curl -s -X POST $B/resident/unknown/simulate -d '{"callID":"call-demo-1","title":"Send email","tool":"sendEmail","argsDigest":"dddd…"}'
+curl -s "$B/panel/snapshot?name=residentunknown&w=660&h=580"
+
+# B-02 下载恢复状态：recoveryPhase/keepsPartialBytes/resumableAfterRestart/canResume/pendingResume/hasResumeData/resumeUnavailable
+curl -s "$B/downloads"
+
+# O-02 表格公式缓存/重算状态：calcSettings + formulaSummary（旧字段保留）；快照 sheetformulastatus
+curl -s "$B/spreadsheet?path=/tmp/report.xlsx&sheet=1"
+curl -s "$B/panel/snapshot?name=sheetformulastatus&w=520&h=120"
+```
+
 ## v0.9.30 新端点速查
 
 ```bash

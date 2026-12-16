@@ -1,8 +1,10 @@
-# 办公文件支持矩阵（v0.9.30；2026-12-16 补 XLSX 冻结窗格实际显示、ImagePro 透明边裁切）
+# 办公文件支持矩阵（v0.9.31；2026-12-16 补 XLSX 公式缓存/重算状态诚实）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.31**：表格查看器新增公式状态 chip（`spreadsheet.formula.status`）：读取 workbook `<calcPr>`（`fullCalcOnLoad`/`calcMode`/`calcId`，缺失/损坏安全降级），汇总公式/共享公式/数组公式与缓存展示数，明确区分 `cachedOnly` / `recalcOnOpen` / `recalcManual` / `noFormulas`；保存仍只写 `fullCalcOnLoad="1"` 请求外部重算，不计算/不伪造缓存值；`GET /spreadsheet` 新增 `calcSettings`/`formulaSummary`（旧字段保留），离屏快照 `sheetformulastatus`。
+>
 > **v0.9.30**：XLSX 冻结窗格在查看器真正按原始坐标显示四区（固定行/列、独立行号栏、隐藏列过滤、结构行高/列宽、跨冻结边界合并只读降级；滚动/选择/编辑保存仍按原始 CellRef；R=0 首行随内容滚动且不参与排序/筛选，CSV/TSV 保留旧首行固定；冻结区超 50% 或单行/列超视口降级普通滚动并在放大后恢复，不改文件）；新增自动化诊断 `/spreadsheet/panes` 与离屏快照 `sheetfrozenpanes`。ImagePro 画布菜单/命令支持按源精度扫描透明边并预览/应用 `setCrop`（8/16 位、阈值/边距/全画布、保存重开与 OpenRaster 导出遵循同一裁切）。
 >
 > **v0.9.29**：DOCX 段落编辑改轻量 XML 标签扫描器，支持文本框（`w:txbxContent`）内纯文本段落就地编辑（保留首个 run 格式、不可插入/删除；外层 anchor/域/内容控件/修订/表格/图片仍只读），段落新增只读 `fieldInstruction`（`w:instrText` 拼接展示，≤200 字）与 `isTextBox`/`textBoxDepth`，桥 `/documents/docx/parts` 回显、查看器显示 `Text box` 与 `Field: …`，修订模式跳过文本框；`readDocument` 新增 Kindle `.mobi/.azw/.azw3`（Rust 原生 PalmDOC/KF8 未加密取文，回 title/author/format，DRM/HUFF 明确报错）与 ImagePro OpenRaster `.ora` 分层导入/导出（`stack.xml`、`data/*.png`、`mergedimage.png`，覆盖前 `.ora.bak`、zip 校验）。
@@ -49,7 +51,7 @@
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
 | PowerPoint .pptx | 演示文稿查看器（标题/要点/备注/**批注** + **图片页/缩略图**，v0.9.15；v0.9.19 缩略图可点开预览；v0.9.27 批注区 + 新增/删除） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；**legacy 批注读写**（v0.9.27：`p:cmLst` + `commentAuthors.xml` + slide rels/Content_Types 最小补丁，`.pptx.bak`，现代 threaded 只读）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件）；**替换已有图片**（缩略图右键，共用 media 新增一份、只改本页 rel） | → md/txt/html/docx/rtf/pdf（含 Comments）；**.pptx 再导出保留图片** | readPresentation（含 comments/commentCount/commentsUnsupported；`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
 | Visio .vsdx/.vsdm | 不直接开（Agent 取文） | 只读（不碰 media/solutions/validation/vba） | — | readDocument（按 pages.xml 顺序抽 pageN.xml 的 Text；回 pageCount → Pages） |
-| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变；**合并单元格跨列渲染、文件列宽/行高、超链接可点**，v0.9.19；**冻结窗格四区显示/原始 CellRef 编辑/隐藏列/跨界合并只读/超视口回退**，v0.9.30） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv；**结构写回**（合并/拆分/列宽/行高/冻结/超链接，桥 `/documents/spreadsheet/structure`，新文件或原地 `.bak`，未编辑表逐字节保留） | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
+| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变；**合并单元格跨列渲染、文件列宽/行高、超链接可点**，v0.9.19；**冻结窗格四区显示/原始 CellRef 编辑/隐藏列/跨界合并只读/超视口回退**，v0.9.30；**公式缓存/重算状态 chip：缓存值不冒充计算结果**，v0.9.31） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv；**结构写回**（合并/拆分/列宽/行高/冻结/超链接，桥 `/documents/spreadsheet/structure`，新文件或原地 `.bak`，未编辑表逐字节保留） | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
 | 图片 png/jpg/heic/tiff/gif/psd/ora | 图片编辑器（裁剪/旋转/调色/标注/OCR；PSD 图层 8/16 位导入；OpenRaster `.ora` 分层导入 v0.9.29；**透明边自动裁切 `trimAlpha` 预览/一步应用** v0.9.30） | 编辑 + 历史 | → png/jpeg/heic/tiff（16 位文档支持 16-bit PNG/TIFF）；→ PSD（8 位或 16-bit depth，保留图层/蒙版/组）；→ OpenRaster `.ora`（stack.xml + PNG 图层 + mergedimage，`.ora.bak`、跳过调整层、遵循 cropRect）；图片 → pdf | convertImage / ocrImage |
 | Kindle .mobi/.azw/.azw3 | 不直接开（Agent 取文；书架走 Calibre 路径） | 只读（无 DRM，仅未加密 PalmDOC/KF8 文本；HUFF/CDIC 明确报错） | — | readDocument（Rust 原生取文，回 title/author/format → Book 摘要；`document` 命令同样支持） |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |

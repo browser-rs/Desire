@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.31", highlights: [
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Why a tool still asks for approval"),
+                  detail: String(localized: "See the real decision snapshot behind every approval — site or global rule, effective mode, forced confirmation or taint — and old history honestly says no reasons were saved.")),
+            .init(icon: "arrow.triangle.branch",
+                  title: String(localized: "Know where a workflow failed and what already ran"),
+                  detail: String(localized: "Failures are classified as missing target, ambiguous target, navigation, timeout or assertion, and a page action that may already have happened blocks unsafe automatic retries. See which steps are safe to retry.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "Check unknown side effects before retrying"),
+                  detail: String(localized: "After an interrupted job with unknown side effects, review the tool, reason and time, then mark completed, allow retry or cancel with an audit trail — unknown work never re-runs automatically.")),
+            .init(icon: "arrow.down.circle",
+                  title: String(localized: "Know whether a download will resume"),
+                  detail: String(localized: "Paused downloads show whether they are saving a resume point, hold resumable bytes, can only continue this session or must restart from the beginning — and restarting keeps the same row instead of duplicating it.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "See when spreadsheet formulas are just cached values"),
+                  detail: String(localized: "The viewer shows formula counts and whether workbook values are cached, recalculated on open or pinned to manual calculation. Saving requests external recalculation without inventing new results.")),
+        ]),
         .init(version: "0.9.30", highlights: [
             .init(icon: "checklist",
                   title: String(localized: "Workflows that validate every input"),

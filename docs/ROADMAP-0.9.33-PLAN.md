@@ -1,6 +1,6 @@
 # v0.9.33 规划稿（2026-12-17）—— 追得到因 · 补得上缺 · 续得下去
 
-> **状态**：**设计稿，已按七主题补全，待用户拍板/开工**（2026-12-17）。本稿所有现状缺口都按当前源码逐条 `rg`/读码复核；尚未写业务代码、尚未创建 `feat/v0.9.33`。
+> **状态**：**已实施完成待发版**（2026-12-17）。七主题七项（B-01/A-02/F-03/W-03/V-04/I-05/W-06）全部在 `feat/v0.9.33` 落地并各自提交；实施结果、偏差与验收数字见文末 §14；**未发版**，等用户明确说「发」后再走 release-gates/release。
 > **主题（七大主题全覆盖）**：① 浏览器基础 **B-01**；② Agent 基础 **A-02**；③ 浏览器 + Agent 融合 **F-03**；④ 替人干活与后台自动化 **W-03（P0 旗舰）**（并含与⑦共用的 **W-06** 批处理闭环）；⑤ VideoPro **V-04**；⑥ ImagePro **I-05**；⑦ 办公能力 **W-06**。
 > **参考文档的定位**：`docs/ANALYSIS-*.md`、`docs/IMPROVEMENT-ANALYSIS-2026-12-16.md`、`docs/ROADMAP-BACKLOG.md` 只作为**取项与方向辅助参考**，不是事实结论、不是固定范围、也不是交付承诺；其中“MISSING/候选”均可能已过时或已实现。进入本稿的每一项都以当前源码、桥/工具面与可自动验证的产物为准；分析报告原文不改写，实施/收口后仅追加链接。**合理但本版未取的候选不丢弃**：全部保留在候补池并按真实样本/证据逐步排入后续迭代，见 §12。
 > **基线**：v0.9.32 已发版（2026-12-17，tag `v0.9.32` → `7483fe63` / 构建 **673**；闸门回执 `da03b030`，Release 已发布）；本稿源码事实复核基线为 `main` / `7483fe63`。行号会随实现漂移，进入实施前按类型/API/字符串重新查仓。
@@ -506,3 +506,26 @@
 3. I-05 与 W-06 各自小 Core 还是抽共享小工具？（推荐各自小 Core，只共享恢复不变式；第 0 天若确认测试/逻辑几乎相同再评估小工具，不建平台。）
 4. A-02 只做 scope 纠正不做跨档案迁移、B-01 入口为 Overview 胶囊 + Window 菜单，是否接受？（推荐接受。）
 5. W-03 trace 只关联可显式传播的编排路径，实时会话工具临时 job 不自动推断，是否接受？（推荐接受；先闭合可验证链路。）
+
+## 14. 实施记录（2026-12-17）
+
+**七主题七项全部落地、各自独立提交**（`feat/v0.9.33`，本地未推送；未发版）：
+
+| 项 | 主题 | 提交 | 主要产物 | 验收 |
+|---|---|---|---|---|
+| B-01 | ① 浏览器基础 | `452a620b` | `TabLifecycleCore`、`TabLifecycleSheet`、`GET /tabs/lifecycle`、Overview 胶囊/Window 菜单 | harness；`tab-lifecycle` **19/19**；`tab-restore-safety` 12/12、`tab-restore-forward` 16/16 |
+| A-02 | ② Agent 基础 | `bf317aba` | `MemoryProvenanceCore`、`MemoryFact.origin/sourceConversationID`、`MemoryProvenanceView`、`MemoryScopeCorrectionSheet`、`POST /memory/facts/scope`、摘要按 profile | harness；`memory-provenance` **14/14**；`memory-scope` 9/9、`memory-profile` 20/20 |
+| F-03 | ③ 融合/DPP | `1107a064` | `DPPAdapterHealthCore`、`DPPAdapterHealthBadge`、Health Optional 字段、`/dpp/adapters` 原因字段、DEBUG diag kind | harness；`dpp-adapter-health` **13/13**；`dpp-recovery` 9/9 |
+| W-03 | ④ 自动化（P0） | `ba7b762c` | `RunTraceCore/Service/Sheet`、四类记录 Optional `traceID` 传播、`GET /trace`、三入口、列表 traceID、`runtrace` 快照 | harness；`run-trace` **27/27**；`job-chain`、`task-run-history` 13/13、`task-triggers` 31/31（锁屏跳过 3 项）、`workflow-failure` 12/12、`resident-unknown-recovery` 13/13、agent-eval E82 53/53 |
+| V-04 | ⑤ VideoPro | `20d82225` | `VideoExportDiagnosisCore/VideoExportVerification/VideoExportQueue` 重写、`VideoExportFailureView`、统一临时→回读→原子落盘、队列 retry、exportReport、DEBUG hold、`videoexportfailure` 快照 | harness；`video-export-diagnosis` **19/19**；`video-alpha-export`/`video-frame-export`/`video-mix-snapshots`/`video-preview-lifecycle` 回归通过 |
+| I-05 | ⑥ ImagePro | `77241814` | `ImageBatchEditManifestCore`、`Edited/manifest.json`+`.bak`、逐项回读、取消、`retryFailed`、`POST /image/batch-edit/retry`、`GET /image/batch-edit/manifest`、JobDetail/快照、DEBUG hold(`next`) | harness；`image-batch-retry` **20/20**；`image-crop`、`image-alpha-trim`、`image-ora` 回归通过 |
+| W-06 | ⑦ 办公 | `6e378570` | `OfficeBatchManifestCore`、`Converted*/manifest.json`+`.bak`、取消、`retryFailed`、`POST /office/batch/retry`、`GET /office/batch/manifest`、JobDetail/快照、DEBUG hold(`next`)、`OFFICE-SUPPORT` | harness **8119/0**；`office-batch-retry` **18/18**；`office-source-conflict` 17/17；`job-chain` 核心链/E82 通过（manifest 断言更新） |
+
+**实现偏差/补充（均不破范围守卫）**：
+- V-04 额外在 `/video/state` 保留旧 `queue` 字符串数组并新增结构化 `exportQueue`/`exportReport`；`VideoExportQueue.retry` 返回稳定 `invalid-job/job-not-found/retry-unavailable`；直接 UI 预设导出改为 Downloads 唯一目标（不再选临时目录）。
+- I-05 `Operation` 额外保存 Optional `adjustJSON`（非敏感数值，用于重试复用内联/预设解析后的参数，不存像素/base64）；W-06/I-05 的 DEBUG hold 支持 `next:true` 预挂下一任务与 `clear:true` 清理，消除 E2E 启动后设置门闩的竞争；两者各自小 Core/Store，未抽通用批处理框架。
+- W-03 `RunTraceService` 未改持久化存储；`traceID` 字段仅为 Optional；`/trace` 节点 64 上限；敏感 refs 白名单过滤。
+- 现有 `job-chain-e2e` 对 officeBatch 输出目录的断言已放宽为允许 `manifest.json`/`manifest.json.bak`（新 manifest 为预期输出）。
+- 验证观察（环境/存量，不属本版改动）：`video-pro-e2e` 全量 201/202，唯一失败为「代理删除后预览回退原片」（未改动代理/预览路径）；`imagepro --section tools --allow-inactive` 39/40，唯一失败为合成事件裁剪框拖拽（`--allow-inactive` 前台依赖）；`job-chain` 界面退出菜单步骤在锁屏/无前台时偶发失败（核心链与 E82 均通过）。最终发版前按用户「发」再走完整发版闸门；本版单测/定向/回归通过不等同发版。
+
+**最终本地验收**：`tests/run.sh` **8119/0**（含三语本地化、What's New 最新 0.9.33、约定/路由/定向登记静态闸门、纯逻辑单测）；Debug 构建 0 警告（clean 复验见收口记录）；未执行发版闸门/Release 双架构构建；无新同步域/无新 Agent 工具名/源文件与用户偏好未触碰。

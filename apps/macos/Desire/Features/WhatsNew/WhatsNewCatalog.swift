@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.33", highlights: [
+            .init(icon: "arrow.triangle.branch",
+                  title: String(localized: "Follow every run to the artifact it produced"),
+                  detail: String(localized: "Triggers, chains, workflows, approvals and outputs now share one trace. Open Run Trace from a job, task history or workflow history to see accepted versus finished, approval and confirmation stops, retry links and missing references without exposing prompts or output.")),
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Export with proof before a file is replaced"),
+                  detail: String(localized: "VideoPro exports write a temporary file beside the target, read it back to verify duration, tracks and size, and only then move it into place. Existing files are never overwritten; failures explain the stage and offer retrying only the failed item.")),
+            .init(icon: "square.stack.3d.down.right",
+                  title: String(localized: "Batch edits that keep finished work"),
+                  detail: String(localized: "Image and Office batches now record every item in a manifest with its state and error code. Cancel keeps completed outputs, failed sources can be fixed and retried without touching finished files, and every output is read back before being marked done.")),
+            .init(icon: "rectangle.stack",
+                  title: String(localized: "Restored tabs that say what still waits"),
+                  detail: String(localized: "A tab lifecycle sheet shows which restored tabs are active, loading, waiting for activation or crashed without creating web views for suspended tabs, and lets you activate the ones you need.")),
+            .init(icon: "sparkles",
+                  title: String(localized: "Memories and adapters that explain themselves"),
+                  detail: String(localized: "Memory facts show their profile, scope, origin and source conversation, with explicit scope correction that never auto-promotes to global. DPP adapter health separates site layout failures from login walls and page errors, so non-layout failures never disable an adapter.")),
+        ]),
         .init(version: "0.9.32", highlights: [
             .init(icon: "play.rectangle",
                   title: String(localized: "Previews that never show the previous edit"),

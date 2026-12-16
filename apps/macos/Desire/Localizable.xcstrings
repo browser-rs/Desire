@@ -176113,6 +176113,226 @@
           }
         }
       }
+    },
+    "Follow every run to the artifact it produced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow every run to the artifact it produced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从一次触发追到最终产物"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從一次觸發追到最終產物"
+          }
+        }
+      }
+    },
+    "Triggers, chains, workflows, approvals and outputs now share one trace. Open Run Trace from a job, task history or workflow history to see accepted versus finished, approval and confirmation stops, retry links and missing references without exposing prompts or output.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triggers, chains, workflows, approvals and outputs now share one trace. Open Run Trace from a job, task history or workflow history to see accepted versus finished, approval and confirmation stops, retry links and missing references without exposing prompts or output."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触发、作业链、工作流、审批与产物共享一条运行 Trace。可从作业详情、任务历史或工作流历史打开 Run Trace，区分已受理与已完成、审批与待确认停点、重试关联与缺失引用，不暴露提示词或输出正文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觸發、作業鏈、工作流程、審批與產物共享一條執行 Trace。可從作業詳情、任務歷史或工作流程歷史開啟 Run Trace，區分已受理與已完成、審批與待確認停點、重試關聯與缺失引用，不暴露提示詞或輸出正文。"
+          }
+        }
+      }
+    },
+    "Export with proof before a file is replaced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export with proof before a file is replaced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出先校验再落盘，不覆盖已有文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出先驗證再落盤，不覆寫既有檔案"
+          }
+        }
+      }
+    },
+    "VideoPro exports write a temporary file beside the target, read it back to verify duration, tracks and size, and only then move it into place. Existing files are never overwritten; failures explain the stage and offer retrying only the failed item.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro exports write a temporary file beside the target, read it back to verify duration, tracks and size, and only then move it into place. Existing files are never overwritten; failures explain the stage and offer retrying only the failed item."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 导出先写入目标旁的临时文件，回读验证时长、轨道与尺寸后才移入目标；已有文件绝不覆盖。失败会说明出错阶段，并可只重试失败项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 匯出先寫入目標旁的暫存檔案，回讀驗證時長、軌道與尺寸後才移入目標；既有檔案絕不覆寫。失敗會說明出錯階段，並可只重試失敗項目。"
+          }
+        }
+      }
+    },
+    "Batch edits that keep finished work": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batch edits that keep finished work"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量编辑保留已完成成果"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次編輯保留已完成成果"
+          }
+        }
+      }
+    },
+    "Image and Office batches now record every item in a manifest with its state and error code. Cancel keeps completed outputs, failed sources can be fixed and retried without touching finished files, and every output is read back before being marked done.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image and Office batches now record every item in a manifest with its state and error code. Cancel keeps completed outputs, failed sources can be fixed and retried without touching finished files, and every output is read back before being marked done."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片与 Office 批量任务现在把每一项的状态与错误码写入 manifest。取消会保留已完成输出，修复失败源后可只补失败项而不重跑已完成文件，每项输出写入后都会回读确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片與 Office 批次任務現在把每一項的狀態與錯誤碼寫入 manifest。取消會保留已完成輸出，修復失敗來源後可只補失敗項目而不重跑已完成檔案，每項輸出寫入後都會回讀確認。"
+          }
+        }
+      }
+    },
+    "Restored tabs that say what still waits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored tabs that say what still waits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复的标签页说明哪些尚未加载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復的分頁說明哪些尚未載入"
+          }
+        }
+      }
+    },
+    "A tab lifecycle sheet shows which restored tabs are active, loading, waiting for activation or crashed without creating web views for suspended tabs, and lets you activate the ones you need.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tab lifecycle sheet shows which restored tabs are active, loading, waiting for activation or crashed without creating web views for suspended tabs, and lets you activate the ones you need."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签生命周期面板会显示恢复的标签处于活跃、加载、等待激活还是崩溃状态，不会为挂起标签创建 WebView，并可激活需要的标签。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分頁生命週期面板會顯示恢復的分頁處於活躍、載入、等待啟用還是崩潰狀態，不會為暫停分頁建立 WebView，並可啟用需要的分頁。"
+          }
+        }
+      }
+    },
+    "Memories and adapters that explain themselves": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memories and adapters that explain themselves"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆与适配器健康说明来源和原因"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶與適配器健康說明來源和原因"
+          }
+        }
+      }
+    },
+    "Memory facts show their profile, scope, origin and source conversation, with explicit scope correction that never auto-promotes to global. DPP adapter health separates site layout failures from login walls and page errors, so non-layout failures never disable an adapter.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory facts show their profile, scope, origin and source conversation, with explicit scope correction that never auto-promotes to global. DPP adapter health separates site layout failures from login walls and page errors, so non-layout failures never disable an adapter."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆条目会显示所属档案、作用域、来源与来源会话，并支持显式纠正范围，绝不自动升为全局。DPP 适配器健康会区分站点结构失配、登录墙与页面错误，非结构失败不会导致适配器被自动停用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶項目會顯示所屬檔案、作用域、來源與來源對話，並支援顯式糾正範圍，絕不自動升為全域。DPP 適配器健康會區分站點結構失配、登入牆與頁面錯誤，非結構失敗不會導致適配器被自動停用。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

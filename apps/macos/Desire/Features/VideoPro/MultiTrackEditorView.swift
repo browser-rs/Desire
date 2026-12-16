@@ -1225,13 +1225,10 @@ struct MultiTrackEditorView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(appAccent)
                 .help(String(localized: "Show in Finder"))
-            case .failed(let message):
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-                Text(message)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
+            case .failed:
+                VideoExportStatusView(failure: store.lastExportFailure,
+                                      destination: store.lastExportDestination,
+                                      onRetry: { store.retryExport() })
             }
             Spacer()
         }

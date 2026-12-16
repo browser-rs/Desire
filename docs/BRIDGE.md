@@ -352,6 +352,35 @@ curl -s "$B/trace?workflowRunID=<uuid>"    # 工作流运行（无上游时以�
   既有字段不变。Trace 只给安全标题与白名单 refs（`artifactPath`/`source`/`origin`/`trigger`），
   不返回 prompt/context/output/receipt/log/工具参数；实时会话里的工具临时 job 不在关联范围。
 
+## VideoPro 导出诊断与局部重试（v0.9.33 V-04）
+
+```bash
+curl -s -X POST $B/video/edit -d '{"action":"export","path":"/tmp/a.mp4","preset":"H.264 1080p"}'
+curl -s -X POST $B/video/edit -d '{"action":"export","path":"/tmp/b.mp4","preset":"H.264 1080p","queue":true}'
+curl -s -X POST $B/video/edit -d '{"action":"exportqueue","op":"list"}'
+curl -s -X POST $B/video/edit -d '{"action":"exportqueue","op":"retry","job":"<old job uuid>"}'
+curl -s -X POST $B/video/edit -d '{"action":"exportqueue","op":"cancel","job":"<uuid>"}'
+curl -s "$B/video/state"        # exportReport + exportQueue（也保留旧 queue 字符串数组）
+curl -s "$B/videopro/diag"     # 同步 exportReport/exportQueue
+```
+
+- 统一尝试管线：先在目标目录写隐藏临时文件 `.<dest>.<job>.partial.<ext>` →
+  `AVURLAsset` 回读校验（可读/时长/轨道/已知尺寸）→ 目标不存在时原子移入；
+  失败/取消只清理本次临时文件，**不覆盖已有目标**。
+- 直接导出失败返回 `ok:false` + `code` / `stage` / `guidance` / `retryable` / `error`
+  （`output-conflict`/`composition-empty`/`source-unreadable`/`verification-failed`/
+  `write-failed`/`setup-failed`/`encoder-unavailable`/`cancelled`/…）。`exportReport`
+  记录最近一次直接导出 `state/code/stage/guidance/retryable/verified/destination` 与
+  回读 `durationSeconds/hasVideo/hasAudio/videoWidth/videoHeight/fileSize`，不含工程正文。
+- 队列项（`exportQueue`/`exportqueue list`）除旧 `job/name/state/path` 外含
+  `errorCode/stage/guidance/retryable/attempts/verified/progress/retryOf/retriedBy/issues`。
+  `exportqueue op=retry` 只对 failed 且仍有参数负载的项创建**新 job**（`retryOf` 原
+  job、复制 `traceID`），同目标/区间串行重跑；已完成/运行中/取消/已重试/无负载返回
+  `retry-unavailable`（未知 job `job-not-found`，非法 id `invalid-job`）。队列与重试
+  负载只在内存，重启不保留；已成功的段不重跑。
+- `POST /diag/video-export/hold {"job":"<uuid>","release":false|true}`（DEBUG-only）：
+  在临时文件写完、校验/落盘前挂起该导出（10s 自动释放），用于确定性取消/清理测试。
+
 ## 数据存储（书签/阅读列表/搜索历史/快拨/站点设置/元素屏蔽）
 
 ```bash

@@ -3159,6 +3159,18 @@
           "timeout": 420
         }
       ]
+    },
+    "video-export-diagnosis": {
+      "what": "VideoPro 导出诊断/回读校验/失败重试（v0.9.33 V-04）：临时文件→AVURLAsset 校验→原子落盘、output-conflict 不覆盖、队列失败项 retry 新 job/traceID、已完成段不重跑、空时间线/缺失源/取消诊断、exportQueue/exportReport 与快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-export-diagnosis-e2e.py"
+          ],
+          "timeout": 480
+        }
+      ]
     }
   }
 }

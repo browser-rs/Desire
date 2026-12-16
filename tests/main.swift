@@ -34675,7 +34675,112 @@ func testRunTraceCore() {
 testDPPAdapterHealthCore()
 testMemoryProvenanceCore()
 testTabLifecycleCore()
+func testVideoExportDiagnosisCore() {
+    let empty = VideoExportDiagnosisCore.failure(for: .compositionEmpty)
+    check("导出诊断：compose 空合成 → composition-empty/add-media 可重试",
+          empty.code == .compositionEmpty && empty.stage == .compose
+              && empty.guidance == .addMedia && empty.retryable)
+    let conflict = VideoExportDiagnosisCore.failure(for: .outputConflict)
+    check("导出诊断：目标冲突 → output-conflict/prepare/choose-new-path",
+          conflict.code == .outputConflict && conflict.stage == .prepare
+              && conflict.guidance == .chooseNewPath && conflict.retryable)
+    let cancelled = VideoExportDiagnosisCore.failure(for: .cancelled, stage: .encode)
+    check("导出诊断：取消单独状态且不可重试、阶段沿传入",
+          cancelled.code == .cancelled && cancelled.stage == .encode
+              && cancelled.guidance == .retryExport && !cancelled.retryable)
+    let write = VideoExportDiagnosisCore.failure(for: .writeFailed)
+    let source = VideoExportDiagnosisCore.failure(for: .sourceUnreadable)
+    let encoder = VideoExportDiagnosisCore.failure(for: .encoderUnavailable)
+    let verification = VideoExportDiagnosisCore.failure(
+        for: .verificationFailed, issues: [.durationMismatch])
+    check("导出诊断：写盘/源/编码器/校验原因映射与指引",
+          write.code == .writeFailed && write.stage == .write
+              && write.guidance == .checkDiskSpace
+              && source.code == .sourceUnreadable && source.guidance == .fixSource
+              && encoder.code == .encoderUnavailable && encoder.guidance == .freeEncoder
+              && verification.code == .verificationFailed && verification.stage == .verify
+              && verification.guidance == .inspectOutput
+              && verification.issues == [.durationMismatch])
+    let unreadable = VideoExportDiagnosisCore.Verification.Observation(
+        readable: false, fileSize: 0, durationSeconds: nil,
+        hasVideo: false, hasAudio: false)
+    let expected = VideoExportDiagnosisCore.Verification.Expectation(
+        durationSeconds: 3, hasVideo: true, hasAudio: true,
+        renderSize: .init(width: 1920, height: 1080))
+    check("导出校验：不可读立即报 output-unreadable",
+          VideoExportDiagnosisCore.Verification.verify(
+            expected: expected, observed: unreadable) == [.outputUnreadable])
+    let good = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3.2,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：时长在默认容差内、轨与尺寸齐全 → 无问题",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: good).isEmpty)
+    let tooLong = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3.36,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：超出时长容差 → duration-mismatch",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: tooLong)
+              == [.durationMismatch])
+    let near = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 4.0,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    let beyond = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 4.01,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：显式容差边界内通过、越界失败",
+          VideoExportDiagnosisCore.Verification.verify(
+            expected: expected, observed: near, toleranceSeconds: 1.0).isEmpty
+              && VideoExportDiagnosisCore.Verification.verify(
+                expected: expected, observed: beyond, toleranceSeconds: 1.0)
+                    == [.durationMismatch])
+    let emptyFile = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 0, durationSeconds: 3,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：0 字节输出 → empty-output",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: emptyFile)
+              .contains(.emptyOutput))
+    let videoOnly = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3,
+        hasVideo: false, hasAudio: false, videoSize: nil)
+    let issues = VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: videoOnly)
+    check("导出校验：缺视频轨/音轨分别报 missing-video-track / missing-audio-track",
+          issues.contains(.missingVideoTrack) && issues.contains(.missingAudioTrack))
+    let small = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1280, height: 720))
+    check("导出校验：尺寸不一致 → dimensions-mismatch；差 ≤2px 通过",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: small)
+              == [.dimensionsMismatch]
+              && VideoExportDiagnosisCore.Verification.verify(
+                expected: VideoExportDiagnosisCore.Verification.Expectation(
+                    durationSeconds: 3, hasVideo: true, hasAudio: true,
+                    renderSize: .init(width: 1920, height: 1080)),
+                observed: VideoExportDiagnosisCore.Verification.Observation(
+                    readable: true, fileSize: 1024, durationSeconds: 3,
+                    hasVideo: true, hasAudio: true,
+                    videoSize: .init(width: 1922, height: 1078))).isEmpty)
+    let noAudioExpected = VideoExportDiagnosisCore.Verification.Expectation(
+        durationSeconds: 3, hasVideo: true, hasAudio: false)
+    check("导出校验：不要求音轨时不因缺音轨失败",
+          !VideoExportDiagnosisCore.Verification.verify(
+            expected: noAudioExpected, observed: videoOnly).contains(.missingAudioTrack))
+    check("导出校验：默认容差 = max(0.35, 2 帧)",
+          VideoExportDiagnosisCore.Verification.defaultTolerance(frameRate: 30) == 0.35
+              && VideoExportDiagnosisCore.Verification.defaultTolerance(frameRate: 1) == 2.0
+              && VideoExportDiagnosisCore.Verification.defaultTolerance(frameRate: nil) == 0.35)
+    check("导出诊断：bridgeJSON 只含稳定码/阶段/指引/可重试/问题",
+          Set(conflict.bridgeJSON.keys) == Set(["code", "stage", "guidance", "retryable"])
+              && (verification.bridgeJSON["issues"] as? [String]) == ["duration-mismatch"])
+}
+
 testRunTraceCore()
+testVideoExportDiagnosisCore()
 testPrivacyScopeCore()
 testImageExportIntegrityCore()
 testPDFRedactionVerifyCore()

@@ -499,6 +499,7 @@ final class AutomationServer {
         ep("POST", "/diag/toolbar", "E2E: set toolbar order/hidden items, or reset to defaults", params: ["order?:array", "hidden?:array", "reset?:bool"], example: #"-d '{"hidden":["agent"]}'"#)
         ep("GET", "/diag/browser", "Browser diagnostics: content-process crash count + recent crashes", example: "…/diag/browser")
         ep("POST", "/diag/screen-lock", "E2E: override the screen-lock flag (locked bool; omit to restore the system value)", params: ["locked?:bool"], example: #"-d '{"locked":true}'"#)
+        ep("POST", "/diag/video-export/hold", "DEBUG-only: hold a video export job after temp write and before verification/move (release:true or 10s auto-release; E2E cancel/cleanup)", params: ["job:uuid", "release?:bool"], example: #"-d '{"job":"<uuid>","release":false}'"#)
         ep("POST", "/diag/memory-pressure", "E2E: simulate a memory-pressure event (same chain as the DispatchSource)", params: ["level:warning|critical"], example: #"-d '{"level":"warning"}'"#)
         ep("GET", "/diag/storage", "Storage health by domain (conversations/archives/sessions/translation caches/batch logs/spills/resume) with retention settings", example: "…/diag/storage")
         ep("POST", "/diag/storage/clean", "Clear one storage domain (conversations/archives require olderThanDays > 0; the open conversation is never deleted)", params: ["domain:string", "olderThanDays?:int"], example: #"-d '{"domain":"translations"}'"#)
@@ -1718,6 +1719,24 @@ case ("GET", "/state"):
                 }
                 return try Self.json(["ok": true,
                                       "screenLocked": SessionGuard.isScreenLocked()])
+            case ("POST", "/diag/video-export/hold"):
+                #if DEBUG
+                guard let raw = Self.string(body, "job"),
+                      let job = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": "job must be a uuid"])
+                }
+                if body["release"] as? Bool == true {
+                    VideoExportHold.shared.release(job)
+                } else {
+                    VideoExportHold.shared.hold(job)
+                }
+                return try Self.json(["ok": true, "job": raw,
+                                      "held": VideoExportHold.shared.isHeld(job)])
+                #else
+                return try Self.json(["ok": false, "code": "debug-only",
+                                      "error": "video-export hold is debug-only"])
+                #endif
             case ("GET", "/diag/storage"):
                 return try Self.json(Self.storageReport())
             case ("POST", "/diag/storage/clean"):
@@ -10961,6 +10980,44 @@ case ("GET", "/state"):
                     "waitingActivation": report.summary.waitingActivation,
                     "waitingNewTab": report.summary.waitingNewTab,
                     "crashed": report.summary.crashed]
+        }
+        if name == "videoexportfailure" {
+            let failure = VideoExportDiagnosisCore.failure(
+                for: .writeFailed, stage: .write,
+                detail: String(localized: "No space left on device"))
+            let size = NSSize(width: max(420, width ?? 560), height: max(110, height ?? 150))
+            let host = NSHostingView(
+                rootView: AnyView(VideoExportStatusView(
+                    failure: failure,
+                    destination: URL(fileURLWithPath: "/tmp/timeline.mp4"),
+                    onRetry: {})
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videoexportfailure_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "failureCode": failure.code.rawValue,
+                    "stage": failure.stage.rawValue,
+                    "guidance": failure.guidance.rawValue,
+                    "retryable": failure.retryable,
+                    "verified": false]
         }
         if name == "sheetformulastatus" {
             let summary = SpreadsheetFormulaCore.Summary(

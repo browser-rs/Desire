@@ -198,6 +198,20 @@ final class VideoEditorStore: ObservableObject {
     /// 最新一次预览请求尚未应用（v0.9.32 V-02；驱动小徽标与诊断）。
     @Published private(set) var isPreviewBuilding = false
     @Published private(set) var exportState: ExportState = .idle
+    /// 最近一次直接导出的诊断与校验回读（v0.9.33 V-04）。
+    @Published private(set) var lastExportFailure: VideoExportDiagnosisCore.Failure?
+    @Published private(set) var lastExportDestination: URL?
+    @Published private(set) var lastExportVerified = false
+    private(set) var lastExportObservation: VideoExportDiagnosisCore.Verification.Observation?
+
+    private struct ExportRetryContext {
+        let project: TimelineCore.Project
+        let targetHeight: Double?
+        let audioOnly: Bool
+        let presetName: String?
+        let destination: URL
+    }
+    private var lastExportRetry: ExportRetryContext?
     /// 片段导出 GIF/APNG（v0.9.25 ⑤-1）的独立进度状态。
     @Published private(set) var animationExportState: AnimationExportState = .idle
     /// 片段导出 PNG/JPEG 帧序列（v0.9.26 ⑤-1）的独立进度状态。
@@ -3226,43 +3240,65 @@ final class VideoEditorStore: ObservableObject {
         let snapshot = project
         let height = exportTargetHeight
         let audioOnly = exportAudioOnly
+        let preset = VideoExportPresetStore.shared.preset(named: selectedExportPresetName)
+        let destination = Self.directDestination(project: snapshot,
+                                                 forceAudioOnly: audioOnly,
+                                                 preset: preset)
         exportState = .running(0)
-        // 导出进 Jobs 台账（产物可从 Jobs 面板直达；v0.8.48 批 3）。
+        startExportTask(project: snapshot, destination: destination,
+                        targetHeight: height, audioOnly: audioOnly,
+                        preset: preset, range: nil)
+    }
+
+    /// 手动重试上一次失败的直接导出（使用失败时的工程快照与目标；不自动重试）。
+    func retryExport() {
+        guard !isExporting, lastExportFailure?.retryable == true,
+              let context = lastExportRetry else { return }
+        let preset = context.presetName.flatMap {
+            VideoExportPresetStore.shared.preset(named: $0)
+        }
+        exportState = .running(0)
+        startExportTask(project: context.project, destination: context.destination,
+                        targetHeight: context.targetHeight, audioOnly: context.audioOnly,
+                        preset: preset, range: nil)
+    }
+
+    private func startExportTask(project: TimelineCore.Project,
+                                 destination: URL,
+                                 targetHeight: Double?,
+                                 audioOnly: Bool,
+                                 preset: VideoExportPreset?,
+                                 range: (start: Double, end: Double)?) {
         let exportJob = JobStore.shared.start(
             title: String(localized: "Timeline export"),
-            kind: .media, detail: snapshot.title, source: "videopro")
-        // 捕获强引用局部量（不是 var）——Sendable 闭包里捕获 var self 是 Swift 6 错误。
+            kind: .media, detail: project.title, source: "videopro")
         let store = self
-        let preset = VideoExportPresetStore.shared.preset(named: selectedExportPresetName)
+        lastExportDestination = destination
+        lastExportVerified = false
+        lastExportObservation = nil
         exportTask = Task { [weak self] in
             do {
-                let url: URL
-                if let preset {
-                    // 预设导出（v0.8.89）：自定义编码器/码率，直出目标容器。
-                    let destination = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("Desire-\(preset.name)-\(UUID().uuidString.prefix(6)).\(preset.fileExtension)")
-                    try await VideoExportEngine.export(
-                        project: snapshot, preset: preset, destination: destination,
-                        progress: { fraction in
-                            Task { @MainActor in
-                                store.exportState = .running(min(0.99, fraction))
-                            }
-                        })
-                    url = destination
-                } else {
-                    url = try await Self.export(project: snapshot, progress: { fraction in
+                let result = try await VideoExportAttempt.run(
+                    project: project, preset: preset, destination: destination,
+                    targetHeight: targetHeight, forceAudioOnly: audioOnly,
+                    range: range, jobID: exportJob,
+                    progress: { fraction in
                         Task { @MainActor in
                             store.exportState = .running(min(0.99, fraction))
                         }
-                    }, targetHeight: height, forceAudioOnly: audioOnly)
-                }
+                    })
                 await MainActor.run {
                     JobStore.shared.finish(exportJob, state: .done,
-                                           detail: url.lastPathComponent,
-                                           artifactURL: url.path)
-                    self?.exportState = .done(url)
-                    if let self, !self.exportHistory.contains(url) {
-                        self.exportHistory.insert(url, at: 0)
+                                           detail: result.destination.lastPathComponent,
+                                           artifactURL: result.destination.path)
+                    self?.lastExportFailure = nil
+                    self?.lastExportVerified = true
+                    self?.lastExportObservation = result.observation
+                    self?.lastExportDestination = result.destination
+                    self?.lastExportRetry = nil
+                    self?.exportState = .done(result.destination)
+                    if let self, !self.exportHistory.contains(result.destination) {
+                        self.exportHistory.insert(result.destination, at: 0)
                         if self.exportHistory.count > 8 {
                             self.exportHistory.removeLast(self.exportHistory.count - 8)
                         }
@@ -3270,17 +3306,98 @@ final class VideoEditorStore: ObservableObject {
                 }
             } catch is CancellationError {
                 await MainActor.run {
+                    let failure = VideoExportDiagnosis.classify(CancellationError())
                     JobStore.shared.finish(exportJob, state: .cancelled, detail: "Cancelled")
+                    self?.lastExportFailure = failure
+                    self?.lastExportDestination = destination
+                    self?.lastExportVerified = false
+                    self?.lastExportObservation = nil
+                    self?.lastExportRetry = ExportRetryContext(
+                        project: project, targetHeight: targetHeight,
+                        audioOnly: audioOnly, presetName: preset?.name,
+                        destination: destination)
                     self?.exportState = .idle
                 }
             } catch {
                 await MainActor.run {
+                    let failure = VideoExportDiagnosis.classify(error)
                     JobStore.shared.finish(exportJob, state: .failed,
                                            error: error.localizedDescription)
+                    self?.lastExportFailure = failure
+                    self?.lastExportDestination = destination
+                    self?.lastExportVerified = false
+                    self?.lastExportObservation = nil
+                    self?.lastExportRetry = ExportRetryContext(
+                        project: project, targetHeight: targetHeight,
+                        audioOnly: audioOnly, presetName: preset?.name,
+                        destination: destination)
                     self?.exportState = .failed(error.localizedDescription)
                 }
             }
         }
+    }
+
+    /// 桥/诊断用最近直接导出报告（只含状态与回读元数据，不含工程/视频内容）。
+    func exportReport() -> [String: Any] {
+        var report: [String: Any] = [
+            "state": exportStateWord,
+            "verified": lastExportVerified,
+        ]
+        if let failure = lastExportFailure {
+            report.merge(failure.bridgeJSON) { _, new in new }
+            if report["error"] == nil, let detail = failure.detail, !detail.isEmpty {
+                report["error"] = detail
+            }
+        }
+        if let destination = lastExportDestination {
+            report["destination"] = destination.path
+        }
+        if let observation = lastExportObservation {
+            report["fileSize"] = observation.fileSize
+            if let duration = observation.durationSeconds {
+                report["durationSeconds"] = duration
+            }
+            report["hasVideo"] = observation.hasVideo
+            report["hasAudio"] = observation.hasAudio
+            if let size = observation.videoSize {
+                report["videoWidth"] = size.width
+                report["videoHeight"] = size.height
+            }
+        }
+        return report
+    }
+
+    private var exportStateWord: String {
+        switch exportState {
+        case .idle:
+            if let failure = lastExportFailure {
+                return failure.code == .cancelled ? "cancelled" : "failed"
+            }
+            return lastExportVerified ? "done" : "idle"
+        case .running: return "running"
+        case .done: return "done"
+        case .failed: return "failed"
+        }
+    }
+
+    /// 命令/桥直接导出成功后的报告更新（只存状态与回读元数据）。
+    func noteExportSuccess(destination: URL,
+                           observation: VideoExportDiagnosisCore.Verification.Observation?) {
+        lastExportFailure = nil
+        lastExportDestination = destination
+        lastExportVerified = true
+        lastExportObservation = observation
+        lastExportRetry = nil
+    }
+
+    /// 命令/桥直接导出失败/取消后的诊断记录。
+    func noteExportFailure(destination: URL?,
+                           failure: VideoExportDiagnosisCore.Failure) {
+        lastExportFailure = failure
+        if let destination { lastExportDestination = destination }
+        lastExportVerified = false
+        lastExportObservation = nil
+        lastExportRetry = nil
     }
 
     func cancelExport() {
@@ -3439,6 +3556,22 @@ final class VideoEditorStore: ObservableObject {
                                            targetHeight: Double? = nil,
                                            forceAudioOnly: Bool = false,
                                            range: (start: Double, end: Double)? = nil) async throws -> URL {
+        let destination = directDestination(project: project,
+                                            forceAudioOnly: forceAudioOnly, preset: nil)
+        let result = try await VideoExportAttempt.run(
+            project: project, preset: nil, destination: destination,
+            targetHeight: targetHeight, forceAudioOnly: forceAudioOnly,
+            range: range, jobID: UUID(), hold: false, progress: progress)
+        return result.destination
+    }
+
+    /// 直接导出到指定临时路径（统一尝试管线内部使用；落盘/校验由调用方负责）。
+    nonisolated static func exportRaw(project: TimelineCore.Project,
+                                      destination: URL,
+                                      progress: @escaping @Sendable (Double) -> Void,
+                                      targetHeight: Double? = nil,
+                                      forceAudioOnly: Bool = false,
+                                      range: (start: Double, end: Double)? = nil) async throws -> URL {
         let (composition, audioMix, videoConfig) = await buildComposition(project: project)
         Logger(subsystem: "me.siwi.Desire", category: "video").info(
             "videopro export: composition duration=\(composition.duration.seconds, format: .fixed(precision: 3), privacy: .public) tracks=\(composition.tracks.map { "\($0.mediaType.rawValue):\($0.timeRange.start.seconds)-\($0.timeRange.end.seconds)" }.joined(separator: ","), privacy: .public)")
@@ -3455,8 +3588,6 @@ final class VideoEditorStore: ObservableObject {
             ($0.kind == .video || $0.kind == .text) && !$0.clips.isEmpty
         }
         let hasVideo = naturalHasVideo && !forceAudioOnly
-        let destination = resolveDestination(title: project.title,
-                                             ext: hasVideo ? "mp4" : "m4a")
         let session: AVAssetExportSession
         if hasVideo {
             guard let s = AVAssetExportSession(asset: composition,
@@ -3633,7 +3764,9 @@ final class VideoEditorStore: ObservableObject {
                 "previewLifecycle": previewDiagnostics(),
                 "playback": playback,
                 "export": exportStateDescription,
+                "exportReport": exportReport(),
                 "queue": VideoExportQueue.shared.entries.map { $0.state },
+                "exportQueue": VideoExportQueue.shared.entries.map { $0.bridgeJSON },
                 "memory": ["footprintMB": footprint.map { Double($0) / 1_048_576 } ?? -1,
                            "totalMB": Double(ProcessInfo.processInfo.physicalMemory) / 1_048_576]]
     }
@@ -3714,6 +3847,23 @@ final class VideoEditorStore: ObservableObject {
         }
         return AVVideoCompositionCoreAnimationTool(configuration:
             .init(postProcessingAsVideoLayer: videoLayer, containingLayer: parent))
+    }
+
+    /// 直接导出默认落点（新文件；已有文件不覆盖）。
+    nonisolated static func directDestination(project: TimelineCore.Project,
+                                              forceAudioOnly: Bool,
+                                              preset: VideoExportPreset?) -> URL {
+        let ext: String
+        if let preset {
+            ext = preset.fileExtension
+        } else {
+            let naturalHasVideo = project.tracks.contains {
+                ($0.kind == .video || $0.kind == .text) && !$0.clips.isEmpty
+            }
+            let hasVideo = naturalHasVideo && !forceAudioOnly
+            ext = hasVideo ? "mp4" : "m4a"
+        }
+        return resolveDestination(title: project.title, ext: ext)
     }
 
     /// 落点：Downloads + 工程名 + 冲突序号（与 MediaEditEngine 同规则）。

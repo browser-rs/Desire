@@ -1,10 +1,10 @@
 # v0.9.30 规划稿（2026-12-16，详细设计版）—— 输入有约束，自动化有凭据，编辑可复用
 
-> **状态**：**实施完成待发版**（2026-12-16；七项已落地并各自提交在 `feat/v0.9.30`，定向/回归/Debug clean build/Release 构建均通过；**尚未发版**，等用户明确说「发」后按 `VERSION-PLANNING.md` 执行）。规划原稿落在 `main`，开发期独立提交、不推送。
+> **状态**：**已发版**（2026-12-16，tag `v0.9.30` → `1e235233` / 构建 **671**，本地双架构稳定签名发布；七项各自提交，闸门回执 `f2eb19cd`，见文末发版记录）。**分支**：`feat/v0.9.30` 实施，`release/v0.9.30` 冻结并推 tag，已 ff 合回 main 并推送。
 > **基线**：最近已发版为 v0.9.29（tag `v0.9.29` → `2b08fc26` / 构建 **670**，2026-12-16 本地双架构稳定签名）；生产源码分析基线 `5976e7b1`，当前文档基线 `main` / `89aa3f66`（分析提交后又对齐 v0.9.29 发版记录，除发布冻结与文档外无生产源码差异）。本稿不改变已发布内容；版本继续使用 patch 段：0.9.29 → 0.9.30。
 > **主题**：① 过滤订阅清单迁移；② 站点工具策略迁移；③ 工作流 2.5 类型化参数（旗舰）；④ 工作流 Webhook 签名、防重放与轮换；⑤ VideoPro 轨道混音快照；⑥ ImagePro 透明边自动裁切；⑦ XLSX 冻结窗格实际显示。
 > **交付清单（实际已运行）**：`filter-list-manifest` 24/24、`agent-policy-transfer` 23/23、`workflow-input-types` 25/25、`workflow-hook-signing` 40/40、`video-mix-snapshots` 22/22、`image-alpha-trim` 27/27、`sheet-frozen-panes` 31/31；均已在 `tests/targeted.json` 登记，实际数字见 §10.1。
-> **最终闸门**：实施/定向/回归、Debug clean build 与 Release 构建均通过（Debug 0 警告、Release 0 警告）；**发版闸门（`scripts/release-gates.sh 0.9.30`）尚未运行**，只有用户明确说「发」才发布；tag 由发布流程在验证通过后创建，本地稳定签名为默认轨道。
+> **最终闸门**：`scripts/release-gates.sh 0.9.30` 回执 `f2eb19cd`：Release 增量构建零警告、冒烟 **48/48**；`release.sh` 自带 harness **7954/0**、What's New/本地化/路由/Rust 门全过；`release-local.sh` 双架构 Release 0 警告、稳定签名、上传与 digest/解包/签名校验通过；详见文末发版记录。
 > **不做**：表达式执行器、工作流断点续跑、远端公网监听、自动授权导入策略、视频声像/总线/实时电平表、HDR/嵌套序列、RAW/PatchMatch/超大图分块、公式重算与 50k 表格、PDF 内容流涂黑、新同步域。
 
 > **阅读导航**：§0–10 为范围与基线；§11 为产品主线；§12–13 为工作流详细设计；§14–18 为其余五项交互与实现契约；§19–21 为兼容矩阵、文件地图与验收；§22 为设计评审记录；§23–25 为协议样例、检查记录与分析勘误；§26–31 为第二轮完善（分析映射与五维证据、第 0 天 Go/No-Go、跨条目错误码与协议、各条目补完、跨版本引用机制、DoD）。
@@ -184,7 +184,7 @@
 
 ### 10.1 实施记录（2026-12-16）
 
-**状态**：七项全部落地并各自提交在 `feat/v0.9.30`；实施完成待发版（未运行发版闸门/release.sh）。基线：`main` `df5ad3f4`（文档规划提交）；开发分支本地提交未推送。
+**状态**：七项全部落地并各自提交在 `feat/v0.9.30`；实施完成（随后已按用户「发」完成发版，见文末发版记录）。基线：`main` `df5ad3f4`（文档规划提交）；开发分支本地提交未推送。
 
 | 条目 | 提交 | 定向验收 | 实际结果与五维证据（声明/配置 → 执行接线 → 用户可见结果 → 持久化/重开 → 异常恢复） |
 |---|---|---|---|
@@ -200,7 +200,7 @@
 - **纯逻辑 harness**：`bash tests/run.sh` 最终收口复跑通过——**7954 项 0 失败**；本地化覆盖 8188 键三语齐全、格式 946 键 0 问题；约定巡检 1555 文件 0 违规；桥路由清单/What's New 36 个版本记录最新 0.9.30 均过。
 - **定向**：七项均经 `bash tests/run-targeted.sh …` 在警告清理后的新封闭实例再次通过：`workflow-input-types` 25/25（10s）、`workflow-hook-signing` 40/40（13s）、`filter-list-manifest` 24/24（2s）、`agent-policy-transfer` 23/23（1s）、`video-mix-snapshots` 22/22（3s）、`image-alpha-trim` 27/27（3s）、`sheet-frozen-panes` 31/31（4s）。
 - **相关回归**：`workflow-params` 21/21、`workflow-webhook` 31/31、`workflow-edit` 15/15（默认激活实例下“全程没有占住前台”为环境断言失败；`--no-activate` 下 15/15）、`webhook-trigger` 14/14、`webhook-replay` 25/25、`webhook-signature` 20/20、`filter-lists-custom` 18/18、`agent-site-policy` 12/12、`video-audio-mixer` 30/30、`image-crop` 14/14、`image-ora` 21/21、`spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`xlsx-structure` 17/17、`xlsx-large-sheet` 13/13 全过。
-- **构建**：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug clean build CODE_SIGNING_ALLOWED=NO` 通过且 **0 warning**；`xcodebuild -configuration Release build CODE_SIGNING_ALLOWED=NO`（前次 clean 后 Products/Release 为空、arm64 全量编译）通过且 **0 warning**；清理警告提交 `1fe9ba37`（`fix(v0.9.30): clear new-code compiler warnings`）。未运行发版闸门、未签名/未双架构打包/未发版。
+- **构建**：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug clean build CODE_SIGNING_ALLOWED=NO` 通过且 **0 warning**；`xcodebuild -configuration Release build CODE_SIGNING_ALLOWED=NO`（前次 clean 后 Products/Release 为空、arm64 全量编译）通过且 **0 warning**；清理警告提交 `1fe9ba37`（`fix(v0.9.30): clear new-code compiler warnings`）。（发版阶段的闸门/签名/双架构构建见文末发版记录。）
 - **Rust/同步/工具边界**：本版无 Rust 改动（无需 `check-rust.sh` 变更验证）；无新同步域；无新 Agent 工具；`/spreadsheet/panes*` 仅自动化诊断不进工具目录。`git diff --check` 收口核对。
 - **已知降级与环境口径**：冻结窗格隐藏行在 Core 有单测但现有 Structure 模型只解析隐藏列（视图接隐藏列，不宣称隐藏行）；冻结降级不改文件、不视为解除合并；R=0 是 XLSX 可见行为变化且 UI/三语已说明；v0.9.30 只跑本项定向/相关回归，不每版跑 190/agent-eval；`workflow-edit` 前景断言需 `--no-activate`；待发版后由 `release-gates.sh`/`release.sh` 记录 Release 闸门/冒烟/资产。
 
@@ -922,3 +922,14 @@ apply请求只使用已生成计划ID和选中entryIDs；服务端不信任UI的
 - [ ] 安装/运行类：只用封闭 `launch-hermetic.sh` + 数据目录 + e2e_guard；验证用户偏好指纹未变、startup 四项隔离；不借前台、不留假端点/进程。
 - [ ] 每项在规划 §10 和实施记录中填五维证据、实际测试数字、环境跳过原因、已知降级与回退；分析候选状态同步到 `ROADMAP-BACKLOG.md` 并在相关报告末尾追加结论链接（不改写旧结论）。
 - [ ] 版本收口：CHANGELOG（Unreleased）、What's New ≥3 条三语、本地化覆盖/格式、桥/工具/约定/定向登记静态闸门、Debug 构建、相关回归；发版仅按 `VERSION-PLANNING.md` 与 `scripts/release-gates.sh` / `scripts/release.sh`，等待用户明确说「发」。
+
+## 发版记录（2026-12-16）
+
+- **用户授权与合并**：用户明确说「发」。`git fetch origin` 初次因 HTTPS 超时失败后经 GitHub API 核实 `origin/main` 为 `89aa3f66`（与 `origin/main` 本地 ref 一致），将 `feat/v0.9.30` 快进合入 `main` 到 `42ca102c`；随后用 SSH fetch 取回 tag `v0.9.30`。
+- **发版闸门**：在 `main` 跑 `scripts/release-gates.sh 0.9.30`，回执 `tests/.release-gates-0.9.30.json` 由提交 `f2eb19cd` 落库：`releaseBuild=passed`（增量 Release 构建，0 条非阻塞警告）、`smoke=passed`（48/48，后台封闭实例）；`harness/190/agentEval/perf` 默认 `skipped`（按需口径不跑）。日志目录 `/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.30-20261216-203448`（本机本次）。
+- **冻结/推送**：`scripts/release.sh 0.9.30` 从 main 创建 `release/v0.9.30`，冻结 CHANGELOG（`[Unreleased]` → `[v0.9.30]`）、版本号 `MARKETING_VERSION=0.9.30` / `CURRENT_PROJECT_VERSION=671`、website zh/en/llms/sitemap 同步，提交 `1e2352330ea27502dfafe1676523d23469f905b8` 并推送 release 分支；脚本内 `tests/run.sh` **7954/0**、What's New 0.9.30、本地化 8188 键/格式 946 键、约定/路由静态门与 `check-rust.sh`（fmt/clippy/test）全过。
+- **本地双架构发布**：`scripts/release-local.sh 0.9.30 --from build` 加载 `~/.config/desire-signing/env.sh`，用稳定身份 `Desire Local Signing`（certificate root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）签名并上传/回验；Xcode 27.3 (27C47) 构建 arm64 + x86_64 Release 均为 **0 警告**；本机无 Rosetta 按脚本跳过 x86_64 sidecar 执行握手（架构与签名已校验）。
+  - Release：https://github.com/browser-rs/Desire/releases/tag/v0.9.30
+  - tag：`v0.9.30` → `1e2352330ea27502dfafe1676523d23469f905b8`（已验证 SHA 与 Release targetCommitish 一致）
+  - 资产：`Desire-v0.9.30-macos-arm64.zip` **70,684,382 B**（SHA-256 `895ae9deccf807348fa5c8556460467f480cc73e73b3fcf24098330833b184ef`）、`Desire-v0.9.30-macos-x86_64.zip` **73,994,949 B**（`abd16542554d0609f7b57c5520d58bc8dabf473ca972d0ecf69c908ea5b5e8e4`）、`SHASUMS256.txt` 195 B（digest `9172059d620e56a3949c5773a42167ab76f992606a076d997249c95f1d9778f1`）、`rollout.json` 35 B（digest `f3689ed12993f5222c89128aaeda46883cef1029046d43946ad0dc33ea8c481b`）；远端 digest 与本地 `SHASUMS256.txt` 校验三方一致，arm64/x86_64 解包、版本 0.9.30、架构与 `codesign --verify --deep --strict` 通过；差量包未构建（可选资产，客户端回退全量）。
+- **收尾**：`release/v0.9.30` 已 ff 合回 `main` 并 `git push origin main`（main 与 origin/main 均为 `1e235233`）；线上 Website 部署为手工步（仓库 zh/en/llms/sitemap 已随 release 提交同步）。清理隔离偏好域 `me.siwi.Desire.automation`；用户偏好 `aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`，无测试进程/假端点/占用 8799。

@@ -1320,9 +1320,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 ## v0.9.30 增补（2026-12-16）
 
 **主题「输入有约束 · 迁移可审阅 · 编辑可复用」**（旗舰 ③-1 类型化参数 + ④-1 Webhook 签名）。
-七项全部在 `feat/v0.9.30` 落地、各自提交并通过定向验收；**尚未发版**（等用户明确说「发」后走
-`release-gates.sh` / `release.sh` 本地稳定签名轨道）。实际数字与构建记录见
-`docs/ROADMAP-0.9.30-PLAN.md` §10「实际记录」。
+七项全部在 `feat/v0.9.30` 落地、各自提交并通过定向验收；**已发版**（2026-12-16，tag `v0.9.30` →
+`1e235233` / 构建 671，本地双架构稳定签名；闸门回执 `f2eb19cd`，见文末发版补记）。实际数字与构建记录见
+`docs/ROADMAP-0.9.30-PLAN.md` §10「实际记录」与文末发版记录。
 
 - **③-1 工作流 2.5 类型化参数（`17f747f7`）**：`Workflow.Input` 新增 Optional `type/choices/minimum/maximum`
   并手写 Codable；`WorkflowInputsCore` 统一声明校验、类型默认与规范化（number 严格语法/范围比较不重写、
@@ -1384,11 +1384,27 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
   rebuild 重新捕获当前 `fileURL`；R=0 无匹配时首行占位不应把空态判成有数据；视口高/宽夹取需在测试里
   按内容尺寸算，否则尝试滚动会被自然 clamp。
 - **构建/闸门**：harness 7954/0（新增 Core 测试 + 静态闸门/本地化 8188 键/What's New 0.9.30 均通过）；
-  Debug clean build 0 警告、Release 构建（arm64，前次 clean 后全量）0 警告；发版前才跑 release-gates 增量
-  Release+smoke（当前尚未运行、未发版）。
+  Debug clean build 0 警告、Release 构建（arm64，前次 clean 后全量）0 警告；发版闸门 `f2eb19cd`（Release
+  增量构建零警告 + smoke 48/48）与本地双架构 Release 0 警告签名上传已在发版补记记录。
   额外清理 `fix(v0.9.30): clear new-code compiler warnings`（`1fe9ba37`）处理 PrivacySettings 默认参数、
   trim tuple/enum 警告、capture self 与无用变量。**环境口径**：`workflow-edit` 默认前台实例跑出
   「全程没有占住前台」预期失败，`--no-activate` 下 15/15；其余相关回归全过。
 - **已知边界（本版不宣称）**：冻结窗格只接现有 Structure 的冻结行/列、隐藏列、列宽/行高/合并/超链接，
   Core 支持隐藏行但现有 OOXML 结构模型尚不暴露；冻结视图降级不改 XML；R=0 行为变化已在 UI 状态条和
   三语文案说明。无 Rust 改动、无新同步域、无新 Agent 工具（`/spreadsheet/panes*` 仅自动化诊断）。
+
+### v0.9.30 发版补记（2026-12-16）
+
+- 用户明确说「发」。`feat/v0.9.30` ff 合入 main 后，在 main（`42ca102c`）跑 `scripts/release-gates.sh 0.9.30`：
+  回执提交 `f2eb19cd`（`releaseBuild=passed` 增量 Release 零警告、`smoke=passed` 48/48；其余默认 skipped）。
+- `scripts/release.sh 0.9.30` 从 main 建 `release/v0.9.30`，冻结提交 `1e235233`（版本 0.9.30 / 构建 671，
+  CHANGELOG 冻结、website zh/en/llms/sitemap 同步），推 release 分支；脚本内 harness 7954/0、What's New、
+  本地化/约定/路由静态门与 `check-rust.sh`（fmt/clippy/test）全过。`release-local.sh` 用稳定证书
+  `Desire Local Signing`（root `f72cd37e...`）完成 arm64/x86_64 Release 构建（均 0 警告）、签名、打包、
+  上传与回验：arm64 70,684,382 B（`895ae9de...`）、x86_64 73,994,949 B（`abd16542...`）、`SHASUMS256.txt`
+  195 B、`rollout.json` 35 B；tag `v0.9.30` → `1e2352330ea27502dfafe1676523d23469f905b8`，Release
+  https://github.com/browser-rs/Desire/releases/tag/v0.9.30 。差量包未构建（可选）。
+- 发版后 `release/v0.9.30` ff 合回 main 并推送到 origin；`git fetch` 取回本地 tag。冻结偏好清理与用户
+  `aiActiveProfileID` 核对正常。**经验**：`release-gates.sh` 的 Release 增量构建与 `release-local.sh` 的
+  双架构全新 DerivedData 编译都会在 16GB 机器上耗时较长（本次 arm64 ~12 分钟、x86_64 约 13 分钟），
+  期间不要并发跑会抢占构建/实例的测试；发版脚本各阶段幂等，可 `--from` 续跑。

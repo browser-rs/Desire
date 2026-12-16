@@ -173159,6 +173159,166 @@
           }
         }
       }
+    },
+    "Previews that never show the previous edit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览不会显示上一次编辑的旧结果"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽不會顯示上一次編輯的舊結果"
+          }
+        }
+      }
+    },
+    "Each preview rebuild carries a ticket and revision, so a slow older result is discarded instead of replacing your latest color, title or project. A small badge shows while the newest preview is still building, and exports keep their own frozen snapshot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次预览重建都带票据与代次，较慢的旧结果会被丢弃，不再覆盖最新的调色、标题或工程。最新预览仍在构建时会显示小徽标，导出继续使用自己冻结的快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次預覽重建都帶票據與世代，較慢的舊結果會被捨棄，不再覆蓋最新的調色、標題或專案。最新預覽仍在建構時會顯示小微標，匯出繼續使用自己凍結的快照。"
+          }
+        }
+      }
+    },
+    "Know when a document changed outside Desire": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档在 Desire 之外被修改时先告诉你"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件在 Desire 之外被修改時先告訴你"
+          }
+        }
+      }
+    },
+    "DOCX and PPTX editors remember the file digest from when you opened them. If another app changes the file, saving stops before touching it or its backup and offers Reload from Disk or Save Copy from your original snapshot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX 与 PPTX 编辑器记住打开时的文件摘要。若其他应用修改了文件，保存会在触碰源文件或其备份前停止，并提供「从磁盘重新载入」或「按打开时快照另存副本」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX 與 PPTX 編輯器記住開啟時的檔案摘要。若其他應用程式修改了檔案，儲存會在觸碰來源檔案或其備份前停止，並提供「從磁碟重新載入」或「依開啟時快照另存副本」。"
+          }
+        }
+      }
+    },
+    "Redacted PDFs verified after export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "涂黑后的 PDF 自动回读验证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塗黑後的 PDF 自動回讀驗證"
+          }
+        }
+      }
+    },
+    "Desire reopens every redacted copy to verify page count and size, no selectable text on blacked-out pages, black coverage and intact unredacted pages. Unverified copies are deleted, and the source is never changed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desire 会重新打开每个涂黑副本，验证页数与页面尺寸、被涂页无可选择文本、涂黑区域确实为黑色、未涂页文字与批注保留。未通过验证的副本会被删除，源文件不会被改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desire 會重新開啟每個塗黑副本，驗證頁數與頁面尺寸、被塗黑頁面無可選取文字、塗黑區域確實為黑色、未塗黑頁面文字與註解保留。未通過驗證的副本會被刪除，來源檔案不會被變更。"
+          }
+        }
+      }
+    },
+    "See exactly what PSD and OpenRaster exports changed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看清 PSD 与 OpenRaster 导出改动了什么"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看清 PSD 與 OpenRaster 匯出改動了什麼"
+          }
+        }
+      }
+    },
+    "PSD and OpenRaster exports now report skipped layers, flattened groups, flattened vector masks, omitted masks and bit-depth downgrades in one clear summary, while keeping the existing pixel and backup behavior unchanged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PSD 与 OpenRaster 导出现在会用清晰摘要列出被跳过的图层、被展平的组、被拍平的矢量蒙版、未导出的蒙版与位深降级；像素、备份与压缩包行为保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PSD 與 OpenRaster 匯出現在會用清晰摘要列出被略過的圖層、被展平的群組、被拍平的向量遮罩、未匯出的遮罩與位元深度降級；像素、備份與壓縮檔行為保持不變。"
+          }
+        }
+      }
+    },
+    "Privacy controls explain where they apply": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐私控件说明适用范围"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱私控制項說明適用範圍"
+          }
+        }
+      }
+    },
+    "A matrix shows each privacy control across browser, incognito, guest, container and Web App windows as well as extension hosts and offscreen helpers, with when changes take effect. Web App windows now honor the Cookie policy and WebRTC script restriction.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矩阵显示每项隐私控件在浏览器、无痕、访客、容器与网页应用窗口，以及扩展宿主与离屏助手中的生效范围与时机；网页应用窗口现在也遵循 Cookie 策略与 WebRTC 脚本限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矩陣顯示每項隱私控制項在瀏覽器、無痕、訪客、容器與網頁應用程式視窗，以及擴充功能宿主與離屏輔助程式中的生效範圍與時機；網頁應用程式視窗現在也遵循 Cookie 策略與 WebRTC 指令碼限制。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

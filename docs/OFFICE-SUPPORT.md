@@ -1,8 +1,10 @@
-# 办公文件支持矩阵（v0.9.31；2026-12-16 补 XLSX 公式缓存/重算状态诚实）
+# 办公文件支持矩阵（v0.9.32；2026-12-17 补 DOCX/PPTX 源版本冲突保护、PDF 涂黑自动验证）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.32**：DOCX 段落/表格编辑器、PPTX 文字/批注编辑器在外部修改源文件后拒绝保存（`OfficeSourceVersionCore` 摘要快照；冲突 Sheet 支持 Reload from Disk / Save Copy / Cancel；桥可选 `expectedSha256`、成功回 `sourceSha256`，冲突不改源与旧 `.bak`）；PDF 涂黑副本导出后自动独立回读验证（页数/边界保持、被涂页无可选择文本、涂黑矩形暗覆盖/亮度、未涂页文字与批注保持；失败删除本次输出且源不变）并提供 `POST /pdf/redaction/verify` 只读复核与报告 Sheet；不宣称 PDF 文档级元数据/附件清除。
+>
 > **v0.9.31**：表格查看器新增公式状态 chip（`spreadsheet.formula.status`）：读取 workbook `<calcPr>`（`fullCalcOnLoad`/`calcMode`/`calcId`，缺失/损坏安全降级），汇总公式/共享公式/数组公式与缓存展示数，明确区分 `cachedOnly` / `recalcOnOpen` / `recalcManual` / `noFormulas`；保存仍只写 `fullCalcOnLoad="1"` 请求外部重算，不计算/不伪造缓存值；`GET /spreadsheet` 新增 `calcSettings`/`formulaSummary`（旧字段保留），离屏快照 `sheetformulastatus`。
 >
 > **v0.9.30**：XLSX 冻结窗格在查看器真正按原始坐标显示四区（固定行/列、独立行号栏、隐藏列过滤、结构行高/列宽、跨冻结边界合并只读降级；滚动/选择/编辑保存仍按原始 CellRef；R=0 首行随内容滚动且不参与排序/筛选，CSV/TSV 保留旧首行固定；冻结区超 50% 或单行/列超视口降级普通滚动并在放大后恢复，不改文件）；新增自动化诊断 `/spreadsheet/panes` 与离屏快照 `sheetfrozenpanes`。ImagePro 画布菜单/命令支持按源精度扫描透明边并预览/应用 `setCrop`（8/16 位、阈值/边距/全画布、保存重开与 OpenRaster 导出遵循同一裁切）。
@@ -45,7 +47,7 @@
 
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
-| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本/视觉对比** v0.9.25/v0.9.28） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25；v0.9.28 visual）** |
+| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本/视觉对比** v0.9.25/v0.9.28；**涂黑副本导出后自动回读验证与报告** v0.9.32） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25；v0.9.28 visual）** |
 | Word .docx/.doc | 文档查看器（textutil 保结构；**内嵌图片显示**，v0.9.19） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑 + 词句级粗体/斜体/下划线（v0.9.21 ⑦-2）**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域（只读显示 fieldInstruction）/外层 text box anchor/修订/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读；**内嵌图片可替换**（按文档顺序，输出新文件；同扩展名覆盖 media，异扩展名补 rel/Content-Type） | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
 | RTF / ODT / ODP / ODG / FODT / FODP / FODS / HTML / FB2 | 文档查看器（ODP/ODG/FODT/FODP/FODS/FB2 只走 readDocument） | 只读 | → pdf | readDocument（ODP/FODP 回 slideCount、FODS 回 sheets、FB2 回 sectionCount） |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |

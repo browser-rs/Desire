@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.32", highlights: [
+            .init(icon: "play.rectangle",
+                  title: String(localized: "Previews that never show the previous edit"),
+                  detail: String(localized: "Each preview rebuild carries a ticket and revision, so a slow older result is discarded instead of replacing your latest color, title or project. A small badge shows while the newest preview is still building, and exports keep their own frozen snapshot.")),
+            .init(icon: "exclamationmark.triangle",
+                  title: String(localized: "Know when a document changed outside Desire"),
+                  detail: String(localized: "DOCX and PPTX editors remember the file digest from when you opened them. If another app changes the file, saving stops before touching it or its backup and offers Reload from Disk or Save Copy from your original snapshot.")),
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Redacted PDFs verified after export"),
+                  detail: String(localized: "Desire reopens every redacted copy to verify page count and size, no selectable text on blacked-out pages, black coverage and intact unredacted pages. Unverified copies are deleted, and the source is never changed.")),
+            .init(icon: "square.stack.3d.down.right",
+                  title: String(localized: "See exactly what PSD and OpenRaster exports changed"),
+                  detail: String(localized: "PSD and OpenRaster exports now report skipped layers, flattened groups, flattened vector masks, omitted masks and bit-depth downgrades in one clear summary, while keeping the existing pixel and backup behavior unchanged.")),
+            .init(icon: "hand.raised",
+                  title: String(localized: "Privacy controls explain where they apply"),
+                  detail: String(localized: "A matrix shows each privacy control across browser, incognito, guest, container and Web App windows as well as extension hosts and offscreen helpers, with when changes take effect. Web App windows now honor the Cookie policy and WebRTC script restriction.")),
+        ]),
         .init(version: "0.9.31", highlights: [
             .init(icon: "checkmark.shield",
                   title: String(localized: "Why a tool still asks for approval"),

@@ -1433,3 +1433,15 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
   - `SHASUMS256.txt` 195 B SHA-256 `b11b1704ebb746d4a0daf90307ee83a6217ced1f2ab82aa00e62eb186815ffcc`；`rollout.json` 35 B SHA-256 `1cea5c76c024979c1ae1db6af3865c9ab09d610ccab6f7ef1a5ddab2d279bab7`
   - 远端 digest 与本地一致，解包/版本/架构/签名校验通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）；tag `v0.9.31` → `a37d4652`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.31
 - `release/v0.9.31` 已 ff 合回 main 并推送；发版回填已更新规划稿/路线图/候补池与本文件。**经验**：16GB 机器本地双架构 Release 构建约 33 分钟，期间不要并发跑构建/测试；release 分支隔离后 main 只带回冻结版本/CHANGELOG/website。
+
+## v0.9.32 增补（2026-12-17）
+
+**主题「改得安全 · 留得完整 · 说得明白」**（P0：V-02 预览取消生命周期 + O-03 DOCX/PPTX 源版本冲突；P1：O-04 PDF 涂黑自动验证 + I-02 PSD/ORA 导出降级摘要 + B-03 隐私作用域矩阵/WebApp 接线）。
+五项全部在 `feat/v0.9.32` 落地、各自提交、定向验收通过；**实施完成待发版**（用户尚未说「发」）。实际数字与边界见 `docs/ROADMAP-0.9.32-PLAN.md` §16.1。
+
+- **V-02 预览取消生命周期（`ed0a7835`）**：`VideoPreviewLifecycleCore` 票据/取消/取代/旧快照/释放计数；`rebuildPreview` 每 await 后校验、最终同一主 actor 同步提交（无 await 插在检查与替换 item 之间），`lastPreviewSources` 应用时才更新；`/video/state`/`/videopro/diag` 暴露 `previewLifecycle`，DEBUG `POST /video/preview/hold` 门闩；`video-preview-lifecycle` 16/16，video 回归通过。**经验**：同步提交点必须在最后一个 await 后、替换 item+seek 之前；徽标 `VideoPreviewStatusBadge` 复用离屏快照。
+- **O-03 源文件版本冲突（`559236af`）**：`OfficeSourceVersionCore`/`IO` 流式摘要与 `OfficeSourceSnapshot` 临时副本，冲突 Sheet Reload/Save Copy/Cancel 接入三个编辑 Sheet；桥端点可选 `expectedSha256`、成功回 `sourceSha256`；冲突不碰源与旧 `.bak`；`office-source-conflict` 17/17。**经验**：同 mtime/size 替换必须靠摘要；冲突另存必须基于打开快照而不是当前外部版本；`SourceState` 类型在 IO 中需用类型别名暴露给内部签名（private typealias 会触发结果类型访问级错误）。范围边界：DocxRevisionPanel/PPTXCropSheet 仅桥守护。
+- **O-04 PDF 涂黑验证（`97f9a099`）**：`PDFRedactionVerifyCore` + PDFKit 独立回读/暗采样；修 `PDFSecurity` 栅格页 `NSImage(cgImage:size:)` 用显示点数而不是 2x 像素尺寸（否则输出页被裁成白页/2x 页面），保留 2x 像素分辨率；失败删除输出并源不动；`/pdf/redaction/verify`、报告 Sheet、快照；`pdf-redaction-verify` 16/16。**经验**：验证采样要独立于写入对象；输出页 bounds 必须与原页点数一致；`PDFPage(image:)` 的逻辑尺寸决定页面缩放，不能只 `setBounds`。
+- **I-02 PSD/ORA 降级摘要（`06441be6`）**：`ImageExportIntegrityCore` 稳定 NoticeCode/计数/桥 JSON；PSD/ORA result 增 notices，ORA 在 warning 产生点同步记 code；Session 报告 + 仅 hasLoss 弹 `ImageExportReportSheet`；桥统一 `exportReport` 保留旧字段；`image-export-integrity` 16/16。**经验**：不要从 warning 文本解析 code，就地记录结构化码；报告不含图层名/路径。
+- **B-03 隐私作用域（`9b5e6fee`）**：`PrivacyScopeCore` 35 行矩阵 + `/privacy/scope` + Settings Sheet/快照；`WebAppWindowView` 接 `applyPrivacySettingsStore` + `registerWebView`；扩展/离屏显式 notApplied；`privacy-scope` 18/18，cookie/webapp/extension 回归通过。**经验**：WebRTC JS 脚本挂在已创建配置上，关闭限制后既有 WebApp 窗口需关闭重开才恢复；说明文案与矩阵按真实行为（新窗口/新标签）修正，不宣称重载即时撤销。
+- **验证/流程记录**：harness 最终 **8044/0**（本地化 8355 键三语齐全、What's New 38 条最新 0.9.32、约定零违规、桥路由检查通过）；Debug 构建 0 告警；相关回归全过；**未发版**，等用户说「发」后走 `release-gates.sh 0.9.32` + `release.sh 0.9.32`。

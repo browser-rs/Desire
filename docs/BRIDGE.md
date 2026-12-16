@@ -73,6 +73,38 @@ curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","ou
 curl -s -X POST $B/documents/presentation/image-slide -d '{"path":"/tmp/a.pptx","imagePath":"/tmp/photo.png","output":"/tmp/a-plus.pptx"}'
 ```
 
+## v0.9.32 新端点速查
+
+```bash
+# V-02 预览票据诊断（/video/state 或 /videopro/diag 的 previewLifecycle）；DEBUG 自动化门闩
+curl -s "$B/video/state"
+curl -s -X POST $B/video/preview/hold -d '{"stage":"naturalSize","release":false}'
+curl -s -X POST $B/video/preview/hold -d '{"release":true}'
+curl -s "$B/panel/snapshot?name=videopreviewbusy&w=320&h=96"
+
+# O-03 DOCX/PPTX 源版本冲突：可选 expectedSha256（64 hex）；成功回 sourceSha256；冲突 code=source-changed
+curl -s -X POST $B/documents/docx/edit -d '{"path":"/tmp/a.docx","expectedSha256":"<64 hex>","edits":[{"paragraph":1,"value":"new"}]}'
+curl -s -X POST $B/documents/docx/paragraph-ops -d '{"path":"/tmp/a.docx","expectedSha256":"<64 hex>","ops":[{"op":"insertAfter","paragraph":1,"text":"new"}]}'
+curl -s -X POST $B/presentation/tables/edit -d '{"path":"/tmp/a.pptx","expectedSha256":"<64 hex>","slide":1,"table":1,"row":1,"col":1,"value":"42"}'
+curl -s -X POST $B/documents/pptx/comments -d '{"path":"/tmp/a.pptx","slide":1,"op":"add","text":"note","expectedSha256":"<64 hex>"}'
+curl -s "$B/panel/snapshot?name=officeconflict&w=480&h=340"
+
+# O-04 PDF 涂黑自动验证：/pdf/redact 返回 verification（失败删除输出 code=redaction-unverified）；只读复核
+curl -s -X POST $B/pdf/redact -d '{"page":1,"rects":[[40,300,320,140]],"output":"/tmp/redacted.pdf"}'
+curl -s -X POST $B/pdf/redaction/verify -d '{"source":"/tmp/a.pdf","output":"/tmp/redacted.pdf","redactedPages":[1],"rectsByPage":{"1":[[40,300,320,140]]}}'
+curl -s "$B/panel/snapshot?name=pdfredactionreport&w=500&h=340"
+curl -s "$B/panel/snapshot?name=pdfredactionreportfailed&w=500&h=340"
+
+# I-02 PSD/OpenRaster 导出：统一 exportReport（notices/hasLoss），旧字段保留
+curl -s -X POST $B/image/edit -d '{"action":"export","path":"/tmp/out.psd","format":"psd"}'
+curl -s -X POST $B/image/edit -d '{"action":"export","path":"/tmp/out.ora","format":"ora"}'
+curl -s "$B/panel/snapshot?name=imageexportreport&w=500&h=460"
+
+# B-03 隐私作用域矩阵（与 Settings 同源；5 控件 × 7 目标 + limitations）
+curl -s "$B/privacy/scope"
+curl -s "$B/panel/snapshot?name=privacyscope&w=900&h=560"
+```
+
 ## v0.9.31 新端点速查
 
 ```bash

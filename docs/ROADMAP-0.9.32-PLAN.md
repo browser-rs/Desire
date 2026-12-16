@@ -1,9 +1,10 @@
 # v0.9.32 规划稿（2026-12-17）—— 改得安全 · 留得完整 · 说得明白
 
-> **状态**：规划中（待用户过目；尚未实施）。基线：v0.9.31 已发版（`v0.9.31` → `a37d4652` / 构建 **672**，本地双架构稳定签名；闸门回执 `f2414e4b`，smoke 48/48）。建议实施分支 `feat/v0.9.32`，开发期只提交不推送；用户明确说「发」后才走 `release-gates.sh` + `release.sh`。
+> **状态**：**实施完成待发版**（2026-12-17；五项全部落地并各自提交在 `feat/v0.9.32`，定向/回归/harness/Debug 构建通过；**尚未发版**，等用户明确说「发」后按 `VERSION-PLANNING.md` §4/§5 执行）。用户已说「按默认开始」，按 D1–D8 建议默认实施。
 > **主题**：⑤ VideoPro 快速编辑预览结果防覆盖（V-02，P0 旗舰）；⑦ 办公 DOCX/PPTX 源文件版本冲突保护（O-03，P0）；⑦ 办公 PDF 涂黑结果自动验证（O-04，P1）；⑥ ImagePro PSD/OpenRaster 导出降级摘要（I-02，P1）；① 浏览器隐私控件作用域说明（B-03，P1 小项）。
 > **参考分析**：[VideoPro 分析](ANALYSIS-VIDEOPRO-2026-12-16.md) V-02、[Office 分析](ANALYSIS-OFFICE-2026-12-16.md) O-03/O-04、[ImagePro 分析](ANALYSIS-IMAGEPRO-2026-12-16.md) I-02、[Browser 分析](ANALYSIS-BROWSER-2026-12-16.md) B-03；[跨模块分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) R3/R4；[后续候补池](ROADMAP-BACKLOG.md)「主题方向 B：产物与文件保持」。所有 `file:line` 已按 `a37d4652` 源码复核；分析报告原始结论不改写。
-> **交付清单（目标，均未运行）**：`video-preview-lifecycle` ≥12、`office-source-conflict` ≥12、`pdf-redaction-verify` ≥12、`image-export-integrity` ≥12、`privacy-scope` ≥12；全部登记进 `tests/targeted.json`，实际数字在实施后回填。
+> **交付清单（实际已运行）**：`video-preview-lifecycle` **16/16**、`office-source-conflict` **17/17**、`pdf-redaction-verify` **16/16**、`image-export-integrity` **16/16**、`privacy-scope` **18/18**；全部已登记 `tests/targeted.json`，实际结果与五维证据见 §16。
+> **最终闸门**：发版闸门（`release-gates.sh 0.9.32` / `release.sh 0.9.32`）**尚未运行**；harness/静态闸门与相关回归、Debug 构建通过；Rust 无改动（发版时仍跑 `check-rust.sh`）。
 > **范围守卫**：五项都围绕「已有机制的最小缺口 / 如实说明 / 可验证证据」，不新增音频视频引擎、不重写 OOXML/PDF 引擎、不引入自动合并、不新建同步域、不重开 App Sandbox、不新增 Agent 工具名、不触碰安装版。容量不足时固定裁剪顺序：B-03（最小）→ I-02 → O-04 → O-03；V-02 为 P0 旗舰不可半项。
 > **不做**：HDR/HLG、嵌套序列、实时电平表、自由画布；DOCX/PPTX 完整排版引擎或三方自动合并；PDF 内容流级涂黑或保证元数据/附件清除；RAW/CMYK/PatchMatch/超大图分块；50k 表格/公式引擎；网络层 WebRTC kill switch；新同步域。
 > **已核实剔除（不重复立项）**：V-01/V-03 已有共享合成器、混音快照（v0.9.30 `3db9edd5`）；I-01 透明裁边已完成（v0.9.30 `ab824557`）；I-03 `setCrop` 非破坏路径和工程字段已核对，破坏式 `flattenCrop` 只留文档说明；O-01/O-02 冻结窗格与公式状态已完成（v0.9.30 `a3fb2229`、v0.9.31 `cd4c0e90`）；B-02 下载恢复与 W-02 unknown 恢复已完成（v0.9.31 `e5c842e3`、`81997b20`）；O-05 防御性兼容矩阵维护不改写历史结论。
@@ -650,4 +651,26 @@ POST /video/preview/hold {"stage":"naturalSize","release":true}
 
 ## 16. 实际记录
 
-- 2026-12-17：完成 v0.9.32 规划稿（基于 v0.9.31 已发版后的 `main` 源码复核）；尚未实施、未运行定向/构建/发版闸门。实施后按项回填提交、验收数字、五维证据、环境口径与降级项。
+### 16.1 实施记录（2026-12-17）
+
+**状态**：五项全部落地并各自提交在 `feat/v0.9.32`；实施完成待发版（未运行发版闸门、未签名/打包/未发版）。基线：`main` `4984cf97`（v0.9.32 规划提交）；开发分支本地提交未推送。
+
+| 条目 | 提交 | 定向验收 | 实际结果与五维证据（声明/配置 → 执行接线 → 用户可见结果 → 持久化/重开 → 异常恢复） |
+|---|---|---|---|
+| V-02 VideoPro 预览取消生命周期（P0 旗舰） | `ed0a7835` | `video-preview-lifecycle` | **16/16**。`VideoPreviewLifecycleCore` 票据/取消/取代/旧快照/释放计数与 `isConsistent` 守恒；`VideoEditorStore.rebuildPreview` 捕获 snapshot/revision、每 await 后走本代次校验、最终同一主 actor 同步 `applyPreview`（无 await 写入诊断/替换 item/seek），`lastPreviewSources` 仅应用时更新，deinit 取消并释放票据；`isPreviewBuilding` 驱动 `VideoPreviewStatusBadge`（AX `video.preview.updating`）；`/video/state`、`/content/state?`（`/videopro/diag`）增 `previewLifecycle`；DEBUG 自动化 `POST /video/preview/hold` 门闩（10s 超时）与 `videopreviewbusy` 快照；E2E 挂起 build/naturalSize 旧任务后被新编辑/新工程取代、快速 25 次编辑/代理清理/新建工程均只应用最新票据且旧结果不覆盖；回归 `video-audio-fx` 23/23、`video-lut-export` 17/17、`video-mix-snapshots` 22/22。 |
+| O-03 DOCX/PPTX 源文件版本冲突保护（P0） | `559236af` | `office-source-conflict` | **17/17**。`OfficeSourceVersionCore`（Stamp size/modifiedMillis/sha256、同摘要刷新 stamp、摘要变化 `size/modified/digest` 原因、64 hex 归一化）；`OfficeSourceVersionIO` 流式 1MB 分块 SHA-256、`precheck` 错误 JSON、成功 `sourceSha256`；`OfficeSourceSnapshot` 打开时临时副本 + 校验；`DocxParagraphEditorView`/`PresentationTextEditorSheet`/`PPTXCommentSheet` 接入 `OfficeSourceConflictSheet`（Reload from Disk / Save Copy… / Cancel，AX ids）；桥 `/documents/docx/edit|paragraph-ops|table/edit|format|revisions|comment*`、`/presentation/tables/edit`、`/documents/pptx/comments|crop-image` 接受可选 `expectedSha256`；错误码 `invalid-source-sha256`/`source-changed`/`source-missing`/`source-unreadable`，冲突时源与旧 `.bak` 逐字节不变；同 size/同 mtime 摘要冲突、大小写摘要归一、冲突另存基于打开快照、离屏快照 `officeconflict`；回归 `docx-edit`、`docx-comment`、`docx-paragraph-ops`、`pptx-edit` 27/27、`pptx-comments` 14/14 通过。 |
+| O-04 PDF 涂黑结果自动验证（P1） | `97f9a099` | `pdf-redaction-verify` | **16/16**。`PDFRedactionVerifyCore`（问题码枚举、阈值 0.98/0.18、页数/边界/文本/批注/问题排序/报告编码）；`PDFRedactionVerifier` 独立 PDFKit 回读 + 144 DPI 采样（旋转映射与 2MP 封顶）；修正 `PDFSecurity.rebuildRasterized` 栅格页以原页点数缩放（旧代码把 2x 像素尺寸当页面点数）并填白底；`/pdf/redact` 成功/失败返回 `verification` 并在验证失败删除本次输出、源不动；新增只读 `POST /pdf/redaction/verify`；`PDFRedactionReportSheet`（成功/失败、AX ids）接入 `PDFViewerView`；`pdfredactionreport`/`pdfredactionreportfailed` 快照；独立 PDFKit 回读验证页数/边界/文字清空/未涂页保持；回归 `pdf-security` 15/15、`pdf-form-flatten` 19/19、`pdf-export-pages` 5/5。 |
+| I-02 PSD/OpenRaster 导出降级摘要（P1） | `06441be6` | `image-export-integrity` | **16/16**。`ImageExportIntegrityCore`（8 个 NoticeCode、固定顺序、聚合/过滤、PSD/ORA 工厂、`hasLoss`、桥 JSON）；`PSDWriter.Result` 与 `OpenRasterIO.ExportResult` 增 `notices`（ORA 在产生 warning 的 IO 位置同步记录 code，保留旧 `warnings`）；`ImageEditorSession.lastExportReport` + 仅 `hasLoss` 展示的 `ImageExportReportSheet`（AX ids、不显示图层名/路径）；`/image/edit action=export` 对 PSD/ORA 统一返回 `exportReport` 并保留旧字段；`imageexportreport` 快照；回归 `image-ora` 21/21、`psd-16bit` 11/11、`image-vector-mask` 11/11、`image-crop` 14/14 通过。 |
+| B-03 隐私控件作用域矩阵与 WebApp 接线（P1 小项） | `9b5e6fee` | `privacy-scope` | **18/18**。`PrivacyScopeCore` 5 控件 × 7 目标 35 行（timing/note/limitations 固定枚举）；`GET /privacy/scope` 与 Settings `PrivacyScopeSheet` 同源；`WebAppWindowView` 调用 `PrivacyModeStore.shared.applyPrivacySettingsStore(to:)` + `registerWebView`，WebApp 应用窗获得 Cookie 策略（含注册窗口即时变更）与 WebRTC JS 限制（新窗口生效）；扩展宿主/离屏助手明确 `notApplied` 与隔离 note；`PrivacySettingsSection` 新增「Where These Settings Apply…」入口（AX `privacy.scope.open`）与 `privacyscope` 快照；E2E 覆盖普通/无痕新标签 WebRTC 拦截与关闭恢复、WebApp 拦截/Cookie never→默认重载/新窗口恢复；回归 `cookie-policy` 17/17、`webapp-window` 27/27、`extension-options` 13/13 通过。 |
+
+- **纯逻辑 harness / 静态闸门**：`bash tests/run.sh` 通过——**8044 项 0 失败**；本地化覆盖 **8355 键**三语齐全，What's New **38 条**最新 0.9.32，约定巡检 1575 文件零违规，桥路由文档检查通过。
+- **定向**：五项均经 `bash tests/run-targeted.sh` 在全新封闭实例通过（`video-preview-lifecycle` 16/16、`office-source-conflict` 17/17、`pdf-redaction-verify` 16/16、`image-export-integrity` 16/16、`privacy-scope` 18/18）。
+- **相关回归**：`video-audio-fx` 23/23、`video-lut-export` 17/17、`video-mix-snapshots` 22/22；`docx-edit`/`docx-comment`/`docx-paragraph-ops`/`pptx-edit`/`pptx-comments` 全过；`pdf-security` 15/15、`pdf-form-flatten` 19/19、`pdf-export-pages` 5/5；`image-ora`/`psd-16bit`/`image-vector-mask`/`image-crop` 全过；`cookie-policy` 17/17、`webapp-window` 27/27、`extension-options` 13/13 全过（`extension-options` 需独立封闭实例，不与 `webapp-window` 的退出流程连跑）。
+- **构建**：改动后 Debug 增量构建多次通过且无 warning/error（最终收口再次构建）；未运行 Release/clean 双架构构建，发版前由闸门执行。
+- **已知降级/边界（本版不宣称）**：
+  - O-03 UI 冲突 Sheet 已接入 DOCX 段落/表格编辑器、PPTX 文字编辑器与 PPTX 批注 Sheet；`DocxRevisionPanel`/`PPTXCropSheet` 等其余原地即时动作仍走既有 patcher（桥端点可选 `expectedSha256` 已守护，但 UI 未挂快照冲突 Sheet）——记为范围偏差，后续按需补齐。
+  - O-04 不宣称 PDF 文档级元数据/附件/书签/未知对象已清除；像素验证只在有矩形区域时执行，旋转页映射已实现但自动夹具未覆盖全部角度；验证失败删除本次新建输出，不覆盖已有文件。
+  - I-02 只覆盖 PSD/ORA **导出**降级摘要；PSD/ORA **导入**警告仍是既有计数提示，未扩为导入报告；不改变任何导出像素/压缩/备份算法。
+  - B-03 WebRTC JS 脚本在配置创建时注入，关闭设置后既有页面/窗口需**新开标签或应用窗**才恢复（重载不撤旧脚本）；扩展宿主/离屏助手明确未应用，不宣称网络层 WebRTC 阻断。
+  - V-02 不承诺 AVFoundation 合成计算可中断，只保证旧结果不应用；DEBUG `/video/preview/hold` 仅自动化/DEBUG 生效、10s 自动释放，不进 Agent 工具。
+  - 本版无 Rust 改动、无新同步域、无新 Agent 工具名；不触碰安装版、不重开 App Sandbox。

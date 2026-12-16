@@ -34332,6 +34332,43 @@ func testVideoPreviewLifecycleCore() {
 
 // ---------- MemoryProvenanceCore（v0.9.33 A-02） ----------
 
+// ---------- DPPAdapterHealthCore（v0.9.33 F-03） ----------
+
+func testDPPAdapterHealthCore() {
+    check("DPP 健康：成功/空态标记为成功",
+          DPPAdapterHealthCore.classify(itemsCount: 2, explicitEmpty: false,
+                                        loginWall: false, executionFailed: false) == .success
+              && DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: true,
+                                               loginWall: true, executionFailed: true) == .success)
+    check("DPP 健康：登录墙/执行错误/结构失配分类",
+          DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: false,
+                                        loginWall: true, executionFailed: true) == .failure(.loginRequired)
+              && DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: false,
+                                               loginWall: false, executionFailed: true) == .failure(.pageError)
+              && DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: false,
+                                               loginWall: false, executionFailed: false) == .failure(.siteLayout))
+    check("DPP 健康：仅 site-layout 增连续失败/可自动停用",
+          DPPAdapterHealthCore.shouldCountTowardAutoDisable(.siteLayout)
+              && !DPPAdapterHealthCore.shouldCountTowardAutoDisable(.loginRequired)
+              && !DPPAdapterHealthCore.shouldCountTowardAutoDisable(.pageError)
+              && DPPAdapterHealthCore.nextConsecutive(2, kind: .siteLayout) == 3
+              && DPPAdapterHealthCore.nextConsecutive(7, kind: .loginRequired) == 7
+              && DPPAdapterHealthCore.nextConsecutive(7, kind: .pageError) == 7)
+    check("DPP 健康：阈值保持 2→suspect、8 状态函数",
+          DPPAdapterHealthCore.status(consecutiveFailures: 2, autoDisabled: false) == "ok"
+              && DPPAdapterHealthCore.status(consecutiveFailures: 3, autoDisabled: false) == "suspect"
+              && DPPAdapterHealthCore.status(consecutiveFailures: 8, autoDisabled: true) == "autoDisabled"
+              && DPPAdapterHealthCore.softThreshold == 3
+              && DPPAdapterHealthCore.hardThreshold == 8)
+    check("DPP 健康：恢复指引映射",
+          DPPAdapterHealthCore.guidance(for: .siteLayout, status: "suspect") == .checkSiteChanges
+              && DPPAdapterHealthCore.guidance(for: .siteLayout, status: "autoDisabled") == .verifyThenReenable
+              && DPPAdapterHealthCore.guidance(for: .loginRequired, status: "ok") == .signInThenRetry
+              && DPPAdapterHealthCore.guidance(for: .pageError, status: "ok") == .reloadOrCheckConnection
+              && DPPAdapterHealthCore.guidance(for: .legacyUnknown, status: "suspect") == .reenableToRetry)
+
+}
+
 func testMemoryProvenanceCore() {
     check("记忆来源：显式 user 优先",
           MemoryProvenanceCore.deriveOrigin(explicit: "user", source: "lesson") == .user)
@@ -34458,6 +34495,7 @@ func testTabLifecycleCore() {
               && !raw.contains("sessionState") && !raw.contains("interactionState"))
 }
 
+testDPPAdapterHealthCore()
 testMemoryProvenanceCore()
 testTabLifecycleCore()
 testPrivacyScopeCore()

@@ -3135,6 +3135,18 @@
           "timeout": 300
         }
       ]
+    },
+    "dpp-adapter-health": {
+      "what": "DPP 适配器健康失败分类与恢复指引（v0.9.33 F-03）：仅 site-layout 计入 3/8 停用、login-required/page-error 只记录原因计数、healthReason/guidance/failureKinds/autoDisabledAt、手动启用/reset 清状态、未知 kind 回落、dppadapterhealth 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-health-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

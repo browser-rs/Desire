@@ -2941,11 +2941,18 @@ case ("GET", "/state"):
                     "adapters": store.adapters.map { a in
                         let ops = DPPOpsContract.report(for: a.protocolBody)
                         let record = store.healthRecord(for: a.name)
+                        let detail = store.healthDetail(of: a.name)
                         return ["name": a.name, "hosts": a.hosts, "pathPrefixes": a.pathPrefixes,
                          "enabled": store.isEnabled(a),
                          "active": store.isEnabled(a) && !store.autoDisabled.contains(a.name),
                          "notes": a.notes,
-                         "health": store.health(of: a.name),
+                         "health": detail.status,
+                         "healthReason": detail.reason,
+                         "lastFailureKind": record?.lastFailureKind ?? "",
+                         "consecutiveFailures": detail.consecutiveFailures,
+                         "guidance": detail.guidance,
+                         "failureKinds": detail.failureKinds,
+                         "autoDisabledAt": detail.autoDisabledAt?.timeIntervalSince1970 ?? 0,
                          "lastSuccessAt": record?.lastSuccessAt?.timeIntervalSince1970 ?? 0,
                          "lastFailureAt": record?.lastFailureAt?.timeIntervalSince1970 ?? 0,
                          "lastError": record?.lastError ?? "",
@@ -6463,13 +6470,28 @@ case ("GET", "/state"):
                 guard let name = Self.string(body, "name"), !name.isEmpty else {
                     return try Self.json(["error": "missing name"])
                 }
+                if body["reset"] as? Bool == true {
+                    DPPAdapterStore.shared.clearAutoDisabled(name)
+                    let detail = DPPAdapterStore.shared.healthDetail(of: name)
+                    return try Self.json(["ok": true, "health": detail.status,
+                                          "healthReason": detail.reason,
+                                          "guidance": detail.guidance])
+                }
                 let count = max(1, min(20, body["count"] as? Int ?? 8))
+                let kindRaw = Self.string(body, "kind") ?? "site-layout"
+                let kind = DPPAdapterHealthCore.FailureKind(rawValue: kindRaw) ?? .siteLayout
                 for i in 1...count {
                     DPPAdapterStore.shared.reportFailure(
-                        adapterName: name, error: "diag failure \(i)")
+                        adapterName: name, error: "diag failure \(i)", kind: kind)
                 }
+                let detail = DPPAdapterStore.shared.healthDetail(of: name)
                 return try Self.json(["ok": true,
-                                      "health": DPPAdapterStore.shared.health(of: name)])
+                                      "health": detail.status,
+                                      "healthReason": detail.reason,
+                                      "guidance": detail.guidance,
+                                      "consecutiveFailures": detail.consecutiveFailures,
+                                      "failureKinds": detail.failureKinds,
+                                      "autoDisabledAt": detail.autoDisabledAt?.timeIntervalSince1970 ?? 0])
                 #else
                 return try Self.json(["error": "adapter fail is debug-only"])
                 #endif
@@ -10765,6 +10787,42 @@ case ("GET", "/state"):
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "origin": MemoryProvenanceCore.Origin.conversation.rawValue,
                     "activation": MemoryProvenanceCore.Activation.siteDisabled.rawValue]
+        }
+        if name == "dppadapterhealth" {
+            let detail = DPPAdapterHealthCore.Detail(
+                status: "autoDisabled", reason: DPPAdapterHealthCore.FailureKind.siteLayout.rawValue,
+                guidance: DPPAdapterHealthCore.Guidance.verifyThenReenable.rawValue,
+                consecutiveFailures: 8, autoDisabled: true,
+                autoDisabledAt: Date(timeIntervalSince1970: 1_800_000_000),
+                failureKinds: ["site-layout": 8, "login-required": 1],
+                totalFailures: 9, totalSuccess: 3)
+            let size = NSSize(width: max(360, width ?? 420), height: max(80, height ?? 130))
+            let host = NSHostingView(
+                rootView: AnyView(DPPAdapterHealthBadge(detail: detail)
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppadapterhealth_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "status": detail.status, "reason": detail.reason,
+                    "guidance": detail.guidance]
         }
         if name == "tablifecycle" {
             let a = TabLifecycleCore.RowInput(

@@ -789,6 +789,118 @@ def main():
               (res_fodt.get("kind"), fodt_text[:120], res_fodp.get("slideCount"),
                res_fods.get("kind"), fods_text[:120], fodp_agent[:120], fods_agent[:120]))
 
+        # Kindle e-books .mobi/.azw3（v0.9.29 ⑫-1）：未加密 PalmDOC/KF8 取文；
+        # DRM/HUFF 明确拒绝；readDocument 走 Rust 侧车并带 Book 摘要。
+        import struct
+
+        def exth_item(kind, data):
+            return struct.pack(">II", kind, 8 + len(data)) + data
+
+        def make_mobi(records, *, encoding=65001, version=6, encryption=0,
+                      compression=1, title="Kindle Book", author="Ada Lovelace",
+                      text_length=None):
+            total = text_length if text_length is not None else (
+                sum(len(r) for r in records) if compression == 1 else 0)
+            rec0 = bytearray(16 + 232)
+            struct.pack_into(">H", rec0, 0, compression)
+            struct.pack_into(">I", rec0, 4, total)
+            struct.pack_into(">H", rec0, 8, len(records))
+            struct.pack_into(">H", rec0, 10, 4096)
+            struct.pack_into(">H", rec0, 12, encryption)
+            rec0[16:20] = b"MOBI"
+            struct.pack_into(">I", rec0, 20, 232)
+            struct.pack_into(">I", rec0, 24, 2)
+            struct.pack_into(">I", rec0, 28, encoding)
+            struct.pack_into(">I", rec0, 36, version)
+            struct.pack_into(">I", rec0, 16 + 112, 0x40)
+            title_b = title.encode("utf-8" if encoding == 65001 else "windows-1252")
+            author_b = author.encode("utf-8" if encoding == 65001 else "windows-1252")
+            body = exth_item(503, title_b) + exth_item(100, author_b)
+            rec0.extend(b"EXTH" + struct.pack(">II", 12 + len(body), 2) + body)
+            struct.pack_into(">I", rec0, 16 + 68, len(rec0))
+            struct.pack_into(">I", rec0, 16 + 72, len(title_b))
+            rec0.extend(title_b)
+            all_records = [bytes(rec0)] + [bytes(r) for r in records]
+            table_end = 78 + len(all_records) * 8
+            out = bytearray(b"\x00" * 78)
+            struct.pack_into(">H", out, 76, len(all_records))
+            offset = table_end
+            table = bytearray()
+            for index, rec in enumerate(all_records):
+                table.extend(struct.pack(">I", offset))
+                table.extend(bytes([0, 0, 0, index & 0xFF]))
+                offset += len(rec)
+            out.extend(table)
+            for rec in all_records:
+                out.extend(rec)
+            return bytes(out)
+
+        mobi_path = os.path.join(tmp, "kindle.mobi")
+        mobi_html = b"<html><body><h1>Chapter One</h1><p>PalmDOC body text.</p></body></html>"
+        with open(mobi_path, "wb") as handle:
+            handle.write(make_mobi([mobi_html], title="Pocket Book", author="Grace Hopper"))
+        r = call("/sidecar/run", {"command": "document", "args": {"path": mobi_path}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 mobi：标题/作者/正文与 format=mobi",
+              r.get("ok") is True and result.get("kind") == "mobi"
+              and result.get("format") == "mobi" and result.get("title") == "Pocket Book"
+              and result.get("author") == "Grace Hopper"
+              and "Chapter One" in text and "PalmDOC body text." in text,
+              (result.get("kind"), result.get("format"), result.get("title"), text[:160]))
+
+        azw3_path = os.path.join(tmp, "kindle.azw3")
+        part_one = b"<p>Part One</p>"
+        part_two = b"<p>Part Two</p>"
+        with open(azw3_path, "wb") as handle:
+            handle.write(make_mobi([part_one, part_two], version=8,
+                                   title="KF8 Book", author="Alan Turing",
+                                   text_length=len(part_one)))
+        r = call("/sidecar/run", {"command": "document", "args": {"path": azw3_path}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        check("document 读 azw3：KF8/UTF-8/跨记录截断",
+              r.get("ok") is True and result.get("kind") == "azw3"
+              and result.get("format") == "kf8" and result.get("title") == "KF8 Book"
+              and "Part One" in text and "Part Two" not in text,
+              (result.get("kind"), result.get("format"), text[:120]))
+
+        drm_path = os.path.join(tmp, "locked.azw")
+        with open(drm_path, "wb") as handle:
+            handle.write(make_mobi([mobi_html], encryption=1, title="Locked"))
+        r = call("/sidecar/run", {"command": "document", "args": {"path": drm_path}}, timeout=30)
+        check("document 拒绝加密/DRM MOBI（不崩）",
+              r.get("ok") is False and ("DRM" in json.dumps(r) or "encrypted" in json.dumps(r)),
+              json.dumps(r, ensure_ascii=False)[:240])
+
+        huff_path = os.path.join(tmp, "huff.mobi")
+        with open(huff_path, "wb") as handle:
+            handle.write(make_mobi([mobi_html], compression=17480, title="Huff"))
+        r = call("/sidecar/run", {"command": "document", "args": {"path": huff_path}}, timeout=30)
+        check("document 拒绝 HUFF/CDIC MOBI（不崩）",
+              r.get("ok") is False and "HUFF/CDIC" in json.dumps(r),
+              json.dumps(r, ensure_ascii=False)[:240])
+
+        data_dir = (call("/state", timeout=5).get("startup") or {}).get("dataDir") or ""
+        mobi_agent = ""
+        if data_dir:
+            ws_dir = os.path.join(data_dir, "agent-workspace", "sidecar-e2e")
+            os.makedirs(ws_dir, exist_ok=True)
+            with open(mobi_path, "rb") as src, open(os.path.join(ws_dir, "sample.mobi"), "wb") as dst:
+                dst.write(src.read())
+            chain = call("/diag/tool-chain", {"steps": [
+                {"tool": "readDocument", "args": {"path": "sidecar-e2e/sample.mobi"}}]}, timeout=60)
+            mobi_agent = chain.get("text") or ""
+            try:
+                os.remove(os.path.join(ws_dir, "sample.mobi"))
+            except OSError:
+                pass
+        check("readDocument 读 .mobi 并附 Book 摘要",
+              "Document text (mobi, sample.mobi)" in mobi_agent
+              and "Book: Pocket Book · Grace Hopper · mobi" in mobi_agent
+              and "PalmDOC body text." in mobi_agent,
+              mobi_agent[:260])
+
         odd = os.path.join(tmp, "notes.xyz")
         with open(odd, "w", encoding="utf-8") as handle:
             handle.write("x")

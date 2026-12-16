@@ -3902,7 +3902,7 @@ extension BrowserToolProvider {
                 let ext = fileURL.pathExtension.lowercased()
                 // EPUB（v0.9.3 可选轨道 ③）/ ODP/ODG（v0.9.25 ⑫-1）：zip + 内部 XML
                 // 取文，只走随包 Rust 提取器（textutil 不支持这些容器）。
-                if ["epub", "odp", "odg", "fodt", "fods", "fodp", "fb2", "xps", "oxps", "vsdx", "vsdm"].contains(ext) {
+                if ["epub", "odp", "odg", "fodt", "fods", "fodp", "fb2", "mobi", "azw", "azw3", "xps", "oxps", "vsdx", "vsdm"].contains(ext) {
                     guard FileManager.default.fileExists(atPath: fileURL.path) else {
                         return Self.fail("File not found: \(fileURL.path)")
                     }
@@ -3925,6 +3925,16 @@ extension BrowserToolProvider {
                         if ["xps", "oxps", "vsdx", "vsdm"].contains(ext),
                            let pages = value["pageCount"] as? Int, pages > 0 {
                             out += "\n\nPages: \(pages)"
+                        }
+                        if ["mobi", "azw", "azw3"].contains(ext) {
+                            let parts = [
+                                value["title"] as? String,
+                                value["author"] as? String,
+                                value["format"] as? String,
+                            ].compactMap { $0 }.filter { !$0.isEmpty }
+                            if !parts.isEmpty {
+                                out += "\n\nBook: \(parts.joined(separator: " · "))"
+                            }
                         }
                         return out
                     }

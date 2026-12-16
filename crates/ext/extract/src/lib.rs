@@ -16,6 +16,7 @@ use desire_ext::{Context, Effect, ExtError, Extension, Spec};
 
 mod contacts;
 mod html;
+mod mobi;
 mod notebook;
 mod rtf;
 mod subtitles;
@@ -27,7 +28,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing/flat XML (odt/odp/odg/fodt/fodp/fods), EPUB (epub), FictionBook (fb2), XPS/OpenXPS (xps/oxps), Visio (vsdx/vsdm), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text/presentation/drawing/flat XML (odt/odp/odg/fodt/fodp/fods), EPUB (epub), FictionBook (fb2), Kindle e-books (mobi/azw/azw3, unencrypted PalmDOC/KF8), XPS/OpenXPS (xps/oxps), Visio (vsdx/vsdm), RTF, HTML, MHTML, e-mail (eml/msg/mbox), subtitles (srt/vtt/ass/ssa), Jupyter notebooks (ipynb), calendars (ics) or contact cards (vcf) as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -181,9 +182,22 @@ impl Extension for Document {
         let (text, cards) = contacts::contacts(file)?;
         ("contacts", text, None, 0, Some(json!({"cards": cards})))
       }
+      "mobi" | "azw" | "azw3" => {
+        let book = mobi::extract(file)?;
+        let kind = if extension == "azw3" { "azw3" } else { "mobi" };
+        let mut extra = serde_json::Map::new();
+        extra.insert("format".into(), json!(book.format));
+        if !book.title.is_empty() {
+          extra.insert("title".into(), json!(book.title));
+        }
+        if !book.author.is_empty() {
+          extra.insert("author".into(), json!(book.author));
+        }
+        (kind, book.text, None, 0, Some(Value::Object(extra)))
+      }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg/fodt/fodp/fods, xps/oxps, vsdx/vsdm, epub, fb2, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx/docm/dotx, pptx/pptm/ppsx/potx, odt/odp/odg/fodt/fodp/fods, xps/oxps, vsdx/vsdm, epub, fb2, mobi/azw/azw3, rtf, html, mhtml, eml/emlx, msg, mbox, csv, tsv, srt/vtt/ass/ssa, ipynb, ics, vcf)"
         )));
       }
     };

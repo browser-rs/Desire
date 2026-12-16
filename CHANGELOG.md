@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.31] - 2026-12-17
 ### Added
 
 - **权限决定解释（v0.9.31 A-01，P0 旗舰）**：新增 `ApprovalDecisionCore`（稳定 `ReasonCode`、`Explanation` 规范化去重与旧 JSON 容错解码）并在真实 `gate` 分支记录决定快照（站点/全局规则与 allow/deny/forceConfirm、访问档、污点、守卫、恢复/批量、DPP、自动编辑、白名单等）；`ApprovalHistoryEntry`/`PendingToolApproval`/`PendingApprovalSnapshot` 加 Optional `explanation`，旧记录缺省如实显示未保存依据；工具审批条、恢复快照与能力页历史显示本地化原因列表（无扩权按钮）；桥 `/approvals/history`、`/agent/approvals` 与 `/approvals/simulate` 暴露同源 explanation，离屏快照 `approvalreasons`；不保存参数正文/网页内容/敏感值。`approval-explain` 13/13。

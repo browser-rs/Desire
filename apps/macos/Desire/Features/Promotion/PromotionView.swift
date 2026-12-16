@@ -21,6 +21,8 @@ struct PromotionView: View {
     @State private var isCreatingGoal = false
     @State private var isCreatingCampaign = false
     @State private var isCreatingAccount = false
+    @State private var sessionAccount: PromotionAccount?
+    @State private var preparingPost: PromotionPost?
     @State private var publishingPost: PromotionPost?
     @State private var metricsEditorID: UUID?
     @State private var accountEditorID: UUID?
@@ -113,6 +115,8 @@ struct PromotionView: View {
             }
         }
         .sheet(isPresented: $isCreatingAccount) { PromotionAccountEditorSheet() }
+        .sheet(item: $sessionAccount) { PromotionAccountSessionSheet(account: $0) }
+        .sheet(item: $preparingPost) { PromotionPrepareSheet(post: $0) }
         .sheet(isPresented: $isAddingMentionSource) { MentionSourceEditorSheet() }
         .sheet(item: $publishingPost) { post in
             PromotionPublishSheet(post: post)
@@ -838,6 +842,12 @@ struct PromotionView: View {
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
                     .background(Capsule().fill(appAccent.opacity(0.12)))
+                Button { sessionAccount = account } label: {
+                    Image(systemName: "person.crop.rectangle.badge.checkmark")
+                }
+                .buttonStyle(.borderless)
+                .help(String(localized: "Account Browser Session"))
+                .accessibilityIdentifier("ops.account.session.\(account.id.uuidString)")
                 Text("\(account.platform) · \(account.handle)")
                     .font(.system(size: 12.5, weight: .semibold))
                     .lineLimit(1)
@@ -1537,11 +1547,7 @@ struct PromotionView: View {
 
     /// 发布准备：开 composer 并填入草稿；最终发布按钮仍由用户按。
     private func prepare(_ post: PromotionPost) {
-        publishNote = String(localized: "Opening the composer…")
-        Task { @MainActor in
-            let result = await PromotionPublishHelper.prepare(post: post)
-            publishNote = result.message
-        }
+        preparingPost = post
     }
 
     private func accountTrendPoints(_ account: PromotionAccount) -> [(Date, Double)] {

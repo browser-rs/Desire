@@ -16,72 +16,69 @@ enum PromotionPublishHelper {
         let filledTitle: Bool
         let filledBody: Bool
         let jobID: UUID?
+        var accountID: UUID? = nil
+        var tabID: UUID? = nil
+        var identityVerified = false
+        var adapterMode = "compatibility"
+        var code: String? = nil
     }
 
-    static func prepare(post: PromotionPost,
+    static func prepare(post: PromotionPost, accountID: UUID? = nil,
                         composerURLOverride: String? = nil) async -> Result {
-        let channel = PromotionChannel.preset(platform: post.platform)
-        let composer = composerURLOverride?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let target = (composer?.isEmpty == false ? composer : nil)
-            ?? channel?.composerURL
-        guard let target, let url = URL(string: target) else {
-            return Result(ok: false,
-                          message: "No composer URL for \(post.platform). Add one in the channel profile or open the site manually.",
-                          tabURL: "", filledTitle: false, filledBody: false, jobID: nil)
+        func rejected(_ code: String, tab: Tab? = nil, jobID: UUID? = nil) -> Result {
+            let message = "Error: " + code
+            if let jobID { JobStore.shared.finish(jobID, state: .failed, error: message) }
+            return Result(ok: false, message: message, tabURL: tab?.browser.webView.url?.absoluteString ?? "",
+                          filledTitle: false, filledBody: false, jobID: jobID,
+                          accountID: accountID, tabID: tab?.id, code: code)
         }
-        guard let manager = TabSessionCoordinator.shared.activeTabManager else {
-            return Result(ok: false, message: "No active browser window.",
-                          tabURL: "", filledTitle: false, filledBody: false, jobID: nil)
+        guard let accountID,
+              let account = PromotionStore.shared.accounts.first(where: { $0.id == accountID && $0.isActive }) else {
+            return rejected("account-required")
         }
-        let jobID = JobStore.shared.start(
-            title: "Prepare publish: \(post.title)",
-            kind: .publish,
-            detail: "\(post.platform) · \(post.title)",
-            source: "operations",
+        guard PromotionSessionCore.samePlatform(account.platform, post.platform) else {
+            return rejected("account-platform-mismatch")
+        }
+        guard let binding = PromotionAccountSessionStore.shared.session(for: accountID) else {
+            return rejected("account-session-unbound")
+        }
+        let target = composerURLOverride ?? binding.composerURL
+        guard PromotionSessionCore.sameOrigin(target, binding.composerURL) else {
+            return rejected("composer-origin-mismatch")
+        }
+        guard let tab = PromotionAccountSessionStore.shared.open(accountID: accountID, url: target) else {
+            return rejected("account-container-or-window-unavailable")
+        }
+        let jobID = JobStore.shared.start(title: "Prepare publish: \(post.title)", kind: .publish,
+            detail: "\(post.platform) · account \(accountID.uuidString)", source: "operations",
             externalID: post.id.uuidString)
-        manager.addTab(url: url.absoluteString,
-                       javaScriptEnabled: true,
-                       contentBlocker: AppState.live?.contentBlocker)
-        guard let tab = manager.selectedTab else {
-            JobStore.shared.finish(jobID, state: .failed,
-                                   error: "Could not open a composer tab.")
-            return Result(ok: false, message: "Could not open a composer tab.",
-                          tabURL: url.absoluteString, filledTitle: false, filledBody: false,
-                          jobID: jobID)
-        }
         let webView = tab.browser.webView
-        guard await waitReady(webView) else {
-            JobStore.shared.finish(jobID, state: .failed,
-                                   error: "Composer page did not finish loading.")
-            return Result(ok: false, message: "Composer page did not finish loading.",
-                          tabURL: url.absoluteString, filledTitle: false, filledBody: false,
-                          jobID: jobID)
+        guard await waitReady(webView) else { return rejected("composer-load-timeout", tab: tab, jobID: jobID) }
+        // Recheck the binding after awaiting navigation; removing/rebinding the
+        // account while a page loads must not authorize a stale preparation.
+        guard PromotionAccountSessionStore.shared.session(for: accountID) == binding,
+              PromotionStore.shared.accounts.contains(where: { $0.id == accountID && $0.isActive }),
+              let currentURL = webView.url,
+              PromotionSessionCore.sameOrigin(currentURL.absoluteString, binding.composerURL) else {
+            return rejected("account-session-changed", tab: tab, jobID: jobID)
         }
+        let adapter = DPPAdapterStore.shared.adapter(for: currentURL)
+        let composer = adapter.flatMap { DPPAdapterStore.shared.isEnabled($0) ? $0.protocolBody.views["opsComposer"] : nil }
         let script = fillScript(title: post.title, body: post.body,
-                                voice: channel?.voice ?? .technical)
+            voice: PromotionChannel.preset(platform: post.platform)?.voice ?? .technical,
+            binding: binding, composer: composer)
         let value = try? await webView.evaluateJavaScript(script)
-        let raw = (value as? String) ?? ""
-        let data = raw.data(using: .utf8) ?? Data()
-        let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let filledTitle = parsed?["title"] as? Bool ?? false
-        let filledBody = parsed?["body"] as? Bool ?? false
-        if filledTitle || filledBody {
-            let parts = [filledTitle ? "title" : nil, filledBody ? "body" : nil]
-                .compactMap { $0 }.joined(separator: " + ")
-            let message = "Filled \(parts) in the composer. Review it and press Publish yourself; then use Mark Published to record the URL."
-            JobStore.shared.finish(jobID, state: .needsReview,
-                                   receipt: message, artifactURL: url.absoluteString)
-            return Result(ok: true, message: message,
-                          tabURL: url.absoluteString,
-                          filledTitle: filledTitle, filledBody: filledBody,
-                          jobID: jobID)
+        let data = ((value as? String) ?? "{}").data(using: .utf8) ?? Data()
+        let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        guard parsed["ok"] as? Bool == true else {
+            return rejected(parsed["code"] as? String ?? "composer-script-failed", tab: tab, jobID: jobID)
         }
-        let message = "Composer opened, but no title/body field was found — the site likely changed. Copy the draft and paste it manually."
-        JobStore.shared.finish(jobID, state: .failed,
-                               artifactURL: url.absoluteString, error: message)
-        return Result(ok: false, message: message,
-                      tabURL: url.absoluteString, filledTitle: false, filledBody: false,
-                      jobID: jobID)
+        let message = String(localized: "Account identity checked and draft read back. Review the composer and publish manually; no public action was performed.")
+        JobStore.shared.finish(jobID, state: .needsReview, receipt: message, artifactURL: currentURL.absoluteString)
+        return Result(ok: true, message: message, tabURL: currentURL.absoluteString,
+            filledTitle: parsed["title"] as? Bool ?? false, filledBody: parsed["body"] as? Bool ?? false,
+            jobID: jobID, accountID: accountID, tabID: tab.id, identityVerified: true,
+            adapterMode: composer == nil ? "compatibility" : "dpp-composer")
     }
 
     private static func waitReady(_ webView: WKWebView,
@@ -97,9 +94,10 @@ enum PromotionPublishHelper {
     }
 
     private static func fillScript(title: String, body: String,
-                                   voice: PromotionChannel.Voice) -> String {
-        let titleSelectors: [String]
-        let bodySelectors: [String]
+                                   voice: PromotionChannel.Voice, binding: PromotionAccountSession,
+                                   composer: DesireProtocol.ProtocolView?) -> String {
+        var titleSelectors: [String]
+        var bodySelectors: [String]
         switch voice {
         case .x, .microblog:
             titleSelectors = []
@@ -143,45 +141,86 @@ enum PromotionPublishHelper {
                 "textarea",
             ]
         }
-        let titleArray = jsArray(titleSelectors)
-        let bodyArray = jsArray(bodySelectors)
+        let expectsTitle = !titleSelectors.isEmpty
+        if let composer {
+            func selector(_ name: String) -> [String] {
+                guard let field = composer.fields[name] else { return [] }
+                let split = DesireProtocol.ProtocolView.splitFieldExpression(field.expression)
+                guard split.attr == nil, !split.selector.isEmpty else { return [] }
+                return [split.selector]
+            }
+            titleSelectors = selector("title")
+            bodySelectors = selector("body")
+        }
+        let origin = PromotionSessionCore.origin(binding.composerURL) ?? ""
         return """
-        (function(){
-          var titleSels = \(titleArray);
-          var bodySels = \(bodyArray);
-          function pick(sels) {
-            for (var i = 0; i < sels.length; i++) {
+        (function() {
+          function result(code) { return JSON.stringify({ok:false, code:code}); }
+          function visible(el) {
+            if (!el.getClientRects().length) return false;
+            for (var node = el; node && node.nodeType === 1; node = node.parentElement) {
+              var style = getComputedStyle(node);
+              if (style.visibility === 'hidden' || style.visibility === 'collapse' ||
+                  style.display === 'none' || Number(style.opacity) === 0) return false;
+            }
+            return true;
+          }
+          function identityOK() {
+            if (location.origin !== \(JSString.literal(origin))) return false;
+            var nodes;
+            try { nodes = document.querySelectorAll(\(JSString.literal(binding.identitySelector))); }
+            catch (_) { return false; }
+            if (nodes.length !== 1 || !visible(nodes[0])) return false;
+            var attr = \(JSString.literal(binding.identityAttribute ?? ""));
+            var text = attr ? nodes[0].getAttribute(attr) : nodes[0].textContent;
+            return (text || '').trim() === \(JSString.literal(binding.expectedIdentity));
+          }
+          if (!identityOK()) return result('account-identity-mismatch');
+          var scope = document;
+          var scopeSelector = \(JSString.literal(composer?.item ?? ""));
+          if (scopeSelector) {
+            try {
+              var scopes = document.querySelectorAll(scopeSelector);
+              if (scopes.length !== 1) return result('composer-scope-ambiguous');
+              scope = scopes[0];
+            } catch (_) { return result('composer-selector-invalid'); }
+          }
+          function pick(selectors) {
+            for (var sel of selectors) {
               try {
-                var el = document.querySelector(sels[i]);
-                if (el) { return el; }
-              } catch (e) {}
+                var list = Array.from(scope.querySelectorAll(sel)).filter(function(e) {
+                  return visible(e) && !e.disabled && !e.readOnly &&
+                    (e.isContentEditable || e.tagName === 'TEXTAREA' ||
+                      (e.tagName === 'INPUT' && ['text','search','url',''].includes(e.type)));
+                });
+                if (list.length > 1) return null;
+                if (list.length === 1) return list[0];
+              } catch (_) { return null; }
             }
             return null;
           }
+          var titleSels = \(jsArray(titleSelectors)), bodySels = \(jsArray(bodySelectors));
+          var titleEl = pick(titleSels), bodyEl = pick(bodySels);
+          var titleNeeded = \(expectsTitle ? "true" : "false");
+          if ((titleNeeded && !titleEl) || !bodyEl || titleEl === bodyEl) return result('composer-fields-missing-or-ambiguous');
           function setValue(el, text) {
-            if (!el || !text) { return; }
-            el.focus();
-            if (el.isContentEditable) {
-              el.innerText = text;
-              el.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText', data: text}));
-              return;
+            if (!el) return;
+            if (el.isContentEditable) el.innerText = text;
+            else {
+              var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+              Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
             }
-            var proto = el.tagName === 'TEXTAREA'
-              ? HTMLTextAreaElement.prototype
-              : HTMLInputElement.prototype;
-            try {
-              var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
-              setter.call(el, text);
-            } catch (e) { el.value = text; }
-            el.dispatchEvent(new Event('input', {bubbles: true}));
-            el.dispatchEvent(new Event('change', {bubbles: true}));
+            el.dispatchEvent(new Event('input', {bubbles:true}));
+            el.dispatchEvent(new Event('change', {bubbles:true}));
           }
-          var titleEl = pick(titleSels);
-          var bodyEl = pick(bodySels);
-          if (titleEl === bodyEl) { bodyEl = null; }
-          setValue(titleEl, \(JSString.literal(title)));
-          setValue(bodyEl, \(JSString.literal(body)));
-          return JSON.stringify({title: !!titleEl, body: !!bodyEl});
+          var title = \(JSString.literal(title)), body = \(JSString.literal(body));
+          if (titleNeeded) setValue(titleEl, title);
+          if (!identityOK()) return result('account-identity-changed');
+          setValue(bodyEl, body);
+          function read(el) { return el.isContentEditable ? el.innerText : el.value; }
+          if (!identityOK()) return result('account-identity-changed');
+          if ((titleNeeded && read(titleEl) !== title) || read(bodyEl) !== body) return result('composer-readback-mismatch');
+          return JSON.stringify({ok:true, title:titleNeeded, body:true});
         })();
         """
     }

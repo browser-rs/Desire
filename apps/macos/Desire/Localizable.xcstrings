@@ -167095,6 +167095,374 @@
           }
         }
       }
+    },
+    "Account Browser Session": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account Browser Session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号浏览器会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳號瀏覽器工作階段"
+          }
+        }
+      }
+    },
+    "Each account uses its own browser storage. Sign in on the site in that session; no password or cookie is exported. Identity selectors are advanced configuration and must identify the signed-in user, not the post author.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each account uses its own browser storage. Sign in on the site in that session; no password or cookie is exported. Identity selectors are advanced configuration and must identify the signed-in user, not the post author."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个账号使用独立浏览器存储。请在该会话中登录网站，不导出密码或 Cookie。身份选择器属于高级配置，必须指向当前登录用户，不能指向帖子作者。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每個帳號使用獨立瀏覽器儲存。請在該工作階段登入網站，不匯出密碼或 Cookie。身分選擇器屬於進階設定，必須指向目前登入使用者，不能指向貼文作者。"
+          }
+        }
+      }
+    },
+    "Composer URL": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composer URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑器网址"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯器網址"
+          }
+        }
+      }
+    },
+    "Signed-in identity selector": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed-in identity selector"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录身份选择器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入身分選擇器"
+          }
+        }
+      }
+    },
+    "Identity attribute (empty = text)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identity attribute (empty = text)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "身份属性（留空读取文本）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "身分屬性（留空讀取文字）"
+          }
+        }
+      }
+    },
+    "Expected signed-in identity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected signed-in identity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预期登录身份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預期登入身分"
+          }
+        }
+      }
+    },
+    "Dedicated container": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dedicated container"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专用容器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專用容器"
+          }
+        }
+      }
+    },
+    "Configured does not mean signed in or verified. Identity is checked again before every draft preparation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configured does not mean signed in or verified. Identity is checked again before every draft preparation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配置不代表已登录或验证，每次准备草稿前都会重新核对身份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已設定不代表已登入或驗證，每次準備草稿前都會重新核對身分。"
+          }
+        }
+      }
+    },
+    "Open Account Session": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Account Session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开账号会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟帳號工作階段"
+          }
+        }
+      }
+    },
+    "Save a valid binding and keep a browser window open first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a valid binding and keep a browser window open first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先保存有效绑定，并保持浏览器窗口打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先儲存有效繫結，並保持瀏覽器視窗開啟。"
+          }
+        }
+      }
+    },
+    "Save Session Binding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Session Binding"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存会话绑定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存工作階段繫結"
+          }
+        }
+      }
+    },
+    "Operations Account": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operations Account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运营账号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "營運帳號"
+          }
+        }
+      }
+    },
+    "Select an account": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择账号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇帳號"
+          }
+        }
+      }
+    },
+    "Bind a browser session from the account row first. Preparation checks the signed-in identity and reads the draft back; it never clicks Publish.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bind a browser session from the account row first. Preparation checks the signed-in identity and reads the draft back; it never clicks Publish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在账号行绑定浏览器会话。准备时会核对登录身份并回读草稿，不会点击发布。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先在帳號列繫結瀏覽器工作階段。準備時會核對登入身分並回讀草稿，不會點擊發佈。"
+          }
+        }
+      }
+    },
+    "Verify Account and Prepare Draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify Account and Prepare Draft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对账号并准备草稿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核對帳號並準備草稿"
+          }
+        }
+      }
+    },
+    "Account identity checked and draft read back. Review the composer and publish manually; no public action was performed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account identity checked and draft read back. Review the composer and publish manually; no public action was performed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号身份已核对，草稿已回读。请检查编辑器并手动发布，尚未执行任何公开操作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳號身分已核對，草稿已回讀。請檢查編輯器並手動發佈，尚未執行任何公開操作。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -823,11 +823,16 @@ extension AutomationServer {
             return ["error": "no post matches id"]
         }
         let result = await PromotionPublishHelper.prepare(
-            post: post, composerURLOverride: string(body, "composerURL"))
+            post: post, accountID: string(body, "accountID").flatMap(UUID.init(uuidString:)),
+            composerURLOverride: string(body, "composerURL"))
         return ["ok": result.ok, "message": result.message,
                 "tabURL": result.tabURL,
                 "jobID": result.jobID?.uuidString ?? "",
-                "filledTitle": result.filledTitle, "filledBody": result.filledBody]
+                "filledTitle": result.filledTitle, "filledBody": result.filledBody,
+                "accountID": result.accountID?.uuidString ?? "", "tabID": result.tabID?.uuidString ?? "",
+                "index": TabSessionCoordinator.shared.activeTabManager?.tabs.firstIndex(where: { $0.id == result.tabID }) ?? -1,
+                "identityVerified": result.identityVerified, "adapterMode": result.adapterMode,
+                "code": result.code ?? ""]
     }
 
     static func promotionMentionSources() -> [String: Any] {

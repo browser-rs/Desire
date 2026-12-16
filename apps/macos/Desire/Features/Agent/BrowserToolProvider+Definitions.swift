@@ -2535,7 +2535,7 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "promotionBrief",
-                description: "Open the promotion workbench: active goals with progress, drafts awaiting the user's review, recently published posts (avoid duplicate angles), plus the product facts baseline (app version, release page, landing page, repo). READ-ONLY. Recommended flow: call this first; read CHANGELOG.md in the repo (readFile/runCommand) for exact facts; draft per platform; askUser to approve before anything goes out; publish via the site's logged-in UI or a DPP compose action; promotionSave(status=published, url); later revisit the post and promotionMetrics.",
+                description: "Open the promotion workbench: active goals with progress, drafts awaiting the user's review, recently published posts (avoid duplicate angles), plus the product facts baseline (app version, release page, landing page, repo). READ-ONLY. Recommended flow: call this first; read CHANGELOG.md in the repo (readFile/runCommand) for exact facts; draft per platform; askUser to approve before anything goes out; use promotionAccountSession to select a bound account and prepare the draft; public publishing still needs explicit user approval; promotionSave(status=published, url); later revisit the post and promotionMetrics.",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -2592,6 +2592,15 @@ extension BrowserToolProvider {
                     "likes": AgentJSONSchemaValue(type: "number", description: "Like count"),
                     "comments": AgentJSONSchemaValue(type: "number", description: "Comment count"),
                 ], required: ["idOrURL"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "promotionAccountSession",
+                description: "Use a user-bound isolated operations account. list shows account IDs and configured/unbound status (not login proof); open opens that account's composer for sign-in; prepare verifies the current visible identity and reads a saved draft back, preferring DPP opsComposer fields. NEVER clicks Publish or marks a post published. Binding and identity rules can only be configured by the user in Operations, not by this tool. Missing/wrong account fails closed.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "op": AgentJSONSchemaValue(type: "string", description: "list | open | prepare"),
+                    "accountID": AgentJSONSchemaValue(type: "string", description: "Exact account UUID from list; required for open/prepare"),
+                    "postID": AgentJSONSchemaValue(type: "string", description: "Saved draft UUID; required for prepare")
+                ], required: ["op"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "promotionAccountSave",

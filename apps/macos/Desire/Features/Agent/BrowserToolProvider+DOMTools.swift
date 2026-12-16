@@ -5901,6 +5901,9 @@ extension BrowserToolProvider {
             if let c = post.metrics?.comments { metricParts.append("comments \(c)") }
             return "metrics updated: [\(post.platform)] \(post.title) — \(metricParts.joined(separator: ", "))"
 
+        case "promotionAccountSession":
+            return await promotionAccountSessionTool(args)
+
         case "promotionAccountSave":
             guard let accountPlatform = args["platform"] as? String, !accountPlatform.isEmpty else {
                 return Self.fail("Missing platform")

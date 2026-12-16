@@ -14,6 +14,8 @@
 
 按产品主题取项：[七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md)（浏览器、Agent、融合、后台自动化、VideoPro、ImagePro、办公；各有独立报告）。
 
+运营系统专题：[能力证据审计](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md) · [账号系统设计](OPERATIONS-ACCOUNT-SYSTEM.md) · [AI浏览器/DPP/desire-tools融合与实施](OPERATIONS-SYSTEM-PLAN.md)。
+
 ## 入口
 
 | 文档 | 作用 |

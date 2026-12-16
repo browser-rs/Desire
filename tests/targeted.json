@@ -2907,6 +2907,18 @@
           "timeout": 180
         }
       ]
+    },
+    "promotion-sessions": {
+      "what": "运营账号独立容器、身份围栏、DPP composer草稿回读（不公开发布）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-sessions-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

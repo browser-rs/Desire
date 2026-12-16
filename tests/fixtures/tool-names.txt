@@ -194,6 +194,7 @@ printPage
 probeDownload
 promotionAccountMetrics
 promotionAccountSave
+promotionAccountSession
 promotionBrief
 promotionCampaign
 promotionGoal

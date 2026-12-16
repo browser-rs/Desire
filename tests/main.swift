@@ -32347,6 +32347,38 @@ func testDocxTextboxCore() {
 }
 testDocxTextboxCore()
 
+
+// ---------- 运营账号会话：源边界与绑定旧文件兼容 ----------
+func testPromotionSessions() {
+    let core = PromotionSessionCore.self
+    check("ops session: HTTPS default port normalized", core.origin("https://EXAMPLE.com:443/write?q=1") == "https://example.com")
+    check("ops session: loopback permitted", core.origin("http://127.0.0.1:8877/write") == "http://127.0.0.1:8877")
+    check("ops session: external plaintext rejected", core.origin("http://example.com/write") == nil)
+    check("ops session: credentials rejected", core.origin("https://user:pass@example.com/write") == nil)
+    check("ops session: javascript rejected", core.origin("javascript:alert(1)") == nil)
+    check("ops session: subdomain is not same origin", !core.sameOrigin("https://a.example.com", "https://example.com"))
+    check("ops session: port is identity boundary", !core.sameOrigin("https://example.com:8443", "https://example.com"))
+    check("ops session: path not identity boundary", core.sameOrigin("https://example.com/a", "https://example.com/b"))
+    check("ops session: invalid origin never matches", !core.sameOrigin("broken", "broken"))
+    check("ops session: blank selector rejected", core.validationError(composerURL: "https://example.com", selector: " ", attribute: nil, identity: "a") == "invalid-identity-selector")
+    check("ops session: attribute injection rejected", core.validationError(composerURL: "https://example.com", selector: "#me", attribute: "x');evil()", identity: "a") == "invalid-identity-attribute")
+    check("ops session: blank identity rejected", core.validationError(composerURL: "https://example.com", selector: "#me", attribute: nil, identity: " ") == "invalid-expected-identity")
+    check("ops session: valid binding", core.validationError(composerURL: "https://example.com/write", selector: "#me", attribute: "data-user", identity: "author") == nil)
+    check("ops session: platform trim/case", core.samePlatform(" V2EX ", "v2ex"))
+    check("ops session: platform mismatch", !core.samePlatform("知乎", "掘金"))
+    let binding = PromotionAccountSession(accountID: UUID(), containerID: UUID(), composerURL: "https://example.com/write", identitySelector: "#me", identityAttribute: nil, expectedIdentity: "author")
+    let encoded = try? JSONEncoder().encode(binding)
+    let decoded = encoded.flatMap { try? JSONDecoder().decode(PromotionAccountSession.self, from: $0) }
+    check("ops session: optional attribute roundtrip", decoded == binding)
+    if let encoded, var obj = (try? JSONSerialization.jsonObject(with: encoded)) as? [String: Any] {
+        obj.removeValue(forKey: "identityAttribute")
+        let old = try? JSONSerialization.data(withJSONObject: obj)
+        check("ops session: missing optional attribute decodes", old.flatMap { try? JSONDecoder().decode(PromotionAccountSession.self, from: $0) }?.identityAttribute == nil)
+        check("ops session: no secrets in binding", !obj.keys.contains("password") && !obj.keys.contains("cookies"))
+    }
+}
+testPromotionSessions()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

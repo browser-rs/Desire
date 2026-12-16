@@ -294,6 +294,7 @@ final class PromotionStore: ObservableObject {
 
     func removeAccount(_ id: UUID, recordTombstone: Bool = true) {
         if recordTombstone { trackDeletion(id) }
+        PromotionAccountSessionStore.shared.unbind(id)
         accounts.removeAll { $0.id == id }
         persistAccounts()
     }

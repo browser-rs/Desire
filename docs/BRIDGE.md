@@ -312,3 +312,11 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 - 服务器默认只绑 127.0.0.1；对外暴露务必加 `--automation-token`。
 - DiskStore 落盘为 500ms 防抖异步写；断言前留出时间。结束开发实例走桥的
   `POST /app/quit`，不要按应用名发 AppleScript（会同时命中用户开着的正式版），也不要 `kill -9`。
+
+
+## 运营账号会话与发布预演（增补）
+
+- `GET /promotion/accounts/sessions`：本机绑定列表，含containerAvailable，verification始终表示配置尚未核身份；不返回Cookie/密码。
+- `POST /promotion/accounts/session`：`op:bind|open|unbind, accountID`。bind需composerURL、identitySelector、expectedIdentity，可选identityAttribute；系统创建专用容器。open可传同origin的url，返回tabID/index，后台打开；unbind保留Cookie，不删除容器。绑定不跨设备同步。
+- `POST /promotion/publish/prepare`：`id:<postID>, accountID`必需，可选同origin composerURL。只在该账号隔离会话核可见登录身份、按启用适配器opsComposer（否则标compatibility）填充并回读，返回identityVerified/adapterMode/tabID/code；不执行Publish，不修改帖子为published。身份/字段/回读不符拒绝成功；identityVerified仅是本次DOM规则匹配，不等于官方平台认证或公开发布证据。
+- Agent工具`promotionAccountSession`仅提供list/open/prepare；模型不能改绑定/身份规则。旧prepare调用需补accountID，不回退活动窗口身份。详见`OPERATIONS-ACCOUNT-SYSTEM.md`及`OPERATIONS-SYSTEM-PLAN.md`。

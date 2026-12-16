@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-16",
+  "evidencePolicy": "fixture passing never implies a real platform publish is verified",
+  "platforms": [
+    {
+      "platform": "掘金",
+      "existingAdapterFiles": [
+        "docs/dpp-adapters/ops/juejin-ops.json",
+        "docs/dpp-adapters/ops/juejin-compose-ops.json"
+      ],
+      "existingDeclarationVerifiedBy": "repository inspection only",
+      "liveIdentity": "not_run",
+      "liveComposer": "not_run",
+      "liveAttachments": "not_run",
+      "approvedPublication": "not_run",
+      "publicationReceipt": "not_run",
+      "longitudinalMetrics": "not_run"
+    },
+    {
+      "platform": "知乎",
+      "existingAdapterFiles": [],
+      "existingDeclarationVerifiedBy": "repository inspection only",
+      "liveIdentity": "not_run",
+      "liveComposer": "not_run",
+      "liveAttachments": "not_run",
+      "approvedPublication": "not_run",
+      "publicationReceipt": "not_run",
+      "longitudinalMetrics": "not_run"
+    },
+    {
+      "platform": "V2EX",
+      "existingAdapterFiles": [
+        "docs/dpp-adapters/ops/v2ex-ops.json"
+      ],
+      "existingDeclarationVerifiedBy": "repository inspection only",
+      "liveIdentity": "not_run",
+      "liveComposer": "not_run",
+      "liveAttachments": "not_run",
+      "approvedPublication": "not_run",
+      "publicationReceipt": "not_run",
+      "longitudinalMetrics": "not_run"
+    },
+    {
+      "platform": "Discourse",
+      "existingAdapterFiles": [],
+      "existingDeclarationVerifiedBy": "repository inspection only",
+      "liveIdentity": "not_run",
+      "liveComposer": "not_run",
+      "liveAttachments": "not_run",
+      "approvedPublication": "not_run",
+      "publicationReceipt": "not_run",
+      "longitudinalMetrics": "not_run"
+    }
+  ],
+  "genericFixture": {
+    "suite": "promotion-sessions",
+    "passed": 33,
+    "total": 33,
+    "durationSeconds": 16,
+    "realWebKit": true,
+    "windowProfile": "non-default",
+    "publicSubmissionCount": 0,
+    "proves": [
+      "cookie-isolation",
+      "identity-fence",
+      "same-origin",
+      "composer-readback",
+      "dpp-composer"
+    ],
+    "doesNotProve": [
+      "live-platform-compatibility",
+      "official-api-auth",
+      "public-publish",
+      "publication-receipt",
+      "live-agent-planning",
+      "longitudinal-outcomes"
+    ]
+  }
+}

@@ -1316,3 +1316,12 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - `scripts/release.sh 0.9.29` 自动创建 `release/v0.9.29`，冻结 CHANGELOG/版本号（0.9.29 / 构建 **670**）/website，提交 `2b08fc26` 并推送；脚本内 `tests/run.sh` **7835/0**、`scripts/check-rust.sh` 全过、What's New 0.9.29 闸门、闸门回执校验通过；`release-local.sh` 加载 `~/.config/desire-signing/env.sh`，用稳定证书 `Desire Local Signing`（certificate root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）签名；Xcode 27.3 构建 arm64/x86_64 Release（各 4 条非阻塞警告；本机无 Rosetta 跳过 x86_64 sidecar 执行握手，架构与签名已校验）、打包、上传并回验。
 - 发布：tag `v0.9.29` → `2b08fc26198ff3c91e2e1b173ad412f44cbdf2d0`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.29；资产 `Desire-v0.9.29-macos-arm64.zip` 69,985,653 B SHA-256 `c6fde2077febe7ef7b9d090f65b8c0a3bdb2ca01f86853181a9622fb43c9c777`、`Desire-v0.9.29-macos-x86_64.zip` 73,210,264 B SHA-256 `f3f31052dcc120e2f914e2fc003de93a07d2839504f502d53760ebf7b45d9077`、`SHASUMS256.txt` 195 B 远端 digest `2aaf26352686b48ca6631676afc35524a8f2b7d0b4101f6cd7c3ae580437a5a6`、`rollout.json` 35 B 远端 digest `f59c69593ae82a616217c6ff0ae5c6a6aec3c53a3462bb9d57aa6def29d9313a`；远端 digest 与本地 `SHASUMS256.txt` 三方一致，解包/版本/架构/签名校验通过；差量包为可选资产未构建（客户端回退全量）。
 - 收尾：`release/v0.9.29` 已 ff 合回 `main` 并 `git push origin main`；ROADMAP/AGENT-HISTORY/规划稿已回填发版记录。⑩ DPP 一致性 13 适配包通过（本版无 DPP 核心变更）；⑪ Website 版本号/llms/sitemap 随发版提交同步，线上部署为手工步。
+
+
+## v0.9.30 增补（2026-12-16，运营专项OPS-1，未发版）
+
+- 用户要求验证社媒/论坛运营、设计账号系统，并融合DPP/desire-tools与AI浏览器；首批指定掘金、知乎、V2EX、Discourse。完整设计与边界见 `OPERATIONS-SYSTEM-PLAN.md`、`OPERATIONS-ACCOUNT-SYSTEM.md`、`OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md`，四平台真实验证等级见 `OPERATIONS-VALIDATION-MATRIX.json`。
+- OPS-1复用PromotionAccount和ContainerStore，新增device-local会话绑定；打开时显式传专用WKWebsiteDataStore，因为普通窗口Profile优先级可能覆盖仅传containerID的意图。prepare必须accountID，活动窗口/Default不再作为运营账号兜底。
+- 准备前后核origin和可见登录身份，字段缺失或歧义先拒绝，DPP opsComposer优先，填后读回；仅记needsReview，不点击Publish，不将帖子变published。`promotionAccountSession`工具只暴露list/open/prepare，模型不能改身份规则。旧健康ready和手工published仍不算真实平台身份/发布证据。
+- Debug无签名增量构建通过；原PrivacySettingsSection actor warning非阻塞，不宣称clean零警告。harness **7853/0**、process contract **8/8**；新定向 `promotion-sessions` **33/33**（16秒，后台、非默认窗口Profile、同origin双账号Cookie、错号/隐藏身份/字段歧义/页面改写/跳转拒绝、DPP字段、零发布请求）；本地化/路由/工具夹具/约定检查通过。
+- 封闭startup四项核对通过；收尾实例退出、8799未占用、无假端点遗留，用户aiActiveProfileID及真实偏好mtime/hash前后未变。真实四平台登录/公开发布、附件、官方API连接器、全后台AccountContext与Agent端到端评估本次未跑，不把夹具成绩外推。

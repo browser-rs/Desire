@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.32] - 2026-12-17
 ### Added
 
 - **VideoPro 预览取消生命周期与旧结果防覆盖（v0.9.32 V-02，P0 旗舰）**：新增 `VideoPreviewLifecycleCore` 票据/代次/丢弃原因与计数守恒；`VideoEditorStore.rebuildPreview` 在每个 await 后校验取消/取代/旧快照，最终在同一主 actor 同步临界区提交（写入诊断字段、替换 item、seek），`lastPreviewSources` 只在应用时更新，deinit 释放未完成票据；`isPreviewBuilding` 驱动「Updating preview…」徽标（AX `video.preview.updating`）；`/video/state` 与 `/video/edit action=state` 增 `previewLifecycle`，`/videopro/diag` 同源；DEBUG 自动化 `POST /video/preview/hold` 门闩与 `videopreviewbusy` 快照；`video-preview-lifecycle` 16/16，video-audio-fx/video-lut-export/video-mix-snapshots 回归通过。

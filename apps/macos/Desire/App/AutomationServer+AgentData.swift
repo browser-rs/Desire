@@ -2730,6 +2730,156 @@ extension AutomationServer {
         return ["ok": true, "tool": toolName, "mode": parsed.rawValue]
     }
 
+    /// 站点工具策略迁移（v0.9.30 ②-1）：export/preview/apply/restore。
+    /// 只迁移 host 非空的 allow/deny；apply 不接受自由拼接的最终规则，按
+    /// planID 从原内容重算，allow 条目必须显式出现在 selectedAllowEntryIDs。
+    private static func approvalTransferPreviewPayload(
+        _ preview: ApprovalPolicyTransferCore.Preview) -> [String: Any] {
+        let formatter = ISO8601DateFormatter()
+        return [
+            "ok": true,
+            "planID": preview.planID,
+            "digest": preview.digest,
+            "baseRevision": preview.baseRevision,
+            "expiresAt": formatter.string(from: preview.expiresAt),
+            "kind": preview.kind.rawValue,
+            "new": preview.newCount,
+            "conflict": preview.conflictCount,
+            "unchanged": preview.unchangedCount,
+            "unknownTool": preview.unknownToolCount,
+            "invalidHost": preview.invalidHostCount,
+            "invalidOther": preview.invalidOtherCount,
+            "restore": preview.restoreCount,
+            "restoreConflict": preview.restoreConflictCount,
+            "selectable": preview.selectableCount,
+            "defaultSelectedIDs": preview.defaultSelectedIDs,
+            "entries": preview.entries.map { entry -> [String: Any] in
+                var row: [String: Any] = [
+                    "entryID": entry.entryID,
+                    "index": entry.index,
+                    "toolName": entry.toolName,
+                    "host": entry.host,
+                    "classification": entry.classification.rawValue,
+                    "selectable": entry.selectable,
+                    "defaultSelected": entry.defaultSelected,
+                    "before": entry.currentDecision?.rawValue ?? "",
+                    "after": entry.resultDecision?.rawValue ?? "",
+                    "fileDecision": entry.incomingDecision?.rawValue ?? "",
+                    "relaxesAllow": entry.relaxesAllow,
+                ]
+                if let code = entry.code { row["code"] = code }
+                return row
+            },
+        ]
+    }
+
+    private static func policyTransferData(from body: [String: Any])
+        -> (data: Data?, error: String?) {
+        if let manifest = body["manifest"] {
+            guard JSONSerialization.isValidJSONObject(manifest),
+                  let data = try? JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
+            else { return (nil, "manifest must be a JSON object") }
+            return (data, nil)
+        }
+        if let content = body["content"] {
+            if let dict = content as? [String: Any], JSONSerialization.isValidJSONObject(dict),
+               let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]) {
+                return (data, nil)
+            }
+            if let text = content as? String { return (Data(text.utf8), nil) }
+            return (nil, "content must be an object or JSON string")
+        }
+        if let text = Self.string(body, "text") ?? Self.string(body, "json") {
+            return (Data(text.utf8), nil)
+        }
+        if body["rules"] != nil {
+            let version = body["schemaVersion"] ?? ApprovalPolicyTransferCore.schemaVersion
+            let wrapped: [String: Any] = ["schemaVersion": version,
+                                          "rules": body["rules"] ?? []]
+            guard JSONSerialization.isValidJSONObject(wrapped),
+                  let data = try? JSONSerialization.data(withJSONObject: wrapped, options: [.sortedKeys])
+            else { return (nil, "rules must be an array") }
+            return (data, nil)
+        }
+        if let path = Self.string(body, "path"), !path.isEmpty {
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+               let size = attrs[.size] as? NSNumber,
+               size.intValue > ApprovalPolicyTransferCore.maxBytes {
+                return (nil, ApprovalPolicyTransferCore.Failure.tooManyBytes.message)
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                return (nil, "could not read rules file")
+            }
+            return (data, nil)
+        }
+        return (nil, "provide manifest, content, text/json, rules or path")
+    }
+
+    static func approvalPolicyTransfer(body: [String: Any]) async -> [String: Any] {
+        let store = ApprovalPolicyStore.shared
+        let op = (Self.string(body, "op") ?? "").lowercased()
+        switch op {
+        case "export":
+            let manifest = store.exportPolicyManifest()
+            return ["ok": true,
+                    "schemaVersion": manifest.schemaVersion,
+                    "rules": manifest.rules.map { rule -> [String: Any] in
+                        ["toolName": rule.toolName, "host": rule.host, "decision": rule.decision]
+                    }]
+        case "preview":
+            let extracted = policyTransferData(from: body)
+            if let error = extracted.error { return ["ok": false, "error": error] }
+            guard let data = extracted.data else { return ["ok": false, "error": "rules file required"] }
+            switch store.previewPolicyTransfer(data: data) {
+            case .failure(let failure):
+                return ["ok": false, "code": failure.code, "error": failure.message]
+            case .success(let preview):
+                return approvalTransferPreviewPayload(preview)
+            }
+        case "apply":
+            guard let planID = Self.string(body, "planID"), !planID.isEmpty else {
+                return ["ok": false, "code": "stale-plan", "error": "planID required"]
+            }
+            func stringList(_ raw: Any?) -> [String]? {
+                if raw == nil { return [] }
+                if let list = raw as? [String] { return list }
+                if let list = raw as? [NSNumber] { return list.map { $0.stringValue } }
+                return nil
+            }
+            guard let selected = stringList(body["selectedEntryIDs"]) else {
+                return ["ok": false, "code": "invalid-selection",
+                        "error": "selectedEntryIDs must be an array of strings"]
+            }
+            guard let selectedAllow = stringList(body["selectedAllowEntryIDs"]) else {
+                return ["ok": false, "code": "invalid-selection",
+                        "error": "selectedAllowEntryIDs must be an array of strings"]
+            }
+            let outcome = await store.applyPolicyTransfer(
+                planID: planID, digest: Self.string(body, "digest"),
+                selectedEntryIDs: selected, selectedAllowEntryIDs: selectedAllow)
+            if !outcome.ok {
+                return ["ok": false, "code": outcome.code ?? "apply-failed",
+                        "error": outcome.error ?? "could not apply rules"]
+            }
+            return ["ok": true,
+                    "applied": outcome.applied,
+                    "changes": outcome.changes.map { change -> [String: Any] in
+                        ["toolName": change.toolName, "host": change.host,
+                         "decision": change.resultDecision?.rawValue ?? ""]
+                    }]
+        case "restore":
+            switch store.previewPolicyRestore() {
+            case .failure(let failure):
+                return ["ok": false, "code": failure.code, "error": failure.message]
+            case .success(let preview):
+                return approvalTransferPreviewPayload(preview)
+            }
+        default:
+            return ["ok": false, "error": "op must be export | preview | apply | restore"]
+        }
+    }
+
     /// 站点 × 工具三态（v0.9.29 ②-1）：ask = 删除 host 覆盖回落全局。
     static func setApprovalSiteMode(toolName: String, host: String,
                                     mode: String) throws -> [String: Any] {

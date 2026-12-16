@@ -168759,6 +168759,774 @@
           }
         }
       }
+    },
+    "%@: Could not read rules file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：无法读取规则文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：無法讀取規則檔案。"
+          }
+        }
+      }
+    },
+    "Applied %lld rules.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已应用 %lld 条规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已套用 %lld 條規則。"
+          }
+        }
+      }
+    },
+    "Apply %lld rules": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用 %lld 条规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用 %lld 條規則"
+          }
+        }
+      }
+    },
+    "Ask (no rule)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "询问（无规则）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詢問（無規則）"
+          }
+        }
+      }
+    },
+    "Changed since migration; choose explicitly if you want to restore your earlier rule.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "迁移后已修改；如需恢复先前规则请显式选择。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遷移後已修改；如需還原先前的規則請明確選擇。"
+          }
+        }
+      }
+    },
+    "Changed since migration; restoring would relax this host to allow.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "迁移后已修改；恢复会把此站点放宽为允许。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遷移後已修改；還原會將此站點放寬為允許。"
+          }
+        }
+      }
+    },
+    "Conflict: this would override your local allow rule to deny on this host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冲突：这会覆盖本机允许规则，将此站点改为拒绝。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衝突：這會覆寫本機允許規則，將此站點改為拒絕。"
+          }
+        }
+      }
+    },
+    "Conflict: this would relax your local deny rule to allow on this host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冲突：这会放宽本机拒绝规则，将此站点改为允许。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衝突：這會放寬本機拒絕規則，將此站點改為允許。"
+          }
+        }
+      }
+    },
+    "Could not apply rules.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法应用规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法套用規則。"
+          }
+        }
+      }
+    },
+    "Could not delete the backup file; the restore was reverted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法删除备份文件；恢复已回滚。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法刪除備份檔案；還原已回復。"
+          }
+        }
+      }
+    },
+    "Could not encode site rules.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法编码站点规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法編碼站點規則。"
+          }
+        }
+      }
+    },
+    "Could not save site rules.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存站点规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存站點規則。"
+          }
+        }
+      }
+    },
+    "Could not write the local backup; no rules were changed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入本机备份；未更改任何规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入本機備份；未變更任何規則。"
+          }
+        }
+      }
+    },
+    "Current: %@ → Restore to: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前：%@ → 恢复为：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前：%@ → 還原為：%@"
+          }
+        }
+      }
+    },
+    "Existing: %@ · File: %@ · Final: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现有：%@ · 文件：%@ · 最终：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現有：%@ · 檔案：%@ · 最終：%@"
+          }
+        }
+      }
+    },
+    "Export, preview and restore host site allow/deny rules as versioned JSON. Global modes, access levels, history and approval receipts are never included.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以版本化 JSON 导出、预览和恢复站点主机的允许/拒绝规则。绝不包含全局模式、访问档、历史或审批回执。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以版本化 JSON 匯出、預覽和還原站點主機的允許/拒絕規則。絕不包含全域模式、存取層級、歷史或審批回執。"
+          }
+        }
+      }
+    },
+    "Exported %lld site rules.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %lld 条站点规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已匯出 %lld 條站點規則。"
+          }
+        }
+      }
+    },
+    "Import site rules": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入站点规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入站點規則"
+          }
+        }
+      }
+    },
+    "Invalid decision": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效决定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效決定"
+          }
+        }
+      }
+    },
+    "Invalid entry — skipped.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效条目——已跳过。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效項目——已略過。"
+          }
+        }
+      }
+    },
+    "Invalid host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效主机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效主機"
+          }
+        }
+      }
+    },
+    "Invalid host — hosts must be bare domains or IPs without scheme, port or path.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效主机——主机必须是裸域名或 IP，不含 scheme、端口或路径。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效主機——主機必須是裸網域或 IP，不含 scheme、埠或路徑。"
+          }
+        }
+      }
+    },
+    "Invalid hosts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效主机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效主機"
+          }
+        }
+      }
+    },
+    "No host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无主机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無主機"
+          }
+        }
+      }
+    },
+    "No host site rules to review.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可审阅的站点主机规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可審閱的站點主機規則。"
+          }
+        }
+      }
+    },
+    "No rules selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未选择规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未選擇規則"
+          }
+        }
+      }
+    },
+    "No saved transfer backup to restore.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可恢复的已保存迁移备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可還原的已儲存遷移備份。"
+          }
+        }
+      }
+    },
+    "Only new deny rules are selected by default. Conflicts keep your local rule unless you choose to override; allow rules (including relaxations) must be selected individually. Existing global modes, access levels, force-confirm and DPP guards are never changed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认只选中新增的拒绝规则。冲突默认保留本机规则，除非你明确选择覆盖；允许规则（包括放宽）必须逐条选择。现有全局模式、访问档、强制确认与 DPP 防护绝不会被更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設只選取新增的拒絕規則。衝突預設保留本機規則，除非你明確選擇覆寫；允許規則（包括放寬）必須逐條選取。現有全域模式、存取層級、強制確認與 DPP 防護絕不會被變更。"
+          }
+        }
+      }
+    },
+    "Restore conflict": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原衝突"
+          }
+        }
+      }
+    },
+    "Restore conflicts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原衝突"
+          }
+        }
+      }
+    },
+    "Restore site rule backup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复站点规则备份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原站點規則備份"
+          }
+        }
+      }
+    },
+    "Restoring this adds an allow rule on this host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复此项会在此主机添加允许规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原此項會在此主機新增允許規則。"
+          }
+        }
+      }
+    },
+    "Rules file is not valid JSON.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则文件不是有效 JSON。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "規則檔案不是有效 JSON。"
+          }
+        }
+      }
+    },
+    "Rules file is too large (max 512 KB).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则文件过大（上限 512 KB）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "規則檔案過大（上限 512 KB）。"
+          }
+        }
+      }
+    },
+    "Rules file must contain schemaVersion and a rules array.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则文件必须包含 schemaVersion 和 rules 数组。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "規則檔案必須包含 schemaVersion 與 rules 陣列。"
+          }
+        }
+      }
+    },
+    "Rules that still match the migration result are selected by default. Rules changed since then are conflicts and need an explicit choice; rules created later are never removed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍与迁移结果一致的规则默认选中。之后发生变化的规则属于冲突，需要显式选择；之后新建的规则绝不会被删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍與遷移結果一致的規則預設選取。之後發生變化的規則屬於衝突，需要明確選擇；之後新建的規則絕不會被刪除。"
+          }
+        }
+      }
+    },
+    "Select each allow rule individually before applying.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先逐条选择允许规则再应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先逐條選取允許規則再套用。"
+          }
+        }
+      }
+    },
+    "Selecting this adds a site allow rule — the agent will skip approval on this host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择此项会添加站点允许规则——Agent 在此主机将跳过审批。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選取此項會新增站點允許規則——Agent 在此主機將略過審批。"
+          }
+        }
+      }
+    },
+    "Site Rule Migration": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点规则迁移"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站點規則遷移"
+          }
+        }
+      }
+    },
+    "The policy changed since preview. Open the file or backup again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览后策略已发生变化。请重新打开文件或备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽後策略已發生變化。請重新開啟檔案或備份。"
+          }
+        }
+      }
+    },
+    "The saved transfer backup is unreadable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的迁移备份无法读取。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存的遷移備份無法讀取。"
+          }
+        }
+      }
+    },
+    "The selection contains entries that cannot be applied. Review the list and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选项包含无法应用的条目。请检查列表后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選項目包含無法套用的條目。請檢查清單後重試。"
+          }
+        }
+      }
+    },
+    "This migration plan was already applied.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此迁移计划已应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此遷移計畫已套用。"
+          }
+        }
+      }
+    },
+    "Too many rules (max 500).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则过多（上限 500）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "規則過多（上限 500）。"
+          }
+        }
+      }
+    },
+    "Unknown tool": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知工具"
+          }
+        }
+      }
+    },
+    "Unknown tool — this entry is blocked and cannot be imported.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知工具——此条目被阻止，无法导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知工具——此項目被封鎖，無法匯入。"
+          }
+        }
+      }
+    },
+    "Unknown tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知工具"
+          }
+        }
+      }
+    },
+    "Unsupported rules file version.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持的规则文件版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援的規則檔案版本。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

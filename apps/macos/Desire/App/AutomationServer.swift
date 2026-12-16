@@ -1103,6 +1103,7 @@ final class AutomationServer {
         ep("POST", "/approvals/policy/mode", "Set a tool's global approval mode (always allow / ask / disabled); site rules untouched", params: ["tool:string", "mode:allow|ask|deny"], example: #"-d '{"tool":"executeJS","mode":"ask"}'"#)
         ep("POST", "/approvals/policy/remove", "Remove approval rules by tool (host omitted removes only the global rule)", params: ["tool:string", "host?:string"], example: #"-d '{"tool":"executeJS","host":"bank.example"}'"#)
         ep("POST", "/approvals/policy/site-mode", "Set a site × tool approval mode (v0.9.29 ②-1): allow/deny upserts a host rule; ask removes it and falls back to the global mode; global rules untouched", params: ["tool:string", "host:string", "mode:allow|ask|deny"], example: #"-d '{"tool":"executeJS","host":"bank.example","mode":"deny"}'"#)
+        ep("POST", "/approvals/policy/transfer", "Export/preview/apply/restore site tool rules (v0.9.30 ②-1): op=export returns schemaVersion=1 rules [{toolName,host,decision}] host-only (no id/timestamps/suspended/global); op=preview (+manifest/content/text/path/rules; ≤500 rules/512KB) returns planID/digest/expiresAt/baseRevision/kind/entries classifications new|conflict|unchanged|unknown-tool|invalid-host; op=apply (+planID, selectedEntryIDs, selectedAllowEntryIDs? explicit allow IDs, digest?) recalculates from plan, rejects stale-plan/allow-not-confirmed/invalid selections, writes local restricted backup before applying; op=restore returns diff preview from last backup (consistent keys default, conflicts explicit, later-created rules untouched), apply deletes backup after success", params: ["op:export|preview|apply|restore", "manifest?:object", "content?:object|string", "text?/json?:string", "rules?:array", "path?:string", "planID?:string", "selectedEntryIDs?:[string]", "selectedAllowEntryIDs?:[string]", "digest?:string"], example: #"-d '{\"op\":\"preview\",\"manifest\":{\"schemaVersion\":1,\"rules\":[{\"toolName\":\"executeJS\",\"host\":\"bank.example\",\"decision\":\"deny\"}]}}'"#)
         ep("POST", "/agent/revision/undo", "Undo an auto-revision (restore the original answer)", params: ["message:uuid", "window?:uuid"], example: #"-d '{"message":"…"}'"#)
         ep("GET", "/beforeunload", "beforeunload guard state", params: ["index?:int"], example: "…/beforeunload")
         ep("GET", "/auth/pending", "Pending HTTP Basic/Digest authentication prompt (host/realm; no secrets)", params: ["index?:int"], example: "…/auth/pending")
@@ -7668,6 +7669,8 @@ case ("GET", "/state"):
                     toolName: Self.string(body, "tool") ?? "",
                     mode: Self.string(body, "mode") ?? ""
                 ))
+            case ("POST", "/approvals/policy/transfer"):
+                return try Self.json(await Self.approvalPolicyTransfer(body: body))
             case ("POST", "/approvals/policy/site-mode"):
                 return try Self.json(Self.setApprovalSiteMode(
                     toolName: Self.string(body, "tool") ?? "",
@@ -11740,6 +11743,73 @@ case ("GET", "/state"):
                     "duplicateInFile": preview.duplicateInFileCount,
                     "invalid": preview.invalidCount,
                     "omittedLocal": preview.omittedLocalCount,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "agentpolicytransfer" {
+            // 站点工具策略迁移预览（v0.9.30 ②-1）：新增/冲突（放宽与收紧）/未知工具/非法 host 夹具。
+            let now = Date()
+            let entries: [ApprovalPolicyTransferCore.PlanEntry] = [
+                .init(entryID: "0", index: 0, toolName: "executeJS", host: "bank.example",
+                      classification: .new, selectable: true, defaultSelected: true,
+                      currentDecision: nil, incomingDecision: .deny, resultDecision: .deny,
+                      relaxesAllow: false, code: nil),
+                .init(entryID: "1", index: 1, toolName: "click", host: "docs.example",
+                      classification: .new, selectable: true, defaultSelected: false,
+                      currentDecision: nil, incomingDecision: .allow, resultDecision: .allow,
+                      relaxesAllow: true, code: nil),
+                .init(entryID: "2", index: 2, toolName: "executeJS", host: "shop.example",
+                      classification: .conflict, selectable: true, defaultSelected: false,
+                      currentDecision: .allow, incomingDecision: .deny, resultDecision: .deny,
+                      relaxesAllow: false, code: nil),
+                .init(entryID: "3", index: 3, toolName: "click", host: "mail.example",
+                      classification: .conflict, selectable: true, defaultSelected: false,
+                      currentDecision: .deny, incomingDecision: .allow, resultDecision: .allow,
+                      relaxesAllow: true, code: nil),
+                .init(entryID: "4", index: 4, toolName: "madeUpTool", host: "x.example",
+                      classification: .unknownTool, selectable: false, defaultSelected: false,
+                      currentDecision: nil, incomingDecision: nil, resultDecision: nil,
+                      relaxesAllow: false, code: "unknown-tool"),
+                .init(entryID: "5", index: 5, toolName: "click",
+                      host: "https://bad.example/path",
+                      classification: .invalidHost, selectable: false, defaultSelected: false,
+                      currentDecision: nil, incomingDecision: nil, resultDecision: nil,
+                      relaxesAllow: false, code: "invalid-host"),
+            ]
+            let preview = ApprovalPolicyTransferCore.Preview(
+                planID: "policy-preview", digest: "preview", baseRevision: 0,
+                createdAt: now, expiresAt: now.addingTimeInterval(600),
+                kind: .transfer, entries: entries)
+            let size = NSSize(width: max(420, width ?? 720), height: max(320, height ?? 600))
+            let hostView = NSHostingView(
+                rootView: AnyView(ApprovalPolicyTransferPreviewSheet(preview: preview) { _, _ in
+                    ApprovalPolicyTransferCore.ApplyOutcome(
+                        ok: true, applied: 0, changes: [], code: nil, error: nil)
+                })
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("agentpolicytransfer-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "new": preview.newCount, "conflict": preview.conflictCount,
+                    "unknownTool": preview.unknownToolCount, "invalidHost": preview.invalidHostCount,
+                    "relaxes": entries.filter(\.relaxesAllow).count,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "downloadhistory" {

@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Full-height showcase of the AI agent's capabilities: the always-on
 /// abilities (voice, vision, page context, routing) plus EVERY registered
@@ -25,6 +27,10 @@ struct AgentCapabilitiesView: View {
     /// 站点 × 工具三态弹层（v0.9.29 ②-1）。
     @State private var showSitePolicy = false
     @State private var sitePolicyToolName = ""
+    /// 站点工具策略迁移预览（v0.9.30 ②-1）。
+    @State private var policyTransferPreview: ApprovalPolicyTransferCore.Preview?
+    @State private var policyTransferNote: String?
+    @State private var policyTransferError: String?
 
     /// 工具使用徽标（v0.8.6）：30 天窗口的调用次数/失败率。init 即读盘
     /// （离屏快照可拍——.task 在离屏宿主不触发）。
@@ -66,6 +72,7 @@ struct AgentCapabilitiesView: View {
                         }
                         toolsSection
                         if !showDisabledOnly {
+                            approvalTransferSection
                             approvalRulesSection
                             approvalHistorySection
                         }
@@ -428,6 +435,140 @@ struct AgentCapabilitiesView: View {
         ("terminal", "System commands", "Run local CLIs such as ffmpeg / brew / python3 (allowlist + approval each time)."),
         ("books.vertical", "Skills", "SKILL.md skill library loads the full playbook on demand."),
     ]
+    // MARK: - 站点工具策略迁移（v0.9.30 ②-1）
+
+    /// JSON 导出/导入/恢复最近一次迁移备份；预览只落在独立 Sheet，不在
+    /// 能力页直接改规则。导出与导入都不触碰全局模式/访问档/历史。
+    private var approvalTransferSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(String(localized: "Site Rule Migration"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button(String(localized: "Export…")) { exportPolicyRules() }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("agent.policyTransfer.export")
+                Button(String(localized: "Import…")) { importPolicyRules() }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("agent.policyTransfer.import")
+                Button(String(localized: "Restore…")) { restorePolicyRules() }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("agent.policyTransfer.restore")
+            }
+            Text(String(localized: "Export, preview and restore host site allow/deny rules as versioned JSON. Global modes, access levels, history and approval receipts are never included."))
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let policyTransferNote {
+                Text(policyTransferNote)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.green)
+                    .accessibilityIdentifier("agent.policyTransfer.note")
+            }
+            if let policyTransferError {
+                Text(policyTransferError)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("agent.policyTransfer.error")
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .sheet(item: $policyTransferPreview) { preview in
+            ApprovalPolicyTransferPreviewSheet(preview: preview) { selected, allows in
+                await approvalStore.applyPolicyTransfer(
+                    planID: preview.planID, digest: preview.digest,
+                    selectedEntryIDs: Array(selected).sorted(),
+                    selectedAllowEntryIDs: Array(allows).sorted())
+            }
+        }
+    }
+
+    private func exportPolicyRules() {
+        let manifest = approvalStore.exportPolicyManifest()
+        guard let data = ApprovalPolicyTransferCore.encode(manifest) else {
+            policyTransferError = String(localized: "Could not encode site rules.")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "desire-site-tool-rules.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            if FileManager.default.fileExists(atPath: url.path) {
+                let backup = url.appendingPathExtension("bak")
+                try? FileManager.default.removeItem(at: backup)
+                try FileManager.default.copyItem(at: url, to: backup)
+            }
+            try data.write(to: url, options: .atomic)
+            policyTransferError = nil
+            policyTransferNote = String(format: String(localized: "Exported %lld site rules."),
+                                        manifest.rules.count)
+        } catch {
+            policyTransferError = String(localized: "Could not save site rules.")
+        }
+    }
+
+    private func importPolicyRules() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.json, .plainText]
+        guard panel.runModal() == .OK, let url = panel.urls.first else { return }
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber,
+           size.intValue > ApprovalPolicyTransferCore.maxBytes {
+            policyTransferError = policyFileError(url.lastPathComponent,
+                                                  ApprovalPolicyTransferCore.Failure.tooManyBytes)
+            return
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            policyTransferError = String(format: String(localized: "%@: Could not read rules file."),
+                                         url.lastPathComponent)
+            return
+        }
+        switch approvalStore.previewPolicyTransfer(data: data) {
+        case .success(let preview):
+            policyTransferError = nil
+            policyTransferNote = nil
+            policyTransferPreview = preview
+        case .failure(let failure):
+            policyTransferError = policyFileError(url.lastPathComponent, failure)
+        }
+    }
+
+    private func restorePolicyRules() {
+        switch approvalStore.previewPolicyRestore() {
+        case .success(let preview):
+            policyTransferError = nil
+            policyTransferNote = nil
+            policyTransferPreview = preview
+        case .failure(let failure):
+            policyTransferError = policyFailureText(failure)
+        }
+    }
+
+    private func policyFileError(_ fileName: String,
+                                 _ failure: ApprovalPolicyTransferCore.Failure) -> String {
+        String(format: String(localized: "%@: %@"), fileName, policyFailureText(failure))
+    }
+
+    private func policyFailureText(_ failure: ApprovalPolicyTransferCore.Failure) -> String {
+        switch failure.code {
+        case "too-large": return String(localized: "Rules file is too large (max 512 KB).")
+        case "invalid-json": return String(localized: "Rules file is not valid JSON.")
+        case "unsupported-version": return String(localized: "Unsupported rules file version.")
+        case "invalid-structure": return String(localized: "Rules file must contain schemaVersion and a rules array.")
+        case "too-many-rules": return String(localized: "Too many rules (max 500).")
+        case "no-backup": return String(localized: "No saved transfer backup to restore.")
+        case "backup-invalid": return String(localized: "The saved transfer backup is unreadable.")
+        default: return failure.message
+        }
+    }
+
     // MARK: - 审批沉淀规则（v0.8.18 基础件 7）
 
     /// `.alwaysAllow`/`.deny` 沉淀的 host 规则清单：查/删/全清——

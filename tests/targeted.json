@@ -2943,6 +2943,18 @@
           "timeout": 300
         }
       ]
+    },
+    "agent-policy-transfer": {
+      "what": "站点工具策略迁移（v0.9.30 ②-1）：导出仅 host 规则无 id/时间/全局、严格 host 与未知工具预览分类、allow 必须显式确认、非法选择/摘要/配置变化整批拒绝、默认 apply 只改 host 规则且全局与 forceConfirm/DPP deny 不变、0600 备份 before/after、restore 差异预览/冲突/新建规则保留/删备份成功与失败回滚、agentpolicytransfer 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-policy-transfer-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

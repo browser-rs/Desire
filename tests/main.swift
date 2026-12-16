@@ -32902,6 +32902,243 @@ func testFilterListManifestCore() {
 }
 testFilterListManifestCore()
 
+// ---------- ApprovalPolicyTransferCore（v0.9.30 ②-1）----------
+
+func testApprovalPolicyTransferCore() {
+    check("策略迁移：严格 host 校验接受裸域名/IP，拒绝 scheme/port/path/通配符/空点/userinfo",
+          ApprovalPolicyTransferCore.normalizedTransferHost("Example.COM.") == "example.com"
+              && ApprovalPolicyTransferCore.normalizedTransferHost("127.0.0.1") == "127.0.0.1"
+              && ApprovalPolicyTransferCore.normalizedTransferHost("localhost") == "localhost"
+              && ApprovalPolicyTransferCore.normalizedTransferHost(".") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("...") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost(".example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("a..b.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("https://example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("example.com:443") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("example.com/path") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("*.example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("u@example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("999.1.1.1") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("bad_host.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost(nil) == nil)
+
+    let exportRules = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "B.example.", decision: .deny),
+        ApprovalPolicy(toolName: "executeJS", host: "a.example", decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "bad host/path", decision: .deny),
+    ]
+    let exported = ApprovalPolicyTransferCore.exportManifest(from: exportRules)
+    if let data = ApprovalPolicyTransferCore.encode(exported),
+       let text = String(data: data, encoding: .utf8) {
+        check("策略迁移：导出仅 host 规则排序稳定且不含 id/时间/全局字段",
+              exported.rules.map(\.host) == ["a.example", "b.example"]
+                  && exported.rules.map(\.toolName) == ["executeJS", "click"]
+                  && exported.rules.map(\.decision) == ["allow", "deny"]
+                  && !text.contains("createdAt") && !text.contains("suspendedDecision")
+                  && !text.contains("\"id\"") && text.contains("schemaVersion"))
+        check("策略迁移：导出清单解析往返", ApprovalPolicyTransferCore.parse(data) == .success(exported))
+    } else { check("策略迁移：导出清单解析往返", false) }
+    let manyRules = [String](repeating: #"{"toolName":"click","host":"a.example","decision":"deny"}"#,
+                             count: 501).joined(separator: ",")
+    check("策略迁移：版本/结构/畸形/超过 500 条/超过 512KB 整份拒绝",
+          ApprovalPolicyTransferCore.parse(Data("not-json".utf8)) == .failure(.invalidJSON)
+              && ApprovalPolicyTransferCore.parse(Data(#"{"schemaVersion":2,"rules":[]}"#.utf8))
+                  == .failure(.unsupportedVersion(2))
+              && ApprovalPolicyTransferCore.parse(Data(#"{"schemaVersion":1}"#.utf8))
+                  == .failure(.invalidStructure)
+              && ApprovalPolicyTransferCore.parse(
+                    Data("{\"schemaVersion\":1,\"rules\":[\(manyRules)]}".utf8))
+                  == .failure(.tooManyRules(501))
+              && ApprovalPolicyTransferCore.parse(Data(repeating: 32, count: 512 * 1024 + 1))
+                  == .failure(.tooManyBytes))
+
+    let existing: [ApprovalPolicy] = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "executeJS", host: "shop.example", decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "mail.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "same.example", decision: .allow),
+    ]
+    let manifest = ApprovalPolicyTransferCore.Manifest(schemaVersion: 1, rules: [
+        .init(toolName: "executeJS", host: "shop.example", decision: "deny"),
+        .init(toolName: "click", host: "mail.example", decision: "allow"),
+        .init(toolName: "executeJS", host: "bank.example", decision: "deny"),
+        .init(toolName: "click", host: "docs.example", decision: "allow"),
+        .init(toolName: "click", host: "docs.example", decision: "deny"),
+        .init(toolName: "madeUpTool", host: "x.example", decision: "deny"),
+        .init(toolName: "executeJS", host: "https://bad.example/path", decision: "deny"),
+        .init(toolName: "click", host: "same.example", decision: "allow"),
+        .init(toolName: "executeJS", host: "bank.example", decision: "allow"),
+        .init(toolName: "scroll", host: "new.example", decision: "block"),
+    ])
+    let knownTools: Set<String> = ["executeJS", "click", "scroll", "askUser", "useTools"]
+    let plan = ApprovalPolicyTransferCore.transferPlan(
+        manifest: manifest, existing: existing, knownTools: knownTools)
+    let e = plan.entries
+    check("策略迁移：预览分类新增拒绝/新增允许/冲突收紧/冲突放宽/不变/无效/未知工具/重复",
+          e[0].classification == .conflict && e[0].currentDecision == .allow
+              && e[0].resultDecision == .deny && e[0].relaxesAllow == false
+              && e[1].classification == .conflict && e[1].currentDecision == .deny
+              && e[1].resultDecision == .allow && e[1].relaxesAllow == true
+              && e[2].classification == .new && e[2].defaultSelected == true
+              && e[2].selectable && !e[2].relaxesAllow
+              && e[3].classification == .new && e[3].defaultSelected == false
+              && e[3].relaxesAllow == true
+              && e[4].classification == .duplicateRule && e[4].code == "duplicate-rule"
+              && !e[4].selectable
+              && e[5].classification == .unknownTool && e[5].code == "unknown-tool"
+              && e[6].classification == .invalidHost && e[6].code == "invalid-host"
+              && e[7].classification == .unchanged && !e[7].selectable
+              && e[8].classification == .duplicateRule
+              && e[9].classification == .invalidDecision && e[9].code == "invalid-decision",
+          e.map(\.classification.rawValue).description)
+    let preview = ApprovalPolicyTransferCore.Preview(
+        planID: "plan", digest: plan.digest, baseRevision: 0,
+        createdAt: Date(), expiresAt: Date().addingTimeInterval(600),
+        kind: .transfer, entries: plan.entries)
+    check("策略迁移：默认只选新增拒绝，冲突/允许不默认选",
+          preview.newCount == 2 && preview.conflictCount == 2 && preview.unchangedCount == 1
+              && preview.unknownToolCount == 1 && preview.invalidHostCount == 1
+              && preview.invalidOtherCount == 3
+              && preview.defaultSelectedIDs == ["2"]
+              && preview.selectableCount == 4)
+    check("策略迁移：选择校验空选择/非可选/未知拒绝",
+          ApprovalPolicyTransferCore.selectedChanges(
+            plan: plan, selectedEntryIDs: [], selectedAllowEntryIDs: []) == .failure(.noSelection)
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["4"], selectedAllowEntryIDs: [])
+                == .failure(.notSelectable("4"))
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["99"], selectedAllowEntryIDs: [])
+                == .failure(.unknownEntry("99")))
+    check("策略迁移：未显式确认的 allow 一律拒绝（含新 allow/冲突放宽）",
+          ApprovalPolicyTransferCore.selectedChanges(
+            plan: plan, selectedEntryIDs: ["3"], selectedAllowEntryIDs: [])
+            == .failure(.allowNotConfirmed("3"))
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["1"], selectedAllowEntryIDs: [])
+                == .failure(.allowNotConfirmed("1")))
+    if case .success(let chosen) = ApprovalPolicyTransferCore.selectedChanges(
+        plan: plan, selectedEntryIDs: ["3", "2"], selectedAllowEntryIDs: ["3"]) {
+        check("策略迁移：确认 allow 后按计划顺序产出选中变更",
+              chosen.map(\.entryID) == ["2", "3"]
+                  && chosen.map(\.resultDecision) == [.deny, .allow])
+    } else { check("策略迁移：确认 allow 后按计划顺序产出选中变更", false) }
+    check("策略迁移：selectedAllowEntryIDs 不得包含未选中/非 allow 项",
+          ApprovalPolicyTransferCore.selectedChanges(
+            plan: plan, selectedEntryIDs: ["2"], selectedAllowEntryIDs: ["3"])
+            == .failure(.invalidAllowSelection("3"))
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["2"], selectedAllowEntryIDs: ["2"])
+                == .failure(.invalidAllowSelection("2")))
+
+    let baseRules = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "click", host: nil, decision: .deny),
+        ApprovalPolicy(toolName: "executeJS", host: "shop.example", decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "mail.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "keep.example", decision: .allow),
+    ]
+    if case .success(let selected) = ApprovalPolicyTransferCore.selectedChanges(
+        plan: plan, selectedEntryIDs: ["0", "1", "2", "3"],
+        selectedAllowEntryIDs: ["1", "3"]) {
+        let next = ApprovalPolicyTransferCore.applying(changes: selected, to: baseRules)
+        let global = next.filter { $0.host == nil }
+        func d(_ tool: String, _ host: String) -> ApprovalPolicy.Decision? {
+            next.last(where: { $0.toolName == tool && $0.host == host })?.decision
+        }
+        check("策略迁移：应用只改相应 host allow/deny，全局规则与既有站内规则不动",
+              global == baseRules.filter { $0.host == nil }
+                  && d("executeJS", "shop.example") == .deny
+                  && d("click", "mail.example") == .allow
+                  && d("executeJS", "bank.example") == .deny
+                  && d("click", "docs.example") == .allow
+                  && d("click", "keep.example") == .allow
+                  && ToolGateCore.disabledNames(rules: next)
+                      == ToolGateCore.disabledNames(rules: baseRules))
+    } else { check("策略迁移：应用只改相应 host allow/deny，全局规则与既有站内规则不动", false) }
+
+    let before: [ApprovalPolicyTransferCore.Rule] = [
+        .init(toolName: "executeJS", host: "shop.example", decision: "allow"),
+        .init(toolName: "click", host: "mail.example", decision: "deny"),
+        .init(toolName: "executeJS", host: "old.example", decision: "deny"),
+        .init(toolName: "click", host: "conflict.example", decision: "deny"),
+    ]
+    let after: [ApprovalPolicyTransferCore.Rule] = [
+        .init(toolName: "executeJS", host: "shop.example", decision: "deny"),
+        .init(toolName: "click", host: "mail.example", decision: "deny"),
+        .init(toolName: "click", host: "added.example", decision: "deny"),
+        .init(toolName: "click", host: "conflict.example", decision: "allow"),
+    ]
+    let currentRules = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "executeJS", host: "shop.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "mail.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "added.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "later.example", decision: .allow),
+    ]
+    let restorePlan = ApprovalPolicyTransferCore.restorePlan(
+        before: before, after: after, current: currentRules, knownTools: knownTools)
+    func restoreEntry(_ tool: String, _ host: String) -> ApprovalPolicyTransferCore.PlanEntry? {
+        restorePlan.entries.first { $0.toolName == tool && $0.host == host }
+    }
+    check("策略迁移：恢复计划只覆盖备份/迁移结果 key，迁移后新建规则不出现",
+          restorePlan.entries.count == 5
+              && restoreEntry("click", "later.example") == nil)
+    check("策略迁移：恢复分类一致 key 默认选中、冲突默认不选、不变不可选",
+          restoreEntry("executeJS", "shop.example")?.classification == .restore
+              && restoreEntry("executeJS", "shop.example")?.defaultSelected == true
+              && restoreEntry("executeJS", "shop.example")?.resultDecision == .allow
+              && restoreEntry("executeJS", "shop.example")?.relaxesAllow == true
+              && restoreEntry("click", "mail.example")?.classification == .unchanged
+              && restoreEntry("click", "mail.example")?.selectable == false
+              && restoreEntry("executeJS", "old.example")?.classification == .restore
+              && restoreEntry("executeJS", "old.example")?.resultDecision == .deny
+              && restoreEntry("click", "added.example")?.classification == .restore
+              && restoreEntry("click", "added.example")?.resultDecision == nil
+              && restoreEntry("click", "conflict.example")?.classification == .restoreConflict
+              && restoreEntry("click", "conflict.example")?.defaultSelected == false
+              && restoreEntry("click", "conflict.example")?.selectable == true
+              && restoreEntry("click", "conflict.example")?.resultDecision == .deny,
+          restorePlan.entries.map(\.classification.rawValue).description)
+    if let shop = restoreEntry("executeJS", "shop.example"),
+       let added = restoreEntry("click", "added.example"),
+       let conflict = restoreEntry("click", "conflict.example") {
+        let ids = [shop.entryID, added.entryID, conflict.entryID]
+        let restoreSelection = ApprovalPolicyTransferCore.selectedChanges(
+            plan: restorePlan, selectedEntryIDs: ids, selectedAllowEntryIDs: [shop.entryID])
+        if case .success(let changes) = restoreSelection {
+            let restored = ApprovalPolicyTransferCore.applying(changes: changes, to: currentRules)
+            func dd(_ tool: String, _ host: String) -> ApprovalPolicy.Decision? {
+                restored.last(where: { $0.toolName == tool && $0.host == host })?.decision
+            }
+            check("策略迁移：恢复应用后保留迁移后新建规则、撤销新增、恢复变更",
+                  restored.filter({ $0.host == nil }) == currentRules.filter { $0.host == nil }
+                      && dd("click", "later.example") == .allow
+                      && dd("executeJS", "shop.example") == .allow
+                      && dd("click", "added.example") == nil
+                      && dd("click", "conflict.example") == .deny
+                      && dd("click", "mail.example") == .deny)
+        } else { check("策略迁移：恢复应用后保留迁移后新建规则、撤销新增、恢复变更", false) }
+    } else { check("策略迁移：恢复应用后保留迁移后新建规则、撤销新增、恢复变更", false) }
+
+    let record = ApprovalPolicyTransferCore.BackupRecord(
+        createdAt: Date(timeIntervalSince1970: 1_700_000_000), before: before, after: after)
+    if let data = try? JSONEncoder().encode(record),
+       let back = try? JSONDecoder().decode(ApprovalPolicyTransferCore.BackupRecord.self, from: data) {
+        check("策略迁移：备份记录编解码往返", back == record && back.schemaVersion == 1)
+    } else { check("策略迁移：备份记录编解码往返", false) }
+    let digestA = ApprovalPolicyTransferCore.digest(rules: before)
+    var changedBefore = before
+    changedBefore[0].decision = "deny"
+    check("策略迁移：规则内容摘要稳定且随变更变化",
+          digestA == ApprovalPolicyTransferCore.digest(rules: before)
+              && digestA != ApprovalPolicyTransferCore.digest(rules: changedBefore)
+              && digestA.count == 16)
+}
+testApprovalPolicyTransferCore()
+
 testWorkflowInputTypedCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

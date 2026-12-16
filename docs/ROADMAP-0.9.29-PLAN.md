@@ -1,6 +1,6 @@
 # v0.9.29 规划稿（2026-12-16，设计细化版）—— 管得细 · 串得活 · 交得出
 
-> **状态**：已实现待发版（2026-12-16；8 项独立提交并通过 harness / 定向 / 回归，见文末实施记录；**尚未发版**，等用户明确说「发」后走本地稳定签名轨道）；**分支**：`feat/v0.9.29`（从 main `508ad84f` 切出；开发期只提交不推送）。
+> **状态**：已发版（2026-12-16，tag `v0.9.29` → `2b08fc26` / 构建 **670**，本地双架构稳定签名发布；8 项独立提交并通过 harness / 定向 / 回归，见文末实施记录与发版记录）；**分支**：`feat/v0.9.29`（从 main `508ad84f` 切出；发版在 `release/v0.9.29` 冻结，已合回 main 并推送）。
 > **基线**：main `508ad84f`（含 v0.9.28 之后的地址栏、悬浮球、原生窗口 tabbing 修复提交）；上一发版 tag `v0.9.28` → `3f332630` / 构建 **669**（2026-12-16 本地双架构稳定签名发布）。当前工作区另有地址栏高度回退（34→30pt）的独立 UI 改动尚未提交，**不属于本版规划范围**。
 > **主题**：① 内容拦截自定义过滤列表；② 工具权限「站点 × 工具」三态治理；③ **工作流 2.4：Webhook 触发（旗舰）**；④ 通知动作自定义；⑤ VideoPro 多轨音频混音（独奏/静音 + 轨道增益）；⑥ ImagePro OpenRaster `.ora` 图层互通；⑦ DOCX 文本框编辑与域代码只读检视；⑫ Rust `.mobi/.azw/.azw3` 原生提取。贯穿 ⑧ 可靠性/测试/文档收口；⑨ 工具索引/桥描述/三语/AX。
 > **交付清单（验收目标）**：①-1 `filter-lists-custom`（≥14）；②-1 `agent-site-policy`（≥12）；
@@ -1010,3 +1010,13 @@
 - **⑪ Website**：发版日执行清单（版本号/下载链接/SHASUMS/What's New/FAQ JSON-LD/sitemap/dpp spec/gallery+skills/llms.txt；`release.sh` 同步相关文件，线上部署为手工步）；本版尚未发版，留待用户说「发」后执行。
 - **已知环境口径**：`notification-history` 回归在锁屏下 urgent 通知被 `SessionGuard.isScreenLocked` 归入摘要，导致 2 项断言失败（环境，不是产品回归）；`agent-tool-toggle` 锁屏后后台复跑 UI 段按约定跳过（8/8，退出码 3），此前前台首跑出现的「取消筛选后整页回来」列表重绘时序与 `run-targeted` 默认激活导致的「全程没有占住前台」两项，待解锁后复测。
 - **发版入口（仅用户说「发」后）**：按「统一验证矩阵」发版级步骤——合并 main → `scripts/release-gates.sh 0.9.29`（Release 增量构建 + smoke，警告非阻塞）→ `scripts/release.sh 0.9.29`（创建 `release/v0.9.29`、冻结 CHANGELOG/版本/website、本地稳定签名双架构构建上传回验）→ 合回 release 分支并回填记录。
+
+## 发版记录（2026-12-16）
+
+- **准备**：用户说「发」后，`git fetch origin` 确认 `origin/main` 与 `main` 均为 `508ad84f`，将 `origin/main` 合入 `feat/v0.9.29`（无分叉）再 ff `main` 到 `5976e7b1`（含此前地址栏修复 `e3db2239` 等）。在 `main` 跑 `scripts/release-gates.sh 0.9.29`：提交 `fbc12b5f` 写入 `tests/.release-gates-0.9.29.json`；`releaseBuild passed`（增量 Release 构建，**4 条非阻塞警告**）、`smoke 48/48`；`harness/190/agentEval/perf` 按默认口径 `skipped`。
+- **冻结/推送**：`scripts/release.sh 0.9.29` 自动从 main 创建 `release/v0.9.29`，冻结 CHANGELOG/版本号（`MARKETING_VERSION=0.9.29`、`CURRENT_PROJECT_VERSION=670`）/website，提交 `2b08fc26` 并推送；脚本内 `tests/run.sh`（**7835/0**）、`check-rust.sh`（fmt/clippy/test 全过）、What's New 0.9.29 闸门、闸门回执校验均通过。
+- **本地双架构发布**：`scripts/release-local.sh 0.9.29` 加载 `~/.config/desire-signing/env.sh`，用稳定证书 `Desire Local Signing`（certificate root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）签名并上传/回验；Xcode 27.3（27C47）构建 arm64 与 x86_64 Release（各 4 条非阻塞警告；本机无 Rosetta 跳过 x86_64 sidecar 执行握手，架构与签名已校验）。
+  - Release：https://github.com/browser-rs/Desire/releases/tag/v0.9.29
+  - tag：`v0.9.29` → `2b08fc26198ff3c91e2e1b173ad412f44cbdf2d0`
+  - 资产：`Desire-v0.9.29-macos-arm64.zip` 69,985,653 B（SHA-256 `c6fde2077febe7ef7b9d090f65b8c0a3bdb2ca01f86853181a9622fb43c9c777`）、`Desire-v0.9.29-macos-x86_64.zip` 73,210,264 B（`f3f31052dcc120e2f914e2fc003de93a07d2839504f502d53760ebf7b45d9077`）、`SHASUMS256.txt` 195 B（远端 digest `2aaf26352686b48ca6631676afc35524a8f2b7d0b4101f6cd7c3ae580437a5a6`）、`rollout.json` 35 B（远端 digest `f59c69593ae82a616217c6ff0ae5c6a6aec3c53a3462bb9d57aa6def29d9313a`）；远端 digest 与本地 `SHASUMS256.txt` 三方一致，解包/版本/架构/签名校验通过；差量包未构建（可选资产，客户端回退全量）。
+- **收尾**：`release/v0.9.29` 已 ff 合回 `main` 并 `git push origin main`；发版本记录回填到 ROADMAP/AGENT-HISTORY/本规划稿。⑩ DPP 一致性 13 适配包通过（本版无 DPP 核心变更）；⑪ Website 版本号/llms/sitemap 随发版提交同步，线上部署为手工步。已知环境口径（实施阶段）：锁屏下 `notification-history` 两项环境失败、`agent-tool-toggle` 界面段锁屏跳过/前台时序项待解锁复测。

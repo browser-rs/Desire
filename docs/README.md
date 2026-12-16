@@ -8,11 +8,13 @@
 > **版本规划/验收/发版/文档维护规范** → [`VERSION-PLANNING.md`](VERSION-PLANNING.md)
 > **主题框架摘要与版本索引** → [`ROADMAP.md`](ROADMAP.md)
 
-下一版：[v0.9.30 设计规划](ROADMAP-0.9.30-PLAN.md)（规划中；基于 v0.9.29 已实现代码）。
+下一版：[v0.9.30 设计规划](ROADMAP-0.9.30-PLAN.md)（规划中，2026-12-16 第二轮设计完善版；基于 v0.9.29 已发版代码）。
 
 后续改进参考：[2026-12-16 分析报告](IMPROVEMENT-ANALYSIS-2026-12-16.md)（产品、架构、可靠性、证据与改进优先级；非交付承诺）。
 
 按产品主题取项：[七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md)（浏览器、Agent、融合、后台自动化、VideoPro、ImagePro、办公；各有独立报告）。
+
+后续几版候补与取项顺序：[后续版本规划参考（0.9.31+ 候补池）](ROADMAP-BACKLOG.md)（持续参考；非承诺，后续版本规划须引用候选 ID 并先复核源码）。
 
 ## 入口
 
@@ -73,8 +75,9 @@
 新稿从 [`VERSION-PLANNING.md`](VERSION-PLANNING.md) §7 的骨架复制；历史稿只回填
 状态段，不改写结论。
 
-- 当前规划：[ROADMAP-0.9.25-PLAN.md](ROADMAP-0.9.25-PLAN.md)（v0.9.25，实施完成，待发版）
-- 上一版：[ROADMAP-0.9.24-PLAN.md](ROADMAP-0.9.24-PLAN.md)（v0.9.24，已发版 2026-12-15）
+- 当前规划：[ROADMAP-0.9.30-PLAN.md](ROADMAP-0.9.30-PLAN.md)（v0.9.30，规划中，设计完善版）
+- 最新已发版：[ROADMAP-0.9.29-PLAN.md](ROADMAP-0.9.29-PLAN.md)（v0.9.29，2026-12-16 已发版，tag `v0.9.29` / 构建 670）
+- 更早：[ROADMAP-0.9.24-PLAN.md](ROADMAP-0.9.24-PLAN.md)（v0.9.24，已发版 2026-12-15）
 - 更早：[ROADMAP-0.9.23-PLAN.md](ROADMAP-0.9.23-PLAN.md)（v0.9.23，已发版 2026-12-15）
 - 更早：[ROADMAP-0.9.22-PLAN.md](ROADMAP-0.9.22-PLAN.md)（v0.9.22，已发版 2026-12-14）
 - 更早：[ROADMAP-0.9.21-PLAN.md](ROADMAP-0.9.21-PLAN.md)（v0.9.21，已发版 2026-12-14）

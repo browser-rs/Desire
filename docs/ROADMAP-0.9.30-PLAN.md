@@ -1,33 +1,37 @@
 # v0.9.30 规划稿（2026-12-16，详细设计版）—— 输入有约束，自动化有凭据，编辑可复用
 
-> **状态**：规划中，待用户过目；尚未实施。规划落在 `main`，实施建议分支 `codex/v0.9.30`，开发期独立提交、不推送。
-> **基线**：源码分析基线 `5976e7b1`；提交文档时已对齐远端 `de846d72`（v0.9.29发版记录回填）。最近已发版为 v0.9.29（tag `v0.9.29` → `2b08fc26`，build 670），本稿不改变其发布内容；此前取证和分析时该版尚待发布。版本继续使用 patch 段：0.9.29 → 0.9.30。
+> **状态**：规划中（第二轮设计完善版，2026-12-16；尚未实施）。规划落在 `main`，实施建议分支 `feat/v0.9.30`，开发期独立提交、不推送。
+> **基线**：最近已发版为 v0.9.29（tag `v0.9.29` → `2b08fc26` / 构建 **670**，2026-12-16 本地双架构稳定签名）；生产源码分析基线 `5976e7b1`，当前文档基线 `main` / `89aa3f66`（分析提交后又对齐 v0.9.29 发版记录，除发布冻结与文档外无生产源码差异）。本稿不改变已发布内容；版本继续使用 patch 段：0.9.29 → 0.9.30。
 > **主题**：① 过滤订阅清单迁移；② 站点工具策略迁移；③ 工作流 2.5 类型化参数（旗舰）；④ 工作流 Webhook 签名、防重放与轮换；⑤ VideoPro 轨道混音快照；⑥ ImagePro 透明边自动裁切；⑦ XLSX 冻结窗格实际显示。
 > **交付清单（目标，均未运行）**：`filter-list-manifest` ≥12、`agent-policy-transfer` ≥16、`workflow-input-types` ≥24、`workflow-hook-signing` ≥22、`video-mix-snapshots` ≥14、`image-alpha-trim` ≥16、`sheet-frozen-panes` ≥16。名称为拟新增定向登记，不代表已有命令或实际成绩。
 > **最终闸门**：尚未运行。实施后逐项回填数字；发版前 Release 构建/冒烟；只有用户明确说「发」才发布。tag 由发布流程在验证通过后创建，本地稳定签名为默认轨道。
 > **不做**：表达式执行器、工作流断点续跑、远端公网监听、自动授权导入策略、视频声像/总线/实时电平表、HDR/嵌套序列、RAW/PatchMatch/超大图分块、公式重算与 50k 表格、PDF 内容流涂黑、新同步域。
 
-> **阅读导航**：§0–10 为范围与基线；§11 为产品主线；§12–13 为工作流详细设计；§14–18 为其余五项交互与实现契约；§19–21 为兼容矩阵、文件地图与验收；§22 为本次修订记录。
+> **阅读导航**：§0–10 为范围与基线；§11 为产品主线；§12–13 为工作流详细设计；§14–18 为其余五项交互与实现契约；§19–21 为兼容矩阵、文件地图与验收；§22 为设计评审记录；§23–25 为协议样例、检查记录与分析勘误；§26–31 为第二轮完善（分析映射与五维证据、第 0 天 Go/No-Go、跨条目错误码与协议、各条目补完、跨版本引用机制、DoD）。
 
 > **七主题专项报告**：[总览与独立报告入口](ANALYSIS-THEMES-2026-12-16.md)，其中ImagePro本次源码复核将自动裁边收窄为复用既有非破坏裁切。
 
 > **配套分析**：[后续改进分析报告](IMPROVEMENT-ANALYSIS-2026-12-16.md)：评估本版取项的价值与结构风险，并提供后续版本参考；不替代本稿交付范围。
+>
+> **后续版本参考**：[后续版本规划参考（0.9.31+ 候补池）](ROADMAP-BACKLOG.md)：按分析候选 ID 维护跨版本候补、相对阶段、建议主题与取项检查；非承诺，后续规划须引用候选 ID 并先复核源码。
 
 ## 0. 主题地图与容量
 
 现状依据均相对 `apps/macos/Desire/`；行号以基线为准。EXISTS 表示已有能力，PARTIAL 表示本版补齐已有链路。没有把候补池当作缺失证明。
 
-| 主题 | 现状成熟度与本版落点 | 下一版候补 |
-|---|---|---|
-| ① 浏览器基础 | 高；自定义 ABP 订阅已交付，本版补订阅清单导入导出 | 本地规则文本打包迁移 |
-| ② Agent 基础 | 高；站点策略已能逐项配置，本版补可预览的批量迁移 | 会话分支树、应用内评估运行器 |
-| ③ 浏览器 + Agent | 高；工作流参数仍统一字符串，本版补类型约束与表单 | 中断续跑、有限表达式 |
-| ④ 替人干活 | 高；任务 Webhook 已签名，工作流 Webhook 补同等级凭据 | 调度运行窗口增强 |
-| ⑤ VideoPro | 高；已有 solo/mute/gain，本版补项目内混音快照 | 声像技术验证、总线 |
-| ⑥ ImagePro | 高；已有分层裁切，本版补透明边界计算与预览 | RAW 开发、CMYK 软校样 |
-| ⑦ 办公 | 高；冻结配置可读写，本版让查看器真正显示 | 大表只读流式加载 |
+| 主题 | 现状成熟度与本版落点 | 下一版候补 | 分析候选（详见 §26） |
+|---|---|---|---|
+| ① 浏览器基础 | 高；自定义 ABP 订阅已交付，本版补订阅清单导入导出 | 本地规则文本打包迁移 | B-04（本版）→ B-02/B-03/B-01/B-05 |
+| ② Agent 基础 | 高；站点策略已能逐项配置，本版补可预览的批量迁移 | 会话分支树、应用内评估运行器 | A-05（本版）→ A-01/A-02/A-04 |
+| ③ 浏览器 + Agent | 高；工作流参数仍统一字符串，本版补类型约束与表单 | 中断续跑、有限表达式 | F-01（本版）→ F-02/F-03/F-04 |
+| ④ 替人干活 | 高；任务 Webhook 已签名，工作流 Webhook 补同等级凭据 | 调度运行窗口增强 | W-01（本版）→ W-02/W-03/W-06 |
+| ⑤ VideoPro | 高；已有 solo/mute/gain，本版补项目内混音快照 | 声像技术验证、总线 | V-03（本版）→ V-02/V-04/V-01 |
+| ⑥ ImagePro | 高；已有分层裁切，本版补透明边界计算与预览 | RAW 开发、CMYK 软校样 | I-01（本版）→ I-02/I-03/I-04 |
+| ⑦ 办公 | 高；冻结配置可读写，本版让查看器真正显示 | 大表只读流式加载 | O-01（本版）→ O-02/O-03/O-04 |
 
 **范围守卫**：P0 = 类型化参数 + Webhook 签名；P1 = 其余五项。细化后预计 12–18 个工作日，见§21；仅为容量估算。超出容量先裁混音快照，再裁过滤清单迁移；冻结窗格若需要重写表格布局则整项顺延，禁止只保留设置入口却宣称已支持。每主题最多一项；不以凑足七项降低验收要求。
+
+**分析约束（2026-12-16 第二轮）**：本稿逐项对应候选 B-04 / A-05 / F-01 / W-01 / V-03 / I-01 / O-01，并把跨模块 R1（统一输入契约）、R2（凭据生命周期）作为 P0 主线，R3（图片对象保持性）、R4（冻结四区与原始坐标）作为前置原型；分析报告不是 MISSING 证明，实施前按 §27 重新取证。本版同时包含三项结构改造（签名秘密库、图像对象/导出语义、表格四区布局），风险不能简单相加：固定裁剪与整项顺延规则，不以字段或入口存在冒充执行完成（§26 五维证据）。每项一个所有者，不复制其他入口的权限/解析逻辑。
 
 **已拍板依据**：沿用版本规范中用户 2026-12-13 的「只测改过的、全自动」及 2026-12-16 的本地发布默认轨道。以下产品选择是本稿建议，尚非用户已批准的决定。
 
@@ -447,7 +451,7 @@ UI操作和本机桥均是授权写入入口；桥apply沿用现有本机自动�
 
 已核实ImageEditorDocument.setCrop只修改cropRect，canvasSize与位图/对象保持；manifest已有cropX/Y/Width/Height。自动裁边优先复用该非破坏路径，不调用flattenCrop或crop，也不新增文档原点或全对象坐标迁移。第一轮设计只读到破坏式crop而提出过重前置，本次明确收回。
 
-扫描范围默认当前cropRect（无则全画布）；可选“全画布重新计算”显式替换旧crop。apply用setCrop更新base像素rect，一次undo；已有文字/形状/蒙版/隐藏层保持原参数，清crop恢复原内容。显示“导出区域尺寸”与“原画布尺寸”，不把导出尺寸冒充canvasSize。
+扫描范围默认当前cropRect（无则全画布）；可选“全画布重新计算”显式替换旧crop。padding 默认扩展后夹在扫描范围内（仅“全画布重新计算”时可扩到画布内），避免默认把裁切框扩出原范围。apply用setCrop更新base像素rect，一次undo；已有文字/形状/蒙版/隐藏层保持原参数，清crop恢复原内容。显示“导出区域尺寸”与“原画布尺寸”，不把导出尺寸冒充canvasSize。实施第 0 天需核对 PNG/PSD/ORA/批量等既有导出是否全部消费cropRect；现有 OpenRasterIO 导出按 canvasSize 写原始图层，若确认未应用cropRect，本项须补齐其裁切或明确降级提示，不能只验证单格式。
 
 ### 17.2 精确定义
 
@@ -563,6 +567,7 @@ Core输入：原始行列尺寸、隐藏集、冻结数、合并范围、显示�
 - 用户反馈“设计好简略”，本次把概览展开为交互流程、状态/事务、协议样例、坐标和兼容契约；仍处于设计阶段，不代表用户已批准每一项默认。
 - 修正初稿的四个含糊点：typed number的Webhook精度；secret的具体存储和失败补偿；透明裁切第一轮曾改为验证无损坐标迁移（后续已核实setCrop并在§25收窄）；冻结窗格明确R=0、排序/过滤、跨边界合并及超视口降级。
 - 文档完成不等于功能完成；实施成绩、结构验证和发版回执继续留空，实际运行后再填。
+- 2026-12-16 第二轮完善：吸收 GPT6.1 SOL 的后续改进分析与七大主题报告，补 §26–31——候选映射/五维证据矩阵、本版不做边界、实施第 0 天 Go/No-Go、跨条目协议与错误码、各条目 UI 线框/真值表/状态机/性能预算、跨版本引用机制与 DoD；同步新建 `ROADMAP-BACKLOG.md`。仍为设计文档，未修改生产代码、未运行功能测试、未发版。
 
 ## 23. 可直接实现的协议示例与失败样例
 
@@ -641,6 +646,7 @@ apply请求只使用已生成计划ID和选中entryIDs；服务端不信任UI的
 - 本次为文档补充，未新增生产代码、未启动应用、未改用户偏好、未执行发版。
 - Debug无签名增量构建通过：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire CODE_SIGNING_ALLOWED=NO build`；日志 `/tmp/desire-v0930-design-build.log`。不将此结论扩展为签名/Release验证。
 - §12–18的设计前置项与定向用例均未实施；本节不填虚构测试通过数。文档格式、章节与索引一致性由本次静态检查确认。
+- 2026-12-16 第二轮设计完善：吸收 GPT6.1 SOL 的后续改进分析与七大主题报告，补 §26–31 与 `ROADMAP-BACKLOG.md`，同步 README/ROADMAP/VERSION-PLANNING 引用；仅文档改动，未修改生产代码、未启动应用、未运行功能测试、未改用户偏好、未发版。链接/代码块/`git diff --check` 检查通过。
 
 
 ## 25. 七主题专项分析带来的勘误（2026-12-16）
@@ -650,3 +656,246 @@ apply请求只使用已生成计划ID和选中entryIDs；服务端不信任UI的
 - 视频已有rebuildTask.cancel和取消检查；§16要求先定向验证现有保护，只有发现具体迟到结果边界才增加generation，不重复造取消体系。
 - 当前12–18工作日仍是未测量容量区间，不因缩小一项范围就机械减天数；待核心/布局原型后再估。
 - 分主题依据与后续候选见[七主题报告](ANALYSIS-THEMES-2026-12-16.md)。
+
+
+## 26. 分析映射、五维能力证据与本版不做边界
+
+### 26.1 本版条目 ↔ 分析候选
+
+| 本版条目 | 分析候选 | 关联跨模块发现 | 分析原文入口 |
+|---|---|---|---|
+| ③ 工作流 2.5 类型化参数 | F-01 | R1、F2（多入口语义分叉）、F8（证据对象） | [改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) §5/§13/§17；[融合报告](ANALYSIS-FUSION-2026-12-16.md) §4/§9 |
+| ④ 工作流 Webhook 签名 | W-01 | R2、F3（接受/完成/恢复分层）、F4（秘密生命周期） | [改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) §6/§7/§17；[自动化报告](ANALYSIS-AUTOMATION-2026-12-16.md) §3/§9 |
+| ① 过滤订阅清单迁移 | B-04 | B-F4（先核实现有备份/同步，不造平行入口）、R6 | [浏览器报告](ANALYSIS-BROWSER-2026-12-16.md) §3/§4/§9；[改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) §13 |
+| ② 站点策略迁移 | A-05 | A-F1（权限决定多层约束）、R6 | [Agent 报告](ANALYSIS-AGENT-2026-12-16.md) §3/§4/§9；[改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) §14 |
+| ⑤ 项目内混音快照 | V-03 | V-F2（先验证已有 rebuildTask 取消链）、V-F3（方案管理不是新音频引擎） | [VideoPro 报告](ANALYSIS-VIDEOPRO-2026-12-16.md) §3/§9；[改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) §19 |
+| ⑥ ImagePro 透明边自动裁切 | I-01 | I-F1（复用 setCrop）、I-F2（对象级与产物级双证据）、R3 | [ImagePro 报告](ANALYSIS-IMAGEPRO-2026-12-16.md) §1/§9；[改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) §8/§19 |
+| ⑦ XLSX 冻结窗格显示 | O-01 | O-F1（原始坐标/排序/公式缓存分离）、F6/R4 | [办公报告](ANALYSIS-OFFICE-2026-12-16.md) §3/§9；[改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) §9 |
+
+### 26.2 五维能力证据矩阵（实施后逐格填证据，不以声明字段代替执行）
+
+分析 F1 指出“声明/配置、执行接线、用户可见结果、持久化/重开、异常恢复”不能互相替代。本版每项在 §10 与规划验收中按以下五维记录证据，桥调用必须走到实际产物或解析器，不能只回显 state：
+
+| 条目 | 声明/配置 | 执行接线 | 用户可见结果 | 持久化/重开 | 异常恢复 |
+|---|---|---|---|---|---|
+| 类型化参数 | Input 新字段/旧 JSON 兼容/未知类型拒绝 | 手动/工具/桥/定时/Webhook 共用同一解析链，坏参数零页面导航 | 类型化表单控件、就地错误、敏感遮挡；错误不含值 | 保存/重开/导出保留类型声明；类型与默认值冲突阻止保存 | 旧客户端忽略约束的说明；非法/缺省/未知类型阻止运行；运行捕获定义快照 |
+| Webhook 签名 | Webhook 元数据与 vault 秘密引用；旧 token-only 兼容 | `handle` 传参→验签→时间戳→重放→payload/预检→并发→202，先于解析与占槽位 | Sheet 显示监听/签名状态、短指纹、宽限到期/撤销；复制示例无真实秘密 | vault 重开、备份/复制/导出剥离 secretRef、导入禁用；任务签名回归不回归 | 401 不写缓存不执行；429 可退避重试；503 不降级 token-only；禁止/删除清理引用 |
+| 过滤清单迁移 | schemaVersion/URL 规范化/上限/仅 URL 来源 | preview 零网络；apply 按 planID+选择原子应用，显式启用后才拉取/编译 | 导出显示本地遗漏与 URL 查询凭据提醒；预览分类/计数；编译失败独立保留定义 | 导出→再导入幂等；保存定义+meta 重开；不导出缓存/时间/source id | stale-plan 409、无部分写、失败不误报、事务恢复仅按本次记录 ID |
+| 站点策略迁移 | host 严格校验、仅 host 规则、schemaVersion/上限 | preview/apply/restore 从原计划重算；resolver 观测 host 优先级；桥不注册为 Agent 工具 | 冲突/新增拒绝/放宽逐条标识；按钮写“应用 N 条：新增拒绝…允许…”；恢复差异预览 | 规则与备份重开；只保留最近一次站点备份；恢复后保留后来改动/冲突选择 | 未选 allow 不写；未知工具整条拒绝；stale/backup 失败无部分写；不改变 forceConfirm/DPP deny/全局 |
+| 混音快照 | Project Optional、schemaVersion、≤12、仅 audio/video 轨 | snapshot apply 按 trackID 匹配、先校验全部再一次 commit/undo；重建预览一次 | 列表显示有效/缺失轨与差异；应用后“已修改”比较而非永久 activeID；不自动试听 | 保存重开保留；方案管理/应用均入 undo；导出启动捕获设置 | 坏快照按项隔离保留原始 opaque、未知版本只读忽略提示；缺轨重算 audible；坏增益不部分写 |
+| 透明裁切 | base 像素 rect/阈值 0–254/padding 0–1024/16bit 判定 | 后台 tile 扫描、取消/参数合并、revision 校验后 `setCrop`；预览零写 | 显示原画布/当前导出/建议边界/尺寸；全透明与无变化无 undo；隐藏层保留说明 | manifest crop 字段/保存重开/清 crop 恢复；对象规格未变；导出消费同一 crop | 动图拒绝、超限拒绝、取消不回滚其它编辑、文档变化标过期待重算、扫描失败不写 |
+| 冻结窗格显示 | 读现有 frozenRows/frozenColumns；R/C 原始坐标；有效值钳制策略 | 四区布局/命中/滚动偏移/隐藏行列/排序过滤映射；编辑原 CellRef；Writer 原样保持 | 固定区域与主体滚动、行列标题可见、降级横幅与跨界合并只读提示；R=0 可见变化三语说明 | 保存重开不改未编辑 XML；关闭冻结不改文件/条件映射可恢复 | 跨界合并只读；超视口 50% 或超宽高降级普通滚动且不改源；无匹配不丢冻结行；20k 行虚拟化不 O(rows) 扫描 |
+
+### 26.3 分析列出但本版明确不做（写入后续参考）
+
+| 候选/方向 | 本版处理 | 后续入口（`ROADMAP-BACKLOG.md`） |
+|---|---|---|
+| A-01 权限决定解释、A-02 记忆来源、A-03 归档连续性、A-04 未知费用、A-06 技能契约 | 不在本版；A-05 迁移独立，不复制 resolver | 阶段 B1/B3 候选；先查审批历史/记忆/预算现有字段 |
+| F-02 运行失败分类/业务终态、F-03 适配器健康原因、F-04 只读 Studio 校验、F-05 动作试跑、F-06 表达式/续跑 | 本版只做 F-01 输入；不新增失败分类或动作试跑 | F-02/F-03/F-04 近期核查；F-05/F-06 暂缓（审批/DSL 前置） |
+| W-02 unknown 副作用恢复、W-03 触发到产物关联、W-04 队列接管、W-05 研究来源、W-06 批处理局部重试、W-07 持久投递 | 本版只补 W-01 认证；明确 202 不承诺必达/恰好一次 | W-02/W-03 优先；W-07 在 W-01/02/03 稳定且有真实断电需求后另设计 |
+| V-01 预览/导出特征素材、V-02 取消链实测、V-04 导出失败分类、V-05 HDR、V-06 嵌套/总线 | 本版 V-03 混音快照仅按 §16；V-02 做成第 0 天验证，不预造 generation | V-02 近期；V-04 后续；V-05/V-06 独立 spike/暂缓 |
+| I-02 格式降级摘要、I-03 对象重编辑矩阵、I-04 大图内存、I-05 批处理补跑、I-06 RAW/CMYK/PatchMatch/分块 | 本版 I-01 只做透明边 + setCrop；按 §17/§27 保留四层证据，不扩格式/色彩 | I-02/I-03 近期核查；I-04/I-05 后续；I-06 独立 spike 暂缓 |
+| O-02 公式缓存状态、O-03 源文件版本冲突、O-04 PDF 涂黑残留检查、O-05 兼容矩阵、O-06 Markdown/白板、O-07 50k/公式引擎/自由画布 | 本版 O-01 只做冻结显示；不宣称公式重算/涂抹安全/大表引擎 | O-02/O-03 近期；O-04/O-05/O-06 后续；O-07 独立 spike 暂缓 |
+| B-01 会话恢复状态、B-02 下载恢复说明、B-03 隐私作用域、B-05 同步失败、B-06 扩展能力 | 本版 B-04 迁移独立；不重开已实现的挂起恢复/下载 checkpoint/隐私容器 | B-02/B-03 近期小核查；B-01/B-05/B-06 后续 |
+| R7 领域路由拆分试点、R8 活跃文档事实对齐、R9 表达式/持久投递、R10 广度扩张 | 本版不改 AutomationServer 大路由结构、不强推文档全量重构；只新增单领域路由/文档入口 | R7 随工作流触达做小试点；R8 作为后续低风险维护；R9/R10 暂缓 |
+
+## 27. 实施第 0 天：前置验证与 Go/No-Go
+
+以下验证先于任何用户可见 UI，结果写入 §10 与对应提交；验证失败先改设计或整项顺延（并记录原因），不能把失败隐藏为“稍后补”，也不能为了通过而缩小到只交入口。
+
+| 编号 | 验证对象 | 最小夹具与做法 | 通过条件 | 失败时处理 |
+|---|---|---|---|---|
+| G1 | typed number 跨入口精度（F2） | Core/Player 参数化夹具过五入口；大整数、`-0`、前导零、科学计数、Webhook JSON number、布尔/字符串边界；错误无值回显 | 五入口产生同一规范字符串表；typed number 不接受 JSON number → 400 `numeric-input-requires-string`；旧 string hook 行为保持 | 调整解析适配而非在 UI 先兜底；无法兼容则 P0 类型项暂缓，不降级为“只改表单” |
+| G2 | vault/凭据生命周期与故障注入（R2/F4） | 读旧 vault 样本（aiKeys/sync 键完整）、非交互路径、注入 vault 写失败/prefs 写失败/清理失败/preload 延迟/秘密不可读，验证旧字段不丢且无授权弹窗 | 旧 AI/sync 数据不变；非交互可用；任何失败 fail-closed（503/恢复入口），不自动降 token-only，不把密钥写回 Workflow/导出/日志 | 签名项整项暂缓（不能用明文 trigger 字段赶工）；先补最小凭据事务与补偿 |
+| G3 | 图像 crop 与对象保持（R3/I-01） | 最小工程含平移/旋转文字、形状、位图局部蒙版、矢量蒙版、隐藏层；在现有 crop 与全画布分别扫 alpha；核对 PNG/PSD/ORA/批量导出对 `cropRect` 的一致性；清除裁切恢复；保存重开再编辑 | 合成像素按声明容差一致；textSpec/shapeSpec/offset/masks 未变；`setCrop` 一次 undo；清 crop 恢复原内容；各导出消费同一 crop（若 ORA 等未消费，列入本项前置修正/明确降级） | 先修最小共同消费路径；若必须改文档原点/全对象坐标或无法保持对象，I-01 整项顺延 |
+| G4 | 冻结四区布局原型（R4/O-F1） | 合成 R=0/1、C=0/1、隐藏行列、跨界合并、排序/过滤、20k 行夹具；注入 scrollOffset 验证固定 rect、主体位移、命中编辑原 `CellRef`、降级阈值与恢复 | 同固定格前后 rect 不变；编辑写回原始坐标；跨界合并整范围只读；>视口 50% 或超宽高进入可解释普通滚动降级；无匹配保留冻结行；虚拟化不扫全表 | 布局/命中任一不成立则 O-01 整项顺延；不先做“只显示固定标题”半项 |
+| G5 | 预览重建取消链（V-F2/V-03） | 快速连续应用 A/B、切项目、删轨、关编辑器的封闭夹具；记录重建次数/旧 composition 是否迟到覆盖及取消响应 | 现有 rebuildTask.cancel + 取消检查已阻止旧结果覆盖新状态；若发现具体 await 后迟到点再在该边界加版本保护 | 不重复造取消体系；确认缺口后做最小 generation/revision 修复并补定向 |
+| G6 | 迁移需求与现有备份/同步（B-F4） | 查现有备份/同步/导入导出是否有订阅清单或策略覆盖；记录用户可见缺口与不重叠范围 | 确认 v0.9.30 manifest/transfer 只补确实缺失的带预览迁移；若已有等价入口则改做解释/发现入口并降级范围 | 不造平行导出入口；把已覆盖功能记入后续参考而非硬塞版本 |
+| G7 | 表格/图片/视频基线测试成本 | 为 G3/G4/G5 记录固定夹具体积、墙钟、峰值内存和测试跳过条件（无前台依赖） | 夹具可在后台封闭实例自动执行；预算先记录基线，再由实测定回归阈值 | 不把合成整幅缓存与 tile buffer 混为一个数；未测不写虚构预算 |
+
+**容量与裁剪规则补充**：G2、G3、G4 是三项结构风险；若三者同时需要扩大范围，按 §21 裁减顺序先裁混音快照、再裁订阅清单，冻结/透明裁切任一 Go/No-Go 不通过则整项顺延；P0 两项只通过 G1/G2 后才继续投入，不以“有字段/有开关”替代。A1/A2 先形成可用主线，B–D 按容量接入。
+
+## 28. 跨条目协议、错误码与失效规则
+
+### 28.1 统一预览壳与校验顺序
+
+复用 §19/§23.3 的 plan 生命周期，不合并业务 Core：`parse (schemaVersion/大小/上限) → 规范化/严格校验条目 → 对当前 baseRevision 分类差异 → 生成内存 plan（id/expiresAt/digest/entries）→ 用户选择 → apply 重验 planID/digest/baseRevision/选择子集 → 写备份/事务提交 → 返回计数摘要`。过程顺序固定：
+1. 解析与大小/数量上限失败：整份拒绝，不产生 plan；
+2. 预览不写盘、不联网、不执行工具；
+3. apply 只接受 `planID` 与显式选择 ID，不信任客户端分类/最终规则；已选非法项整批拒绝；
+4. `baseRevision`/`digest` 改变返回 409 `stale-plan`，展示刷新提示，不自动应用旧 diff；
+5. 同一 plan 已应用后重发返回原结果摘要或 `plan-already-applied`（仅进程内最近 20 条；不承诺跨重启幂等）；
+6. 事务前备份失败不写主数据；写后校验失败回退到事务开始状态，不报告成功。
+
+**稳定错误/状态约定**：桥返回 `{ok:false,"error":"<稳定短码或摘要>","errors":[...]}`（需要时）；工具文本以 `Error: ` 开头，不回显用户输入值、URL 查询参数、秘密、文件内容或敏感枚举值；UI 按 code 生成本地化文案，核心只返回 code/字段名。新增桥端点必须同步 `ep()`、`docs/BRIDGE.md`、`tests/check-routes.py` 与定向夹具；不注册能批量放宽权限的新 Agent 工具（策略迁移仅本机桥/UI）。
+
+| 域 | 代表错误/状态码 | 触发条件 | HTTP / 返回 | 副作用与说明 |
+|---|---|---|---|---|
+| 通用预览 | `stale-plan` / `invalid-selection` / `plan-already-applied` / `expired-plan` | revision 改变、选中项失败、重复 apply、超时 | 409 / 400 / 200 摘要 / 404 | 无写入；保留可重试信息；不自动重算旧 diff |
+| 类型化参数 | `unsupported-input-type` / `invalid-default` / `range-invalid` / `duplicate-choice` / `required` / `length-exceeded` / `invalid-number` / `out-of-range` / `invalid-boolean` / `invalid-enum` / `invalid-url` / `numeric-input-requires-string` / `sensitive-not-allowed` | 声明或值不符合 §12/§23 | 400 + errors 列表；工具 `Error: ` | 拒绝保存声明或阻止运行；零页面副作用；不返回值/默认值内容 |
+| Webhook 认证 | `missing-timestamp` / `invalid-timestamp` / `stale-timestamp` / `missing-signature` / `invalid-signature` / `replay-detected` / `busy` / `workflow-ineligible` / `credentials-unavailable` | 见 §13.4 | 401 通用体 / 429 Retry-After / 422 / 503；仅本机诊断原因 | 401 不执行不写缓存；429 可退避重试；503 不降级 token-only；日志不含 body/token/签名 |
+| 订阅清单 | `unsupported-schema` / `too-large` / `too-many` / `invalid-url` / `duplicate-in-file` / `invalid-selection` / `compile-failed` | schema/大小/URL/选择/后续编译 | 400 整份或预览无效项；编译失败保存在行 error | 导入不联网；失败不部分写；编译失败保留定义并另报状态 |
+| 站点策略迁移 | `invalid-host` / `unknown-tool` / `allow-not-selected` / `stale-plan` / `backup-write-failed` / `restore-conflict` | host/目录/选择/过期/备份冲突 | 400 / 409 / 413 / 失败无写入 | 未知工具整条禁选；放宽需显式 ID；forceConfirm/DPP deny/全局不动 |
+| 混音快照 | `snapshot-limit` / `name-invalid` / `duplicate-name` / `unsupported-snapshot-version` / `malformed-snapshot` / `project-revision-conflict` / `unknown-snapshot` | 模型/名称/旧版本/并发 revision | 400 / 404 / 409；列表项带错误摘要或忽略计数 | 坏项隔离不阻断工程打开；无变化不 commit；应用一次 undo；不改音频资源 |
+| 透明裁切 | `unsupported-animation` / `too-large` / `no-content` / `unchanged` / `invalid-threshold` / `invalid-padding` / `scan-cancelled` / `stale-preview` | 动图/超 100MP/全透明/无变化/参数/取消/文档变更 | 状态或 400；预览/应用带 generation+revision | 全透明/无变化成功但无 undo；取消仅清任务；应用前 revision 不符拒绝 |
+| 冻结窗格 | `unsupported-format` / `frozen-layout-fallback` / `cross-boundary-merge-readonly` / `invalid-pane-state` | CSV/TSV、超视口/超宽高、跨界合并、坏 pane 值 | 诊断状态（自动化模式）与 UI 提示；不写文件 | 降级不改 XML；跨界合并整范围只读；排序/过滤不写视觉行序；有效冻结数按原始索引钳制 |
+
+### 28.2 跨条目共享约束
+
+- **稳定身份**：跨 await/异步预览只绑定 `session/file`、`documentRevision`、`projectRevision`、`policyRevision`、`workflowID`、`planID`、`tabID` 等稳定 ID；不退回“当前活动编辑器/选中标签”猜目标，预览期间切换对象一律报过期/冲突。
+- **内存计划与秘密隔离**：plan 只驻内存、不含秘密/完整文件内容（清单条目 URL 按用户导出场景返回），重启失效；密钥仅走 AppSecretsVault 引用，View.body 不读 Keychain、普通 state/list/快照/日志不出现秘密。
+- **不新增同步域**：本版所有配置迁移/方案/裁切/冻结显示均复用既有本地存储和工程文件，不新增后端同步域；工作流导出/复制剥离监听 token 与签名引用，导入/恢复重新生成本机凭据并保持禁用。
+- **并发/取消语义**：UI 预览可取消，后台已接受运行不静默取消；提交前无 await 的 revision 检查 + 单次 commit/undo；快速连续操作只允许最新结果生效。
+
+## 29. 各条目补完：线框、真值表、状态机与预算
+
+### 29.1 过滤订阅清单（补 §1/§14）
+
+```text
+导出订阅清单
+  URL 订阅 3 条（2 条启用） · 本地规则 2 个需单独导入
+  [✓] 展开完整来源（查询参数可能含凭据）
+  [取消] [导出订阅清单]
+
+导入订阅清单
+  新增 2 · 已存在 1 · 无效 1 · 本地列表不迁移
+  [✓] 公司订阅    https://rules.example.com/a.txt    新增 · 默认保持关闭
+  [✓] 内部订阅    https://intranet.example/b.txt      新增 · 规则列表 enabled=true
+  [ ] 已存在同 URL（保留本机名称/开关）
+  导入后 [保持关闭] / [按清单启用新增 2 项]   [取消] [导入 2 个订阅]
+```
+
+| 输入状态 | 是否可选 | 默认选择 | apply 行为 | 说明 |
+|---|---|---|---|---|
+| 新增有效 URL | 是 | 选 | 创建定义，默认 enabled=false；仅在显式“按清单启用”且源 enabled=true 时启用新增项 | 仅 URL 来源，本地来源计入 `omittedLocalCount`，不迁移缓存/时间/source id |
+| 已是本机同规范化 URL | 否 | — | 不改本机名称、开关、错误 | 保留本机优先，不重复新增 |
+| 文件内同 URL 重复 | 否 | — | 整组 duplicate-in-file，提示修正文件 | 不按最后一条静默覆盖 |
+| URL 非法/凭据/超长 | 否 | — | invalid 条目只显示 code，不写入 | 非法选择被服务端拒绝，不部分写 |
+| 结构/版本损坏或 >100 条/256KB | 整份失败 | — | 无 plan/无写入 | 错误码不包含 URL 查询凭据 |
+| apply 后编译失败 | — | — | 定义/开关保留，行错误显示，其他成功项不回滚 | 拉取/编译是 apply 后的独立状态 |
+
+**状态**：`idle → previewing → previewed(planID,targetRevision,digest,expiresAt) → applying → applied`；`previewed → stale(409 刷新)`、`applying` 失败回退原位。预览不发起网络请求；显式启用后才按既有并发上限拉取编译；编译结果不阻塞其它定义导出。
+
+### 29.2 站点策略迁移（补 §2/§15）
+
+```text
+导入站点规则
+  文件：site-rules.json（12 条，1 个未知工具、1 个非法 host 不可选）
+  新增拒绝 3 · 新允许 2（默认不选） · 冲突 2 · 相同 4 · 无效 2
+  [ ] 新允许仅显式勾选（放宽项以“允许”文字标出，不靠颜色）
+  [取消] [应用 3 条规则：新增拒绝 3]
+```
+
+| 文件条目 | 本机状态 | 默认选中 | 覆盖规则 | 失败/恢复 |
+|---|---|---|---|---|
+| 合法 host + 已知工具 | 无规则 | deny=选；allow=不选 | 写 host 规则；ask 不写；全局/forceConfirm/DPP deny 不动 | allow 未显式 ID → 400；未知工具/坏 host 整条不可选 |
+| 任意 | 同决定 | — | unchanged 禁选 | 不产生无变化 commit |
+| allow/deny | 现有 allow 冲突 deny | 不选 | 保本机；只有明确覆盖才改 | 覆盖也以文本记录“放宽/收紧” |
+| allow | 现有 deny 冲突 allow | 不选 | 本质为放宽，必须显式勾选 | 不默认放宽 |
+| 任意 | 迁移后本机又有改动 | — | restore 预览只恢复仍与本次结果一致的 key，冲突逐项选择 | 备份文件失败不应用；恢复不抹后来新建规则 |
+
+**状态**：预览页不借 Agent 审批卡、不执行工具；apply 只收 `planID + selectedEntryIDs + selectedAllowEntryIDs`，Core 重算 before/after；备份为站点规则全集的本机受限目录（仅最近一次）且写失败不应用；恢复是差异预览，不是清空重写。
+
+### 29.3 混音快照（补 §5/§16）
+
+```text
+混音方案
+[保存当前混音…]
+  对白清楚   12-16 10:40  3 轨有效   [应用]
+    对白 0 → -3 dB · 音乐 solo 开 → 关
+  音乐突出   历史        2 轨有效 · 1 轨已删除（忽略）  [应用]
+  [取消] [重命名] [删除]
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "UUID",
+  "name": "对白清楚",
+  "createdAt": "2026-12-16T10:40:00Z",
+  "tracks": [
+    {"trackID":"UUID","muted":false,"solo":false,"gainDB":-3.0}
+  ]
+}
+```
+
+- **错误隔离/未知版本**：`Project.mixSnapshots` 为可选封装；逐元素先按原始 JSON/信封解码，合法 v1 进 `VideoMixSnapshot`，坏项或未知 `schemaVersion` 进只读 opaque 保留并在编码时原位写回（不丢未知项、不把整工程解失败），列表显示“已忽略 N 项”；未知版本不可应用/修改，只可提示升级。
+- **匹配真值表**：轨道存在且 audio/video → 应用 muted/solo/gainDB（false/0 规范回 nil）；仅 text → 忽略；缺失轨 → 计数 missingTrackIDs，不新建；新轨 → 保持现值；缺失 solo 轨后按剩余轨重算 `anySolo/audible`，不得让不可见 solo 压静音。
+- **生命周期**：保存/重命名/删除/应用均标脏并参与既有 undo（旧 undo 快照保存方案列表，撤销轨道操作不清方案）；无变化应用不新增 undo；导出启动捕获 snapshot/project revision，之后切方案不影响运行中导出；切换 A/B 依赖已有 `rebuildTask.cancel` 检查，仅在 G5 发现具体迟到 await 点后加最小版本保护；不维护永久 activeSnapshotID，差异由当前轨集合比较。
+- **性能/体积预算**：仅存 UUID/名称/布尔/有限 Double，不存音频路径/资源；12 方案 × 每方案 ≤ 轨道数，JSON 体积按项目实测记录（目标 ≤32KB/工程）；应用只触发一次重建预览，列表差异计算 O(轨道数)，不引入实时混音/总线。
+
+### 29.4 透明裁切（补 §6/§17）
+
+| 场景 | 扫描范围 | 阈值/边距 | 结果/写行为 | undo/状态 |
+|---|---|---|---|---|
+| 四边透明内容居中 | 全画布（无旧 crop） | 阈值 0，纯透明；alpha>阈值 为内容 | 返回内容 base 像素 rect；apply setCrop | 一次 undo；清 crop 恢复原图 |
+| 不透明满幅 | 全画布 | 任意 | `unchanged` | 无 commit/无 undo |
+| 全透明画布 | 全画布 | 任意 | `no-content` 保持原画布 | 无 commit |
+| 半透明/16bit 极淡边缘 | 源精度 | 阈值/255，严格 `alpha_norm > threshold/255` | 16bit 不能先转 8bit 抹掉边缘 | 预览/应用一致 |
+| padding >0 | 默认旧 crop 或全画布 | 0–1024，与扫描范围相交 clamp | 裁切框不大于扫描范围；pixel 半开区间 `[minX,maxX)` | 一次 undo |
+| 已有 crop | 默认现有 cropRect | 阈值/padding | 更小 rect 替换；显式“全画布重新计算”可替换旧 crop | 旧 crop 在 undo 快照 |
+| 动图/多帧 | — | — | `unsupported-animation` 拒绝，不按当前帧改所有帧 | 不改文件 |
+| 文档变化/取消 | — | — | revision 不符标过期禁用；取消仅停任务 | 不回滚期间其它编辑 |
+
+- **状态机**：`idle → scanning(gen, revision, progress) → ready(rect, empty|unchanged|changed) → applying`；参数变化 150ms 合并并取消旧任务；`ready` 遇文档变化→`stale` 自动重算；`apply` 无 await 校验 `expectedDocumentRevision` 后 `setCrop` 一次 undo；`no-content/unchanged` 是成功无操作。
+- **导出一致性（I-F2/R3）**：以 base 像素为准，核对显示、PNG/PSD/ORA/批量等消费 `cropRect` 的路径；ORA 等若未消费 crop 必须在本项补齐或明确降级并显示，不得在 UI 宣称跨格式一致。验证对象四层：合成像素（容差 8bit≤1、16bit 归一）、对象规格（textSpec/shapeSpec/offset/masks）、重编辑后渲染、保存重开/清 crop 恢复。
+- **性能预算（先量后定阈值）**：后台 tile 256–1024，tile 临时 buffer ≤16MB；主线程无扫描循环；取消在下一 tile 边界；不得把已分配整幅合成缓存算作流式内存。10MP/50MP 夹具记录总耗时/扫描耗时/峰值内存，再加既有缓存成本；超 100MP 先拒绝并给原因；不改变全局 250MP upscale 护栏。
+
+### 29.5 冻结窗格（补 §7/§18）
+
+```text
+[冻结 2 行 / 2 列 · 原始坐标不重排 · 排序仅作用于非冻结区]
+┌ 行号 │ 冻结列 A B          │ 可横向滚动列 C D … ─┐
+│ 1 ✓  │ [固定]              │ [随 x 滚动]          │  ← 顶部固定（随 x）
+│ 2 ✓  │ [固定]              │ [随 x 滚动]          │
+├──────┼─────────────────────┼──────────────────────┤
+│ 3…   │ [随 y 滚动]         │ [随 x/y 滚动]        │  ← 主题区
+└──────┴─────────────────────┴──────────────────────┘
+```
+
+| 条件/输入 | 显示行为 | 编辑/写入 | 文件影响 |
+|---|---|---|---|
+| 有效 R/C（钳制 `min(max(0,R),rowCount)` 同理 C） | 四区 clipRect/可见集；行号栏独立；隐藏行列先按原索引过滤尺寸 | 固定区/主体命中原 `CellRef`，唯一编辑 overlay | 不改文件；坏 pane 值只在视图钳制并提示 |
+| R=0（XLSX 文件未冻结） | 遵守文件 R=0：首行随内容滚动；排序按钮用独立控件（CSV/TSV 保留旧首行行为） | 首行仍可编辑；排序不写视觉行序 | 三语说明可见变化；CSV/TSV 不伪装冻结元数据 |
+| 排序/过滤 | 冻结行不参与 UI 排序/过滤；非冻结数据区用原始行 ID 映射；无匹配仍显示冻结行 | 保存按原始 CellRef 打补丁 | 不改磁盘值/合并/条件；关闭冻结保留条件只换映射 |
+| 跨边界合并 | 临时降级不合并，仅 anchor 显示值，其余格轻微边界提示；整范围只读并提示 | 不能在尾格写；工具/桥不视为解除合并 | merge XML 原样 |
+| 冻结区 > 可用内容宽高 50% 或单行/列超视口 | `frozen-layout-fallback` 普通滚动模式+横幅显示原冻结数与恢复/设置入口；窗口放大重评估 | 可正常滚动编辑，不隐藏不可达单元格 | 不改文件 |
+| 20k 行/大表 | 前缀和+二分求可见区，不遍历全表；冻结区同样虚拟化或降级 | 无全量 SwiftUI 节点 | 不改变 20k 护栏 |
+
+**状态/证据**：`layout(frozenCounts, hiddenRows/Cols, mergeRanges, visibleMapping, viewport, scrollOffset) → regions + visibleCellRefs + hitTest + fallbackReason`；原型验收（G4）通过后才接完整 Viewer，失败整项顺延；自动化注入 scrollOffset 断言固定 rect 不变、主体位移、命中写回原位置、保存重开 XML 一致；AX/离屏几何与 20k 行虚拟化是验收证据，不是“JSON 回显 frozenRows”。
+
+### 29.6 类型化参数与 Webhook 签名（补 §3/§4/§12/§13）
+
+| 输入示例 | 类型 | 首尾空白 | 有效/结果 | 规范变量 |
+|---|---|---|---|---|
+| `" 42 "` | number | 去除 | 是/范围比较后 | `"42"`（不重写数字） |
+| `"01"` / `"+1"` / `".5"` / `"1."` / `"1e3"` / `NaN` | number | 去除 | 否 `invalid-number` | 不产生变量 |
+| `" TRUE "` / `"false"` | boolean | 去除并小写归一 | 是（只接受 true/false；Webhook JSON bool 亦可） | `"true"`/`"false"` |
+| `"news"` / `" News"` | enum | 不裁 | 仅精确匹配声明 choices | 原值 |
+| `"https://a.example/x"` / `"ftp://..."` / 含 userinfo | url | 去除 | http/https 绝对地址且无 userinfo；不自动补 scheme | 原地址（去首尾空白） |
+| `""`（可选） | 任意 | — | 保留空串；required 拒绝 `required` | 空串 |
+| `false` / `0` / 缺键 | boolean/number/可选 | — | false/0 是有效值；缺键走默认或未提供；可选无默认为空串 | 按声明 |
+
+- **Webhook 签名状态真值表**：`listenerEnabled=false` → 404；`listenerEnabled=true && signingEnabled!=true` → 旧 token-only 兼容，Sheet 标“未签名”；`signingEnabled=true && secretState=current` → 时间戳 ±300s + HMAC + replay 后进入 payload/预检/并发；`signingEnabled=true && secretState=unavailable` → 503 且绝不降级 token-only；`rotate` 后 current+previous 均有效直到 `previousSecretExpiresAt`，`retire` 立即失效，`disable signing` 清空/降级需显式确认并保留密钥以便再启用。所有认证失败原因仅本机诊断，401 响应体通用。
+- **Webhook 故障注入矩阵（G2 扩展）**：vault 写失败不启用；prefs 元数据写失败回收孤立 vault 新记录；rotation 第二步失败继续旧配置；retire 先停内存 previous 再清 vault；删除工作流先停路由再清引用，清理失败记待清 ID 不恢复监听；preload 未完成按 `credentialsUnavailable` 处理；旧 vault 缺字段/旧 AI/sync 键无损；复制/导出/备份恢复剥离 secretRef/token 并保持禁用；日志/快照/错误不回显 token/secret/签名/body/输入值。
+- **签名计算细节**：`HMAC_SHA256(key=normalizedSecret.utf8, data=UTF8(timestampASCII + "." + rawBodyBytes))`，secret 规范化去首尾空白+小写，hex 字符串的 UTF8 字节作为 key（不是解码后的 32 字节）；示例仅用环境变量占位符，不打印真实值；发送方必须对原样 body 字节签名。
+
+## 30. 跨版本持续参考的落地机制
+
+1. **每个后续版本规划必须显式引用分析候选与报告**：在 `ROADMAP-0.9.xx-PLAN.md` 头部写 `> 参考分析：...候选 IDs...`，条目设计先给出当前源码/文件:行证据与“为何不是已存在能力”；不复制历史 MISSING 断言，进入前用 grep/读码复核。
+2. **候补池作为唯一跨版本索引**：`docs/ROADMAP-BACKLOG.md` 维护候选 ID（B/A/F/W/V/I/O 与 R/F）、来源报告、前置核验、首交付、验收/依赖、相对阶段与状态（候补/已纳入 vX 规划/实施中/已交付/暂缓）。取项时更新状态，实施完成后追加链接，不改写分析原文；分析文档末尾仅追加后续结论链接。
+3. **本版完成后的延续关系（供下一版取项）**：F-01 → F-02/F-03/F-04；W-01 → W-02/W-03/W-06；V-03 → V-02/V-04/V-01；I-01 → I-02/I-03/I-04；O-01 → O-02/O-03/O-04；B-04 → B-02/B-03/B-01/B-05；A-05 → A-01/A-02/A-04/A-06。每项后续先复核本版是否已顺延或解决，不能因为本稿列出就当成必须做。
+4. **分析→计划→实现→历史闭环**：规划引用候选 ID 与五维证据目标；实现/验收记录实际命令、数字、失败/跳过原因与 commit；AGENT-HISTORY 记录本版沉淀；分析报告末追加“后续结论见 …”链接（保留原结论不改写）。
+5. **不预占版本号、不自动发版**：`ROADMAP-BACKLOG.md` 的阶段/主题只是候选取项参考；实际版本范围、优先级和是否发布由用户按 `VERSION-PLANNING.md` 决定；每版仍遵守只测改过项、全自动、环境跳过单列、发布只在用户说「发」后。
+
+## 31. 完成定义（DoD）与第二轮验收清单
+
+- [ ] 每项 Core 为 Foundation-only（或 Rust 等价纯逻辑）并加入 `tests/run.sh` SOURCES；纯逻辑单测覆盖声明/计划/真值表/旧数据/错误码，不依赖 UI。
+- [ ] 每项有独立定向检查写入 `tests/targeted.json`，至少覆盖：正向用户旅程、失败零副作用、取消/过期/重开/旧版本兼容、五维证据中跨入口/回读断言；实际数字回填规划稿，不预填成绩。
+- [ ] 桥端点/命令有 `ep()` 文档、路由与静态闸门；工具描述同步（本轮无新工具名，新增/改动的 description 必须同步夹具）；错误统一 `Error: ` 前缀、不泄漏值/秘密。
+- [ ] UI 有明确可见结果（非仅 state 字段）、三语文案、AX 标识/顺序/帮助、空态/错误态/失焦与取消；适用项有离屏快照且不要求前台。
+- [ ] 持久化/Old data：新字段 Optional + 手写 `decodeIfPresent`；旧工程/旧配置/未知 schema 可读或明确隔离；不新增同步域；`git diff --check` 干净。
+- [ ] 文件类：原地写先 `.bak`，zip/OOXML `unzip -t` + 独立回读；安全/转换写新文件；不覆盖源；不重开 App Sandbox、不触安装版、不注入全屏覆盖脚本。
+- [ ] 安装/运行类：只用封闭 `launch-hermetic.sh` + 数据目录 + e2e_guard；验证用户偏好指纹未变、startup 四项隔离；不借前台、不留假端点/进程。
+- [ ] 每项在规划 §10 和实施记录中填五维证据、实际测试数字、环境跳过原因、已知降级与回退；分析候选状态同步到 `ROADMAP-BACKLOG.md` 并在相关报告末尾追加结论链接（不改写旧结论）。
+- [ ] 版本收口：CHANGELOG（Unreleased）、What's New ≥3 条三语、本地化覆盖/格式、桥/工具/约定/定向登记静态闸门、Debug 构建、相关回归；发版仅按 `VERSION-PLANNING.md` 与 `scripts/release-gates.sh` / `scripts/release.sh`，等待用户明确说「发」。

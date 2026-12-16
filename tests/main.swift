@@ -31709,6 +31709,113 @@ func testFilterListCore() {
 }
 testFilterListCore()
 
+// ---------- NotificationActionCore（v0.9.29 ④-1）----------
+
+func testNotificationActionCore() {
+    let defaults = NotificationActionCore.Config()
+    let allIDs = NotificationActionCore.Category.allCases.flatMap {
+        NotificationActionCore.actions(for: $0).map(\.id)
+    }
+    eq("通知动作：4 类 8 动作固定顺序", allIDs, [
+        "OPEN_DOWNLOAD", "SHOW_IN_FINDER",
+        "OPEN_JOB_RESULT", "SHOW_JOBS",
+        "RETRY_TASK", "IGNORE_TASK",
+        "OPEN_FOLDER", "SHOW_IN_FINDER",
+    ])
+    check("通知动作：默认全部开启",
+          NotificationActionCore.describe(config: defaults).count == 4
+              && NotificationActionCore.describe(config: defaults)
+                  .flatMap(\.actions).allSatisfy(\.enabled)
+              && NotificationActionCore.enabledActions(category: .taskFailed, config: defaults)
+                  .map(\.id) == ["RETRY_TASK", "IGNORE_TASK"])
+    let descriptors = NotificationActionCore.actions(for: .downloadComplete)
+    check("通知动作：标题 key 与 foreground 沿用既有",
+          descriptors.map(\.titleKey) == ["Open", "Show in Finder"]
+              && descriptors.map(\.foreground) == [true, false]
+              && NotificationActionCore.actions(for: .jobComplete).map(\.foreground) == [true, true]
+              && NotificationActionCore.actions(for: .explainerBatchComplete).map(\.foreground) == [true, false])
+
+    let hideRetry = NotificationActionCore.setting(
+        config: defaults, category: .taskFailed, action: .retryTask, enabled: false)
+    check("通知动作：隐藏单项读取正确",
+          hideRetry != nil
+              && NotificationActionCore.isEnabled(category: .taskFailed, action: .retryTask,
+                                                   config: hideRetry!) == false
+              && NotificationActionCore.isEnabled(category: .taskFailed, action: .ignoreTask,
+                                                   config: hideRetry!) == true
+              && NotificationActionCore.enabledActionIDs(category: .taskFailed,
+                                                          config: hideRetry!) == ["IGNORE_TASK"])
+    check("通知动作：重复隐藏幂等",
+          NotificationActionCore.setting(config: hideRetry!, category: .taskFailed,
+                                         action: .retryTask, enabled: false) == hideRetry)
+    check("通知动作：重新启用回到默认",
+          NotificationActionCore.setting(config: hideRetry!, category: .taskFailed,
+                                         action: .retryTask, enabled: true) == defaults)
+    check("通知动作：非法动作/跨类别动作返回 nil",
+          NotificationActionCore.setting(config: defaults, category: .jobComplete,
+                                         action: .retryTask, enabled: false) == nil
+              && NotificationActionCore.setting(config: defaults, category: .downloadComplete,
+                                                action: .openFolder, enabled: false) == nil)
+    let hideBoth = NotificationActionCore.setting(
+        config: hideRetry!, category: .taskFailed, action: .ignoreTask, enabled: false)!
+    check("通知动作：全部隐藏 enabledActions 为空",
+          NotificationActionCore.enabledActions(category: .taskFailed, config: hideBoth).isEmpty
+              && NotificationActionCore.describe(config: hideBoth)
+                  .first { $0.category == "SCHEDULED_TASK_FAILED" }?
+                  .actions.allSatisfy { !$0.enabled } == true)
+
+    let hideDownloadFinder = NotificationActionCore.setting(
+        config: defaults, category: .downloadComplete,
+        action: .showInFinder, enabled: false)!
+    check("通知动作：SHOW_IN_FINDER 按类别独立",
+          NotificationActionCore.isEnabled(category: .downloadComplete,
+                                           action: .showInFinder,
+                                           config: hideDownloadFinder) == false
+              && NotificationActionCore.isEnabled(category: .explainerBatchComplete,
+                                                   action: .showInFinder,
+                                                   config: hideDownloadFinder) == true
+              && NotificationActionCore.enabledActionIDs(category: .downloadComplete,
+                                                          config: hideDownloadFinder)
+                  == ["OPEN_DOWNLOAD"]
+              && NotificationActionCore.enabledActionIDs(category: .explainerBatchComplete,
+                                                          config: hideDownloadFinder)
+                  == ["OPEN_FOLDER", "SHOW_IN_FINDER"])
+
+    let legacy = try? JSONDecoder().decode(NotificationActionCore.Config.self,
+                                           from: Data("{}".utf8))
+    check("通知动作：旧空 JSON 解码为默认", legacy == defaults)
+    let dirty = Data(#"{"hidden":{"UNKNOWN":["X"],"SCHEDULED_TASK_FAILED":["RETRY_TASK","RETRY_TASK","BOGUS"]}}"#.utf8)
+    let normalized = NotificationActionCore.decode(dirty)
+    check("通知动作：脏配置只保留合法动作并去重排序",
+          normalized.hidden?.keys.count == 1
+              && normalized.hidden?["SCHEDULED_TASK_FAILED"] == ["RETRY_TASK"]
+              && NotificationActionCore.isEnabled(category: .taskFailed, action: .ignoreTask,
+                                                   config: normalized) == true)
+    check("通知动作：损坏/空数据回落默认",
+          NotificationActionCore.decode(nil) == defaults
+              && NotificationActionCore.decode(Data()) == defaults
+              && NotificationActionCore.decode(Data("not json".utf8)) == defaults)
+    let encoded = NotificationActionCore.encode(hideRetry!)
+    check("通知动作：encode 稳定排序且往返保留",
+          encoded == NotificationActionCore.encode(hideRetry!)
+              && String(data: encoded, encoding: .utf8)?.contains(
+                  #""hidden":{"SCHEDULED_TASK_FAILED":["RETRY_TASK"]}"#) == true
+              && NotificationActionCore.decode(encoded) == hideRetry)
+    check("通知动作：reset 回到默认",
+          NotificationActionCore.reset() == defaults)
+
+    let described = NotificationActionCore.describe(config: hideDownloadFinder)
+    check("通知动作：describe 固定类别顺序与状态",
+          described.map(\.category) == [
+            "DOWNLOAD_COMPLETE", "JOB_COMPLETE",
+            "SCHEDULED_TASK_FAILED", "EXPLAINER_BATCH_COMPLETE",
+          ]
+              && described[0].actions.map(\.id) == ["OPEN_DOWNLOAD", "SHOW_IN_FINDER"]
+              && described[0].actions.map(\.enabled) == [true, false]
+              && described.flatMap(\.actions).count == 8)
+}
+testNotificationActionCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

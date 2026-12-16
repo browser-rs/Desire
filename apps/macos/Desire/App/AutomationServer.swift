@@ -461,7 +461,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -991,7 +991,9 @@ final class AutomationServer {
         ep("POST", "/notifications/policy", "Update the notification policy (omit fields to keep)", params: ["quietHoursEnabled?:bool", "quietStart?:HH:mm", "quietEnd?:HH:mm", "dailyRoutineLimit?:int (0 = unlimited)"], example: #"-d '{"quietHoursEnabled":true,"quietStart":"23:00","quietEnd":"08:00"}'"#)
         ep("POST", "/notifications/test", "Push a test notification through the tiering gate (E2E): reports held vs delivered", params: ["tier:routine|urgent", "title?:string", "body?:string"], example: #"-d '{"tier":"routine","title":"T"}'"#)
         ep("POST", "/notifications/flush", "Deliver the held digest now (ignores quiet hours)", example: "-d '{}'")
-        ep("POST", "/notifications/simulate", "E2E: build a scheduled-task-failure notification payload (category/userInfo/actions) without posting it", params: ["taskName:string"], example: #"-d '{"taskName":"eval"}'"#)
+        ep("POST", "/notifications/simulate", "E2E: build a scheduled-task-failure notification payload (category/userInfo/enabled actions) without posting it", params: ["taskName:string"], example: #"-d '{"taskName":"eval"}'"#)
+        ep("GET", "/notifications/actions", "Notification action button configuration (v0.9.29 ④-1): 4 fixed categories × actions with enabled flags in fixed order", example: "…/notifications/actions")
+        ep("POST", "/notifications/actions", "Customize notification action buttons (v0.9.29 ④-1): set category/action enabled or reset all to defaults; invalid category/action rejected", params: ["category?:string", "action?:string", "enabled?:bool", "reset?:bool"], example: #"-d '{"category":"SCHEDULED_TASK_FAILED","action":"RETRY_TASK","enabled":false}'"#)
         ep("POST", "/notifications/action", "E2E: dispatch a notification action through the same router the system delegate uses", params: ["category:string", "action:string", "identifier?:string", "userInfo?:object"], example: #"-d '{"category":"SCHEDULED_TASK_FAILED","action":"RETRY_TASK","userInfo":{"taskName":"eval"}}'"#)
         ep("GET", "/notifications/site", "Per-site notification rules (allow/deny/ask) + the global website-notification switch", params: ["host?:string"], example: "…/notifications/site")
         ep("POST", "/notifications/site", "Set a per-site notification rule; decision allow|deny|ask (ask = remove)", params: ["host:string", "decision:string"], example: #"-d '{"host":"example.com","decision":"allow"}'"#)
@@ -5890,8 +5892,39 @@ case ("GET", "/state"):
                     "ok": true,
                     "category": payload.category,
                     "userInfo": payload.userInfo,
-                    "actions": ["RETRY_TASK", "IGNORE_TASK"],
+                    "actions": NotificationActionStore.shared.enabledActionIDs(for: .taskFailed),
                 ])
+            case ("GET", "/notifications/actions"):
+                return try Self.json(Self.notificationActionsJSON())
+            case ("POST", "/notifications/actions"):
+                let store = NotificationActionStore.shared
+                if (body["reset"] as? Bool) == true {
+                    let changed = store.reset()
+                    var out = Self.notificationActionsJSON()
+                    out["changed"] = changed
+                    out["reset"] = true
+                    return try Self.json(out)
+                }
+                guard let categoryRaw = Self.string(body, "category"),
+                      let category = NotificationActionCore.Category(rawValue: categoryRaw) else {
+                    return try Self.json(["ok": false, "error": "unknown category/action"])
+                }
+                guard let actionRaw = Self.string(body, "action"),
+                      let action = NotificationActionCore.Action(rawValue: actionRaw),
+                      NotificationActionCore.actions(for: category)
+                        .contains(where: { $0.id == actionRaw }) else {
+                    return try Self.json(["ok": false, "error": "unknown category/action"])
+                }
+                guard let enabled = body["enabled"] as? Bool else {
+                    return try Self.json(["ok": false, "error": "enabled must be bool"])
+                }
+                let changed = store.set(category: category, action: action, enabled: enabled)
+                var out = Self.notificationActionsJSON()
+                out["changed"] = changed
+                out["category"] = category.rawValue
+                out["action"] = action.rawValue
+                out["enabled"] = enabled
+                return try Self.json(out)
             case ("POST", "/notifications/action"):
                 guard let category = Self.string(body, "category"), !category.isEmpty else {
                     return try Self.json(["error": "category required"])
@@ -8092,6 +8125,18 @@ case ("GET", "/state"):
             "quietEnd": NotificationPolicy.hhmm(fromMinutes: policy.quietEndMinute),
             "dailyRoutineLimit": policy.dailyRoutineLimit,
         ]
+    }
+
+    /// 通知动作配置的桥 JSON（v0.9.29 ④-1）。
+    static func notificationActionsJSON() -> [String: Any] {
+        let states = NotificationActionCore.describe(config: NotificationActionStore.shared.config)
+        let categories: [[String: Any]] = states.map { state in
+            let actions: [[String: Any]] = state.actions.map {
+                ["id": $0.id, "enabled": $0.enabled]
+            }
+            return ["category": state.category, "actions": actions]
+        }
+        return ["ok": true, "categories": categories]
     }
 
     // MARK: - Accessors
@@ -10731,6 +10776,42 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "overrides": fixture.count]
+        }
+        if name == "notificationsactions" {
+            // 通知动作自定义弹层（v0.9.29 ④-1）：夹具隐藏 Retry，不读写配置。
+            let fixture = NotificationActionCore.setting(
+                config: NotificationActionCore.Config(),
+                category: .taskFailed, action: .retryTask, enabled: false)
+                ?? NotificationActionCore.Config()
+            let size = NSSize(width: max(560, width ?? 560), height: max(430, height ?? 430))
+            let hostView = NSHostingView(
+                rootView: AnyView(NotificationActionSettingsSheet(previewConfig: fixture))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("notificationsactions-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            let hiddenCount = fixture.normalized().hidden?.values.reduce(0) { $0 + $1.count } ?? 0
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "categories": NotificationActionCore.Category.allCases.count,
+                    "hidden": hiddenCount]
         }
         if name == "agenttaskeditor" {
             // 新建任务表单（v0.9.27 ④-1 加 webhook HMAC 签名区）：夹具预填，不落盘。

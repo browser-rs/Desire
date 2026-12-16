@@ -19,6 +19,7 @@ struct GeneralSettingsSection: View {
     /// 主动通知分级（免打扰时段 / 每日例行预算）。
     @ObservedObject var notifications = ProactiveNotificationStore.shared
     @State private var showNotificationHistory = false
+    @State private var showNotificationActions = false
     /// 站点通知总开关（v0.9.8 件 ①-1）：关闭 = 所有站点一律 denied。
     @AppStorage("webNotificationsEnabled", store: AppPrefs.defaults)
     private var webNotificationsEnabled = true
@@ -470,6 +471,33 @@ struct GeneralSettingsSection: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .accessibilityIdentifier("settings.notificationHistory")
+                    SettingsRowDivider()
+                    Button {
+                        showNotificationActions = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "hand.tap")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(localized: "Action Buttons…"))
+                                    .font(.system(size: 12.5))
+                                Text(String(localized: "Choose which shortcut buttons appear on each notification."))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("settings.notificationActions")
                 }
             }
 
@@ -864,6 +892,9 @@ struct GeneralSettingsSection: View {
         }
         .sheet(isPresented: $showNotificationHistory) {
             NotificationHistorySheet()
+        }
+        .sheet(isPresented: $showNotificationActions) {
+            NotificationActionSettingsSheet()
         }
         .onChange(of: appLanguage) { _, code in
             if code == "system" {

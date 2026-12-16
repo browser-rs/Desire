@@ -82,6 +82,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Memory/MemoryWriteCore.swift
   apps/macos/Desire/Features/Notifications/NotificationPolicy.swift
   apps/macos/Desire/Features/Notifications/NotificationHistoryCore.swift
+  apps/macos/Desire/Features/Notifications/NotificationActionCore.swift
   apps/macos/Desire/Features/Agent/AgentToolSchema.swift
   apps/macos/Desire/Features/Agent/RequestMetering.swift
   apps/macos/Desire/Features/Agent/PromptCacheAccounting.swift

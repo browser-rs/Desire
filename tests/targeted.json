@@ -2859,6 +2859,18 @@
           "timeout": 180
         }
       ]
+    },
+    "notification-actions": {
+      "what": "通知动作自定义（4 类 8 动作默认配置/隐藏/恢复/重置/非法输入、simulate 随配置、隐藏动作路由仍合法、SHOW_IN_FINDER 按类隔离、notificationsactions 快照、policy 不受影响）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/notification-actions-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

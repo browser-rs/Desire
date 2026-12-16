@@ -44,6 +44,8 @@ final class ProactiveNotificationStore: ObservableObject {
             policy = NotificationPolicy()
         }
         rollDayIfNeeded()
+        // 启动时把持久化的通知动作配置灌入类别注册缓存（首次真正发通知时注册）。
+        Self.updateCategoryDescriptors(Self.categoryDescriptors(for: NotificationActionStore.shared.config))
         // 免打扰结束后主动补推摘要：每次 deliver 里也顺手 flush（幂等），
         // 定时器兜"结束后再没有新通知"的场景。
         flushTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -164,47 +166,79 @@ final class ProactiveNotificationStore: ObservableObject {
         }
     }
 
+    struct CategoryActionDescriptor: Sendable {
+        let id: String
+        let title: String
+        let foreground: Bool
+    }
+
+    struct CategoryDescriptor: Sendable {
+        let category: String
+        let actions: [CategoryActionDescriptor]
+    }
+
     private nonisolated static let categoriesLock = NSLock()
     private nonisolated(unsafe) static var _categoriesRegistered = false
+    private nonisolated(unsafe) static var _categoryDescriptors: [CategoryDescriptor] = []
 
-    private nonisolated static func registerCategoriesIfNeeded() {
+    /// 固定 4 类全量生成（即使某类动作全隐藏也保留空 actions 的 category）。
+    nonisolated static func categoryDescriptors(for config: NotificationActionCore.Config)
+        -> [CategoryDescriptor] {
+        NotificationActionCore.Category.allCases.map { category in
+            CategoryDescriptor(
+                category: category.rawValue,
+                actions: NotificationActionCore.enabledActions(category: category, config: config)
+                    .map { descriptor in
+                        CategoryActionDescriptor(
+                            id: descriptor.id,
+                            title: localizedActionTitle(descriptor.titleKey),
+                            foreground: descriptor.foreground)
+                    })
+        }
+    }
+
+    private nonisolated static func localizedActionTitle(_ key: String) -> String {
+        switch key {
+        case "Open": return String(localized: "Open")
+        case "Show in Finder": return String(localized: "Show in Finder")
+        case "Open Result": return String(localized: "Open Result")
+        case "Show Jobs": return String(localized: "Show Jobs")
+        case "Retry": return String(localized: "Retry")
+        case "Ignore": return String(localized: "Ignore")
+        case "Open Folder": return String(localized: "Open Folder")
+        default: return key
+        }
+    }
+
+    private nonisolated static func updateCategoryDescriptors(_ descriptors: [CategoryDescriptor]) {
+        categoriesLock.lock()
+        _categoryDescriptors = descriptors
+        categoriesLock.unlock()
+    }
+
+    /// 主线程：动作配置变更后重建缓存并强制重新注册全部 4 个类别。
+    func refreshCategories() {
+        Self.updateCategoryDescriptors(Self.categoryDescriptors(for: NotificationActionStore.shared.config))
+        Self.registerCategoriesIfNeeded(force: true)
+    }
+
+    private nonisolated static func registerCategoriesIfNeeded(force: Bool = false) {
         categoriesLock.lock()
         defer { categoriesLock.unlock() }
-        guard !_categoriesRegistered else { return }
+        if !force && _categoriesRegistered { return }
         _categoriesRegistered = true
-        let open = UNNotificationAction(identifier: "OPEN_DOWNLOAD", title: "Open",
-                                        options: [.foreground])
-        let finder = UNNotificationAction(identifier: "SHOW_IN_FINDER", title: "Show in Finder",
-                                          options: [])
-        let downloadCategory = UNNotificationCategory(
-            identifier: "DOWNLOAD_COMPLETE", actions: [open, finder],
-            intentIdentifiers: [], options: [])
-        // 后台任务（v0.8.39）：打开产物 / 打开 Jobs 面板。
-        let openResult = UNNotificationAction(identifier: "OPEN_JOB_RESULT",
-                                              title: "Open Result",
-                                              options: [.foreground])
-        let showJobs = UNNotificationAction(identifier: "SHOW_JOBS",
-                                            title: "Show Jobs",
-                                            options: [.foreground])
-        let jobCategory = UNNotificationCategory(
-            identifier: "JOB_COMPLETE", actions: [openResult, showJobs],
-            intentIdentifiers: [], options: [])
-        // 定时任务失败（v0.8.82）：重试 / 忽略。
-        let retry = UNNotificationAction(identifier: "RETRY_TASK", title: "Retry",
-                                         options: [.foreground])
-        let ignore = UNNotificationAction(identifier: "IGNORE_TASK", title: "Ignore",
-                                          options: [])
-        let taskCategory = UNNotificationCategory(
-            identifier: "SCHEDULED_TASK_FAILED", actions: [retry, ignore],
-            intentIdentifiers: [], options: [])
-        // 批量成片完成（v0.8.91 件 13）：打开批次文件夹 / 在 Finder 里显示。
-        let openFolder = UNNotificationAction(identifier: "OPEN_FOLDER", title: "Open Folder",
-                                              options: [.foreground])
-        let explainerCategory = UNNotificationCategory(
-            identifier: "EXPLAINER_BATCH_COMPLETE", actions: [openFolder, finder],
-            intentIdentifiers: [], options: [])
-        UNUserNotificationCenter.current().setNotificationCategories(
-            [downloadCategory, jobCategory, taskCategory, explainerCategory])
+        let descriptors = _categoryDescriptors.isEmpty
+            ? Self.categoryDescriptors(for: NotificationActionCore.Config())
+            : _categoryDescriptors
+        let categories = descriptors.map { descriptor -> UNNotificationCategory in
+            let actions = descriptor.actions.map { action -> UNNotificationAction in
+                UNNotificationAction(identifier: action.id, title: action.title,
+                                     options: action.foreground ? [.foreground] : [])
+            }
+            return UNNotificationCategory(identifier: descriptor.category, actions: actions,
+                                          intentIdentifiers: [], options: [])
+        }
+        UNUserNotificationCenter.current().setNotificationCategories(Set(categories))
     }
 
     /// 后台任务完成通知（v0.8.39）：沿用 routine 的免打扰/预算闸，失败 urgent。

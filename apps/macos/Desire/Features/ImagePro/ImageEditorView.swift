@@ -442,6 +442,8 @@ struct ImageEditorView: View {
                 Button(String(localized: "Export as HEIF…")) { export(as: "heic") }
                 Button(String(localized: "Export as TIFF…")) { export(as: "tiff") }
                 Button(String(localized: "Export as PSD…")) { export(as: "psd") }
+                Button(String(localized: "Export as OpenRaster…")) { export(as: "ora") }
+                    .accessibilityIdentifier("image-export-ora")
                 Button(String(localized: "Export Frame Animation…")) { showFrameAnimationSheet = true }
                 Button(String(localized: "Edit Frame Sequence…")) { showFrameSequenceSheet = true }
                     .disabled(session.document.frameSequence == nil)
@@ -1530,11 +1532,18 @@ struct ImageExportOptionsSheet: View {
                 Text("HEIF").tag("heic")
                 Text("TIFF").tag("tiff")
                 Text("PSD").tag("psd")
+                Text("ORA").tag("ora")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             if format == "psd" {
                 Text(String(localized: "PSD: 8-bit RGB, layer groups/masks, names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if format == "ora" {
+                Text(String(localized: "OpenRaster: layered PNG stack (stack.xml); adjustment layers are skipped and unsupported blend modes fall back to normal."))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

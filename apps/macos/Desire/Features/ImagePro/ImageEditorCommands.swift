@@ -1445,6 +1445,15 @@ enum ImageEditorCommands {
                     return ["ok": ok, "path": path,
                             "downgradedTo8Bit": session.lastExportDowngradedTo8Bit]
                 }
+                if format.lowercased() == "ora" {
+                    let result = session.lastOpenRasterExport
+                    return ["ok": ok, "path": path,
+                            "layers": result?.layers ?? 0,
+                            "groups": result?.groups ?? 0,
+                            "skipped": result?.skipped ?? 0,
+                            "warnings": result?.warnings ?? [],
+                            "downgradedTo8Bit": result?.downgradedTo8Bit ?? false]
+                }
                 return ["ok": ok, "path": path]
             case "zoom", "fit":
                 if action == "fit" || (body["scale"] as? String) == "fit" {

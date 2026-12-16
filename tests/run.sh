@@ -126,6 +126,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/PSDAdjustmentCore.swift
   apps/macos/Desire/Features/Office/PPTXCommentCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorProject.swift
+  apps/macos/Desire/Features/ImagePro/OpenRasterCore.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushSettings.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushPreset.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushPresetCore.swift

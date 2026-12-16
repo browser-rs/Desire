@@ -2883,6 +2883,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-ora": {
+      "what": "OpenRaster .ora 导入导出（分层导出/zip 与 stack.xml 校验/重载属性与像素还原/覆盖 .ora.bak/非法危险包拒绝/坏层跳过/open-file 路由）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-ora-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

@@ -138,6 +138,8 @@ final class ImageEditorSession: ObservableObject {
     @Published private(set) var downsampledFrom: String?
     /// PSD 导入警告（跳过调整层/智能对象等）：激活时 toast 一次。
     var pendingPSDNotice: String?
+    /// OpenRaster 导入警告（被跳过的坏层等）：激活时 toast 一次。
+    var pendingOpenRasterNotice: String?
     /// 动图导入提示（v0.9.24 ⑥-1）：激活时 toast 一次。
     private var pendingAnimatedNotice: String?
 
@@ -163,6 +165,21 @@ final class ImageEditorSession: ObservableObject {
         self.downsampledFrom = downsampledFrom
         if let preloaded {
             document = ImageEditorDocument(image: preloaded, name: resolved)
+        } else if fileURL.pathExtension.lowercased() == "ora" {
+            // OpenRaster 分层导入（v0.9.29 ⑥-1）：先于动图/草稿分支。
+            let blank = ImageEditorRaster.transparent(size: CGSize(width: 800, height: 600))!
+            document = ImageEditorDocument(image: blank, name: resolved)
+            do {
+                let loaded = try OpenRasterIO.load(url: fileURL)
+                document.restoreProject(manifest: loaded.manifest,
+                                        bitmaps: loaded.bitmaps,
+                                        masks: [:], groups: loaded.groups)
+                if !loaded.warnings.isEmpty {
+                    pendingOpenRasterNotice = String(localized: "OpenRaster imported with \(loaded.warnings.count) warning(s)")
+                }
+            } catch {
+                loadError = String(localized: "OpenRaster import failed: \(error.localizedDescription)")
+            }
         } else if fileURL.pathExtension.lowercased() == "psd",
            let data = try? Data(contentsOf: fileURL),
            let parsed = PSDLayerParser.parse(data: data),
@@ -225,6 +242,32 @@ final class ImageEditorSession: ObservableObject {
     @discardableResult
     func loadFile(_ url: URL) -> Bool {
         if fileURL?.standardizedFileURL == url.standardizedFileURL { return true }
+        if url.pathExtension.lowercased() == "ora" {
+            if document.isDirty, let composite = document.displayComposite() {
+                _ = ImageEditorDraft.save(composite, for: draftSourceKey)
+            }
+            draftTask?.cancel()
+            do {
+                let loaded = try OpenRasterIO.load(url: url)
+                document.restoreProject(manifest: loaded.manifest,
+                                        bitmaps: loaded.bitmaps,
+                                        masks: [:], groups: loaded.groups)
+                projectURL = nil
+                fileURL = url
+                displayName = url.lastPathComponent
+                downsampledFrom = nil
+                canvas.updateContent(display: document.canvasSize,
+                                     base: document.canvasSize, ops: [])
+                canvas.recomputeFit()
+                flash(loaded.warnings.isEmpty
+                      ? String(localized: "Loaded \(url.lastPathComponent)")
+                      : String(localized: "OpenRaster imported with \(loaded.warnings.count) warning(s)"))
+                return true
+            } catch {
+                flash(String(localized: "OpenRaster import failed: \(error.localizedDescription)"))
+                return false
+            }
+        }
         // 目标若有未落盘草稿，优先载入草稿（与 init 的恢复语义一致）——
         // 否则"切走再切回"会把上一轮未保存的编辑丢掉。
         // 大图先问（v0.8.91 件 14）：确认档/拒绝档走异步的"问 → 解码"，普通尺寸仍是同步路径。
@@ -320,6 +363,10 @@ final class ImageEditorSession: ObservableObject {
     func activate() {
         if let note = pendingPSDNotice {
             pendingPSDNotice = nil
+            flash(note)
+        }
+        if let note = pendingOpenRasterNotice {
+            pendingOpenRasterNotice = nil
             flash(note)
         }
         if let note = pendingAnimatedNotice {
@@ -1063,10 +1110,31 @@ final class ImageEditorSession: ObservableObject {
 
     /// 最近一次导出是否因无法保持 16 位而降级（仅 PSD；桥/工具回执用）。
     private(set) var lastExportDowngradedTo8Bit = false
+    /// 最近一次 OpenRaster 导出结果（桥回执用）。
+    private(set) var lastOpenRasterExport: OpenRasterIO.ExportResult?
 
     func export(format: String, to url: URL, quality: Double = 0.92,
                 scale: Double = 1, options: ImageSaveOptions = .default) -> Bool {
         lastExportDowngradedTo8Bit = false
+        lastOpenRasterExport = nil
+        if format.lowercased() == "ora" {
+            do {
+                let result = try OpenRasterIO.export(document: document, to: url)
+                lastOpenRasterExport = result
+                var note = String(localized: "Exported OpenRaster with \(result.layers) layer(s)")
+                if result.skipped > 0 {
+                    note += " · " + String(localized: "\(result.skipped) layer(s) skipped")
+                }
+                if result.downgradedTo8Bit {
+                    note += " · " + String(localized: "8-bit output")
+                }
+                flash(note)
+                return true
+            } catch {
+                flash(String(localized: "OpenRaster export failed: \(error.localizedDescription)"))
+                return false
+            }
+        }
         if format.lowercased() == "psd" {
             do {
                 let result = try PSDWriter.export(document: document, to: url)

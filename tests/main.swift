@@ -31952,6 +31952,253 @@ func testAudioMixCore() {
 }
 testAudioMixCore()
 
+// ---------- OpenRasterCore（v0.9.29 ⑥-1）----------
+
+func testOpenRasterCore() {
+    // 混合模式双向映射。
+    let mapped: [(ImageEditorBlend, String)] = [
+        (.normal, "svg:normal"), (.darken, "svg:darken"), (.multiply, "svg:multiply"),
+        (.colorBurn, "svg:color-burn"), (.lighten, "svg:lighten"), (.screen, "svg:screen"),
+        (.colorDodge, "svg:color-dodge"), (.overlay, "svg:overlay"),
+        (.softLight, "svg:soft-light"), (.hardLight, "svg:hard-light"),
+        (.difference, "svg:difference"), (.exclusion, "svg:exclusion"),
+        (.hue, "svg:hue"), (.saturation, "svg:saturation"), (.color, "svg:color"),
+        (.luminosity, "svg:luminosity"), (.add, "svg:plus-lighter"),
+    ]
+    check("ORA 混合：17 个可映射模式双向一致",
+          mapped.allSatisfy { blend, op in
+              OpenRasterCore.compositeOp(for: blend) == op
+                  && OpenRasterCore.blend(forCompositeOp: op).blend == blend
+                  && OpenRasterCore.blend(forCompositeOp: op).warning == nil
+          })
+    let unsupported: [ImageEditorBlend] = [
+        .linearBurn, .subtract, .divide, .vividLight, .linearLight, .pinLight, .hardMix,
+    ]
+    check("ORA 混合：7 个无标准模式导出回落 normal",
+          unsupported.allSatisfy { OpenRasterCore.compositeOp(for: $0) == "svg:normal" })
+    let unknown = OpenRasterCore.blend(forCompositeOp: "svg:made-up")
+    check("ORA 混合：未知导入 op 回落 normal + warning",
+          unknown.blend == .normal && unknown.warning != nil)
+    check("ORA 混合：空 op 视作 normal",
+          OpenRasterCore.blend(forCompositeOp: "").blend == .normal
+              && OpenRasterCore.blend(forCompositeOp: "").warning == nil)
+
+    // 路径/名称安全。
+    check("ORA 路径：合法 data PNG 通过（扩展大小写不敏感）",
+          OpenRasterCore.sanitizedDataPath("data/layer-1.png") == "data/layer-1.png"
+              && OpenRasterCore.sanitizedDataPath("data/A.PNG") == "data/A.PNG")
+    check("ORA 路径：拒绝非 data/绝对/反斜杠/.. /非 png/冒号",
+          OpenRasterCore.sanitizedDataPath("../x.png") == nil
+              && OpenRasterCore.sanitizedDataPath("/data/x.png") == nil
+              && OpenRasterCore.sanitizedDataPath("data\\x.png") == nil
+              && OpenRasterCore.sanitizedDataPath("data/../x.png") == nil
+              && OpenRasterCore.sanitizedDataPath("data/./x.png") == nil
+              && OpenRasterCore.sanitizedDataPath("data//x.png") == nil
+              && OpenRasterCore.sanitizedDataPath("data/x.jpg") == nil
+              && OpenRasterCore.sanitizedDataPath("data/x.png:stream") == nil
+              && OpenRasterCore.sanitizedDataPath(nil) == nil
+              && OpenRasterCore.sanitizedDataPath("") == nil)
+    check("ORA zip：条目路径安全校验",
+          OpenRasterCore.isSafeZipEntry("data/layer-1.png")
+              && OpenRasterCore.isSafeZipEntry("data/")
+              && !OpenRasterCore.isSafeZipEntry("../evil")
+              && !OpenRasterCore.isSafeZipEntry("/abs")
+              && !OpenRasterCore.isSafeZipEntry("a\\b")
+              && !OpenRasterCore.isSafeZipEntry("a/../b")
+              && !OpenRasterCore.isSafeZipEntry("a//b")
+              && !OpenRasterCore.isSafeZipEntry(""))
+    let longName = String(repeating: "x", count: 200)
+    check("ORA 名称：trim/截断 120/空回落 Layer",
+          OpenRasterCore.sanitizedLayerName("  Title  ") == "Title"
+              && OpenRasterCore.sanitizedLayerName(longName).count == 120
+              && OpenRasterCore.sanitizedLayerName("   ") == "Layer")
+    check("ORA XML：属性转义",
+          OpenRasterCore.escapeXML(#"A&B <C> "D" 'E'"#) == "A&amp;B &lt;C&gt; &quot;D&quot; &apos;E&apos;")
+
+    // 构建/解析往返（嵌套组、隐藏、透明度、坐标、混合）。
+    func makeNodes() -> [OpenRasterCore.Node] {
+        var child = OpenRasterCore.Node(kind: .layer, name: "Title <1>",
+                                        src: "data/layer-1.png",
+                                        x: 12, y: -4, opacity: 0.5,
+                                        visible: false, compositeOp: "svg:multiply")
+        child.children = []
+        var second = OpenRasterCore.Node(kind: .layer, name: "BG",
+                                         src: "data/layer-2.png",
+                                         x: 0, y: 0, opacity: 1,
+                                         visible: true, compositeOp: "svg:normal")
+        second.children = []
+        var group = OpenRasterCore.Node(kind: .group, name: "Header",
+                                        opacity: 0.8, visible: true)
+        group.children = [child, second]
+        return [group]
+    }
+    let xml = OpenRasterCore.stackXML(width: 800, height: 600, name: "report",
+                                      nodes: makeNodes())
+    check("ORA XML：包含声明/根/嵌套 stack/layer 属性",
+          xml.contains("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+              && xml.contains("<image version=\"0.0.3\" w=\"800\" h=\"600\" name=\"report\">")
+              && xml.contains("composite-op=\"svg:multiply\"")
+              && xml.contains("visibility=\"hidden\"")
+              && xml.contains("opacity=\"0.5\""))
+    if let data = xml.data(using: .utf8) {
+        do {
+            let parsedDoc = try OpenRasterCore.parseDocument(data)
+            let parsed = try OpenRasterCore.parseStackXML(data, canvasWidth: 800,
+                                                          canvasHeight: 600)
+            check("ORA XML：构建 → 解析往返保留结构与属性",
+                  parsedDoc.width == 800 && parsedDoc.height == 600
+                      && parsedDoc.name == "report"
+                      && parsed == parsedDoc.stack
+                      && parsed.nodes == makeNodes(),
+                  "\(parsed)")
+        } catch {
+            check("ORA XML：构建 → 解析往返保留结构与属性", false, "\(error)")
+        }
+        do {
+            _ = try OpenRasterCore.parseStackXML(data, canvasWidth: 100, canvasHeight: 100)
+            check("ORA XML：画布尺寸不匹配拒绝", false)
+        } catch OpenRasterCore.Failure.canvasMismatch {
+            check("ORA XML：画布尺寸不匹配拒绝", true)
+        } catch {
+            check("ORA XML：画布尺寸不匹配拒绝", false, "\(error)")
+        }
+    } else {
+        check("ORA XML：构建 → 解析往返保留结构与属性", false)
+    }
+
+    // 解析错误边界。
+    func parseFails(_ xml: String, _ expected: OpenRasterCore.Failure) -> Bool {
+        do {
+            _ = try OpenRasterCore.parseDocument(Data(xml.utf8))
+            return false
+        } catch let failure as OpenRasterCore.Failure {
+            return failure == expected
+        } catch {
+            return false
+        }
+    }
+    check("ORA XML：非法根/缺 canvas 拒绝",
+          parseFails("<image w=\"100\" h=\"100\"><foo/></image>", .unknownElement("foo"))
+              && parseFails("<image w=\"0\" h=\"100\"><stack/></image>", .missingCanvas)
+              && parseFails("<other/>", .unknownElement("other")))
+    check("ORA XML：缺 name/src/非法 x/src 拒绝",
+          parseFails("<image w=\"10\" h=\"10\"><stack><layer src=\"data/a.png\"/></stack></image>",
+                     .missingName("layer"))
+              && parseFails("<image w=\"10\" h=\"10\"><stack><layer name=\"A\"/></stack></image>",
+                            .missingSource("A"))
+              && parseFails("<image w=\"10\" h=\"10\"><stack><layer name=\"A\" src=\"../a.png\"/></stack></image>",
+                            .unsafePath("../a.png"))
+              && parseFails("<image w=\"10\" h=\"10\"><stack><layer name=\"A\" src=\"data/a.png\" x=\"bad\"/></stack></image>",
+                            .malformedXML("invalid x")))
+    check("ORA XML：空 stack 可解析，未知 op 带 warning",
+          (try? OpenRasterCore.parseDocument(Data("<image w=\"10\" h=\"10\"><stack/></image>".utf8)))?.stack.nodes.isEmpty == true
+              && (try? OpenRasterCore.parseStackXML(Data(
+                "<image w=\"10\" h=\"10\"><stack><layer name=\"A\" src=\"data/a.png\" composite-op=\"weird\"/></stack></image>".utf8)))?
+                .warnings.count == 1)
+    check("ORA XML：超大画布拒绝（>100MP）",
+          parseFails("<image w=\"20000\" h=\"6000\"><stack/></image>", .tooManyPixels))
+    var malformedRejected = false
+    do {
+        _ = try OpenRasterCore.parseDocument(Data("<image w=\"10\" h=\"10\"><stack>".utf8))
+    } catch let failure as OpenRasterCore.Failure {
+        if case .malformedXML = failure { malformedRejected = true }
+    } catch {}
+    check("ORA XML：损坏 XML 拒绝", malformedRejected)
+    // 深度/层数用生成 XML 断言（错误文案精确比对较脆，只断言抛 Failure）。
+    var deep = "<image w=\"10\" h=\"10\"><stack>"
+    for _ in 0..<10 { deep += "<stack name=\"G\">" }
+    deep += "<layer name=\"L\" src=\"data/a.png\"/>"
+    for _ in 0..<10 { deep += "</stack>" }
+    deep += "</stack></image>"
+    var many = "<image w=\"10\" h=\"10\"><stack>"
+    for i in 0..<101 { many += "<layer name=\"L\(i)\" src=\"data/l.png\"/>" }
+    many += "</stack></image>"
+    func parseRejected(_ data: Data, _ expected: OpenRasterCore.Failure) -> Bool {
+        do {
+            _ = try OpenRasterCore.parseDocument(data)
+            return false
+        } catch let failure as OpenRasterCore.Failure {
+            return failure == expected
+        } catch {
+            return false
+        }
+    }
+    check("ORA XML：深度 >8 与层数 >100 分别拒绝",
+          parseRejected(Data(deep.utf8), .tooDeep)
+              && parseRejected(Data(many.utf8), .tooManyLayers))
+
+    // 导入计划。
+    let stack = OpenRasterCore.Stack(
+        name: "Root",
+        nodes: makeNodes(),
+        warnings: [])
+    do {
+        let plan = try OpenRasterCore.planImport(stack: stack, canvasWidth: 800,
+                                                 canvasHeight: 600)
+        let layers = plan.manifest.layers
+        let groups = plan.manifest.groups
+        check("ORA 导入计划：组/图层/名称/可见/透明度/混合/偏移映射",
+              layers.count == 2 && groups.count == 1
+                  && layers[0].name == "Title <1>"
+                  && layers[0].visible == false
+                  && abs(layers[0].opacity - 0.5) < 1e-9
+                  && layers[0].blend == ImageEditorBlend.multiply.rawValue
+                  && layers[0].offsetX == 12 && layers[0].offsetY == -4
+                  && layers[0].groupID == groups[0].id
+                  && layers[1].name == "BG" && layers[1].groupID == groups[0].id
+                  && plan.manifest.canvasWidth == 800
+                  && plan.manifest.canvasHeight == 600
+                  && plan.manifest.validationError() == nil,
+              "\(layers.map { ($0.name, $0.blend, $0.offsetX) })")
+        check("ORA 导入计划：layerSources 对齐每个图层",
+              plan.layerSources[layers[0].id] == "data/layer-1.png"
+                  && plan.layerSources[layers[1].id] == "data/layer-2.png")
+        if let round = try? JSONEncoder().encode(plan.manifest),
+           let back = try? JSONDecoder().decode(ImageEditorProjectManifest.self, from: round) {
+            check("ORA 导入计划：manifest 编解码往返", back == plan.manifest)
+        } else {
+            check("ORA 导入计划：manifest 编解码往返", false)
+        }
+    } catch {
+        check("ORA 导入计划：组/图层/名称/可见/透明度/混合/偏移映射", false, "\(error)")
+    }
+    func planRejected(_ stack: OpenRasterCore.Stack, width: Double, height: Double,
+                      _ expected: OpenRasterCore.Failure) -> Bool {
+        do {
+            _ = try OpenRasterCore.planImport(stack: stack, canvasWidth: width,
+                                              canvasHeight: height)
+            return false
+        } catch let failure as OpenRasterCore.Failure {
+            return failure == expected
+        } catch {
+            return false
+        }
+    }
+    let badStackCases = [
+        planRejected(OpenRasterCore.Stack(name: nil, nodes: [], warnings: []),
+                     width: 10, height: 10, .emptyStack),
+        planRejected(OpenRasterCore.Stack(name: nil, nodes: [
+            OpenRasterCore.Node(kind: .layer, name: "A", src: "../a.png"),
+        ], warnings: []), width: 10, height: 10, .unsafePath("../a.png")),
+        planRejected(stack, width: 20000, height: 6000, .tooManyPixels),
+    ]
+    check("ORA 导入计划：空栈/不安全 src/超大画布拒绝", badStackCases.allSatisfy { $0 })
+
+    // 入库规则：隐藏层保留、缩进名/透明层保留。
+    let hiddenData = Data("<image w=\"100\" h=\"100\" name=\"Root\"><stack name=\"Top\"><layer name=\"Hidden\" src=\"data/h.png\" visibility=\"hidden\" opacity=\"2\"/></stack></image>".utf8)
+    if let parsedHidden = try? OpenRasterCore.parseStackXML(hiddenData) {
+        let hidden = parsedHidden.nodes.first
+        check("ORA 解析：隐藏层保留且 opacity >1 钳制、root stack 名保留",
+              parsedHidden.name == "Top" && hidden?.visible == false
+                  && hidden?.opacity == 1 && hidden?.name == "Hidden")
+    } else {
+        check("ORA 解析：隐藏层保留且 opacity >1 钳制、root stack 名保留", false)
+    }
+    check("ORA 解析：stack.xml >2MB 拒绝",
+          (try? OpenRasterCore.parseDocument(Data(repeating: 65, count: OpenRasterCore.maxStackBytes + 1))) == nil)
+}
+testOpenRasterCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

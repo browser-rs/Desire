@@ -166759,6 +166759,118 @@
           }
         }
       }
+    },
+    "Exported OpenRaster with %lld layer(s)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 OpenRaster，共 %lld 个图层"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已匯出 OpenRaster，共 %lld 個圖層"
+          }
+        }
+      }
+    },
+    "OpenRaster export failed: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 导出失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 匯出失敗：%@"
+          }
+        }
+      }
+    },
+    "OpenRaster import failed: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 导入失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 匯入失敗：%@"
+          }
+        }
+      }
+    },
+    "OpenRaster imported with %lld warning(s)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 导入完成，有 %lld 个警告"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 匯入完成，有 %lld 個警告"
+          }
+        }
+      }
+    },
+    "Export as OpenRaster…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出为 OpenRaster…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出為 OpenRaster…"
+          }
+        }
+      }
+    },
+    "OpenRaster: layered PNG stack (stack.xml); adjustment layers are skipped and unsupported blend modes fall back to normal.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster：分层 PNG 压缩包（stack.xml）；调整图层会跳过，不支持的混合模式回退为正常。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster：分層 PNG 壓縮包（stack.xml）；調整圖層會略過，不支援的混合模式退回為正常。"
+          }
+        }
+      }
+    },
+    "ORA": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ORA"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ORA"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,6 +1,6 @@
 # v0.9.33 规划稿（2026-12-17）—— 追得到因 · 补得上缺 · 续得下去
 
-> **状态**：**已实施完成待发版**（2026-12-17）。七主题七项（B-01/A-02/F-03/W-03/V-04/I-05/W-06）全部在 `feat/v0.9.33` 落地并各自提交；实施结果、偏差与验收数字见文末 §14；**未发版**，等用户明确说「发」后再走 release-gates/release。
+> **状态**：**已发版**（2026-12-17，tag `v0.9.33` → `35672d0f` / 构建 **674**；闸门回执 `d5b9880e`；本地双架构稳定签名发布）。七主题七项（B-01/A-02/F-03/W-03/V-04/I-05/W-06）全部落地并各自提交；实施结果、偏差与验收数字见 §14，发版记录见 §14.1。
 > **主题（七大主题全覆盖）**：① 浏览器基础 **B-01**；② Agent 基础 **A-02**；③ 浏览器 + Agent 融合 **F-03**；④ 替人干活与后台自动化 **W-03（P0 旗舰）**（并含与⑦共用的 **W-06** 批处理闭环）；⑤ VideoPro **V-04**；⑥ ImagePro **I-05**；⑦ 办公能力 **W-06**。
 > **参考文档的定位**：`docs/ANALYSIS-*.md`、`docs/IMPROVEMENT-ANALYSIS-2026-12-16.md`、`docs/ROADMAP-BACKLOG.md` 只作为**取项与方向辅助参考**，不是事实结论、不是固定范围、也不是交付承诺；其中“MISSING/候选”均可能已过时或已实现。进入本稿的每一项都以当前源码、桥/工具面与可自动验证的产物为准；分析报告原文不改写，实施/收口后仅追加链接。**合理但本版未取的候选不丢弃**：全部保留在候补池并按真实样本/证据逐步排入后续迭代，见 §12。
 > **基线**：v0.9.32 已发版（2026-12-17，tag `v0.9.32` → `7483fe63` / 构建 **673**；闸门回执 `da03b030`，Release 已发布）；本稿源码事实复核基线为 `main` / `7483fe63`。行号会随实现漂移，进入实施前按类型/API/字符串重新查仓。
@@ -529,3 +529,16 @@
 - 验证观察（环境/存量，不属本版改动）：`video-pro-e2e` 全量 201/202，唯一失败为「代理删除后预览回退原片」（未改动代理/预览路径）；`imagepro --section tools --allow-inactive` 39/40，唯一失败为合成事件裁剪框拖拽（`--allow-inactive` 前台依赖）；`job-chain` 界面退出菜单步骤在锁屏/无前台时偶发失败（核心链与 E82 均通过）。最终发版前按用户「发」再走完整发版闸门；本版单测/定向/回归通过不等同发版。
 
 **最终本地验收**：`tests/run.sh` **8119/0**（含三语本地化、What's New 最新 0.9.33、约定/路由/定向登记静态闸门、纯逻辑单测）；Debug 构建 0 警告（clean 复验见收口记录）；未执行发版闸门/Release 双架构构建；无新同步域/无新 Agent 工具名/源文件与用户偏好未触碰。
+
+### 14.1 发版记录（2026-12-17）
+
+- 用户明确说「发」。`feat/v0.9.33`（`636292ea`）已 ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.33` 回执提交 **`d5b9880e`**（`releaseBuild=passed` 增量 Release 构建零警告、`smoke=passed` 48/48；harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.33` 从 main 创建并推送 `release/v0.9.33`，冻结提交 **`35672d0f`**（版本 0.9.33 / 构建 **674**；CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8119/0**（本地化 8492 键三语齐全、What's New 39 条最新 0.9.33、静态闸门全过）、`check-rust.sh`（fmt/clippy -D warnings/test）全过、闸门回执校验通过。
+- `release-local.sh` 用稳定证书 `Desire Local Signing`（cert root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）完成双架构 Release 构建（arm64/x86_64 均 **0 警告**）、签名、打包、上传与回验：
+  - arm64 `Desire-v0.9.33-macos-arm64.zip` **71,666,044 B** SHA-256 `a1c325aa54fb89a3f6e973433e50ff4ef5743e3fdc0bdd5c5a8a5ce7182492ab`
+  - x86_64 `Desire-v0.9.33-macos-x86_64.zip` **75,059,977 B** SHA-256 `723b2529d6e6da03cc9d2a6ef0306063f6e7607832b8f70eeb9197553080060d`
+  - `SHASUMS256.txt` **195 B** SHA-256 `6ac16f9d8d2f6dcf733f30eca79dd303355e2904c0ef6b3248c1be1c5b132704`
+  - `rollout.json` **35 B** SHA-256 `f6171b3b84515886c79d3aa04ab52f9d8901398077a28526db4597819bc10a57`
+  - 远端资产 digest 与本地/三方一致；arm64 解包版本/架构通过；x86_64 解包版本/架构/sidecar x86_64 通过（本机无 Rosetta 跳过 x86_64 sidecar 执行握手，架构与签名已校验）；差量包未构建（可选）。
+- tag `v0.9.33` 指向 `35672d0f`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.33 ；`release/v0.9.33` 已 ff 合回 `main` 并推送（回填前 main = `35672d0f`）；发版回填提交见 `AGENT-HISTORY.md` v0.9.33 发版记录。
+- 发版后清理隔离偏好域（`defaults delete me.siwi.Desire.automation`），核对用户 `me.siwi.Desire aiActiveProfileID` 仍为 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`、无残留 dev/fake/xcodebuild 进程；未改 `/Applications/Desire.app`。

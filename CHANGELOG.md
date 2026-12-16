@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.29] - 2026-12-16
 ### Added
 
 - **工作流 2.4：Webhook 触发（v0.9.29 ③-1，旗舰）**：工作流可启用本地回环 Webhook（`/workflow-hook/<token>`，16KB body 上限、JSON 键 = 输入名、值不落盘/日志、单工作流单飞 + 全局 4 并发、202 Accepted 异步离屏运行并记 `trigger="webhook"` 历史）；敏感步骤/敏感输入/跨标签步骤预检拒绝启用，编辑后自动降级；面板 `Webhook…` 弹层支持启用/复制 URL/轮换 token；桥 `GET/POST /workflow/webhook` 与 `workflowwebhook` 快照；harness `WorkflowWebhookCore`、`workflow-webhook` 31/31。

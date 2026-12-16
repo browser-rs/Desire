@@ -3111,6 +3111,18 @@
           "timeout": 300
         }
       ]
+    },
+    "tab-lifecycle": {
+      "what": "标签生命周期只读状态（v0.9.33 B-01）：/tabs/lifecycle 顺序/id/计数守恒、挂起 waitingActivation/waitingNewTab、激活 active、读取/快照零意外懒建、受控重启恢复等待激活、tablifecycle 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/tab-lifecycle-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

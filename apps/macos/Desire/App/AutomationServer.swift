@@ -397,6 +397,7 @@ final class AutomationServer {
         ep("POST", "/new-tab", "Open a tab (optionally incognito / in a named container)", params: ["url?:string", "incognito?:bool", "container?:string"], example: #"-d '{"url":"https://example.com","incognito":true}'"#)
         ep("POST", "/close-tab", "Close tab (last tab closes its window)", params: ["index?:int"], example: "-d '{\"index\":1}'")
         ep("POST", "/switch-tab", "Select tab", params: ["index:int"], example: "-d '{\"index\":0}'")
+        ep("GET", "/tabs/lifecycle", "Read-only tab lifecycle snapshot (v0.9.33 B-01): loaded/active/background/waitingActivation/waitingNewTab/crashed per tab + counts; never creates a web view", example: "…/tabs/lifecycle")
         ep("GET", "/page/text", "Visible page text (≤20k chars)", params: ["index?:int"], example: "…/page/text?index=0")
         ep("GET", "/page/url", "url/title/isLoading/zoom/error", params: ["index?:int"], example: "…/page/url")
         ep("GET", "/page/timing", "Navigation timing (ttfb/load/protocol)", params: ["index?:int"], example: "…/page/timing")
@@ -4189,6 +4190,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.framesState())
             case ("GET", "/tabs/resources"):
                 return try Self.json(Self.tabResources())
+            case ("GET", "/tabs/lifecycle"):
+                guard let manager = TabSessionCoordinator.shared.activeTabManager else {
+                    return try Self.json(["ok": false, "code": "no-window",
+                                          "error": "no active window"])
+                }
+                return try Self.json(TabLifecycleCore.bridgeJSON(manager.lifecycleReport()))
             case ("GET", "/tabs/links"):
                 return try Self.json(Self.tabLinks(format: query["format"]))
             case ("POST", "/windows/focus"):
@@ -10705,6 +10712,63 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "tablifecycle" {
+            let a = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+                      isSelected: true, isSuspended: false, hasLiveWebView: true,
+                      isLoading: false, isOnNewTabPage: false,
+                      urlString: "https://example.com/report"),
+                title: "周报 · 阅读", url: "https://example.com/report")
+            let b = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!,
+                      isSelected: false, isSuspended: true, hasLiveWebView: false,
+                      isLoading: false, isOnNewTabPage: false,
+                      hasSavedState: true, savedURL: "https://docs.example.com/guide",
+                      urlString: "https://docs.example.com/guide"),
+                title: "文档指南", url: "https://docs.example.com/guide")
+            let c = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!,
+                      isSelected: false, isSuspended: true, hasLiveWebView: false,
+                      isLoading: false, isOnNewTabPage: true),
+                title: "新标签页", url: "")
+            let d = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000004")!,
+                      isSelected: false, isSuspended: false, hasLiveWebView: true,
+                      isLoading: false, isOnNewTabPage: false,
+                      urlString: "https://app.example.com", crashed: true),
+                title: "崩溃页", url: "https://app.example.com")
+            let report = TabLifecycleCore.report(
+                inputs: [a, b, c, d], selectedIndex: 0,
+                now: Date(timeIntervalSince1970: 1_800_000_000))
+            let size = NSSize(width: max(520, width ?? 620), height: max(360, height ?? 430))
+            let host = NSHostingView(
+                rootView: AnyView(TabLifecycleSheet(report: report, onActivate: { _ in })
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_tablifecycle_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "total": report.summary.total, "loaded": report.summary.loaded,
+                    "waitingActivation": report.summary.waitingActivation,
+                    "waitingNewTab": report.summary.waitingNewTab,
+                    "crashed": report.summary.crashed]
+        }
         if name == "sheetformulastatus" {
             let summary = SpreadsheetFormulaCore.Summary(
                 formulaCount: 3, sharedCount: 1, arrayCount: 1,

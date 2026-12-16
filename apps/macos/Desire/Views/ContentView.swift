@@ -243,7 +243,8 @@ struct ContentView: View {
                 showReadingList: $showReadingList,
                 showCommandPalette: $showCommandPalette,
                 showAgentPanel: $showAgentPanel,
-                showTabOverview: $showTabOverview
+                showTabOverview: $showTabOverview,
+                showTabLifecycle: $showTabLifecycle
             ),
             actions: .init(
                 newGuestWindow: {
@@ -310,6 +311,8 @@ struct ContentView: View {
     @State var showTabSwitcher = false
     /// 全窗口标签概览（0.2.19）：Safari ⇧⌘\ 式缩略图网格。
     @State var showTabOverview = false
+    /// 标签生命周期摘要（v0.9.33 B-01）：只读快照，不触发懒建。
+    @State var showTabLifecycle = false
     /// 最近关闭标签面板（v0.8.11 标签快照恢复）。
     @State var showRecentlyClosed = false
     @State var showSidebar = false
@@ -574,9 +577,16 @@ struct ContentView: View {
             SpellCheckPanel(request: request)
         }
 
+        .sheet(isPresented: $showTabLifecycle) {
+            TabLifecycleSheet(
+                report: tabManager.lifecycleReport(),
+                onActivate: { index in
+                    tabManager.selectTab(at: index)
+                    showTabLifecycle = false
+                })
+        }
         .sheet(isPresented: $showRecentlyClosed) {
-            RecentlyClosedPanel(
-                tabManager: tabManager,
+            RecentlyClosedPanel(                tabManager: tabManager,
                 settings: settings,
                 contentBlocker: contentBlocker,
                 videoAdBlocker: videoAdBlocker,
@@ -855,7 +865,11 @@ struct ContentView: View {
                                       autoPlayPolicy: settings.autoPlayPolicy,
                                       newTabPosition: settings.newTabPosition)
                 },
-                onClose: { showTabOverview = false }
+                onClose: { showTabOverview = false },
+                onShowLifecycle: {
+                    showTabOverview = false
+                    showTabLifecycle = true
+                }
             )
             .transition(.opacity)
         }

@@ -808,6 +808,40 @@ class TabManager: ObservableObject {
         return tabs[selectedIndex]
     }
 
+    /// 只读标签生命周期快照（v0.9.33 B-01）：只访问不会创建 webview 的属性，
+    /// 供 `/tabs/lifecycle` 与状态 Sheet 使用。
+    func lifecycleReport(now: Date = Date()) -> TabLifecycleCore.Report {
+        let selected = selectedIndex
+        let inputs = tabs.enumerated().map { index, tab -> TabLifecycleCore.RowInput in
+            let existingURL = tab.browser.existingWebView?.url?.absoluteString
+            let liveURL = existingURL ?? tab.urlString
+            let saved = tab.suspendedURL?.absoluteString
+            let displayURL: String
+            if tab.browser.hasLiveWebView {
+                displayURL = liveURL
+            } else if tab.isSuspended {
+                displayURL = saved ?? tab.urlString
+            } else {
+                displayURL = liveURL
+            }
+            let input = TabLifecycleCore.Input(
+                id: tab.id,
+                isSelected: index == selected,
+                isSuspended: tab.isSuspended,
+                hasLiveWebView: tab.browser.hasLiveWebView,
+                isLoading: tab.isLoading,
+                isOnNewTabPage: tab.isOnNewTabPage,
+                hasSavedState: tab.suspendedInteractionState != nil,
+                savedURL: saved,
+                urlString: tab.urlString,
+                crashed: tab.browser.contentProcessCrashed)
+            return TabLifecycleCore.RowInput(
+                input, title: tab.displayTitle, url: displayURL,
+                pinned: tab.isPinned, incognito: tab.isIncognito)
+        }
+        return TabLifecycleCore.report(inputs: inputs, selectedIndex: selected, now: now)
+    }
+
     /// 多窗口 Agent 的窗口标识：跟随选中标签标题（NSWindow.title 未被
     /// SwiftUI 场景维护——用它做稳定可读的窗口名）。
     var windowTitle: String { selectedTab?.displayTitle ?? "新标签页" }

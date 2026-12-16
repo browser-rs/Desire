@@ -125,6 +125,7 @@ struct AppCommands: Commands {
             Divider()
             Button("Tab Overview") { postCommand(.toggleTabOverview) }
                 .keyboardShortcut(binding("tabOverview", "\\", [.command, .shift]))
+            Button("Tab Lifecycle…") { postCommand(.showTabLifecycle) }
             Button("Split View") { postCommand(.toggleSplitView) }
                 .keyboardShortcut(binding("toggleSplitView", "\\", [.option, .command]))
             Divider()

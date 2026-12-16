@@ -34328,6 +34328,74 @@ func testVideoPreviewLifecycleCore() {
               && json["consistent"] as? Bool == true
               && json["discardedReleased"] as? Int == 0, "\(json)")
 }
+// ---------- TabLifecycleCore（v0.9.33 B-01） ----------
+
+func testTabLifecycleCore() {
+    let unselected = TabLifecycleCore.Input(isSelected: false, isSuspended: false,
+                                           hasLiveWebView: true, isLoading: false,
+                                           isOnNewTabPage: false, urlString: "https://example.com")
+    check("标签生命周期：后台存活 -> backgroundLoaded",
+          TabLifecycleCore.decide(unselected) == .backgroundLoaded)
+    var loading = unselected
+    loading.isLoading = true
+    check("标签生命周期：后台加载 -> backgroundLoading",
+          TabLifecycleCore.decide(loading) == .backgroundLoading)
+    let selected = TabLifecycleCore.Input(isSelected: true, isSuspended: false,
+                                          hasLiveWebView: true, isLoading: false,
+                                          isOnNewTabPage: false, urlString: "https://example.com")
+    check("标签生命周期：选中存活 -> active", TabLifecycleCore.decide(selected) == .active)
+    var selectedLoading = selected
+    selectedLoading.isLoading = true
+    check("标签生命周期：选中加载 -> activeLoading",
+          TabLifecycleCore.decide(selectedLoading) == .activeLoading)
+    let waiting = TabLifecycleCore.Input(isSelected: false, isSuspended: true,
+                                         hasLiveWebView: false, isLoading: false,
+                                         isOnNewTabPage: false, hasSavedState: true,
+                                         savedURL: "https://docs.example.com", urlString: "")
+    check("标签生命周期：挂起有保存状态 -> waitingActivation",
+          TabLifecycleCore.decide(waiting) == .waitingActivation)
+    let blank = TabLifecycleCore.Input(isSelected: false, isSuspended: true,
+                                       hasLiveWebView: false, isLoading: false,
+                                       isOnNewTabPage: true)
+    check("标签生命周期：挂起空白新标签 -> waitingNewTab",
+          TabLifecycleCore.decide(blank) == .waitingNewTab)
+    var crashed = selected
+    crashed.crashed = true
+    check("标签生命周期：crashed 优先于其它状态",
+          TabLifecycleCore.decide(crashed) == .crashed)
+    let idA = UUID(), idB = UUID()
+    let report = TabLifecycleCore.report(inputs: [
+        .init(.init(id: idA, isSelected: true, hasLiveWebView: true,
+                    isOnNewTabPage: false, urlString: "https://example.com/a"),
+              title: "A", url: "https://example.com/a"),
+        .init(.init(id: idB, isSuspended: true, hasLiveWebView: false,
+                    isOnNewTabPage: false, hasSavedState: true,
+                    savedURL: "https://example.com/b", urlString: ""),
+              title: "B", url: "https://example.com/b"),
+        .init(.init(id: idB, isSelected: false, hasLiveWebView: true,
+                    isOnNewTabPage: false, urlString: "https://example.com/dup"),
+              title: "dup", url: "https://example.com/dup"),
+    ], selectedIndex: 0, now: Date(timeIntervalSince1970: 10))
+    check("标签生命周期：计数恒等 + 重复 id 去重 + host 派生",
+          report.summary.total == 2 && report.summary.loaded == 1
+              && report.summary.active == 1 && report.summary.waiting == 1
+              && report.summary.waitingActivation == 1
+              && report.tabs.first?.host == "example.com"
+              && report.tabs.count == 2
+              && report.summary.total == report.summary.loaded + report.summary.waiting + report.summary.crashed,
+          "\(report.summary)")
+    let empty = TabLifecycleCore.report(inputs: [], selectedIndex: 0)
+    check("标签生命周期：空报告安全",
+          empty.tabs.isEmpty && empty.summary.total == 0 && empty.summary.loaded == 0)
+    let json = TabLifecycleCore.bridgeJSON(report)
+    let raw = (try? JSONSerialization.data(withJSONObject: json))
+        .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    check("标签生命周期：桥 JSON 有 summary/tabs 且无 sessionState 字节",
+          raw.contains("\"waitingActivation\"") && raw.contains("\"summary\"")
+              && !raw.contains("sessionState") && !raw.contains("interactionState"))
+}
+
+testTabLifecycleCore()
 testPrivacyScopeCore()
 testImageExportIntegrityCore()
 testPDFRedactionVerifyCore()

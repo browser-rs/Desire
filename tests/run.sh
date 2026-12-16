@@ -47,6 +47,7 @@ SOURCES=(
   apps/macos/Desire/Features/Downloads/RustDownloadCheckpoint.swift
   apps/macos/Desire/Features/Settings/ProxyEvent.swift
   apps/macos/Desire/Features/Tabs/TabGroupCluster.swift
+  apps/macos/Desire/Features/Tabs/TabLifecycleCore.swift
   apps/macos/Desire/Features/Tabs/WindowSnapshot.swift
   apps/macos/Desire/Features/Tabs/WindowRestoreCore.swift
   apps/macos/Desire/Features/Tabs/TabLinkList.swift

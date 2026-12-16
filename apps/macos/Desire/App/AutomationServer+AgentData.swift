@@ -1298,8 +1298,8 @@ extension AutomationServer {
         ["ok": true, "workflows": WorkflowStore.shared.workflows.map(workflowSummary)]
     }
 
-    /// 工作流 Webhook 状态/开关/轮换（v0.9.29 ③-1）。不返回 token 本身；
-    /// URL 只在该工作流启用且监听器就绪时给出。
+    /// 工作流 Webhook 状态/开关/URL 轮换/签名管理（v0.9.29 ③-1；v0.9.30 ④-1）。
+    /// 不返回 token 或密钥明文；只给短指纹、宽限到期和最近一次本机认证失败原因。
     static func workflowWebhookStatus(_ workflow: Workflow) -> [String: Any] {
         let blocked = WorkflowWebhookCore.preflightFailure(for: workflow)
         let enabled = workflow.webhook?.enabled == true && blocked == nil
@@ -1317,16 +1317,54 @@ extension AutomationServer {
             row["preparing"] = true
         }
         if let error = WebhookTriggerServer.shared.error { row["listenerError"] = error }
+        let snapshot = WorkflowWebhookSigningCore.status(
+            for: workflow.webhook,
+            keys: AppSecretsVault.shared.workflowWebhookKeysSnapshot(),
+            now: Date())
+        row["signingEnabled"] = snapshot.signingEnabled
+        row["authMode"] = snapshot.authMode
+        row["requireTimestamp"] = snapshot.requireTimestamp
+        row["secretState"] = snapshot.secretState
+        if let hint = snapshot.secretHint { row["secretHint"] = hint }
+        if let previous = snapshot.previousSecretHint {
+            row["previousSecretHint"] = previous
+        }
+        if let expires = snapshot.previousSecretExpiresAt {
+            row["previousSecretExpiresAt"] = expires.timeIntervalSince1970
+        }
+        if let failure = WebhookTriggerServer.shared.lastWorkflowAuthFailure(for: workflow.id) {
+            row["lastAuthFailure"] = [
+                "reason": failure.reason,
+                "at": failure.at.timeIntervalSince1970,
+            ]
+        }
         return row
     }
 
-    static func workflowWebhook(body: [String: Any]) -> [String: Any] {
+    /// 监听开关用 enabled:bool；URL 轮换用 rotate:true（兼容旧调用）；
+    /// 签名管理用 action:enable|disable|rotate|retire|set（v0.9.30 ④-1）。
+    /// 完整密钥只在首次 enable 生成新密钥或 rotate/set 成功后回显一次。
+    static func workflowWebhook(body: [String: Any]) async -> [String: Any] {
         guard let workflow = resolveWorkflow(body) else {
             return ["ok": false, "error": "workflow not found"]
         }
         let store = WorkflowStore.shared
         if (body["rotate"] as? Bool) == true {
             _ = store.rotateWebhookToken(workflowID: workflow.id)
+        }
+        var actionOutcome: WorkflowWebhookSigningResult?
+        if let action = Self.string(body, "action") {
+            let grace = (body["graceHours"] as? Int)
+                ?? (body["graceHours"] as? NSNumber)?.intValue
+            let outcome = await store.webhookSigningAction(
+                workflowID: workflow.id, action: action,
+                secret: Self.string(body, "secret"),
+                requireTimestamp: body["requireTimestamp"] as? Bool,
+                graceHours: grace)
+            guard outcome.ok else {
+                return ["ok": false, "error": outcome.reason ?? "could not update signing"]
+            }
+            actionOutcome = outcome
         }
         if let enabled = body["enabled"] as? Bool {
             let outcome = store.setWebhook(workflowID: workflow.id, enabled: enabled)
@@ -1335,7 +1373,14 @@ extension AutomationServer {
             }
         }
         let updated = store.workflows.first(where: { $0.id == workflow.id }) ?? workflow
-        return workflowWebhookStatus(updated)
+        var status = workflowWebhookStatus(updated)
+        if let actionOutcome {
+            if let secret = actionOutcome.revealSecret { status["secret"] = secret }
+            if let grace = actionOutcome.graceHours { status["graceHours"] = grace }
+            if actionOutcome.generatedSecret { status["generatedSecret"] = true }
+            if actionOutcome.previousSecretCleared { status["previousSecretCleared"] = true }
+        }
+        return status
     }
 
     static func workflowSummary(_ workflow: Workflow) -> [String: Any] {
@@ -1376,6 +1421,7 @@ extension AutomationServer {
         let webhookBlocked = WorkflowWebhookCore.preflightFailure(for: workflow)
         row["webhookEnabled"] = workflow.webhook?.enabled == true && webhookBlocked == nil
         row["webhookEligible"] = webhookBlocked == nil
+        row["webhookSigned"] = workflow.webhook?.signingEnabled == true
         if let webhookBlocked { row["webhookBlockedReason"] = webhookBlocked }
         row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
                                                   containerID: workflow.containerID)) { _, new in new }

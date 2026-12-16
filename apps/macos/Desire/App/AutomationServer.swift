@@ -513,8 +513,8 @@ final class AutomationServer {
         ep("POST", "/workflow/start", "Start recording a web workflow on the active tab", example: "-d '{}'")
         ep("POST", "/workflow/stop", "Stop recording and save the workflow", params: ["name:string"], example: #"-d '{"name":"login flow"}'"#)
         ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions with type/choices/min/max + webhookEnabled/webhookEligible — never runtime input values or webhook tokens)", example: "…/workflow/list")
-        ep("GET", "/workflow/webhook", "Workflow webhook status (v0.9.29 ③-1): eligible/enabled/url when listening; accepts id or name", params: ["id?:string", "name?:string"], example: "…/workflow/webhook?name=Load%20more")
-        ep("POST", "/workflow/webhook", "Enable/disable/rotate a workflow webhook (v0.9.29 ③-1): enabled:true requires no sensitive steps/inputs or cross-tab steps; rotate invalidates the old URL immediately", params: ["id?:string", "name?:string", "enabled?:bool", "rotate?:bool"], example: #"-d '{"name":"Load more","enabled":true}'"#)
+        ep("GET", "/workflow/webhook", "Workflow webhook status (v0.9.29 ③-1; v0.9.30 ④-1 signing): eligible/enabled/url + signingEnabled/authMode/requireTimestamp/secretState/secretHint/previousSecretHint/previousSecretExpiresAt/lastAuthFailure; never returns token or secret", params: ["id?:string", "name?:string"], example: "…/workflow/webhook?name=Load%20more")
+        ep("POST", "/workflow/webhook", "Manage a workflow webhook: enabled:true/false toggles listener (needs eligible workflow + signing key when signed); rotate:true replaces the URL token immediately; v0.9.30 ④-1 signing action=enable|disable|rotate|retire|set (+secret for set, requireTimestamp?, graceHours 0-168 default 24 for rotate) stores keys in AppSecretsVault by ref; full secret returned once on generated enable/rotate only, rotate keeps previous key during grace, retire revokes immediately, 401 generic/429 Retry-After/503 never downgrades", params: ["id?:string", "name?:string", "enabled?:bool", "rotate?:bool", "action?:enable|disable|rotate|retire|set", "secret?:string (32-128 hex, for set)", "requireTimestamp?:bool", "graceHours?:int (0-168)"], example: #"-d '{"name":"Load more","action":"enable"}'"#)
         ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected), typed inputs (string/number/boolean/enum/url; canonicalized) and step retries/timeouts; validation failure returns error + errors[code,inputName]; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"limit":"42","enabled":"true"},"values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount|retryCount|timeoutSeconds; null clears timing} | move {from,to} | delete {step|index} | insert {index, kind:..., timing?} | replace {steps:[{kind, selectors?, value?, url?, note?, sensitive?, assertion?, repeatCount?, variableName?, extractMode?, extractAttribute?, retryCount?, timeoutSeconds?}]} (whole array must balance; retryCount 0..3; timeoutSeconds 1..60 only navigate/openTab/waitFor) | inputs {inputs:[{name, description?, defaultValue?, required?, sensitive?, type?:string|number|boolean|enum|url, choices?:[string], minimum?:number, maximum?:number}]} (max 16; sensitive forbids default; typed defaults/ranges validated; enum choices 1–32 unique ≤100 chars; names cannot clash with extract/openTab variables)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"inputs","inputs":[{"name":"order","required":true}]}'"#)
@@ -1729,9 +1729,9 @@ case ("GET", "/state"):
             case ("GET", "/workflow/list"):
                 return try Self.json(Self.workflowList())
             case ("GET", "/workflow/webhook"):
-                return try Self.json(Self.workflowWebhook(body: query))
+                return try Self.json(await Self.workflowWebhook(body: query))
             case ("POST", "/workflow/webhook"):
-                return try Self.json(Self.workflowWebhook(body: body))
+                return try Self.json(await Self.workflowWebhook(body: body))
             case ("POST", "/workflow/run"):
                 return try Self.json(await Self.workflowRun(body: body))
             case ("GET", "/workflow/runs"):
@@ -11574,9 +11574,19 @@ case ("GET", "/state"):
                 webhook: Workflow.Webhook(
                     token: "0123456789abcdef0123456789abcdef", enabled: true))
             let url = "http://127.0.0.1:8797/workflow-hook/" + (fixture.webhook?.token ?? "")
-            let size = NSSize(width: max(420, width ?? 500), height: max(240, height ?? 340))
+            let previewAuth = WorkflowWebhookSigningCore.StatusSnapshot(
+                signingEnabled: true, authMode: "signature", requireTimestamp: true,
+                secretState: "current", secretHint: "a72f",
+                previousSecretHint: "91bc",
+                previousSecretExpiresAt: Date().addingTimeInterval(24 * 3600),
+                previousActive: true)
+            let previewFailure = WorkflowAuthFailureSummary(
+                reason: "stale-timestamp", at: Date())
+            let size = NSSize(width: max(420, width ?? 580), height: max(300, height ?? 720))
             let hostView = NSHostingView(
-                rootView: AnyView(WorkflowWebhookSheet(workflow: fixture, previewURL: url))
+                rootView: AnyView(WorkflowWebhookSheet(
+                    workflow: fixture, previewURL: url, previewAuthStatus: previewAuth,
+                    previewLastAuthFailure: previewFailure))
                     .appAccent(AppAccent.current)
                     .background(Color(nsColor: .windowBackgroundColor))
                     .frame(width: size.width, height: size.height)
@@ -11599,7 +11609,7 @@ case ("GET", "/state"):
             }
             let path = StorageRoot.directory.appendingPathComponent("workflowwebhook-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
-            return ["path": path, "enabled": true, "inputs": 2,
+            return ["path": path, "enabled": true, "signed": true, "inputs": 2,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "filterlists" {

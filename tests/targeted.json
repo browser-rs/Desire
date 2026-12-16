@@ -2919,6 +2919,18 @@
           "timeout": 300
         }
       ]
+    },
+    "workflow-hook-signing": {
+      "what": "工作流 Webhook 签名/防重放/轮换（v0.9.30 ④-1）：默认时间戳签名密钥只回显一次、set/rotate 宽限/retire/零宽限/requireTimestamp 关闭恢复、六类 401 通用体且零执行、错签名不消费重放、重放 401 不执行、429 Retry-After 且重试可用、备份导出剥离 token/secretRef/密钥与导入关闭监听重配密钥后启用、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-hook-signing-e2e.py"
+          ],
+          "timeout": 360
+        }
+      ]
     }
   }
 }

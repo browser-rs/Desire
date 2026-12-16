@@ -167271,6 +167271,870 @@
           }
         }
       }
+    },
+    "32–128 hex secret": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "32–128 位十六进制密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "32–128 位十六進位金鑰"
+          }
+        }
+      }
+    },
+    "A new key is generated and shown once. The previous key remains valid during the grace period.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会生成一个新密钥并只显示一次。上一把密钥在宽限期内仍然有效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會產生新金鑰並只顯示一次。上一把金鑰在寬限期內仍然有效。"
+          }
+        }
+      }
+    },
+    "Accepts 32–128 hexadecimal characters; stored in the app keychain, never in the workflow.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受 32–128 位十六进制字符；保存在应用钥匙串中，不会写入工作流。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受 32–128 位十六進位字元；儲存在應用程式鑰匙圈中，不會寫入工作流程。"
+          }
+        }
+      }
+    },
+    "Authentication failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "认证失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認證失敗"
+          }
+        }
+      }
+    },
+    "Call example": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调用示例"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "呼叫範例"
+          }
+        }
+      }
+    },
+    "Change URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换 URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更換 URL"
+          }
+        }
+      }
+    },
+    "Change URL…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换 URL…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更換 URL…"
+          }
+        }
+      }
+    },
+    "Change webhook URL?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换 Webhook URL？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更換 Webhook URL？"
+          }
+        }
+      }
+    },
+    "Copied call example": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制调用示例"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製呼叫範例"
+          }
+        }
+      }
+    },
+    "Copied signing secret": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製簽章金鑰"
+          }
+        }
+      }
+    },
+    "Copy example": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制示例"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製範例"
+          }
+        }
+      }
+    },
+    "Copy now — this key is not shown again. Use Set existing key or rotate if you lose it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请立即复制——此密钥不会再次显示。如果丢失，请使用“设置已有密钥”或轮换密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請立即複製——此金鑰不會再次顯示。如果遺失，請使用「設定現有金鑰」或輪換金鑰。"
+          }
+        }
+      }
+    },
+    "Copy secret": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製金鑰"
+          }
+        }
+      }
+    },
+    "Could not update signing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更新签名设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法更新簽章設定"
+          }
+        }
+      }
+    },
+    "Credentials unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凭据不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "憑證不可用"
+          }
+        }
+      }
+    },
+    "Disable signing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭签名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉簽章"
+          }
+        }
+      }
+    },
+    "Disable signing?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭签名？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉簽章？"
+          }
+        }
+      }
+    },
+    "Disable signing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭签名…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉簽章…"
+          }
+        }
+      }
+    },
+    "I saved it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已儲存"
+          }
+        }
+      }
+    },
+    "Invalid signature": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽章無效"
+          }
+        }
+      }
+    },
+    "Invalid timestamp": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间戳无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間戳記無效"
+          }
+        }
+      }
+    },
+    "Key fingerprint: …%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密钥指纹：…%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金鑰指紋：…%@"
+          }
+        }
+      }
+    },
+    "New signing key generated — copy it now; it is shown only once.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已生成新的签名密钥——请立即复制；它只显示一次。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已產生新的簽章金鑰——請立即複製；它只顯示一次。"
+          }
+        }
+      }
+    },
+    "New signing secret": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的簽章金鑰"
+          }
+        }
+      }
+    },
+    "New signing secret (shown once)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的签名密钥（仅显示一次）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新的簽章金鑰（僅顯示一次）"
+          }
+        }
+      }
+    },
+    "No signing key configured.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置签名密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未設定簽章金鑰。"
+          }
+        }
+      }
+    },
+    "Old URLs stop working immediately after changing the URL.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换 URL 后旧地址立即失效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更換 URL 後舊網址立即失效。"
+          }
+        }
+      }
+    },
+    "Old key …%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧密钥 …%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊金鑰 …%@"
+          }
+        }
+      }
+    },
+    "Old signing key revoked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧签名密钥已撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊簽章金鑰已撤銷。"
+          }
+        }
+      }
+    },
+    "Recent authentication failure": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近认证失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近認證失敗"
+          }
+        }
+      }
+    },
+    "Replay detected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到重放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到重播"
+          }
+        }
+      }
+    },
+    "Requests will be accepted with the URL alone (token-only) until signing is enabled again. The stored key is kept for re-enabling.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在重新开启签名前，仅凭 URL（token-only）即可接受请求。已保存的密钥会保留以便再次开启。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在重新開啟簽章前，僅憑 URL（token-only）即可接受請求。已儲存的金鑰會保留以便再次開啟。"
+          }
+        }
+      }
+    },
+    "Require signature": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求签名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求簽章"
+          }
+        }
+      }
+    },
+    "Retire old key…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即撤销旧密钥…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即撤銷舊金鑰…"
+          }
+        }
+      }
+    },
+    "Retire old signing key?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销旧签名密钥？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤銷舊簽章金鑰？"
+          }
+        }
+      }
+    },
+    "Rotate signing key?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换签名密钥？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換簽章金鑰？"
+          }
+        }
+      }
+    },
+    "Rotate signing key…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换签名密钥…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換簽章金鑰…"
+          }
+        }
+      }
+    },
+    "Sending credentials": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送凭据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳送憑證"
+          }
+        }
+      }
+    },
+    "Set existing key…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置已有密钥…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定現有金鑰…"
+          }
+        }
+      }
+    },
+    "Signature + timestamp": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名 + 时间戳"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽章 + 時間戳記"
+          }
+        }
+      }
+    },
+    "Signature missing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少签名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少簽章"
+          }
+        }
+      }
+    },
+    "Signing credentials are unavailable. Requests are rejected until you rotate or set a key.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名凭据不可用。在轮换或设置密钥之前，请求都会被拒绝。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽章憑證不可用。在輪換或設定金鑰之前，請求都會被拒絕。"
+          }
+        }
+      }
+    },
+    "Signing disabled — the URL alone can trigger this workflow.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名已关闭——仅凭 URL 即可触发此工作流。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽章已關閉——僅憑 URL 即可觸發此工作流程。"
+          }
+        }
+      }
+    },
+    "Signing enabled.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名已开启。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽章已開啟。"
+          }
+        }
+      }
+    },
+    "Signing key rotated.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名密钥已轮换。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽章金鑰已輪換。"
+          }
+        }
+      }
+    },
+    "Signing key saved.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名密钥已保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽章金鑰已儲存。"
+          }
+        }
+      }
+    },
+    "The example uses environment placeholders only, never your real URL token or secret. A 202 response means accepted — results appear in run history; it does not guarantee exactly-once delivery.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例只使用环境变量占位符，绝不含真实 URL token 或密钥。202 表示已接受——结果见运行历史；不保证恰好一次送达。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範例只使用環境變數佔位符，絕不含真實 URL token 或金鑰。202 表示已接受——結果見執行歷史；不保證恰好一次送達。"
+          }
+        }
+      }
+    },
+    "The old URL stops working immediately. Accepted runs are not cancelled.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧 URL 会立即失效。已接受的运行不会被取消。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊 URL 會立即失效。已接受的執行不會被取消。"
+          }
+        }
+      }
+    },
+    "The previous key stops working immediately, even before its grace period ends.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一把密钥会立即失效，即使宽限期尚未结束。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一把金鑰會立即失效，即使寬限期尚未結束。"
+          }
+        }
+      }
+    },
+    "Timestamp expired": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间戳已过期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間戳記已過期"
+          }
+        }
+      }
+    },
+    "Timestamp missing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少时间戳"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少時間戳記"
+          }
+        }
+      }
+    },
+    "URL changed — the old URL is now invalid.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL 已更换——旧 URL 现已失效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL 已更換——舊 URL 現已失效。"
+          }
+        }
+      }
+    },
+    "Unsigned — anyone with this local URL can trigger the workflow.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未签名——任何拿到此本机 URL 的人都能触发工作流。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未簽章——任何拿到此本機 URL 的人都能觸發工作流程。"
+          }
+        }
+      }
+    },
+    "accepted until": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽限至"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "寬限至"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

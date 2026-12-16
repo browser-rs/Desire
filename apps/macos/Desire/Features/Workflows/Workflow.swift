@@ -90,9 +90,54 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         }
     }
 
+    /// Webhook 触发与发送凭据配置（v0.9.29 ③-1；v0.9.30 ④-1 签名/轮换）。
+    /// v0.9.30 新字段全部 Optional + 手写 decodeIfPresent：旧文件缺键 = token-only。
     nonisolated struct Webhook: Codable, Equatable, Sendable {
         var token: String
         var enabled: Bool
+        /// 是否要求 HMAC 签名（false/nil = 旧 token-only 兼容）。
+        var signingEnabled: Bool? = nil
+        /// 签名时是否要求 X-Desire-Timestamp（签名开启且缺省 = true）。
+        var requireTimestamp: Bool? = nil
+        /// AppSecretsVault.workflowWebhookKeys 的引用；明文密钥绝不进工作流 JSON。
+        var secretRef: String? = nil
+        /// 上一代密钥宽限到期；retire 或关闭签名后清空。
+        var previousSecretExpiresAt: Date? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case token, enabled, signingEnabled, requireTimestamp, secretRef, previousSecretExpiresAt
+        }
+
+        init(token: String, enabled: Bool, signingEnabled: Bool? = nil,
+             requireTimestamp: Bool? = nil, secretRef: String? = nil,
+             previousSecretExpiresAt: Date? = nil) {
+            self.token = token
+            self.enabled = enabled
+            self.signingEnabled = signingEnabled
+            self.requireTimestamp = requireTimestamp
+            self.secretRef = secretRef
+            self.previousSecretExpiresAt = previousSecretExpiresAt
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            token = try c.decodeIfPresent(String.self, forKey: .token) ?? ""
+            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+            signingEnabled = try c.decodeIfPresent(Bool.self, forKey: .signingEnabled)
+            requireTimestamp = try c.decodeIfPresent(Bool.self, forKey: .requireTimestamp)
+            secretRef = try c.decodeIfPresent(String.self, forKey: .secretRef)
+            previousSecretExpiresAt = try c.decodeIfPresent(Date.self, forKey: .previousSecretExpiresAt)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(token, forKey: .token)
+            try c.encode(enabled, forKey: .enabled)
+            try c.encodeIfPresent(signingEnabled, forKey: .signingEnabled)
+            try c.encodeIfPresent(requireTimestamp, forKey: .requireTimestamp)
+            try c.encodeIfPresent(secretRef, forKey: .secretRef)
+            try c.encodeIfPresent(previousSecretExpiresAt, forKey: .previousSecretExpiresAt)
+        }
     }
 
     struct Step: Codable, Identifiable, Equatable {

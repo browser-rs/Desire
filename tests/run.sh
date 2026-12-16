@@ -308,6 +308,8 @@ SOURCES=(
   apps/macos/Desire/Features/Workflows/WorkflowVarsCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowInputsCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowWebhookCore.swift
+  apps/macos/Desire/Features/Workflows/WorkflowWebhookSecret.swift
+  apps/macos/Desire/Features/Workflows/WorkflowWebhookSigningCore.swift
   apps/macos/Desire/Features/VideoPro/VideoAnimationExportCore.swift
   apps/macos/Desire/Features/Settings/SiteSettingsOverviewCore.swift
   apps/macos/Desire/Features/Agent/SkillHistoryCore.swift

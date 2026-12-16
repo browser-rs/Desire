@@ -32507,6 +32507,263 @@ func testWorkflowInputTypedCore() {
               back.type == "number" && back.minimum == 1 && back.maximum == 100)
     } else { check("类型输入：新声明字段编解码往返", false) }
 }
+// ---------- WorkflowWebhookSigningCore / 凭据模型（v0.9.30 ④-1）----------
+
+func testWorkflowWebhookSigningCore() {
+    let oldWebhookJSON = #"{"token":"0123456789abcdef0123456789abcdef","enabled":true}"#
+    if let data = oldWebhookJSON.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(Workflow.Webhook.self, from: data) {
+        check("签名模型：旧 Webhook JSON 缺签名键解码为 nil（token-only）",
+              decoded.token == "0123456789abcdef0123456789abcdef" && decoded.enabled
+                  && decoded.signingEnabled == nil && decoded.requireTimestamp == nil
+                  && decoded.secretRef == nil && decoded.previousSecretExpiresAt == nil)
+    } else { check("签名模型：旧 Webhook JSON 缺签名键解码为 nil（token-only）", false) }
+    let expiry = Date(timeIntervalSince1970: 1_700_090_000)
+    let newWebhook = Workflow.Webhook(token: "0123456789abcdef0123456789abcdef",
+                                      enabled: true, signingEnabled: true,
+                                      requireTimestamp: true, secretRef: "abcdef0123456789abcdef0123456789",
+                                      previousSecretExpiresAt: expiry)
+    if let data = try? JSONEncoder().encode(newWebhook),
+       let back = try? JSONDecoder().decode(Workflow.Webhook.self, from: data) {
+        check("签名模型：Webhook 新字段编解码往返",
+              back == newWebhook && back.secretRef == newWebhook.secretRef
+                  && back.previousSecretExpiresAt == expiry)
+    } else { check("签名模型：Webhook 新字段编解码往返", false) }
+
+    if let data = #"{"current":"aa"}"#.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(WorkflowWebhookSecret.self, from: data) {
+        check("签名模型：vault 密钥记录缺 optional 字段可解码", decoded.current == "aa"
+              && decoded.previous == nil && decoded.previousExpiresAt == nil)
+    } else { check("签名模型：vault 密钥记录缺 optional 字段可解码", false) }
+    let secretRecord = WorkflowWebhookSecret(current: "aa", previous: "bb", previousExpiresAt: expiry)
+    if let data = try? JSONEncoder().encode(secretRecord),
+       let back = try? JSONDecoder().decode(WorkflowWebhookSecret.self, from: data) {
+        check("签名模型：vault 密钥记录往返", back == secretRecord)
+    } else { check("签名模型：vault 密钥记录往返", false) }
+
+    if let data = #"{"aiKeys":{"a":"k"},"aiChecked":["a"]}"#.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(AppSecrets.self, from: data) {
+        check("签名模型：旧 AppSecrets 缺 workflowWebhookKeys 无损",
+              decoded.aiKeys["a"] == "k" && decoded.aiChecked.contains("a")
+                  && decoded.workflowWebhookKeys == nil && decoded.sync.isEmpty && !decoded.isEmpty)
+    } else { check("签名模型：旧 AppSecrets 缺 workflowWebhookKeys 无损", false) }
+    var secrets = AppSecrets()
+    secrets.workflowWebhookKeys = ["ref": WorkflowWebhookSecret(current: "aa")]
+    if let data = try? JSONEncoder().encode(secrets),
+       let back = try? JSONDecoder().decode(AppSecrets.self, from: data) {
+        check("签名模型：AppSecrets 仅工作流密钥也非空且往返保留",
+              !secrets.isEmpty && back.aiKeys == secrets.aiKeys
+                  && back.workflowWebhookKeys?["ref"] == secrets.workflowWebhookKeys?["ref"])
+    } else { check("签名模型：AppSecrets 仅工作流密钥也非空且往返保留", false) }
+    if let data = try? JSONEncoder().encode(AppSecrets()),
+       let text = String(data: data, encoding: .utf8) {
+        check("签名模型：空 AppSecrets 不写 workflowWebhookKeys 键",
+              !text.contains("workflowWebhookKeys"))
+    } else { check("签名模型：空 AppSecrets 不写 workflowWebhookKeys 键", false) }
+
+    let ref = WorkflowWebhookSigningCore.newSecretRef()
+    check("签名核心：生成 ref 为 32 位 hex 且可规范化",
+          ref.count == 32 && WorkflowWebhookSigningCore.normalizedSecretRef(ref) == ref
+              && WorkflowWebhookSigningCore.normalizedSecretRef("  " + ref.uppercased() + " ") == ref
+              && WorkflowWebhookSigningCore.normalizedSecretRef("short") == nil
+              && WorkflowWebhookSigningCore.normalizedSecretRef(String(repeating: "g", count: 32)) == nil)
+    check("签名核心：宽限小时默认 24、限制 0…168",
+          WorkflowWebhookSigningCore.clampedGraceHours(nil) == 24
+              && WorkflowWebhookSigningCore.clampedGraceHours(-5) == 0
+              && WorkflowWebhookSigningCore.clampedGraceHours(200) == 168
+              && WorkflowWebhookSigningCore.clampedGraceHours(12) == 12)
+
+    let secretA = WebhookSignatureCore.newSecret()
+    let secretB = WebhookSignatureCore.newSecret()
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let nowInt = Int(now.timeIntervalSince1970)
+    let body = Data(#"{"order":"WEB-1"}"#.utf8)
+    let keys = [ref: WorkflowWebhookSecret(current: secretA, previous: secretB,
+                                           previousExpiresAt: now.addingTimeInterval(3600))]
+    let signedWebhook = Workflow.Webhook(token: "0123456789abcdef0123456789abcdef",
+                                         enabled: true, signingEnabled: true,
+                                         requireTimestamp: nil, secretRef: ref,
+                                         previousSecretExpiresAt: now.addingTimeInterval(3600))
+    let unsignedSnapshot = WorkflowWebhookSigningCore.status(for: nil, keys: nil, now: now)
+    check("签名状态：未签名 = token 模式且无密钥",
+          unsignedSnapshot.signingEnabled == false && unsignedSnapshot.authMode == "token"
+              && unsignedSnapshot.secretState == "none" && unsignedSnapshot.secretHint == nil
+              && unsignedSnapshot.previousActive == false)
+    let signedSnapshot = WorkflowWebhookSigningCore.status(for: signedWebhook, keys: keys, now: now)
+    check("签名状态：开启签名有当前+宽限旧密钥（默认要求时间戳）",
+          signedSnapshot.signingEnabled && signedSnapshot.authMode == "signature"
+              && signedSnapshot.requireTimestamp && signedSnapshot.secretState == "current"
+              && signedSnapshot.secretHint == secretA.suffix(4).description
+              && signedSnapshot.previousSecretHint == secretB.suffix(4).description
+              && signedSnapshot.previousActive && signedSnapshot.previousSecretExpiresAt != nil)
+    let expiredStatus = WorkflowWebhookSigningCore.status(
+        for: signedWebhook, keys: keys, now: now.addingTimeInterval(7200))
+    check("签名状态：旧密钥过期后不再显示宽限",
+          expiredStatus.previousActive == false && expiredStatus.previousSecretHint == nil
+              && expiredStatus.secretState == "current")
+    var missingRefWebhook = signedWebhook
+    missingRefWebhook.secretRef = nil
+    let missingRefStatus = WorkflowWebhookSigningCore.status(for: missingRefWebhook, keys: keys, now: now)
+    let missingKeyStatus = WorkflowWebhookSigningCore.status(
+        for: signedWebhook, keys: ["other": WorkflowWebhookSecret(current: secretA)], now: now)
+    check("签名状态：开启签名但缺引用/缺记录 = credentialsUnavailable，不降级 token",
+          missingRefStatus.authMode == "credentialsUnavailable"
+              && missingRefStatus.secretState == "unavailable" && missingKeyStatus.authMode == "credentialsUnavailable"
+              && missingKeyStatus.secretState == "unavailable")
+    var corruptKeys = keys
+    corruptKeys[ref] = WorkflowWebhookSecret(current: "not-hex")
+    check("签名状态：vault 记录损坏按凭据不可用处理",
+          WorkflowWebhookSigningCore.status(for: signedWebhook, keys: corruptKeys, now: now).authMode
+              == "credentialsUnavailable")
+
+    // 验签真值表。
+    let sigA = WebhookSignatureCore.signature(timestamp: nowInt, body: body, secret: secretA)
+    let sigB = WebhookSignatureCore.signature(timestamp: nowInt, body: body, secret: secretB)
+    check("签名验签：未开启签名 = unsigned（带任意头也不验签）",
+          WorkflowWebhookSigningCore.verify(webhook: nil, keys: keys, rawBody: body,
+                                            signatureHeader: "bad", timestampHeader: "bad", now: now) == .unsigned
+              && WorkflowWebhookSigningCore.verify(
+                    webhook: Workflow.Webhook(token: "0123456789abcdef0123456789abcdef", enabled: true),
+                    keys: keys, rawBody: body, signatureHeader: nil, timestampHeader: nil,
+                    now: now) == .unsigned)
+    check("签名验签：开启签名但引用缺失/记录缺失/记录损坏 = credentialsUnavailable",
+          WorkflowWebhookSigningCore.verify(webhook: missingRefWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigA, timestampHeader: String(nowInt), now: now)
+              == .credentialsUnavailable
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: [:], rawBody: body,
+                                                   signatureHeader: sigA, timestampHeader: String(nowInt),
+                                                   now: now) == .credentialsUnavailable
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: corruptKeys, rawBody: body,
+                                                   signatureHeader: sigA, timestampHeader: String(nowInt),
+                                                   now: now) == .credentialsUnavailable)
+    check("签名验签：当前密钥+时间戳通过，标记非旧密钥",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigA, timestampHeader: String(nowInt),
+                                            now: now)
+              == .valid(.init(timestamp: nowInt, signature: sigA, previousUsed: false)))
+    check("签名验签：缺/非法/过期/未来时间戳分别给原因码",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigA, timestampHeader: nil, now: now)
+              == .rejected(reason: "missing-timestamp")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: sigA, timestampHeader: "abc", now: now)
+              == .rejected(reason: "invalid-timestamp")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: WebhookSignatureCore.signature(timestamp: nowInt - 301, body: body, secret: secretA),
+                                                   timestampHeader: String(nowInt - 301), now: now)
+              == .rejected(reason: "stale-timestamp")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: WebhookSignatureCore.signature(timestamp: nowInt + 301, body: body, secret: secretA),
+                                                   timestampHeader: String(nowInt + 301), now: now)
+              == .rejected(reason: "stale-timestamp"))
+    check("签名验签：缺签名/错签名/错 body 分别拒绝",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: nil, timestampHeader: String(nowInt), now: now)
+              == .rejected(reason: "missing-signature")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: "sha256=" + String(repeating: "0", count: 64),
+                                                   timestampHeader: String(nowInt), now: now)
+              == .rejected(reason: "invalid-signature")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys,
+                                                   rawBody: Data("{}".utf8),
+                                                   signatureHeader: sigA, timestampHeader: String(nowInt),
+                                                   now: now) == .rejected(reason: "invalid-signature"))
+    check("签名验签：宽限内上一代密钥可用并标记 previousUsed",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigB, timestampHeader: String(nowInt),
+                                            now: now)
+              == .valid(.init(timestamp: nowInt, signature: sigB, previousUsed: true)))
+    let afterGraceInt = nowInt + 3601
+    let sigBFresh = WebhookSignatureCore.signature(timestamp: afterGraceInt, body: body, secret: secretB)
+    check("签名验签：宽限过期/retire 后上一代密钥立即拒绝",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigBFresh,
+                                            timestampHeader: String(afterGraceInt),
+                                            now: Date(timeIntervalSince1970: Double(afterGraceInt)))
+              == .rejected(reason: "invalid-signature")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: sigBFresh,
+                                                   timestampHeader: String(afterGraceInt),
+                                                   now: Date(timeIntervalSince1970: Double(afterGraceInt) + 10))
+              == .rejected(reason: "invalid-signature"))
+    var retiredWebhook = signedWebhook
+    retiredWebhook.previousSecretExpiresAt = nil
+    check("签名验签：retire 清到期后即使 vault 仍有 previous 也不接受",
+          WorkflowWebhookSigningCore.verify(webhook: retiredWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigB, timestampHeader: String(nowInt),
+                                            now: now) == .rejected(reason: "invalid-signature"))
+    var noTimestampWebhook = signedWebhook
+    noTimestampWebhook.requireTimestamp = false
+    let bodyOnlySig = WebhookSignatureCore.signature(body: body, secret: secretA)
+    check("签名验签：requireTimestamp=false 接受 body-only 且不产生时间戳重放键",
+          WorkflowWebhookSigningCore.verify(webhook: noTimestampWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: bodyOnlySig, timestampHeader: nil, now: now)
+              == .valid(.init(timestamp: nil, signature: bodyOnlySig, previousUsed: false)))
+
+    // 重放缓存 contains / 身份隔离 / 清理。
+    var replayGuard = ReplayGuard()
+    let workflowID = UUID()
+    let otherWorkflowID = UUID()
+    check("重放缓存：accept 前 contains=false，接受后窗口内=true",
+          !replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.accept(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && !replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA,
+                                       now: nowInt + WebhookSignatureCore.replayWindowSeconds))
+    check("重放缓存：按身份隔离（另一工作流/任务 ID 不受影响）",
+          replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && !replayGuard.contains(taskID: otherWorkflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.accept(taskID: otherWorkflowID, timestamp: nowInt, signature: sigA, now: nowInt))
+    replayGuard.removeEntries(taskID: workflowID)
+    check("重放缓存：删除工作流只清该身份条目",
+          !replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.contains(taskID: otherWorkflowID, timestamp: nowInt, signature: sigA, now: nowInt))
+
+    // 导出/导入/复制清洗。
+    let originalToken = signedWebhook.token
+    let exported = WorkflowWebhookSigningCore.sanitizedForExport(
+        Workflow(name: "signed", host: "example.com", startURL: "https://example.com", steps: [],
+                 webhook: signedWebhook))
+    let importable = WorkflowWebhookSigningCore.sanitizedForImport(exported)
+    check("签名清洗：导出剥离 token/secretRef/旧密钥到期并关闭监听",
+          exported.webhook?.token == "" && exported.webhook?.enabled == false
+              && exported.webhook?.secretRef == nil && exported.webhook?.previousSecretExpiresAt == nil
+              && exported.webhook?.signingEnabled == true && exported.webhook?.requireTimestamp == nil)
+    check("签名清洗：导入重生成 token、关闭监听、保留非秘密签名标记且无悬空引用",
+          importable.webhook?.token != "" && importable.webhook?.token != originalToken
+              && WorkflowWebhookCore.normalizedToken(importable.webhook?.token) != nil
+              && importable.webhook?.enabled == false && importable.webhook?.secretRef == nil
+              && importable.webhook?.previousSecretExpiresAt == nil
+              && importable.webhook?.signingEnabled == true)
+    let copied = WorkflowWebhookSigningCore.duplicateCopy(of: importable, name: "copy")
+    check("签名清洗：复制工作流不共享 secretRef/token 且新 ID",
+          copied.id != importable.id && copied.webhook?.secretRef == nil
+              && copied.webhook?.enabled == false && copied.webhook?.token != importable.webhook?.token)
+    let unsignedExport = WorkflowWebhookSigningCore.sanitizedForExport(
+        Workflow(name: "old", host: "example.com", startURL: "https://example.com", steps: [],
+                 webhook: Workflow.Webhook(token: originalToken, enabled: true)))
+    check("签名清洗：旧未签名 hook 导出关闭监听、token 剥离且无签名标记",
+          unsignedExport.webhook?.enabled == false && unsignedExport.webhook?.token == ""
+              && unsignedExport.webhook?.signingEnabled == nil
+              && unsignedExport.webhook?.requireTimestamp == nil)
+    let sampleSigned = WorkflowWebhookSigningCore.sampleScript(signingEnabled: true, requireTimestamp: true)
+    let sampleNoTs = WorkflowWebhookSigningCore.sampleScript(signingEnabled: true, requireTimestamp: false)
+    let sampleUnsigned = WorkflowWebhookSigningCore.sampleScript(signingEnabled: false, requireTimestamp: false)
+    check("签名示例：只含环境变量占位符与签名头，绝不含真实 token/密钥/签名",
+          sampleSigned.contains("$DESIRE_WORKFLOW_URL")
+              && sampleSigned.contains("$DESIRE_WORKFLOW_SECRET")
+              && sampleSigned.contains("X-Desire-Timestamp")
+              && sampleSigned.contains("X-Desire-Signature-256")
+              && sampleSigned.contains("openssl dgst -sha256 -hmac")
+              && sampleNoTs.contains("X-Desire-Signature-256")
+              && !sampleNoTs.contains("X-Desire-Timestamp")
+              && !sampleUnsigned.contains("$DESIRE_WORKFLOW_SECRET")
+              && ![sampleSigned, sampleNoTs, sampleUnsigned].contains(where: {
+                  $0.contains(originalToken) || $0.contains(secretA) || $0.contains(sigA)
+              }))
+}
+testWorkflowWebhookSigningCore()
+
 testWorkflowInputTypedCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

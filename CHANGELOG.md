@@ -1,3 +1,16 @@
+## [Unreleased]
+### Added
+
+- **工作流 2.4：Webhook 触发（v0.9.29 ③-1，旗舰）**：工作流可启用本地回环 Webhook（`/workflow-hook/<token>`，16KB body 上限、JSON 键 = 输入名、值不落盘/日志、单工作流单飞 + 全局 4 并发、202 Accepted 异步离屏运行并记 `trigger="webhook"` 历史）；敏感步骤/敏感输入/跨标签步骤预检拒绝启用，编辑后自动降级；面板 `Webhook…` 弹层支持启用/复制 URL/轮换 token；桥 `GET/POST /workflow/webhook` 与 `workflowwebhook` 快照；harness `WorkflowWebhookCore`、`workflow-webhook` 31/31。
+- **内容拦截：自定义过滤列表（v0.9.29 ①-1）**：新增 URL 订阅（ABP 语法经既有转换器编译为 WKContentRuleList）与本地 `.txt/.abp` 文件导入；每个列表独立启停/刷新/删除，编译失败保留定义与错误，删除只移除该列表规则不 `removeAllContentRuleLists`；设置页 Add Filter List 菜单/URL 表单/自定义行删除确认；桥 `POST /filters/custom`、`/filters/custom/remove`、`/filters/toggle` 与 `filterlists` 快照；harness `FilterListCore`、`filter-lists-custom` 18/18。
+- **Agent：站点 × 工具三态治理（v0.9.29 ②-1）**：能力页每个工具新增站点规则入口（数量徽标、当前 host 预填、Ask/Allow/Deny、风险提示、现有覆盖列表可删），仅写/删 host 规则不动全局，ask 回落全局；桥 `POST /approvals/policy/site-mode` 与策略端点 `ep()` 文档、`agentsitepolicy` 快照；harness site helpers、`agent-site-policy` 12/12。
+- **通知动作按钮自定义（v0.9.29 ④-1）**：4 个通知类别 × 8 个动作槽位固定词表，可按类别隐藏/恢复/重置，动态重建 `UNNotificationCategory`（始终注册全部 4 类），路由不变；设置页 `Action Buttons…` 弹层、桥 `GET/POST /notifications/actions`、`/notifications/simulate` 按配置回显、`notificationsactions` 快照；harness `NotificationActionCore`、`notification-actions` 13/13。
+- **VideoPro：多轨音频 solo / mute / 轨道增益（v0.9.29 ⑤-1）**：`Track.solo/gainDB` Optional 兼容旧工程；`AudioMixCore` 可闻真值表（solo 覆盖 mute，text 不参与），`buildComposition` 预览与导出共用——不可闻轨整条不插入并乘轨道线性增益（含视频轨伴音）；`track solo/gain` 命令与 `state` 的 `solo/gainDB/audible`；轨道 header S/M/增益弹层；harness 真值表/增益/Codable、`video-audio-mixer` 30/30。
+- **ImagePro：OpenRaster `.ora` 导入导出（v0.9.29 ⑥-1）**：`OpenRasterCore`（stack.xml 构建/解析、混合模式双向映射、路径安全、导入计划）与 `OpenRasterIO`（`mimetype` 未压缩、`stack.xml`、`data/*.png`、`mergedimage.png`，`.ora.bak`、`unzip -t` 校验、危险路径/超大画布/坏层拒绝或跳过 warning）；导出菜单 `Export as OpenRaster…`、命令 `format:"ora"`、`.ora` 文件与 `load` 分层进入编辑器；harness core、`image-ora` 21/21。
+- **DOCX：文本框编辑与域指令只读检视（v0.9.29 ⑦-1）**：`DocxParagraphCore` 重写为轻量 XML 标签扫描器（注释/CDATA/属性含 `>`/自闭合/嵌套段配对），文本框内纯文本段可编辑且不可插入删除，外层 anchor 与域/内容控件/修订/表格/图片只读；新增 `fieldInstruction` 只读抽取（`w:instrText` 拼接、trim、≤200 字）与 `isTextBox/textBoxDepth`，修订模式跳过文本框；查看器显示 `Text box`/`Field:`，桥 `/documents/docx/parts` 回显，`docxtextbox` 快照；harness core、`docx-textbox` 15/15。
+- **Rust：原生 MOBI / AZW / AZW3 文本提取（v0.9.29 ⑫-1）**：`extract` 新增 `mobi` 模块（PalmDB/PalmDOC LZ77 解压、EXTH 标题/作者、UTF-8/Windows-1252、KF8 识别与 textLength 截断、ROB 上限；加密/DRM 与 HUFF/CDIC 明确报错），`document` 分发并输出 `kind/format/title/author`；`readDocument` 路由与 Book 摘要、`DocumentText.supportedExtensions`/定义更新；Rust 53→60 测试、`sidecar` 71/71。
+
+
 ## [v0.9.28] - 2026-12-16
 ### Added
 

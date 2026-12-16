@@ -1,8 +1,10 @@
-# 办公文件支持矩阵（v0.9.28；2026-12-16 补 PDF 视觉对比、.fb2 与扁平 ODF 取文）
+# 办公文件支持矩阵（v0.9.29；2026-12-16 补 DOCX 文本框编辑/域指令、Kindle MOBI/AZW3 与 OpenRaster）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.29**：DOCX 段落编辑改轻量 XML 标签扫描器，支持文本框（`w:txbxContent`）内纯文本段落就地编辑（保留首个 run 格式、不可插入/删除；外层 anchor/域/内容控件/修订/表格/图片仍只读），段落新增只读 `fieldInstruction`（`w:instrText` 拼接展示，≤200 字）与 `isTextBox`/`textBoxDepth`，桥 `/documents/docx/parts` 回显、查看器显示 `Text box` 与 `Field: …`，修订模式跳过文本框；`readDocument` 新增 Kindle `.mobi/.azw/.azw3`（Rust 原生 PalmDOC/KF8 未加密取文，回 title/author/format，DRM/HUFF 明确报错）与 ImagePro OpenRaster `.ora` 分层导入/导出（`stack.xml`、`data/*.png`、`mergedimage.png`，覆盖前 `.ora.bak`、zip 校验）。
+>
 > **v0.9.28**：PDF 对比新增**渲染级视觉对比**（UI 默认开启：A/B/并排/覆盖 + 透明度 + 差异框；
 > 每页白底 800px 渲染、通道/alpha 差 >24、变化占比阈值、最多 8 个归一化框，视觉上限 100 页，
 > 超出标 skipped；桥 `POST /documents/pdf/compare` 加 `visual?:bool` 默认 false，Agent
@@ -40,13 +42,14 @@
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
 | PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本/视觉对比** v0.9.25/v0.9.28） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25；v0.9.28 visual）** |
-| Word .docx/.doc | 文档查看器（textutil 保结构；**内嵌图片显示**，v0.9.19） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑 + 词句级粗体/斜体/下划线（v0.9.21 ⑦-2）**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读；**内嵌图片可替换**（按文档顺序，输出新文件；同扩展名覆盖 media，异扩展名补 rel/Content-Type） | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
+| Word .docx/.doc | 文档查看器（textutil 保结构；**内嵌图片显示**，v0.9.19） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑 + 词句级粗体/斜体/下划线（v0.9.21 ⑦-2）**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域（只读显示 fieldInstruction）/外层 text box anchor/修订/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读；**内嵌图片可替换**（按文档顺序，输出新文件；同扩展名覆盖 media，异扩展名补 rel/Content-Type） | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
 | RTF / ODT / ODP / ODG / FODT / FODP / FODS / HTML / FB2 | 文档查看器（ODP/ODG/FODT/FODP/FODS/FB2 只走 readDocument） | 只读 | → pdf | readDocument（ODP/FODP 回 slideCount、FODS 回 sheets、FB2 回 sectionCount） |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
 | PowerPoint .pptx | 演示文稿查看器（标题/要点/备注/**批注** + **图片页/缩略图**，v0.9.15；v0.9.19 缩略图可点开预览；v0.9.27 批注区 + 新增/删除） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；**legacy 批注读写**（v0.9.27：`p:cmLst` + `commentAuthors.xml` + slide rels/Content_Types 最小补丁，`.pptx.bak`，现代 threaded 只读）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件）；**替换已有图片**（缩略图右键，共用 media 新增一份、只改本页 rel） | → md/txt/html/docx/rtf/pdf（含 Comments）；**.pptx 再导出保留图片** | readPresentation（含 comments/commentCount/commentsUnsupported；`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
 | Visio .vsdx/.vsdm | 不直接开（Agent 取文） | 只读（不碰 media/solutions/validation/vba） | — | readDocument（按 pages.xml 顺序抽 pageN.xml 的 Text；回 pageCount → Pages） |
 | 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变；**合并单元格跨列渲染、文件列宽/行高、超链接可点**，v0.9.19） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv；**结构写回**（合并/拆分/列宽/行高/冻结/超链接，桥 `/documents/spreadsheet/structure`，新文件或原地 `.bak`，未编辑表逐字节保留） | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
-| 图片 png/jpg/heic/tiff/gif/psd | 图片编辑器（裁剪/旋转/调色/标注/OCR；PSD 图层 8/16 位导入） | 编辑 + 历史 | → png/jpeg/heic/tiff（16 位文档支持 16-bit PNG/TIFF）；→ PSD（8 位或 16-bit depth，保留图层/蒙版/组）；图片 → pdf | convertImage / ocrImage |
+| 图片 png/jpg/heic/tiff/gif/psd/ora | 图片编辑器（裁剪/旋转/调色/标注/OCR；PSD 图层 8/16 位导入；OpenRaster `.ora` 分层导入 v0.9.29） | 编辑 + 历史 | → png/jpeg/heic/tiff（16 位文档支持 16-bit PNG/TIFF）；→ PSD（8 位或 16-bit depth，保留图层/蒙版/组）；→ OpenRaster `.ora`（stack.xml + PNG 图层 + mergedimage，`.ora.bak`、跳过调整层）；图片 → pdf | convertImage / ocrImage |
+| Kindle .mobi/.azw/.azw3 | 不直接开（Agent 取文；书架走 Calibre 路径） | 只读（无 DRM，仅未加密 PalmDOC/KF8 文本；HUFF/CDIC 明确报错） | — | readDocument（Rust 原生取文，回 title/author/format → Book 摘要；`document` 命令同样支持） |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |
 | JSON .json/.jsonl/.ndjson/.geojson | JSON 查看器（语法着色） | 格式化/压缩/键排序后保存（.bak） | → csv/xlsx/md/txt | formatJSON |
 | Markdown .md/.markdown | Markdown 工作台（预览/表格/代码块/大纲侧栏） | 可编辑，原子写 + `.md.bak` | → docx/rtf/html/pdf/txt（A4 分页） | writeFile / editFile（文本级） |

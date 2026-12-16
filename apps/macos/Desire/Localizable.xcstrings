@@ -166903,6 +166903,198 @@
           }
         }
       }
+    },
+    "Workflows started by a local webhook": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用本地 Webhook 启动工作流"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用本機 Webhook 啟動工作流程"
+          }
+        }
+      }
+    },
+    "Enable a loopback webhook URL on a workflow, POST JSON keyed by its inputs, rotate the token anytime, and see runs in history — values are never saved or logged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为工作流启用回环 Webhook URL，按输入名 POST JSON，随时轮换 token，运行记录可查——输入值不会保存或写入日志。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為工作流程啟用回環 Webhook URL，依輸入名稱 POST JSON，隨時輪替 token，執行紀錄可查——輸入值不會儲存或寫入日誌。"
+          }
+        }
+      }
+    },
+    "Finer browser controls": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更细的浏览器控制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更細的瀏覽器控制"
+          }
+        }
+      }
+    },
+    "Subscribe to an ABP rules URL or import a local .txt filter list and enable, refresh or delete each independently; give any tool its own Ask/Allow/Deny rule per site without changing its global mode.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅 ABP 规则 URL 或导入本地 .txt 过滤列表并独立启停、刷新或删除；还能为单个工具按站点设置 Ask/Allow/Deny，不改全局模式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訂閱 ABP 規則 URL 或匯入本機 .txt 過濾清單並獨立啟停、重新整理或刪除；還能為單一工具依站點設定 Ask/Allow/Deny，不改全域模式。"
+          }
+        }
+      }
+    },
+    "Choose notification action buttons": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自选通知动作按钮"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自選通知動作按鈕"
+          }
+        }
+      }
+    },
+    "Hide Retry, Ignore or any shortcut per notification type, or reset to defaults; clicking a notification body still opens the usual view.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按通知类别隐藏 Retry、Ignore 等快捷按钮或恢复默认；点击通知体仍照常打开默认界面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依通知類別隱藏 Retry、Ignore 等快捷按鈕或恢復預設；點擊通知本體仍照常開啟預設介面。"
+          }
+        }
+      }
+    },
+    "Solo, mute and gain per track": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轨道独奏、静音与增益"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "軌道獨奏、靜音與增益"
+          }
+        }
+      }
+    },
+    "Solo or mute audio and video tracks and dial each track from -60 to +12 dB with live preview and exports that match; video companion audio follows.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频轨与视频轨都能一键独奏或静音，并单独调节 -60 到 +12 dB 轨道增益；预览与导出结果一致，视频轨伴音同步受控。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音訊軌與視訊軌都能一鍵獨奏或靜音，並單獨調節 -60 到 +12 dB 軌道增益；預覽與匯出結果一致，視訊軌伴音同步受控。"
+          }
+        }
+      }
+    },
+    "OpenRaster and DOCX text boxes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 与 DOCX 文本框"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenRaster 與 DOCX 文字方塊"
+          }
+        }
+      }
+    },
+    "Export and reopen layered .ora documents with stack.xml and PNG layers; edit plain text inside DOCX text boxes and see read-only field codes like PAGE or TOC.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分层导出/打开含 stack.xml 与 PNG 图层的 .ora 文档；编辑 DOCX 文本框里的纯文本，并以只读方式查看 PAGE、TOC 等域指令。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分層匯出/開啟含 stack.xml 與 PNG 圖層的 .ora 文件；編輯 DOCX 文字方塊中的純文字，並以唯讀方式查看 PAGE、TOC 等欄位指令。"
+          }
+        }
+      }
+    },
+    "Read Kindle e-books natively": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生读取 Kindle 电子书"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生讀取 Kindle 電子書"
+          }
+        }
+      }
+    },
+    "Extract text, title and author from unencrypted .mobi, .azw and .azw3 files without Calibre, with clear errors for DRM-protected or HUFF/CDIC books.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需 Calibre 即可从未加密的 .mobi、.azw、.azw3 提取正文、书名与作者；DRM 或 HUFF/CDIC 会明确报错。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無需 Calibre 即可從未加密的 .mobi、.azw、.azw3 擷取正文、書名與作者；DRM 或 HUFF/CDIC 會明確報錯。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

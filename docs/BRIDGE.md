@@ -73,6 +73,44 @@ curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","ou
 curl -s -X POST $B/documents/presentation/image-slide -d '{"path":"/tmp/a.pptx","imagePath":"/tmp/photo.png","output":"/tmp/a-plus.pptx"}'
 ```
 
+## v0.9.29 新端点速查
+
+```bash
+# 工作流 2.4：Webhook 触发（回环 /workflow-hook/<token>；启用/轮换/停用；敏感/跨标签预检拒绝）
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","enabled":true}'
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","rotate":true}'
+curl -s "$B/workflow/webhook?name=flow"
+
+# 内容拦截：自定义过滤列表（URL 订阅 / 本地 ABP 导入 / 开关 / 删除）
+curl -s -X POST $B/filters/custom -d '{"name":"Company","url":"https://rules.example.com/a.txt"}'
+curl -s -X POST $B/filters/custom -d '{"name":"Local","path":"/tmp/local-rules.txt"}'
+curl -s -X POST $B/filters/toggle -d '{"id":"custom-…","enabled":false}'
+curl -s -X POST $B/filters/custom/remove -d '{"id":"custom-…"}'
+
+# 站点 × 工具审批三态（allow/deny 写 host 规则；ask 删除覆盖回落全局；全局不动）
+curl -s -X POST $B/approvals/policy/site-mode -d '{"tool":"executeJS","host":"bank.example","mode":"deny"}'
+
+# 通知动作按钮自定义（GET 4 类固定顺序；POST 改一项或 reset:true）
+curl -s "$B/notifications/actions"
+curl -s -X POST $B/notifications/actions -d '{"category":"SCHEDULED_TASK_FAILED","action":"RETRY_TASK","enabled":false}'
+curl -s -X POST $B/notifications/actions -d '{"reset":true}'
+
+# VideoPro：轨道 solo/gain（state 轨道行含 solo/gainDB/audible）
+curl -s -X POST $B/video/edit -d '{"action":"track","op":"solo","id":"<track>"}'
+curl -s -X POST $B/video/edit -d '{"action":"track","op":"gain","id":"<track>","gainDB":-12}'
+
+# ImagePro：OpenRaster .ora 导出/打开（format:"ora"；.ora 走分层导入）
+curl -s -X POST $B/image/edit -d '{"action":"export","path":"/tmp/a.ora","format":"ora"}'
+curl -s -X POST $B/open-file -d '{"path":"/tmp/a.ora"}'
+
+# DOCX：文本框纯文本段可编辑；fieldInstruction 只读展示域指令
+curl -s "$B/documents/docx/parts?path=/tmp/a.docx"
+curl -s -X POST $B/documents/docx/edit -d '{"path":"/tmp/a.docx","part":"body","paragraph":3,"value":"New Label"}'
+
+# Rust document 提取器新增 Kindle .mobi/.azw/.azw3（未加密 PalmDOC/KF8；缺省 kind/extra format）
+curl -s -X POST $B/sidecar/run -d '{"command":"document","args":{"path":"/tmp/book.azw3"}}'
+```
+
 ## v0.9.25 新端点速查
 
 ```bash

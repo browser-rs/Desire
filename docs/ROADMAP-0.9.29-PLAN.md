@@ -1,6 +1,6 @@
 # v0.9.29 规划稿（2026-12-16，设计细化版）—— 管得细 · 串得活 · 交得出
 
-> **状态**：规划中（已按用户「再丰富下设计」细化，待确认/「按默认开始」）；**分支**：`feat/v0.9.29`（从 main `508ad84f` 切出；开发期只提交不推送）。
+> **状态**：已实现待发版（2026-12-16；8 项独立提交并通过 harness / 定向 / 回归，见文末实施记录；**尚未发版**，等用户明确说「发」后走本地稳定签名轨道）；**分支**：`feat/v0.9.29`（从 main `508ad84f` 切出；开发期只提交不推送）。
 > **基线**：main `508ad84f`（含 v0.9.28 之后的地址栏、悬浮球、原生窗口 tabbing 修复提交）；上一发版 tag `v0.9.28` → `3f332630` / 构建 **669**（2026-12-16 本地双架构稳定签名发布）。当前工作区另有地址栏高度回退（34→30pt）的独立 UI 改动尚未提交，**不属于本版规划范围**。
 > **主题**：① 内容拦截自定义过滤列表；② 工具权限「站点 × 工具」三态治理；③ **工作流 2.4：Webhook 触发（旗舰）**；④ 通知动作自定义；⑤ VideoPro 多轨音频混音（独奏/静音 + 轨道增益）；⑥ ImagePro OpenRaster `.ora` 图层互通；⑦ DOCX 文本框编辑与域代码只读检视；⑫ Rust `.mobi/.azw/.azw3` 原生提取。贯穿 ⑧ 可靠性/测试/文档收口；⑨ 工具索引/桥描述/三语/AX。
 > **交付清单（验收目标）**：①-1 `filter-lists-custom`（≥14）；②-1 `agent-site-policy`（≥12）；
@@ -986,3 +986,27 @@
 
 - 分支：`feat/v0.9.29`；基线 main `508ad84f`。
 - 实施时按条目记录提交 hash、harness 数字、各定向 E2E、Rust 单测数、快照、Debug/Release 构建与静态闸门结果；发版后回填 tag/构建号/资产 SHA/闸门回执/发版方式（本地稳定签名轨道）。
+
+---
+
+## 实施记录（2026-12-16）
+
+**状态：8 项全部落地并各自独立提交；尚未发版**（等用户明确说「发」）。
+
+| 条目 | 提交 | 定向验收 | 结果 |
+|---|---|---|---|
+| ③-1 工作流 2.4 Webhook | `e98af85b` | `workflow-webhook` | 31/31；workflow-params/vars/assert、webhook-trigger/replay/signature 回归通过 |
+| ①-1 自定义过滤列表 | `fda45bd3` | `filter-lists-custom` | 18/18；`filterlists` 快照可拍 |
+| ②-1 站点 × 工具三态 | `5c23d551` | `agent-site-policy` | 12/12；`agentsitepolicy` 快照可拍 |
+| ④-1 通知动作自定义 | `6712353d` | `notification-actions` | 13/13；`notificationsactions` 快照可拍 |
+| ⑤-1 多轨音频 solo/mute/gain | `f9d9a5aa` | `video-audio-mixer` | 30/30；`video-audio-fx` 23/23 |
+| ⑥-1 OpenRaster `.ora` | `7381c71a` | `image-ora` | 21/21 |
+| ⑦-1 DOCX 文本框/域指令 | `f8254621` | `docx-textbox` | 15/15；docx-parts/edit/paragraph-ops/revisions/comment/images 全过 |
+| ⑫-1 Rust MOBI/AZW3 | `0a56f0e7` | `sidecar` | Rust 53→60 测试；sidecar 71/71；cargo fmt/clippy 通过；`check-rust.sh` 全过 |
+
+- **harness**：`bash tests/run.sh` 收口后复跑通过（7835 项纯逻辑单测 0 失败；静态闸门含本地化覆盖/路由/约定/定向登记/What's New 全过）。
+- **Debug 构建**：`xcodebuild` Debug `CODE_SIGNING_ALLOWED=NO` 通过；Rust 侧车随构建重建。
+- **⑩ DPP**：`tools/dpp_consistency.py --check-gallery` 通过（13 个适配包，版本映射 protocol desire/1、adapter desire/adapter-1、spec v1.1、sdk 1.0.0）；本版无 DPP 核心变更。
+- **⑪ Website**：发版日执行清单（版本号/下载链接/SHASUMS/What's New/FAQ JSON-LD/sitemap/dpp spec/gallery+skills/llms.txt；`release.sh` 同步相关文件，线上部署为手工步）；本版尚未发版，留待用户说「发」后执行。
+- **已知环境口径**：`notification-history` 回归在锁屏下 urgent 通知被 `SessionGuard.isScreenLocked` 归入摘要，导致 2 项断言失败（环境，不是产品回归）；`agent-tool-toggle` 锁屏后后台复跑 UI 段按约定跳过（8/8，退出码 3），此前前台首跑出现的「取消筛选后整页回来」列表重绘时序与 `run-targeted` 默认激活导致的「全程没有占住前台」两项，待解锁后复测。
+- **发版入口（仅用户说「发」后）**：按「统一验证矩阵」发版级步骤——合并 main → `scripts/release-gates.sh 0.9.29`（Release 增量构建 + smoke，警告非阻塞）→ `scripts/release.sh 0.9.29`（创建 `release/v0.9.29`、冻结 CHANGELOG/版本/website、本地稳定签名双架构构建上传回验）→ 合回 release 分支并回填记录。

@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.29", highlights: [
+            .init(icon: "webhook",
+                  title: String(localized: "Workflows started by a local webhook"),
+                  detail: String(localized: "Enable a loopback webhook URL on a workflow, POST JSON keyed by its inputs, rotate the token anytime, and see runs in history — values are never saved or logged.")),
+            .init(icon: "line.3.horizontal.decrease.circle",
+                  title: String(localized: "Finer browser controls"),
+                  detail: String(localized: "Subscribe to an ABP rules URL or import a local .txt filter list and enable, refresh or delete each independently; give any tool its own Ask/Allow/Deny rule per site without changing its global mode.")),
+            .init(icon: "bell.badge",
+                  title: String(localized: "Choose notification action buttons"),
+                  detail: String(localized: "Hide Retry, Ignore or any shortcut per notification type, or reset to defaults; clicking a notification body still opens the usual view.")),
+            .init(icon: "waveform",
+                  title: String(localized: "Solo, mute and gain per track"),
+                  detail: String(localized: "Solo or mute audio and video tracks and dial each track from -60 to +12 dB with live preview and exports that match; video companion audio follows.")),
+            .init(icon: "photo.stack",
+                  title: String(localized: "OpenRaster and DOCX text boxes"),
+                  detail: String(localized: "Export and reopen layered .ora documents with stack.xml and PNG layers; edit plain text inside DOCX text boxes and see read-only field codes like PAGE or TOC.")),
+            .init(icon: "book.closed",
+                  title: String(localized: "Read Kindle e-books natively"),
+                  detail: String(localized: "Extract text, title and author from unencrypted .mobi, .azw and .azw3 files without Calibre, with clear errors for DRM-protected or HUFF/CDIC books.")),
+        ]),
         .init(version: "0.9.28", highlights: [
             .init(icon: "checklist",
                   title: String(localized: "Workflows that take input and retry"),

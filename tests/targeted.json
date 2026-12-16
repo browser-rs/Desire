@@ -3183,6 +3183,18 @@
           "timeout": 480
         }
       ]
+    },
+    "office-batch-retry": {
+      "what": "Office 批量转换 manifest/取消/失败项补跑（v0.9.33 W-06）：Converted/manifest.json 逐项状态与转换错误码、源只读、输出可读、done 不重跑、retry 新 job/retryOf/traceID、no-failed-items/坏 manifest/非 office 拒绝、DEBUG hold 取消、officebatchdetail 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-batch-retry-e2e.py"
+          ],
+          "timeout": 480
+        }
+      ]
     }
   }
 }

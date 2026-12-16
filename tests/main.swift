@@ -34897,7 +34897,86 @@ func testImageBatchEditManifestCore() {
 }
 
 testVideoExportDiagnosisCore()
+func testOfficeBatchManifestCore() {
+    typealias Core = OfficeBatchManifestCore
+    check("Office manifest：相对路径校验拒绝绝对/.././空段",
+          Core.isValidRelativePath("a/b.docx")
+              && !Core.isValidRelativePath("/abs/a.docx")
+              && !Core.isValidRelativePath("../up.csv")
+              && !Core.isValidRelativePath("a//b.csv")
+              && !Core.isValidRelativePath("./a.csv"))
+    let base = URL(fileURLWithPath: "/tmp/docs")
+    check("Office manifest：resolveInside 拒绝越界路径",
+          Core.resolveInside(base, relative: "sub/a.csv")?.path == "/tmp/docs/sub/a.csv"
+              && Core.resolveInside(base, relative: "../a.csv") == nil
+              && Core.resolveInside(base, relative: "/etc/passwd") == nil)
+    let files = [URL(fileURLWithPath: "/tmp/docs/z.csv"),
+                 URL(fileURLWithPath: "/tmp/docs/a.json"),
+                 URL(fileURLWithPath: "/tmp/docs/a.json"),
+                 URL(fileURLWithPath: "/tmp/other/b.csv")]
+    let manifest = Core.makeManifest(batchID: UUID(), folder: base,
+                                     outputDirName: "Converted", format: "md",
+                                     recursive: true, files: files,
+                                     now: Date(timeIntervalSince1970: 10))
+    check("Office manifest：plan 稳定排序/去重/只收 folder 内文件",
+          manifest.items.map(\.sourceRelativePath) == ["a.json", "z.csv"]
+              && manifest.format == "md" && manifest.recursive
+              && manifest.items.allSatisfy { $0.state == .pending && $0.attempts == 0 }
+              && Core.validate(manifest) == nil)
+    var m = manifest
+    let doneOK = Core.mark(&m, index: 0, state: .done,
+                           outputRelativePath: "a.md", now: Date(timeIntervalSince1970: 20))
+    let failOK = Core.mark(&m, index: 1, state: .failed,
+                           errorCode: .conversionFailed, now: Date(timeIntervalSince1970: 21))
+    check("Office manifest：mark done/failed 记录状态/错误码/attempts=1",
+          doneOK && failOK
+              && m.items[0].state == .done && m.items[0].outputRelativePath == "a.md"
+              && m.items[0].attempts == 1 && m.items[0].errorCode == nil
+              && m.items[1].state == .failed && m.items[1].errorCode == .conversionFailed
+              && m.items[1].outputRelativePath == nil && m.items[1].attempts == 1)
+    check("Office manifest：retryIndices 只选 failed",
+          Core.retryIndices(m) == [1]
+              && Core.mark(&m, index: 1, state: .done, outputRelativePath: "z.md")
+              && Core.retryIndices(m).isEmpty
+              && m.items[1].attempts == 2)
+    var cancelling = manifest
+    Core.mark(&cancelling, index: 0, state: .done, outputRelativePath: "a.md")
+    let cancelled = Core.cancelPending(&cancelling, now: Date(timeIntervalSince1970: 30))
+    let summary = Core.summary(cancelling)
+    check("Office manifest：cancelPending 只取消 pending、done 保留、summary 守恒",
+          cancelled == 1 && cancelling.items[1].state == .cancelled
+              && cancelling.items[1].errorCode == .cancelled
+              && cancelling.items[0].state == .done
+              && summary.total == 2 && summary.done == 1 && summary.cancelled == 1
+              && summary.total == summary.done + summary.failed + summary.pending
+                    + summary.cancelled + summary.skipped)
+    var badPath = manifest
+    badPath.items[0].sourceRelativePath = "../escape.csv"
+    var duplicate = manifest
+    duplicate.items[1].id = duplicate.items[0].id
+    var wrongVersion = manifest
+    wrongVersion.version = 9
+    var doneNoOutput = manifest
+    doneNoOutput.items[0].state = .done
+    var emptyFormat = manifest
+    emptyFormat.format = ""
+    check("Office manifest：坏路径/重复 ID/版本/done 无输出/空格式校验失败",
+          Core.validate(badPath) == .invalidPath
+              && Core.validate(duplicate) == .duplicateID
+              && Core.validate(wrongVersion) == .invalidVersion
+              && Core.validate(doneNoOutput) == .manifestInvalid
+              && Core.validate(emptyFormat) == .manifestInvalid)
+    check("Office manifest：错误码稳定且 Codable 往返",
+          Core.ErrorCode.sourceMissing.rawValue == "source-missing"
+              && Core.ErrorCode.conversionFailed.rawValue == "conversion-failed"
+              && Core.ErrorCode.writeFailed.rawValue == "write-failed"
+              && Core.ErrorCode.cancelled.rawValue == "cancelled"
+              && (try? JSONDecoder().decode(Core.Manifest.self,
+                                            from: try! JSONEncoder().encode(cancelling))) == cancelling)
+}
+
 testImageBatchEditManifestCore()
+testOfficeBatchManifestCore()
 testPrivacyScopeCore()
 testImageExportIntegrityCore()
 testPDFRedactionVerifyCore()

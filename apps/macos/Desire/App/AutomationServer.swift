@@ -568,6 +568,9 @@ final class AutomationServer {
         ep("POST", "/image/batch-edit/retry", "Retry only failed items of an image batch edit (v0.9.33 I-05): new job retryOf original + same traceID, reuses manifest operation, keeps done outputs; errors invalid-job/not-image-batch/job-active/manifest-missing/manifest-invalid/no-failed-items", params: ["jobID:uuid"], example: #"-d '{"jobID":"<uuid>"}'"#)
         ep("GET", "/image/batch-edit/manifest", "Read image batch edit manifest summary/items (v0.9.33 I-05): relative source/output paths, state, errorCode, attempts; never image pixels or source contents", params: ["jobID:uuid"], example: "…/image/batch-edit/manifest?jobID=<uuid>")
         ep("POST", "/diag/image-batch-edit/hold", "DEBUG-only: hold a batch edit after one finished item before the next (release:true / 10s auto-release / next:true arms next job / clear:true resets; E2E cancel/cleanup)", params: ["jobID?:uuid", "release?:bool", "next?:bool", "clear?:bool"], example: #"-d '{"jobID":"<uuid>","release":false}'"#)
+        ep("POST", "/office/batch/retry", "Retry only failed items of an office batch conversion (v0.9.33 W-06): new job retryOf original + same traceID, reuses manifest format/recursive, keeps done outputs; errors invalid-job/not-office-batch/job-active/manifest-missing/manifest-invalid/no-failed-items", params: ["jobID:uuid"], example: #"-d '{"jobID":"<uuid>"}'"#)
+        ep("GET", "/office/batch/manifest", "Read office batch conversion manifest summary/items (v0.9.33 W-06): relative paths, state, errorCode, attempts; never source file contents", params: ["jobID:uuid"], example: "…/office/batch/manifest?jobID=<uuid>")
+        ep("POST", "/diag/office-batch/hold", "DEBUG-only: hold an office batch after one finished item before the next (release:true / 10s auto-release / next:true arms next job / clear:true resets; E2E cancel/cleanup)", params: ["jobID?:uuid", "release?:bool", "next?:bool", "clear?:bool"], example: #"-d '{"jobID":"<uuid>","release":false}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
@@ -1796,6 +1799,32 @@ case ("GET", "/state"):
                 return try Self.json(["ok": false, "code": "debug-only",
                                       "error": "image batch hold is debug-only"])
                 #endif
+            case ("POST", "/diag/office-batch/hold"):
+                #if DEBUG
+                if body["clear"] as? Bool == true {
+                    OfficeBatchHold.shared.clear()
+                    return try Self.json(["ok": true, "cleared": true])
+                }
+                if body["next"] as? Bool == true {
+                    OfficeBatchHold.shared.armNext()
+                    return try Self.json(["ok": true, "next": true])
+                }
+                guard let raw = Self.string(body, "jobID") ?? Self.string(body, "job"),
+                      let job = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": "jobID must be a uuid"])
+                }
+                if body["release"] as? Bool == true {
+                    OfficeBatchHold.shared.release(job)
+                } else {
+                    OfficeBatchHold.shared.hold(job)
+                }
+                return try Self.json(["ok": true, "jobID": raw,
+                                      "held": OfficeBatchHold.shared.isHeld(job)])
+                #else
+                return try Self.json(["ok": false, "code": "debug-only",
+                                      "error": "office batch hold is debug-only"])
+                #endif
             case ("GET", "/diag/storage"):
                 return try Self.json(Self.storageReport())
             case ("POST", "/diag/storage/clean"):
@@ -2486,6 +2515,36 @@ case ("GET", "/state"):
                 return try Self.json(Self.jobsWatches())
             case ("POST", "/office/batch"):
                 return try Self.json(Self.officeBatch(body))
+            case ("POST", "/office/batch/retry"):
+                guard let raw = Self.string(body, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch OfficeBatchStore.shared.retryFailed(jobID: id) {
+                case .success(let outcome):
+                    return try Self.json(["ok": true,
+                                          "jobID": outcome.jobID.uuidString,
+                                          "retryOf": outcome.retryOf.uuidString,
+                                          "retried": outcome.retried,
+                                          "kept": outcome.kept])
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
+            case ("GET", "/office/batch/manifest"):
+                guard let raw = Self.string(query, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch OfficeBatchStore.shared.manifestView(jobID: id) {
+                case .success(let view):
+                    return try Self.json(view.bridgeJSON)
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
             case ("GET", "/jobs/templates"):
                 return try Self.json(Self.jobsTemplateList())
             case ("POST", "/jobs/templates"):
@@ -11111,6 +11170,40 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_imagebatchdetail_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "done": summary.done, "total": summary.total,
+                    "failed": summary.failed, "retryable": true]
+        }
+        if name == "officebatchdetail" {
+            let summary = OfficeBatchManifestCore.Summary(
+                total: 5, done: 3, failed: 2, pending: 0, cancelled: 0, skipped: 0)
+            let size = NSSize(width: max(420, width ?? 560), height: max(110, height ?? 150))
+            let host = NSHostingView(
+                rootView: AnyView(OfficeBatchSummaryView(
+                    summary: summary, outputDir: "/tmp/docs/Converted",
+                    manifestPath: "/tmp/docs/Converted/manifest.json",
+                    canRetry: true, onRetry: {})
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_officebatchdetail_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "done": summary.done, "total": summary.total,

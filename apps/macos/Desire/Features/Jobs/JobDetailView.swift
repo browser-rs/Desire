@@ -13,6 +13,8 @@ struct JobDetailView: View {
     @State private var tracePresentation: RunTraceSheet.Presentation?
     @State private var imageBatchView: ImageBatchEditStore.ManifestView?
     @State private var imageBatchMessage: String?
+    @State private var officeBatchView: OfficeBatchStore.ManifestView?
+    @State private var officeBatchMessage: String?
 
     private var job: JobRecord? {
         jobs.allJobs.first { $0.id == jobID }
@@ -93,6 +95,20 @@ struct JobDetailView: View {
                         onRetry: retryImageBatch)
                     if let imageBatchMessage {
                         Text(imageBatchMessage)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                if job.source == "office-batch", let officeBatchView {
+                    OfficeBatchSummaryView(
+                        summary: officeBatchView.summary,
+                        outputDir: officeBatchView.outputDir,
+                        manifestPath: officeBatchView.outputDir + "/manifest.json",
+                        canRetry: !job.state.isActive && officeBatchView.summary.failed > 0,
+                        onRetry: retryOfficeBatch)
+                    if let officeBatchMessage {
+                        Text(officeBatchMessage)
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -204,6 +220,7 @@ struct JobDetailView: View {
         // 终态后再补读一次——最后一秒内写入的行不能因为退出循环而漏掉。
         .task(id: job?.state) {
             reloadImageBatchManifest()
+            reloadOfficeBatchManifest()
         }
         .task(id: jobID) {
             reloadLog()
@@ -214,6 +231,28 @@ struct JobDetailView: View {
                 reloadLog()
             }
             reloadLog()
+        }
+    }
+
+    private func reloadOfficeBatchManifest() {
+        guard let job, job.source == "office-batch" else {
+            officeBatchView = nil
+            return
+        }
+        switch OfficeBatchStore.shared.manifestView(jobID: jobID) {
+        case .success(let view):
+            officeBatchView = view
+        case .failure:
+            officeBatchView = nil
+        }
+    }
+
+    private func retryOfficeBatch() {
+        switch OfficeBatchStore.shared.retryFailed(jobID: jobID) {
+        case .success(let outcome):
+            officeBatchMessage = String(localized: "Retry started as job \(outcome.jobID.uuidString).")
+        case .failure(let error):
+            officeBatchMessage = error.message
         }
     }
 

@@ -24,6 +24,14 @@ enum JobControl {
             }
             return .success(String(localized: "Cancellation requested for the batch edit."))
         }
+        if job.source == "office-batch" {
+            guard job.state == .running,
+                  OfficeBatchStore.shared.cancel(jobID: id) else {
+                return .failure(CommandLaunchError(
+                    String(localized: "That batch is not running (state: \(job.state.label))")))
+            }
+            return .success(String(localized: "Cancellation requested for the office batch."))
+        }
         let external = job.externalID ?? ""
         if job.source == "batchTool" {
             guard BatchToolStore.shared.jobID == id else {

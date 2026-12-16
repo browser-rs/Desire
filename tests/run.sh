@@ -96,6 +96,7 @@ SOURCES=(
   apps/macos/Desire/Features/Jobs/RunTraceCore.swift
   apps/macos/Desire/Features/VideoPro/VideoExportDiagnosisCore.swift
   apps/macos/Desire/Features/ImagePro/ImageBatchEditManifestCore.swift
+  apps/macos/Desire/Features/Jobs/OfficeBatchManifestCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryProfileCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryScopeCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryWriteCore.swift

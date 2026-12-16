@@ -352,6 +352,30 @@ curl -s "$B/trace?workflowRunID=<uuid>"    # 工作流运行（无上游时以�
   既有字段不变。Trace 只给安全标题与白名单 refs（`artifactPath`/`source`/`origin`/`trigger`），
   不返回 prompt/context/output/receipt/log/工具参数；实时会话里的工具临时 job 不在关联范围。
 
+## Office 批量转换 manifest / 取消 / 失败项补跑（v0.9.33 W-06）
+
+```bash
+# 启动仍走既有 POST /office/batch（返回 jobID）；输出写入 Converted*/manifest.json
+curl -s -X POST $B/office/batch/retry -d '{"jobID":"<old uuid>"}'
+curl -s "$B/office/batch/manifest?jobID=<uuid>"
+curl -s -X POST $B/diag/office-batch/hold -d '{"next":true}'   # DEBUG-only E2E
+```
+
+- 每项写入 `Converted*/manifest.json`（`version:1`；覆盖前留 `manifest.json.bak`）：
+  `items[{id,sourceRelativePath,outputRelativePath,state,errorCode,attempts,lastAttemptAt}]`；
+  `state` = `pending|done|failed|cancelled|skipped`，错误码 `source-missing|read-failed|
+  unsupported-format|conversion-failed|write-failed|cancelled|unknown`；源文件只读/不改名，
+  失败项删除本次新建目标、成功输出保留。
+- `POST /office/batch/retry` 只补 `.failed` 项（`retryOf` 原 job、复制 `traceID`、复用
+  manifest `format/recursive`），done 项不重读/不覆盖，新输出走既有 `uniqueFile` 后缀；
+  返回 `{ok,jobID,retryOf,retried,kept}`。错误码 `invalid-job` / `not-office-batch` /
+  `job-active` / `manifest-missing` / `manifest-invalid` / `no-failed-items`。
+- `GET /office/batch/manifest?jobID=` 返回计数 `summary` 与 items（相对路径/状态/错误码/
+  尝试数；不返回文件正文）。取消走 `POST /jobs/cancel {"id":"<uuid>"}`（`source ==
+  "office-batch"` 分派）：当前项可完成，剩余 pending 标 `cancelled`、保留已完成输出。
+- `POST /diag/office-batch/hold` 为 DEBUG-only 门闩（`jobID/release`、`next:true` 预挂下一个
+  批量任务、`clear:true` 清空；10s 自动释放）。
+
 ## ImagePro 批量修图 manifest / 取消 / 失败项补跑（v0.9.33 I-05）
 
 ```bash

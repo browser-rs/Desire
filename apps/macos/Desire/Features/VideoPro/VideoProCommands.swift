@@ -615,9 +615,13 @@ enum VideoProCommands {
 
     private static func state(_ store: VideoEditorStore) -> [String: Any] {
         let project = store.project
+        let anySolo = AudioMixCore.anySolo(in: project)
         let tracks: [[String: Any]] = project.tracks.map { track in
             ["id": track.id.uuidString, "kind": track.kind.rawValue,
              "name": track.name, "muted": track.muted,
+             "solo": track.solo == true,
+             "gainDB": TimelineCore.clampTrackGainDB(track.gainDB ?? 0),
+             "audible": AudioMixCore.isAudible(track: track, anySolo: anySolo),
              "clips": track.clips.count]
         }
         let clips: [[String: Any]] = project.tracks.flatMap { track in
@@ -2556,7 +2560,35 @@ enum VideoProCommands {
             guard let id = Self.uuid(body["id"]) else {
                 throw VideoProError(message: "track mute needs id")
             }
+            guard store.project.tracks.contains(where: { $0.id == id }) else {
+                throw VideoProError(message: "unknown track id")
+            }
             store.toggleTrackMute(id)
+            return ["ok": true]
+        case "solo":
+            guard let id = Self.uuid(body["id"]) else {
+                throw VideoProError(message: "track solo needs id")
+            }
+            guard store.project.tracks.contains(where: { $0.id == id }) else {
+                throw VideoProError(message: "unknown track id")
+            }
+            store.toggleTrackSolo(id)
+            return ["ok": true]
+        case "gain":
+            guard let id = Self.uuid(body["id"]) else {
+                throw VideoProError(message: "track gain needs id")
+            }
+            guard store.project.tracks.contains(where: { $0.id == id }) else {
+                throw VideoProError(message: "unknown track id")
+            }
+            var gain: Double?
+            if let raw = body["gainDB"], !(raw is NSNull) {
+                guard !(raw is Bool), let value = raw as? Double, value.isFinite else {
+                    throw VideoProError(message: "gainDB must be a finite number or null")
+                }
+                gain = value
+            }
+            store.setTrackGain(id, gainDB: gain)
             return ["ok": true]
         case "move":
             guard let id = Self.uuid(body["id"]) else {
@@ -2576,7 +2608,7 @@ enum VideoProCommands {
             store.commit(project)
             return ["ok": true]
         default:
-            throw VideoProError(message: "track op must be add|mute|move|remove")
+            throw VideoProError(message: "track op must be add|solo|mute|gain|move|remove")
         }
     }
 

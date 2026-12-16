@@ -1528,6 +1528,8 @@ private struct EditorTimeline: View {
     @ObservedObject var store: VideoEditorStore
     let accent: Color
     var onRenameMarker: ((TimelineCore.Marker) -> Void)? = nil
+    /// 轨道增益 popover 的目标轨（v0.9.29 ⑤-1）。
+    @State private var gainPopoverTrack: UUID?
 
     var body: some View {
         ScrollView([.horizontal]) {
@@ -1711,14 +1713,17 @@ private struct EditorTimeline: View {
 
     private func lane(for track: TimelineCore.Track) -> some View {
         let laneHeight = MultiTrackEditorView.laneHeights[track.kind] ?? 40
+        let audioControlled = track.kind == .audio || track.kind == .video
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 5)
                 .fill(track.kind == .video ? Color.secondary.opacity(0.07) : Color.secondary.opacity(0.045))
             HStack(spacing: 4) {
                 Text(track.name)
                     .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(track.muted ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
-                if track.kind == .audio {
+                    .foregroundStyle(track.solo == true
+                        ? AnyShapeStyle(accent)
+                        : (track.muted ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary)))
+                if audioControlled {
                     Button {
                         store.toggleTrackMute(track.id)
                     } label: {
@@ -1728,6 +1733,35 @@ private struct EditorTimeline: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(track.muted ? .orange : .secondary)
                     .help(String(localized: "Mute Track"))
+                    .accessibilityIdentifier("video.track.mute.\(track.id.uuidString)")
+                    Button {
+                        store.toggleTrackSolo(track.id)
+                    } label: {
+                        Text("S")
+                            .font(.system(size: 8, weight: .bold))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(track.solo == true ? accent : Color.secondary)
+                    .help(String(localized: "Solo Track"))
+                    .accessibilityIdentifier("video.track.solo.\(track.id.uuidString)")
+                    Button {
+                        gainPopoverTrack = track.id
+                    } label: {
+                        Text(formatTrackGainDB(track.gainDB ?? 0))
+                            .font(.system(size: 7.5, weight: .medium, design: .monospaced))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle((track.gainDB ?? 0) != 0 ? accent : Color.secondary)
+                    .help(String(localized: "Track Gain"))
+                    .accessibilityIdentifier("video.track.gain.\(track.id.uuidString)")
+                    .popover(isPresented: Binding(
+                        get: { gainPopoverTrack == track.id },
+                        set: { if !$0 { gainPopoverTrack = nil } })) {
+                        TrackGainPopover(trackID: track.id,
+                                         initialGainDB: track.gainDB ?? 0) { newGain in
+                            store.setTrackGain(track.id, gainDB: newGain)
+                        }
+                    }
                 }
                 if track.kind != .video {
                     Button {
@@ -1794,6 +1828,65 @@ private struct EditorTimeline: View {
 }
 
 // MARK: - 片段视图（拖移 + 两缘裁边）
+
+private func formatTrackGainDB(_ db: Double) -> String {
+    let value = TimelineCore.clampTrackGainDB(db)
+    return abs(value) < 0.05 ? "0 dB" : String(format: "%.0f dB", value)
+}
+
+/// 轨道增益弹层（v0.9.29 ⑤-1）：滑杆/数值框本地编辑，关闭时一次提交（一步 undo）。
+private struct TrackGainPopover: View {
+    let trackID: UUID
+    let initialGainDB: Double
+    let onCommit: (Double?) -> Void
+    @State private var value: Double
+
+    init(trackID: UUID, initialGainDB: Double, onCommit: @escaping (Double?) -> Void) {
+        self.trackID = trackID
+        let initial = TimelineCore.clampTrackGainDB(initialGainDB)
+        self.initialGainDB = initial
+        self.onCommit = onCommit
+        _value = State(initialValue: initial)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(String(localized: "Track Gain"))
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(formatTrackGainDB(value))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                TextField("0 dB", value: $value, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(width: 66)
+                    .onSubmit { value = TimelineCore.clampTrackGainDB(value) }
+                Slider(value: Binding(
+                    get: { TimelineCore.clampTrackGainDB(value) },
+                    set: { value = TimelineCore.clampTrackGainDB($0) }),
+                    in: TimelineCore.minTrackGainDB...TimelineCore.maxTrackGainDB,
+                    step: 1)
+                .accessibilityIdentifier("video.track.gainSlider.\(trackID.uuidString)")
+            }
+            HStack {
+                Spacer()
+                Button(String(localized: "Reset")) { value = 0 }
+            }
+            .controlSize(.small)
+        }
+        .padding(12)
+        .frame(width: 230)
+        .onDisappear {
+            let clamped = TimelineCore.clampTrackGainDB(value)
+            guard abs(clamped - initialGainDB) > 0.0001 else { return }
+            onCommit(abs(clamped) < 0.0001 ? nil : clamped)
+        }
+    }
+}
 
 private struct TimelineClipView: View {
     @ObservedObject var store: VideoEditorStore

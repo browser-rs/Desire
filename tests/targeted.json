@@ -2871,6 +2871,18 @@
           "timeout": 180
         }
       ]
+    },
+    "video-audio-mixer": {
+      "what": "VideoPro 多轨音频混音（轨道 solo/mute/gain 状态与导出频段电平、solo 覆盖 mute、视频轨伴音控制、undo 一步、非法参数拒绝、video-pro-actions 静态闸门）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-audio-mixer-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

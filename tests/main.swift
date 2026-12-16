@@ -31816,6 +31816,142 @@ func testNotificationActionCore() {
 }
 testNotificationActionCore()
 
+// ---------- AudioMixCore / Track solo·gain（v0.9.29 ⑤-1）----------
+
+func testAudioMixCore() {
+    let clip = TimelineCore.Clip(start: 0, duration: 1)
+    func makeProject() -> TimelineCore.Project {
+        var p = TimelineCore.Project()
+        p.tracks = [
+            TimelineCore.Track(kind: .text, name: "T", clips: [clip]),
+            TimelineCore.Track(kind: .video, name: "V", clips: [clip]),
+            TimelineCore.Track(kind: .audio, name: "A", clips: [clip]),
+            TimelineCore.Track(kind: .audio, name: "B", clips: [clip]),
+        ]
+        return p
+    }
+    let base = makeProject()
+    let textID = base.tracks[0].id
+    let videoID = base.tracks[1].id
+    let audioA = base.tracks[2].id
+    let audioB = base.tracks[3].id
+    check("混音：旧字段默认 muted=false / solo=nil / gainDB=nil / 线性 1",
+          base.tracks[2].muted == false && base.tracks[2].solo == nil
+              && base.tracks[2].gainDB == nil
+              && TimelineCore.trackGainLinear(base.tracks[2]) == 1
+              && AudioMixCore.effectiveGainDB(track: base.tracks[2]) == 0)
+    check("混音：text 轨永不参与音频", !AudioMixCore.isAudible(track: base.tracks[0], anySolo: false)
+          && !AudioMixCore.isAudible(track: base.tracks[0], anySolo: true))
+
+    let soloA = TimelineCore.toggleTrackSolo(base, trackID: audioA)!
+    check("混音：solo 开关只切目标轨、不自动清其他轨",
+          soloA.tracks[2].solo == true && soloA.tracks[3].solo == nil
+              && AudioMixCore.anySolo(in: soloA))
+    check("混音：任意 solo 时只保留 solo 轨可闻",
+          AudioMixCore.isAudible(track: soloA.tracks[2], anySolo: true)
+              && !AudioMixCore.isAudible(track: soloA.tracks[3], anySolo: true)
+              && !AudioMixCore.isAudible(track: soloA.tracks[1], anySolo: true)
+              && !AudioMixCore.isAudible(track: soloA.tracks[0], anySolo: true))
+    let unsolo = TimelineCore.toggleTrackSolo(soloA, trackID: audioA)!
+    check("混音：关闭 solo 恢复双轨可闻", !AudioMixCore.anySolo(in: unsolo)
+          && AudioMixCore.isAudible(track: unsolo.tracks[2], anySolo: false)
+          && AudioMixCore.isAudible(track: unsolo.tracks[3], anySolo: false))
+    check("混音：未知轨 solo 返回 nil",
+          TimelineCore.toggleTrackSolo(base, trackID: UUID()) == nil)
+
+    // 真值表全分支。
+    var truthOK = true
+    for anySolo in [false, true] {
+        for muted in [false, true] {
+            for solo in [nil, false, true] as [Bool?] {
+                for kind in [TimelineCore.TrackKind.audio, .video, .text] {
+                    var track = TimelineCore.Track(kind: kind)
+                    track.muted = muted
+                    track.solo = solo
+                    let expected: Bool
+                    if kind == .text {
+                        expected = false
+                    } else if anySolo {
+                        expected = solo == true
+                    } else {
+                        expected = !muted
+                    }
+                    if AudioMixCore.isAudible(track: track, anySolo: anySolo) != expected {
+                        truthOK = false
+                    }
+                }
+            }
+        }
+    }
+    check("混音：isAudible 真值表全分支", truthOK)
+    var mutedVideo = base
+    mutedVideo.tracks[1].muted = true
+    check("混音：视频轨 muted 生效且不影响画面判定字段",
+          !AudioMixCore.anySolo(in: mutedVideo)
+              && !AudioMixCore.isAudible(track: mutedVideo.tracks[1], anySolo: false)
+              && AudioMixCore.isAudible(track: mutedVideo.tracks[2], anySolo: false))
+    var mutedSolo = base
+    mutedSolo.tracks[3].muted = true
+    let soloMuted = TimelineCore.toggleTrackSolo(mutedSolo, trackID: audioB)!
+    check("混音：solo 轨即使 muted 仍可闻",
+          soloMuted.tracks[3].muted && soloMuted.tracks[3].solo == true
+              && AudioMixCore.isAudible(track: soloMuted.tracks[3], anySolo: true))
+    var textSolo = base
+    textSolo.tracks[0].solo = true
+    var emptySolo = base
+    emptySolo.tracks[2].clips = []
+    emptySolo.tracks[2].solo = true
+    check("混音：text solo / 空轨 solo 不触发 anySolo",
+          !AudioMixCore.anySolo(in: textSolo) && !AudioMixCore.anySolo(in: emptySolo))
+
+    // 增益边界与线性换算。
+    let g60 = TimelineCore.setTrackGainDB(base, trackID: audioA, gainDB: -60)!
+    check("混音：-60 dB 保留且线性≈0.001",
+          abs(AudioMixCore.effectiveGainDB(track: g60.tracks[2]) + 60) < 1e-9
+              && abs(TimelineCore.trackGainLinear(g60.tracks[2]) - 0.001) < 1e-6)
+    let gLow = TimelineCore.setTrackGainDB(base, trackID: audioA, gainDB: -61)!
+    let gHigh = TimelineCore.setTrackGainDB(base, trackID: audioA, gainDB: 13)!
+    check("混音：-61 钳到 -60 / 13 钳到 +12",
+          AudioMixCore.effectiveGainDB(track: gLow.tracks[2]) == -60
+              && AudioMixCore.effectiveGainDB(track: gHigh.tracks[2]) == 12
+              && abs(TimelineCore.trackGainLinear(gHigh.tracks[2]) - 3.98107) < 0.001)
+    let gMinus6 = TimelineCore.setTrackGainDB(base, trackID: audioA, gainDB: -6)!
+    let gPlus6 = TimelineCore.setTrackGainDB(base, trackID: audioA, gainDB: 6)!
+    check("混音：-6 dB≈0.501 / +6 dB≈1.995",
+          abs(TimelineCore.trackGainLinear(gMinus6.tracks[2]) - 0.501187) < 0.0001
+              && abs(TimelineCore.trackGainLinear(gPlus6.tracks[2]) - 1.995262) < 0.0001)
+    check("混音：NaN/Inf 拒绝；未知轨返回 nil",
+          TimelineCore.setTrackGainDB(base, trackID: audioA, gainDB: .nan) == nil
+              && TimelineCore.setTrackGainDB(base, trackID: audioA, gainDB: .infinity) == nil
+              && TimelineCore.setTrackGainDB(base, trackID: UUID(), gainDB: -6) == nil)
+    let gClear = TimelineCore.setTrackGainDB(gMinus6, trackID: audioA, gainDB: nil)!
+    let gZero = TimelineCore.setTrackGainDB(gMinus6, trackID: audioA, gainDB: 0)!
+    check("混音：nil / 0 清除回默认（nil）",
+          gClear.tracks[2].gainDB == nil && gZero.tracks[2].gainDB == nil
+              && TimelineCore.trackGainLinear(gClear.tracks[2]) == 1)
+
+    // 旧工程缺 solo/gainDB 键解码安全 + 新字段往返。
+    let legacy = #"{"id":"00000000-0000-0000-0000-000000000001","kind":"audio","name":"A","clips":[],"muted":false}"#
+    if let data = legacy.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(TimelineCore.Track.self, from: data) {
+        check("混音：旧 JSON 缺 solo/gainDB 解码为 nil",
+              decoded.solo == nil && decoded.gainDB == nil)
+        var track = TimelineCore.Track(kind: .audio, name: "A")
+        track.solo = true
+        track.gainDB = -12
+        if let round = try? JSONEncoder().encode(track),
+           let back = try? JSONDecoder().decode(TimelineCore.Track.self, from: round) {
+            check("混音：新字段编解码往返保留",
+                  back.solo == true && back.gainDB == -12)
+        } else {
+            check("混音：新字段编解码往返保留", false)
+        }
+    } else {
+        check("混音：旧 JSON 缺 solo/gainDB 解码为 nil", false)
+    }
+}
+testAudioMixCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

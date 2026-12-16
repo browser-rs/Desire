@@ -1097,9 +1097,19 @@ final class VideoEditorStore: ObservableObject {
         rebuildPreview()
     }
 
-    /// 切换轨道静音（音频轨）。
+    /// 切换轨道静音。
     func toggleTrackMute(_ trackID: UUID) {
         commit(TimelineCore.toggleTrackMute(project, trackID: trackID))
+    }
+
+    /// 切换轨道独奏（v0.9.29 ⑤-1）：一步 undo。
+    func toggleTrackSolo(_ trackID: UUID) {
+        commit(TimelineCore.toggleTrackSolo(project, trackID: trackID))
+    }
+
+    /// 设置轨道增益（dB；nil = 0）；一步 undo。
+    func setTrackGain(_ trackID: UUID, gainDB: Double?) {
+        commit(TimelineCore.setTrackGainDB(project, trackID: trackID, gainDB: gainDB))
     }
 
     /// 旋转选中片段（turns 步进）。
@@ -2023,6 +2033,8 @@ final class VideoEditorStore: ObservableObject {
             .flatMap(\.clips)
             .filter { !$0.still }
             .sorted { $0.start < $1.start }
+        // 轨道 solo/mute/gain（v0.9.29 ⑤-1）：预览与导出共用此构建。
+        let anySolo = AudioMixCore.anySolo(in: project)
         for projectTrack in project.tracks where !projectTrack.clips.isEmpty {
             switch projectTrack.kind {
             case .text:
@@ -2042,9 +2054,12 @@ final class VideoEditorStore: ObservableObject {
                     textLayers.append((track, clip))
                 }
             case .audio:
-                guard let track = newTrack(.audio) else { continue }
-                let clipMix = projectTrack.muted
-                    ? nil : AVMutableAudioMixInputParameters(track: track)
+                // 不可闻轨（静音或被其他 solo 排除）整条不插入/不加入 audioMix，
+                // 避免 AVFoundation 对未列入 mix 的参考轨按默认音量播放。
+                let audible = AudioMixCore.isAudible(track: projectTrack, anySolo: anySolo)
+                guard audible, let track = newTrack(.audio) else { continue }
+                let clipMix = AVMutableAudioMixInputParameters(track: track)
+                let trackGain = TimelineCore.trackGainLinear(projectTrack)
                 // 闪避的 sidechain 区间用**全工程其他音频片段**（volume > 0，含其他音频轨）；
                 // 但插入/音量坡只遍历**本轨片段**——曾把循环变量误换成全工程片段，
                 // 结果每条轨都插了一遍别人的片段 → 同一 mix 收到重叠坡 →
@@ -2063,21 +2078,19 @@ final class VideoEditorStore: ObservableObject {
                     // 音量自动化：包络/淡变 × 归一化增益 × 闪避，统一出自
                     // TimelineCore.audioRamps——预览与导出听到同一条曲线。
                     var gain = await Self.audioGain(for: clip, url: url)
-                    // 整条混音的响度（两遍法的第二遍）：所有片段同乘一个增益。
-                    gain *= masterGain
+                    // 整条混音的响度（两遍法的第二遍）+ 轨道增益。
+                    gain *= masterGain * trackGain
                     let duckIntervals = allAudioClips
                         .filter { $0.id != clip.id && $0.volume > 0 }
                         .map { (start: $0.start, end: $0.end) }
-                    if let clipMix {
-                        // 坡钳到**该合成轨的实际时域**（素材比片段略短时，坡越界会抛
-                        // "timeRange of a ramp must not overlap"），端点音量按比例插值。
-                        for ramp in TimelineCore.audioRamps(for: clip, gain: gain,
-                                                            duckIntervals: duckIntervals) {
-                            Self.addVolumeRamp(ramp, to: clipMix, clampTo: track.timeRange)
-                        }
+                    // 坡钳到**该合成轨的实际时域**（素材比片段略短时，坡越界会抛
+                    // "timeRange of a ramp must not overlap"），端点音量按比例插值。
+                    for ramp in TimelineCore.audioRamps(for: clip, gain: gain,
+                                                        duckIntervals: duckIntervals) {
+                        Self.addVolumeRamp(ramp, to: clipMix, clampTo: track.timeRange)
                     }
                 }
-                if let clipMix { mixParameters.append(clipMix) }
+                mixParameters.append(clipMix)
             case .video:
                 // **一片段一 track**：同一 track 上的 insertTimeRange 是"插入"
                 // 语义（交叠段会把前段尾部推后）——转场交叠必须在不同 track 上
@@ -2118,11 +2131,14 @@ final class VideoEditorStore: ObservableObject {
                     let audioAsset = audioURL == url
                         ? (proxyMap[url.path] == nil ? asset : AVURLAsset(url: url))
                         : AVURLAsset(url: audioURL)
-                    if let audioSource = try? await audioAsset.loadTracks(withMediaType: .audio).first,
+                    let trackAudible = AudioMixCore.isAudible(track: projectTrack, anySolo: anySolo)
+                    if trackAudible,
+                       let audioSource = try? await audioAsset.loadTracks(withMediaType: .audio).first,
                        let mixTrack = newTrack(.audio) {
                         insert(audioSource, into: mixTrack, clip: audioClip)
                         let mix = AVMutableAudioMixInputParameters(track: mixTrack)
-                        let gain = await Self.audioGain(for: clip, url: url) * masterGain
+                        let clipGain = await Self.audioGain(for: clip, url: url)
+                        let gain = clipGain * masterGain * TimelineCore.trackGainLinear(projectTrack)
                         let duckIntervals = allAudioClips
                             .filter { $0.id != clip.id && $0.volume > 0 }
                             .map { (start: $0.start, end: $0.end) }

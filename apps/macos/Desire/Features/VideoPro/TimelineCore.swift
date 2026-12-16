@@ -125,8 +125,26 @@ nonisolated enum TimelineCore {
         var kind: TrackKind
         var name: String = ""
         var clips: [Clip] = []
-        /// 音频轨静音（合成时音量归零；视频轨忽略）。
+        /// 轨道静音（音频/视频轨在 buildComposition 静音；text 忽略）。
         var muted: Bool = false
+        /// 轨道独奏（v0.9.29 ⑤-1）：nil/旧工程 = false；任一有声轨 solo 时只保留 solo 轨。
+        var solo: Bool? = nil
+        /// 轨道增益（dB，v0.9.29 ⑤-1）：nil/旧工程 = 0；范围 -60…+12。
+        var gainDB: Double? = nil
+    }
+
+    static let minTrackGainDB = -60.0
+    static let maxTrackGainDB = 12.0
+
+    /// 轨道增益钳制（非有限值回落 0）。
+    static func clampTrackGainDB(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(max(value, minTrackGainDB), maxTrackGainDB)
+    }
+
+    /// 线性增益（dB → 10^(dB/20)）。
+    static func trackGainLinear(_ track: Track) -> Double {
+        pow(10, clampTrackGainDB(track.gainDB ?? 0) / 20)
     }
 
     /// 切换轨道静音。
@@ -134,6 +152,29 @@ nonisolated enum TimelineCore {
         guard let index = project.tracks.firstIndex(where: { $0.id == trackID }) else { return nil }
         var updated = project
         updated.tracks[index].muted.toggle()
+        return updated
+    }
+
+    /// 切换轨道独奏（不自动清其他轨；旧 nil 视为 false）。
+    static func toggleTrackSolo(_ project: Project, trackID: UUID) -> Project? {
+        guard let index = project.tracks.firstIndex(where: { $0.id == trackID }) else { return nil }
+        var updated = project
+        updated.tracks[index].solo = !(updated.tracks[index].solo ?? false)
+        return updated
+    }
+
+    /// 设置轨道增益：nil 清除回 0；非有限值拒绝（返回 nil）；数值钳到 -60…+12；
+    /// 0 dB 归一为 nil，旧工程/往返保持干净。
+    static func setTrackGainDB(_ project: Project, trackID: UUID, gainDB: Double?) -> Project? {
+        guard let index = project.tracks.firstIndex(where: { $0.id == trackID }) else { return nil }
+        var updated = project
+        guard let gainDB else {
+            updated.tracks[index].gainDB = nil
+            return updated
+        }
+        guard gainDB.isFinite else { return nil }
+        let clamped = clampTrackGainDB(gainDB)
+        updated.tracks[index].gainDB = abs(clamped) < 0.0001 ? nil : clamped
         return updated
     }
 
@@ -2296,5 +2337,28 @@ nonisolated enum TimelineCore {
         return firstTrack.clips
             .filter { $0.end > lower - 1e-6 && $0.start < upper + 1e-6 }
             .map { $0.id }
+    }
+}
+
+/// 轨道混音可闻判定（v0.9.29 ⑤-1）：纯逻辑，预览与导出共用。
+/// 真值表：anySolo=false → audio/video 看 muted；anySolo=true → 只有 solo 轨可闻
+/// （solo 覆盖 muted）；text 永不参与音频。anySolo 只由「有声且非空且 solo」触发。
+nonisolated enum AudioMixCore {
+    static func anySolo(in project: TimelineCore.Project) -> Bool {
+        project.tracks.contains { track in
+            (track.kind == .audio || track.kind == .video)
+                && !track.clips.isEmpty
+                && track.solo == true
+        }
+    }
+
+    static func isAudible(track: TimelineCore.Track, anySolo: Bool) -> Bool {
+        guard track.kind == .audio || track.kind == .video else { return false }
+        if anySolo { return track.solo == true }
+        return !track.muted
+    }
+
+    static func effectiveGainDB(track: TimelineCore.Track) -> Double {
+        TimelineCore.clampTrackGainDB(track.gainDB ?? 0)
     }
 }

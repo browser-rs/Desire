@@ -8,6 +8,12 @@
 > **版本规划/验收/发版/文档维护规范** → [`VERSION-PLANNING.md`](VERSION-PLANNING.md)
 > **主题框架摘要与版本索引** → [`ROADMAP.md`](ROADMAP.md)
 
+下一版：[v0.9.30 设计规划](ROADMAP-0.9.30-PLAN.md)（规划中；基于 v0.9.29 已实现代码）。
+
+后续改进参考：[2026-12-16 分析报告](IMPROVEMENT-ANALYSIS-2026-12-16.md)（产品、架构、可靠性、证据与改进优先级；非交付承诺）。
+
+按产品主题取项：[七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md)（浏览器、Agent、融合、后台自动化、VideoPro、ImagePro、办公；各有独立报告）。
+
 ## 入口
 
 | 文档 | 作用 |

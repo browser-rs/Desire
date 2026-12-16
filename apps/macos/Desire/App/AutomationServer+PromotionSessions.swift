@@ -14,12 +14,20 @@ extension AutomationServer {
         }]
     }
 
-    static func promotionAccountSessionAction(_ body: [String: Any]) -> [String: Any] {
+    static func promotionAccountSessionAction(_ body: [String: Any]) async -> [String: Any] {
         guard let raw = string(body, "accountID"), let id = UUID(uuidString: raw) else {
             return ["ok": false, "error": "Error: account-required"]
         }
         let store = PromotionAccountSessionStore.shared
         switch string(body, "op") ?? "" {
+        case "verify":
+            let value = await PromotionIdentityStore.shared.verify(id)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .secondsSince1970
+            let data = (try? encoder.encode(value)) ?? Data()
+            let observation = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            return ["ok": value.identityMatched, "observation": observation,
+                    "error": value.identityMatched ? "" : "Error: " + value.code]
         case "bind":
             if let error = store.bind(accountID: id, composerURL: string(body, "composerURL") ?? "",
                 selector: string(body, "identitySelector") ?? "",

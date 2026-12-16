@@ -2950,6 +2950,18 @@
           "timeout": 300
         }
       ]
+    },
+    "promotion-identity": {
+      "what": "只读隔离身份核验：可见DOM、Discourse会话用户ID、错号/失效/重定向/改绑围栏",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-identity-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

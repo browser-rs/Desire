@@ -182,3 +182,10 @@ V1不新增Rust代码；该段是后续路线，不计为已实现Connector。
 ## 14. OPS-3 Agent执行链（2026-12-17）
 
 正式工具增加账号范围内publication-status/publication-reconcile与结构化回执；模型不能自行批准或改绑定。脚本模型通过真实Agent工具目录、分发器和WebKit完成E98 **30/30（18秒）**；重启后显式恢复夹具登录，只读核对unknown且不重发，解绑后旧attempt停止访问平台。Debug增量构建通过，真实偏好不变，开发实例与假端点已收尾。详见[Agent验证报告](OPERATIONS-AGENT-VALIDATION.md)。这不证明商用模型策略质量或四平台真实运营，OPS-2所列Agent端到端缺口仅在本地协议夹具范围内补齐。
+
+
+## 15. OPS-4账号身份观测（2026-12-17）
+
+新增独立只读verify：账号专用容器、唯一可见DOM规则、Discourse会话用户名/用户ID交叉核对；来源和观测时间明确分层，不把渠道ready或历史结果当授权。接口/登录/改绑失败关闭，临时标签收尾，观测不持久化。详见[身份核验报告与后续改进](OPERATIONS-IDENTITY-VALIDATION.md)。四平台真实预演及stableID确认映射仍待完成。
+
+本项实测：promotion-identity **25/25（5秒）**，扩充E98 **32/32（19秒）**，Debug构建通过；真实偏好未变，开发实例与假端点已退出。四平台真实兼容性和运营效果不据此升级。

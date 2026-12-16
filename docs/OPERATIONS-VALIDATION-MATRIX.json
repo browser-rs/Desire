@@ -101,9 +101,9 @@
   "agentFixture": {
     "suite": "promotion-agent",
     "case": "E98",
-    "passed": 30,
-    "total": 30,
-    "durationSeconds": 18,
+    "passed": 32,
+    "total": 32,
+    "durationSeconds": 19,
     "model": "scripted OpenAI-compatible fixture driving real Agent loop",
     "environment": "loopback Discourse-shaped forum; explicit fixture login restored after restart",
     "proves": [
@@ -113,11 +113,35 @@
       "model-cannot-approve-or-bind-through-operations-tool",
       "restart-no-post-replay",
       "read-only-reconciliation-after-relogin",
-      "unbind-stops-platform-requests"
+      "unbind-stops-platform-requests",
+      "read-only-identity-tool-dispatch-and-scoped-evidence"
     ],
     "realModelStrategyVerified": false,
     "livePlatformVerified": false,
     "realPublicActionsPerformed": false,
     "date": "2026-12-17"
+  },
+  "identityFixture": {
+    "date": "2026-12-17",
+    "suite": "promotion-identity",
+    "passed": 25,
+    "total": 25,
+    "durationSeconds": 5,
+    "environment": "real WebKit, nondefault window profile, same-origin isolated account cookies, loopback fixture",
+    "proves": [
+      "account-cookie-isolation",
+      "visible-identity-and-session-user-crosscheck",
+      "sanitized-stable-id-observation",
+      "dom-only-provenance-for-other-platforms",
+      "no-api-guessing",
+      "malformed-or-expired-session-fails-closed",
+      "no-follow-redirect",
+      "rebind-during-await-invalidates-result",
+      "temporary-tab-cleanup",
+      "zero-explicit-platform-post"
+    ],
+    "livePlatformVerified": false,
+    "stableIDBindingConfirmed": false,
+    "realPublicActionsPerformed": false
   }
 }

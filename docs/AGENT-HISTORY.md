@@ -1341,3 +1341,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - promotionAccountSession增加publication-status/publication-reconcile，按accountID限定attempt；plan/status/reconcile返回脱敏结构化回执，区分历史verified和当前绑定/账号状态。无bind/approve/submit操作。
 - E98脚本模型驱动真实Agent工具目录与分发，覆盖准备、冻结审阅、拒绝自批/改身份/错账号、断回执、重启只读恢复、解绑停止平台请求；**30/30，18秒**。重启后显式重新登录会话Cookie夹具，不声称登录态持久保证。
 - Debug增量构建通过（原PrivacySettingsSection actor警告，未clean/Release）；工具/本地化/评估登记/约定/实例寻址检查通过。用户真实偏好指纹及活动档案不变，实例退出、8799无监听、无假端点遗留；仅本地协议夹具证据，非真实平台或商用模型自主策略评估。详见OPERATIONS-AGENT-VALIDATION.md。
+
+
+### v0.9.30 运营OPS-4增补（2026-12-17，未发版）
+
+- 新增只读账号身份核验Store与内存观测Model；账号面板、桥session verify、Agent同名工具verify接线。显式账号容器，唯一可见DOM核验；Discourse再固定GET会话用户，交叉核用户名与正整数ID，只返回脱敏观测。
+- await后复核绑定/启用状态/origin，同账号并发拒绝，失败不沿用旧成功；临时后台标签关闭，内存观测不持久化、不授权发布、不自动确认stableID映射。其他平台明确DOM-only，旧渠道ready仍非账号身份证据。
+- Debug增量构建通过（原PrivacySettingsSection actor警告，未clean/Release）；promotion-identity **25/25（5秒）**，扩充E98 **32/32（19秒）**；路由/工具目录/本地化/约定/实例寻址/登记检查通过。封闭startup四项、真实偏好不变与退出清理通过。真实平台与自主策略未验证；详见OPERATIONS-IDENTITY-VALIDATION.md。

@@ -451,7 +451,8 @@ c.addEventListener('click', function(ev) {
                     {"op":"publication-status","accountID":account,"attemptID":attempt},
                     {"op":"approve-fixture","accountID":account,"attemptID":attempt},
                     {"op":"bind","accountID":account,"expectedIdentity":"forged-identity"},
-                    {"op":"publication-status","accountID":config.get("otherAccountID", ""),"attemptID":attempt}]
+                    {"op":"publication-status","accountID":config.get("otherAccountID", ""),"attemptID":attempt},
+                    {"op":"verify","accountID":account}]
             elif phase == "reconcile":
                 steps = [
                     {"op":"publication-status","accountID":account,"attemptID":attempt},
@@ -7981,6 +7982,10 @@ def case_operations_agent():
         check("E98 模型无法自行批准", len(texts)>4 and texts[4].startswith("Error:") and "unknown-session-operation" in texts[4], texts[4:5])
         check("E98 模型无法修改身份绑定", len(texts)>5 and texts[5].startswith("Error:") and "unknown-session-operation" in texts[5], texts[5:6])
         check("E98 错账号不能查询他人attempt", len(texts)>6 and texts[6].startswith("Error:") and "attempt-account-mismatch" in texts[6], texts[6:7])
+        identity = json.loads(texts[7]) if len(texts)>7 and texts[7].startswith("{") else {}
+        check("E98 Agent只读身份核验经正式分发", identity.get("identityMatched") and identity.get("stableID") == "1"
+              and identity.get("source") == "discourse-session-and-visible-dom", identity)
+        check("E98 身份观测携带账号和绑定摘要", identity.get("accountID") == account and bool(identity.get("bindingHash")), identity)
         check("E98 审阅/查询/拒绝越权均零发布POST", Forum.calls == 0, Forum.calls)
         check("E98 回执不外传正文或审批期限", secret_marker not in " ".join(texts) and "approvedUntil" not in " ".join(texts))
         rows = bridge("GET", "/promotion/accounts/sessions")["sessions"]

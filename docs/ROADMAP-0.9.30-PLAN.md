@@ -667,3 +667,8 @@ apply请求只使用已生成计划ID和选中entryIDs；服务端不信任UI的
 ### OPS-3 Agent运营执行链（2026-12-17）
 
 账号范围状态查询和只读回执协调已实现；正式Agent回合E98 **30/30（18秒）**，Debug构建通过，用户偏好未变。测试采用脚本模型与loopback论坛，重启后显式恢复登录，不升级四平台真实L3/L4或原七项状态。详见[OPS-3验证报告](OPERATIONS-AGENT-VALIDATION.md)。
+
+
+### OPS-4账号只读身份观测（2026-12-17）
+
+账号面板/桥/Agent增加verify；Discourse用可见DOM与会话用户ID交叉核对，其他平台明确DOM-only，失败/改绑/解绑不沿用旧证据。Debug构建通过；promotion-identity **25/25（5秒）**，扩充E98 **32/32（19秒）**。真实四平台L3/L4和原七项状态不升级；详见[OPS-4报告](OPERATIONS-IDENTITY-VALIDATION.md)。

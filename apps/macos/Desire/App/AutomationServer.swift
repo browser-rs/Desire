@@ -1176,7 +1176,7 @@ final class AutomationServer {
         ep("GET", "/promotion/publications", "Durable local publication attempts, receipt status and side-effect ledger; manual published flags are not evidence", example: "…/promotion/publications")
         ep("POST", "/promotion/publication", "Create an immutable Discourse topic review or reconcile by read-only GET. approve-fixture is restricted to hermetic loopback; real approval is local UI only", params: ["op:plan|reconcile|approve-fixture", "postID?:uuid", "accountID?:uuid", "categoryID?:int", "attemptID?:uuid", "reviewedHash?:string", "candidatePostID?:int"], example: #"-d '{"op":"plan","postID":"<uuid>","accountID":"<uuid>","categoryID":1}'"#)
         ep("GET", "/promotion/accounts/sessions", "Device-local account bindings; configured is not identity-verified; never returns cookies or passwords", example: "…/promotion/accounts/sessions")
-        ep("POST", "/promotion/accounts/session", "Bind a dedicated account browser container, open its same-origin login/composer page, or unbind without deleting cookies", params: ["accountID:uuid", "op:bind|open|unbind", "composerURL?:https URL", "identitySelector?:CSS", "identityAttribute?:string", "expectedIdentity?:string", "url?:same-origin URL"], example: #"-d '{"accountID":"<uuid>","op":"open"}'"#)
+        ep("POST", "/promotion/accounts/session", "Bind a dedicated account browser container, open its same-origin login/composer page, verify its visible identity (Discourse also checks session user ID), or unbind without deleting cookies", params: ["accountID:uuid", "op:bind|open|verify|unbind", "composerURL?:https URL", "identitySelector?:CSS", "identityAttribute?:string", "expectedIdentity?:string", "url?:same-origin URL"], example: #"-d '{"accountID":"<uuid>","op":"open"}'"#)
         ep("POST", "/promotion/publish/prepare", "Prepare only in a bound account container after exact-origin and visible identity checks; read back fields; NEVER publishes", params: ["id:string", "accountID:uuid", "composerURL?:same-origin URL"], example: #"-d '{"id":"<post-uuid>"}'"#)
         ep("GET", "/promotion/mentions/sources", "Mention-radar sources (search/community URL templates)", example: "…/promotion/mentions/sources")
         ep("POST", "/promotion/mentions/source", "Add/remove/toggle a mention-radar source", params: ["action:add|remove|toggle", "name?:string", "platform?:string", "searchURL?:string (use {query})", "id?:uuid", "enabled?:bool"], example: #"-d '{"action":"add","name":"DuckDuckGo","platform":"Web","searchURL":"https://duckduckgo.com/html/?q={query}"}'"#)
@@ -2272,7 +2272,7 @@ case ("GET", "/state"):
             case ("GET", "/promotion/accounts/sessions"):
                 return try Self.json(Self.promotionAccountSessions())
             case ("POST", "/promotion/accounts/session"):
-                return try Self.json(Self.promotionAccountSessionAction(body))
+                return try Self.json(await Self.promotionAccountSessionAction(body))
             case ("POST", "/promotion/publish/prepare"):
                 return try Self.json(await Self.promotionPublishPrepare(body))
             case ("GET", "/promotion/mentions/sources"):

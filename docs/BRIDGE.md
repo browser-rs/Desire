@@ -317,7 +317,7 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 ## 运营账号会话与发布预演（增补）
 
 - `GET /promotion/accounts/sessions`：本机绑定列表，含containerAvailable，verification始终表示配置尚未核身份；不返回Cookie/密码。
-- `POST /promotion/accounts/session`：`op:bind|open|unbind, accountID`。bind需composerURL、identitySelector、expectedIdentity，可选identityAttribute；系统创建专用容器。open可传同origin的url，返回tabID/index，后台打开；unbind保留Cookie，不删除容器。绑定不跨设备同步。
+- `POST /promotion/accounts/session`：`op:bind|open|verify|unbind, accountID`。bind需composerURL、identitySelector、expectedIdentity，可选identityAttribute；系统创建专用容器。open可传同origin的url，返回tabID/index，后台打开；unbind保留Cookie，不删除容器。绑定不跨设备同步。
 - `POST /promotion/publish/prepare`：`id:<postID>, accountID`必需，可选同origin composerURL。只在该账号隔离会话核可见登录身份、按启用适配器opsComposer（否则标compatibility）填充并回读，返回identityVerified/adapterMode/tabID/code；不执行Publish，不修改帖子为published。身份/字段/回读不符拒绝成功；identityVerified仅是本次DOM规则匹配，不等于官方平台认证或公开发布证据。
 - Agent工具`promotionAccountSession`提供list/open/prepare与publication-plan/publication-status/publication-reconcile（详见下文）；模型不能改绑定/身份规则。旧prepare调用需补accountID，不回退活动窗口身份。详见`OPERATIONS-ACCOUNT-SYSTEM.md`及`OPERATIONS-SYSTEM-PLAN.md`。
 
@@ -336,3 +336,8 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 ### Agent运营查询与只读协调（OPS-3）
 
 `promotionAccountSession`的`publication-status`和`publication-reconcile`必须提供accountID与attemptID，拒绝跨账号attempt；后者可带candidatePostID。前者返回当前进程本地账本，后者执行既有GET回读后返回账本；JSON用observation=local-journal标明来源，bindingCurrent/accountActive与历史publicationVerified分别呈现。两者不批准、不重发；无bind/approve/submit操作。详见[Agent验证](OPERATIONS-AGENT-VALIDATION.md)。
+
+
+### 账号只读身份观测（OPS-4）
+
+`POST /promotion/accounts/session`的`op=verify, accountID`使用账号专用容器打开并关闭临时后台标签。成功返回ok=true与observation：accountID/bindingHash/origin/checkedAt（Unix秒）/identityMatched/source/stableID?/code；失败ok=false及Error前缀诊断，不回退旧成功。所有平台核用户配置的唯一可见身份；Discourse再固定GET会话current用户并返回正整数ID。其他平台仅DOM来源，没有stableID。Agent工具promotionAccountSession的verify返回相同观测（失败为Error文本）；结果不含Cookie/完整接口响应，不批准发布，不持久化。绑定列表verification仍为not-checked。详见[OPS-4报告](OPERATIONS-IDENTITY-VALIDATION.md)。

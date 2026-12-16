@@ -16,6 +16,16 @@ extension BrowserToolProvider {
             return Self.fail("account-required")
         }
         switch op {
+        case "verify":
+            let value = await PromotionIdentityStore.shared.verify(id)
+            guard value.identityMatched else { return Self.fail(value.code) }
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .secondsSince1970
+            encoder.outputFormatting = .sortedKeys
+            guard let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) else {
+                return Self.fail("identity-receipt-encoding-failed")
+            }
+            return text
         case "open":
             guard let tab = PromotionAccountSessionStore.shared.open(accountID: id) else {
                 return Self.fail("account-session-unavailable")

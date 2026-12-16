@@ -170455,6 +170455,198 @@
           }
         }
       }
+    },
+    "Workflows that validate every input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流输入有校验，表单到桥一致"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流輸入有校驗，表單到橋一致"
+          }
+        }
+      }
+    },
+    "Declare number, boolean, enum or URL inputs with defaults, choices and ranges. The form, bridge, scheduler and webhook all canonicalize the same way, numeric webhooks keep exact string values, and secrets never gain a saved default.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声明 number、boolean、enum 或 URL 输入，带默认值、选项与范围；表单、桥、定时与 Webhook 按同一规则归一化，Webhook 数值保持精确字符串，敏感输入不会保存默认值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宣告 number、boolean、enum 或 URL 輸入，帶預設值、選項與範圍；表單、橋、排程與 Webhook 按同一規則正規化，Webhook 數值保持精確字串，敏感輸入不會儲存預設值。"
+          }
+        }
+      }
+    },
+    "Signed workflow webhooks that rotate keys": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流 Webhook 可签名并轮换密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流 Webhook 可簽章並輪換金鑰"
+          }
+        }
+      }
+    },
+    "Require HMAC-SHA256 signatures with a ±5-minute timestamp and a 10-minute replay guard. Rotate keys with a grace window, retire old ones immediately, and never downgrade to token-only when the secret vault is unavailable; exports strip secret references and tokens.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求 HMAC-SHA256 签名、±5 分钟时间戳与 10 分钟防重放；轮换密钥保留宽限期，撤销旧密钥立即失效；凭据库不可读时返回 503 绝不降级为仅 token，导出会剥离密钥引用与 token。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求 HMAC-SHA256 簽章、±5 分鐘時間戳與 10 分鐘防重播；輪換金鑰保留寬限期，撤銷舊金鑰立即失效；憑證庫不可讀時傳回 503 絕不降級為僅 token，匯出會剝離金鑰參照與 token。"
+          }
+        }
+      }
+    },
+    "Move filter subscriptions and site rules safely": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅清单与站点策略可安全迁移"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訂閱清單與站點策略可安全遷移"
+          }
+        }
+      }
+    },
+    "Export URL filter lists and import them through a stale-plan-proof preview that skips duplicates and keeps new sources off until selected. Export host-only site tool rules with conflict previews, explicit allow confirmation, backups and a diff restore that keeps later rules.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL 过滤订阅导出后可经预览导入，跳过重复项、新来源默认不启用；站点工具规则只导出 host，提供冲突预览、显式确认 allow、备份以及保留后来规则的差异恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL 過濾訂閱匯出後可經預覽匯入，跳過重複項、新來源預設不啟用；站點工具規則只匯出 host，提供衝突預覽、顯式確認 allow、備份以及保留後來規則的差異還原。"
+          }
+        }
+      }
+    },
+    "Save and apply project mix snapshots": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程混音快照可保存与应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案混音快照可儲存與套用"
+          }
+        }
+      }
+    },
+    "Capture mute, solo and gain for every audio and video track, then apply by track ID with missing tracks reported, new tracks untouched and one undo step. Snapshots survive save and reopen while unknown entries stay opaque.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按工程保存所有音频/视频轨的静音、独奏与增益，按轨道 ID 应用并报告缺失轨、保留新轨，一次撤销；保存重开仍保留，未知条目原样保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按專案儲存所有音訊/視訊軌的靜音、獨奏與增益，按軌道 ID 套用並回報缺失軌、保留新軌，一次復原；儲存重開仍保留，未知條目原樣保留。"
+          }
+        }
+      }
+    },
+    "Trim transparent edges to exact content": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明边裁切到精确内容"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明邊裁切到精確內容"
+          }
+        }
+      }
+    },
+    "Scan the visible composite at 8- or 16-bit source precision with a threshold, padding or full-canvas rescope, preview the suggested crop, and apply it as one non-destructive undo step. OpenRaster exports follow the same crop.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 8/16 位源精度扫描可见合成，支持阈值、边距与全画布重算，先预览建议裁切再一次非破坏应用并撤销；OpenRaster 导出遵循同一裁切。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 8/16 位元源精度掃描可見合成，支援門檻、邊距與全畫布重算，先預覽建議裁切再一次非破壞套用並復原；OpenRaster 匯出遵循同一裁切。"
+          }
+        }
+      }
+    },
+    "Frozen rows and columns that really stay put": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冻结行列真正固定显示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凍結行列真正固定顯示"
+          }
+        }
+      }
+    },
+    "Open an XLSX with frozen panes and the top rows, left columns and row numbers stay fixed while the body scrolls both ways. Original cells stay editable, sorting and filtering leave frozen rows alone, cross-boundary merges become read-only, and oversized freezes fall back with a clear banner.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开带冻结窗格的 XLSX，顶部行、左侧列与行号栏保持固定，主体可双向滚动；原始格仍可编辑，排序/筛选不动冻结行，跨界合并降级只读，超大冻结区显示提示并回退普通滚动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟帶凍結窗格的 XLSX，頂部列、左側欄與列號欄保持固定，主體可雙向捲動；原始格仍可編輯，排序/篩選不動凍結列，跨界合併降級唯讀，超大凍結區顯示提示並回退一般捲動。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

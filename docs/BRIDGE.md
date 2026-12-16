@@ -73,6 +73,43 @@ curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","ou
 curl -s -X POST $B/documents/presentation/image-slide -d '{"path":"/tmp/a.pptx","imagePath":"/tmp/photo.png","output":"/tmp/a-plus.pptx"}'
 ```
 
+## v0.9.30 新端点速查
+
+```bash
+# 工作流 2.5：类型化输入（type/choices/minimum/maximum；/workflow/run inputs；非法返回 error+errors）
+curl -s -X POST $B/workflow/edit -d '{"name":"flow","op":"inputs","inputs":[{"name":"limit","type":"number","required":true,"minimum":1,"maximum":100},{"name":"mode","type":"enum","choices":["news","research"],"defaultValue":"news"}]}'
+curl -s -X POST $B/workflow/run -d '{"name":"flow","inputs":{"limit":"20","mode":"news"}}'
+
+# 工作流 Webhook 签名/防重放/轮换（X-Desire-Timestamp ±300s + X-Desire-Signature-256）
+curl -s "$B/workflow/webhook?name=flow"
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","action":"enable","requireTimestamp":true}'
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","action":"rotate","graceHours":24}'
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","action":"retire"}'
+
+# 过滤订阅清单迁移：仅 URL 来源、预览/应用计划、过期/摘要/配置变化 stale-plan
+curl -s "$B/filters/manifest"
+curl -s -X POST $B/filters/manifest -d '{"op":"preview","manifest":{"schemaVersion":1,"subscriptions":[{"name":"Rules","url":"https://example.com/rules.txt","enabled":true}]}}'
+curl -s -X POST $B/filters/manifest -d '{"op":"apply","planID":"<id>","selectedEntryIDs":["entry-..."],"enableImported":false}'
+
+# 站点工具策略迁移：host 规则导出/冲突预览/显式 allow 选择/差异恢复（0600 备份）
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"export"}'
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"preview","manifest":{"schemaVersion":1,"rules":[{"toolName":"executeJS","host":"bank.example","decision":"deny"}]}}'
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"apply","planID":"<id>","selectedEntryIDs":["entry-..."],"selectedAllowEntryIDs":[]}'
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"restore"}'
+
+# VideoPro：项目内混音快照（按 track UUID 应用，缺失/新轨报告，一步 undo）
+curl -s -X POST $B/video/edit -d '{"action":"mixsnapshot","op":"save","name":"Dialogue"}'
+curl -s -X POST $B/video/edit -d '{"action":"mixsnapshot","op":"apply","id":"<snapshot>"}'
+
+# ImagePro：透明边自动裁切（源精度分块扫描；preview/apply；setCrop 一次 undo）
+curl -s -X POST $B/image/edit -d '{"action":"trimAlpha","mode":"preview","threshold":0,"padding":0}'
+curl -s -X POST $B/image/edit -d '{"action":"trimAlpha","mode":"apply","expectedRevision":12,"generation":1}'
+
+# XLSX 冻结窗格实际显示诊断（活动 Viewer 同一布局帧；合成视口/滚动注入与 hitTest；automation-only）
+curl -s "$B/spreadsheet/panes?path=/tmp/report.xlsx&sheet=1&viewportWidth=700&viewportHeight=420&scrollX=70&scrollY=90&hitX=80&hitY=76"
+curl -s -X POST $B/spreadsheet/panes/action -d '{"path":"/tmp/report.xlsx","sheet":1,"action":"edit","row":5,"col":3,"value":"42"}'
+```
+
 ## v0.9.29 新端点速查
 
 ```bash

@@ -1316,3 +1316,79 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - `scripts/release.sh 0.9.29` 自动创建 `release/v0.9.29`，冻结 CHANGELOG/版本号（0.9.29 / 构建 **670**）/website，提交 `2b08fc26` 并推送；脚本内 `tests/run.sh` **7835/0**、`scripts/check-rust.sh` 全过、What's New 0.9.29 闸门、闸门回执校验通过；`release-local.sh` 加载 `~/.config/desire-signing/env.sh`，用稳定证书 `Desire Local Signing`（certificate root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）签名；Xcode 27.3 构建 arm64/x86_64 Release（各 4 条非阻塞警告；本机无 Rosetta 跳过 x86_64 sidecar 执行握手，架构与签名已校验）、打包、上传并回验。
 - 发布：tag `v0.9.29` → `2b08fc26198ff3c91e2e1b173ad412f44cbdf2d0`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.29；资产 `Desire-v0.9.29-macos-arm64.zip` 69,985,653 B SHA-256 `c6fde2077febe7ef7b9d090f65b8c0a3bdb2ca01f86853181a9622fb43c9c777`、`Desire-v0.9.29-macos-x86_64.zip` 73,210,264 B SHA-256 `f3f31052dcc120e2f914e2fc003de93a07d2839504f502d53760ebf7b45d9077`、`SHASUMS256.txt` 195 B 远端 digest `2aaf26352686b48ca6631676afc35524a8f2b7d0b4101f6cd7c3ae580437a5a6`、`rollout.json` 35 B 远端 digest `f59c69593ae82a616217c6ff0ae5c6a6aec3c53a3462bb9d57aa6def29d9313a`；远端 digest 与本地 `SHASUMS256.txt` 三方一致，解包/版本/架构/签名校验通过；差量包为可选资产未构建（客户端回退全量）。
 - 收尾：`release/v0.9.29` 已 ff 合回 `main` 并 `git push origin main`；ROADMAP/AGENT-HISTORY/规划稿已回填发版记录。⑩ DPP 一致性 13 适配包通过（本版无 DPP 核心变更）；⑪ Website 版本号/llms/sitemap 随发版提交同步，线上部署为手工步。
+
+## v0.9.30 增补（2026-12-16）
+
+**主题「输入有约束 · 迁移可审阅 · 编辑可复用」**（旗舰 ③-1 类型化参数 + ④-1 Webhook 签名）。
+七项全部在 `feat/v0.9.30` 落地、各自提交并通过定向验收；**尚未发版**（等用户明确说「发」后走
+`release-gates.sh` / `release.sh` 本地稳定签名轨道）。实际数字与构建记录见
+`docs/ROADMAP-0.9.30-PLAN.md` §10「实际记录」。
+
+- **③-1 工作流 2.5 类型化参数（`17f747f7`）**：`Workflow.Input` 新增 Optional `type/choices/minimum/maximum`
+  并手写 Codable；`WorkflowInputsCore` 统一声明校验、类型默认与规范化（number 严格语法/范围比较不重写、
+  bool true/false、enum 精确、URL http/https 且禁 userinfo；敏感默认禁止保存）；表单类型控件/枚举 Picker/
+  布尔三态与步骤编辑完整接线；手动、`/workflow/run`、离屏/定时、工作流 Webhook 与任务共用 resolver，
+  类型化 Webhook number 要求 JSON 字符串（避免 NSNumber 丢精度）并报 `numeric-input-requires-string`，
+  失败 400 返回 `error`+`errors` 行且不回显值/零导航。**经验**：`raw is Bool` / `NSNumber` 的 0/1 在 JSON
+  桥里会被误当 boolean，命令参数解析需用 `CFBooleanGetTypeID()`（同版 C1 gain 命令也踩到并修复）；
+  错误行的 `inputName`/字段稳定比拼接文案更适合夹具。
+- **④-1 工作流 Webhook 签名/防重放/轮换（`8ee24f43`）**：`WorkflowWebhookSecret` 独立 vault 记录
+  current/previous/到期；`WorkflowWebhookCore` 状态真值表与 HMAC-SHA256 `timestamp.rawBody` 验签，
+  独立 `WorkflowReplayGuard`（与任务防重放隔离）、401 通用体、429 `Retry-After:1`、503
+  credentialsUnavailable 绝不降级 token-only；enable/rotate/retire/set 失败补偿与待清引用持久化；
+  Sheet 三区（监听/凭据/示例）、一次性密钥展示、指纹/宽限/停用确认；导出/复制剥离 secretRef/token 并禁用；
+  `workflow-hook-signing` 40/40，任务侧 `webhook-trigger` 14/14、`webhook-replay` 25/25、
+  `webhook-signature` 20/20 回归。**经验**：重放守卫必须在 202 接受后登记，否则忙碌 429 的重试会被误判重放；
+  状态查询可包含带 token 的 URL 但不可有 `token` 字段（夹具断言按精确字段）；连续 accepted 请求要等运行
+  结束再测 429。
+- **①-1 过滤订阅清单迁移（`6e167da2`）**：`FilterListManifestCore` 手写容错解码、URL 规范化去重
+  （scheme/host 小写、默认端口/去 fragment、保留 path/query）、四类分类与计划摘要；Store 10 分钟内存
+  计划（revision/摘要/过期 stale-plan 409）、`enableImported` 只启用新增源、事务标记
+  `filters/manifest-import-tx.json` + crash recovery、导出只含 URL 来源并报 `omittedLocalCount`；
+  Settings 两个 Sheet + 桥 `GET/POST /filters/manifest` + `filtermanifest` 快照；`filter-list-manifest`
+  24/24，`filter-lists-custom` 18/18 回归。**经验**：`JSONSerialization` 写对象里的标量同样要
+  `.fragmentsAllowed`；重复/无效/已有原因分类要在 Core 固定，apply 不信任调用方列表而重算。
+- **②-1 站点工具策略迁移（`e1b13b53`）**：`ApprovalPolicyTransferCore` 只导出/迁移 host 非空 allow/deny，
+  严格 host 解析（拒 scheme/port/path/userinfo/通配/全点/IP 越界），预览分类 new/conflict/unchanged/
+  unknown-tool/invalid-host/duplicate/shared；allow 必须显式 `selectedAllowEntryIDs`，apply 重新按计划
+  校验摘要/revision；`ApprovalPolicy/last-transfer-backup.json` 目录 0700/文件 0600 写前备份，restore 仅
+  回退 before/after 键并保留后来新建规则，删除备份失败回滚并返回 `backup-delete-failed`；能力页入口/
+  桥 `POST /approvals/policy/transfer`/`agentpolicytransfer` 快照；`agent-policy-transfer` 23/23、
+  `agent-site-policy` 12/12 回归。**经验**：策略测试要断言全局与 forceConfirm/DPP deny 不变，同时通过
+  resolver 观测 allow/deny 生效；未知工具与非法条目整批拒绝不部分写。
+- **⑤-1 VideoPro 混音快照（`3db9edd5`）**：`Project.mixSnapshots` Optional + `VideoMixSnapshotCollection`
+  自定义 unkeyed 编解码：合法 v1 进 `VideoMixSnapshot`（二进/有限 gain 校验、false/0 归 nil），未知/坏版本
+  原位 `opaque(JSONValue)` 保留并在编码时写回；`VideoMixSnapshotCore` 保存/更新/重命名/删除/应用按轨道
+  UUID 匹配，缺轨计数、新轨保持现值、无变化不新增 undo、一次 commit 一步 undo；ui「Mix Snapshots…」、
+  `video/edit action=mixsnapshot`、`videomixsnapshots` 快照；`video-mix-snapshots` 22/22，
+  `video-audio-mixer` 30/30 回归。**经验**：JSON 桥的 `gainDB: 0` 也要按 CFBoolean 类型判断（0 曾被
+  `raw is Bool` 拒绝）；opaque 未知条目的夹具测试应解析保存 JSON 而不是搜带空格字面串。
+- **⑥-1 ImagePro 透明边裁切（`ab824557`）**：`ImageAlphaBoundsCore` 源精度 RGBA8/RGBA16 内容判定
+  (`alpha*255 > threshold*maxAlpha`)、padding 相交 clamp、半开区间内容 rect、结果状态
+  changed/unchanged/noContent；`ImageAlphaTrimStore` 后台 512×512 tile 扫描（每 tile ≤2MB、150ms 去抖、
+  取消/代数/文档 revision 重试、100MP 拒绝、动图拒绝）；`setCrop` 一次 undo 不迁移对象；Sheet 阈值/边距/
+  全画布/尺寸摘要与预览；OpenRaster 导出写 stack/层裁剪尺寸，同时修复 `ImageTransforms.cropped` 的
+  Y 翻转假设（`CGImage.cropping(to:)` 实测左上原点）及导出 cropRect 不一致；`image-alpha-trim` 27/27，
+  `image-crop` 14/14、`image-ora` 21/21 回归。**经验**：裁剪像素断言发现旧 helper 反向翻转；ORA 层名称
+  来自原文件名（夹具别硬编码 "Base"），隐藏层/偏移场景要选真正被覆盖的像素检查。
+- **⑦-1 XLSX 冻结窗格实际显示（`a3fb2229`）**：`SpreadsheetPaneLayoutCore`（Foundation-only 进 harness）
+  四区 topLeft/top/left/main、原始 R/C、独立行号栏 34pt、隐藏列过滤、结构行高/列宽、前缀和+二分可见区、
+  跨冻结边界合并只读降级、超 50%/单行超视口 `frozen-layout-fallback`；Viewer 接入四区渲染与统一
+  原始 CellRef 编辑/命中，R=0 XLSX 首行随内容滚动且不参与排序/筛选（独立排序菜单），CSV/TSV 保留
+  固定首行；降级横幅 + 恢复设置入口，放大自动恢复；诊断桥 `GET /spreadsheet/panes` +
+  `POST /spreadsheet/panes/action` 注入视口/滚动、hitTest、真实排序/筛选/编辑/保存；离屏快照
+  `sheetfrozenpanes`；`sheet-frozen-panes` 31/31，`spreadsheet-writeback` 27/27、`spreadsheet-format`
+  9/9、`xlsx-structure` 17/17、`xlsx-large-sheet` 13/13 回归。**经验**：列宽 `<col min>` 是 1 基，
+  `loadColumnWidths` 旧实现直接当 0 基导致首列丢宽度、滚动范围被算小；异步 load 期间切换文件可能把旧
+  大表回灌新查看器，`SelectedTabContent` 必须 `.id(sheetURL)` 重建 Viewer；闭包诊断动作要随 layout
+  rebuild 重新捕获当前 `fileURL`；R=0 无匹配时首行占位不应把空态判成有数据；视口高/宽夹取需在测试里
+  按内容尺寸算，否则尝试滚动会被自然 clamp。
+- **构建/闸门**：harness 7954/0（新增 Core 测试 + 静态闸门/本地化 8188 键/What's New 0.9.30 均通过）；
+  Debug clean build 0 警告、Release 构建（arm64，前次 clean 后全量）0 警告；发版前才跑 release-gates 增量
+  Release+smoke（当前尚未运行、未发版）。
+  额外清理 `fix(v0.9.30): clear new-code compiler warnings`（`1fe9ba37`）处理 PrivacySettings 默认参数、
+  trim tuple/enum 警告、capture self 与无用变量。**环境口径**：`workflow-edit` 默认前台实例跑出
+  「全程没有占住前台」预期失败，`--no-activate` 下 15/15；其余相关回归全过。
+- **已知边界（本版不宣称）**：冻结窗格只接现有 Structure 的冻结行/列、隐藏列、列宽/行高/合并/超链接，
+  Core 支持隐藏行但现有 OOXML 结构模型尚不暴露；冻结视图降级不改 XML；R=0 行为变化已在 UI 状态条和
+  三语文案说明。无 Rust 改动、无新同步域、无新 Agent 工具（`/spreadsheet/panes*` 仅自动化诊断）。

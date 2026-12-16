@@ -1,10 +1,10 @@
 # v0.9.30 规划稿（2026-12-16，详细设计版）—— 输入有约束，自动化有凭据，编辑可复用
 
-> **状态**：规划中（第二轮设计完善版，2026-12-16；尚未实施）。规划落在 `main`，实施建议分支 `feat/v0.9.30`，开发期独立提交、不推送。
+> **状态**：**实施完成待发版**（2026-12-16；七项已落地并各自提交在 `feat/v0.9.30`，定向/回归/Debug clean build/Release 构建均通过；**尚未发版**，等用户明确说「发」后按 `VERSION-PLANNING.md` 执行）。规划原稿落在 `main`，开发期独立提交、不推送。
 > **基线**：最近已发版为 v0.9.29（tag `v0.9.29` → `2b08fc26` / 构建 **670**，2026-12-16 本地双架构稳定签名）；生产源码分析基线 `5976e7b1`，当前文档基线 `main` / `89aa3f66`（分析提交后又对齐 v0.9.29 发版记录，除发布冻结与文档外无生产源码差异）。本稿不改变已发布内容；版本继续使用 patch 段：0.9.29 → 0.9.30。
 > **主题**：① 过滤订阅清单迁移；② 站点工具策略迁移；③ 工作流 2.5 类型化参数（旗舰）；④ 工作流 Webhook 签名、防重放与轮换；⑤ VideoPro 轨道混音快照；⑥ ImagePro 透明边自动裁切；⑦ XLSX 冻结窗格实际显示。
-> **交付清单（目标，均未运行）**：`filter-list-manifest` ≥12、`agent-policy-transfer` ≥16、`workflow-input-types` ≥24、`workflow-hook-signing` ≥22、`video-mix-snapshots` ≥14、`image-alpha-trim` ≥16、`sheet-frozen-panes` ≥16。名称为拟新增定向登记，不代表已有命令或实际成绩。
-> **最终闸门**：尚未运行。实施后逐项回填数字；发版前 Release 构建/冒烟；只有用户明确说「发」才发布。tag 由发布流程在验证通过后创建，本地稳定签名为默认轨道。
+> **交付清单（实际已运行）**：`filter-list-manifest` 24/24、`agent-policy-transfer` 23/23、`workflow-input-types` 25/25、`workflow-hook-signing` 40/40、`video-mix-snapshots` 22/22、`image-alpha-trim` 27/27、`sheet-frozen-panes` 31/31；均已在 `tests/targeted.json` 登记，实际数字见 §10.1。
+> **最终闸门**：实施/定向/回归、Debug clean build 与 Release 构建均通过（Debug 0 警告、Release 0 警告）；**发版闸门（`scripts/release-gates.sh 0.9.30`）尚未运行**，只有用户明确说「发」才发布；tag 由发布流程在验证通过后创建，本地稳定签名为默认轨道。
 > **不做**：表达式执行器、工作流断点续跑、远端公网监听、自动授权导入策略、视频声像/总线/实时电平表、HDR/嵌套序列、RAW/PatchMatch/超大图分块、公式重算与 50k 表格、PDF 内容流涂黑、新同步域。
 
 > **阅读导航**：§0–10 为范围与基线；§11 为产品主线；§12–13 为工作流详细设计；§14–18 为其余五项交互与实现契约；§19–21 为兼容矩阵、文件地图与验收；§22 为设计评审记录；§23–25 为协议样例、检查记录与分析勘误；§26–31 为第二轮完善（分析映射与五维证据、第 0 天 Go/No-Go、跨条目错误码与协议、各条目补完、跨版本引用机制、DoD）。
@@ -180,6 +180,29 @@
 
 - 2026-12-16：完成基线与源码取证，仅新增规划及入口索引；尚无实现、定向成绩、发版回执。
 - 规划验证：七项固定结构与入口索引检查通过，`git diff --check` 通过。默认 xcodebuild 首次因 active developer directory 指向 CommandLineTools 未执行；指定 Xcode 后因缺少团队 Mac Development 私钥证书失败。随后 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire CODE_SIGNING_ALLOWED=NO build` 成功（Debug 增量编译，不代表签名或 Release 验证；日志 `/tmp/desire-v0930-plan-build-unsigned.log`）。规划没有启动应用或改用户偏好。
+
+
+### 10.1 实施记录（2026-12-16）
+
+**状态**：七项全部落地并各自提交在 `feat/v0.9.30`；实施完成待发版（未运行发版闸门/release.sh）。基线：`main` `df5ad3f4`（文档规划提交）；开发分支本地提交未推送。
+
+| 条目 | 提交 | 定向验收 | 实际结果与五维证据（声明/配置 → 执行接线 → 用户可见结果 → 持久化/重开 → 异常恢复） |
+|---|---|---|---|
+| ③-1 工作流 2.5 类型化参数（P0 旗舰） | `17f747f7` | `workflow-input-types` | **25/25**。`Workflow.Input` 新增 Optional `type/choices/minimum/maximum`（手写 `decodeIfPresent`/`encodeIfPresent`）；`WorkflowInputsCore` 声明校验与 resolver；手动表单/步骤编辑、`/workflow/run`、离屏/定时、工作流 Webhook、任务五入口统一；输入类型控件/枚举 Picker/布尔三态/敏感 SecureField；坏类型/坏默认/坏范围/未知类型/敏感默认拒绝，非法 Webhook 值 400 `error`+`errors` 行且零导航、不写历史/日志/结果值；Webhook typed number 必须 JSON 字符串（`numeric-input-requires-string`），旧无 type 输入保持 string 兼容。 |
+| ④-1 工作流 Webhook 签名/防重放/轮换（P0） | `8ee24f43` | `workflow-hook-signing` | **40/40**。`WorkflowWebhookSecret` 与 `AppSecretsVault` 独立记录（current/previous/到期）；`/workflow/webhook` enable/disable/rotate/retire/set + 状态；`WorkflowWebhookSheet` 签名开关/时间戳/指纹/宽限/停用确认/一次性密钥；HMAC-SHA256(`timestamp.rawBody`) ±300s + 独立 10 分钟 replay guard；401 通用体、429 `Retry-After:1`、vault 不可读 503 不降 token-only；vault/偏好故障补偿、导出/复制剥离 secretRef/token/previous 到期并禁用、删除清理引用。任务侧 `webhook-trigger` 14/14、`webhook-replay` 25/25、`webhook-signature` 20/20 回归。 |
+| ①-1 过滤订阅清单迁移（P1） | `6e167da2` | `filter-list-manifest` | **24/24**。`FilterListManifestCore` 容错解码/URL 规范化/四类分类/摘要；Store 10 分钟内存计划、revision/摘要/过期 stale 409、原子事务标记 + 启动恢复、`enableImported` 仅启用新增源、导出仅 URL 来源并报 `omittedLocalCount`；Settings 导出/导入 Sheet；桥 `GET/POST /filters/manifest`；`filtermanifest` 快照；`filter-lists-custom` 18/18 回归。 |
+| ②-1 站点工具策略迁移（P1） | `e1b13b53` | `agent-policy-transfer` | **23/23**。`ApprovalPolicyTransferCore` 严格 host 解析与只迁移 host 规则；预览 new/conflict/unchanged/unknown-tool/invalid-host/duplicate/shared；默认不放宽，allow 需显式 `selectedAllowEntryIDs`；apply 重算计划/待摘要/revision 校验；0600 备份 before/after；restore 只回退 before/after 并保留后来规则，备份删除失败回滚报 `backup-delete-failed`；能力页入口、桥 `POST /approvals/policy/transfer`、`agentpolicytransfer` 快照；resolver/全局/forceConfirm/DPP deny 不变；`agent-site-policy` 12/12 回归。 |
+| ⑤-1 VideoPro 混音快照（P1） | `3db9edd5` | `video-mix-snapshots` | **22/22**。`Project.mixSnapshots` Optional + `VideoMixSnapshotCollection` opaque 未知/坏版本原位保留；`VideoMixSnapshotCore` capture/apply/rename/remove 按轨道 UUID，false/0 归一 nil，缺轨计数、新轨保持、无变化不新增 undo、一次 undo；`Mix Snapshots…` Sheet 与 `video/edit action=mixsnapshot`；`videomixsnapshots` 快照；导出启动快照；`video-audio-mixer` 30/30 回归。 |
+| ⑥-1 ImagePro 透明边自动裁切（P1） | `ab824557` | `image-alpha-trim` | **27/27**。`ImageAlphaBoundsCore` 源精度 RGBA8/RGBA16 判定、padding/全画布/半开矩形/状态；`ImageAlphaTrimStore` 后台 512×512 tile、150ms 去抖、取消/代数/revision 重试、100MP 上限、动图拒绝；Sheet 阈值/边距/全画布/尺寸摘要；`trimAlpha` preview/apply 校验 expectedRevision/generation 后一次 `setCrop` undo；OpenRaster 导出 cropRect/尺寸一致，修正 `ImageTransforms.cropped` Y 翻转；`image-crop` 14/14、`image-ora` 21/21 回归。 |
+| ⑦-1 XLSX 冻结窗格实际显示（P1） | `a3fb2229` | `sheet-frozen-panes` | **31/31**。`SpreadsheetPaneLayoutCore` 四区/原始 R/C/独立行号栏/隐藏列/行高列宽/前缀和+二分/跨边界合并只读降级/超 50% 或单行超视口 fallback；Viewer 四区实际渲染与统一 CellRef 命中编辑；R=0 XLSX 首行滚动且不参与排序筛选、独立排序控件，CSV/TSV 旧首行固定；跨边界合并降级提示、普通合并保留；降级横幅+结构设置入口+放大恢复；诊断桥 `GET /spreadsheet/panes` / `POST /spreadsheet/panes/action` 与离屏 PNG `sheetfrozenpanes`；保存 `.bak`、原 pane/merge XML 与另一张表字节保持；`spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`xlsx-structure` 17/17、`xlsx-large-sheet` 13/13 回归。 |
+
+- **结构前置验证（G1–G4 原型）**：① typed number 各入口保持原始字符串/默认值校验（25/25）；② vault 扩字段不破坏旧 AI/sync JSON 且隔离文件库（harness + 40/40）；③ `setCrop` 与 ORA 导出消费同一 cropRect、保存重开/清零恢复（27/27 + `image-crop`/`image-ora`）；④ 四区布局命中/滚动/降级与 20k 行窗口（harness + 31/31）。
+- **纯逻辑 harness**：`bash tests/run.sh` 最终收口复跑通过——**7954 项 0 失败**；本地化覆盖 8188 键三语齐全、格式 946 键 0 问题；约定巡检 1555 文件 0 违规；桥路由清单/What's New 36 个版本记录最新 0.9.30 均过。
+- **定向**：七项均经 `bash tests/run-targeted.sh …` 在警告清理后的新封闭实例再次通过：`workflow-input-types` 25/25（10s）、`workflow-hook-signing` 40/40（13s）、`filter-list-manifest` 24/24（2s）、`agent-policy-transfer` 23/23（1s）、`video-mix-snapshots` 22/22（3s）、`image-alpha-trim` 27/27（3s）、`sheet-frozen-panes` 31/31（4s）。
+- **相关回归**：`workflow-params` 21/21、`workflow-webhook` 31/31、`workflow-edit` 15/15（默认激活实例下“全程没有占住前台”为环境断言失败；`--no-activate` 下 15/15）、`webhook-trigger` 14/14、`webhook-replay` 25/25、`webhook-signature` 20/20、`filter-lists-custom` 18/18、`agent-site-policy` 12/12、`video-audio-mixer` 30/30、`image-crop` 14/14、`image-ora` 21/21、`spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`xlsx-structure` 17/17、`xlsx-large-sheet` 13/13 全过。
+- **构建**：`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug clean build CODE_SIGNING_ALLOWED=NO` 通过且 **0 warning**；`xcodebuild -configuration Release build CODE_SIGNING_ALLOWED=NO`（前次 clean 后 Products/Release 为空、arm64 全量编译）通过且 **0 warning**；清理警告提交 `1fe9ba37`（`fix(v0.9.30): clear new-code compiler warnings`）。未运行发版闸门、未签名/未双架构打包/未发版。
+- **Rust/同步/工具边界**：本版无 Rust 改动（无需 `check-rust.sh` 变更验证）；无新同步域；无新 Agent 工具；`/spreadsheet/panes*` 仅自动化诊断不进工具目录。`git diff --check` 收口核对。
+- **已知降级与环境口径**：冻结窗格隐藏行在 Core 有单测但现有 Structure 模型只解析隐藏列（视图接隐藏列，不宣称隐藏行）；冻结降级不改文件、不视为解除合并；R=0 是 XLSX 可见行为变化且 UI/三语已说明；v0.9.30 只跑本项定向/相关回归，不每版跑 190/agent-eval；`workflow-edit` 前景断言需 `--no-activate`；待发版后由 `release-gates.sh`/`release.sh` 记录 Release 闸门/冒烟/资产。
 
 ## 11. 产品设计展开：本版具体解决什么
 

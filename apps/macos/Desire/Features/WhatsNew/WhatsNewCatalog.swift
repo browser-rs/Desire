@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.30", highlights: [
+            .init(icon: "checklist",
+                  title: String(localized: "Workflows that validate every input"),
+                  detail: String(localized: "Declare number, boolean, enum or URL inputs with defaults, choices and ranges. The form, bridge, scheduler and webhook all canonicalize the same way, numeric webhooks keep exact string values, and secrets never gain a saved default.")),
+            .init(icon: "signature",
+                  title: String(localized: "Signed workflow webhooks that rotate keys"),
+                  detail: String(localized: "Require HMAC-SHA256 signatures with a ±5-minute timestamp and a 10-minute replay guard. Rotate keys with a grace window, retire old ones immediately, and never downgrade to token-only when the secret vault is unavailable; exports strip secret references and tokens.")),
+            .init(icon: "arrow.left.arrow.right",
+                  title: String(localized: "Move filter subscriptions and site rules safely"),
+                  detail: String(localized: "Export URL filter lists and import them through a stale-plan-proof preview that skips duplicates and keeps new sources off until selected. Export host-only site tool rules with conflict previews, explicit allow confirmation, backups and a diff restore that keeps later rules.")),
+            .init(icon: "waveform",
+                  title: String(localized: "Save and apply project mix snapshots"),
+                  detail: String(localized: "Capture mute, solo and gain for every audio and video track, then apply by track ID with missing tracks reported, new tracks untouched and one undo step. Snapshots survive save and reopen while unknown entries stay opaque.")),
+            .init(icon: "crop",
+                  title: String(localized: "Trim transparent edges to exact content"),
+                  detail: String(localized: "Scan the visible composite at 8- or 16-bit source precision with a threshold, padding or full-canvas rescope, preview the suggested crop, and apply it as one non-destructive undo step. OpenRaster exports follow the same crop.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Frozen rows and columns that really stay put"),
+                  detail: String(localized: "Open an XLSX with frozen panes and the top rows, left columns and row numbers stay fixed while the body scrolls both ways. Original cells stay editable, sorting and filtering leave frozen rows alone, cross-boundary merges become read-only, and oversized freezes fall back with a clear banner.")),
+        ]),
         .init(version: "0.9.29", highlights: [
             .init(icon: "webhook",
                   title: String(localized: "Workflows started by a local webhook"),

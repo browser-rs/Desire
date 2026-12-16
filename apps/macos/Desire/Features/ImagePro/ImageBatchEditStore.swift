@@ -14,7 +14,7 @@ final class ImageBatchEditStore: ObservableObject {
                longEdge: Int?, recursive: Bool,
                presetName: String?, inlineAdjust: ImageAdjustParams? = nil,
                cutout: Bool = false,
-               conversationID: UUID?) -> Result<UUID, CommandLaunchError> {
+               conversationID: UUID?, traceID: UUID? = nil) -> Result<UUID, CommandLaunchError> {
         let fmt = format.lowercased()
         if let error = ImageBatchEditCore.validationError(folder: folder, format: fmt) {
             return .failure(CommandLaunchError(error))
@@ -40,7 +40,8 @@ final class ImageBatchEditStore: ObservableObject {
             kind: .office,
             detail: String(localized: "Scanning…"),
             source: "image-batch-edit",
-            conversationID: conversationID)
+            conversationID: conversationID,
+            traceID: traceID)
         Task { @MainActor [weak self] in
             await self?.run(jobID: jobID, folder: folder, format: fmt,
                             quality: quality, longEdge: longEdge,

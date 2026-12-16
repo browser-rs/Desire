@@ -250,6 +250,8 @@ nonisolated struct WorkflowRunRecord: Codable, Identifiable, Equatable, Sendable
     var results: [WorkflowRunStep]
     var screenshotPath: String?
     var trigger: String  // manual | scheduled | offscreen | tool | webhook
+    /// 运行 Trace 关联（v0.9.33 W-03）：旧记录缺键 nil。
+    var traceID: UUID? = nil
 }
 
 nonisolated struct WorkflowRunStep: Codable, Equatable, Sendable {

@@ -1214,6 +1214,7 @@ final class AutomationServer {
         ep("GET", "/jobs/chains", "Job chains (v0.9.21 ④-1): per chain — state (running|finished|stopped), stopReason, step states (done|failed|pending|running|cancelled|unknown), jobID per started step, stepArtifacts and resumeFrom (1-based step a stopped chain would continue at; null when it cannot resume)", example: "…/jobs/chains")
         ep("POST", "/jobs/chains/resume", "Continue a stopped chain from its first unfinished step (finished steps are not re-run). chainID or name; patch maps 1-based step numbers to {param: value} for the resume step and later", params: ["chainID?:uuid", "name?:string", "patch?:object"], example: #"-d '{"chainID":"<uuid>","patch":{"2":{"format":"pdf"}}}'"#)
         ep("POST", "/jobs/chains/cancel", "Cancel a running chain: it stops advancing and the step's command job is cancelled too", params: ["chainID:uuid"], example: #"-d '{"chainID":"<uuid>"}'"#)
+        ep("GET", "/trace", "Derived run trace (v0.9.33 W-03): exactly one of runID/jobID/chainID/workflowRunID; groups explicit shared traceID plus ordered edges (started/step-N/awaiting-approval/needs-confirmation/produced/retry-of), legacy nil falls back to the query record as root, missing refs become missing nodes, max 64 nodes; never returns prompt/context/output/receipt/log", params: ["runID?:uuid", "jobID?:uuid", "chainID?:uuid", "workflowRunID?:uuid"], example: "…/trace?runID=<uuid>")
         ep("GET", "/tools/batch", "Current batch-tool run: running/progress/detail/summary and per-file results", example: "…/tools/batch")
         ep("POST", "/tools/batch", "Run a pure file batch in the background: regexReplace | hash | encoding (sources are never modified; returns a job id)", params: ["action:string", "paths?:string[]", "path?:string", "pattern?:string", "template?:string", "algorithm?:string", "fromEncoding?:string", "toEncoding?:string", "textEncoding?:string", "outputDir?:string"], example: #"-d '{"action":"hash","paths":["/tmp/a.txt"],"algorithm":"sha256"}'"#)
         ep("POST", "/tools/batch/cancel", "Cancel the running batch-tool job", example: "-d '{}'")
@@ -2382,6 +2383,14 @@ case ("GET", "/state"):
                 return try Self.json(await Self.jobsRetry(body))
             case ("GET", "/jobs/chains"):
                 return try Self.json(Self.jobChainsList())
+            case ("GET", "/trace"):
+                switch RunTraceService.shared.trace(params: query) {
+                case .success(let trace):
+                    return try Self.json(trace.bridgeJSON)
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.rawValue,
+                                          "error": RunTraceService.message(for: error)])
+                }
             case ("POST", "/jobs/chains/resume"):
                 return try Self.json(await Self.jobChainsResume(body))
             case ("POST", "/jobs/chains/cancel"):
@@ -6173,7 +6182,8 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "id": id.uuidString,
                                       "state": ResidentJobCoordinator.shared.bridgeState()])
             case ("POST", "/resident/unknown/simulate"):
-                let id = UUID()
+                // E2E：可用 id 复用已有作业的 jobID，便于 /trace 看到同一作业的 waitingConfirmation 节点。
+                let id = Self.string(body, "id").flatMap(UUID.init(uuidString:)) ?? UUID()
                 let callID = Self.string(body, "callID") ?? "call-\(id.uuidString.prefix(8))"
                 let tool = Self.string(body, "tool") ?? "sendOutboundMessage"
                 let title = Self.string(body, "title") ?? "E2E unknown side effect"
@@ -7423,6 +7433,7 @@ case ("GET", "/state"):
                         if let output = run.output { row["output"] = output }
                         if let context = run.context { row["context"] = context }
                         if let origin = run.origin { row["origin"] = origin }
+                        if let traceID = run.traceID { row["traceID"] = traceID.uuidString }
                         if let category { row["category"] = category.rawValue }
                         return row
                     }
@@ -10823,6 +10834,76 @@ case ("GET", "/state"):
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "status": detail.status, "reason": detail.reason,
                     "guidance": detail.guidance]
+        }
+        if name == "runtrace" {
+            let runID = UUID(uuidString: "00000000-0000-4000-8000-000000000201")!
+            let jobID = UUID(uuidString: "00000000-0000-4000-8000-000000000202")!
+            let artifactPath = "/tmp/report.md"
+            let base = Date(timeIntervalSince1970: 1_800_000_000)
+            let records: [RunTraceCore.Record] = [
+                .init(id: "run:\(runID.uuidString)", kind: .scheduledRun,
+                      title: "nightly", status: .accepted, traceID: runID,
+                      startedAt: base),
+                .init(id: "job:\(jobID.uuidString)", kind: .job,
+                      title: "Background: nightly", status: .waitingApproval,
+                      traceID: runID, startedAt: base.addingTimeInterval(1)),
+                .init(id: "approval:\(jobID.uuidString)", kind: .approval,
+                      title: String(localized: "Approval"), status: .waitingApproval,
+                      traceID: runID),
+                .init(id: "artifact:\(artifactPath)", kind: .artifact,
+                      title: "report.md", status: .succeeded, traceID: runID,
+                      refs: ["artifactPath": artifactPath]),
+            ]
+            let edges: [RunTraceCore.Edge] = [
+                .init(from: "run:\(runID.uuidString)", to: "job:\(jobID.uuidString)",
+                      relation: "started"),
+                .init(from: "job:\(jobID.uuidString)", to: "approval:\(jobID.uuidString)",
+                      relation: "awaiting-approval"),
+                .init(from: "job:\(jobID.uuidString)", to: "artifact:\(artifactPath)",
+                      relation: "produced"),
+            ]
+            let trace = RunTraceCore.resolve(query: .run(runID), records: records, edges: edges)
+            let size = NSSize(width: max(480, width ?? 640), height: max(260, height ?? 420))
+            let host: NSHostingView<AnyView>
+            if let trace {
+                host = NSHostingView(
+                    rootView: AnyView(RunTraceSheet(
+                        presentation: RunTraceSheet.Presentation(title: "Run Trace", trace: trace))
+                        .background(Color(nsColor: .windowBackgroundColor))
+                        .frame(width: size.width, height: size.height, alignment: .topLeading))
+                )
+            } else {
+                host = NSHostingView(
+                    rootView: AnyView(RunTraceSheet(
+                        presentation: RunTraceSheet.Presentation(
+                            title: "Run Trace",
+                            errorText: String(localized: "No matching run trace was found.")))
+                        .background(Color(nsColor: .windowBackgroundColor))
+                        .frame(width: size.width, height: size.height, alignment: .topLeading))
+                )
+            }
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_runtrace_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "nodeCount": trace?.nodes.count ?? 0,
+                    "root": trace?.roots.first ?? "",
+                    "missing": trace?.missing.count ?? 0,
+                    "truncated": trace?.truncated ?? false]
         }
         if name == "tablifecycle" {
             let a = TabLifecycleCore.RowInput(

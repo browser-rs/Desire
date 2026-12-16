@@ -1812,6 +1812,7 @@ extension AutomationServer {
                 },
             ]
             if let path = run.screenshotPath { row["screenshotPath"] = path }
+            if let traceID = run.traceID { row["traceID"] = traceID.uuidString }
             return row
         }
         return ["ok": true, "runs": rows]

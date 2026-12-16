@@ -556,6 +556,7 @@ private struct WorkflowHistorySheet: View {
     let workflow: Workflow
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = WorkflowStore.shared
+    @State private var tracePresentation: RunTraceSheet.Presentation?
 
     private var runs: [WorkflowRunRecord] {
         store.runs(for: workflow.id)
@@ -589,6 +590,9 @@ private struct WorkflowHistorySheet: View {
                 }
             }
         }
+        .sheet(item: $tracePresentation) { presentation in
+            RunTraceSheet(presentation: presentation)
+        }
         .padding(16)
         .frame(width: 540, height: 480)
         .accessibilityIdentifier("workflow.history.sheet")
@@ -612,6 +616,13 @@ private struct WorkflowHistorySheet: View {
                         .foregroundStyle(.red)
                 }
                 Spacer()
+                Button(String(localized: "Trace")) {
+                    tracePresentation = RunTraceSheet.presentation(
+                        title: String(localized: "Run Trace"),
+                        result: RunTraceService.shared.trace(workflowRunID: run.id))
+                }
+                .controlSize(.mini)
+                .accessibilityIdentifier("workflow.run.trace.\(run.id.uuidString)")
                 Text(Self.format(run.startedAt))
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(.tertiary)

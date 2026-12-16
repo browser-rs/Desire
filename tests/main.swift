@@ -34495,9 +34495,187 @@ func testTabLifecycleCore() {
               && !raw.contains("sessionState") && !raw.contains("interactionState"))
 }
 
+func testRunTraceCore() {
+    check("Trace 状态：delivered 且 success=nil 是 accepted 不是成功",
+          RunTraceCore.scheduledStatus(status: "delivered", success: nil) == .accepted
+              && RunTraceCore.scheduledStatus(status: "delivered (background)", success: nil) == .accepted)
+    check("Trace 状态：success true/false 与 queued/missed/skipped",
+          RunTraceCore.scheduledStatus(status: "delivered", success: true) == .succeeded
+              && RunTraceCore.scheduledStatus(status: "delivered", success: false) == .failed
+              && RunTraceCore.scheduledStatus(status: "queued", success: nil) == .queued
+              && RunTraceCore.scheduledStatus(status: "missed", success: nil) == .missed
+              && RunTraceCore.scheduledStatus(status: "skipped", success: nil) == .skipped
+              && RunTraceCore.scheduledStatus(status: "failed", success: nil) == .failed)
+    check("Trace 状态：job interrupted 不混普通 failed / 审批与复核独立",
+          RunTraceCore.jobStatus(state: "failed", interrupted: true) == .interrupted
+              && RunTraceCore.jobStatus(state: "failed", interrupted: false) == .failed
+              && RunTraceCore.jobStatus(state: "needsApproval", interrupted: nil) == .waitingApproval
+              && RunTraceCore.jobStatus(state: "needsReview", interrupted: nil) == .needsReview
+              && RunTraceCore.jobStatus(state: "done", interrupted: nil) == .succeeded
+              && RunTraceCore.jobStatus(state: "cancelled", interrupted: nil) == .cancelled
+              && RunTraceCore.jobStatus(state: "paused", interrupted: nil) == .paused)
+    check("Trace 状态：chain / workflow / checkpoint 映射",
+          RunTraceCore.chainStatus(state: "running") == .running
+              && RunTraceCore.chainStatus(state: "finished") == .succeeded
+              && RunTraceCore.chainStatus(state: "stopped") == .stopped
+              && RunTraceCore.workflowStatus(ok: true) == .succeeded
+              && RunTraceCore.workflowStatus(ok: false) == .failed
+              && RunTraceCore.checkpointStatus(phase: "needsApproval") == .waitingApproval
+              && RunTraceCore.checkpointStatus(phase: "unknown") == .waitingConfirmation
+              && RunTraceCore.checkpointStatus(phase: "running") == nil)
+    let runID = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let chainID = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+    let jobID = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+    let retryID = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
+    let otherID = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let records: [RunTraceCore.Record] = [
+        .init(id: "run:\(runID.uuidString)", kind: .scheduledRun,
+              title: "nightly\n  report  ", status: .accepted, traceID: runID, startedAt: base),
+        .init(id: "chain:\(chainID.uuidString)", kind: .chain, title: "chain nightly",
+              status: .succeeded, traceID: runID, startedAt: base.addingTimeInterval(1)),
+        .init(id: "job:\(jobID.uuidString)", kind: .job, title: "step one",
+              status: .failed, traceID: runID, startedAt: base.addingTimeInterval(2)),
+        .init(id: "approval:\(jobID.uuidString)", kind: .approval, title: "Approval",
+              status: .waitingApproval, traceID: runID),
+        .init(id: "artifact:/tmp/report.md", kind: .artifact, title: "report.md",
+              status: .succeeded, traceID: runID,
+              refs: ["artifactPath": "/tmp/report.md", "prompt": "SECRET_PROMPT"]),
+        .init(id: "job:\(retryID.uuidString)", kind: .job, title: "retry job",
+              status: .succeeded, traceID: runID, startedAt: base.addingTimeInterval(3)),
+        .init(id: "job:\(otherID.uuidString)", kind: .job, title: "unrelated",
+              status: .succeeded, traceID: otherID, startedAt: base),
+    ]
+    let edges: [RunTraceCore.Edge] = [
+        .init(from: "run:\(runID.uuidString)", to: "chain:\(chainID.uuidString)", relation: "started"),
+        .init(from: "chain:\(chainID.uuidString)", to: "job:\(jobID.uuidString)", relation: "step-1"),
+        .init(from: "job:\(jobID.uuidString)", to: "approval:\(jobID.uuidString)", relation: "awaiting-approval"),
+        .init(from: "job:\(jobID.uuidString)", to: "artifact:/tmp/report.md", relation: "produced"),
+        .init(from: "run:\(runID.uuidString)", to: "job:\(retryID.uuidString)", relation: "started"),
+        .init(from: "job:\(retryID.uuidString)", to: "job:\(jobID.uuidString)", relation: "retry-of"),
+    ]
+    if let trace = RunTraceCore.resolve(query: .run(runID), records: records, edges: edges) {
+        check("Trace：共享 traceID 分组不串入无关 job，根为触发记录",
+              trace.traceID == runID && trace.nodes.count == 6
+                  && trace.roots == ["run:\(runID.uuidString)"]
+                  && !trace.nodes.contains { $0.id == "job:\(otherID.uuidString)" })
+        check("Trace：显式边 step/awaiting-approval/produced/retry-of 全在",
+              trace.edges.contains { $0.relation == "step-1" }
+                  && trace.edges.contains { $0.relation == "awaiting-approval" }
+                  && trace.edges.contains { $0.relation == "produced" }
+                  && trace.edges.contains { $0.relation == "retry-of" })
+        check("Trace：标题清洗且敏感 refs 被过滤（不泄露 prompt）",
+              trace.nodes.first { $0.id == "run:\(runID.uuidString)" }?.title == "nightly report"
+                  && trace.nodes.first { $0.kind == .artifact }?.refs["prompt"] == nil
+                  && trace.nodes.first { $0.kind == .artifact }?.refs["artifactPath"] == "/tmp/report.md")
+        let json = trace.bridgeJSON
+        let raw = (try? JSONSerialization.data(withJSONObject: json))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        check("Trace：bridgeJSON 含标准字段且无敏感内容",
+              (json["ok"] as? Bool) == true && raw.contains("\"traceID\"")
+                  && raw.contains("\"query\"") && raw.contains("\"roots\"")
+                  && raw.contains("\"nodes\"") && raw.contains("\"edges\"")
+                  && raw.contains("\"missing\"") && raw.contains("\"truncated\"")
+                  && !raw.contains("SECRET_PROMPT") && !raw.contains("prompt"))
+        if let byJob = RunTraceCore.resolve(query: .job(retryID), records: records, edges: edges) {
+            check("Trace：从 job 反查同一 trace 的上游触发",
+                  byJob.traceID == runID && byJob.roots == ["run:\(runID.uuidString)"]
+                      && byJob.nodes.contains { $0.id == "chain:\(chainID.uuidString)" })
+        } else {
+            check("Trace：从 job 可解析", false)
+        }
+    } else {
+        check("Trace：可解析共享 traceID", false)
+    }
+
+    // 旧记录 traceID = nil：以查询对象自身为根，仍沿显式边回退产物/重试。
+    let oldChain = UUID(uuidString: "66666666-6666-4666-8666-666666666666")!
+    let oldJob = UUID(uuidString: "77777777-7777-4777-8777-777777777777")!
+    let oldRecords: [RunTraceCore.Record] = [
+        .init(id: "chain:\(oldChain.uuidString)", kind: .chain, title: "old chain",
+              status: .stopped),
+        .init(id: "job:\(oldJob.uuidString)", kind: .job, title: "old job",
+              status: .succeeded, startedAt: base),
+        .init(id: "artifact:/tmp/old.md", kind: .artifact, title: "old.md",
+              status: .succeeded),
+    ]
+    let oldEdges: [RunTraceCore.Edge] = [
+        .init(from: "chain:\(oldChain.uuidString)", to: "job:\(oldJob.uuidString)", relation: "step-1"),
+        .init(from: "job:\(oldJob.uuidString)", to: "artifact:/tmp/old.md", relation: "produced"),
+    ]
+    if let oldTrace = RunTraceCore.resolve(query: .chain(oldChain), records: oldRecords, edges: oldEdges) {
+        check("Trace：旧链 nil traceID 以自身为根，沿 startedJobIDs 连到旧 job/产物",
+              oldTrace.traceID == oldChain && oldTrace.roots == ["chain:\(oldChain.uuidString)"]
+                  && oldTrace.nodes.count == 3)
+    } else {
+        check("Trace：旧链可解析", false)
+    }
+    if let oldJobTrace = RunTraceCore.resolve(query: .job(oldJob), records: oldRecords, edges: oldEdges) {
+        check("Trace：旧 job nil traceID 以自身为根，不反向拉入父链，产物仍连接",
+              oldJobTrace.traceID == oldJob && oldJobTrace.roots == ["job:\(oldJob.uuidString)"]
+                  && oldJobTrace.nodes.count == 2
+                  && oldJobTrace.edges.contains { $0.relation == "produced" })
+    } else {
+        check("Trace：旧 job 可解析", false)
+    }
+
+    // 缺引用 → missing 节点；节点上限 64 + truncated。
+    let missingJob = UUID(uuidString: "88888888-8888-4888-8888-888888888888")!
+    let missingID = "job:\(missingJob.uuidString)"
+    let missingRecords: [RunTraceCore.Record] = [
+        .init(id: "job:\(oldJob.uuidString)", kind: .job, title: "has missing ref",
+              status: .failed, traceID: oldJob),
+    ]
+    let missingEdges: [RunTraceCore.Edge] = [
+        .init(from: "job:\(oldJob.uuidString)", to: missingID, relation: "retry-of"),
+    ]
+    if let miss = RunTraceCore.resolve(query: .job(oldJob), records: missingRecords, edges: missingEdges) {
+        check("Trace：缺引用生成 missing 节点并标 missing",
+              miss.missing == [missingID]
+                  && miss.nodes.contains { $0.id == missingID && $0.isMissing && $0.status == .missing }
+                  && miss.nodes.first { $0.id == missingID }?.title == String(localized: "Missing reference"))
+    } else {
+        check("Trace：缺引用可解析", false)
+    }
+    let capTraceID = UUID(uuidString: "99999999-9999-4999-8999-999999999999")!
+    var many: [RunTraceCore.Record] = []
+    var manyEdges: [RunTraceCore.Edge] = []
+    for index in 0..<70 {
+        let key = String(format: "job:00000000-0000-4000-8000-%012d", index)
+        many.append(.init(id: key, kind: .job, title: "job \(index)",
+                          status: .succeeded, traceID: capTraceID,
+                          startedAt: base.addingTimeInterval(Double(index))))
+        if index > 0 {
+            manyEdges.append(.init(from: "job:00000000-0000-4000-8000-000000000000",
+                                   to: key, relation: "retry-of"))
+        }
+    }
+    if let capped = RunTraceCore.resolve(query: .job(UUID(uuidString: "00000000-0000-4000-8000-000000000000")!),
+                                         records: many, edges: manyEdges, limit: 64) {
+        check("Trace：节点上限 64 且标 truncated，边只保留节点内",
+              capped.nodes.count == 64 && capped.truncated
+                  && capped.edges.allSatisfy { edge in
+                      capped.nodes.contains { $0.id == edge.from } && capped.nodes.contains { $0.id == edge.to }
+                  })
+    } else {
+        check("Trace：截断可解析", false)
+    }
+    check("Trace：查询参数必须且只能一个有效 UUID",
+          RunTraceCore.Query.parse(["runID": runID.uuidString]) == .success(.run(runID))
+              && RunTraceCore.Query.parse(["runID": runID.uuidString, "jobID": jobID.uuidString])
+                    == .failure(.invalidQuery)
+              && RunTraceCore.Query.parse(["jobID": "not-a-uuid"]) == .failure(.invalidQuery)
+              && RunTraceCore.Query.parse([:]) == .failure(.invalidQuery))
+    check("Trace：无匹配记录返回 nil",
+          RunTraceCore.resolve(query: .run(UUID()), records: records, edges: edges) == nil)
+    check("Trace：标题超 120 字截断",
+          RunTraceCore.sanitizeTitle(String(repeating: "a", count: 200), maxLength: 120).count == 120)
+}
+
 testDPPAdapterHealthCore()
 testMemoryProvenanceCore()
 testTabLifecycleCore()
+testRunTraceCore()
 testPrivacyScopeCore()
 testImageExportIntegrityCore()
 testPDFRedactionVerifyCore()

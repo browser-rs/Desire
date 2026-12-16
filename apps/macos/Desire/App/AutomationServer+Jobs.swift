@@ -50,6 +50,7 @@ extension AutomationServer {
         if let logFile = job.logFile { out["logFile"] = logFile }
         if let exitCode = job.exitCode { out["exitCode"] = exitCode }
         if let retryOf = job.retryOf { out["retryOf"] = retryOf.uuidString }
+        if let traceID = job.traceID { out["traceID"] = traceID.uuidString }
         if let finished = job.finishedAt { out["finishedAt"] = ISO.string(from: finished) }
         return out
     }
@@ -486,6 +487,7 @@ extension AutomationServer {
             },
             "resumeFrom": snapshot.resumeFrom != nil ? snapshot.resumeFrom! : NSNull(),
         ]
+        if let traceID = run.traceID { json["traceID"] = traceID.uuidString }
         if let reason = run.stopReason {
             json["stopReason"] = reason
         } else {

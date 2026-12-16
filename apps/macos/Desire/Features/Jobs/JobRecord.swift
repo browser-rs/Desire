@@ -138,6 +138,8 @@ nonisolated struct JobRecord: Identifiable, Codable, Equatable {
     var exitCode: Int32?
     /// 重试来源（v0.8.39）。
     var retryOf: UUID?
+    /// 运行 Trace 关联（v0.9.33 W-03）：同一次触发共享的 traceID；Optional 旧记录缺键为 nil。
+    var traceID: UUID? = nil
     let createdAt: Date
     var updatedAt: Date
     var finishedAt: Date?
@@ -153,7 +155,8 @@ nonisolated struct JobRecord: Identifiable, Codable, Equatable {
          logFile: String? = nil, exitCode: Int32? = nil, retryOf: UUID? = nil,
          createdAt: Date = Date(),
          updatedAt: Date = Date(), finishedAt: Date? = nil,
-         interrupted: Bool? = nil, resumable: Bool? = nil) {
+         interrupted: Bool? = nil, resumable: Bool? = nil,
+         traceID: UUID? = nil) {
         self.id = id
         self.title = title
         self.kind = kind
@@ -169,6 +172,7 @@ nonisolated struct JobRecord: Identifiable, Codable, Equatable {
         self.logFile = logFile
         self.exitCode = exitCode
         self.retryOf = retryOf
+        self.traceID = traceID
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.finishedAt = finishedAt

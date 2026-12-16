@@ -66,7 +66,8 @@ enum WorkflowPlayer {
     static func run(_ workflow: Workflow, values: [UUID: String],
                     inputs: [String: String] = [:],
                     in webView: WKWebView, trigger: String = "manual",
-                    host: WorkflowTabHost? = nil) async -> RunResult {
+                    host: WorkflowTabHost? = nil,
+                    traceID: UUID? = nil) async -> RunResult {
         let started = Date()
         let runID = UUID()
         let context = WorkflowPlaybackContext(mainWebView: webView, host: host)
@@ -199,7 +200,7 @@ enum WorkflowPlayer {
                                 retryable: $0.failure?.retryable)
             },
             screenshotPath: screenshotPath,
-            trigger: trigger)
+            trigger: trigger, traceID: traceID)
         WorkflowStore.shared.recordRun(record)
         // 审计（v0.8.1）：工作流回放不可撤销，但必须留一条记录。
         AgentActionStore.shared.record(
@@ -263,7 +264,7 @@ enum WorkflowPlayer {
     /// 敏感步骤阻断的定时/离屏预检失败也要留一条运行记录（v0.9.25 ③-1）。
     static func recordPreflightFailure(_ workflow: Workflow, message: String,
                                        kind: Workflow.Step.Kind, index: Int,
-                                       trigger: String) -> RunResult {
+                                       trigger: String, traceID: UUID? = nil) -> RunResult {
         let runID = UUID()
         let failure = WorkflowFailureCore.classify(kind: kind.rawValue,
                                                    message: message)
@@ -278,7 +279,7 @@ enum WorkflowPlayer {
                                       pageActionAttempted: failure.pageActionAttempted,
                                       outcomeKnown: failure.outcomeKnown,
                                       retryable: failure.retryable)],
-            screenshotPath: nil, trigger: trigger)
+            screenshotPath: nil, trigger: trigger, traceID: traceID)
         WorkflowStore.shared.recordRun(record)
         return RunResult(ok: false, results: [step], runID: runID, screenshotPath: nil)
     }

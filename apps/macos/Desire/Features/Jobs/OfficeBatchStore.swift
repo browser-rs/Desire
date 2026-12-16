@@ -17,7 +17,8 @@ final class OfficeBatchStore: ObservableObject {
 
     @discardableResult
     func start(folder: URL, format: String, recursive: Bool,
-               conversationID: UUID?, report: JobWatch.Mode?) -> Result<UUID, CommandLaunchError> {
+               conversationID: UUID?, report: JobWatch.Mode?,
+               traceID: UUID? = nil) -> Result<UUID, CommandLaunchError> {
         let fmt = format.lowercased()
         guard DocumentConvert.formats.contains(fmt) else {
             return .failure(CommandLaunchError(String(localized: "Unsupported target format: \(fmt)")))
@@ -32,7 +33,8 @@ final class OfficeBatchStore: ObservableObject {
             kind: .office,
             detail: String(localized: "Scanning…"),
             source: "office-batch",
-            conversationID: conversationID)
+            conversationID: conversationID,
+            traceID: traceID)
         if let report {
             _ = JobWatchStore.shared.register(
                 jobIDs: [jobID.uuidString], conversationID: conversationID,

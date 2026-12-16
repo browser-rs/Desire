@@ -10,6 +10,7 @@ struct JobDetailView: View {
     let jobID: UUID
     @State private var logTail = ""
     @State private var message: String?
+    @State private var tracePresentation: RunTraceSheet.Presentation?
 
     private var job: JobRecord? {
         jobs.allJobs.first { $0.id == jobID }
@@ -28,6 +29,13 @@ struct JobDetailView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
                 Spacer()
+                Button(String(localized: "Run Trace")) {
+                    tracePresentation = RunTraceSheet.presentation(
+                        title: String(localized: "Run Trace"),
+                        result: RunTraceService.shared.trace(jobID: jobID))
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("jobs.trace")
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.borderless)
             }
@@ -170,6 +178,9 @@ struct JobDetailView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
+        }
+        .sheet(item: $tracePresentation) { presentation in
+            RunTraceSheet(presentation: presentation)
         }
         .padding(18)
         .frame(width: 640, height: 560)

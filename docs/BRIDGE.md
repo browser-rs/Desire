@@ -333,6 +333,25 @@ curl -s -X POST $B/jobs/chains/cancel -d '{"chainID":"…"}'                    
 - 链记录落在本地（DiskStore `ops.jobs.chains`，不是同步域），留最近 20 条 / 7 天。退出时
   还在跑的链下次启动标成「应用重启导致中断」，同样可续。
 
+## 运行关联 Trace（v0.9.33 W-03）
+
+```bash
+curl -s "$B/trace?runID=<uuid>"            # 定时触发记录 → 链/工作流/后台 job → 审批/产物
+curl -s "$B/trace?jobID=<uuid>"            # 从作业反查同一 traceID 的上游触发与 retry-of
+curl -s "$B/trace?chainID=<uuid>"          # 链 → step-N 作业 → 产物
+curl -s "$B/trace?workflowRunID=<uuid>"    # 工作流运行（无上游时以自身为根）
+```
+
+- 四个查询参数**恰好给一个合法 UUID**；返回 `ok/traceID/query/roots/nodes/edges/missing/truncated`。
+  非法组合或坏 UUID → `code:"invalid-query"`；合法 UUID 无记录 → `code:"not-found"`。
+- 只按显式共享 `traceID` 分组及显式边（`started`/`step-N`/`awaiting-approval`/
+  `needs-confirmation`/`produced`/`retry-of`）连接；旧记录缺 `traceID` 时以查询对象自身为根，
+  沿既有 `startedJobIDs`/`retryOf`/产物/checkpoint/未知恢复回退。缺引用进 `missing` 并生成
+  `status:"missing"` 节点；节点上限 64，超出标 `truncated:true`。
+- `/jobs`、`/jobs/chains`、`/agent/tasks/runs`、`/workflow/runs` 每行新增可选 `traceID`，
+  既有字段不变。Trace 只给安全标题与白名单 refs（`artifactPath`/`source`/`origin`/`trigger`），
+  不返回 prompt/context/output/receipt/log/工具参数；实时会话里的工具临时 job 不在关联范围。
+
 ## 数据存储（书签/阅读列表/搜索历史/快拨/站点设置/元素屏蔽）
 
 ```bash

@@ -3147,6 +3147,18 @@
           "timeout": 300
         }
       ]
+    },
+    "run-trace": {
+      "what": "运行关联 Trace（v0.9.33 W-03）：定时任务/命令链/工作流经共享 traceID + 显式边串起 run/chain/job/approval/artifact，列表 traceID、/trace 错误码、missing 节点、重试复制 traceID、runtrace 快照与敏感字段收敛",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/run-trace-e2e.py"
+          ],
+          "timeout": 420
+        }
+      ]
     }
   }
 }

@@ -54,13 +54,16 @@ final class JobChainRunner: ObservableObject {
     /// 启动一条链：校验 → 起第一步。返回错误文案或链 id（第一步没起来时链记录
     /// 仍在——`stopped`、带着停因，修好后续跑）。
     @discardableResult
-    func start(template: JobTemplate, conversationID: UUID?) async -> Result<UUID, ChainFailure> {
+    func start(template: JobTemplate, conversationID: UUID?,
+               traceID: UUID? = nil) async -> Result<UUID, ChainFailure> {
         let steps = template.chainSteps
         if let error = JobChainCore.validationError(steps: steps) {
             return .failure(ChainFailure(message: error))
         }
-        let run = JobChainRun(name: template.name, steps: steps, state: .running,
-                              conversationID: conversationID, templateID: template.id)
+        let runID = UUID()
+        let run = JobChainRun(id: runID, name: template.name, steps: steps, state: .running,
+                              conversationID: conversationID, templateID: template.id,
+                              traceID: traceID ?? runID)
         runs.insert(run, at: 0)
         persist()
         log.info("chain '\(template.name, privacy: .public)': starting step 1/\(steps.count)")
@@ -175,7 +178,7 @@ final class JobChainRunner: ObservableObject {
                 cwd: (params["cwd"] ?? "").isEmpty ? nil : params["cwd"],
                 timeoutMinutes: timeout, conversationID: run.conversationID,
                 report: nil, after: [], maxAttempts: attempts, retryOn: retryOn,
-                priority: "normal")
+                priority: "normal", traceID: run.traceID)
             switch inner {
             case .success(let id): launch = .success(id)
             case .failure(let error): launch = .failure(ChainFailure(message: error.message))
@@ -189,7 +192,8 @@ final class JobChainRunner: ObservableObject {
                 folder: URL(fileURLWithPath: folder),
                 format: params["format"] ?? "pdf",
                 recursive: params["recursive"] != "false",
-                conversationID: run.conversationID, report: nil) {
+                conversationID: run.conversationID, report: nil,
+                traceID: run.traceID) {
             case .success(let id): launch = .success(id)
             case .failure(let error): launch = .failure(ChainFailure(message: error.message))
             }
@@ -206,7 +210,7 @@ final class JobChainRunner: ObservableObject {
                 longEdge: longEdge >= 16 ? longEdge : nil,
                 recursive: params["recursive"] != "false",
                 presetName: (params["preset"] ?? "").isEmpty ? nil : params["preset"],
-                conversationID: run.conversationID) {
+                conversationID: run.conversationID, traceID: run.traceID) {
             case .success(let id): launch = .success(id)
             case .failure(let error): launch = .failure(ChainFailure(message: error.message))
             }
@@ -217,7 +221,7 @@ final class JobChainRunner: ObservableObject {
             synthetic = { [weak self] in
                 Task { @MainActor in
                     let outcome = await BackgroundAgentRunner.shared.run(
-                        prompt: text, taskName: title)
+                        prompt: text, taskName: title, traceID: run.traceID)
                     self?.finishSyntheticStep(
                         runID: runID, index: index,
                         success: outcome.ok, failure: outcome.error)

@@ -93,6 +93,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Memory/MemoryModels.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryProvenanceCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterHealthCore.swift
+  apps/macos/Desire/Features/Jobs/RunTraceCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryProfileCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryScopeCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryWriteCore.swift

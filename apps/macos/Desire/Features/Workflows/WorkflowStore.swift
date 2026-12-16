@@ -720,6 +720,8 @@ final class WorkflowStore: ObservableObject {
 
     /// 记录一次运行；同时清理过期的失败截图（每工作流保留最近 10 张）。
     func recordRun(_ run: WorkflowRunRecord) {
+        var run = run
+        if run.traceID == nil { run.traceID = run.id }
         runs.append(run)
         if runs.count > WorkflowAssertCore.globalHistoryCap {
             runs = WorkflowAssertCore.trimmedRuns(runs)

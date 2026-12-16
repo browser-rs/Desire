@@ -713,6 +713,21 @@ fn parse_content_range_start(value: &str) -> Option<u64> {
   rest.split('-').next()?.trim().parse().ok()
 }
 
+fn is_loopback_url(url: &str) -> bool {
+  let Ok(parsed) = reqwest::Url::parse(url) else {
+    return false;
+  };
+  let Some(host) = parsed.host_str() else {
+    return false;
+  };
+  let host = host.trim_start_matches('[').trim_end_matches(']');
+  host.eq_ignore_ascii_case("localhost")
+    || host
+      .parse::<std::net::IpAddr>()
+      .map(|ip| ip.is_loopback())
+      .unwrap_or(false)
+}
+
 fn build_client(spec: &DownloadSpec) -> Result<reqwest::Client, ExtError> {
   let mut builder = reqwest::Client::builder()
     .connect_timeout(Duration::from_secs(15))
@@ -720,6 +735,11 @@ fn build_client(spec: &DownloadSpec) -> Result<reqwest::Client, ExtError> {
     .redirect(reqwest::redirect::Policy::limited(10));
   if let Some(proxy) = &spec.proxy {
     builder = builder.proxy(proxy_from_json(proxy)?);
+  } else if is_loopback_url(&spec.url) {
+    // hyper-util 的 macOS 系统代理读取不认 ExceptionsList：本机服务（含测试
+    // fixture）配了系统代理就会被送进代理端口。显式 proxy 参数优先，缺省时
+    // 回环地址直连。
+    builder = builder.no_proxy();
   }
   builder
     .build()
@@ -760,6 +780,16 @@ fn request_error(error: &reqwest::Error) -> ExtError {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn loopback_detection_matches_local_hosts_only() {
+    assert!(is_loopback_url("http://127.0.0.1:8888/a"));
+    assert!(is_loopback_url("http://localhost:8888/a"));
+    assert!(is_loopback_url("http://[::1]:8888/a"));
+    assert!(!is_loopback_url("http://192.168.1.2:8888/a"));
+    assert!(!is_loopback_url("https://example.com/a"));
+    assert!(!is_loopback_url("not a url"));
+  }
+
   use std::net::TcpListener;
   use std::sync::Mutex;
 

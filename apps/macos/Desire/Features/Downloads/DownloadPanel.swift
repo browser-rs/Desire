@@ -767,6 +767,9 @@ private struct DownloadRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 titleLine
                 statusLine
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("downloads.recovery.\(item.id.uuidString)")
+                    .accessibilityValue(store.recoveryState(for: item).phase.rawValue)
                 if item.state == .inProgress && !item.isQueued {
                     ProgressBar(
                         progress: item.progress,
@@ -906,46 +909,6 @@ private struct DownloadRow: View {
     @ViewBuilder
     private var statusLine: some View {
         switch item.state {
-        case .inProgress where item.isQueued:
-            Text(item.isWaitingForWindow == true
-                 ? String(localized: "Waiting for the download window…")
-                 : String(localized: "Waiting for a download slot…"))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        case .inProgress where item.isPaused:
-            HStack(spacing: 4) {
-                Text("Paused").foregroundStyle(.orange)
-                if item.totalBytes > 0 {
-                    Text(percentText).foregroundStyle(.secondary).monospacedDigit()
-                }
-            }
-            .font(.system(size: 11))
-        case .inProgress where item.isIndeterminate:
-            Text("Downloading…")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        case .inProgress:
-            HStack(spacing: 4) {
-                if item.speed > 0 {
-                    Text(formatSpeed(item.speed))
-                        .foregroundStyle(.primary)
-                        .monospacedDigit()
-                }
-                Text(percentText).foregroundStyle(.secondary).monospacedDigit()
-                if let remaining = item.estimatedTimeRemaining,
-                   !formatTimeRemaining(remaining).isEmpty {
-                    Text("·").foregroundStyle(.tertiary)
-                    Text(formatTimeRemaining(remaining)).foregroundStyle(.secondary).monospacedDigit()
-                }
-                if let engine = item.engine {
-                    Text("·").foregroundStyle(.tertiary)
-                    Text(engine == .webKit
-                         ? String(localized: "No resume after restart")
-                         : String(localized: "Resumes after restart"))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .font(.system(size: 11))
         case .failed:
             Text(item.error ?? String(localized: "Download Failed"))
                 .lineLimit(1)
@@ -969,10 +932,59 @@ private struct DownloadRow: View {
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
-        case .paused:
-            Text("Paused")
+        case .inProgress, .paused:
+            // v0.9.31 B-02：恢复阶段由 Store/Core 统一推导，UI 只展示。
+            let recovery = store.recoveryState(for: item)
+            switch recovery.phase {
+            case .queued, .waitingWindow:
+                Text(DownloadRecoveryText.label(recovery.phase))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            case .checkpointPending, .resumeRequested,
+                 .pausedResumable, .pausedSessionOnly, .pausedRestartRequired:
+                HStack(spacing: 4) {
+                    Text(DownloadRecoveryText.label(recovery.phase))
+                        .foregroundStyle(.orange)
+                    if item.totalBytes > 0 {
+                        Text(percentText).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
                 .font(.system(size: 11))
-                .foregroundStyle(.orange)
+                .help(DownloadRecoveryText.restartDetail(recovery.phase))
+            case .transferring:
+                if item.isIndeterminate {
+                    Text("Downloading…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 4) {
+                        if item.speed > 0 {
+                            Text(formatSpeed(item.speed))
+                                .foregroundStyle(.primary)
+                                .monospacedDigit()
+                        }
+                        Text(percentText).foregroundStyle(.secondary).monospacedDigit()
+                        if let remaining = item.estimatedTimeRemaining,
+                           !formatTimeRemaining(remaining).isEmpty {
+                            Text("·").foregroundStyle(.tertiary)
+                            Text(formatTimeRemaining(remaining))
+                                .foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        if let engine = item.engine {
+                            Text("·").foregroundStyle(.tertiary)
+                            Text(engine == .webKit
+                                 ? String(localized: "No resume after restart")
+                                 : (recovery.resumableAfterRestart
+                                    ? String(localized: "Resumes after restart")
+                                    : String(localized: "Checkpoint pending")))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.system(size: 11))
+                }
+            case .completed, .failed:
+                EmptyView()
+            }
         }
     }
 

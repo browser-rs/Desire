@@ -33893,6 +33893,88 @@ func testUnknownRecoveryCore() {
               && round.resolvedAction == "completed" && round.resolvedBy == "ui",
           "\(legacy) \(round)")
 }
+
+// ---------- DownloadRecoveryCore（v0.9.31 B-02） ----------
+
+func testDownloadRecoveryCore() {
+    func facts(state: String = "inProgress", paused: Bool = false, queued: Bool = false,
+               waiting: Bool = false, data: Bool = false, unavailable: Bool = false,
+               rust: Bool = false, portable: Bool = false, pending: Bool = false,
+               action: Bool = false, active: Bool = false, bytes: Int64 = 0) -> DownloadRecoveryCore.Facts {
+        DownloadRecoveryCore.Facts(
+            state: state, isPaused: paused, isQueued: queued, waitingForWindow: waiting,
+            hasResumeData: data, resumeUnavailable: unavailable, hasRustCheckpoint: rust,
+            portableResume: portable, engine: nil,
+            downloadedBytes: bytes, totalBytes: 1000,
+            hasPendingResumeRequest: pending, hasResumeAction: action,
+            hasActiveTask: active)
+    }
+    func eval(_ f: DownloadRecoveryCore.Facts) -> DownloadRecoveryCore.RecoveryState {
+        DownloadRecoveryCore.evaluate(f)
+    }
+    let active = eval(facts(active: true, bytes: 100))
+    check("下载恢复：活动传输 transferring、保已下字节、不可重复恢复",
+          active.phase == .transferring && active.keepsPartialBytes
+              && !active.canResume && !active.resumableAfterRestart, "\(active)")
+    let queued = eval(facts(queued: true))
+    let window = eval(facts(queued: true, waiting: true))
+    check("下载恢复：排队/等时段窗口优先，不冒充传输",
+          queued.phase == .queued && !queued.canResume
+              && window.phase == .waitingWindow, "\(queued) \(window)")
+    let checkpoint = eval(facts(paused: true, action: true, bytes: 100))
+    check("下载恢复：暂停后断点未到 checkpoint-pending 且可显示而非 downloading",
+          checkpoint.phase == .checkpointPending && checkpoint.canResume
+              && !checkpoint.resumableAfterRestart, "\(checkpoint)")
+    let pending = eval(facts(paused: true, pending: true, bytes: 100))
+    check("下载恢复：已登记恢复意图 resume-requested（等断点）",
+          pending.phase == .resumeRequested && pending.canResume
+              && pending.keepsPartialBytes, "\(pending)")
+    let rust = eval(facts(state: "paused", paused: true, rust: true, bytes: 100))
+    check("下载恢复：Rust 检查点暂停可跨重启续传",
+          rust.phase == .pausedResumable && rust.keepsPartialBytes
+              && rust.resumableAfterRestart && rust.canResume, "\(rust)")
+    let portable = eval(facts(state: "paused", paused: true, data: true,
+                              portable: true, bytes: 100))
+    check("下载恢复：URLSession portable resumeData 可跨重启续传",
+          portable.phase == .pausedResumable && portable.resumableAfterRestart,
+          "\(portable)")
+    let sessionOnly = eval(facts(state: "paused", paused: true, data: true,
+                                 portable: false, bytes: 100))
+    check("下载恢复：WebKit/非 portable 断点仅本会话可续传",
+          sessionOnly.phase == .pausedSessionOnly && sessionOnly.keepsPartialBytes
+              && !sessionOnly.resumableAfterRestart && sessionOnly.canResume,
+          "\(sessionOnly)")
+    let unavailable = eval(facts(state: "paused", paused: true, unavailable: true, bytes: 100))
+    check("下载恢复：服务器无可用断点 -> paused-restart-required 且说明不保字节",
+          unavailable.phase == .pausedRestartRequired
+              && !unavailable.keepsPartialBytes && !unavailable.resumableAfterRestart
+              && unavailable.canResume, "\(unavailable)")
+    let metadataOnlyPaused = eval(facts(state: "paused", paused: true))
+    let metadataOnlyActive = eval(facts(state: "inProgress", paused: false, active: false))
+    check("下载恢复：仅元数据/无活动传输不冒充 transferring，标 restart-required",
+          metadataOnlyPaused.phase == .pausedRestartRequired
+              && metadataOnlyActive.phase == .pausedRestartRequired
+              && metadataOnlyActive.canResume, "\(metadataOnlyPaused) \(metadataOnlyActive)")
+    let suspended = eval(facts(paused: true, active: true, bytes: 100))
+    check("下载恢复：暂停但进程内任务仍挂起 -> session-only",
+          suspended.phase == .pausedSessionOnly && !suspended.resumableAfterRestart,
+          "\(suspended)")
+    let completed = eval(facts(state: "completed", bytes: 1000))
+    let failed = eval(facts(state: "failed", bytes: 100))
+    check("下载恢复：完成/失败终态不提供恢复",
+          completed.phase == .completed && !completed.canResume
+              && failed.phase == .failed && !failed.canResume
+              && failed.keepsPartialBytes, "\(completed) \(failed)")
+    let row = eval(facts(paused: true, rust: true)).bridgeRow
+    check("下载恢复：桥字段一致且无非预期键",
+          row["phase"] as? String == "paused-resumable"
+              && row["keepsPartialBytes"] as? Bool == true
+              && row["resumableAfterRestart"] as? Bool == true
+              && row["canResume"] as? Bool == true,
+          "\(row)")
+}
+
+testDownloadRecoveryCore()
 testUnknownRecoveryCore()
 testWorkflowFailureCore()
 testApprovalDecisionCore()

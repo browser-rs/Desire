@@ -171511,6 +171511,166 @@
           }
         }
       }
+    },
+    "Downloading": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載"
+          }
+        }
+      }
+    },
+    "Pausing — saving resume point…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停中 — 正在保存续传断点…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停中 — 正在儲存續傳檢查點…"
+          }
+        }
+      }
+    },
+    "Paused — will continue from saved bytes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停 — 将从已保存的字节继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停 — 將從已儲存的位元組繼續"
+          }
+        }
+      }
+    },
+    "Paused — can resume this session; after restart starts over": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停 — 本会话可续传；重启后需从头开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停 — 本工作階段可續傳；重啟後需從頭開始"
+          }
+        }
+      }
+    },
+    "Paused — no resume point; resuming starts over": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停 — 无续传断点；恢复将从头开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停 — 無續傳檢查點；恢復將從頭開始"
+          }
+        }
+      }
+    },
+    "Resume requested — waiting for resume point…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已请求恢复 — 正在等待续传断点…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已請求恢復 — 正在等待續傳檢查點…"
+          }
+        }
+      }
+    },
+    "Downloaded bytes will not be kept; the transfer restarts from the beginning.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下载字节不会保留；传输将从头重新开始。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下載位元組不會保留；傳輸將從頭重新開始。"
+          }
+        }
+      }
+    },
+    "This transfer can only resume until Desire quits.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此传输只能在 Desire 退出前续传。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此傳輸只能在 Desire 結束前續傳。"
+          }
+        }
+      }
+    },
+    "Saved bytes will be reused after restart.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启后将复用已保存的字节。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重啟後將重用已儲存的位元組。"
+          }
+        }
+      }
+    },
+    "Checkpoint pending": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待断点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待檢查點"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

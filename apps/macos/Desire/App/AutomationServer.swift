@@ -466,7 +466,7 @@ final class AutomationServer {
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
-        ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private", example: "…/downloads")
+        ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private + v0.9.31 recoveryPhase/keepsPartialBytes/resumableAfterRestart/canResume/pendingResume/hasResumeData/resumeUnavailable", example: "…/downloads")
         ep("POST", "/downloads/inspect", "Inspect a downloaded file locally: size/SHA-256, codesign, notarization, quarantine and zip members; never uploads or opens it", params: ["path:string"], example: #"-d '{"path":"/tmp/installer.dmg"}'"#)
         ep("GET", "/downloads/history", "Per-site download history derived from persisted batches (success/failure, bytes, average speed, engines)", example: "…/downloads/history")
         ep("POST", "/downloads/remove", "Remove a row from the list (file on disk untouched)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
@@ -10435,7 +10435,8 @@ case ("GET", "/state"):
     static func downloads() throws -> [String: Any] {
         guard let store = DownloadStore.live else { return ["error": "store not ready"] }
         let items = store.downloads.map { item -> [String: Any] in
-            [
+            let recovery = store.recoveryState(for: item)
+            return [
                 "id": item.id.uuidString,
                 "file": item.filename,
                 "state": item.state.rawValue,
@@ -10456,6 +10457,16 @@ case ("GET", "/state"):
                 "speedLimitSupported": item.usesRustEngine,
                 // 后台扫描缓存（scanFilePresence）——面板徽章同源，E2E/诊断用。
                 "fileMissing": store.missingFiles.contains(item.id),
+                // v0.9.31 B-02：恢复阶段与保字节/重启续传语义（派生、无秘密）。
+                "recoveryPhase": recovery.phase.rawValue,
+                "keepsPartialBytes": recovery.keepsPartialBytes,
+                "resumableAfterRestart": recovery.resumableAfterRestart,
+                "canResume": recovery.canResume,
+                "pendingResume": store.pendingResumeIDs.contains(item.id),
+                "hasResumeData": item.resumeData?.isEmpty == false,
+                "resumeUnavailable": item.resumeUnavailable,
+                "portableResume": item.portableResume,
+                "hasRustCheckpoint": item.rustCheckpoint != nil,
             ]
         }
         return ["downloads": Array(items)]

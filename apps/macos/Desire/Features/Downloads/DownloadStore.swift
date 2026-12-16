@@ -91,7 +91,7 @@ class DownloadStore: ObservableObject {
     /// arrived yet: pausing a webview download cancels it and the resume
     /// data is delivered asynchronously — resuming with a nil checkpoint
     /// strands the row (unpaused, nothing transferring).
-    private var pendingResumeIDs: Set<UUID> = []
+    @Published private(set) var pendingResumeIDs: Set<UUID> = []
     /// Low Power：只恢复"因低电量被我们暂停"的行，不碰用户手动暂停的。
     private var powerObserver: NSObjectProtocol?
     /// 并发名额释放通知（URLSession 行没有 WebView 的 observer，这里统一回泵）。
@@ -458,6 +458,26 @@ class DownloadStore: ObservableObject {
         performResume(id: id)
     }
 
+    /// 统一恢复状态（v0.9.31 B-02）：UI 与桥共用同一份事实推导。
+    func recoveryState(for item: DownloadItem) -> DownloadRecoveryCore.RecoveryState {
+        let facts = DownloadRecoveryCore.Facts(
+            state: item.state.rawValue,
+            isPaused: item.isPaused,
+            isQueued: item.isQueued,
+            waitingForWindow: item.isWaitingForWindow == true,
+            hasResumeData: item.resumeData?.isEmpty == false,
+            resumeUnavailable: item.resumeUnavailable,
+            hasRustCheckpoint: item.rustCheckpoint != nil,
+            portableResume: item.portableResume,
+            engine: item.engine?.rawValue,
+            downloadedBytes: item.downloadedBytes,
+            totalBytes: item.totalBytes,
+            hasPendingResumeRequest: pendingResumeIDs.contains(item.id),
+            hasResumeAction: item.resumeAction != nil,
+            hasActiveTask: activeTasks[item.id] != nil || rustDownloads[item.id] != nil)
+        return DownloadRecoveryCore.evaluate(facts)
+    }
+
     private func performResume(id: UUID) {
         guard let i = downloads.firstIndex(where: { $0.id == id }), downloads[i].isPaused else { return }
         downloads[i].isPaused = false
@@ -486,11 +506,19 @@ class DownloadStore: ObservableObject {
             downloads[index].resumeData = nil
             downloads[index].resumeUnavailable = false
             downloads[index].error = nil
+            downloads[index].engine = .some(.directHTTP)
+            downloads[index].portableResume = true
             downloads[index].lastUpdateTime = Date()
+            downloads[index].cancel = { [weak task] in
+                task?.cancel(byProducingResumeData: { _ in })
+            }
             downloads[index].pauseAction = { [weak self, weak task] in
                 task?.cancel(byProducingResumeData: { data in
                     Task { @MainActor in self?.storeResumeData(data, for: itemID, portable: true) }
                 })
+            }
+            downloads[index].resumeAction = { [weak self] data in
+                self?.resumeURLSessionRow(itemID: itemID, sourceURL: sourceURL, resumeData: data)
             }
         }
         // resumeData 已被新任务消费；盘上那份删掉，避免下次启动拿旧偏移再试。
@@ -499,27 +527,53 @@ class DownloadStore: ObservableObject {
         saveHistory()
     }
 
+    /// URLSession 行的恢复入口（v0.9.31 B-02）：有断点用 resumeData 重挂，
+    /// 断点不可用/为空时从头重来——两种情况都保持同一下载 ID。
+    private func resumeURLSessionRow(itemID: UUID, sourceURL: URL, resumeData: Data?) {
+        guard downloads.contains(where: { $0.id == itemID }) else { return }
+        if let resumeData, !resumeData.isEmpty {
+            attachURLSessionTask(itemID: itemID, sourceURL: sourceURL, resumeData: resumeData)
+        } else {
+            restartFromSource(id: itemID)
+        }
+    }
+
     /// Checkpoint resume is impossible (no usable resume data, e.g. a server
     /// that ignores Range requests): restart the transfer from scratch on the
     /// same row identity the user sees. Falls back to failing the row when
     /// the source URL is unknown.
     private func restartFromSource(id: UUID) {
         pendingResumeIDs.remove(id)
-        guard let item = downloads.first(where: { $0.id == id }), let sourceURL = item.sourceURL else {
+        guard let index = downloads.firstIndex(where: { $0.id == id }),
+              let sourceURL = downloads[index].sourceURL else {
             fail(id: id, message: String(localized: "This download cannot be resumed"))
             return
         }
-        let filename = item.filename
-        let wasPrivate = item.isPrivate
-        // The partial file cannot be continued — delete it so the fresh
-        // transfer reclaims the original destination name instead of leaving
-        // an orphan partial and landing on "name 2.zip".
-        if let partial = item.fileURL, item.state != .completed,
+        // v0.9.31 B-02：从头重下保留同一下载 ID（不删除行另建 UUID）。
+        if let partial = downloads[index].fileURL, downloads[index].state != .completed,
            FileManager.default.fileExists(atPath: partial.path) {
             try? FileManager.default.removeItem(at: partial)
         }
-        remove(id: id)
-        startURLSessionDownload(sourceURL: sourceURL, filename: filename, isPrivate: wasPrivate)
+        if let oldTask = activeTasks[id] {
+            oldTask.cancel()
+            activeTasks[id] = nil
+        }
+        downloads[index].state = .inProgress
+        downloads[index].isPaused = false
+        downloads[index].isQueued = false
+        downloads[index].downloadedBytes = 0
+        downloads[index].totalBytes = 0
+        downloads[index].speed = 0
+        downloads[index].resumeData = nil
+        downloads[index].resumeUnavailable = false
+        downloads[index].rustCheckpoint = nil
+        downloads[index].error = nil
+        downloads[index].engine = .some(.directHTTP)
+        downloads[index].portableResume = true
+        downloads[index].usesRustEngine = false
+        downloads[index].lastUpdateTime = Date()
+        try? FileManager.default.removeItem(at: Self.resumeFile(id))
+        attachURLSessionTask(itemID: id, sourceURL: sourceURL, resumeData: nil)
     }
 
     func setPriority(id: UUID, priority: DownloadItem.Priority) {
@@ -551,6 +605,7 @@ class DownloadStore: ObservableObject {
             item.cancel?()
         }
         downloads.removeAll { $0.state == .inProgress }
+        pendingResumeIDs.removeAll()
         saveHistory()
     }
 
@@ -1274,6 +1329,9 @@ class DownloadStore: ObservableObject {
                 Task { @MainActor in self?.storeResumeData(data, for: itemId, portable: true) }
             })
         }
+        item.resumeAction = { [weak self] data in
+            self?.resumeURLSessionRow(itemID: itemId, sourceURL: sourceURL, resumeData: data)
+        }
         _ = add(item: item)
         task.resume()
         return true
@@ -1528,28 +1586,8 @@ class DownloadStore: ObservableObject {
     private func restartURLSessionDownload(at index: Int) {
         let id = downloads[index].id
         guard let sourceURL = downloads[index].sourceURL else { return }
-        let task: URLSessionDownloadTask
-        if let data = downloads[index].resumeData, !data.isEmpty {
-            task = storeSession.downloadTask(withResumeData: data)
-        } else {
-            task = storeSession.downloadTask(with: sourceURL)
-        }
-        task.taskDescription = id.uuidString
-        activeTasks[id] = task
-        downloads[index].state = .inProgress
-        downloads[index].isPaused = false
-        downloads[index].error = nil
-        downloads[index].engine = .some(.directHTTP)
-        downloads[index].portableResume = true
-        downloads[index].cancel = { [weak task] in
-            task?.cancel(byProducingResumeData: { _ in })
-        }
-        downloads[index].pauseAction = { [weak self, weak task] in
-            task?.cancel(byProducingResumeData: { data in
-                Task { @MainActor in self?.storeResumeData(data, for: id, portable: true) }
-            })
-        }
-        task.resume()
+        let data = downloads[index].resumeData.flatMap { $0.isEmpty ? nil : $0 }
+        attachURLSessionTask(itemID: id, sourceURL: sourceURL, resumeData: data)
     }
 
     private func resumeRustDownload(id: UUID) {

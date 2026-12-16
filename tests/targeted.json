@@ -2931,6 +2931,25 @@
           "timeout": 300
         }
       ]
+    },
+    "promotion-agent": {
+      "what": "E98真实Agent轮次：账号准备、审阅状态、只读回执核对、拒绝自批/改绑与解绑失效（后台）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E98",
+            "--cleanup",
+            "--no-activate"
+          ],
+          "env": {
+            "EVAL_E98": "1"
+          },
+          "timeout": 300
+        }
+      ]
     }
   }
 }

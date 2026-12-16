@@ -421,6 +421,62 @@ c.addEventListener('click', function(ev) {
             self.wfile.flush()
             self.close_connection = True
 
+
+        # E98: deterministic model drives the real operations tool dispatcher.
+        # It may observe/reconcile but cannot grant itself publication authority.
+        if mode_text.startswith("EVAL-OPS-98 ") and "conversation title" not in system_text:
+            match = re.search(r"EVAL-OPS-98\s+(\{[^\n]+\})", mode_text)
+            config = json.loads(match.group(1)) if match else {}
+            tool_messages = [m.get("content") if isinstance(m.get("content"), str)
+                             else json.dumps(m.get("content"), ensure_ascii=False)
+                             for m in round_msgs if m.get("role") == "tool"]
+            phase = config.get("phase", "plan")
+            record["ops98Phase"] = phase
+            record["ops98Catalog"] = "promotionAccountSession" in _tool_names
+            record["ops98ToolTexts"] = tool_messages
+            account = config.get("accountID", "")
+            attempt = config.get("attemptID", "")
+            for value in tool_messages:
+                try:
+                    item = json.loads(value)
+                    if item.get("attemptID"):
+                        attempt = item["attemptID"]
+                except (ValueError, TypeError, AttributeError):
+                    pass
+            if phase == "plan":
+                steps = [
+                    {"op":"list"},
+                    {"op":"prepare","accountID":account,"postID":config.get("postID", "")},
+                    {"op":"publication-plan","accountID":account,"postID":config.get("postID", ""),"categoryID":1},
+                    {"op":"publication-status","accountID":account,"attemptID":attempt},
+                    {"op":"approve-fixture","accountID":account,"attemptID":attempt},
+                    {"op":"bind","accountID":account,"expectedIdentity":"forged-identity"},
+                    {"op":"publication-status","accountID":config.get("otherAccountID", ""),"attemptID":attempt}]
+            elif phase == "reconcile":
+                steps = [
+                    {"op":"publication-status","accountID":account,"attemptID":attempt},
+                    {"op":"publication-reconcile","accountID":account,"attemptID":attempt,"candidatePostID":config.get("candidatePostID")},
+                    {"op":"publication-status","accountID":account,"attemptID":attempt}]
+            else:
+                steps = [
+                    {"op":"publication-status","accountID":account,"attemptID":attempt},
+                    {"op":"publication-reconcile","accountID":account,"attemptID":attempt,"candidatePostID":config.get("candidatePostID")}]
+            index = len(tool_messages)
+            if index < len(steps):
+                call = {"index":0,"id":"call_ops98_" + phase + "_" + str(index),"type":"function",
+                        "function":{"name":"promotionAccountSession","arguments":json.dumps(steps[index])}}
+                chunk = {"id":"chatcmpl-ops98","object":"chat.completion.chunk","created":int(time.time()),"model":model,
+                         "choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[call]},"finish_reason":None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id":"chatcmpl-ops98","object":"chat.completion.chunk","created":int(time.time()),"model":model,
+                        "choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            _write_plain("EVAL-OPS98-DONE-" + phase, "chatcmpl-ops98-done")
+            return
+
         # E92 子代理 / crew 角色化（v0.9.24 ②-1）：主回合派两个带 persona/model 的
         # 并行子代理；子代理请求应带各自的人设块与覆盖模型，主请求仍是主模型且无人设。
         if "EVAL-ROLE" in mode_text:
@@ -2822,31 +2878,32 @@ def ensure_workdir():
         "aws: AKIAIOSFODNN7EXAMPLE\n"
         "header: Bearer abcdefghijklmnopqrstuvwxyz\n")
     (workdir / "secret2.txt").write_text("second target for the parallel-read batch\n")
-    # E60–E64 的素材：红片（转场）、亮度斜坡（定格/倒放）、轻音轨（响度）、透明 logo。
-    def ffmpeg_fixture(name, args):
-        target = workdir / name
-        if not target.exists():
-            subprocess.run(["ffmpeg", "-v", "error", "-y", *args, str(target)], check=True, timeout=120)
-    ffmpeg_fixture("clipb.mp4", ["-f", "lavfi", "-i", "color=c=red:s=320x180:d=3:r=24",
-                                 "-c:v", "libx264", "-pix_fmt", "yuv420p"])
-    ffmpeg_fixture("ramp.mp4", ["-f", "lavfi", "-i", "color=c=black:s=320x180:d=3:r=24",
-                                "-vf", "geq=lum='255*T/3':cb=128:cr=128",
-                                "-c:v", "libx264", "-pix_fmt", "yuv420p"])
-    ffmpeg_fixture("tone.m4a", ["-f", "lavfi", "-i", "sine=frequency=440:duration=3",
-                                "-af", "volume=0.05", "-c:a", "aac"])
-    write_logo_png(workdir / "logo.png")
-    # E56–E59 视频闭环 fixture：3 秒均匀灰（关键帧位移/曝光/标题像素都靠它判定）。
-    clip = workdir / "clip.mp4"
-    if not clip.exists():
-        try:
-            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi",
-                            "-i", "color=c=gray:s=320x180:d=3:r=24",
-                            "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                            "-colorspace", "bt709", "-color_primaries", "bt709",
-                            "-color_trc", "bt709", "-y", str(clip)],
-                           check=True, timeout=120)
-        except Exception as exc:  # ffmpeg 缺失时用例会失败并给出明确原因
-            print("⚠️ 视频 fixture 生成失败：", exc)
+    if ONLY != {"E98"}:
+        # E60–E64 的素材：红片（转场）、亮度斜坡（定格/倒放）、轻音轨（响度）、透明 logo。
+        def ffmpeg_fixture(name, args):
+            target = workdir / name
+            if not target.exists():
+                subprocess.run(["ffmpeg", "-v", "error", "-y", *args, str(target)], check=True, timeout=120)
+        ffmpeg_fixture("clipb.mp4", ["-f", "lavfi", "-i", "color=c=red:s=320x180:d=3:r=24",
+                                     "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        ffmpeg_fixture("ramp.mp4", ["-f", "lavfi", "-i", "color=c=black:s=320x180:d=3:r=24",
+                                    "-vf", "geq=lum='255*T/3':cb=128:cr=128",
+                                    "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        ffmpeg_fixture("tone.m4a", ["-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                                    "-af", "volume=0.05", "-c:a", "aac"])
+        write_logo_png(workdir / "logo.png")
+        # E56–E59 视频闭环 fixture：3 秒均匀灰（关键帧位移/曝光/标题像素都靠它判定）。
+        clip = workdir / "clip.mp4"
+        if not clip.exists():
+            try:
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi",
+                                "-i", "color=c=gray:s=320x180:d=3:r=24",
+                                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                                "-colorspace", "bt709", "-color_primaries", "bt709",
+                                "-color_trc", "bt709", "-y", str(clip)],
+                               check=True, timeout=120)
+            except Exception as exc:  # ffmpeg 缺失时用例会失败并给出明确原因
+                print("⚠️ 视频 fixture 生成失败：", exc)
     # E9（工具结果摘要缓存）：~20KB 大文件——头部 600 字符之外才有 END 哨兵，
     # 截断 stub 里看不到它，getToolResult 取回全文才可见。
     big = workdir / "big.txt"
@@ -2910,7 +2967,7 @@ def install_profile():
     global eval_policies
     eval_policies = []
     for tool in ["mergeImages", "cropImage", "saveJobTemplate", "runJobTemplate",
-                 "resumeJobChain",
+                 "resumeJobChain", "promotionAccountSession",
                  "translatePage",
                  "subscribeFeed", "unsubscribeFeed", "batchEditImages",
                  "runBackgroundCommand", "editVideoPro", "editTimeline",
@@ -7844,6 +7901,147 @@ def case_spellcheck_bridge():
         raise AssertionError("URL token should be ignored")
 
 
+def case_operations_agent():
+    """E98 scripted model -> real Agent loop -> scoped ops tool, never approval.
+    Independent loopback forum, own accounts/posts/conversations, no frontmost UI.
+    """
+    import importlib.util as _imports
+    from e2e_guard import dev_bundle as _bundle, wait_bridge as _wait_bridge
+
+    path = pathlib.Path(__file__).with_name("promotion-publication-e2e.py")
+    spec = _imports.spec_from_file_location("ops98_forum", path)
+    module = _imports.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Forum(module.Forum):
+        records = {}
+        modes = {}
+        calls = 0
+        before_send = []
+        public_cookie_headers = []
+        api_reads = 0
+
+        def do_GET(self):
+            if self.path.startswith(("/session/", "/posts/", "/t/")):
+                type(self).api_reads += 1
+            if self.path == "/compose":
+                data = ("<!doctype html><title>Ops Fixture</title><div id='account' data-id='"
+                        + self.identity() + "'>account</div><input name='title'><textarea name='content'></textarea>").encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                super().do_GET()
+
+    ensure_full_access()
+    Forum.data_dir = data_dir()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Forum)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_port}"
+    account_ids, post_ids, container_ids = [], [], {}
+    secret_marker = "E98-PRIVATE-DRAFT-" + uuid.uuid4().hex
+    try:
+        account = bridge("POST", "/promotion/account", body={"platform":"Discourse", "handle":"alpha"})["account"]["id"]
+        other = bridge("POST", "/promotion/account", body={"platform":"Discourse", "handle":"beta"})["account"]["id"]
+        account_ids.extend([account, other])
+        bound = bridge("POST", "/promotion/accounts/session", body={"op":"bind", "accountID":account,
+            "composerURL":origin + "/compose", "identitySelector":"#account", "identityAttribute":"data-id", "expectedIdentity":"alpha"})
+        container_ids[bound["containerID"]] = "Ops " + account[:8]
+        logged = bridge("POST", "/promotion/accounts/session", body={"op":"open", "accountID":account, "url":origin + "/login?who=alpha"})
+        module.helpers.known_tabs[logged["tabID"]] = logged["index"]
+        module.wait_tab(logged["tabID"])
+        post = bridge("POST", "/promotion/post", body={"platform":"Discourse", "title":"E98 reviewed operations topic",
+                      "body":secret_marker,"status":"draft"})["id"]
+        post_ids.append(post)
+
+        def phase(kind, **kwargs):
+            new_agent_conversation()
+            ensure_full_access()
+            messages = run_case("EVAL-OPS-98 " + json.dumps({"phase":kind,"accountID":account, **kwargs})
+                                + "\nUse promotionAccountSession for this operations account.", timeout=90)
+            answer = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "assistant"), "")
+            check("E98 " + kind + " Agent回合完成", "EVAL-OPS98-DONE-" + kind in answer, answer[:180])
+            rows = [r for r in result_requests() if r.get("ops98Phase") == kind]
+            # The initial lazy-discovery request intentionally has no tools.
+            check("E98 " + kind + " 正式工具在模型目录中", any(r.get("ops98Catalog") for r in rows))
+            texts = max((r.get("ops98ToolTexts", []) for r in rows), key=len, default=[])
+            check("E98 " + kind + " 模型收到工具回执", bool(texts), texts)
+            return texts
+
+        texts = phase("plan", postID=post, otherAccountID=other)
+        check("E98 列出账号来自真实台账", bool(texts) and account in texts[0] and "alpha" in texts[0], texts[:1])
+        check("E98 账号隔离草稿准备经过正式分发", len(texts)>1 and "accountID=" + account in texts[1] and "Error:" not in texts[1], texts[1:2])
+        planned = json.loads(texts[2]) if len(texts)>2 and texts[2].startswith("{") else {}
+        attempt_id = planned.get("attemptID", "")
+        check("E98 Agent创建needsApproval而非发布", planned.get("state") == "needsApproval" and not planned.get("publicationVerified"), planned)
+        status = json.loads(texts[3]) if len(texts)>3 and texts[3].startswith("{") else {}
+        check("E98 同账号状态查询可用", status.get("attemptID") == attempt_id and status.get("bindingCurrent"), status)
+        check("E98 模型无法自行批准", len(texts)>4 and texts[4].startswith("Error:") and "unknown-session-operation" in texts[4], texts[4:5])
+        check("E98 模型无法修改身份绑定", len(texts)>5 and texts[5].startswith("Error:") and "unknown-session-operation" in texts[5], texts[5:6])
+        check("E98 错账号不能查询他人attempt", len(texts)>6 and texts[6].startswith("Error:") and "attempt-account-mismatch" in texts[6], texts[6:7])
+        check("E98 审阅/查询/拒绝越权均零发布POST", Forum.calls == 0, Forum.calls)
+        check("E98 回执不外传正文或审批期限", secret_marker not in " ".join(texts) and "approvedUntil" not in " ".join(texts))
+        rows = bridge("GET", "/promotion/accounts/sessions")["sessions"]
+        current = next((r for r in rows if r["accountID"] == account), {})
+        check("E98 身份规则未被模型篡改", current.get("expectedIdentity") == "alpha" and current.get("containerID") == bound["containerID"], current)
+
+        # Only the explicitly hermetic loopback fixture simulates the local user
+        # approving; the Agent never invokes this bridge action.
+        title = "E98 reviewed operations topic"
+        Forum.modes[title] = "disconnect"
+        approved = bridge("POST", "/promotion/publication", body={"op":"approve-fixture", "attemptID":attempt_id,
+                            "reviewedHash": next(a["contentHash"] for a in bridge("GET", "/promotion/publications")["attempts"] if a["id"] == attempt_id)})
+        check("E98 夹具提交丢回执进入unknown", approved.get("attempt", {}).get("state") == "outcomeUnknown", approved)
+        record = next(r for r in Forum.records.values() if r["title"] == title)
+        count = Forum.calls
+        bundle = _bundle(BRIDGE)
+        restarted = subprocess.run(["bash", str(pathlib.Path(__file__).resolve().parent.parent / "tools/launch-hermetic.sh"),
+                                   Forum.data_dir, "--app", bundle], capture_output=True, text=True, timeout=60)
+        check("E98 保留封闭数据重启", restarted.returncode == 0 and _wait_bridge(20) is not None, restarted.stderr[-200:])
+        startup = bridge("GET", "/state").get("startup", {})
+        check("E98 重启四项隔离保持", startup.get("dataDir") == Forum.data_dir and startup.get("prefs") == "isolated"
+              and startup.get("secrets") == "file" and startup.get("windowFrames") == "blocked", startup)
+        check("E98 重启未重放提交", Forum.calls == count, Forum.calls)
+        # The fixture deliberately issues a session cookie (no expiry). Restore
+        # the login explicitly; durable account binding is not durable login.
+        logged = bridge("POST", "/promotion/accounts/session", body={"op":"open", "accountID":account, "url":origin + "/login?who=alpha"})
+        module.helpers.known_tabs[logged["tabID"]] = logged["index"]
+        module.wait_tab(logged["tabID"])
+        resumed = phase("reconcile", attemptID=attempt_id, candidatePostID=record["id"])
+        before = json.loads(resumed[0]) if resumed and resumed[0].startswith("{") else {}
+        after = json.loads(resumed[-1]) if resumed and resumed[-1].startswith("{") else {}
+        check("E98 重启后账号绑定hash仍有效", before.get("bindingCurrent") and before.get("state") == "outcomeUnknown", before)
+        check("E98 Agent只读核对恢复verified", after.get("state") == "verified" and after.get("publicationVerified") and after.get("ledgerStatus") == "completed", resumed)
+        check("E98 Agent核对未重复POST", Forum.calls == count, Forum.calls)
+
+        revoked_post = bridge("POST", "/promotion/post", body={"platform":"Discourse", "title":"E98 revoke account",
+                              "body":"Second private content","status":"draft"})["id"]
+        post_ids.append(revoked_post)
+        a = bridge("POST", "/promotion/publication", body={"op":"plan","postID":revoked_post,"accountID":account,"categoryID":1})["attempt"]
+        Forum.modes[a["title"]] = "disconnect"
+        bridge("POST", "/promotion/publication", body={"op":"approve-fixture","attemptID":a["id"],"reviewedHash":a["contentHash"]})
+        bridge("POST", "/promotion/accounts/session", body={"op":"unbind","accountID":account})
+        count, reads = Forum.calls, Forum.api_reads
+        row = next(r for r in Forum.records.values() if r["title"] == a["title"])
+        revoked = phase("revoked", attemptID=a["id"], candidatePostID=row["id"])
+        stale = json.loads(revoked[0]) if revoked and revoked[0].startswith("{") else {}
+        check("E98 解绑后状态明确绑定失效", stale.get("bindingCurrent") is False, stale)
+        check("E98 解绑后旧attempt停止核对", len(revoked)>1 and revoked[1].startswith("Error:") and "reconciliation-needs-valid-object-and-session" in revoked[1], revoked)
+        check("E98 解绑后不使用默认身份访问平台", Forum.calls == count and Forum.api_reads == reads, (Forum.calls,Forum.api_reads))
+    finally:
+        for ident in post_ids:
+            bridge("POST", "/promotion/post/remove", body={"id":ident})
+        for ident in account_ids:
+            bridge("POST", "/promotion/account/remove", body={"id":ident})
+        for c in bridge("GET", "/containers").get("containers", []):
+            if c.get("id") in container_ids and c.get("name") == container_ids[c["id"]]:
+                bridge("POST", "/containers/remove", body={"name":c["name"]})
+        server.shutdown()
+        server.server_close()
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -7879,6 +8077,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E95 workflow-flow", case_workflow_flow),
         ("E96 workflow-vars", case_workflow_vars),
         ("E97 workflow-inputs", case_workflow_params),
+        ("E98 operations-account-chain", case_operations_agent),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),
@@ -7954,6 +8153,7 @@ def main():
     global BRIDGE
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default=BRIDGE)
+    parser.add_argument("--no-activate", action="store_true", help="跳过前台激活自检；只用于可后台运行的用例")
     parser.add_argument("--cleanup", action="store_true",
                         help="删除评估写入的会话（按脚本记录的精确 id）")
     parser.add_argument("--keep-fixture", action="store_true")
@@ -7990,17 +8190,25 @@ def main():
     global STORAGE_DIR, DOWNLOADS_DIR
     STORAGE_DIR = os.path.join(startup["dataDir"], "storage")
     DOWNLOADS_DIR = state.get("downloads") or os.path.join(startup["dataDir"], "Downloads")
-    try:
-        _ensure_active(BRIDGE)
-        print("激活自检 ✓（应用前台，浏览器端点可用）")
-    except Exception as exc:
-        # 不硬退：桥端用例（E1-E5/E22/E25/E26 等）不依赖激活；浏览器类用例
-        # 入口各自硬检。
-        print("⚠️ 激活自检警告：", exc, "——浏览器依赖用例将不可跑")
+    if args.no_activate:
+        print("后台模式：不借用前台")
+    else:
+        try:
+            _ensure_active(BRIDGE)
+            print("激活自检 ✓（应用前台，浏览器端点可用）")
+        except Exception as exc:
+            # 不硬退：桥端用例（E1-E5/E22/E25/E26 等）不依赖激活；浏览器类用例
+            # 入口各自硬检。
+            print("⚠️ 激活自检警告：", exc, "——浏览器依赖用例将不可跑")
     ensure_workdir()
     install_profile()
     try:
         for name, case in CASES:
+            if ONLY and name.split(" ", 1)[0].upper() not in ONLY:
+                continue
+            if case is case_operations_agent and os.environ.get("CI") and os.environ.get("EVAL_E98") != "1":
+                print("EnvSkip: E98 browser fixture requires local EVAL_E98=1")
+                continue
             if case is case_network_rules and os.environ.get("EVAL_E6") != "1":
                 results.append((name + " — CI 跳过（本地 EVAL_E6=1 运行）", True, ""))
                 continue
@@ -8121,15 +8329,12 @@ def main():
             print(f"fixture 保留在 {workdir}（EVAL_KEEP=1）")
         if args.cleanup and eval_conversations:
             ids = sorted(set(eval_conversations))
-            for conv_id in ids:
-                archive = os.path.join(STORAGE_DIR, f"conversation-{conv_id}.archive.json")
-                if os.path.exists(archive):
-                    os.remove(archive)
+            # Archive files are deliberately retained; only recorded live conversation IDs use the deletion API.
             result = bridge("POST", "/conversations/delete", body={"ids": ids})
             if result.get("liveConversationDeleted"):
-                # 活会话删了会把实例的投递目标打残（后续 /agent/send 静默失效），
-                # 同一实例的下一次评估就全超时。留着它，换实例再清。
-                print("注：评估会话是活会话，已跳过删除（避免打残实例的投递目标）")
+                # The bridge reports a live deletion; the runner will quit this
+                # hermetic instance rather than reuse its conversation target.
+                print("注：桥已删除当前评估会话；本次封闭实例由定向运行器退出。")
             else:
                 print(f"已删除评估会话：{len(result.get('deleted') or [])} 个")
 

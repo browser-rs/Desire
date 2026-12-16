@@ -167739,6 +167739,52 @@
           }
         }
       }
+    },
+    "Publication review created. Only the local user review UI can approve submission.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publication review created. Only the local user review UI can approve submission."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布审阅已创建，只有本地用户审阅界面可以批准提交。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發佈審閱已建立，只有本地使用者審閱介面可以核准提交。"
+          }
+        }
+      }
+    },
+    "Publication state inspected. No submission or approval was performed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publication state inspected. No submission or approval was performed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已检查发布状态，未执行提交或批准。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查發佈狀態，未執行提交或核准。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

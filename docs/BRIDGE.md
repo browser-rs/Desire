@@ -319,7 +319,7 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 - `GET /promotion/accounts/sessions`：本机绑定列表，含containerAvailable，verification始终表示配置尚未核身份；不返回Cookie/密码。
 - `POST /promotion/accounts/session`：`op:bind|open|unbind, accountID`。bind需composerURL、identitySelector、expectedIdentity，可选identityAttribute；系统创建专用容器。open可传同origin的url，返回tabID/index，后台打开；unbind保留Cookie，不删除容器。绑定不跨设备同步。
 - `POST /promotion/publish/prepare`：`id:<postID>, accountID`必需，可选同origin composerURL。只在该账号隔离会话核可见登录身份、按启用适配器opsComposer（否则标compatibility）填充并回读，返回identityVerified/adapterMode/tabID/code；不执行Publish，不修改帖子为published。身份/字段/回读不符拒绝成功；identityVerified仅是本次DOM规则匹配，不等于官方平台认证或公开发布证据。
-- Agent工具`promotionAccountSession`仅提供list/open/prepare；模型不能改绑定/身份规则。旧prepare调用需补accountID，不回退活动窗口身份。详见`OPERATIONS-ACCOUNT-SYSTEM.md`及`OPERATIONS-SYSTEM-PLAN.md`。
+- Agent工具`promotionAccountSession`提供list/open/prepare与publication-plan/publication-status/publication-reconcile（详见下文）；模型不能改绑定/身份规则。旧prepare调用需补accountID，不回退活动窗口身份。详见`OPERATIONS-ACCOUNT-SYSTEM.md`及`OPERATIONS-SYSTEM-PLAN.md`。
 
 
 ### 运营发布审阅与回执（OPS-2）
@@ -332,3 +332,7 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 - `op=approve-fixture, attemptID, reviewedHash`：只允许封闭实例和loopback目标，供全自动测试。真实动作只能通过本地审阅UI批准，不是模型工具或通用远程审批接口。
 
 详见`OPERATIONS-PUBLICATION-PIPELINE.md`；状态verified要求独立帖子回读和匿名主题可见性，不接受手工published标记作为证据。
+
+### Agent运营查询与只读协调（OPS-3）
+
+`promotionAccountSession`的`publication-status`和`publication-reconcile`必须提供accountID与attemptID，拒绝跨账号attempt；后者可带candidatePostID。前者返回当前进程本地账本，后者执行既有GET回读后返回账本；JSON用observation=local-journal标明来源，bindingCurrent/accountActive与历史publicationVerified分别呈现。两者不批准、不重发；无bind/approve/submit操作。详见[Agent验证](OPERATIONS-AGENT-VALIDATION.md)。

@@ -18,6 +18,8 @@
 
 运营发布闭环增补：[OPS-2审阅、Discourse会话连接器与回执](OPERATIONS-PUBLICATION-PIPELINE.md)。
 
+运营Agent执行链：[OPS-3工具回执、账号范围与只读恢复验证](OPERATIONS-AGENT-VALIDATION.md)。
+
 ## 入口
 
 | 文档 | 作用 |

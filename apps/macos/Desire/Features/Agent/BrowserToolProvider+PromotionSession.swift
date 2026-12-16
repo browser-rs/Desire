@@ -28,7 +28,23 @@ extension BrowserToolProvider {
             guard let a = await store.create(postID: postID, accountID: id, categoryID: categoryID) else {
                 return store.lastError ?? Self.fail("publication-plan-unavailable")
             }
-            return "Publication review created: attemptID=\(a.id.uuidString) state=\(a.state.rawValue). Only the local user review UI can approve a real submission."
+            return publicationToolReceipt(a, summary: String(localized: "Publication review created. Only the local user review UI can approve submission."))
+        case "publication-status", "publication-reconcile":
+            guard let raw = args["attemptID"] as? String, let attemptID = UUID(uuidString: raw) else {
+                return Self.fail("attempt-required")
+            }
+            let store = PromotionPublicationStore.shared
+            guard let a = store.attempt(attemptID), a.accountID == id else {
+                return Self.fail("attempt-account-mismatch")
+            }
+            if op == "publication-reconcile" {
+                await store.reconcile(attemptID, candidatePostID: args["candidatePostID"] as? Int)
+                if let error = store.lastError { return error }
+            }
+            guard let current = store.attempt(attemptID), current.accountID == id else {
+                return Self.fail("attempt-account-changed")
+            }
+            return publicationToolReceipt(current, summary: String(localized: "Publication state inspected. No submission or approval was performed."))
         case "prepare":
             guard let raw = args["postID"] as? String, let postID = UUID(uuidString: raw),
                   let post = PromotionStore.shared.post(id: postID) else { return Self.fail("post-required") }
@@ -38,5 +54,23 @@ extension BrowserToolProvider {
         default:
             return Self.fail("unknown-session-operation")
         }
+    }
+    private func publicationToolReceipt(_ a: PromotionPublicationAttempt, summary: String) -> String {
+        let bindingCurrent = PromotionAccountSessionStore.shared.session(for: a.accountID).map {
+            PromotionPublicationCore.bindingHash($0) == a.bindingHash
+        } ?? false
+        let row: [String: Any] = [
+            "summary": summary, "attemptID": a.id.uuidString, "accountID": a.accountID.uuidString,
+            "postID": a.postID.uuidString, "state": a.state.rawValue,
+            "publicationVerified": a.state == .verified, "bindingCurrent": bindingCurrent,
+            "accountActive": PromotionStore.shared.accounts.contains { $0.id == a.accountID && $0.isActive },
+            "observation": "local-journal", "updatedAt": a.updatedAt.timeIntervalSince1970,
+            "code": a.code ?? "", "url": a.verifiedURL ?? "",
+            "remotePostID": a.remotePostID as Any? ?? NSNull(),
+            "ledgerStatus": a.ledger?.status.rawValue ?? "none"
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return Self.fail("publication-receipt-encoding-failed") }
+        return text
     }
 }

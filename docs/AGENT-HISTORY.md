@@ -1334,3 +1334,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - Discourse会话连接器固定current/csrf/posts/topic相对路径，WebKit隔离世界使用账号Cookie，拒绝重定向；CSRF不出脚本。独立读取原帖及匿名topic后核ID/首帖/作者/正文/标题/分类/公开可见，才记verified并更新同版本草稿；待审核、拒绝、回执不符/丢失明确区分。未知态只读核对，错误候选不污染对象引用。
 - Debug增量构建通过（未clean/Release；原PrivacySettingsSection actor warning记录）；harness **7876/0**、process contract **8/8**；`promotion-publication` **40/40**（7秒，含启动/重启隔离门、内核锁、写前日志、丢回执、错误内容与私有结果、重启不重发、外站模拟审批拒绝）；三语/路由/约定/登记/CHANGELOG检查通过。
 - 用户活动档案与真实偏好mtime/hash前后不变；开发实例退出、8799无占用、无假端点遗留。只测试本机Discourse协议形态夹具，不是完整Discourse服务或真实平台L3/L4；附件、API key/desire-tools连接器和Agent端到端评估仍未跑。设计与细节见 `OPERATIONS-PUBLICATION-PIPELINE.md`。
+
+
+### v0.9.30 运营OPS-3增补（2026-12-17，未发版）
+
+- promotionAccountSession增加publication-status/publication-reconcile，按accountID限定attempt；plan/status/reconcile返回脱敏结构化回执，区分历史verified和当前绑定/账号状态。无bind/approve/submit操作。
+- E98脚本模型驱动真实Agent工具目录与分发，覆盖准备、冻结审阅、拒绝自批/改身份/错账号、断回执、重启只读恢复、解绑停止平台请求；**30/30，18秒**。重启后显式重新登录会话Cookie夹具，不声称登录态持久保证。
+- Debug增量构建通过（原PrivacySettingsSection actor警告，未clean/Release）；工具/本地化/评估登记/约定/实例寻址检查通过。用户真实偏好指纹及活动档案不变，实例退出、8799无监听、无假端点遗留；仅本地协议夹具证据，非真实平台或商用模型自主策略评估。详见OPERATIONS-AGENT-VALIDATION.md。

@@ -662,3 +662,8 @@ apply请求只使用已生成计划ID和选中entryIDs；服务端不信任UI的
 ### OPS-2发布闭环基础（用户要求继续，2026-12-16）
 
 冻结审阅→本地明确批准→Discourse会话提交→提交前持久账本/文件锁→独立对象与匿名主题回读→unknown只读协调已实现。`promotion-publication` 40/40、harness7876/0、Debug构建通过。真实平台验证和原七项状态不据此升级；详见[OPS-2设计与实测](OPERATIONS-PUBLICATION-PIPELINE.md)。
+
+
+### OPS-3 Agent运营执行链（2026-12-17）
+
+账号范围状态查询和只读回执协调已实现；正式Agent回合E98 **30/30（18秒）**，Debug构建通过，用户偏好未变。测试采用脚本模型与loopback论坛，重启后显式恢复登录，不升级四平台真实L3/L4或原七项状态。详见[OPS-3验证报告](OPERATIONS-AGENT-VALIDATION.md)。

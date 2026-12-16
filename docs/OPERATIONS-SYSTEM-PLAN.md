@@ -177,3 +177,8 @@ V1不新增Rust代码；该段是后续路线，不计为已实现Connector。
 ## 13. OPS-2发布闭环基础（2026-12-16）
 
 用户要求继续后，本轮补上冻结审阅、固定Discourse会话API连接器、提交前持久化、全局内核文件锁、Jobs/副作用账本、独立对象与匿名公开回读、断回执及重启unknown只读协调。设计与实际证据见[OPS-2](OPERATIONS-PUBLICATION-PIPELINE.md)。这是V3基础的L2实施，不表示前述V2四平台L3或V3真实L4已完成。desire-tools官方授权连接器、附件/回复和Agent端到端评估继续分项推进。
+
+
+## 14. OPS-3 Agent执行链（2026-12-17）
+
+正式工具增加账号范围内publication-status/publication-reconcile与结构化回执；模型不能自行批准或改绑定。脚本模型通过真实Agent工具目录、分发器和WebKit完成E98 **30/30（18秒）**；重启后显式恢复夹具登录，只读核对unknown且不重发，解绑后旧attempt停止访问平台。Debug增量构建通过，真实偏好不变，开发实例与假端点已收尾。详见[Agent验证报告](OPERATIONS-AGENT-VALIDATION.md)。这不证明商用模型策略质量或四平台真实运营，OPS-2所列Agent端到端缺口仅在本地协议夹具范围内补齐。

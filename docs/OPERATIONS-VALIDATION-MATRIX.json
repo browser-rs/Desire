@@ -97,5 +97,27 @@
     ],
     "livePlatformVerified": false,
     "realPublicActionsPerformed": false
+  },
+  "agentFixture": {
+    "suite": "promotion-agent",
+    "case": "E98",
+    "passed": 30,
+    "total": 30,
+    "durationSeconds": 18,
+    "model": "scripted OpenAI-compatible fixture driving real Agent loop",
+    "environment": "loopback Discourse-shaped forum; explicit fixture login restored after restart",
+    "proves": [
+      "formal-tool-discovery-and-dispatch",
+      "account-scoped-status",
+      "structured-receipt-without-draft-body",
+      "model-cannot-approve-or-bind-through-operations-tool",
+      "restart-no-post-replay",
+      "read-only-reconciliation-after-relogin",
+      "unbind-stops-platform-requests"
+    ],
+    "realModelStrategyVerified": false,
+    "livePlatformVerified": false,
+    "realPublicActionsPerformed": false,
+    "date": "2026-12-17"
   }
 }

@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.30] - 2026-12-16
 ### Added
 
 - **工作流 2.5：类型化参数（v0.9.30 ③-1，旗舰）**：工作流输入新增可选 `type`（string/number/boolean/enum/url）、`choices`（1–32 唯一、≤100 字）与数值 `minimum`/`maximum`，旧输入缺字段仍按 string 解析；统一 `WorkflowInputsCore` 做声明校验与规范化（number 严格语法/去首尾空白/范围比较不重写数字、boolean 只接受 true/false、enum 精确匹配、URL http/https 绝对地址且禁 userinfo），表单渲染类型控件、枚举 Picker、布尔三态、敏感输入 SecureField 与范围/选项编辑；手动运行、`/workflow/run`、离屏/定时、`WebhookTriggerCore` 与任务共用同一 resolver；Webhook 类型化 number 要求 JSON 字符串保留精度（`numeric-input-requires-string`），非法输入 400 返回 error + errors 行且不导航/不写历史/不回显值；桥 `/workflow/edit`、`/workflow/run`、`/workflow/list` 与工具描述同步；harness 类型化核心、`workflow-input-types` 25/25。

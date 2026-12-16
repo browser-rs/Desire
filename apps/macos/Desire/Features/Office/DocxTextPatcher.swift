@@ -516,8 +516,14 @@ nonisolated enum DocxTextPatcher {
             lines.append(part.label)
             for paragraph in part.paragraphs {
                 var line = "  [\(paragraph.index)] \(paragraph.text)"
+                if paragraph.isTextBox {
+                    line += "  (text box)"
+                }
                 if !paragraph.editable {
                     line += "  (read-only: \(paragraph.reason ?? "unsupported"))"
+                }
+                if let instruction = paragraph.fieldInstruction {
+                    line += "  (field: \(instruction))"
                 }
                 lines.append(line)
             }

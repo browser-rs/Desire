@@ -28,18 +28,14 @@ nonisolated enum DocxTrackChangesCore {
                                    author: String, date: Date = Date(),
                                    startID: Int? = nil) -> Result? {
         guard index >= 1,
-              let pRegex = try? NSRegularExpression(
-                pattern: #"<w:p\b[^>]*>.*?</w:p>"#, options: [.dotMatchesLineSeparators])
+              let paragraph = DocxParagraphCore.paragraphs(in: xml)
+                  .first(where: { $0.index == index }),
+              paragraph.editable, !paragraph.isTextBox,
+              let range = DocxParagraphCore.paragraphRange(in: xml, index: index)
         else { return nil }
-        guard DocxParagraphCore.paragraphs(in: xml)
-            .first(where: { $0.index == index })?.editable == true else { return nil }
 
         let ns = xml as NSString
-        let matches = pRegex.matches(in: xml,
-                                     range: NSRange(location: 0, length: ns.length))
-        guard matches.indices.contains(index - 1) else { return nil }
-        let match = matches[index - 1]
-        var block = ns.substring(with: match.range)
+        var block = ns.substring(with: range)
         var nextID = startID ?? nextRevisionID(in: xml)
         let dateText = ISO8601DateFormatter().string(from: date)
         let safeAuthor = escapeAttribute(author)
@@ -90,7 +86,7 @@ nonisolated enum DocxTrackChangesCore {
                                                options: .backwards)
         }
         guard !deletedIDs.isEmpty || insertedID != nil else { return nil }
-        return Result(xml: ns.replacingCharacters(in: match.range, with: block),
+        return Result(xml: ns.replacingCharacters(in: range, with: block),
                       insertedID: insertedID, deletedIDs: deletedIDs)
     }
 

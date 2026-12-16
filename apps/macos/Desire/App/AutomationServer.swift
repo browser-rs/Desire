@@ -461,7 +461,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -629,8 +629,8 @@ final class AutomationServer {
         ep("POST", "/documents/docx/replace-image", "Replace one embedded picture (1-based document order) in a new .docx: same extension overwrites word/media, a different extension adds media + rel + Content-Type; the source is never modified", params: ["path:string", "imagePath:string", "output:string", "index?:int (default 1)"], example: #"-d '{"path":"/tmp/report.docx","imagePath":"/tmp/new.png","output":"/tmp/report-out.docx","index":1}'"#)
         ep("GET", "/presentation/tables", "List standard PPTX table cells (slide/table/row/col, merged and read-only reasons) — same parser as Edit Text…", params: ["path:string"], example: "…/presentation/tables?path=/tmp/deck.pptx")
         ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
-        ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs and table cells with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
-        ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer) or a table cell ({table,row,col,value}, 1-based); first run formatting is kept, .bak written, zip verified; trackChanges:true writes author-side w:ins/w:del (simple text paragraphs only, table cells skipped)", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string", "trackChanges?:bool", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","paragraph":1,"value":"ACME","trackChanges":true,"author":"WenQiang"}'"#)
+        ep("GET", "/documents/docx/parts", "List DOCX body/header/footer paragraphs and table cells with stable part ids (body|header1|footer1…), editable/kind/canInsertDelete, read-only reasons, fieldInstruction and isTextBox/textBoxDepth (plain text box paragraphs are editable; anchors/fields stay read-only)", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
+        ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer), a plain text box paragraph, or a table cell ({table,row,col,value}, 1-based); first run formatting is kept, .bak written, zip verified; trackChanges:true writes author-side w:ins/w:del (simple non-textbox text paragraphs only, table cells and text boxes skipped)", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string", "trackChanges?:bool", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","paragraph":1,"value":"ACME","trackChanges":true,"author":"WenQiang"}'"#)
         ep("POST", "/documents/docx/paragraph-ops", "Insert or delete plain top-level body paragraphs in a .docx (v0.9.24 ⑦-2): ops = [{op: insertBefore|insertAfter, paragraph:N, text} | {op: delete, paragraph:N}], 1-based paragraph indexes from /documents/docx/parts, all-or-nothing; inserts copy the anchor paragraph's pPr; fields/content controls/tables/bookmarks/comments are rejected; .bak + zip check", params: ["path:string", "ops:[{op,paragraph,text?}]"], example: #"-d '{"path":"/tmp/report.docx","ops":[{"op":"insertAfter","paragraph":2,"text":"New paragraph"}]}'"#)
         ep("GET", "/documents/docx/revisions", "List DOCX tracked changes (author/date/text/paragraph/simple) and comments (read-only)", params: ["path:string"], example: "…/documents/docx/revisions?path=/tmp/report.docx")
         ep("POST", "/documents/docx/revisions", "Accept/reject simple DOCX tracked changes (action=accept|reject, ids optional = all); .bak + zip check; complex revisions skipped", params: ["path:string", "action:string", "ids?:[string]"], example: #"-d '{"path":"/tmp/report.docx","action":"accept"}'"#)
@@ -10812,6 +10812,51 @@ case ("GET", "/state"):
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "categories": NotificationActionCore.Category.allCases.count,
                     "hidden": hiddenCount]
+        }
+        if name == "docxtextbox" {
+            // DOCX 文本框/域指令编辑弹层（v0.9.29 ⑦-1）：现场生成最小 fixture，不触碰用户文件。
+            let fm = FileManager.default
+            let fixtureDir = StorageRoot.directory.appendingPathComponent("docxtextbox-fixture")
+            let fixtureDocx = StorageRoot.directory.appendingPathComponent("docxtextbox-fixture.docx")
+            try? fm.removeItem(at: fixtureDir)
+            try? fm.removeItem(at: fixtureDocx)
+            let wordDir = fixtureDir.appendingPathComponent("word")
+            try fm.createDirectory(at: wordDir, withIntermediateDirectories: true)
+            let documentXML = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:body><w:p><w:r><w:t>Plain body paragraph</w:t></w:r></w:p><w:p><w:r><w:drawing><wps:txbx><w:txbxContent><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Old Label</w:t></w:r></w:p><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:txbxContent></wps:txbx></w:drawing></w:r></w:p><w:p><w:r><w:instrText> TOC \\o "1-3" </w:instrText></w:r><w:r><w:t>Contents</w:t></w:r></w:p></w:body></w:document>
+            """
+            try Data(documentXML.utf8).write(to: wordDir.appendingPathComponent("document.xml"))
+            _ = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", fixtureDocx.path, "."],
+                timeout: 30, workingDirectory: fixtureDir)
+            let size = NSSize(width: max(680, width ?? 680), height: max(620, height ?? 620))
+            let hostView = NSHostingView(
+                rootView: AnyView(DocxParagraphEditorView(fileURL: fixtureDocx, onSaved: {}))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<8 {
+                try? await Task.sleep(for: .milliseconds(80))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("docxtextbox-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "agenttaskeditor" {
             // 新建任务表单（v0.9.27 ④-1 加 webhook HMAC 签名区）：夹具预填，不落盘。

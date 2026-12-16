@@ -166871,6 +166871,38 @@
           }
         }
       }
+    },
+    "Text box": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本框"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字方塊"
+          }
+        }
+      }
+    },
+    "Field:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "域："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "欄位："
+          }
+        }
+      }
     }
   },
   "version": "1.0"

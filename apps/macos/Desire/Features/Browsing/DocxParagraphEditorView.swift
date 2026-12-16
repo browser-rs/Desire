@@ -132,6 +132,14 @@ struct DocxParagraphEditorView: View {
                 Text("#\(paragraph.index)")
                     .font(.system(size: 9, design: .monospaced))
                     .foregroundStyle(.tertiary)
+                if paragraph.isTextBox {
+                    Text("Text box")
+                        .font(.system(size: 8.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.primary.opacity(0.08)))
+                }
                 if !paragraph.editable {
                     Text(paragraph.reason ?? String(localized: "Read-only"))
                         .font(.system(size: 9, weight: .medium))
@@ -174,6 +182,18 @@ struct DocxParagraphEditorView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                if let instruction = paragraph.fieldInstruction {
+                    HStack(spacing: 4) {
+                        Text("Field:")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text(instruction)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    .accessibilityIdentifier("docx.field.instruction.\(paragraph.index)")
+                }
             }
         }
         .padding(.vertical, 2)

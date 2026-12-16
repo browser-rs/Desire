@@ -356,7 +356,10 @@ extension AutomationServer {
                          ["index": $0.index, "text": $0.text,
                           "editable": $0.editable, "reason": $0.reason ?? NSNull(),
                           "kind": $0.kind.rawValue,
-                          "canInsertDelete": $0.canInsertDelete]
+                          "canInsertDelete": $0.canInsertDelete,
+                          "fieldInstruction": $0.fieldInstruction ?? NSNull(),
+                          "isTextBox": $0.isTextBox,
+                          "textBoxDepth": $0.textBoxDepth]
                      }]
                 },
                 "tables": tables.map { table -> [String: Any] in

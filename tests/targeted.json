@@ -2895,6 +2895,18 @@
           "timeout": 240
         }
       ]
+    },
+    "docx-textbox": {
+      "what": "DOCX 文本框编辑与域指令只读（嵌套扫描/index/可编辑规则/域 PAGE+TOC 指令/escaping/.bak/zip/drawing 保留/tracked 跳过/readDocument listing/docxtextbox 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/docx-textbox-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

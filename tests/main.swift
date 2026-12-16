@@ -32199,6 +32199,154 @@ func testOpenRasterCore() {
 }
 testOpenRasterCore()
 
+// ---------- DocxParagraphCore 文本框/域指令（v0.9.29 ⑦-1）----------
+
+func testDocxTextboxCore() {
+    let xml = """
+    <w:document xmlns:w="w"><w:body>\
+    <w:p w:rsid="a>b"><w:r><w:t>Lead</w:t></w:r></w:p>\
+    <w:p><w:r><w:drawing><wps:txbx><w:txbxContent>\
+    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Old</w:t></w:r><w:r><w:t> Label</w:t></w:r></w:p>\
+    <w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>\
+    </w:txbxContent></wps:txbx></w:drawing></w:r></w:p>\
+    <w:p><w:r><w:instrText> TOC </w:instrText></w:r><w:r><w:instrText>\\o &amp; "1-3" </w:instrText></w:r><w:r><w:t>Contents</w:t></w:r></w:p>\
+    <w:p><w:r><w:t>Tail</w:t></w:r></w:p>\
+    </w:body></w:document>
+    """
+    let parsed = DocxParagraphCore.paragraphs(in: xml)
+    check("docx 扫描：嵌套段独立计数（外层 anchor + 内层 textbox + 域 + 尾段）",
+          parsed.count == 6 && parsed.map(\.index) == [1, 2, 3, 4, 5, 6],
+          "\(parsed.map { "\($0.index):\($0.text):\($0.kind.rawValue)" })")
+    let lead = parsed[0]
+    check("docx 扫描：属性含 > 的普通正文仍可编辑、可插入删除",
+          lead.text == "Lead" && lead.editable && lead.canInsertDelete
+              && lead.kind == .body && !lead.isTextBox)
+    let anchor = parsed[1]
+    check("docx 扫描：外层 text box anchor 只读且不误判为文本",
+          anchor.editable == false && anchor.reason == "text box anchor"
+              && anchor.canInsertDelete == false && anchor.text.isEmpty
+              && anchor.kind == .body && !anchor.isTextBox && anchor.textBoxDepth == 0,
+          "\(anchor)")
+    let inner = parsed[2]
+    check("docx 扫描：文本框纯文本段可编辑、不可插入删除、深度 1",
+          inner.text == "Old Label" && inner.editable && inner.reason == nil
+              && inner.kind == .textBox && inner.isTextBox && inner.textBoxDepth == 1
+              && inner.canInsertDelete == false, "\(inner)")
+    let fieldInner = parsed[3]
+    check("docx 扫描：文本框内域只读并抽 PAGE 指令",
+          fieldInner.text == "3" && !fieldInner.editable
+              && fieldInner.reason == "field" && fieldInner.kind == .textBox
+              && fieldInner.fieldInstruction == "PAGE" && fieldInner.isTextBox, "\(fieldInner)")
+    let fieldBody = parsed[4]
+    check("docx 扫描：多段 instrText 拼接/实体解码/trim 为 TOC 指令",
+          fieldBody.reason == "field"
+              && fieldBody.fieldInstruction == "TOC \\o & \"1-3\"",
+          "\(fieldBody.fieldInstruction ?? "nil")")
+    check("docx 扫描：后续正文索引不漂移", parsed[5].text == "Tail" && parsed[5].editable)
+
+    guard let edited = DocxParagraphCore.replacing(xml: xml, index: 3,
+                                                   text: "New <Label> & more") else {
+        check("docx 文本域：替换 textBox 段成功", false)
+        return
+    }
+    let after = DocxParagraphCore.paragraphs(in: edited)
+    check("docx 文本域：只改目标段、保留外层 drawing 与兄弟段",
+          after.count == 6 && after[2].text == "New <Label> & more"
+              && after[3].text == "3" && after[5].text == "Tail"
+              && edited.contains("<w:drawing>") && edited.contains("<w:txbxContent>")
+              && edited.contains("Old Label") == false,
+          "\(after.map(\.text))")
+    check("docx 文本域：保留首 run rPr、清空其余 run、XML 转义",
+          after[2].text == "New <Label> & more"
+              && edited.contains("<w:rPr><w:b/></w:rPr>")
+              && edited.contains("New &lt;Label&gt; &amp; more"),
+          edited)
+    check("docx 文本域：只读域/anchor 拒绝替换",
+          DocxParagraphCore.replacing(xml: xml, index: 2, text: "x") == nil
+              && DocxParagraphCore.replacing(xml: xml, index: 4, text: "x") == nil
+              && DocxParagraphCore.replacing(xml: xml, index: 5, text: "x") == nil)
+    check("docx 文本域：textBox 段插入/删除拒绝",
+          DocxParagraphCore.inserting(xml: xml, index: 3, position: .after, text: "x") == nil
+              && DocxParagraphCore.removing(xml: xml, index: 3) == nil)
+    if case .failure = DocxParagraphCore.applying(
+        xml: xml, ops: [.delete(paragraph: 3)]) {
+        check("docx 文本域：批量操作拒绝 textBox 段", true)
+    } else {
+        check("docx 文本域：批量操作拒绝 textBox 段", false)
+    }
+
+    // 修订：textBox 跳过；普通正文仍然可写 tracked。
+    check("docx 修订：文本框段跳过 trackedReplacement",
+          DocxTrackChangesCore.trackedReplacement(xml: xml, index: 3, text: "x",
+                                                  author: "A") == nil
+              && DocxTrackChangesCore.trackedReplacement(xml: xml, index: 4, text: "x",
+                                                         author: "A") == nil)
+    if let tracked = DocxTrackChangesCore.trackedReplacement(
+        xml: xml, index: 1, text: "Changed", author: "A") {
+        check("docx 修订：普通正文 tracked 保留文本框 drawing",
+              tracked.xml.contains("<w:ins") && tracked.xml.contains("<w:drawing>")
+                  && DocxParagraphCore.paragraphs(in: tracked.xml).count == 6)
+    } else {
+        check("docx 修订：普通正文 tracked 保留文本框 drawing", false)
+    }
+
+    // 文本框内不安全结构。
+    let unsafe = """
+    <w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Outer</w:t></w:r><w:drawing><wps:txbx><w:txbxContent>\
+    <w:p><w:ins w:id="1"><w:r><w:t>tracked</w:t></w:r></w:ins></w:p>\
+    <w:p><w:sdt><w:sdtContent><w:r><w:t>sdt</w:t></w:r></w:sdtContent></w:sdt></w:p>\
+    <w:p><w:hyperlink><w:r><w:t>link</w:t></w:r></w:hyperlink></w:p>\
+    <w:p><w:r><w:drawing><w:t>img</w:t></w:drawing></w:r></w:p>\
+    </w:txbxContent></wps:txbx></w:drawing></w:p></w:body></w:document>
+    """
+    let unsafeParsed = DocxParagraphCore.paragraphs(in: unsafe)
+    let reasons = unsafeParsed.compactMap(\.reason)
+    check("docx 扫描：文本框内修订/内容控件/超链接/图片只读原因正确",
+          unsafeParsed.count == 5 && unsafeParsed[1].reason == "tracked changes"
+              && unsafeParsed[2].reason == "content control"
+              && unsafeParsed[3].reason == "hyperlink"
+              && unsafeParsed[4].reason == "inline image"
+              && unsafeParsed.allSatisfy { !$0.editable }
+              && unsafeParsed[1...].allSatisfy { $0.kind == .textBox && $0.isTextBox },
+          "\(reasons)")
+
+    let longInstruction = String(repeating: "X", count: 250)
+    let longXML = "<w:document><w:body><w:p><w:r><w:instrText>\(longInstruction)</w:instrText></w:r></w:p></w:body></w:document>"
+    let longParsed = DocxParagraphCore.paragraphs(in: longXML)
+    check("docx 域指令：超过 200 字符截断并加省略号",
+          longParsed.first?.fieldInstruction?.count == 201
+              && longParsed.first?.fieldInstruction?.hasSuffix("…") == true)
+
+    // 注释 / CDATA / 自闭合段 / 表格。
+    let edge = """
+    <w:document><w:body>\
+    <w:p/><w:p><w:r><w:t>Hello<!-- c --><![CDATA[ & <raw>]]></w:t></w:r></w:p>\
+    <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>\
+    </w:body></w:document>
+    """
+    let edgeParsed = DocxParagraphCore.paragraphs(in: edge)
+    check("docx 扫描：注释/CDATA/自闭合段/表格单元格",
+          edgeParsed.count == 3
+              && edgeParsed[0].text.isEmpty && edgeParsed[0].editable
+              && edgeParsed[1].text == "Hello & <raw>"
+              && edgeParsed[2].text == "Cell" && edgeParsed[2].kind == .tableCell
+              && edgeParsed[2].editable && edgeParsed[2].canInsertDelete == false,
+          "\(edgeParsed.map { "\($0.index):\($0.text):\($0.kind.rawValue)" })")
+    if let selfEdited = DocxParagraphCore.replacing(xml: edge, index: 1, text: "Filled") {
+        let reparsed = DocxParagraphCore.paragraphs(in: selfEdited)
+        check("docx 扫描：自闭合 <w:p/> 可替换为带文字段落",
+              reparsed.count == 3 && reparsed[0].text == "Filled"
+                  && reparsed[2].text == "Cell")
+    } else {
+        check("docx 扫描：自闭合 <w:p/> 可替换为带文字段落", false)
+    }
+    let empty = "<w:document><w:body><w:p><w:r><w:rPr><w:i/></w:rPr><w:t></w:t></w:r></w:p></w:body></w:document>"
+    check("docx 扫描：空 <w:t> 段替换保留 run",
+          DocxParagraphCore.replacing(xml: empty, index: 1, text: "New")
+              .flatMap { DocxParagraphCore.paragraphs(in: $0).first }?.text == "New")
+}
+testDocxTextboxCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

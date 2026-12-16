@@ -2931,6 +2931,18 @@
           "timeout": 360
         }
       ]
+    },
+    "filter-list-manifest": {
+      "what": "过滤订阅清单迁移（v0.9.30 ①-1）：导出仅 URL 来源含 omittedLocalCount、preview 规范化去重四类计数零写零网络、非法选择整批拒绝、默认 apply 禁用定义零网络并落盘/重复计划幂等、导出再导入幂等、配置变化/摘要不符 stale-plan、enableImported 只启用新增源 enabled=true 并拉取、filtermanifest 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/filter-list-manifest-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

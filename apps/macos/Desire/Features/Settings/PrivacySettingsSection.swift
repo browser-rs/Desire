@@ -639,11 +639,24 @@ private struct PrivacyDashboardSection: View {
 /// Community ad filter lists (EasyList China / EasyList) + user-defined URL /
 /// local ABP lists, backed by `FilterListStore`.
 struct FilterListsSection: View {
+    private enum ManifestSheet: Identifiable {
+        case export(entries: [FilterListManifestCore.Entry], omittedLocalCount: Int)
+        case importPreview(FilterListManifestCore.ManifestPreview)
+
+        var id: String {
+            switch self {
+            case .export: return "export"
+            case .importPreview(let preview): return preview.planID
+            }
+        }
+    }
+
     @ObservedObject var store: FilterListStore
     var previewLists: [FilterListStore.ListState]?
     @State private var showAddURL = false
     @State private var alertText: String?
     @State private var pendingRemove: FilterListStore.ListState?
+    @State private var manifestSheet: ManifestSheet?
 
     init(store: FilterListStore = .shared,
          previewLists: [FilterListStore.ListState]? = nil) {
@@ -680,6 +693,25 @@ struct FilterListsSection: View {
                         .fixedSize()
                         .help(String(localized: "Add a custom filter list"))
                         .accessibilityIdentifier("filters.add")
+                    }
+                    SettingsRowDivider()
+                    SettingsRow(
+                        String(localized: "Subscription Manifest"),
+                        subtitle: String(localized: "Move URL subscriptions and switches between devices. Local rule files must be imported separately."),
+                        systemImage: "arrow.up.arrow.down.circle"
+                    ) {
+                        HStack(spacing: 6) {
+                            Button(String(localized: "Export…")) {
+                                let exported = store.manifestExportEntries()
+                                manifestSheet = .export(entries: exported.entries,
+                                                        omittedLocalCount: exported.omittedLocalCount)
+                            }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("filters.manifest.export")
+                            Button(String(localized: "Import…")) { chooseManifestFile() }
+                                .controlSize(.small)
+                                .accessibilityIdentifier("filters.manifest.import")
+                        }
                     }
                     SettingsRowDivider()
                 }
@@ -749,6 +781,20 @@ struct FilterListsSection: View {
         .sheet(isPresented: $showAddURL) {
             AddCustomFilterURLSheet()
         }
+        .sheet(item: $manifestSheet) { sheet in
+            switch sheet {
+            case .export(let entries, let omitted):
+                FilterManifestExportSheet(entries: entries, omittedLocalCount: omitted) { selected in
+                    store.manifestExportData(selectedIndices: selected)
+                }
+            case .importPreview(let preview):
+                FilterManifestImportSheet(preview: preview) { ids, enable in
+                    await store.applyManifest(planID: preview.planID, digest: preview.digest,
+                                              selectedEntryIDs: Array(ids).sorted(),
+                                              enableImported: enable)
+                }
+            }
+        }
         .alert(String(localized: "Could not add filter list"), isPresented: Binding(
             get: { alertText != nil },
             set: { if !$0 { alertText = nil } })) {
@@ -802,6 +848,30 @@ struct FilterListsSection: View {
                 }
             }
             if !errors.isEmpty { alertText = errors.joined(separator: "\n") }
+        }
+    }
+
+    private func chooseManifestFile() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.json, .plainText]
+        guard panel.runModal() == .OK, let url = panel.urls.first else { return }
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber,
+           size.intValue > FilterListManifestCore.maxBytes {
+            alertText = "\(url.lastPathComponent): " + FilterListManifestCore.Failure.tooManyBytes.message
+            return
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            alertText = "\(url.lastPathComponent): " + String(localized: "Could not read manifest file.")
+            return
+        }
+        switch store.previewManifest(data: data) {
+        case .success(let preview):
+            manifestSheet = .importPreview(preview)
+        case .failure(let failure):
+            alertText = "\(url.lastPathComponent): " + failure.message
         }
     }
 

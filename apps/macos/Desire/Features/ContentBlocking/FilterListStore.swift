@@ -76,6 +76,15 @@ class FilterListStore: ObservableObject {
     /// One in-flight update task PER list — a single handle would let
     /// refreshing one list cancel the other's download mid-flight.
     private var updateTasks: [String: Task<Void, Never>] = [:]
+    /// v0.9.30 ①-1：订阅清单预览计划（仅内存，10 分钟过期）与最近已应用摘要。
+    private struct StoredManifestPlan {
+        let entries: [FilterListManifestCore.Entry]
+        let preview: FilterListManifestCore.ManifestPreview
+    }
+    private var manifestPlans: [String: StoredManifestPlan] = [:]
+    private var manifestAppliedPlans: [String] = []
+    /// 本机列表配置版本（预览计划绑定；配置变化后旧计划 stale-plan）。
+    private(set) var manifestRevision = 0
     private let metaKey = "filterLists.meta"
     private let customKey = "filterLists.custom"
     private nonisolated static let fetchSession: URLSession = {
@@ -105,6 +114,7 @@ class FilterListStore: ObservableObject {
         customDefinitions = (DiskStore.load([FilterListCore.CustomDefinition].self,
                                             key: customKey) ?? [])
             .filter { FilterListCore.isValidID($0.id) }
+        recoverManifestImportIfNeeded()
         var initial = definitions.map { def in
             var state = def
             if let meta = metas[def.id] {
@@ -196,6 +206,7 @@ class FilterListStore: ObservableObject {
         lists[i].isEnabled = enabled
         metas[id, default: ListMeta()].enabled = enabled
         saveMeta()
+        manifestRevision &+= 1
         if enabled {
             if let compiledList = compiled[Self.ruleListIdentifier(id)] {
                 addEverywhere(id: id, list: compiledList)
@@ -268,6 +279,7 @@ class FilterListStore: ObservableObject {
                                subtitle: validatedURL.host ?? validatedURL.absoluteString,
                                sourceURL: validatedURL, isEnabled: true, isUpdating: true,
                                customKind: .url))
+        manifestRevision &+= 1
         await updateList(id: id, sourceURL: validatedURL)
         let updated = lists.first(where: { $0.id == id })
         let compiledOK = updated?.errorText == nil && (updated?.ruleCount ?? 0) > 0
@@ -312,6 +324,7 @@ class FilterListStore: ObservableObject {
                                subtitle: String(localized: "Local file") + " · " + safeName,
                                sourceURL: rawFileURL(id), isEnabled: true, isUpdating: true,
                                customKind: .local))
+        manifestRevision &+= 1
         await updateLocalList(id: id)
         let updated = lists.first(where: { $0.id == id })
         let compiledOK = updated?.errorText == nil && (updated?.ruleCount ?? 0) > 0
@@ -336,7 +349,202 @@ class FilterListStore: ObservableObject {
         metas.removeValue(forKey: id)
         saveMeta()
         lists.removeAll { $0.id == id }
+        manifestRevision &+= 1
         return true
+    }
+
+    // MARK: - 过滤订阅清单迁移（v0.9.30 ①-1）
+
+    /// 可导出的 URL 订阅（内置 + 自定义 URL）与本地列表遗漏计数。只读，
+    /// 不触碰缓存/编译产物/本机 id/文件路径；本地列表需另行导入规则文件。
+    func manifestExportEntries() -> (entries: [FilterListManifestCore.Entry], omittedLocalCount: Int) {
+        let entries = lists.compactMap { list -> FilterListManifestCore.Entry? in
+            guard list.customKind != .local else { return nil }
+            return FilterListManifestCore.Entry(name: list.name,
+                                                url: list.sourceURL.absoluteString,
+                                                enabled: list.isEnabled)
+        }
+        let omitted = customDefinitions.filter { $0.kind == .local }.count
+        return (entries, omitted)
+    }
+
+    /// 导出选定索引的订阅清单 JSON（selectedIndices 基于 manifestExportEntries 顺序）。
+    func manifestExportData(selectedIndices: Set<Int>?) -> Data? {
+        let all = manifestExportEntries().entries
+        let chosen: [FilterListManifestCore.Entry]
+        if let selectedIndices {
+            chosen = all.enumerated().filter { selectedIndices.contains($0.offset) }.map(\.element)
+        } else {
+            chosen = all
+        }
+        return FilterListManifestCore.encode(FilterListManifestCore.makeManifest(entries: chosen))
+    }
+
+    private func manifestExistingLists() -> [FilterListManifestCore.ExistingList] {
+        lists.compactMap { list in
+            guard list.customKind != .local,
+                  let key = FilterListManifestCore.normalizedURLKey(list.sourceURL.absoluteString)
+            else { return nil }
+            return FilterListManifestCore.ExistingList(name: list.name, normalizedURL: key)
+        }
+    }
+
+    private var manifestTransactionURL: URL {
+        let dir = StorageRoot.directory.appendingPathComponent("filters", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("manifest-import-tx.json")
+    }
+
+    private func pruneManifestPlans(now: Date = Date()) {
+        let expired = manifestPlans.compactMap { id, stored -> String? in
+            stored.preview.expiresAt < now ? id : nil
+        }
+        for id in expired { manifestPlans.removeValue(forKey: id) }
+        if manifestPlans.count > 24 {
+            let ordered = manifestPlans.sorted { $0.value.preview.createdAt < $1.value.preview.createdAt }
+            for item in ordered.prefix(manifestPlans.count - 24) {
+                manifestPlans.removeValue(forKey: item.key)
+            }
+        }
+    }
+
+    /// 预览导入清单：不写盘、不联网、不改现有配置；绑定大纲摘要/baseRevision，
+    /// 计划仅内存保留 10 分钟。
+    func previewManifest(data: Data) -> Result<FilterListManifestCore.ManifestPreview,
+                                               FilterListManifestCore.Failure> {
+        pruneManifestPlans()
+        switch FilterListManifestCore.parse(data) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let manifest):
+            let plan = FilterListManifestCore.plan(entries: manifest.subscriptions,
+                                                   existing: manifestExistingLists())
+            let now = Date()
+            let planID = "manifest-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            let preview = FilterListManifestCore.ManifestPreview(
+                planID: planID,
+                digest: FilterListManifestCore.digest(entries: manifest.subscriptions),
+                baseRevision: manifestRevision,
+                createdAt: now,
+                expiresAt: now.addingTimeInterval(FilterListManifestCore.planLifetime),
+                entries: plan.entries,
+                omittedLocalCount: customDefinitions.filter { $0.kind == .local }.count)
+            manifestPlans[planID] = StoredManifestPlan(entries: manifest.subscriptions,
+                                                       preview: preview)
+            pruneManifestPlans(now: now)
+            return .success(preview)
+        }
+    }
+
+    /// 应用已预览的计划：apply 时按当前现有订阅重算分类，只接受原计划内
+    /// 的 new 选择；配置变化/摘要不符/过期一律 stale-plan；事务标记保护
+    /// definitions+meta 两个 key，重启只补齐本次记录的 ID 集合。
+    func applyManifest(planID: String, digest: String?, selectedEntryIDs: [String],
+                       enableImported: Bool) async -> FilterListManifestCore.ManifestApplyOutcome {
+        pruneManifestPlans()
+        if manifestAppliedPlans.contains(planID) {
+            return .failure(code: "plan-already-applied", error: "plan already applied")
+        }
+        guard let stored = manifestPlans[planID] else {
+            return .failure(code: "stale-plan", error: "plan not found or expired")
+        }
+        if let digest, digest != stored.preview.digest {
+            return .failure(code: "stale-plan", error: "manifest digest changed")
+        }
+        guard stored.preview.baseRevision == manifestRevision else {
+            manifestPlans.removeValue(forKey: planID)
+            return .failure(code: "stale-plan", error: "configuration changed since preview")
+        }
+        let currentPlan = FilterListManifestCore.plan(entries: stored.entries,
+                                                      existing: manifestExistingLists())
+        let selected: [FilterListManifestCore.SelectedEntry]
+        switch FilterListManifestCore.selectedNewEntries(plan: currentPlan,
+                                                         selectedIDs: selectedEntryIDs) {
+        case .failure(let failure):
+            return .failure(code: failure.code, error: failure.message)
+        case .success(let entries):
+            selected = entries
+        }
+        var newDefinitions: [FilterListCore.CustomDefinition] = []
+        var enabledMap: [String: Bool] = [:]
+        var enabledIDs: [String] = []
+        var newStates: [ListState] = []
+        let existingIDs = Set(customDefinitions.map(\.id))
+        for entry in selected {
+            guard case .success(let url) = FilterListCore.validateURL(entry.url) else {
+                return .failure(code: "invalid-selection", error: "invalid manifest URL")
+            }
+            var id = FilterListCore.newID()
+            while existingIDs.contains(id) || newDefinitions.contains(where: { $0.id == id }) {
+                id = FilterListCore.newID()
+            }
+            let def = FilterListCore.CustomDefinition(id: id, name: entry.name,
+                                                      kind: .url, url: url.absoluteString)
+            newDefinitions.append(def)
+            let shouldEnable = enableImported && entry.sourceEnabled
+            enabledMap[id] = shouldEnable
+            if shouldEnable { enabledIDs.append(id) }
+            newStates.append(ListState(
+                id: id, name: entry.name,
+                subtitle: url.host ?? url.absoluteString,
+                sourceURL: url, isEnabled: shouldEnable, customKind: .url))
+        }
+        let marker = FilterListManifestCore.TransactionRecord(
+            ids: newDefinitions.map(\.id),
+            definitions: newDefinitions,
+            enabled: enabledMap,
+            backupDefinitions: customDefinitions,
+            backupEnabled: metas.mapValues { $0.enabled })
+        do {
+            let data = try JSONEncoder().encode(marker)
+            try data.write(to: manifestTransactionURL, options: .atomic)
+        } catch {
+            return .failure(code: "transaction-failed",
+                            error: "could not write import transaction marker")
+        }
+        customDefinitions.append(contentsOf: newDefinitions)
+        for (id, enabled) in enabledMap {
+            var meta = metas[id] ?? ListMeta()
+            meta.enabled = enabled
+            metas[id] = meta
+        }
+        saveCustom()
+        saveMeta()
+        lists.append(contentsOf: newStates)
+        manifestRevision &+= 1
+        DiskStore.flushSync()
+        try? FileManager.default.removeItem(at: manifestTransactionURL)
+        manifestPlans.removeValue(forKey: planID)
+        manifestAppliedPlans.append(planID)
+        if manifestAppliedPlans.count > 20 {
+            manifestAppliedPlans.removeFirst(manifestAppliedPlans.count - 20)
+        }
+        for id in enabledIDs { refresh(id: id) }
+        return .success(applied: newDefinitions.count, enabled: enabledIDs.count,
+                        newIDs: newDefinitions.map(\.id), enabledIDs: enabledIDs)
+    }
+
+    private func recoverManifestImportIfNeeded() {
+        let url = manifestTransactionURL
+        guard let data = try? Data(contentsOf: url),
+              let record = try? JSONDecoder().decode(FilterListManifestCore.TransactionRecord.self,
+                                                      from: data) else { return }
+        let result = FilterListManifestCore.recover(
+            record: record,
+            existingDefinitions: customDefinitions,
+            existingMetaIDs: Set(metas.keys))
+        if result.changed {
+            customDefinitions = result.definitions
+            for (id, enabled) in result.restoreEnabled {
+                var meta = metas[id] ?? ListMeta()
+                meta.enabled = enabled
+                metas[id] = meta
+            }
+            saveCustom()
+            saveMeta()
+            DiskStore.flushSync()
+        }
+        try? FileManager.default.removeItem(at: url)
     }
 
     private func saveCustom() {

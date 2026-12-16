@@ -962,6 +962,8 @@ final class AutomationServer {
         ep("GET", "/filters", "Community + custom filter lists state (enabled, lastUpdated, ruleCount, error, custom, kind)", example: "…/filters")
         ep("POST", "/filters/custom", "Add a custom filter list from a URL (http/https), a local .txt/.abp file path, or inline abp text (exactly one of url/path/abp); validation failure returns ok=false, compile failure keeps the definition with ok=true, compiled=false, error", params: ["name?:string", "url?:string", "path?:string", "abp?:string"], example: #"-d '{"name":"Company Rules","url":"http://127.0.0.1:8080/rules.txt"}'"#)
         ep("POST", "/filters/custom/remove", "Remove a custom filter list (only its compiled rules + cached file; built-ins rejected)", params: ["id:string"], example: #"-d '{"id":"custom-…"}'"#)
+        ep("GET", "/filters/manifest", "Export URL subscription manifest (v0.9.30 ①-1): schemaVersion=1 subscriptions [{name,url,enabled}] for built-in + custom URL lists only; omits local lists (omittedLocalCount) and never includes cache/timestamps/compiled rules/ids/paths", example: "…/filters/manifest")
+        ep("POST", "/filters/manifest", "Preview/apply a filter subscription manifest (v0.9.30 ①-1): op=preview (+manifest object, text/json or path; ≤100 entries/256KB) returns planID/digest/expiresAt/baseRevision/entries classifications without writing or fetching; op=apply (+planID, selectedEntryIDs, enableImported?, digest?) imports selected new entries as disabled definitions atomically (stale-plan on config/digest/expiry; invalid/alreadyApplied selections rejected; enableImported only enables newly added entries whose source enabled=true)", params: ["op:preview|apply", "manifest?:object", "text?/json?:string", "path?:string", "planID?:string", "selectedEntryIDs?:[string]", "enableImported?:bool", "digest?:string"], example: #"-d '{"op":"preview","manifest":{"schemaVersion":1,"subscriptions":[{"name":"Rules","url":"https://example.com/rules.txt","enabled":true}]}}'"#)
         ep("POST", "/filters/toggle", "Enable or disable any filter list (built-in or custom)", params: ["id:string", "enabled:bool"], example: #"-d '{"id":"custom-…","enabled":false}'"#)
         ep("GET", "/safebrowsing", "Phishing protection (Safe Browsing): enabled, health (off|notReady|ready|stale), per-source snapshots, whitelist, lastWarning. POST actions: refresh | enable | disable | fixture {domains:[registered domains], ageDays?} | clearFixture | proceed {domain} | clearWarnings | check {url} → verdict | revoke {domain}", example: #"-d '{"action":"fixture","domains":["bad.co.uk"]}'"#)
         ep("POST", "/filters/probe", "Convert ABP lines to content-blocker JSON and compile them, reporting per-line errors", params: ["abp:string (one rule per line)", "includeHiding?:bool"], example: #"-d '{"abp":"/web_ads/*$image"}'"#)
@@ -6712,6 +6714,10 @@ case ("GET", "/state"):
                 return try Self.json(status)
             case ("GET", "/filters"):
                 return try Self.json(Self.filterLists())
+            case ("GET", "/filters/manifest"):
+                return try Self.json(Self.filterListManifestExport())
+            case ("POST", "/filters/manifest"):
+                return try Self.json(await Self.filterListManifest(body: body))
             case ("POST", "/filters/custom"):
                 return try Self.json(await Self.filterListsCustomAdd(body: body))
             case ("POST", "/filters/custom/remove"):
@@ -11658,6 +11664,82 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("filterlists-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "lists": lists.count, "custom": 2,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "filtermanifest" {
+            // 过滤订阅清单导入预览（v0.9.30 ①-1）：新增/已有/文件内重复/无效四类统计夹具。
+            let now = Date()
+            let entries: [FilterListManifestCore.PlanEntry] = [
+                .init(entryID: "0", index: 0, name: "Company Rules",
+                      url: "https://rules.example.com/rules.txt",
+                      resolvedName: "Company Rules",
+                      resolvedURL: "https://rules.example.com/rules.txt",
+                      normalizedURL: "https://rules.example.com/rules.txt",
+                      sourceEnabled: true, classification: .new, code: nil, existingName: nil),
+                .init(entryID: "1", index: 1, name: "Team Rules",
+                      url: "https://rules.example.com/team.txt",
+                      resolvedName: "Team Rules",
+                      resolvedURL: "https://rules.example.com/team.txt",
+                      normalizedURL: "https://rules.example.com/team.txt",
+                      sourceEnabled: false, classification: .new, code: nil, existingName: nil),
+                .init(entryID: "2", index: 2, name: "EasyList China",
+                      url: "https://easylist-downloads.adblockplus.org/easylistchina.txt",
+                      resolvedName: "EasyList China",
+                      resolvedURL: "https://easylist-downloads.adblockplus.org/easylistchina.txt",
+                      normalizedURL: "https://easylist-downloads.adblockplus.org/easylistchina.txt",
+                      sourceEnabled: true, classification: .duplicateExisting,
+                      code: "duplicate-existing", existingName: "EasyList China"),
+                .init(entryID: "3", index: 3, name: "Company Rules Copy",
+                      url: "https://rules.example.com/rules.txt",
+                      resolvedName: "Company Rules Copy",
+                      resolvedURL: "https://rules.example.com/rules.txt",
+                      normalizedURL: "https://rules.example.com/rules.txt",
+                      sourceEnabled: true, classification: .duplicateInFile,
+                      code: "duplicate-in-file", existingName: nil),
+                .init(entryID: "4", index: 4, name: "Broken",
+                      url: "ftp://rules.example.com/bad.txt",
+                      resolvedName: "Broken", resolvedURL: nil, normalizedURL: nil,
+                      sourceEnabled: false, classification: .invalid,
+                      code: "invalid-url", existingName: nil),
+            ]
+            let preview = FilterListManifestCore.ManifestPreview(
+                planID: "manifest-preview", digest: "preview", baseRevision: 0,
+                createdAt: now, expiresAt: now.addingTimeInterval(600),
+                entries: entries, omittedLocalCount: 1)
+            let size = NSSize(width: max(420, width ?? 680), height: max(320, height ?? 580))
+            let hostView = NSHostingView(
+                rootView: AnyView(FilterManifestImportSheet(preview: preview) { _, _ in
+                    FilterListManifestCore.ManifestApplyOutcome(
+                        ok: true, applied: 0, enabled: 0, newIDs: [], enabledIDs: [],
+                        code: nil, error: nil)
+                })
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("filtermanifest-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "new": preview.newCount,
+                    "duplicateExisting": preview.duplicateExistingCount,
+                    "duplicateInFile": preview.duplicateInFileCount,
+                    "invalid": preview.invalidCount,
+                    "omittedLocal": preview.omittedLocalCount,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "downloadhistory" {

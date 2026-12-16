@@ -32764,6 +32764,144 @@ func testWorkflowWebhookSigningCore() {
 }
 testWorkflowWebhookSigningCore()
 
+// ---------- FilterListManifestCore（v0.9.30 ①-1）----------
+
+func testFilterListManifestCore() {
+    // 编解码/版本/结构/上限
+    let manifest = FilterListManifestCore.Manifest(
+        schemaVersion: 1,
+        subscriptions: [
+            .init(name: "A", url: "https://example.com/a.txt", enabled: true),
+            .init(name: "B", url: "https://example.com/b.txt", enabled: false),
+        ])
+    if let data = FilterListManifestCore.encode(manifest) {
+        check("清单核心：schemaVersion=1 编解码往返", FilterListManifestCore.parse(data) == .success(manifest))
+        if let text = String(data: data, encoding: .utf8) {
+            check("清单核心：JSON 只有版本与订阅字段（无本机 id/缓存/时间）",
+                  text.contains("schemaVersion") && text.contains("subscriptions")
+                      && !text.contains("lastUpdated") && !text.contains("ruleCount")
+                      && !text.contains("custom-"))
+        }
+    } else { check("清单核心：schemaVersion=1 编解码往返", false) }
+    check("清单核心：畸形 JSON/错误版本/结构错误整份拒绝",
+          FilterListManifestCore.parse(Data("not-json".utf8)) == .failure(.invalidJSON)
+              && FilterListManifestCore.parse(Data(#"{"schemaVersion":2,"subscriptions":[]}"#.utf8))
+                  == .failure(.unsupportedVersion(2))
+              && FilterListManifestCore.parse(Data(#"{"schemaVersion":1}"#.utf8))
+                  == .failure(.invalidStructure)
+              && FilterListManifestCore.parse(Data(#"{"schemaVersion":1,"subscriptions":{}}"#.utf8))
+                  == .failure(.invalidStructure))
+    let tooMany = [String](repeating: #"{"name":"A","url":"https://e.com/a","enabled":true}"#, count: 101)
+        .joined(separator: ",")
+    check("清单核心：超过 100 条整份拒绝",
+          FilterListManifestCore.parse(Data("{\"schemaVersion\":1,\"subscriptions\":[\(tooMany)]}".utf8))
+              == .failure(.tooManySubscriptions(101)))
+    check("清单核心：超过 256KB 整份拒绝",
+          FilterListManifestCore.parse(Data(repeating: 65, count: 256 * 1024 + 1))
+              == .failure(.tooManyBytes))
+
+    // URL 规范化去重语义
+    let upper = FilterListManifestCore.normalizedURLKey(
+        "  HTTPS://Example.COM:443/Path/File.txt?b=2&a=1#frag  ")
+    check("清单核心：规范化统一 scheme/host 小写、去默认端口与 fragment，保留 path/query 原样",
+          upper == "https://example.com/Path/File.txt?b=2&a=1")
+    check("清单核心：非默认端口保留、path 大小写/尾斜线/query 顺序不合并",
+          FilterListManifestCore.normalizedURLKey("http://example.com:8080/a") == "http://example.com:8080/a"
+              && FilterListManifestCore.normalizedURLKey("https://example.com/Path/")
+                  != FilterListManifestCore.normalizedURLKey("https://example.com/path")
+              && FilterListManifestCore.normalizedURLKey("https://example.com/a?b=2&a=1")
+                  != FilterListManifestCore.normalizedURLKey("https://example.com/a?a=1&b=2"))
+    check("清单核心：ftp/相对地址/userinfo 拒绝",
+          FilterListManifestCore.normalizedURLKey("ftp://example.com/a") == nil
+              && FilterListManifestCore.normalizedURLKey("example.com/a") == nil
+              && FilterListManifestCore.normalizedURLKey("https://u:p@example.com/a") == nil)
+
+    // 预览分类
+    let entries: [FilterListManifestCore.Entry] = [
+        .init(name: "New A", url: "https://example.com/new.txt", enabled: true),
+        .init(name: "Same Name", url: "https://example.com/other.txt", enabled: false),
+        .init(name: "Duplicate of existing", url: "HTTPS://EXISTING.COM:443/rules.txt#x", enabled: true),
+        .init(name: "New B", url: "https://example.com/new.txt#again", enabled: true),
+        .init(name: "Bad Name", url: "https://example.com/x", enabled: true),
+        .init(name: "Bad URL", url: "ftp://example.com/x", enabled: true),
+        .init(name: "Creds URL", url: "https://u:p@example.com/x", enabled: true),
+    ]
+    var badNameEntries = entries
+    badNameEntries[4].name = "   "
+    let plan = FilterListManifestCore.plan(entries: badNameEntries,
+                                           existing: [.init(name: "Existing",
+                                                            normalizedURL: "https://existing.com/rules.txt")])
+    check("清单核心：分类 new/已有/文件内重复/无效（含重名不同 URL 可新增）",
+          plan.entries.count == 7
+              && plan.entries[0].classification == .new && plan.entries[0].selectable
+              && plan.entries[0].entryID == "0"
+              && plan.entries[1].classification == .new
+              && plan.entries[2].classification == .duplicateExisting
+              && plan.entries[2].existingName == "Existing"
+              && !plan.entries[2].selectable
+              && plan.entries[3].classification == .duplicateInFile
+              && plan.entries[3].code == "duplicate-in-file"
+              && plan.entries[4].classification == .invalid
+              && plan.entries[4].code == "invalid-name"
+              && plan.entries[5].code == "invalid-url"
+              && plan.entries[6].code == "credentials-forbidden"
+              && plan.newCount == 2 && plan.duplicateExistingCount == 1
+              && plan.duplicateInFileCount == 1 && plan.invalidCount == 3
+              && plan.selectableIDs == ["0", "1"])
+    let selectedAll = FilterListManifestCore.selectedNewEntries(
+        plan: plan, selectedIDs: ["1", "0"])
+    if case .success(let chosen) = selectedAll {
+        check("清单核心：选择校验按原计划顺序产出且只接受 new",
+              chosen.map(\.entryID) == ["0", "1"]
+                  && chosen.map(\.name) == ["New A", "Same Name"]
+                  && chosen[0].sourceEnabled && !chosen[1].sourceEnabled)
+    } else { check("清单核心：选择校验按原计划顺序产出且只接受 new", false) }
+    check("清单核心：空选择/未知项/非可选/混合非法整批拒绝",
+          FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: []) == .failure(.noSelection)
+              && FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: ["99"])
+                  == .failure(.unknownEntry("99"))
+              && FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: ["2"])
+                  == .failure(.notSelectable("2"))
+              && FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: ["0", "4"])
+                  == .failure(.notSelectable("4")))
+    let digest1 = FilterListManifestCore.digest(entries: entries)
+    var changedEntries = entries
+    changedEntries[0].name = "Changed"
+    check("清单核心：内容摘要稳定且随名称/URL/开关变化",
+          digest1 == FilterListManifestCore.digest(entries: entries)
+              && digest1 != FilterListManifestCore.digest(entries: changedEntries)
+              && digest1.count == 16)
+
+    // 事务恢复：只补齐本次记录的 ID 集合
+    func makeDef(_ id: String, name: String = "Imported") -> FilterListCore.CustomDefinition {
+        FilterListCore.CustomDefinition(id: id, name: name, kind: .url,
+                                        url: "https://example.com/\(id).txt")
+    }
+    let idA = "custom-" + String(repeating: "a", count: 32)
+    let idB = "custom-" + String(repeating: "b", count: 32)
+    let existingDef = makeDef("custom-" + String(repeating: "c", count: 32), name: "Existing")
+    let tx = FilterListManifestCore.TransactionRecord(
+        ids: [idA, idB, "bad-id"], definitions: [makeDef(idA), makeDef(idB)],
+        enabled: [idA: true, idB: false],
+        backupDefinitions: [existingDef], backupEnabled: [existingDef.id: false])
+    let recovery = FilterListManifestCore.recover(
+        record: tx, existingDefinitions: [existingDef],
+        existingMetaIDs: [existingDef.id, idB])
+    check("清单核心：恢复只补齐记录内缺失的定义并按已存 meta 不覆盖",
+          recovery.changed
+              && recovery.definitions.map(\.id) == [existingDef.id, idA, idB]
+              && recovery.restoreEnabled == [idA: true]
+              && !recovery.restoreEnabled.keys.contains(idB)
+              && !recovery.definitions.contains(where: { $0.id == "bad-id" }))
+    let recoveryNoop = FilterListManifestCore.recover(
+        record: tx, existingDefinitions: [existingDef, makeDef(idA), makeDef(idB)],
+        existingMetaIDs: [existingDef.id, idA, idB])
+    check("清单核心：定义与 meta 都已落盘时恢复不改写不动其它条目",
+          !recoveryNoop.changed && recoveryNoop.restoreEnabled.isEmpty
+              && recoveryNoop.definitions.map(\.id) == [existingDef.id, idA, idB])
+}
+testFilterListManifestCore()
+
 testWorkflowInputTypedCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

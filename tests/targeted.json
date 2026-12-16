@@ -3123,6 +3123,18 @@
           "timeout": 300
         }
       ]
+    },
+    "memory-provenance": {
+      "what": "记忆来源/档案/站点可追溯（v0.9.33 A-02）：/memory 来源字段、add 显式 origin/source/会话 ID、invalid-origin、scope 显式纠正/unchanged/invalid/fact-not-found、站点开关不改事实、summaryRefs、memoryprovenance 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/memory-provenance-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

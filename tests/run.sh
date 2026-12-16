@@ -91,6 +91,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SkillScanner.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryKB.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryModels.swift
+  apps/macos/Desire/Features/Agent/Memory/MemoryProvenanceCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryProfileCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryScopeCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryWriteCore.swift

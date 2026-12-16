@@ -760,6 +760,9 @@ final class AutomationServer {
         ep("GET", "/memory/site", "Per-site agent-memory switch (v0.9.7): ?host=example.com", example: "…/memory/site?host=example.com")
         ep("POST", "/memory/site", "Disable/enable agent memory for a host (site-scoped facts are not injected while off)", params: ["host:string", "disabled:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
         ep("POST", "/memory/forget-site", "Preview or delete site-scoped memory for a host (global facts untouched); confirm:true required to delete", params: ["host:string", "confirm?:bool"], example: #"-d '{"host":"example.com","confirm":false}'"#)
+        ep("GET", "/memory", "Memory snapshot (v0.9.33 A-02 facts include source/origin/sourceConversationID/profileName + summaryRefs; still summaries count)", example: "…/memory")
+        ep("POST", "/memory/facts/add", "Add a memory fact; optional origin/source/sourceConversationID (default origin=user; invalid-origin rejected)", params: ["content:string", "category?:string", "scope?:string", "profileID?:uuid", "origin?:user|conversation|agent-tool|feedback|import|unknown", "source?:string", "sourceConversationID?:uuid"], example: #"-d '{"content":"prefers concise replies","category":"preference","origin":"user"}'"#)
+        ep("POST", "/memory/facts/scope", "Explicitly change one fact scope to global or a valid host (v0.9.33 A-02); never auto-promotes global or moves profiles; errors invalid-scope/scope-unchanged/fact-not-found", params: ["id:uuid", "scope:string"], example: #"-d '{"id":"<uuid>","scope":"example.com"}'"#)
         ep("POST", "/memory/conflicts/resolve", "Resolve a conflict: resolution=keepNew|keepOld|keepBoth|merge; factID (review) or newText (manual)", params: ["factID?/newText?", "relatedIDs:[uuid]", "resolution", "mergedText?"], example: #"-d '{"newText":"…","relatedIDs":["…"],"resolution":"merge"}'"#)
         ep("GET", "/skills/candidates", "Skill candidate inbox: kind=draft (distilled from successful long runs) or kind=patch (targeted correction to an existing skill, with find/replace/reason); all waiting for user adoption", example: "…/skills/candidates")
         ep("GET", "/skills/scoped-tools", "Which tool definitions a direct-hit turn of this skill would send: declared/mentioned/history sources, the resulting set, and whether slimming applies", params: ["name:string"], example: "…/skills/scoped-tools?name=my-skill")
@@ -7629,7 +7632,15 @@ case ("GET", "/state"):
                     content: Self.string(body, "content") ?? "",
                     category: Self.string(body, "category") ?? "fact",
                     scope: Self.string(body, "scope") ?? "global",
-                    profileID: UUID(uuidString: Self.string(body, "profileID") ?? "")
+                    profileID: UUID(uuidString: Self.string(body, "profileID") ?? ""),
+                    origin: Self.string(body, "origin"),
+                    source: Self.string(body, "source"),
+                    sourceConversationID: UUID(uuidString: Self.string(body, "sourceConversationID") ?? "")
+                ))
+            case ("POST", "/memory/facts/scope"):
+                return try Self.json(Self.setMemoryFactScope(
+                    id: Self.string(body, "id") ?? "",
+                    scope: Self.string(body, "scope") ?? ""
                 ))
             case ("POST", "/memory/facts/update"):
                 return try Self.json(Self.updateMemoryFact(
@@ -10712,6 +10723,49 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "memoryprovenance" {
+            let convID = UUID(uuidString: "00000000-0000-4000-8000-000000000102")!
+            let factID = UUID(uuidString: "00000000-0000-4000-8000-000000000101")!
+            let size = NSSize(width: max(440, width ?? 560), height: max(160, height ?? 220))
+            let host = NSHostingView(
+                rootView: AnyView(VStack(alignment: .leading, spacing: 12) {
+                    MemoryProvenanceSummaryView(
+                        factID: factID, origin: .conversation, sourceTitle: "周报整理",
+                        sourceConversationID: convID, conversationAvailable: true,
+                        profileName: "Work", scope: "github.com",
+                        activation: .siteDisabled, onOpenConversation: {})
+                    Divider()
+                    MemoryProvenanceSummaryView(
+                        factID: UUID(uuidString: "00000000-0000-4000-8000-000000000103")!,
+                        origin: .user, sourceTitle: nil, sourceConversationID: nil,
+                        conversationAvailable: false, profileName: "Default",
+                        scope: "global", activation: .active, onOpenConversation: nil)
+                }
+                .padding(16)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_memoryprovenance_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "origin": MemoryProvenanceCore.Origin.conversation.rawValue,
+                    "activation": MemoryProvenanceCore.Activation.siteDisabled.rawValue]
+        }
         if name == "tablifecycle" {
             let a = TabLifecycleCore.RowInput(
                 .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,

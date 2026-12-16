@@ -2823,7 +2823,7 @@ extension BrowserToolProvider {
             }
             AgentMemoryStore.shared.addFact(content: trimmedFact, category: category,
                                             scope: scope, source: "agent-tool",
-                                            profileID: profileID)
+                                            profileID: profileID, origin: "agent-tool")
             let scopeNote = scope == "global" ? "" : " (applies on \(scope))"
             return "Remembered (\(category))\(scopeNote): \(String(trimmedFact.prefix(120)))" +
                 " — it will be injected into future conversations when relevant." +

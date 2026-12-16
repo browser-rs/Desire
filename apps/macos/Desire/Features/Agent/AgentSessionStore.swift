@@ -5115,7 +5115,7 @@ class AgentSessionStore: ObservableObject {
               lesson != "无法归因" else { return }
         AgentMemoryStore.shared.addFact(content: lesson, category: "correction",
                                         scope: "global", source: "lesson",
-                                        profileID: profileID)
+                                        profileID: profileID, origin: "feedback")
         Log.agent.info("lesson extracted: \(lesson.prefix(60), privacy: .public)")
     }
 
@@ -5407,6 +5407,7 @@ class AgentSessionStore: ObservableObject {
                 messages: Array(snapshot.suffix(14).filter { $0.role != .system }),
                 source: conversationId.flatMap { conversationStore.conversation(for: $0)?.title },
                 profileID: profileID,
+                conversationID: conversationId,
                 pageHost: toolProvider.surface?.tabManager?.selectedTab?.browser.webView.url?.host,
                 onUsage: { [weak self] p, c, m in
                     self?.attributeBypassUsage("facts", p, c, model: m, to: tailID)

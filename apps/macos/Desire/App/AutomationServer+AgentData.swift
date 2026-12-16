@@ -970,30 +970,86 @@ extension AutomationServer {
 
     static func memorySnapshot() -> [String: Any] {
         let store = AgentMemoryStore.shared
+        let profiles = ProfileStore.shared
+        let conversations = AppState.live?.conversationStore
         return [
             "profile": [
                 "name": store.profileSnapshot.name, "language": store.profileSnapshot.language,
                 "style": store.profileSnapshot.style, "customInstructions": store.profileSnapshot.customInstructions,
             ],
             "facts": store.factsSnapshot.map { f -> [String: Any] in
-                ["id": f.id.uuidString, "content": f.content, "category": f.category,
-                 "pinned": f.pinned, "scope": f.scope,
-                 "profileID": f.profileID?.uuidString ?? "",
-                 "updatedAt": ISO.string(from: f.updatedAt)]
+                let origin = MemoryProvenanceCore.deriveOrigin(explicit: f.origin, source: f.source)
+                let profileName = profiles.profile(for: f.profileID)?.name ?? "Default"
+                var row: [String: Any] = [
+                    "id": f.id.uuidString, "content": f.content, "category": f.category,
+                    "pinned": f.pinned, "scope": f.scope,
+                    "profileID": f.profileID?.uuidString ?? "",
+                    "profileName": profileName,
+                    "source": f.source ?? "",
+                    "origin": origin.rawValue,
+                    "sourceConversationID": f.sourceConversationID?.uuidString ?? "",
+                    "updatedAt": ISO.string(from: f.updatedAt),
+                ]
+                if let cid = f.sourceConversationID,
+                   let conversation = conversations?.conversation(for: cid) {
+                    row["sourceConversationTitle"] = conversation.title
+                }
+                return row
+            },
+            "summaryRefs": store.archive.summaries.map { summary -> [String: Any] in
+                let profileName = profiles.profile(for: summary.profileID)?.name ?? "Default"
+                let title = conversations?.conversation(for: summary.conversationId)?.title ?? ""
+                return [
+                    "id": summary.id.uuidString,
+                    "conversationID": summary.conversationId.uuidString,
+                    "profileID": summary.profileID?.uuidString ?? "",
+                    "profileName": profileName,
+                    "title": title,
+                    "createdAt": ISO.string(from: summary.createdAt),
+                ]
             },
             "summaries": store.summariesCount,
         ]
     }
 
     static func addMemoryFact(content: String, category: String, scope: String,
-                              profileID: UUID? = nil) throws -> [String: Any] {
+                              profileID: UUID? = nil, origin: String? = nil,
+                              source: String? = nil,
+                              sourceConversationID: UUID? = nil) throws -> [String: Any] {
         guard !content.isEmpty else { return ["error": "missing content"] }
+        let resolvedOrigin = origin ?? "user"
+        guard MemoryProvenanceCore.parseOrigin(resolvedOrigin) != nil else {
+            return ["ok": false, "code": "invalid-origin", "error": "invalid origin"]
+        }
         let resolved = MemoryWriteCore.resolveProfileID(
             requested: profileID, session: nil,
             active: AppState.live?.aiPreference.activeProfile?.id)
-        AgentMemoryStore.shared.addFact(content: content, category: category,
-                                        scope: scope, profileID: resolved)
-        return ["ok": true, "profileID": resolved?.uuidString ?? ""]
+        let normalizedScope = MemoryProvenanceCore.normalizedScope(scope) ?? "global"
+        AgentMemoryStore.shared.addFact(
+            content: content, category: category, scope: normalizedScope,
+            source: source, profileID: resolved, origin: resolvedOrigin,
+            sourceConversationID: sourceConversationID)
+        return ["ok": true, "profileID": resolved?.uuidString ?? "",
+                "origin": MemoryProvenanceCore.deriveOrigin(explicit: resolvedOrigin, source: source).rawValue,
+                "scope": normalizedScope]
+    }
+
+    static func setMemoryFactScope(id: String, scope: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else {
+            return ["ok": false, "code": "fact-not-found", "error": "invalid id"]
+        }
+        switch AgentMemoryStore.shared.setFactScope(uuid, to: scope) {
+        case .failure(let error):
+            let message: String
+            switch error {
+            case .invalidScope: message = "invalid scope"
+            case .unchanged: message = "scope unchanged"
+            case .factMissing: message = "fact not found"
+            }
+            return ["ok": false, "code": error.rawValue, "error": message]
+        case .success(let value):
+            return ["ok": true, "id": uuid.uuidString, "scope": value]
+        }
     }
 
     /// 站点记忆遗忘：先预览计数，confirm=true 才删；global 永不参与。

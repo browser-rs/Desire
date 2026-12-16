@@ -175,7 +175,11 @@ struct AgentPanel: View {
                 OnboardingFlowView(onFinish: {})
             } else if showMemory {
                 AgentMemoryView(onBack: { showMemory = false },
-                               profileID: store.profileID)
+                               profileID: store.profileID,
+                               onOpenConversation: { id in
+                                   store.loadConversation(id)
+                                   showMemory = false
+                               })
             } else if showHistory {
                 AgentHistoryListView(
                     conversationStore: conversationStore,
@@ -905,7 +909,7 @@ struct AgentPanel: View {
         AgentMemoryStore.shared.addFact(
             content: String(localized: "User dislikes: \(trimmed)"),
             category: "correction", source: "lesson",
-            profileID: store.profileID)
+            profileID: store.profileID, origin: "feedback")
     }
 
     /// 会话级临时指令条（输入框上方）：活跃时显示，点文案编辑、✕ 清除。

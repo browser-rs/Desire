@@ -12,6 +12,8 @@ struct AgentMemoryView: View {
     var onBack: () -> Void
     /// 当前浏览器档案（v0.9.7 件 ②-1）：nil = Default；面板按档案过滤。
     var profileID: UUID? = nil
+    /// 打开来源会话（v0.9.33 A-02）：可选，由 AgentPanel 注入。
+    var onOpenConversation: ((UUID) -> Void)? = nil
 
     @ObservedObject private var memory = AgentMemoryStore.shared
     @State private var newFact = ""
@@ -40,6 +42,8 @@ struct AgentMemoryView: View {
     @State private var showForgetSite = false
     @State private var forgetHost = ""
     @State private var forgetPlan: MemoryWriteCore.ForgetPlan?
+    /// 显式范围纠正（v0.9.33 A-02）。
+    @State private var scopeCorrectionFact: MemoryFact?
 
     private var filteredFacts: [MemoryFact] {
         let pendingIDs = Set(memory.pendingConflicts.map(\.factID))
@@ -75,6 +79,14 @@ struct AgentMemoryView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $showForgetSite) {
             forgetSiteSheet
+        }
+        .sheet(item: $scopeCorrectionFact) { fact in
+            MemoryScopeCorrectionSheet(
+                factID: fact.id, factContent: fact.content,
+                currentScope: fact.scope, profileName: profileOf(fact),
+                currentHost: currentHost()) { scope in
+                    memory.setFactScope(fact.id, to: scope)
+                }
         }
         .sheet(item: $conflictSheet) { payload in
             AgentMemoryConflictSheet(memory: memory, mode: payload.mode) {
@@ -130,7 +142,7 @@ struct AgentMemoryView: View {
             let before = scopedFacts.count
             memory.addFact(content: fact.content, category: fact.category,
                            scope: fact.scope, source: fact.source,
-                           profileID: profileID)
+                           profileID: profileID, origin: "import")
             if scopedFacts.count > before {
                 added += 1
                 // pin 恢复（v0.8.20 查缺补漏）：addFact 无 pinned 参数——
@@ -223,6 +235,13 @@ struct AgentMemoryView: View {
                 .foregroundStyle(.secondary)
             Text("记忆")
                 .font(.system(size: 13, weight: .semibold))
+            Text(String(format: String(localized: "Profile: %@"), profileOf(nil)))
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                .accessibilityIdentifier("memory.profile.current")
             Spacer()
             Text("\(scopedFacts.count) 条 · \(scopedSummaryCount) 份摘要")
                 .font(.system(size: 10, weight: .medium))
@@ -625,12 +644,7 @@ struct AgentMemoryView: View {
                     Text("(\(fact.category))")
                         .font(.system(size: 9.5))
                         .foregroundStyle(.tertiary)
-                    if let source = fact.source, !source.isEmpty {
-                        Text(Self.sourceLabel(source))
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
+                    provenanceView(for: fact)
                     // 使用反馈徽标（v0.8.62 批 4）：0.8.60 的使用数据上屏——
                     // 注入后被回合用过 N 次/最近使用时间；点踩过标负反馈。
                     if let usage = fact.usageCount, usage > 0 {
@@ -644,11 +658,6 @@ struct AgentMemoryView: View {
                             .font(.system(size: 9))
                             .foregroundStyle(.orange.opacity(0.8))
                             .help(String(localized: "Times this memory was in a turn you disliked"))
-                    }
-                    if fact.scope.lowercased() != "global", !fact.scope.isEmpty {
-                        Text(String(localized: "Only on \(fact.scope)"))
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.tertiary)
                     }
                 }
             }
@@ -675,6 +684,17 @@ struct AgentMemoryView: View {
             }
 
             Button {
+                scopeCorrectionFact = fact
+            } label: {
+                Image(systemName: "scope")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Change Scope…"))
+            .accessibilityIdentifier("memory.scope.change.\(fact.id.uuidString)")
+
+            Button {
                 memory.removeFact(fact.id)
             } label: {
                 Image(systemName: "trash")
@@ -687,6 +707,40 @@ struct AgentMemoryView: View {
         .padding(.vertical, 7)
     }
 
+    private func profileOf(_ fact: MemoryFact?) -> String {
+        let id = fact?.profileID ?? profileID
+        return ProfileStore.shared.profile(for: id)?.name ?? String(localized: "Default")
+    }
+
+    private func currentHost() -> String? {
+        guard let raw = TabSessionCoordinator.shared.activeTabManager?.selectedTab?.urlString,
+              let url = URL(string: raw), let host = url.host, !host.isEmpty else { return nil }
+        return host
+    }
+
+    private func provenanceView(for fact: MemoryFact) -> MemoryProvenanceSummaryView {
+        let origin = MemoryProvenanceCore.deriveOrigin(explicit: fact.origin, source: fact.source)
+        let host = currentHost()
+        let pending = memory.pendingConflicts.contains { $0.factID == fact.id }
+        let activation = MemoryProvenanceCore.activation(
+            scope: fact.scope, recordProfileID: fact.profileID,
+            currentProfileID: profileID, currentHost: host,
+            siteDisabled: host.map { memory.isSiteMemoryDisabled($0) } ?? false,
+            pending: pending)
+        let conversation = fact.sourceConversationID.flatMap {
+            AppState.live?.conversationStore.conversation(for: $0)
+        }
+        let open: (() -> Void)? = (conversation != nil && onOpenConversation != nil)
+            ? { fact.sourceConversationID.flatMap { onOpenConversation?($0) } }
+            : nil
+        return MemoryProvenanceSummaryView(
+            factID: fact.id, origin: origin, sourceTitle: fact.source,
+            sourceConversationID: fact.sourceConversationID,
+            conversationAvailable: conversation != nil,
+            profileName: profileOf(fact), scope: fact.scope,
+            activation: activation, onOpenConversation: open)
+    }
+
     private func addFact() {
         let content = newFact.trimmingCharacters(in: .whitespaces)
         guard !content.isEmpty else { return }
@@ -695,7 +749,7 @@ struct AgentMemoryView: View {
             conflictSheet = ConflictSheetPayload(mode: .manual(newText: content, category: "fact", scope: "global"))
             return
         }
-        memory.addFact(content: content, category: "fact", profileID: profileID)
+        memory.addFact(content: content, category: "fact", profileID: profileID, origin: "user")
         newFact = ""
     }
 
@@ -703,7 +757,9 @@ struct AgentMemoryView: View {
 
     @ViewBuilder
     private var summariesSection: some View {
-        let summaries = memory.archive.summaries.sorted { $0.createdAt > $1.createdAt }
+        let summaries = MemoryProfileCore.visibleSummaries(memory.archive.summaries,
+                                                            profileID: profileID)
+            .sorted { $0.createdAt > $1.createdAt }
         sectionCard(title: "会话摘要 · \(summaries.count)", icon: "doc.plaintext") {
             if summaries.isEmpty {
                 Text("长对话结束后会自动生成摘要，用于跨会话回忆。")

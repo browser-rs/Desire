@@ -34330,6 +34330,69 @@ func testVideoPreviewLifecycleCore() {
 }
 // ---------- TabLifecycleCore（v0.9.33 B-01） ----------
 
+// ---------- MemoryProvenanceCore（v0.9.33 A-02） ----------
+
+func testMemoryProvenanceCore() {
+    check("记忆来源：显式 user 优先",
+          MemoryProvenanceCore.deriveOrigin(explicit: "user", source: "lesson") == .user)
+    check("记忆来源：旧 lesson/agent-tool 映射",
+          MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "lesson") == .feedback
+              && MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "agent-tool") == .agentTool)
+    check("记忆来源：旧标题映射会话、无来源不冒认手动",
+          MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "周报整理") == .conversation
+              && MemoryProvenanceCore.deriveOrigin(explicit: nil, source: nil) == .unknown
+              && MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "  ") == .unknown)
+    check("记忆来源：非法显式码不生效",
+          MemoryProvenanceCore.parseOrigin("made-up") == nil
+              && MemoryProvenanceCore.deriveOrigin(explicit: "made-up", source: nil) == .unknown)
+    check("记忆范围纠正：global ↔ host 合法",
+          MemoryProvenanceCore.normalizedMove(current: "global", target: "Example.COM")
+              == .success("example.com")
+              && MemoryProvenanceCore.normalizedMove(current: "example.com", target: "global")
+              == .success("global"))
+    check("记忆范围纠正：非法 host/空白/unchanged 拒绝",
+          MemoryProvenanceCore.normalizedMove(current: "global", target: "bad host")
+              == .failure(.invalidScope)
+              && MemoryProvenanceCore.normalizedMove(current: "global", target: "")
+              == .failure(.invalidScope)
+              && MemoryProvenanceCore.normalizedMove(current: "example.com", target: "https://example.com/x")
+              == .failure(.unchanged)
+              && MemoryProvenanceCore.normalizedMove(current: "global", target: "global")
+              == .failure(.unchanged))
+    let p1 = UUID(), p2 = UUID()
+    check("记忆激活：待复核/别的档案优先",
+          MemoryProvenanceCore.activation(scope: "global", recordProfileID: p1,
+                                          currentProfileID: p2, currentHost: "example.com",
+                                          siteDisabled: true, pending: true) == .pendingReview
+              && MemoryProvenanceCore.activation(scope: "global", recordProfileID: p1,
+                                                currentProfileID: p2, currentHost: "example.com",
+                                                siteDisabled: false, pending: false) == .otherProfile)
+    check("记忆激活：站点不匹配/站点禁用/active",
+          MemoryProvenanceCore.activation(scope: "github.com", recordProfileID: p1,
+                                          currentProfileID: p1, currentHost: "example.com",
+                                          siteDisabled: false, pending: false) == .otherSite
+              && MemoryProvenanceCore.activation(scope: "github.com", recordProfileID: p1,
+                                                currentProfileID: p1, currentHost: "docs.github.com",
+                                                siteDisabled: true, pending: false) == .siteDisabled
+              && MemoryProvenanceCore.activation(scope: "github.com", recordProfileID: p1,
+                                                currentProfileID: p1, currentHost: "docs.github.com",
+                                                siteDisabled: false, pending: false) == .active
+              && MemoryProvenanceCore.activation(scope: "global", recordProfileID: nil,
+                                                currentProfileID: nil, currentHost: nil,
+                                                siteDisabled: false, pending: false) == .active)
+    let legacyJSON = #"{"id":"00000000-0000-4000-8000-000000000001","content":"old fact","category":"fact","createdAt":0,"updatedAt":0,"pinned":false,"scope":"global"}"#
+    let legacy = try? JSONDecoder().decode(MemoryFact.self, from: Data(legacyJSON.utf8))
+    check("记忆字段：旧 JSON 缺 origin/sourceConversationID 可解码",
+          legacy != nil && legacy?.origin == nil && legacy?.sourceConversationID == nil)
+    let cid = UUID()
+    let fact = MemoryFact(content: "new fact", category: "fact", source: "标题",
+                          origin: "conversation", sourceConversationID: cid)
+    let round = try? JSONDecoder().decode(MemoryFact.self, from: try! JSONEncoder().encode(fact))
+    check("记忆字段：origin/sourceConversationID 编码往返",
+          round?.origin == "conversation" && round?.sourceConversationID == cid
+              && round?.source == "标题")
+}
+
 func testTabLifecycleCore() {
     let unselected = TabLifecycleCore.Input(isSelected: false, isSuspended: false,
                                            hasLiveWebView: true, isLoading: false,
@@ -34395,6 +34458,7 @@ func testTabLifecycleCore() {
               && !raw.contains("sessionState") && !raw.contains("interactionState"))
 }
 
+testMemoryProvenanceCore()
 testTabLifecycleCore()
 testPrivacyScopeCore()
 testImageExportIntegrityCore()

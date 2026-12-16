@@ -103,7 +103,8 @@ final class AgentMemoryStore: ObservableObject {
     }
 
     func addFact(content: String, category: String, scope: String = "global",
-                 source: String? = nil, profileID: UUID? = nil) {
+                 source: String? = nil, profileID: UUID? = nil,
+                 origin: String? = nil, sourceConversationID: UUID? = nil) {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 4 else { return }
         // 近似重复（归一化 + bigram 相似度）：注释口径与实现此前不符（只做精确匹配），
@@ -115,7 +116,10 @@ final class AgentMemoryStore: ObservableObject {
         if sameProfile.contains(where: {
             MemoryModels.areNearDuplicates(MemoryModels.normalizeFact($0.content), normalized)
         }) { return }
-        var fact = MemoryFact(content: trimmed, category: category, scope: scope, source: source)
+        let resolvedOrigin = MemoryProvenanceCore.deriveOrigin(explicit: origin, source: source)
+        var fact = MemoryFact(content: trimmed, category: category, scope: scope, source: source,
+                              origin: resolvedOrigin.rawValue,
+                              sourceConversationID: sourceConversationID)
         fact.profileID = profileID
         archive.facts.insert(fact, at: 0)
         archive.factsTotalLearned += 1
@@ -305,18 +309,21 @@ final class AgentMemoryStore: ObservableObject {
     @discardableResult
     func resolveConflict(newText: String, category: String, scope: String, source: String? = nil,
                          resolution: ConflictResolution, relatedIDs: [UUID],
-                         mergedText: String? = nil) -> Bool {
+                         mergedText: String? = nil, origin: String? = nil,
+                         sourceConversationID: UUID? = nil) -> Bool {
         let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch resolution {
         case .keepOld:
             removePendingConflicts(forFactIDs: [])
             return true
         case .keepBoth:
-            addFact(content: trimmed, category: category, scope: scope, source: source)
+            addFact(content: trimmed, category: category, scope: scope, source: source,
+                    origin: origin, sourceConversationID: sourceConversationID)
             return true
         case .keepNew:
             removeFacts(ids: relatedIDs)
-            addFact(content: trimmed, category: category, scope: scope, source: source)
+            addFact(content: trimmed, category: category, scope: scope, source: source,
+                    origin: origin, sourceConversationID: sourceConversationID)
             return true
         case .merge:
             removeFacts(ids: relatedIDs)
@@ -324,7 +331,8 @@ final class AgentMemoryStore: ObservableObject {
             let merged = (mergedText?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
                 $0.isEmpty ? nil : $0
             } ?? MemoryConflict.defaultMergedText(new: trimmed, related: relatedTexts)
-            addFact(content: merged, category: category, scope: scope, source: source)
+            addFact(content: merged, category: category, scope: scope, source: source,
+                    origin: origin, sourceConversationID: sourceConversationID)
             return true
         }
     }
@@ -350,7 +358,9 @@ final class AgentMemoryStore: ObservableObject {
                 $0.isEmpty ? nil : $0
             } ?? MemoryConflict.defaultMergedText(new: fact.content, related: relatedTexts)
             removeFacts(ids: relatedIDs + [factID])
-            addFact(content: merged, category: fact.category, scope: fact.scope, source: fact.source)
+            addFact(content: merged, category: fact.category, scope: fact.scope,
+                    source: fact.source, origin: fact.origin,
+                    sourceConversationID: fact.sourceConversationID)
         }
         removePendingConflicts(forFactIDs: [factID])
         save()
@@ -509,6 +519,25 @@ final class AgentMemoryStore: ObservableObject {
         save()
     }
 
+    /// 显式范围纠正（v0.9.33 A-02）：只改该事实 scope/updatedAt，保持来源和
+    /// 档案不变；不自动升级 global、不做跨档案迁移。
+    @discardableResult
+    func setFactScope(_ id: UUID, to raw: String) -> Result<String, MemoryProvenanceCore.ScopeMoveError> {
+        guard let idx = archive.facts.firstIndex(where: { $0.id == id }) else {
+            return .failure(.factMissing)
+        }
+        let current = archive.facts[idx].scope
+        switch MemoryProvenanceCore.normalizedMove(current: current, target: raw) {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let next):
+            archive.facts[idx].scope = next
+            archive.facts[idx].updatedAt = Date()
+            save()
+            return .success(next)
+        }
+    }
+
     func togglePin(_ id: UUID) {
         guard let idx = archive.facts.firstIndex(where: { $0.id == id }) else { return }
         archive.facts[idx].pinned.toggle()
@@ -632,7 +661,7 @@ final class AgentMemoryStore: ObservableObject {
             let category = item["category"] as? String ?? "fact"
             let scope = item["scope"] as? String ?? "global"
             let before = archive.facts.count
-            addFact(content: content, category: category, scope: scope)
+            addFact(content: content, category: category, scope: scope, origin: "import")
             if archive.facts.count > before { added += 1 }
         }
         return added

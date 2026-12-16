@@ -143,5 +143,27 @@
     "livePlatformVerified": false,
     "stableIDBindingConfirmed": false,
     "realPublicActionsPerformed": false
+  },
+  "accountManagementFixture": {
+    "date": "2026-12-17",
+    "suite": "promotion-accounts",
+    "passed": 32,
+    "total": 32,
+    "durationSeconds": 3,
+    "proves": [
+      "uuid-edit-preserves-metrics",
+      "duplicate-rejected-without-upsert",
+      "stale-editor-conflict",
+      "search-and-platform-active-filters",
+      "pause-rotates-binding-evidence",
+      "resume-cannot-revive-old-review",
+      "identity-edit-unbinds",
+      "unbind-retains-container",
+      "delete-retains-publication-receipts",
+      "restart-persistence-and-isolation",
+      "real-panel-offscreen-render"
+    ],
+    "livePlatformVerified": false,
+    "realPublicActionsPerformed": false
   }
 }

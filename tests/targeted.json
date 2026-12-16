@@ -2962,6 +2962,18 @@
           "timeout": 180
         }
       ]
+    },
+    "promotion-accounts": {
+      "what": "账号管理：新建编辑/重复与过期编辑保护、搜索筛选、启停使旧审批失效、解绑/删除保留Cookie、持久化与离屏面板",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-accounts-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

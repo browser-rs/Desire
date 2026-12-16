@@ -461,7 +461,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1175,6 +1175,7 @@ final class AutomationServer {
         ep("POST", "/promotion/campaign/remove", "Remove a campaign (linked posts are kept, link cleared)", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/promotion/publications", "Durable local publication attempts, receipt status and side-effect ledger; manual published flags are not evidence", example: "…/promotion/publications")
         ep("POST", "/promotion/publication", "Create an immutable Discourse topic review or reconcile by read-only GET. approve-fixture is restricted to hermetic loopback; real approval is local UI only", params: ["op:plan|reconcile|approve-fixture", "postID?:uuid", "accountID?:uuid", "categoryID?:int", "attemptID?:uuid", "reviewedHash?:string", "candidatePostID?:int"], example: #"-d '{"op":"plan","postID":"<uuid>","accountID":"<uuid>","categoryID":1}'"#)
+        ep("POST", "/promotion/accounts/manage", "Manage operations account records by exact UUID; list, create/edit, pause/resume, unbind or remove; cookies are retained", params: ["op:list|save|active|unbind|remove", "id?:uuid", "domain?:media|promotion|ecommerce", "platform?:string", "handle?:string", "url?:string", "note?:string", "revision?:Unix seconds", "active?:bool", "query?:string", "includeInactive?:bool"], example: #"-d '{"op":"list"}'"#)
         ep("GET", "/promotion/accounts/sessions", "Device-local account bindings; configured is not identity-verified; never returns cookies or passwords", example: "…/promotion/accounts/sessions")
         ep("POST", "/promotion/accounts/session", "Bind a dedicated account browser container, open its same-origin login/composer page, verify its visible identity (Discourse also checks session user ID), or unbind without deleting cookies", params: ["accountID:uuid", "op:bind|open|verify|unbind", "composerURL?:https URL", "identitySelector?:CSS", "identityAttribute?:string", "expectedIdentity?:string", "url?:same-origin URL"], example: #"-d '{"accountID":"<uuid>","op":"open"}'"#)
         ep("POST", "/promotion/publish/prepare", "Prepare only in a bound account container after exact-origin and visible identity checks; read back fields; NEVER publishes", params: ["id:string", "accountID:uuid", "composerURL?:same-origin URL"], example: #"-d '{"id":"<post-uuid>"}'"#)
@@ -2269,6 +2270,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionPublicationState())
             case ("POST", "/promotion/publication"):
                 return try Self.json(await Self.promotionPublicationAction(body))
+            case ("POST", "/promotion/accounts/manage"):
+                return try Self.json(Self.promotionAccountManage(body))
             case ("GET", "/promotion/accounts/sessions"):
                 return try Self.json(Self.promotionAccountSessions())
             case ("POST", "/promotion/accounts/session"):
@@ -10614,6 +10617,7 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height) }
         // 调试面板：`?name=devtools&tab=console|network|element` —— 用当场渲染的
         // NSHostingView 拍照。面板不在 popover 里（主窗分栏），走 ImageRenderer 路径，
         // 且需要临时切一下 live store 的 activePanel（渲染完立刻还原）。

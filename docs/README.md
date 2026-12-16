@@ -105,3 +105,5 @@
 发版日检查清单（版本/下载/SHASUMS/What's New/sitemap/IndexNow）。
 
 运营账号身份：[OPS-4只读观测、Discourse用户ID与失效边界](OPERATIONS-IDENTITY-VALIDATION.md)。
+
+运营账号管理：[账号中心入口、生命周期与自动化](OPERATIONS-ACCOUNT-MANAGEMENT.md)。

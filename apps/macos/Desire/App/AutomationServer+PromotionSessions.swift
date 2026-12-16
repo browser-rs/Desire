@@ -1,6 +1,42 @@
 import Foundation
 
 extension AutomationServer {
+    static func promotionAccountManage(_ body: [String: Any]) -> [String: Any] {
+        let manager = PromotionAccountManagementStore.shared
+        let raw = string(body, "id")
+        let id = raw.flatMap(UUID.init(uuidString:))
+        if raw != nil && id == nil { return ["ok": false, "error": "Error: invalid-account-id"] }
+        let op = string(body, "op") ?? "list"
+        if op == "list" {
+            return ["ok": true, "accounts": manager.filtered(query: string(body, "query") ?? "",
+                platform: string(body, "platform") ?? "", includeInactive: body["includeInactive"] as? Bool ?? true).map { account -> [String: Any] in
+                var row = promotionAccountJSON(account)
+                row["revision"] = account.effectiveUpdatedAt.timeIntervalSince1970
+                row["sessionBound"] = PromotionAccountSessionStore.shared.session(for: account.id) != nil
+                return row
+            }]
+        }
+        var error: String?
+        switch op {
+        case "save":
+            guard let domain = OperationDomain(rawValue: string(body, "domain") ?? "media") else {
+                return ["ok": false, "error": "Error: invalid-account-domain"]
+            }
+            error = manager.save(id: id, expectedRevision: (body["revision"] as? Double).map(Date.init(timeIntervalSince1970:)),
+                domain: domain, platform: string(body, "platform") ?? "", handle: string(body, "handle") ?? "",
+                url: string(body, "url") ?? "", note: string(body, "note") ?? "")
+        case "active":
+            guard let id, let active = body["active"] as? Bool else { return ["ok": false, "error": "Error: account-and-active-required"] }
+            error = manager.setActive(id, active: active)
+        case "remove", "unbind":
+            guard let id, PromotionStore.shared.accounts.contains(where: { $0.id == id }) else { return ["ok": false, "error": "Error: account-not-found"] }
+            if op == "remove" { manager.remove(id) } else { manager.unbind(id) }
+        default: error = "unknown-account-management-operation"
+        }
+        if let error { return ["ok": false, "error": "Error: " + error] }
+        return ["ok": true]
+    }
+
     static func promotionAccountSessions() -> [String: Any] {
         let store = PromotionAccountSessionStore.shared
         return ["sessions": store.sessions.filter { binding in

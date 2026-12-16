@@ -21,6 +21,7 @@ struct PromotionView: View {
     @State private var isCreatingGoal = false
     @State private var isCreatingCampaign = false
     @State private var isCreatingAccount = false
+    @State private var isManagingAccounts = false
     @State private var sessionAccount: PromotionAccount?
     @State private var preparingPost: PromotionPost?
     @State private var publishingPost: PromotionPost?
@@ -114,7 +115,8 @@ struct PromotionView: View {
                 _ = playbookStore.save(updated)
             }
         }
-        .sheet(isPresented: $isCreatingAccount) { PromotionAccountEditorSheet() }
+        .sheet(isPresented: $isCreatingAccount) { PromotionAccountEditorPanel() }
+        .sheet(isPresented: $isManagingAccounts) { PromotionAccountManagementPanel() }
         .sheet(item: $sessionAccount) { PromotionAccountSessionSheet(account: $0) }
         .sheet(item: $preparingPost) { PromotionPrepareSheet(post: $0) }
         .sheet(isPresented: $isAddingMentionSource) { MentionSourceEditorSheet() }
@@ -817,6 +819,8 @@ struct PromotionView: View {
         HStack(spacing: 5) {
             sectionHeader(String(localized: "Accounts"), count: store.accounts.count)
             Spacer()
+            Button("Manage Operations Accounts") { isManagingAccounts = true }
+                .accessibilityIdentifier("ops.accounts.manage")
             HoverIcon(systemName: "plus.circle", action: { isCreatingAccount = true },
                       help: String(localized: "New Account"))
         }
@@ -866,8 +870,8 @@ struct PromotionView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                HoverIcon(systemName: "trash", action: { store.removeAccount(account.id) },
-                          help: String(localized: "Delete"))
+                HoverIcon(systemName: "slider.horizontal.3", action: { isManagingAccounts = true },
+                          help: String(localized: "Manage Operations Accounts"))
             }
             HStack(spacing: 10) {
                 if let latest = account.latest {
@@ -1654,56 +1658,6 @@ private struct PromotionGoalEditorSheet: View {
 // MARK: - 新建账号（Sheet）
 
 /// 账号建档：领域/平台/账号名/主页/备注。保存走 PromotionStore.saveAccount（upsert）。
-private struct PromotionAccountEditorSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var domain: OperationDomain = .media
-    @State private var platform = ""
-    @State private var handle = ""
-    @State private var url = ""
-    @State private var note = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("New Account")
-                .font(.system(size: 14, weight: .semibold))
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("", selection: $domain) {
-                    ForEach(OperationDomain.allCases, id: \.self) { d in
-                        Text(d.label).tag(d)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                TextField(String(localized: "Platform"), text: $platform)
-                    .textFieldStyle(.roundedBorder)
-                TextField(String(localized: "Handle"), text: $handle)
-                    .textFieldStyle(.roundedBorder)
-                TextField(String(localized: "Profile URL"), text: $url)
-                    .textFieldStyle(.roundedBorder)
-                TextField(String(localized: "Note"), text: $note)
-                    .textFieldStyle(.roundedBorder)
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(String(localized: "Add")) { save() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(platform.trimmingCharacters(in: .whitespaces).isEmpty
-                              || handle.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(16)
-        .frame(width: 380)
-    }
-
-    private func save() {
-        PromotionStore.shared.saveAccount(domain: domain, platform: platform,
-                                           handle: handle, url: url, note: note)
-        dismiss()
-    }
-}
-
 // MARK: - 标记已发布（Sheet）
 
 /// 把草稿标记为已发布：内容已在站点上线后调用，附上帖子 URL。

@@ -341,3 +341,8 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 ### 账号只读身份观测（OPS-4）
 
 `POST /promotion/accounts/session`的`op=verify, accountID`使用账号专用容器打开并关闭临时后台标签。成功返回ok=true与observation：accountID/bindingHash/origin/checkedAt（Unix秒）/identityMatched/source/stableID?/code；失败ok=false及Error前缀诊断，不回退旧成功。所有平台核用户配置的唯一可见身份；Discourse再固定GET会话current用户并返回正整数ID。其他平台仅DOM来源，没有stableID。Agent工具promotionAccountSession的verify返回相同观测（失败为Error文本）；结果不含Cookie/完整接口响应，不批准发布，不持久化。绑定列表verification仍为not-checked。详见[OPS-4报告](OPERATIONS-IDENTITY-VALIDATION.md)。
+
+
+### 运营账号管理
+
+`POST /promotion/accounts/manage`支持list/save/active/unbind/remove；新建拒绝同领域/平台/handle重复，编辑按id并必须传list回执中的revision（Unix秒），资料字段整体替换，清空url/note受支持。停用保留会话Cookie但轮换绑定revision，使旧审阅与观测失效；改领域/平台/handle解绑，删除保留Cookie和发布回执。`GET /panel/snapshot?name=operationsaccounts`离屏展示管理面板。完整参数及边界见[账号管理](OPERATIONS-ACCOUNT-MANAGEMENT.md)。

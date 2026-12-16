@@ -672,3 +672,8 @@ apply请求只使用已生成计划ID和选中entryIDs；服务端不信任UI的
 ### OPS-4账号只读身份观测（2026-12-17）
 
 账号面板/桥/Agent增加verify；Discourse用可见DOM与会话用户ID交叉核对，其他平台明确DOM-only，失败/改绑/解绑不沿用旧证据。Debug构建通过；promotion-identity **25/25（5秒）**，扩充E98 **32/32（19秒）**。真实四平台L3/L4和原七项状态不升级；详见[OPS-4报告](OPERATIONS-IDENTITY-VALIDATION.md)。
+
+
+### 统一账号管理（2026-12-17）
+
+用户要求的账号管理已实现：运营页入口、搜索筛选、资料新增编辑、启停、会话/核验、解绑与确认删除，revision保护与生命周期联动。promotion-accounts **32/32（3秒）**，Debug构建通过，离屏面板与真实偏好隔离核对通过。真实平台能力不据此升级；详见[账号管理报告](OPERATIONS-ACCOUNT-MANAGEMENT.md)。

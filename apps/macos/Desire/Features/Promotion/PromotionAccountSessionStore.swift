@@ -48,6 +48,12 @@ final class PromotionAccountSessionStore: ObservableObject {
         save()
     }
 
+    func invalidateEvidence(_ accountID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.accountID == accountID }) else { return }
+        sessions[index].updatedAt = Date()
+        save()
+    }
+
     /// Explicit data store wins over the current window profile; passing only a
     /// container ID is insufficient because profile stores have higher priority.
     func open(accountID: UUID, url: String? = nil) -> Tab? {

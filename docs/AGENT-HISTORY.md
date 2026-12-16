@@ -1348,3 +1348,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 新增只读账号身份核验Store与内存观测Model；账号面板、桥session verify、Agent同名工具verify接线。显式账号容器，唯一可见DOM核验；Discourse再固定GET会话用户，交叉核用户名与正整数ID，只返回脱敏观测。
 - await后复核绑定/启用状态/origin，同账号并发拒绝，失败不沿用旧成功；临时后台标签关闭，内存观测不持久化、不授权发布、不自动确认stableID映射。其他平台明确DOM-only，旧渠道ready仍非账号身份证据。
 - Debug增量构建通过（原PrivacySettingsSection actor警告，未clean/Release）；promotion-identity **25/25（5秒）**，扩充E98 **32/32（19秒）**；路由/工具目录/本地化/约定/实例寻址/登记检查通过。封闭startup四项、真实偏好不变与退出清理通过。真实平台与自主策略未验证；详见OPERATIONS-IDENTITY-VALIDATION.md。
+
+
+### v0.9.30账号管理增补（2026-12-17，未发版）
+
+- 运营页增加统一账号管理面板，复用原账号台账、隔离会话与身份观测；新建/UUID编辑/搜索筛选/启停/会话/核验/解绑/确认删除。旧仅新建Sheet替换为共享编辑器，旧行直接删除改为管理入口。
+- 保存以revision拒绝过期编辑，保留ID/创建时间/最新指标；身份资料修改解绑，备注和主页可清空。停用轮换本地绑定revision，恢复不复活旧审阅；Cookie与发布回执保留，解绑不等于网站登出。
+- CLI accounts/manage与operationsaccounts离屏快照接线；promotion-accounts **32/32（3秒）**，Debug增量构建通过（原actor警告，未clean/Release）；面板渲染与视觉检查通过。封闭startup与真实偏好不变、实例/假端点清理核对通过。详见OPERATIONS-ACCOUNT-MANAGEMENT.md；真实平台/团队权限/stableID确认映射仍不在本项验证范围。

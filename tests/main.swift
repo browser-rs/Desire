@@ -31607,6 +31607,50 @@ func testWorkflowWebhookCore() {
 }
 testWorkflowWebhookCore()
 
+// ---------- FilterListCore（v0.9.29 ①-1）----------
+
+func testFilterListCore() {
+    check("filter list：名称 trim/折叠空白并校验长度",
+          FilterListCore.validateName("  My   Rules ") == .success("My Rules")
+          && FilterListCore.validateName("   ") == .failure(.nameRequired)
+          && FilterListCore.validateName(String(repeating: "x", count: 61)) == .failure(.nameTooLong))
+    check("filter list：URL 仅允许 http/https",
+          FilterListCore.validateURL("https://Example.com/rules.txt").map { $0.host } == .success("Example.com")
+          && FilterListCore.validateURL("http://127.0.0.1:8080/rules.txt").map { $0.port } == .success(8080)
+          && FilterListCore.validateURL("file:///tmp/rules.txt") == .failure(.invalidURL)
+          && FilterListCore.validateURL("javascript:alert(1)") == .failure(.invalidURL)
+          && FilterListCore.validateURL("https://example.com/a b") == .failure(.invalidURL)
+          && FilterListCore.validateURL("https://user:pass@example.com/rules.txt")
+              == .failure(.credentialsForbidden)
+          && FilterListCore.validateURL("https://example.com/" + String(repeating: "a", count: 2048))
+              == .failure(.urlTooLong))
+    let utf8 = Data("! comment\n##.ad-box\n".utf8)
+    let utf16 = "##.local-ad\n".data(using: .utf16)!
+    let bomUTF8 = Data([0xEF, 0xBB, 0xBF]) + Data("##.bom\n".utf8)
+    check("filter list：本地文本 UTF-8/UTF-16 BOM/UTF-8 BOM",
+          FilterListCore.validateLocalText(utf8).map { $0.contains("#.ad-box") } == .success(true)
+          && FilterListCore.validateLocalText(utf16).map { $0.contains("local-ad") } == .success(true)
+          && FilterListCore.validateLocalText(bomUTF8).map { $0.contains("#.bom") } == .success(true))
+    check("filter list：本地文本拒绝空白/HTML/超大/坏编码",
+          FilterListCore.validateLocalText(Data("   \n".utf8)) == .failure(.emptyFile)
+          && FilterListCore.validateLocalText(Data("<!doctype html><p>x".utf8)) == .failure(.htmlNotAllowed)
+          && FilterListCore.validateLocalText(Data(repeating: 0x41, count: 5 * 1024 * 1024 + 1))
+              == .failure(.fileTooLarge)
+          && FilterListCore.validateLocalText(Data([0x80])) == .failure(.invalidEncoding))
+    let id = FilterListCore.newID()
+    check("filter list：自定义 ID 格式与校验",
+          FilterListCore.isValidID(id)
+          && FilterListCore.isValidID("easylist-china") == false
+          && FilterListCore.isValidID("custom-1234") == false
+          && FilterListCore.isValidID("custom-" + String(repeating: "A", count: 32)) == false)
+    check("filter list：默认名称与文件名消毒",
+          FilterListCore.defaultName(for: URL(string: "https://rules.example.com/x.txt")) == "rules.example.com"
+          && FilterListCore.defaultName(forFileName: "My Rules.txt") == "My Rules"
+          && FilterListCore.sanitizedFileName("../a/b.txt") == "b.txt"
+          && FilterListCore.sanitizedFileName("  ") == "Local list.txt")
+}
+testFilterListCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

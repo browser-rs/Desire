@@ -1196,6 +1196,8 @@ extension AutomationServer {
                     "enabled": list.isEnabled,
                     "updating": list.isUpdating,
                     "source": list.sourceURL.absoluteString,
+                    "custom": list.isCustom,
+                    "kind": list.customKind?.rawValue ?? "builtin",
                 ]
                 if let last = list.lastUpdated { row["lastUpdated"] = ISO.string(from: last) }
                 if let count = list.ruleCount { row["ruleCount"] = count }
@@ -1203,6 +1205,70 @@ extension AutomationServer {
                 return row
             },
         ]
+    }
+
+    /// 自定义过滤列表（v0.9.29 ①-1）：url / path / abp 三选一；校验失败
+    /// ok=false，定义创建成功但编译失败 ok=true, compiled=false, error。
+    static func filterListsCustomAdd(body: [String: Any]) async -> [String: Any] {
+        let store = FilterListStore.shared
+        let name = Self.string(body, "name")
+        let sources = ["url", "path", "abp"].filter { body[$0] != nil }
+        guard sources.count == 1 else {
+            return ["ok": false, "error": "provide exactly one of url, path or abp"]
+        }
+        let result: FilterListCore.AddResult
+        if let rawURL = Self.string(body, "url") {
+            switch FilterListCore.validateURL(rawURL) {
+            case .success(let url):
+                result = await store.addCustomList(name: name, url: url)
+            case .failure(let failure):
+                return ["ok": false, "error": failure.message]
+            }
+        } else if let path = Self.string(body, "path") {
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard let data = try? Data(contentsOf: url) else {
+                return ["ok": false, "error": "could not read file"]
+            }
+            result = await store.importCustomList(name: name, text: data,
+                                                  fileName: url.lastPathComponent)
+        } else if let abp = Self.string(body, "abp") {
+            result = await store.importCustomList(name: name, text: Data(abp.utf8),
+                                                  fileName: "Inline rules.txt")
+        } else {
+            return ["ok": false, "error": "provide exactly one of url, path or abp"]
+        }
+        guard result.created else {
+            return ["ok": false, "error": result.error ?? "could not add filter list"]
+        }
+        var payload: [String: Any] = [
+            "ok": true,
+            "id": result.id,
+            "name": result.name,
+            "kind": result.kind.rawValue,
+            "compiled": result.compiled,
+        ]
+        if let count = result.ruleCount { payload["ruleCount"] = count }
+        if let error = result.error { payload["error"] = error }
+        return payload
+    }
+
+    static func filterListsCustomRemove(id: String) async -> [String: Any] {
+        guard FilterListCore.isValidID(id) else {
+            return ["ok": false, "error": "invalid custom filter list id"]
+        }
+        guard await FilterListStore.shared.removeCustomList(id: id) else {
+            return ["ok": false, "error": "custom filter list not found"]
+        }
+        return ["ok": true, "removed": true]
+    }
+
+    static func filterListsToggle(id: String, enabled: Bool) -> [String: Any] {
+        let store = FilterListStore.shared
+        guard store.lists.contains(where: { $0.id == id }) else {
+            return ["ok": false, "error": "filter list not found"]
+        }
+        store.setEnabled(enabled, for: id)
+        return ["ok": true, "id": id, "enabled": enabled]
     }
 
     /// 直接编译若干条 url-filter 正则（隔离试验用：到底哪种构造 WebKit 不收）。

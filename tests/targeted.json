@@ -2835,6 +2835,18 @@
           "timeout": 300
         }
       ]
+    },
+    "filter-lists-custom": {
+      "what": "自定义过滤列表（URL 订阅/本地导入/ABP 编译/页面隐藏与图片拦截/开关/刷新/删除/编译失败保留/filterlists 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/filter-lists-custom-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

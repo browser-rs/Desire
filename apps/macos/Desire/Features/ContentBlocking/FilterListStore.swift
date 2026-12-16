@@ -26,6 +26,9 @@ class FilterListStore: ObservableObject {
         var ruleCount: Int?
         var isUpdating: Bool = false
         var errorText: String? = nil
+        /// 非 nil = 用户自定义列表（v0.9.29 ①-1）；内置列表为 nil。
+        var customKind: FilterListCore.SourceKind? = nil
+        var isCustom: Bool { customKind != nil }
     }
 
     struct ListMeta: Codable {
@@ -63,6 +66,7 @@ class FilterListStore: ObservableObject {
 
     private var compiled: [String: WKContentRuleList] = [:]
     private var metas: [String: ListMeta] = [:]
+    private var customDefinitions: [FilterListCore.CustomDefinition] = []
 
     private struct WeakController { weak var controller: WKUserContentController? }
     private var registered: [WeakController] = []
@@ -73,6 +77,7 @@ class FilterListStore: ObservableObject {
     /// refreshing one list cancel the other's download mid-flight.
     private var updateTasks: [String: Task<Void, Never>] = [:]
     private let metaKey = "filterLists.meta"
+    private let customKey = "filterLists.custom"
     private nonisolated static let fetchSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         ProxyEnvironment.apply(to: config)
@@ -97,7 +102,10 @@ class FilterListStore: ObservableObject {
 
     private init() {
         metas = DiskStore.load([String: ListMeta].self, key: metaKey) ?? [:]
-        lists = definitions.map { def in
+        customDefinitions = (DiskStore.load([FilterListCore.CustomDefinition].self,
+                                            key: customKey) ?? [])
+            .filter { FilterListCore.isValidID($0.id) }
+        var initial = definitions.map { def in
             var state = def
             if let meta = metas[def.id] {
                 state.isEnabled = meta.enabled
@@ -106,7 +114,36 @@ class FilterListStore: ObservableObject {
             }
             return state
         }
+        for def in customDefinitions {
+            if let state = customListState(def) { initial.append(state) }
+        }
+        lists = initial
         loadCachedCompilations()
+    }
+
+    private func customListState(_ def: FilterListCore.CustomDefinition) -> ListState? {
+        let sourceURL: URL
+        let subtitle: String
+        switch def.kind {
+        case .url:
+            guard let raw = def.url,
+                  case .success(let url) = FilterListCore.validateURL(raw) else { return nil }
+            sourceURL = url
+            subtitle = url.host ?? url.absoluteString
+        case .local:
+            sourceURL = rawFileURL(def.id)
+            let file = def.fileName ?? "Local list.txt"
+            subtitle = String(localized: "Local file") + " · " + file
+        }
+        var state = ListState(id: def.id, name: def.name, subtitle: subtitle,
+                              sourceURL: sourceURL, isEnabled: true,
+                              customKind: def.kind)
+        if let meta = metas[def.id] {
+            state.isEnabled = meta.enabled
+            state.lastUpdated = meta.lastUpdated
+            state.ruleCount = meta.ruleCount
+        }
+        return state
     }
 
     /// Loads rule lists WebKit persisted from previous runs; enabled lists
@@ -183,20 +220,153 @@ class FilterListStore: ObservableObject {
             return
         }
         let sourceURL = lists[i].sourceURL
+        let isLocal = lists[i].customKind == .local
         lists[i].isUpdating = true
         lists[i].errorText = nil
         updateTasks[id]?.cancel()
         updateTasks[id] = Task { [weak self] in
-            await self?.updateList(id: id, sourceURL: sourceURL)
+            if isLocal {
+                await self?.updateLocalList(id: id)
+            } else {
+                await self?.updateList(id: id, sourceURL: sourceURL)
+            }
         }
     }
 
     func updateIfNeeded() {
-        for list in lists where list.isEnabled {
+        for list in lists where list.isEnabled && list.customKind != .local {
             let stale = list.lastUpdated == nil
                 || Date().timeIntervalSince(list.lastUpdated!) >= Self.updateInterval
             if stale { refresh(id: list.id) }
         }
+    }
+
+    // MARK: - 自定义过滤列表（v0.9.29 ①-1）
+
+    @discardableResult
+    func addCustomList(name: String?, url: URL) async -> FilterListCore.AddResult {
+        let validatedName: String
+        switch FilterListCore.validateName(name ?? FilterListCore.defaultName(for: url)) {
+        case .success(let value): validatedName = value
+        case .failure(let failure):
+            return FilterListCore.AddResult(created: false, id: "", name: name ?? "",
+                                            kind: .url, compiled: false, error: failure.message)
+        }
+        guard case .success(let validatedURL) = FilterListCore.validateURL(url.absoluteString) else {
+            return FilterListCore.AddResult(created: false, id: "", name: validatedName,
+                                            kind: .url, compiled: false,
+                                            error: FilterListCore.Failure.invalidURL.message)
+        }
+        let id = FilterListCore.newID()
+        let def = FilterListCore.CustomDefinition(id: id, name: validatedName,
+                                                  kind: .url, url: validatedURL.absoluteString)
+        customDefinitions.append(def)
+        saveCustom()
+        metas[id, default: ListMeta()].enabled = true
+        saveMeta()
+        lists.append(ListState(id: id, name: validatedName,
+                               subtitle: validatedURL.host ?? validatedURL.absoluteString,
+                               sourceURL: validatedURL, isEnabled: true, isUpdating: true,
+                               customKind: .url))
+        await updateList(id: id, sourceURL: validatedURL)
+        let updated = lists.first(where: { $0.id == id })
+        let compiledOK = updated?.errorText == nil && (updated?.ruleCount ?? 0) > 0
+        return FilterListCore.AddResult(
+            created: true, id: id, name: validatedName, kind: .url,
+            compiled: compiledOK, ruleCount: updated?.ruleCount,
+            error: compiledOK ? nil : (updated?.errorText ?? "Compilation failed"))
+    }
+
+    @discardableResult
+    func importCustomList(name: String?, text: Data, fileName: String) async -> FilterListCore.AddResult {
+        let validatedName: String
+        switch FilterListCore.validateName(name ?? FilterListCore.defaultName(forFileName: fileName)) {
+        case .success(let value): validatedName = value
+        case .failure(let failure):
+            return FilterListCore.AddResult(created: false, id: "", name: name ?? "",
+                                            kind: .local, compiled: false, error: failure.message)
+        }
+        let rawText: String
+        switch FilterListCore.validateLocalText(text) {
+        case .success(let value): rawText = value
+        case .failure(let failure):
+            return FilterListCore.AddResult(created: false, id: "", name: validatedName,
+                                            kind: .local, compiled: false, error: failure.message)
+        }
+        let id = FilterListCore.newID()
+        let safeName = FilterListCore.sanitizedFileName(fileName)
+        do {
+            try rawText.write(to: rawFileURL(id), atomically: true, encoding: .utf8)
+        } catch {
+            return FilterListCore.AddResult(created: false, id: "", name: validatedName,
+                                            kind: .local, compiled: false,
+                                            error: "could not write local filter list")
+        }
+        let def = FilterListCore.CustomDefinition(id: id, name: validatedName,
+                                                  kind: .local, fileName: safeName)
+        customDefinitions.append(def)
+        saveCustom()
+        metas[id, default: ListMeta()].enabled = true
+        saveMeta()
+        lists.append(ListState(id: id, name: validatedName,
+                               subtitle: String(localized: "Local file") + " · " + safeName,
+                               sourceURL: rawFileURL(id), isEnabled: true, isUpdating: true,
+                               customKind: .local))
+        await updateLocalList(id: id)
+        let updated = lists.first(where: { $0.id == id })
+        let compiledOK = updated?.errorText == nil && (updated?.ruleCount ?? 0) > 0
+        return FilterListCore.AddResult(
+            created: true, id: id, name: validatedName, kind: .local,
+            compiled: compiledOK, ruleCount: updated?.ruleCount,
+            error: compiledOK ? nil : (updated?.errorText ?? "Compilation failed"))
+    }
+
+    @discardableResult
+    func removeCustomList(id: String) async -> Bool {
+        guard FilterListCore.isValidID(id),
+              customDefinitions.contains(where: { $0.id == id }) else { return false }
+        updateTasks[id]?.cancel()
+        updateTasks[id] = nil
+        removeEverywhere(id: id)
+        await removeStoredList(Self.ruleListIdentifier(id))
+        compiled.removeValue(forKey: Self.ruleListIdentifier(id))
+        try? FileManager.default.removeItem(at: rawFileURL(id))
+        customDefinitions.removeAll { $0.id == id }
+        saveCustom()
+        metas.removeValue(forKey: id)
+        saveMeta()
+        lists.removeAll { $0.id == id }
+        return true
+    }
+
+    private func saveCustom() {
+        DiskStore.save(customDefinitions, key: customKey)
+    }
+
+    private func updateLocalList(id: String) async {
+        guard let data = try? Data(contentsOf: rawFileURL(id)),
+              let text = String(data: data, encoding: .utf8) else {
+            if let i = lists.firstIndex(where: { $0.id == id }) {
+                lists[i].isUpdating = false
+                lists[i].errorText = "Local filter list file is missing"
+            }
+            return
+        }
+        guard let result = await compile(id: id, abp: text) else {
+            if let i = lists.firstIndex(where: { $0.id == id }) {
+                lists[i].isUpdating = false
+                lists[i].errorText = "Compilation failed"
+            }
+            return
+        }
+        install(id: id, compiled: result.list, lastUpdated: Date(),
+                ruleCount: result.count, distribute: true)
+        markMeta(id: id, lastUpdated: Date(), ruleCount: result.count)
+        if let i = lists.firstIndex(where: { $0.id == id }) {
+            lists[i].isUpdating = false
+            lists[i].errorText = nil
+        }
+        Log.contentBlocking.info("local filter list \(id, privacy: .public) compiled — \(result.count) rules")
     }
 
     // MARK: - Update pipeline
@@ -256,14 +426,13 @@ class FilterListStore: ObservableObject {
                               userInfo: [NSLocalizedDescriptionKey: "Source returned an HTML page, not a rule list"])
             }
 
-            guard let compiledList = await compile(id: id, abp: abp) else {
+            guard let result = await compile(id: id, abp: abp) else {
                 throw NSError(domain: "FilterList", code: 2,
                               userInfo: [NSLocalizedDescriptionKey: "Compilation failed"])
             }
             try? abp.write(to: rawFileURL(id), atomically: true, encoding: .utf8)
-            let count = lastAttemptRuleCount ?? 0
-            markMeta(id: id, lastUpdated: Date(), ruleCount: count)
-            return FetchResult(compiled: compiledList, count: count)
+            markMeta(id: id, lastUpdated: Date(), ruleCount: result.count)
+            return FetchResult(compiled: result.list, count: result.count)
         }
     }
 
@@ -347,10 +516,7 @@ class FilterListStore: ObservableObject {
         return (kept.joined(separator: "\n"), dropped)
     }
 
-    /// R2-20：attempt 阶段算好的规则数（updateList 用，免得整表再转一遍）。
-    private var lastAttemptRuleCount: Int?
-
-    private func compile(id: String, abp: String) async -> WKContentRuleList? {
+    private func compile(id: String, abp: String) async -> (list: WKContentRuleList, count: Int)? {
         guard let store = Self.ruleListStore() else {
             Log.contentBlocking.error("filter list \(id, privacy: .public) compile skipped: no content-rule store")
             return nil
@@ -358,13 +524,11 @@ class FilterListStore: ObservableObject {
         let identifier = Self.ruleListIdentifier(id)
         await removeStoredList(identifier)
         if let result = await attempt(store: store, identifier: identifier, abp: abp, includeHiding: true) {
-            lastAttemptRuleCount = result.ruleCount
-            return result.list
+            return (result.list, result.ruleCount)
         }
         await removeStoredList(identifier)
         if let result = await attempt(store: store, identifier: identifier, abp: abp, includeHiding: false) {
-            lastAttemptRuleCount = result.ruleCount
-            return result.list
+            return (result.list, result.ruleCount)
         }
         // 两条路都失败：二分剔除 WebKit 不接受的规则，把剩下的编译出来（自愈）。
         await removeStoredList(identifier)
@@ -376,8 +540,7 @@ class FilterListStore: ObservableObject {
             Log.contentBlocking.error("filter list \(id, privacy: .public) still fails after dropping \(dropped.count, privacy: .public) rule(s)")
             return nil
         }
-        lastAttemptRuleCount = result.ruleCount
-        return result.list
+        return (result.list, result.ruleCount)
     }
 
     // MARK: - Controller distribution

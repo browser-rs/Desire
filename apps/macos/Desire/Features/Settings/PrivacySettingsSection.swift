@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 struct PrivacySettingsStoreSection: View {
@@ -634,10 +636,24 @@ private struct PrivacyDashboardSection: View {
 
 // MARK: - Filter Lists
 
-/// Community ad filter lists (EasyList China / EasyList) with automatic
-/// weekly updates, backed by `FilterListStore`.
-private struct FilterListsSection: View {
-    @ObservedObject var store = FilterListStore.shared
+/// Community ad filter lists (EasyList China / EasyList) + user-defined URL /
+/// local ABP lists, backed by `FilterListStore`.
+struct FilterListsSection: View {
+    @ObservedObject var store: FilterListStore
+    var previewLists: [FilterListStore.ListState]?
+    @State private var showAddURL = false
+    @State private var alertText: String?
+    @State private var pendingRemove: FilterListStore.ListState?
+
+    init(store: FilterListStore = .shared,
+         previewLists: [FilterListStore.ListState]? = nil) {
+        self.store = store
+        self.previewLists = previewLists
+    }
+
+    private var displayLists: [FilterListStore.ListState] {
+        previewLists ?? store.lists
+    }
 
     var body: some View {
         SettingsSection(
@@ -646,27 +662,79 @@ private struct FilterListsSection: View {
             icon: "shield.lefthalf.filled"
         ) {
             VStack(spacing: 0) {
-                ForEach(store.lists) { list in
-                    SettingsToggleRow(
-                        list.name,
-                        subtitle: statusLine(for: list),
-                        systemImage: "list.bullet.rectangle",
-                        isOn: Binding(
-                            get: { list.isEnabled },
-                            set: { store.setEnabled($0, for: list.id) }
+                if previewLists == nil {
+                    SettingsRow(
+                        String(localized: "Add Filter List"),
+                        subtitle: String(localized: "Subscribe to a URL or import a local .txt / .abp file."),
+                        systemImage: "plus.circle"
+                    ) {
+                        Menu {
+                            Button(String(localized: "From URL…")) { showAddURL = true }
+                            Button(String(localized: "Import File…")) { importLocalFile() }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 12, weight: .semibold))
+                                .frame(width: 26, height: 24)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help(String(localized: "Add a custom filter list"))
+                        .accessibilityIdentifier("filters.add")
+                    }
+                    SettingsRowDivider()
+                }
+
+                ForEach(displayLists) { list in
+                    if list.isCustom {
+                        SettingsRow(
+                            list.name,
+                            subtitle: statusLine(for: list),
+                            systemImage: "shield.lefthalf.filled"
+                        ) {
+                            HStack(spacing: 8) {
+                                Toggle("", isOn: Binding(
+                                    get: { list.isEnabled },
+                                    set: { store.setEnabled($0, for: list.id) }
+                                ))
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .accessibilityLabel(Text(list.name))
+                                Button {
+                                    pendingRemove = list
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.red)
+                                        .frame(width: 24, height: 24)
+                                }
+                                .buttonStyle(.plain)
+                                .help(String(localized: "Remove filter list"))
+                                .accessibilityIdentifier("filters.custom.delete.\(list.id)")
+                            }
+                        }
+                    } else {
+                        SettingsToggleRow(
+                            list.name,
+                            subtitle: statusLine(for: list),
+                            systemImage: "list.bullet.rectangle",
+                            isOn: Binding(
+                                get: { list.isEnabled },
+                                set: { store.setEnabled($0, for: list.id) }
+                            )
                         )
-                    )
+                    }
                     SettingsRowDivider()
                 }
 
                 HStack {
                     Button("立即更新全部") {
-                        for list in store.lists where list.isEnabled {
+                        for list in displayLists where list.isEnabled {
                             store.refresh(id: list.id, force: true)
                         }
                     }
-                    .disabled(!store.lists.contains(where: { $0.isEnabled && !$0.isUpdating }))
-                    if store.lists.contains(where: { $0.isUpdating }) {
+                    .disabled(!displayLists.contains(where: { $0.isEnabled && !$0.isUpdating }))
+                    if displayLists.contains(where: { $0.isUpdating }) {
                         ProgressView()
                             .controlSize(.small)
                     }
@@ -677,6 +745,63 @@ private struct FilterListsSection: View {
                 }
                 .padding(.top, 8)
             }
+        }
+        .sheet(isPresented: $showAddURL) {
+            AddCustomFilterURLSheet()
+        }
+        .alert(String(localized: "Could not add filter list"), isPresented: Binding(
+            get: { alertText != nil },
+            set: { if !$0 { alertText = nil } })) {
+            Button(String(localized: "OK"), role: .cancel) { alertText = nil }
+        } message: {
+            Text(alertText ?? "")
+        }
+        .confirmationDialog(
+            String(localized: "Remove custom filter list?"),
+            isPresented: Binding(get: { pendingRemove != nil },
+                                 set: { if !$0 { pendingRemove = nil } }),
+            titleVisibility: .visible
+        ) {
+            if let list = pendingRemove {
+                Button(String(localized: "Remove"), role: .destructive) {
+                    let id = list.id
+                    pendingRemove = nil
+                    Task { @MainActor in
+                        if await store.removeCustomList(id: id) {
+                            alertText = nil
+                        } else {
+                            alertText = String(localized: "Could not remove filter list")
+                        }
+                    }
+                }
+            }
+            Button(String(localized: "Cancel"), role: .cancel) { pendingRemove = nil }
+        } message: {
+            Text(String(localized: "This removes the list and its compiled rules."))
+        }
+    }
+
+    private func importLocalFile() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.plainText, UTType(filenameExtension: "abp") ?? .plainText]
+        guard panel.runModal() == .OK else { return }
+        let urls = panel.urls
+        Task { @MainActor in
+            var errors: [String] = []
+            for url in urls {
+                guard let data = try? Data(contentsOf: url) else {
+                    errors.append("\(url.lastPathComponent): could not read file")
+                    continue
+                }
+                let result = await store.importCustomList(
+                    name: nil, text: data, fileName: url.lastPathComponent)
+                if !result.created, let error = result.error {
+                    errors.append("\(url.lastPathComponent): \(error)")
+                }
+            }
+            if !errors.isEmpty { alertText = errors.joined(separator: "\n") }
         }
     }
 

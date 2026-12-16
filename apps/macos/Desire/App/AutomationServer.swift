@@ -959,7 +959,10 @@ final class AutomationServer {
         ep("POST", "/agent/open", "Load a conversation into the live agent panel (crash-recovery: open the interrupted one before /agent/resume)", params: ["conversationId:uuid"], example: #"-d '{"conversationId":"…"}'"#)
         ep("POST", "/agent/rerun-step", "Re-run ONE failed/denied tool call of the live conversation with its original arguments; result is appended as a fresh assistant+tool pair, optional continue=true resumes the model", params: ["callId:string", "continue?:bool"], example: #"-d '{"callId":"call_abc","continue":false}'"#)
         ep("POST", "/agent/feedback", "Rate an assistant message (thumbs up/down); persisted with the conversation", params: ["messageId:string", "vote:up|down|none"], example: #"-d '{"messageId":"…","vote":"up"}'"#)
-        ep("GET", "/filters", "Community filter lists state (enabled, lastUpdated, ruleCount, error)", example: "…/filters")
+        ep("GET", "/filters", "Community + custom filter lists state (enabled, lastUpdated, ruleCount, error, custom, kind)", example: "…/filters")
+        ep("POST", "/filters/custom", "Add a custom filter list from a URL (http/https), a local .txt/.abp file path, or inline abp text (exactly one of url/path/abp); validation failure returns ok=false, compile failure keeps the definition with ok=true, compiled=false, error", params: ["name?:string", "url?:string", "path?:string", "abp?:string"], example: #"-d '{"name":"Company Rules","url":"http://127.0.0.1:8080/rules.txt"}'"#)
+        ep("POST", "/filters/custom/remove", "Remove a custom filter list (only its compiled rules + cached file; built-ins rejected)", params: ["id:string"], example: #"-d '{"id":"custom-…"}'"#)
+        ep("POST", "/filters/toggle", "Enable or disable any filter list (built-in or custom)", params: ["id:string", "enabled:bool"], example: #"-d '{"id":"custom-…","enabled":false}'"#)
         ep("GET", "/safebrowsing", "Phishing protection (Safe Browsing): enabled, health (off|notReady|ready|stale), per-source snapshots, whitelist, lastWarning. POST actions: refresh | enable | disable | fixture {domains:[registered domains], ageDays?} | clearFixture | proceed {domain} | clearWarnings | check {url} → verdict | revoke {domain}", example: #"-d '{"action":"fixture","domains":["bad.co.uk"]}'"#)
         ep("POST", "/filters/probe", "Convert ABP lines to content-blocker JSON and compile them, reporting per-line errors", params: ["abp:string (one rule per line)", "includeHiding?:bool"], example: #"-d '{"abp":"/web_ads/*$image"}'"#)
         ep("POST", "/filters/refresh", "Re-download + compile filter lists", params: ["id?:string", "force?:bool"], example: "-d '{}'")
@@ -6671,6 +6674,15 @@ case ("GET", "/state"):
                 return try Self.json(status)
             case ("GET", "/filters"):
                 return try Self.json(Self.filterLists())
+            case ("POST", "/filters/custom"):
+                return try Self.json(await Self.filterListsCustomAdd(body: body))
+            case ("POST", "/filters/custom/remove"):
+                return try Self.json(await Self.filterListsCustomRemove(id: Self.string(body, "id") ?? ""))
+            case ("POST", "/filters/toggle"):
+                return try Self.json(Self.filterListsToggle(
+                    id: Self.string(body, "id") ?? "",
+                    enabled: (body["enabled"] as? Bool) ?? false
+                ))
             case ("POST", "/filters/probe"):
                 if let regexes = body["regexes"] as? [String] {
                     return try await Self.json(Self.filterProbeRegexes(regexes))
@@ -11415,6 +11427,54 @@ case ("GET", "/state"):
             let path = StorageRoot.directory.appendingPathComponent("workflowwebhook-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "enabled": true, "inputs": 2,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "filterlists" {
+            // 过滤列表节（v0.9.29 ①-1）：内置 + URL 自定义 + Local 自定义夹具。
+            let now = Date()
+            let lists: [FilterListStore.ListState] = [
+                FilterListStore.ListState(
+                    id: "easylist-china", name: "EasyList China",
+                    subtitle: "中文广告过滤（国内网站）",
+                    sourceURL: URL(string: "https://easylist-downloads.adblockplus.org/easylistchina.txt")!,
+                    isEnabled: true, lastUpdated: now, ruleCount: 12_345),
+                FilterListStore.ListState(
+                    id: "custom-0123456789abcdef0123456789abcdef",
+                    name: "Company Rules", subtitle: "rules.example.com",
+                    sourceURL: URL(string: "https://rules.example.com/rules.txt")!,
+                    isEnabled: true, lastUpdated: now, ruleCount: 2, customKind: .url),
+                FilterListStore.ListState(
+                    id: "custom-fedcba9876543210fedcba9876543210",
+                    name: "Local Rules", subtitle: "Local file · local-rules.txt",
+                    sourceURL: URL(fileURLWithPath: "/tmp/local-rules.txt"),
+                    isEnabled: false, customKind: .local),
+            ]
+            let size = NSSize(width: max(400, width ?? 560), height: max(300, height ?? 400))
+            let hostView = NSHostingView(
+                rootView: AnyView(FilterListsSection(previewLists: lists))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("filterlists-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "lists": lists.count, "custom": 2,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "downloadhistory" {

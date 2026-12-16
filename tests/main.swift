@@ -33139,6 +33139,219 @@ func testApprovalPolicyTransferCore() {
 }
 testApprovalPolicyTransferCore()
 
+// ---------- VideoMixSnapshotCore / Project 混音方案（v0.9.30 ⑤-1）----------
+
+func testVideoMixSnapshotCore() {
+    // 名称/捕获校验。
+    check("混音方案：名称清洗/空/超长拒绝",
+          VideoMixSnapshotCore.validatedName("  Dialogue   Focus  ") == .success("Dialogue Focus")
+              && VideoMixSnapshotCore.validatedName("   ") == .failure(.nameRequired)
+              && VideoMixSnapshotCore.validatedName(String(repeating: "x", count: 61))
+                  == .failure(.nameTooLong)
+              && VideoMixSnapshotCore.validatedName("A\u{0}B") == .success("A B"))
+    let voiceID = UUID(), musicID = UUID(), textID = UUID(), videoID = UUID()
+    var project = TimelineCore.Project(tracks: [
+        TimelineCore.Track(id: textID, kind: .text, name: "文字"),
+        TimelineCore.Track(id: voiceID, kind: .audio, name: "对白", muted: true,
+                           solo: true, gainDB: -3),
+        TimelineCore.Track(id: musicID, kind: .audio, name: "音乐", muted: false,
+                           solo: nil, gainDB: 0),
+        TimelineCore.Track(id: videoID, kind: .video, name: "画面", muted: false,
+                           solo: false, gainDB: 6),
+    ])
+    let captured = VideoMixSnapshotCore.captureTrackStates(project: project)
+    check("混音方案：只捕获 audio/video 轨并归一 solo/gain（忽略 text）",
+          captured.count == 3
+              && captured.first(where: { $0.trackID == voiceID })
+                  == VideoMixTrackState(trackID: voiceID, muted: true, solo: true, gainDB: -3)
+              && captured.first(where: { $0.trackID == musicID })
+                  == VideoMixTrackState(trackID: musicID, muted: false, solo: false, gainDB: 0)
+              && captured.first(where: { $0.trackID == videoID })
+                  == VideoMixTrackState(trackID: videoID, muted: false, solo: false, gainDB: 6)
+              && !captured.contains(where: { $0.trackID == textID }))
+
+    // 保存/同名/上限/更新/重命名/删除。
+    let saved = VideoMixSnapshotCore.saveSnapshot(
+        project: project, name: "Mix A", now: Date(timeIntervalSince1970: 100))
+    var collection = VideoMixSnapshotCollection()
+    var snapA = VideoMixSnapshot(name: "placeholder", createdAt: Date(), tracks: [])
+    if case .success(let result) = saved {
+        snapA = result.snapshot
+        project = result.project
+        collection = result.project.mixSnapshots ?? collection
+        check("混音方案：保存方案进入 Project.mixSnapshots 并保持轨道设置",
+              result.snapshot.name == "Mix A" && result.snapshot.tracks.count == 3
+                  && project.mixSnapshots?.snapshots.count == 1
+                  && result.snapshot.createdAt == Date(timeIntervalSince1970: 100))
+    } else { check("混音方案：保存方案进入 Project.mixSnapshots 并保持轨道设置", false) }
+    var duplicateRejected = false
+    if case .failure(.duplicateName) = VideoMixSnapshotCore.saveSnapshot(
+        project: project, name: "Mix A") { duplicateRejected = true }
+    check("混音方案：同名不自动覆盖", duplicateRejected)
+    var manyProject = project
+    for index in 2...12 {
+        guard case .success(let result) = VideoMixSnapshotCore.saveSnapshot(
+            project: manyProject, name: "Mix \(index)") else { break }
+        manyProject = result.project
+    }
+    var tooManyRejected = false
+    if case .failure(.tooManySnapshots) = VideoMixSnapshotCore.saveSnapshot(
+        project: manyProject, name: "Mix 13") { tooManyRejected = true }
+    check("混音方案：最多 12 个，超限拒绝",
+          manyProject.mixSnapshots?.snapshots.count == 12 && tooManyRejected)
+    var updatedProject = project
+    updatedProject.tracks[1].gainDB = 0
+    updatedProject.tracks[1].solo = nil
+    updatedProject.tracks[1].muted = false
+    if case .success(let updated) = VideoMixSnapshotCore.saveSnapshot(
+        project: updatedProject, name: "Mix A Renamed", replacingID: snapA.id) {
+        let snapshot = updated.project.mixSnapshots?.snapshots.first(where: { $0.id == snapA.id })
+        check("混音方案：显式 replacingID 更新同名方案且保留 id/createdAt",
+              snapshot?.name == "Mix A Renamed"
+                  && snapshot?.createdAt == snapA.createdAt
+                  && snapshot?.tracks.first(where: { $0.trackID == voiceID })?.muted == false)
+    } else { check("混音方案：显式 replacingID 更新同名方案且保留 id/createdAt", false) }
+    if case .success(let renamed) = VideoMixSnapshotCore.renameSnapshot(
+        project: project, snapshotID: snapA.id, name: "Mix B") {
+        check("混音方案：重命名更新名字且同名校验",
+              renamed.mixSnapshots?.snapshots.first?.name == "Mix B"
+                  && VideoMixSnapshotCore.renameSnapshot(project: renamed, snapshotID: snapA.id,
+                                                         name: "Mix B") == .success(renamed))
+    } else { check("混音方案：重命名更新名字且同名校验", false) }
+    check("混音方案：未知 ID 删除/重命名拒绝",
+          VideoMixSnapshotCore.removeSnapshot(project: project, snapshotID: UUID())
+              == .failure(.snapshotNotFound)
+              && VideoMixSnapshotCore.renameSnapshot(project: project, snapshotID: UUID(),
+                                                     name: "X") == .failure(.snapshotNotFound))
+    if case .success(let removed) = VideoMixSnapshotCore.removeSnapshot(
+        project: project, snapshotID: snapA.id) {
+        check("混音方案：删除最后一个方案后 mixSnapshots 归一为 nil", removed.mixSnapshots == nil)
+    } else { check("混音方案：删除最后一个方案后 mixSnapshots 归一为 nil", false) }
+
+    // 应用：匹配 UUID、缺失/新轨/text 忽略、false/0 归一、无变化/坏增益。
+    var applyProject = project
+    applyProject.tracks[1].muted = true
+    applyProject.tracks[1].solo = true
+    applyProject.tracks[1].gainDB = -3
+    applyProject.tracks[3].solo = true
+    applyProject.tracks[3].gainDB = 6
+    let missingID = UUID()
+    let mixed = VideoMixSnapshot(name: "Apply Mix", tracks: [
+        VideoMixTrackState(trackID: voiceID, muted: false, solo: false, gainDB: 0),
+        VideoMixTrackState(trackID: textID, muted: true, solo: true, gainDB: -12),
+        VideoMixTrackState(trackID: musicID, muted: true, solo: false, gainDB: 12),
+        VideoMixTrackState(trackID: missingID, muted: false, solo: true, gainDB: 0),
+        VideoMixTrackState(trackID: videoID, muted: false, solo: false, gainDB: 0),
+    ])
+    applyProject.mixSnapshots = VideoMixSnapshotCollection(snapshots: [mixed])
+    if case .success(let applied) = VideoMixSnapshotCore.applySnapshot(
+        project: applyProject, snapshotID: mixed.id) {
+        let p = applied.project
+        let voice = p.tracks.first(where: { $0.id == voiceID })
+        let music = p.tracks.first(where: { $0.id == musicID })
+        let video = p.tracks.first(where: { $0.id == videoID })
+        let text = p.tracks.first(where: { $0.id == textID })
+        check("混音方案：应用按 UUID 改 muted/solo/gain，false/0 规范回 nil",
+              applied.appliedTrackIDs == [voiceID, musicID, videoID]
+                  && applied.missingTrackIDs == [missingID]
+                  && applied.ignoredTrackIDs == [textID]
+                  && applied.unchangedCount == 0
+                  && voice?.muted == false && voice?.solo == nil && voice?.gainDB == nil
+                  && music?.muted == true && music?.solo == nil && music?.gainDB == 12
+                  && video?.muted == false && video?.solo == nil && video?.gainDB == nil
+                  && text?.muted == false && text?.solo == nil && p.tracks.count == 4
+                  && !p.tracks.contains(where: { $0.id == missingID }))
+        let again = VideoMixSnapshotCore.applySnapshot(project: p, snapshotID: mixed.id)
+        if case .success(let noop) = again {
+            check("混音方案：再次应用无变化不修改 Project（Store 不新增 undo）",
+                  noop.appliedTrackIDs.isEmpty && noop.project == p
+                      && noop.unchangedCount == 3 && noop.missingTrackIDs == [missingID]
+                      && noop.ignoredTrackIDs == [textID])
+        } else { check("混音方案：再次应用无变化不修改 Project（Store 不新增 undo）", false) }
+        // 缺失 solo 轨后由剩余轨重算 anySolo/audible（不残留幽灵 solo）。
+        let remainingSoloProject = TimelineCore.Project(tracks: [
+            TimelineCore.Track(kind: .audio, name: "A", muted: false, solo: nil, gainDB: nil),
+            TimelineCore.Track(kind: .audio, name: "B", muted: true, solo: nil, gainDB: nil),
+        ])
+        let soloState = VideoMixSnapshot(name: "Solo Missing", tracks: [
+            VideoMixTrackState(trackID: remainingSoloProject.tracks[0].id,
+                               muted: false, solo: false, gainDB: 0),
+            VideoMixTrackState(trackID: remainingSoloProject.tracks[1].id,
+                               muted: true, solo: false, gainDB: 0),
+            VideoMixTrackState(trackID: UUID(), muted: false, solo: true, gainDB: 0),
+        ])
+        var soloProject = remainingSoloProject
+        soloProject.mixSnapshots = VideoMixSnapshotCollection(snapshots: [soloState])
+        if case .success(let result) = VideoMixSnapshotCore.applySnapshot(
+            project: soloProject, snapshotID: soloState.id) {
+            let anySolo = AudioMixCore.anySolo(in: result.project)
+            check("混音方案：缺失 solo 轨后按剩余轨重算 anySolo/audible",
+                  !anySolo
+                      && AudioMixCore.isAudible(track: result.project.tracks[0], anySolo: anySolo)
+                      && !AudioMixCore.isAudible(track: result.project.tracks[1], anySolo: anySolo)
+                      && result.missingTrackIDs.count == 1)
+        } else { check("混音方案：缺失 solo 轨后按剩余轨重算 anySolo/audible", false) }
+    } else { check("混音方案：应用按 UUID 改 muted/solo/gain，false/0 规范回 nil", false) }
+
+    let badSnapshot = VideoMixSnapshot(name: "Bad Gain", tracks: [
+        VideoMixTrackState(trackID: voiceID, muted: false, solo: false, gainDB: 99),
+    ])
+    var badProject = project
+    badProject.mixSnapshots = VideoMixSnapshotCollection(snapshots: [badSnapshot])
+    let badApply = VideoMixSnapshotCore.applySnapshot(project: badProject, snapshotID: badSnapshot.id)
+    check("混音方案：坏增益整次拒绝不部分写",
+          badApply == .failure(.invalidGain(voiceID))
+              && badProject.tracks.first(where: { $0.id == voiceID })?.gainDB == -3)
+
+    // Project Codable 兼容：旧文件缺 mixSnapshots；未知版本/坏项 opaque 原位保留。
+    if let oldData = #"{"title":"Old","tracks":[]}"#.data(using: .utf8),
+       let old = try? JSONDecoder().decode(TimelineCore.Project.self, from: oldData) {
+        check("混音方案：旧工程缺 mixSnapshots 解码为 nil", old.mixSnapshots == nil
+              && old.title == "Old" && old.tracks.isEmpty)
+    } else { check("混音方案：旧工程缺 mixSnapshots 解码为 nil", false) }
+    let goodSnapshot = VideoMixSnapshot(
+        id: UUID(), name: "v1 Good", createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+        tracks: [VideoMixTrackState(trackID: voiceID, muted: true, solo: false, gainDB: -6)])
+    let futureRaw = JSONValue.object([
+        "schemaVersion": .number(2),
+        "id": .string("future-id"),
+        "name": .string("Future"),
+    ])
+    let badRaw = JSONValue.object([
+        "schemaVersion": .number(1),
+        "id": .string(UUID().uuidString),
+        "name": .string("Bad Gain Snapshot"),
+        "createdAt": .number(0),
+        "tracks": .array([.object([
+            "trackID": .string(voiceID.uuidString),
+            "gainDB": .number(99),
+        ])]),
+    ])
+    var mixedProject = project
+    mixedProject.mixSnapshots = VideoMixSnapshotCollection(entries: [
+        .snapshot(goodSnapshot), .opaque(futureRaw), .opaque(badRaw),
+    ])
+    if let data = try? JSONEncoder().encode(mixedProject),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data),
+       let collection = back.mixSnapshots {
+        var opaqueMatches = false
+        if case .opaque(let firstOpaque) = collection.entries[1], firstOpaque == futureRaw {
+            opaqueMatches = true
+        }
+        check("混音方案：Project 往返保留合法方案与未知/坏 opaque 项（不丢顺序/不失败）",
+              collection.snapshots.map(\.id) == [goodSnapshot.id]
+                  && collection.opaqueCount == 2
+                  && collection.entries.count == 3 && opaqueMatches)
+        if let encoded = try? JSONEncoder().encode(back),
+           let text = String(data: encoded, encoding: .utf8) {
+            check("混音方案：未知版本 opaque 在重新编码中保留原字段",
+                  text.contains("future-id") && text.contains("\"schemaVersion\":2")
+                      && text.contains("\"mixSnapshots\""))
+        } else { check("混音方案：未知版本 opaque 在重新编码中保留原字段", false) }
+    } else { check("混音方案：Project 往返保留合法方案与未知/坏 opaque 项（不丢顺序/不失败）", false) }
+}
+testVideoMixSnapshotCore()
+
 testWorkflowInputTypedCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

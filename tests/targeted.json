@@ -2955,6 +2955,18 @@
           "timeout": 300
         }
       ]
+    },
+    "video-mix-snapshots": {
+      "what": "VideoPro 轨道混音快照（v0.9.30 ⑤-1）：保存/更新/重命名/删除/应用、同名不覆盖、只捕获 audio/video 轨、缺失轨计数/新轨保持/false-0 归 nil、无变化不新增 undo、一步 undo 并保留方案、导出频段验证、工程保存重开与未知版本/坏增益 opaque 原位保留、旧工程兼容、videomixsnapshots 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-mix-snapshots-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

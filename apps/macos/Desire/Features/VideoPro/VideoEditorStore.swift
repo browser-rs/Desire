@@ -1112,6 +1112,63 @@ final class VideoEditorStore: ObservableObject {
         commit(TimelineCore.setTrackGainDB(project, trackID: trackID, gainDB: gainDB))
     }
 
+    // MARK: - 轨道混音方案（v0.9.30 ⑤-1）
+
+    var mixSnapshots: [VideoMixSnapshot] {
+        project.mixSnapshots?.snapshots ?? []
+    }
+
+    var ignoredMixSnapshotCount: Int {
+        project.mixSnapshots?.opaqueCount ?? 0
+    }
+
+    /// 保存当前 audio/video 轨混音为命名方案；无 replacingID 重名拒绝，
+    /// 显式 replacingID 更新已有方案。一次 commit/undo，随工程保存。
+    @discardableResult
+    func saveMixSnapshot(named name: String, replacingID: UUID? = nil,
+                         now: Date = Date()) -> Result<VideoMixSnapshot, VideoMixSnapshotCore.Failure> {
+        switch VideoMixSnapshotCore.saveSnapshot(project: project, name: name,
+                                                 replacingID: replacingID, now: now) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let result):
+            if result.project != project { commit(result.project) }
+            return .success(result.snapshot)
+        }
+    }
+
+    @discardableResult
+    func renameMixSnapshot(id: UUID, name: String) -> Result<Void, VideoMixSnapshotCore.Failure> {
+        switch VideoMixSnapshotCore.renameSnapshot(project: project, snapshotID: id, name: name) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let updated):
+            if updated != project { commit(updated) }
+            return .success(())
+        }
+    }
+
+    @discardableResult
+    func removeMixSnapshot(id: UUID) -> Result<Void, VideoMixSnapshotCore.Failure> {
+        switch VideoMixSnapshotCore.removeSnapshot(project: project, snapshotID: id) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let updated):
+            if updated != project { commit(updated) }
+            return .success(())
+        }
+    }
+
+    /// 应用方案：先整表校验，再一次 commit/undo；无变化不新增 undo。
+    @discardableResult
+    func applyMixSnapshot(id: UUID) -> Result<VideoMixSnapshotCore.ApplyResult, VideoMixSnapshotCore.Failure> {
+        switch VideoMixSnapshotCore.applySnapshot(project: project, snapshotID: id) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let result):
+            if result.project != project { commit(result.project) }
+            return .success(result)
+        }
+    }
+
     /// 旋转选中片段（turns 步进）。
     func rotateSelected(_ turns: Int) {
         guard let selectedClipID else { return }

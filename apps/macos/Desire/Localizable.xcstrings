@@ -169527,6 +169527,390 @@
           }
         }
       }
+    },
+    "%lld missing track(s) will be skipped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将跳过 %lld 条缺失轨"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將略過 %lld 條缺少的軌道"
+          }
+        }
+      }
+    },
+    "%lld unsupported snapshot item(s) are kept read-only and ignored.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 个不支持的快照条目已只读保留并忽略。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 個不支援的快照項目已唯讀保留並忽略。"
+          }
+        }
+      }
+    },
+    "Applied %lld track(s) — %lld unchanged, %lld missing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已应用 %lld 条轨道——%lld 条未变，%lld 条缺失。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已套用 %lld 條軌道——%lld 條未變，%lld 條缺少。"
+          }
+        }
+      }
+    },
+    "Current mix already matches this snapshot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前混音已与此方案一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前混音已與此方案一致。"
+          }
+        }
+      }
+    },
+    "Delete mix snapshot?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除混音方案？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除混音方案？"
+          }
+        }
+      }
+    },
+    "Missing track · %@ · skipped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺失轨道 · %@ · 已跳过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少的軌道 · %@ · 已略過"
+          }
+        }
+      }
+    },
+    "Mix Snapshots": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混音方案"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混音方案"
+          }
+        }
+      }
+    },
+    "Mix Snapshots…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混音方案…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混音方案…"
+          }
+        }
+      }
+    },
+    "No changes — %lld track(s) already match, %lld missing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无变化——%lld 条轨道已一致，%lld 条缺失。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無變化——%lld 條軌道已一致，%lld 條缺少。"
+          }
+        }
+      }
+    },
+    "No mix snapshots saved in this project.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工程尚未保存混音方案。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工程尚未儲存混音方案。"
+          }
+        }
+      }
+    },
+    "Remove “%@” from this project? This is one undo step.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从工程中移除“%@”？此操作可一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從工程中移除「%@」？此操作可一步復原。"
+          }
+        }
+      }
+    },
+    "Save Current Mix…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存当前混音…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存目前混音…"
+          }
+        }
+      }
+    },
+    "Save and restore track mute, solo and gain mixes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存和恢复轨道的静音、独奏与增益混音"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存和還原軌道的靜音、獨奏與增益混音"
+          }
+        }
+      }
+    },
+    "Save the current track mute, solo and gain settings as a named project snapshot. Applying a snapshot is one undo step and never copies clips, effects or audio files.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将当前轨道静音、独奏与增益设置保存为命名工程方案。应用方案只占一步撤销，绝不复制片段、效果或音频文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將目前軌道靜音、獨奏與增益設定儲存為命名工程方案。套用方案只佔一步復原，絕不複製片段、效果或音訊檔案。"
+          }
+        }
+      }
+    },
+    "Saved %@ · %lld tracks, %lld missing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存于 %@ · %lld 条轨道，%lld 条缺失"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存於 %@ · %lld 條軌道，%lld 條缺少"
+          }
+        }
+      }
+    },
+    "Saved current mix as a snapshot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将当前混音保存为方案。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將目前混音儲存為方案。"
+          }
+        }
+      }
+    },
+    "Snapshot deleted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案已删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案已刪除。"
+          }
+        }
+      }
+    },
+    "Snapshot name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案名稱"
+          }
+        }
+      }
+    },
+    "Snapshot renamed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案已重命名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案已重新命名。"
+          }
+        }
+      }
+    },
+    "Update from Current Mix": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用当前混音更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以目前混音更新"
+          }
+        }
+      }
+    },
+    "Updated snapshot from the current mix.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用当前混音更新方案。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已以目前混音更新方案。"
+          }
+        }
+      }
+    },
+    "gain %@→%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增益 %@→%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增益 %@→%@"
+          }
+        }
+      }
+    },
+    "muted %@→%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静音 %@→%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靜音 %@→%@"
+          }
+        }
+      }
+    },
+    "solo %@→%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独奏 %@→%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獨奏 %@→%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreFoundation
 import Foundation
 import os
 
@@ -433,6 +434,8 @@ enum VideoProCommands {
                         "type": (store.project.tracks.flatMap(\.clips).first { $0.id == right }?.incomingTransition ?? .dissolve).rawValue]
             case "track":
                 return try trackOp(body, store: store)
+            case "mixsnapshot":
+                return try mixSnapshotOp(body, store: store)
             case "play":
                 if let seek = Self.number(body["seek"]) {
                     store.setPlayhead(max(0, seek))
@@ -745,7 +748,7 @@ enum VideoProCommands {
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple", "smartcut", "scopes",
         "autoreframe",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
-        "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
+        "track", "mixsnapshot", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "subtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
         "recipe", "exportsegments", "exportanimation", "exportframes",
@@ -2542,6 +2545,97 @@ enum VideoProCommands {
         }
     }
 
+    // MARK: - 轨道混音方案（v0.9.30 ⑤-1）
+
+    private static func mixSnapshotDict(_ snapshot: VideoMixSnapshot) -> [String: Any] {
+        ["id": snapshot.id.uuidString,
+         "name": snapshot.name,
+         "createdAt": ISO.string(from: snapshot.createdAt),
+         "schemaVersion": snapshot.schemaVersion,
+         "tracks": snapshot.tracks.map { state -> [String: Any] in
+             ["trackID": state.trackID.uuidString,
+              "muted": state.muted,
+              "solo": state.solo,
+              "gainDB": state.gainDB]
+         }]
+    }
+
+    private static func mixSnapshotOp(_ body: [String: Any],
+                                      store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        let rawID = body["id"] ?? body["snapshotID"]
+        func parseID() throws -> UUID {
+            guard let text = rawID as? String, let id = UUID(uuidString: text) else {
+                throw VideoProError(message: "mixsnapshot needs id (UUID)")
+            }
+            return id
+        }
+        switch op {
+        case "list":
+            return ["ok": true,
+                    "snapshots": store.mixSnapshots.map(mixSnapshotDict),
+                    "ignoredCount": store.ignoredMixSnapshotCount]
+        case "save":
+            guard let name = body["name"] as? String else {
+                throw VideoProError(message: "mixsnapshot save needs name")
+            }
+            var replacing: UUID?
+            if rawID != nil, !(rawID is NSNull) {
+                replacing = try parseID()
+            }
+            switch store.saveMixSnapshot(named: name, replacingID: replacing) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success(let snapshot):
+                return ["ok": true,
+                        "snapshot": mixSnapshotDict(snapshot),
+                        "count": store.mixSnapshots.count,
+                        "ignoredCount": store.ignoredMixSnapshotCount]
+            }
+        case "apply":
+            let id = try parseID()
+            switch store.applyMixSnapshot(id: id) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success(let result):
+                return ["ok": true,
+                        "applied": result.appliedTrackIDs.count,
+                        "appliedTrackIDs": result.appliedTrackIDs.map(\.uuidString),
+                        "missingTrackIDs": result.missingTrackIDs.map(\.uuidString),
+                        "ignoredTrackIDs": result.ignoredTrackIDs.map(\.uuidString),
+                        "unchangedCount": result.unchangedCount,
+                        "count": store.mixSnapshots.count,
+                        "ignoredCount": store.ignoredMixSnapshotCount]
+            }
+        case "rename":
+            let id = try parseID()
+            guard let name = body["name"] as? String else {
+                throw VideoProError(message: "mixsnapshot rename needs name")
+            }
+            switch store.renameMixSnapshot(id: id, name: name) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success:
+                let snapshot = store.mixSnapshots.first(where: { $0.id == id })
+                var row: [String: Any] = ["ok": true, "count": store.mixSnapshots.count]
+                if let snapshot { row["snapshot"] = mixSnapshotDict(snapshot) }
+                return row
+            }
+        case "remove":
+            let id = try parseID()
+            switch store.removeMixSnapshot(id: id) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success:
+                return ["ok": true, "removed": true,
+                        "count": store.mixSnapshots.count,
+                        "ignoredCount": store.ignoredMixSnapshotCount]
+            }
+        default:
+            throw VideoProError(message: "mixsnapshot op must be list|save|apply|rename|remove")
+        }
+    }
+
     private static func trackOp(_ body: [String: Any], store: VideoEditorStore) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? ""
         switch op {
@@ -2583,10 +2677,20 @@ enum VideoProCommands {
             }
             var gain: Double?
             if let raw = body["gainDB"], !(raw is NSNull) {
-                guard !(raw is Bool), let value = raw as? Double, value.isFinite else {
+                if let number = raw as? NSNumber {
+                    guard CFGetTypeID(number) != CFBooleanGetTypeID() else {
+                        throw VideoProError(message: "gainDB must be a finite number or null")
+                    }
+                    let value = number.doubleValue
+                    guard value.isFinite else {
+                        throw VideoProError(message: "gainDB must be a finite number or null")
+                    }
+                    gain = value
+                } else if let value = raw as? Double, value.isFinite {
+                    gain = value
+                } else {
                     throw VideoProError(message: "gainDB must be a finite number or null")
                 }
-                gain = value
             }
             store.setTrackGain(id, gainDB: gain)
             return ["ok": true]

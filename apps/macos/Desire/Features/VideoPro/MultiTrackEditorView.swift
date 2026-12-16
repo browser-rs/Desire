@@ -28,6 +28,8 @@ struct MultiTrackEditorView: View {
     @State private var showShortcuts = false
     /// 多机位面板（v0.9.11 ⑤-1）。
     @State private var showMulticam = false
+    /// 轨道混音方案面板（v0.9.30 ⑤-1）。
+    @State private var showMixSnapshots = false
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
@@ -110,6 +112,9 @@ struct MultiTrackEditorView: View {
         .sheet(isPresented: $showMulticam) {
             MulticamSheet(store: store)
         }
+        .sheet(isPresented: $showMixSnapshots) {
+            VideoMixSnapshotsSheet(store: store)
+        }
         .sheet(isPresented: $showAnimationSheet) {
             VideoAnimationSheet(store: store)
         }
@@ -159,6 +164,15 @@ struct MultiTrackEditorView: View {
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
+            Button {
+                showMixSnapshots = true
+            } label: {
+                Label(String(localized: "Mix Snapshots…"), systemImage: "slider.horizontal.3")
+                    .font(.system(size: 10.5, weight: .medium))
+            }
+            .buttonStyle(.borderless)
+            .help(String(localized: "Save and restore track mute, solo and gain mixes"))
+            .accessibilityIdentifier("video.mixsnapshot.open")
             CanvasMenu(store: store)
         }
     }
@@ -328,6 +342,11 @@ struct MultiTrackEditorView: View {
                             .font(.system(size: 9.5))
                             .foregroundStyle(.secondary)
                             .padding(.leading, 8)
+                    }
+                    sideButton(String(localized: "Mix Snapshots…"),
+                               icon: "slider.horizontal.3",
+                               help: String(localized: "Save and restore track mute, solo and gain mixes")) {
+                        showMixSnapshots = true
                     }
                     sideMenu(String(localized: "Add Track"),
                              icon: "plus.square.on.square") {

@@ -1469,6 +1469,9 @@ private struct EditorPreview: View {
                     Text("\(MediaEditCore.formatClock(store.playhead)) / \(MediaEditCore.formatClock(store.projectDuration))")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.85))
+                    if store.isPreviewBuilding {
+                        VideoPreviewStatusBadge(foreground: .white)
+                    }
                     Spacer()
                 }
                 .padding(.horizontal, 12)

@@ -3051,6 +3051,18 @@
           "timeout": 300
         }
       ]
+    },
+    "video-preview-lifecycle": {
+      "what": "VideoPro 预览取消生命周期（v0.9.32 V-02）：票据/代次/计数真值表、DEBUG 门闩在 build/naturalSize 挂起旧任务后被新编辑/新工程取代、旧结果不覆盖最新预览、快速连续编辑/代理清理/关闭后计数守恒与最新票据应用、videopreviewbusy 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-preview-lifecycle-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

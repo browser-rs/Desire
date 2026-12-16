@@ -34025,6 +34025,67 @@ func testSpreadsheetFormulaCore() {
     check("公式状态：CalcSettings/Summary Codable 往返",
           roundSettings == auto && roundSummary == recalc)
 }
+// ---------- VideoPreviewLifecycleCore（v0.9.32 V-02） ----------
+
+func testVideoPreviewLifecycleCore() {
+    var st = VideoPreviewLifecycleCore.State()
+    let t1 = st.issue()
+    check("预览票据：首个票据可提交且仅一次",
+          st.evaluate(ticket: t1, cancelled: false,
+                      capturedRevision: 1, liveRevision: 1) == .commit
+              && st.markApplied(t1)
+              && !st.markApplied(t1), "\(st.currentReport)")
+    let r1 = st.currentReport
+    check("预览票据：应用后计数守恒且 busy=false",
+          r1.issued == 1 && r1.applied == 1 && !r1.busy && r1.isConsistent
+              && r1.appliedTicket == t1 && r1.latestTicket == t1, "\(r1)")
+
+    let t2 = st.issue()
+    let t3 = st.issue()
+    check("预览票据：被取代旧票据判 superseded（不应用）",
+          st.evaluate(ticket: t2, cancelled: false,
+                      capturedRevision: 2, liveRevision: 3) == .discard(.superseded)
+              && st.currentReport.discardedSuperseded == 1
+              && st.currentReport.latestTicket == t3, "\(st.currentReport)")
+    check("预览票据：当前票据 commit 后可应用",
+          st.evaluate(ticket: t3, cancelled: false,
+                      capturedRevision: 3, liveRevision: 3) == .commit
+              && st.markApplied(t3), "\(st.currentReport)")
+
+    let t4 = st.issue()
+    check("预览票据：取消优先于取代/stale",
+          st.evaluate(ticket: t4, cancelled: true,
+                      capturedRevision: 1, liveRevision: 2) == .discard(.cancelled)
+              && st.currentReport.discardedCancelled == 1,
+          "\(st.currentReport)")
+    let t5 = st.issue()
+    check("预览票据：旧快照判 staleSnapshot",
+          st.evaluate(ticket: t5, cancelled: false,
+                      capturedRevision: 4, liveRevision: 5) == .discard(.staleSnapshot)
+              && st.currentReport.discardedStale == 1, "\(st.currentReport)")
+    let t6 = st.issue()
+    st.releaseAll()
+    check("预览票据：释放未完成票据计 released 且 busy=false",
+          st.currentReport.discardedReleased == 1
+              && !st.currentReport.busy && st.currentReport.isConsistent,
+          "\(st.currentReport) t6=\(t6)")
+
+    var repeated = VideoPreviewLifecycleCore.State()
+    let a = repeated.issue()
+    _ = repeated.evaluate(ticket: a, cancelled: true, capturedRevision: 0, liveRevision: 0)
+    _ = repeated.evaluate(ticket: a, cancelled: true, capturedRevision: 0, liveRevision: 0)
+    check("预览票据：重复判定不重复计数",
+          repeated.currentReport.discardedCancelled == 1
+              && repeated.currentReport.isConsistent, "\(repeated.currentReport)")
+    let json = repeated.currentReport.bridgeJSON
+    check("预览票据：桥字段齐全且含一致标记",
+          json["issued"] as? Int == 1
+              && json["discardedCancelled"] as? Int == 1
+              && json["busy"] as? Bool == false
+              && json["consistent"] as? Bool == true
+              && json["discardedReleased"] as? Int == 0, "\(json)")
+}
+testVideoPreviewLifecycleCore()
 testSpreadsheetFormulaCore()
 testDownloadRecoveryCore()
 testUnknownRecoveryCore()

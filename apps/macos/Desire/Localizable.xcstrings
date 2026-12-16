@@ -171927,6 +171927,22 @@
           }
         }
       }
+    },
+    "Updating preview…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览更新中…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽更新中…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

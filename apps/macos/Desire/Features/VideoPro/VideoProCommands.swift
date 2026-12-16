@@ -712,6 +712,7 @@ enum VideoProCommands {
                             "proxy": proxy?.path ?? "", "proxyState": stateName]
                 },
                 "previewSources": store.lastPreviewSources,
+                "previewLifecycle": store.previewDiagnostics(),
                 "recipes": TimelineCore.Recipe.builtins.map { ["id": $0.id.uuidString, "name": $0.name] },
                 "exportPresets": VideoExportPresetStore.shared.presets.map {
                     ["id": $0.id.uuidString, "name": $0.name, "codec": $0.codec.rawValue,

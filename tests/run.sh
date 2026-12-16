@@ -73,6 +73,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/AudioFXSettings.swift
   apps/macos/Desire/Features/VideoPro/VideoMixSnapshot.swift
   apps/macos/Desire/Features/VideoPro/VideoMixSnapshotCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoPreviewLifecycleCore.swift
   apps/macos/Desire/Features/VideoPro/AudioDSPCore.swift
   apps/macos/Desire/Features/ImagePro/LayerStackCore.swift
   apps/macos/Desire/Features/ImagePro/FilterStackCore.swift

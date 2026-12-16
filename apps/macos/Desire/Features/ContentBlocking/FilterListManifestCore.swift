@@ -299,7 +299,7 @@ nonisolated enum FilterListManifestCore {
             guard let entry = plan.entries.first(where: { $0.entryID == id }) else {
                 return .failure(.unknownEntry(id))
             }
-            guard entry.selectable, let name = entry.resolvedName, let url = entry.resolvedURL else {
+            guard entry.selectable, entry.resolvedName != nil, entry.resolvedURL != nil else {
                 return .failure(.notSelectable(id))
             }
             selected.insert(id)

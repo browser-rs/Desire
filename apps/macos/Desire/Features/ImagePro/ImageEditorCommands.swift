@@ -2673,7 +2673,9 @@ enum ImageEditorCommands {
             switch outcome {
             case .failure(let failure):
                 return ["error": failure.message, "code": failure.code]
-            case .success(let result, let revision):
+            case .success(let previewValue):
+                let result = previewValue.result
+                let revision = previewValue.revision
                 return ["ok": true,
                         "status": result.status.rawValue,
                         "canvasWidth": result.canvasWidth,

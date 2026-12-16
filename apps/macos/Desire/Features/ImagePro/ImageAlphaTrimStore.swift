@@ -7,6 +7,11 @@ import Foundation
 /// - 扫描当前可见合成结果，保留源位深（8/16bit）判断 alpha
 /// - 预览绑定 document revision/generation；文档变化自动标 stale 并重算
 /// - apply 无 await 校验 revision/generation 后调用 document.setCrop 一次 undo
+struct ImageAlphaTrimPreview {
+    let result: ImageAlphaBoundsCore.Result
+    let revision: Int
+}
+
 @MainActor
 final class ImageAlphaTrimStore: ObservableObject {
     let document: ImageEditorDocument
@@ -79,7 +84,7 @@ final class ImageAlphaTrimStore: ObservableObject {
 
     /// 命令面预览入口：立即扫描并等待结果（也更新已发布预览供下一步 apply）。
     func previewNow(threshold: Int, padding: Int, scanFullCanvas: Bool) async
-        -> Result<(ImageAlphaBoundsCore.Result, Int), ImageAlphaBoundsCore.Failure> {
+        -> Result<ImageAlphaTrimPreview, ImageAlphaBoundsCore.Failure> {
         generation &+= 1
         let gen = generation
         task?.cancel()
@@ -101,14 +106,14 @@ final class ImageAlphaTrimStore: ObservableObject {
             errorCode = failure.code
             errorMessage = failure.message
             return .failure(failure)
-        case .success(let result, let revision):
-            preview = result
-            previewRevision = revision
+        case .success(let previewValue):
+            preview = previewValue.result
+            previewRevision = previewValue.revision
             previewGeneration = gen
             stale = false
             errorCode = nil
             errorMessage = nil
-            return .success((result, revision))
+            return .success(previewValue)
         }
     }
 
@@ -120,7 +125,7 @@ final class ImageAlphaTrimStore: ObservableObject {
         progress = 0
     }
 
-    private func applyOutcome(_ outcome: Result<(ImageAlphaBoundsCore.Result, Int),
+    private func applyOutcome(_ outcome: Result<ImageAlphaTrimPreview,
                                                ImageAlphaBoundsCore.Failure>,
                               generation gen: Int) {
         switch outcome {
@@ -128,9 +133,9 @@ final class ImageAlphaTrimStore: ObservableObject {
             if failure == .cancelled { return }
             errorCode = failure.code
             errorMessage = failure.message
-        case .success(let result, let revision):
-            preview = result
-            previewRevision = revision
+        case .success(let previewValue):
+            preview = previewValue.result
+            previewRevision = previewValue.revision
             previewGeneration = gen
             stale = false
             errorCode = nil
@@ -140,7 +145,7 @@ final class ImageAlphaTrimStore: ObservableObject {
 
     private func scan(generation gen: Int, threshold: Int, padding: Int,
                       scanFullCanvas: Bool) async
-        -> Result<(ImageAlphaBoundsCore.Result, Int), ImageAlphaBoundsCore.Failure> {
+        -> Result<ImageAlphaTrimPreview, ImageAlphaBoundsCore.Failure> {
         if let failure = ImageAlphaBoundsCore.validate(threshold: threshold, padding: padding) {
             return .failure(failure)
         }
@@ -171,9 +176,10 @@ final class ImageAlphaTrimStore: ObservableObject {
                                   threshold: threshold, padding: padding,
                                   revision: revision)
             let scanResult = await Self.performScan(input: input) { [weak self] value in
+                guard let model = self else { return }
                 await MainActor.run {
-                    guard let self, self.generation == gen else { return }
-                    self.progress = value
+                    guard model.generation == gen else { return }
+                    model.progress = value
                 }
             }
             if scanResult.cancelled || Task.isCancelled || generation != gen {
@@ -190,7 +196,7 @@ final class ImageAlphaTrimStore: ObservableObject {
                 currentCrop: crop, scanFullCanvas: scanFullCanvas,
                 threshold: threshold, padding: padding,
                 contentBounds: scanResult.bounds)
-            return .success((evaluated, revision))
+            return .success(ImageAlphaTrimPreview(result: evaluated, revision: revision))
         }
     }
 

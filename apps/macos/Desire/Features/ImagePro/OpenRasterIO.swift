@@ -69,7 +69,7 @@ enum OpenRasterIO {
             .write(to: work.appendingPathComponent("mimetype"))
 
         var warnings: [String] = []
-        var downgraded = document.pixelFormat.clampedBitDepth >= 16
+        let downgraded = document.pixelFormat.clampedBitDepth >= 16
         if downgraded {
             warnings.append("16-bit document downgraded to 8-bit PNG layers")
         }

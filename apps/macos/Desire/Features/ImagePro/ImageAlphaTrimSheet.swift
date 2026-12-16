@@ -212,7 +212,7 @@ struct ImageAlphaTrimSheet: View {
     }
 
     private func apply() {
-        guard let preview = store.preview else { return }
+        guard store.preview != nil else { return }
         let outcome = store.apply(expectedRevision: store.previewRevision,
                                   generation: previewGeneration)
         switch outcome {

@@ -658,9 +658,14 @@ struct FilterListsSection: View {
     @State private var pendingRemove: FilterListStore.ListState?
     @State private var manifestSheet: ManifestSheet?
 
-    init(store: FilterListStore = .shared,
+    init(store: FilterListStore,
          previewLists: [FilterListStore.ListState]? = nil) {
         self.store = store
+        self.previewLists = previewLists
+    }
+
+    init(previewLists: [FilterListStore.ListState]? = nil) {
+        self.store = .shared
         self.previewLists = previewLists
     }
 

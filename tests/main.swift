@@ -32347,6 +32347,168 @@ func testDocxTextboxCore() {
 }
 testDocxTextboxCore()
 
+
+// ---------- WorkflowInputsCore 类型化参数（v0.9.30 ③-1）----------
+
+func testWorkflowInputTypedCore() {
+    let number = Workflow.Input(name: "limit", type: "number", minimum: 1, maximum: 100)
+    let boolean = Workflow.Input(name: "enabled", type: "boolean")
+    let choice = Workflow.Input(name: "category", type: "enum", choices: ["news", "research"])
+    let url = Workflow.Input(name: "target", type: "url")
+    let plain = Workflow.Input(name: "q")
+    check("类型输入：五类型声明校验通过",
+          WorkflowInputsCore.validationFailure(inputs: [number, boolean, choice, url, plain], steps: []) == nil
+              && WorkflowInputsCore.effectiveType(of: plain) == "string"
+              && WorkflowInputsCore.effectiveType(of: number) == "number")
+    check("类型输入：未知类型/缺枚举选项/重复选项/空选项/超长选项拒绝",
+          WorkflowInputsCore.validationFailure(inputs: [Workflow.Input(name: "a", type: "json")], steps: [])
+              == .unsupportedInputType("a")
+              && WorkflowInputsCore.validationFailure(inputs: [Workflow.Input(name: "a", type: "enum")], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum", choices: ["x", "x"])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum", choices: ["x", " "])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum",
+                                            choices: [String(repeating: "x", count: 101)])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "string", choices: ["x"])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum",
+                                            choices: (0..<33).map { "c\($0)" })], steps: [])
+              == .invalidChoices("a"))
+    check("类型输入：范围只适用 number，非法范围拒绝",
+          WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", type: "number", minimum: 5, maximum: 3)], steps: [])
+            == .invalidRange("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", type: "number", minimum: .nan)], steps: [])
+            == .invalidRange("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", type: "string", minimum: 1)], steps: [])
+            == .invalidRange("a"))
+    check("类型输入：默认值必须匹配类型（number/bool/enum/url；string 空串允许）",
+          WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "abc", type: "number")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "", type: "number")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "101", type: "number",
+                                    maximum: 100)], steps: []) == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "yes", type: "boolean")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "y", type: "enum", choices: ["x"])], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "ftp://x", type: "url")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "", type: "string")], steps: []) == nil)
+
+    let resolved = WorkflowInputsCore.resolveInputs(
+        inputs: [Workflow.Input(name: "n", type: "number", minimum: 1, maximum: 100),
+                 Workflow.Input(name: "b", type: "boolean"),
+                 Workflow.Input(name: "e", type: "enum", choices: ["news", "research"]),
+                 Workflow.Input(name: "u", type: "url"),
+                 Workflow.Input(name: "s")],
+        provided: ["n": " 42 ", "b": " TRUE ", "e": "news",
+                   "u": " https://example.com/a?x=1 ", "s": "  keep  "])
+    if case .success(let values) = resolved {
+        check("类型输入：五类型解析/规范化/string 原样",
+              values == ["n": "42", "b": "true", "e": "news",
+                         "u": "https://example.com/a?x=1", "s": "  keep  "])
+    } else { check("类型输入：五类型解析/规范化/string 原样", false) }
+    let badNumberValues = ["01", "+1", ".5", "1.", "1e3", "NaN", "Infinity", "1,000", "--1", "- 1"]
+    check("类型输入：非法数字文法全部拒绝",
+          badNumberValues.allSatisfy {
+              WorkflowInputsCore.validateValue($0, input: number) == .failure(.invalidNumber("limit"))
+          })
+    check("类型输入：数字边界/范围（1 与 100 通过，0/101 拒绝，大整数按十进制比较）",
+          WorkflowInputsCore.validateValue("1", input: number) == .success("1")
+          && WorkflowInputsCore.validateValue("100", input: number) == .success("100")
+          && WorkflowInputsCore.validateValue("0", input: number) == .failure(.outOfRange("limit"))
+          && WorkflowInputsCore.validateValue("101", input: number) == .failure(.outOfRange("limit"))
+          && WorkflowInputsCore.validateValue("-0", input: Workflow.Input(name: "z", type: "number")) == .success("-0")
+          && WorkflowInputsCore.validateValue(
+                "123456789012345678901234567890",
+                input: Workflow.Input(name: "big", type: "number", minimum: 1)) == .success("123456789012345678901234567890"))
+    check("类型输入：boolean 只接受 true/false（大小写/空白归一）",
+          WorkflowInputsCore.validateValue(" false ", input: boolean) == .success("false")
+          && WorkflowInputsCore.validateValue("1", input: boolean) == .failure(.invalidBoolean("enabled"))
+          && WorkflowInputsCore.validateValue("yes", input: boolean) == .failure(.invalidBoolean("enabled")))
+    check("类型输入：enum 精确匹配不裁空白",
+          WorkflowInputsCore.validateValue("news", input: choice) == .success("news")
+          && WorkflowInputsCore.validateValue(" News ", input: choice) == .failure(.invalidEnum("category")))
+    check("类型输入：URL 绝对 http/https、无 userinfo、不补 scheme",
+          WorkflowInputsCore.validateValue(" http://localhost:8080/a ", input: url)
+              == .success("http://localhost:8080/a")
+          && WorkflowInputsCore.validateValue("ftp://example.com", input: url) == .failure(.invalidURL("target"))
+          && WorkflowInputsCore.validateValue("https://u:p@example.com", input: url)
+              == .failure(.invalidURL("target"))
+          && WorkflowInputsCore.validateValue("example.com", input: url) == .failure(.invalidURL("target")))
+    check("类型输入：false/0 有效，可选空值保留空串，必填空值拒绝",
+          WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "b", required: true, type: "boolean"),
+                     Workflow.Input(name: "z", required: true, type: "number")],
+            provided: ["b": "false", "z": "0"])
+            == .success(["b": "false", "z": "0"])
+          && WorkflowInputsCore.resolveInputs(
+                inputs: [Workflow.Input(name: "b", type: "boolean"),
+                         Workflow.Input(name: "z", type: "number")],
+                provided: [:]) == .success(["b": "", "z": ""])
+          && WorkflowInputsCore.resolveInputs(
+                inputs: [Workflow.Input(name: "u", required: true, type: "url")], provided: [:])
+                == .failure(.missingRequiredInput("u")))
+
+    // Webhook typed 规则 + 旧 string 标量兼容。
+    let hookWorkflow = Workflow(name: "typed", host: "example.com", startURL: "https://example.com",
+                                steps: [Workflow.Step(kind: .waitFor, selectors: ["body"])],
+                                inputs: [Workflow.Input(name: "limit", type: "number"),
+                                         Workflow.Input(name: "enabled", type: "boolean"),
+                                         Workflow.Input(name: "legacy")])
+    func payload(_ raw: String) -> Result<[String: String], WorkflowWebhookCore.PayloadFailure> {
+        WorkflowWebhookCore.decodePayload(Data(raw.utf8), workflow: hookWorkflow)
+    }
+    check("类型输入 Webhook：typed number/boolean 接受字符串与 JSON bool",
+          payload(#"{"limit":"30","enabled":false}"#) == .success(["limit": "30", "enabled": "false", "legacy": ""])
+          && payload(#"{"limit":" 7 ","enabled":"true","legacy":5}"#)
+              == .success(["limit": "7", "enabled": "true", "legacy": "5"]))
+    if case .failure(let failure) = payload(#"{"limit":30}"#) {
+        check("类型输入 Webhook：typed number 收到 JSON number 明确拒绝",
+              failure.message.contains("numeric-input-requires-string")
+                  && failure.message.contains("limit"), failure.message)
+    } else { check("类型输入 Webhook：typed number 收到 JSON number 明确拒绝", false) }
+    if case .failure(let failure) = payload(#"{"limit":"abc"}"#) {
+        check("类型输入 Webhook：非法 typed 值错误带错误码/字段名不回显值",
+              failure.message.contains("invalid-number") && failure.message.contains("limit")
+                  && !failure.message.contains("abc"), failure.message)
+    } else { check("类型输入 Webhook：非法 typed 值错误带错误码/字段名不回显值", false) }
+
+    // 旧 JSON 兼容 + 新字段往返。
+    let oldInput = #"{"name":"order","defaultValue":"A","required":true}"#
+    if let data = oldInput.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(Workflow.Input.self, from: data) {
+        check("类型输入：旧 Input 缺类型字段解码为 nil=string",
+              decoded.type == nil && decoded.choices == nil
+                  && decoded.minimum == nil && decoded.maximum == nil)
+    } else { check("类型输入：旧 Input 缺类型字段解码为 nil=string", false) }
+    if let data = try? JSONEncoder().encode(number),
+       let back = try? JSONDecoder().decode(Workflow.Input.self, from: data) {
+        check("类型输入：新声明字段编解码往返",
+              back.type == "number" && back.minimum == 1 && back.maximum == 100)
+    } else { check("类型输入：新声明字段编解码往返", false) }
+}
+testWorkflowInputTypedCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

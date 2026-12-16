@@ -565,7 +565,7 @@ extension BrowserToolProvider {
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "listWorkflows", description: "List saved web workflows (click/type/navigate/openTab/switchTab/closeTab/extract/assert steps, page variables, cross-tab flow, retries/timeouts, workflow inputs) with their site, step count and declared input names (required/sensitive markers; sensitive inputs cannot be supplied through runWorkflow). Replay with runWorkflow — it does not call the model.",
+                name: "listWorkflows", description: "List saved web workflows (click/type/navigate/openTab/switchTab/closeTab/extract/assert steps, page variables, cross-tab flow, retries/timeouts, workflow inputs) with their site, step count and declared input definitions (name/type/choices/min/max/default, required/sensitive markers; sensitive inputs cannot be supplied through runWorkflow). Replay with runWorkflow — it does not call the model.",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -579,7 +579,7 @@ extension BrowserToolProvider {
                 ], required: ["name"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "runWorkflow", description: "Replay a saved web workflow by name. Supports cross-tab steps (openTab/switchTab/closeTab), {{variable}} interpolation from extract steps and declared workflow inputs, and step retries/timeouts. Provide values for sensitive steps (ids from listWorkflows) when needed; sensitive workflow inputs must be supplied manually by the user (this tool rejects them). Input/extracted values stay out of results and history. Returns per-step results (including attempts when retried); no model calls.",
+                name: "runWorkflow", description: "Replay a saved web workflow by name. Supports cross-tab steps (openTab/switchTab/closeTab), {{variable}} interpolation from extract steps and declared workflow inputs (string/number/boolean/enum/url values are validated and canonicalized before any step runs; validation errors include code and input name), and step retries/timeouts. Provide values for sensitive steps (ids from listWorkflows) when needed; sensitive workflow inputs must be supplied manually by the user (this tool rejects them). Input/extracted values stay out of results and history. Returns per-step results (including attempts when retried); no model calls.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "name": AgentJSONSchemaValue(type: "string", description: "Workflow name"),
                     "values": AgentJSONSchemaValue(type: "object", description: "Optional map of sensitive step id → value for this run"),

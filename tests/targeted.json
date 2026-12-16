@@ -2907,6 +2907,18 @@
           "timeout": 180
         }
       ]
+    },
+    "workflow-input-types": {
+      "what": "工作流 2.5 类型化输入（string/number/boolean/enum/url 声明、choices/min/max、默认值校验、五类型运行规范化、坏输入零页面副作用且错误带 code/inputName 不回显值、可选空值/旧 string 兼容、Webhook typed number 需字符串与 boolean false、运行历史不含输入值）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-input-types-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

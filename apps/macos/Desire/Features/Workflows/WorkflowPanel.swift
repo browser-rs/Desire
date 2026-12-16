@@ -384,19 +384,7 @@ private struct WorkflowRunSheet: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            if input.sensitive {
-                                SecureField(input.name, text: Binding(
-                                    get: { inputValues[input.name] ?? "" },
-                                    set: { inputValues[input.name] = $0 }))
-                                    .textFieldStyle(.roundedBorder)
-                                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
-                            } else {
-                                TextField(input.name, text: Binding(
-                                    get: { inputValues[input.name] ?? "" },
-                                    set: { inputValues[input.name] = $0 }))
-                                    .textFieldStyle(.roundedBorder)
-                                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
-                            }
+                            inputControl(input)
                         }
                     }
                 }
@@ -480,6 +468,48 @@ private struct WorkflowRunSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: 360)
+    }
+
+    @ViewBuilder
+    private func inputControl(_ input: Workflow.Input) -> some View {
+        let binding = Binding(
+            get: { inputValues[input.name] ?? "" },
+            set: { inputValues[input.name] = $0 })
+        if input.sensitive {
+            SecureField(input.name, text: binding)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("workflow.run.input.\(input.name)")
+        } else {
+            let type = WorkflowInputsCore.effectiveType(of: input)
+            switch type {
+            case "boolean":
+                Picker("", selection: binding) {
+                    Text(String(localized: "Not provided")).tag("")
+                    Text(String(localized: "True")).tag("true")
+                    Text(String(localized: "False")).tag("false")
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .accessibilityLabel(input.name)
+                .accessibilityIdentifier("workflow.run.input.\(input.name)")
+            case "enum":
+                Picker("", selection: binding) {
+                    Text(String(localized: "Choose…")).tag("")
+                    ForEach(input.choices ?? [], id: \.self) { choice in
+                        Text(choice).tag(choice)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .accessibilityLabel(input.name)
+                .accessibilityIdentifier("workflow.run.input.\(input.name)")
+            default:
+                TextField(input.name, text: binding)
+                    .textFieldStyle(.roundedBorder)
+                    .font(type == "number" ? .system(size: 12, design: .monospaced) : .system(size: 12))
+                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
+            }
+        }
     }
 
     private func run() {

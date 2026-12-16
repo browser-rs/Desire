@@ -68,17 +68,29 @@ nonisolated enum WorkflowWebhookCore {
               let dict = object as? [String: Any] else {
             return .failure(.notJSONObject)
         }
-        let declared = Set((workflow.inputs ?? []).map(\.name))
+        let declaredInputs = Dictionary(uniqueKeysWithValues: (workflow.inputs ?? []).map { ($0.name, $0) })
         var values: [String: String] = [:]
         for key in dict.keys.sorted() {
-            guard declared.contains(key) else { return .failure(.unknownInput(key)) }
+            guard let input = declaredInputs[key] else { return .failure(.unknownInput(key)) }
             guard let raw = dict[key] else { continue }
             if raw is NSNull { return .failure(.unsupportedValue(key)) }
+            let explicitType = WorkflowInputsCore.isExplicitlyTyped(input)
+            let type = WorkflowInputsCore.effectiveType(of: input)
             let text: String
             if let string = raw as? String {
                 text = string
             } else if let number = raw as? NSNumber {
-                if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                let isBool = CFGetTypeID(number) == CFBooleanGetTypeID()
+                if explicitType {
+                    if isBool, type == "boolean" {
+                        text = number.boolValue ? "true" : "false"
+                    } else if !isBool, type == "number" {
+                        // v0.9.30：typed number 必须用 JSON 字符串传值，避免 NSNumber→Double 丢精度/改词法。
+                        return .failure(.invalidInput("numeric-input-requires-string: \(key)"))
+                    } else {
+                        return .failure(.unsupportedValue(key))
+                    }
+                } else if isBool {
                     text = number.boolValue ? "true" : "false"
                 } else {
                     let value = number.doubleValue
@@ -110,6 +122,9 @@ nonisolated enum WorkflowWebhookCore {
             case .unknownInput(let name): return .failure(.unknownInput(name))
             case .missingRequiredInput(let name): return .failure(.missingRequired(name))
             case .inputValueTooLong(let name): return .failure(.valueTooLong(name))
+            case .invalidNumber, .outOfRange, .invalidBoolean, .invalidEnum, .invalidURL:
+                let name = failure.inputName ?? "input"
+                return .failure(.invalidInput("\(failure.code): \(name)"))
             default: return .failure(.invalidInput(failure.message))
             }
         }

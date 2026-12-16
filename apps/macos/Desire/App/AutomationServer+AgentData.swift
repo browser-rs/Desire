@@ -1387,10 +1387,14 @@ extension AutomationServer {
         (inputs ?? []).map { input in
             var row: [String: Any] = ["name": input.name,
                                       "required": input.required,
-                                      "sensitive": input.sensitive]
+                                      "sensitive": input.sensitive,
+                                      "type": WorkflowInputsCore.effectiveType(of: input)]
             if let description = input.description, !description.isEmpty {
                 row["description"] = description
             }
+            if let choices = input.choices { row["choices"] = choices }
+            if let minimum = input.minimum { row["minimum"] = minimum }
+            if let maximum = input.maximum { row["maximum"] = maximum }
             if !input.sensitive, let defaultValue = input.defaultValue {
                 row["defaultValue"] = defaultValue
             }
@@ -1413,12 +1417,47 @@ extension AutomationServer {
             if row["sensitive"] != nil, !(row["sensitive"] is Bool) {
                 return (nil, "input sensitive must be a boolean")
             }
+            var type: String? = nil
+            if let rawType = row["type"], !(rawType is NSNull) {
+                guard let text = rawType as? String else {
+                    return (nil, "input type must be a string")
+                }
+                type = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }
+            var choices: [String]? = nil
+            if let rawChoices = row["choices"], !(rawChoices is NSNull) {
+                guard let list = rawChoices as? [String] else {
+                    return (nil, "input choices must be an array of strings")
+                }
+                choices = list
+            }
+            func optionalNumber(_ key: String) -> (value: Double?, error: String?) {
+                guard let raw = row[key], !(raw is NSNull) else { return (nil, nil) }
+                if let number = raw as? NSNumber {
+                    if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                        return (nil, "input \(key) must be a number")
+                    }
+                    let value = number.doubleValue
+                    guard value.isFinite else { return (nil, "input \(key) must be finite") }
+                    return (value, nil)
+                }
+                if let value = raw as? Double, value.isFinite { return (value, nil) }
+                if let value = raw as? Int { return (Double(value), nil) }
+                return (nil, "input \(key) must be a number")
+            }
+            let minParsed = optionalNumber("minimum")
+            let maxParsed = optionalNumber("maximum")
+            if let error = minParsed.error ?? maxParsed.error { return (nil, error) }
             out.append(Workflow.Input(
                 name: name,
                 description: Self.string(row, "description"),
                 defaultValue: Self.string(row, "defaultValue"),
                 required: row["required"] as? Bool ?? false,
-                sensitive: row["sensitive"] as? Bool ?? false))
+                sensitive: row["sensitive"] as? Bool ?? false,
+                type: type,
+                choices: choices,
+                minimum: minParsed.value,
+                maximum: maxParsed.value))
         }
         return (out, nil)
     }
@@ -1481,7 +1520,7 @@ extension AutomationServer {
         }
         switch WorkflowInputsCore.resolveInputs(inputs: workflow.inputs, provided: inputs) {
         case .failure(let failure):
-            return ["error": failure.message]
+            return ["error": failure.message, "errors": [failure.bridgeRow]]
         case .success:
             break
         }

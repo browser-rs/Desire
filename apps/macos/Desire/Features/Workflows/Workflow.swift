@@ -27,13 +27,67 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
     /// Webhook 触发配置（v0.9.29 ③-1）；旧文件缺键解码为 nil。
     var webhook: Webhook? = nil
 
-    /// 工作流输入参数声明（v0.9.28 ③-1）。值只在本次运行内存里，绝不落盘。
+    /// 工作流输入参数声明（v0.9.28 ③-1；v0.9.30 ③-1 类型化）。
+    /// 类型/约束全部 Optional + decodeIfPresent：旧文件缺键 = string/无约束。
     nonisolated struct Input: Codable, Equatable, Sendable {
         var name: String
         var description: String? = nil
         var defaultValue: String? = nil
         var required: Bool = false
         var sensitive: Bool = false
+        /// 磁盘保留 raw string（string/number/boolean/enum/url）；nil/空 = string。
+        var type: String? = nil
+        /// 仅 enum 适用。
+        var choices: [String]? = nil
+        /// 仅 number 适用。
+        var minimum: Double? = nil
+        var maximum: Double? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case name, description, defaultValue, required, sensitive
+            case type, choices, minimum, maximum
+        }
+
+        init(name: String, description: String? = nil, defaultValue: String? = nil,
+             required: Bool = false, sensitive: Bool = false,
+             type: String? = nil, choices: [String]? = nil,
+             minimum: Double? = nil, maximum: Double? = nil) {
+            self.name = name
+            self.description = description
+            self.defaultValue = defaultValue
+            self.required = required
+            self.sensitive = sensitive
+            self.type = type
+            self.choices = choices
+            self.minimum = minimum
+            self.maximum = maximum
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decode(String.self, forKey: .name)
+            description = try c.decodeIfPresent(String.self, forKey: .description)
+            defaultValue = try c.decodeIfPresent(String.self, forKey: .defaultValue)
+            required = try c.decodeIfPresent(Bool.self, forKey: .required) ?? false
+            sensitive = try c.decodeIfPresent(Bool.self, forKey: .sensitive) ?? false
+            type = try c.decodeIfPresent(String.self, forKey: .type)
+            choices = try c.decodeIfPresent([String].self, forKey: .choices)
+            minimum = try c.decodeIfPresent(Double.self, forKey: .minimum)
+            maximum = try c.decodeIfPresent(Double.self, forKey: .maximum)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encodeIfPresent(description, forKey: .description)
+            try c.encodeIfPresent(defaultValue, forKey: .defaultValue)
+            try c.encode(required, forKey: .required)
+            try c.encode(sensitive, forKey: .sensitive)
+            try c.encodeIfPresent(type, forKey: .type)
+            try c.encodeIfPresent(choices, forKey: .choices)
+            try c.encodeIfPresent(minimum, forKey: .minimum)
+            try c.encodeIfPresent(maximum, forKey: .maximum)
+        }
     }
 
     nonisolated struct Webhook: Codable, Equatable, Sendable {

@@ -21,6 +21,14 @@ extension BrowserToolProvider {
                 return Self.fail("account-session-unavailable")
             }
             return "Account session opened: tabID=\(tab.id.uuidString). Opening is not identity verification."
+        case "publication-plan":
+            guard let raw = args["postID"] as? String, let postID = UUID(uuidString: raw),
+                  let categoryID = args["categoryID"] as? Int else { return Self.fail("post-and-category-required") }
+            let store = PromotionPublicationStore.shared
+            guard let a = await store.create(postID: postID, accountID: id, categoryID: categoryID) else {
+                return store.lastError ?? Self.fail("publication-plan-unavailable")
+            }
+            return "Publication review created: attemptID=\(a.id.uuidString) state=\(a.state.rawValue). Only the local user review UI can approve a real submission."
         case "prepare":
             guard let raw = args["postID"] as? String, let postID = UUID(uuidString: raw),
                   let post = PromotionStore.shared.post(id: postID) else { return Self.fail("post-required") }

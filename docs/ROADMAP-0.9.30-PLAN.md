@@ -657,3 +657,8 @@ apply请求只使用已生成计划ID和选中entryIDs；服务端不信任UI的
 用户在七主题分析后要求单独评估并实现社媒/论坛运营与账号管理，并指定掘金、知乎、V2EX、Discourse为首批范围，要求融合DPP/desire-tools和AI浏览器。专题设计、分期与实际验证见[运营系统规划](OPERATIONS-SYSTEM-PLAN.md)、[账号设计](OPERATIONS-ACCOUNT-SYSTEM.md)、[能力审计](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)。
 
 首批OPS-1已实现独立账号绑定/会话、明确身份的发布准备、DPP composer优先与读取核对、UI/桥/工具，定向33/33、Debug构建通过；不执行真实公开动作。此增补不表示原七项已实施，也不把四平台真实发布能力提前算入交付；版本最终范围和What’s New在实施收口时重审。
+
+
+### OPS-2发布闭环基础（用户要求继续，2026-12-16）
+
+冻结审阅→本地明确批准→Discourse会话提交→提交前持久账本/文件锁→独立对象与匿名主题回读→unknown只读协调已实现。`promotion-publication` 40/40、harness7876/0、Debug构建通过。真实平台验证和原七项状态不据此升级；详见[OPS-2设计与实测](OPERATIONS-PUBLICATION-PIPELINE.md)。

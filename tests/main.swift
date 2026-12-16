@@ -32379,6 +32379,63 @@ func testPromotionSessions() {
 }
 testPromotionSessions()
 
+
+// ---------- 运营发布：不可变审阅、持久状态与独立回执 ----------
+func testPromotionPublication() {
+    let core = PromotionPublicationCore.self
+    let now = Date(timeIntervalSince1970: 1000)
+    let binding = PromotionAccountSession(accountID: UUID(), containerID: UUID(), composerURL: "https://forum.example/write", identitySelector: "#me", identityAttribute: nil, expectedIdentity: "alpha", updatedAt: now)
+    let bh = core.bindingHash(binding)
+    let postID = UUID()
+    let h = core.contentHash(accountID: binding.accountID, postID: postID, origin: "https://forum.example", username: "alpha", title: "Title", body: "Body", categoryID: 1, bindingHash: bh)
+    var a = PromotionPublicationAttempt(accountID: binding.accountID, postID: postID, origin: "https://forum.example", username: "alpha", title: "Title", body: "Body", categoryID: 1, bindingHash: bh, contentHash: h, createdAt: now)
+    check("publication: length-delimited hashing", core.hash(["a", "bc"]) != core.hash(["ab", "c"]))
+    check("publication: category bound to approval", h != core.contentHash(accountID: binding.accountID, postID: postID, origin: a.origin, username: "alpha", title: "Title", body: "Body", categoryID: 2, bindingHash: bh))
+    var rebound = binding; rebound.updatedAt = now.addingTimeInterval(1)
+    check("publication: rebind invalidates digest", core.bindingHash(rebound) != bh)
+    check("publication: positive category required", core.validationError(title: "t", body: "b", categoryID: 0) == "invalid-category")
+    check("publication: empty body rejected", core.validationError(title: "t", body: " ", categoryID: 1) == "invalid-body")
+    check("publication: oversized body rejected", core.validationError(title: "t", body: String(repeating:"字",count:20001), categoryID: 1) == "invalid-body")
+    check("publication: reviewed hash required", core.approvalError(a, reviewedHash: "wrong", now: now) == "reviewed-content-mismatch")
+    check("publication: review expiry", core.approvalError(a, reviewedHash: h, now: now.addingTimeInterval(301)) == "review-expired")
+    check("publication: backwards clock rejected", core.approvalError(a, reviewedHash: h, now: now.addingTimeInterval(-1)) == "review-expired")
+    check("publication: exact review accepted", core.approvalError(a, reviewedHash: h, now: now) == nil)
+    a.state = .submitting
+    a.ledger = SideEffectLedgerCore.started(callID: a.id.uuidString, tool: "test", args: h, now: now)
+    let restored = core.reconcileAtLaunch(a)
+    check("publication: restart never retries started send", restored.state == .outcomeUnknown && restored.ledger?.status == .unknown)
+    check("publication: used review cannot approve again", core.approvalError(a, reviewedHash: h, now: now) == "attempt-not-awaiting-approval")
+    a.state = .outcomeUnknown
+    check("publication: partially persisted receipt ledger reconciles", core.reconcileAtLaunch(a).ledger?.status == .unknown)
+    a.remotePostID = 10; a.remoteTopicID = 20
+    let p: [String:Any] = ["id":10,"topic_id":20,"username":"alpha","raw":"Body","post_number":1]
+    let t: [String:Any] = ["id":20,"title":"Title","category_id":1,"visible":true,"archetype":"regular","publicPostPresent":true]
+    check("publication: independent public receipt accepted", core.receiptError(a, post:p, topic:t) == nil)
+    var bad = p; bad["username"] = "beta"
+    check("publication: wrong author rejected", core.receiptError(a, post:bad, topic:t) == "receipt-author-mismatch")
+    bad = p; bad["raw"] = "Different"
+    check("publication: wrong body rejected", core.receiptError(a, post:bad, topic:t) == "receipt-content-mismatch")
+    bad = p; bad["post_number"] = 2
+    check("publication: reply cannot masquerade as topic", core.receiptError(a, post:bad, topic:t) == "receipt-not-topic-start")
+    var badTopic = t; badTopic["publicPostPresent"] = false
+    check("publication: anonymous visibility proof required", core.receiptError(a, post:p, topic:badTopic) == "receipt-not-public")
+    badTopic = t; badTopic["archetype"] = "private_message"
+    check("publication: private message not publication", core.receiptError(a, post:p, topic:badTopic) == "receipt-not-public")
+    badTopic = t; badTopic["category_id"] = 2
+    check("publication: wrong category rejected", core.receiptError(a, post:p, topic:badTopic) == "receipt-category-mismatch")
+    let roundtrip = (try? JSONEncoder().encode(a)).flatMap { try? JSONDecoder().decode(PromotionPublicationAttempt.self,from:$0) }
+    check("publication: optional receipt fields roundtrip", roundtrip == a)
+    if let data = try? JSONEncoder().encode(a), var json = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] {
+        for key in ["code","approvedUntil","ledger","remotePostID","remoteTopicID","verifiedURL","jobID"] { json.removeValue(forKey:key) }
+        let old = (try? JSONSerialization.data(withJSONObject:json)).flatMap { try? JSONDecoder().decode(PromotionPublicationAttempt.self,from:$0) }
+        check("publication: missing optional journal fields safe", old != nil && old?.remotePostID == nil)
+        json["state"] = "future-state"
+        let future = (try? JSONSerialization.data(withJSONObject:json)).flatMap { try? JSONDecoder().decode(PromotionPublicationAttempt.self,from:$0) }
+        check("publication: unknown state fails closed", future?.state == .outcomeUnknown)
+    }
+}
+testPromotionPublication()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

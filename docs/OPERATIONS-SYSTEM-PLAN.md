@@ -172,3 +172,8 @@ V1不新增Rust代码；该段是后续路线，不计为已实现Connector。
 - 封闭startup核实：prefs=isolated、secrets=file、windowFrames=blocked、独立dataDir；检查后实例退出，桥8799未占用，无遗留fake_/eval-fixture进程；用户aiActiveProfileID及真实偏好文件mtime/hash前后未变。
 - 工具名夹具、路由清单、定向登记、约定巡检、三语本地化检查通过；`bash tests/run.sh` **7853项、0失败**，process contract 8/8，包含新账号Core边界与兼容检查；日志 `/tmp/desire-ops-harness.log`。
 - 真实四平台L3/L4、官方API连接器、公开发布/回复回执、附件、后台全链AccountContext与Agent端到端评估均未运行；本次不声称它们通过。
+
+
+## 13. OPS-2发布闭环基础（2026-12-16）
+
+用户要求继续后，本轮补上冻结审阅、固定Discourse会话API连接器、提交前持久化、全局内核文件锁、Jobs/副作用账本、独立对象与匿名公开回读、断回执及重启unknown只读协调。设计与实际证据见[OPS-2](OPERATIONS-PUBLICATION-PIPELINE.md)。这是V3基础的L2实施，不表示前述V2四平台L3或V3真实L4已完成。desire-tools官方授权连接器、附件/回复和Agent端到端评估继续分项推进。

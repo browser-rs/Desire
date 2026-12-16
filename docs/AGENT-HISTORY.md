@@ -1325,3 +1325,12 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 准备前后核origin和可见登录身份，字段缺失或歧义先拒绝，DPP opsComposer优先，填后读回；仅记needsReview，不点击Publish，不将帖子变published。`promotionAccountSession`工具只暴露list/open/prepare，模型不能改身份规则。旧健康ready和手工published仍不算真实平台身份/发布证据。
 - Debug无签名增量构建通过；原PrivacySettingsSection actor warning非阻塞，不宣称clean零警告。harness **7853/0**、process contract **8/8**；新定向 `promotion-sessions` **33/33**（16秒，后台、非默认窗口Profile、同origin双账号Cookie、错号/隐藏身份/字段歧义/页面改写/跳转拒绝、DPP字段、零发布请求）；本地化/路由/工具夹具/约定检查通过。
 - 封闭startup四项核对通过；收尾实例退出、8799未占用、无假端点遗留，用户aiActiveProfileID及真实偏好mtime/hash前后未变。真实四平台登录/公开发布、附件、官方API连接器、全后台AccountContext与Agent端到端评估本次未跑，不把夹具成绩外推。
+
+
+### v0.9.30 运营OPS-2增补（2026-12-16，未发版）
+
+- 在OPS-1基础上增加Discourse新主题发布尝试：冻结账号/站点/用户名/标题正文/分类/绑定摘要，五分钟审阅；本地UI批准，模型只能生成计划。测试审批桥只允许封闭loopback，拒绝外站。
+- 独立发布账本用.bak+原子写，并等待started落盘后才发非GET；全局内核文件锁保护多进程修改，持锁后重新读磁盘。复用SideEffectLedgerCore和Jobs，不新建调度队列；submitting重启转unknown，不自动重发。
+- Discourse会话连接器固定current/csrf/posts/topic相对路径，WebKit隔离世界使用账号Cookie，拒绝重定向；CSRF不出脚本。独立读取原帖及匿名topic后核ID/首帖/作者/正文/标题/分类/公开可见，才记verified并更新同版本草稿；待审核、拒绝、回执不符/丢失明确区分。未知态只读核对，错误候选不污染对象引用。
+- Debug增量构建通过（未clean/Release；原PrivacySettingsSection actor warning记录）；harness **7876/0**、process contract **8/8**；`promotion-publication` **40/40**（7秒，含启动/重启隔离门、内核锁、写前日志、丢回执、错误内容与私有结果、重启不重发、外站模拟审批拒绝）；三语/路由/约定/登记/CHANGELOG检查通过。
+- 用户活动档案与真实偏好mtime/hash前后不变；开发实例退出、8799无占用、无假端点遗留。只测试本机Discourse协议形态夹具，不是完整Discourse服务或真实平台L3/L4；附件、API key/desire-tools连接器和Agent端到端评估仍未跑。设计与细节见 `OPERATIONS-PUBLICATION-PIPELINE.md`。

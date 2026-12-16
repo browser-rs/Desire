@@ -75,5 +75,27 @@
       "live-agent-planning",
       "longitudinal-outcomes"
     ]
+  },
+  "publicationFixture": {
+    "suite": "promotion-publication",
+    "passed": 40,
+    "total": 40,
+    "durationSeconds": 7,
+    "environment": "loopback Discourse-shaped protocol fixture, not a complete Discourse server",
+    "proves": [
+      "immutable-review",
+      "before-send-atomic-journal",
+      "cross-process-kernel-lock",
+      "identity-preflight",
+      "independent-object-readback",
+      "anonymous-topic-visibility",
+      "moderation-not-published",
+      "unknown-no-retry",
+      "restart-no-replay",
+      "candidate-read-only-reconciliation",
+      "fixture-approval-external-origin-denied"
+    ],
+    "livePlatformVerified": false,
+    "realPublicActionsPerformed": false
   }
 }

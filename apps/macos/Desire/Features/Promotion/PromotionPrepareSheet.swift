@@ -9,6 +9,7 @@ struct PromotionPrepareSheet: View {
     @State private var accountID: UUID?
     @State private var running = false
     @State private var message: String?
+    @State private var reviewingPublication = false
 
     private var candidates: [PromotionAccount] {
         accounts.accounts.filter { $0.isActive && PromotionSessionCore.samePlatform($0.platform, post.platform) }
@@ -24,6 +25,10 @@ struct PromotionPrepareSheet: View {
             }.accessibilityIdentifier("ops.prepare.account")
             Text("Bind a browser session from the account row first. Preparation checks the signed-in identity and reads the draft back; it never clicks Publish.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if PromotionSessionCore.samePlatform(post.platform, "Discourse"), accountID != nil {
+                Button("Review Discourse Publication") { reviewingPublication = true }
+                    .disabled(running).accessibilityIdentifier("ops.prepare.publication")
+            }
             if let message { Text(message).font(.caption).textSelection(.enabled) }
             HStack {
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -41,5 +46,8 @@ struct PromotionPrepareSheet: View {
             if running { ProgressView().controlSize(.small) }
         }.padding(20).frame(width: 560)
         .accessibilityIdentifier("ops.prepare.sheet")
+        .sheet(isPresented: $reviewingPublication) {
+            if let accountID { PromotionPublicationSheet(postID: post.id, accountID: accountID) }
+        }
     }
 }

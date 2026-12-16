@@ -16,6 +16,8 @@
 
 运营系统专题：[能力证据审计](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md) · [账号系统设计](OPERATIONS-ACCOUNT-SYSTEM.md) · [AI浏览器/DPP/desire-tools融合与实施](OPERATIONS-SYSTEM-PLAN.md)。
 
+运营发布闭环增补：[OPS-2审阅、Discourse会话连接器与回执](OPERATIONS-PUBLICATION-PIPELINE.md)。
+
 ## 入口
 
 | 文档 | 作用 |

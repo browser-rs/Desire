@@ -2919,6 +2919,18 @@
           "timeout": 240
         }
       ]
+    },
+    "promotion-publication": {
+      "what": "Discourse审批快照、提交前落盘、匿名回读、错误回执与重启未知态（仅本机夹具）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-publication-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

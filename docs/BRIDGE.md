@@ -320,3 +320,15 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 - `POST /promotion/accounts/session`：`op:bind|open|unbind, accountID`。bind需composerURL、identitySelector、expectedIdentity，可选identityAttribute；系统创建专用容器。open可传同origin的url，返回tabID/index，后台打开；unbind保留Cookie，不删除容器。绑定不跨设备同步。
 - `POST /promotion/publish/prepare`：`id:<postID>, accountID`必需，可选同origin composerURL。只在该账号隔离会话核可见登录身份、按启用适配器opsComposer（否则标compatibility）填充并回读，返回identityVerified/adapterMode/tabID/code；不执行Publish，不修改帖子为published。身份/字段/回读不符拒绝成功；identityVerified仅是本次DOM规则匹配，不等于官方平台认证或公开发布证据。
 - Agent工具`promotionAccountSession`仅提供list/open/prepare；模型不能改绑定/身份规则。旧prepare调用需补accountID，不回退活动窗口身份。详见`OPERATIONS-ACCOUNT-SYSTEM.md`及`OPERATIONS-SYSTEM-PLAN.md`。
+
+
+### 运营发布审阅与回执（OPS-2）
+
+`GET /promotion/publications`：本机不可变发布尝试，含state/publicationVerified/contentHash/ledgerStatus及对象ID；ok不是公开成功。
+
+`POST /promotion/publication`：
+- `op=plan, postID, accountID, categoryID`：仅Discourse新主题，生成五分钟内有效的冻结审阅，不发请求；
+- `op=reconcile, attemptID, candidatePostID?`：只读核对unknown/审核中对象，不重发；
+- `op=approve-fixture, attemptID, reviewedHash`：只允许封闭实例和loopback目标，供全自动测试。真实动作只能通过本地审阅UI批准，不是模型工具或通用远程审批接口。
+
+详见`OPERATIONS-PUBLICATION-PIPELINE.md`；状态verified要求独立帖子回读和匿名主题可见性，不接受手工published标记作为证据。

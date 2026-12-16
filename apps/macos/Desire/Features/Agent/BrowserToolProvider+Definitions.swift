@@ -2595,11 +2595,12 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "promotionAccountSession",
-                description: "Use a user-bound isolated operations account. list shows account IDs and configured/unbound status (not login proof); open opens that account's composer for sign-in; prepare verifies the current visible identity and reads a saved draft back, preferring DPP opsComposer fields. NEVER clicks Publish or marks a post published. Binding and identity rules can only be configured by the user in Operations, not by this tool. Missing/wrong account fails closed.",
+                description: "Use a user-bound isolated operations account. list shows account IDs and configured/unbound status (not login proof); open opens that account's composer for sign-in; prepare verifies the current visible identity and reads a saved draft back, preferring DPP opsComposer fields. NEVER clicks Publish or marks a post published. publication-plan creates a frozen Discourse review for the local user; this tool cannot approve or submit it. Binding and identity rules can only be configured by the user in Operations, not by this tool. Missing/wrong account fails closed.",
                 parameters: AgentJSONSchema(type: "object", properties: [
-                    "op": AgentJSONSchemaValue(type: "string", description: "list | open | prepare"),
+                    "op": AgentJSONSchemaValue(type: "string", description: "list | open | prepare | publication-plan"),
                     "accountID": AgentJSONSchemaValue(type: "string", description: "Exact account UUID from list; required for open/prepare"),
-                    "postID": AgentJSONSchemaValue(type: "string", description: "Saved draft UUID; required for prepare")
+                    "postID": AgentJSONSchemaValue(type: "string", description: "Saved draft UUID; required for prepare/publication-plan"),
+                    "categoryID": AgentJSONSchemaValue(type: "integer", description: "Discourse category ID for publication-plan; the model cannot approve or submit")
                 ], required: ["op"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

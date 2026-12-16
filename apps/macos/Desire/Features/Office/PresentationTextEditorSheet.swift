@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// PPTX 幻灯片文字就地编辑（v0.9.5 件 7-1）：按 slide/备注页列出可编辑段落，
 /// 只改文字；保存走 `PptxTextPatcher`（其余部件逐字节保留、写前 .bak）。
@@ -14,6 +16,9 @@ struct PresentationTextEditorSheet: View {
     @State private var loading = true
     @State private var saving = false
     @State private var status: String?
+    @State private var sourceSnapshot: OfficeSourceSnapshot?
+    @State private var conflictStamp: OfficeSourceVersionCore.Stamp?
+    @State private var showConflict = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -49,6 +54,23 @@ struct PresentationTextEditorSheet: View {
         .padding(16)
         .frame(width: 760, height: 620)
         .task { await load() }
+        .sheet(isPresented: $showConflict) {
+            if let snapshot = sourceSnapshot {
+                OfficeSourceConflictSheet(
+                    fileName: fileURL.lastPathComponent,
+                    opened: snapshot.stamp,
+                    current: conflictStamp,
+                    onReload: {
+                        showConflict = false
+                        Task { await load() }
+                    },
+                    onSaveCopy: {
+                        showConflict = false
+                        Task { await saveCopy() }
+                    },
+                    onCancel: { showConflict = false })
+            }
+        }
     }
 
     private var header: some View {
@@ -200,7 +222,9 @@ struct PresentationTextEditorSheet: View {
     }
 
     private func load() async {
-        let url = fileURL
+        let snapshot = OfficeSourceSnapshot(sourceURL: fileURL)
+        sourceSnapshot = snapshot
+        let url = snapshot?.originalURL ?? fileURL
         let loaded = await Task.detached {
             (PptxTextPatcher.paragraphs(in: url), PptxTextPatcher.tables(in: url))
         }.value
@@ -223,6 +247,27 @@ struct PresentationTextEditorSheet: View {
         }
         tableValues = tableSeed
         loading = false
+    }
+
+    private func sourceStillMatches() -> Bool {
+        guard let snapshot = sourceSnapshot else {
+            status = String(localized: "Could not read this .pptx file.")
+            return false
+        }
+        switch snapshot.currentCheck() {
+        case .match:
+            return true
+        case .changed(_, let current):
+            conflictStamp = current
+            showConflict = true
+            return false
+        case .missing:
+            status = String(localized: "The source file no longer exists.")
+            return false
+        case .unreadable:
+            status = String(localized: "The source file could not be read.")
+            return false
+        }
     }
 
     private func save() async {
@@ -251,10 +296,15 @@ struct PresentationTextEditorSheet: View {
             status = String(localized: "No changes to save.")
             return
         }
+        guard sourceStillMatches() else { return }
         let fm = FileManager.default
         let backup = fileURL.deletingPathExtension().appendingPathExtension("pptx.bak")
         try? fm.removeItem(at: backup)
         try? fm.copyItem(at: fileURL, to: backup)
+        guard sourceStillMatches() else {
+            try? fm.removeItem(at: backup)
+            return
+        }
         saving = true
         let url = fileURL
         let applied = await Task.detached {
@@ -271,6 +321,46 @@ struct PresentationTextEditorSheet: View {
         }
         onSaved()
         dismiss()
+    }
+
+    private func saveCopy() async {
+        guard let snapshot = sourceSnapshot else { return }
+        var edits: [PptxTextPatcher.Edit] = []
+        for part in parts {
+            for paragraph in part.paragraphs where paragraph.editable {
+                let text = values[key(part, paragraph)] ?? paragraph.text
+                guard text != paragraph.text else { continue }
+                edits.append(PptxTextPatcher.Edit(slide: part.slide, notes: part.notes,
+                                                  paragraph: paragraph.index, text: text))
+            }
+        }
+        var tableEdits: [PptxTextPatcher.TableEdit] = []
+        for part in tableParts {
+            for table in part.tables {
+                for cell in table.cells where cell.editable {
+                    let text = tableValues[tableKey(part, table, cell)] ?? cell.text
+                    guard text != cell.text else { continue }
+                    tableEdits.append(PptxTextPatcher.TableEdit(
+                        slide: part.slide, notes: part.notes, table: table.index,
+                        row: cell.row, col: cell.col, text: text))
+                }
+            }
+        }
+        guard !edits.isEmpty || !tableEdits.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent
+            + "-copy." + fileURL.pathExtension
+        panel.allowedContentTypes = [UTType(filenameExtension: fileURL.pathExtension) ?? .data]
+        guard panel.runModal() == .OK, let output = panel.url else { return }
+        let ok = snapshot.saveCopy(to: output) { work in
+            (PptxTextPatcher.update(file: work, edits: edits, tableEdits: tableEdits) ?? 0) > 0
+        }
+        if ok {
+            onSaved()
+            dismiss()
+        } else {
+            status = String(localized: "Could not save a copy.")
+        }
     }
 }
 

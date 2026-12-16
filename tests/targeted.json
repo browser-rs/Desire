@@ -3063,6 +3063,18 @@
           "timeout": 300
         }
       ]
+    },
+    "office-source-conflict": {
+      "what": "DOCX/PPTX 源文件版本冲突保护（v0.9.32 O-03）：Stamp 摘要/同 mtime 同 size 替换、expectedSha256 非法/错误/过期拒绝且源与旧 .bak 不动、匹配摘要保存成功并回 sourceSha256、.bak/zip/独立回读、DOCX paragraph-ops/PPTX comments 链路、缺失源、officeconflict 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-source-conflict-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

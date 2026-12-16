@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 添加 PPTX 批注 sheet（v0.9.27 ⑦-1）：文本 + 作者，默认原地保存
 /// （先留 .pptx.bak，写后 unzip -t + 回读校验）。
@@ -12,6 +14,9 @@ struct PPTXCommentSheet: View {
     @State private var author: String
     @State private var errorText: String?
     @State private var saving = false
+    @State private var sourceSnapshot: OfficeSourceSnapshot?
+    @State private var conflictStamp: OfficeSourceVersionCore.Stamp?
+    @State private var showConflict = false
 
     init(fileURL: URL, slideIndex: Int, initialText: String = "",
          initialAuthor: String? = nil, onSaved: @escaping (String) -> Void) {
@@ -77,6 +82,52 @@ struct PPTXCommentSheet: View {
         .padding(16)
         .frame(width: 420)
         .accessibilityIdentifier("pptx.comments.sheet")
+        .onAppear {
+            if sourceSnapshot == nil {
+                sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL)
+            }
+        }
+        .sheet(isPresented: $showConflict) {
+            if let snapshot = sourceSnapshot {
+                OfficeSourceConflictSheet(
+                    fileName: fileURL.lastPathComponent,
+                    opened: snapshot.stamp,
+                    current: conflictStamp,
+                    onReload: {
+                        showConflict = false
+                        dismiss()
+                    },
+                    onSaveCopy: {
+                        showConflict = false
+                        saveCopy()
+                    },
+                    onCancel: { showConflict = false })
+            }
+        }
+    }
+
+    private func sourceStillMatches() -> Bool {
+        if sourceSnapshot == nil {
+            sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL)
+        }
+        guard let snapshot = sourceSnapshot else {
+            errorText = String(localized: "Could not read this .pptx file.")
+            return false
+        }
+        switch snapshot.currentCheck() {
+        case .match:
+            return true
+        case .changed(_, let current):
+            conflictStamp = current
+            showConflict = true
+            return false
+        case .missing:
+            errorText = String(localized: "The source file no longer exists.")
+            return false
+        case .unreadable:
+            errorText = String(localized: "The source file could not be read.")
+            return false
+        }
     }
 
     private func save() {
@@ -84,6 +135,7 @@ struct PPTXCommentSheet: View {
             errorText = failure
             return
         }
+        guard sourceStillMatches() else { return }
         saving = true
         errorText = nil
         let source = fileURL
@@ -109,6 +161,33 @@ struct PPTXCommentSheet: View {
             case .failure(let error):
                 errorText = error.localizedDescription
             }
+        }
+    }
+
+    private func saveCopy() {
+        if let failure = PPTXCommentCore.validate(text: text, author: author) {
+            errorText = failure
+            return
+        }
+        guard let snapshot = sourceSnapshot else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent
+            + "-copy." + fileURL.pathExtension
+        panel.allowedContentTypes = [UTType(filenameExtension: fileURL.pathExtension) ?? .data]
+        guard panel.runModal() == .OK, let output = panel.url else { return }
+        let slide = slideIndex
+        let body = text
+        let reviewer = author
+        let ok = snapshot.saveCopy(to: output) { work in
+            (try? PPTXCommentPatcher.add(from: work, slideIndex: slide,
+                                         text: body, author: reviewer,
+                                         inPlace: true)) != nil
+        }
+        if ok {
+            onSaved(String(localized: "Comment added · backup: .pptx.bak"))
+            dismiss()
+        } else {
+            errorText = String(localized: "Could not save a copy.")
         }
     }
 }

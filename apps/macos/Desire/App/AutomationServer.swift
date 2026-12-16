@@ -10733,6 +10733,41 @@ case ("GET", "/state"):
                     "formulaCount": summary.formulaCount,
                     "recalcOnOpen": summary.recalcOnOpen]
         }
+        if name == "officeconflict" {
+            let opened = OfficeSourceVersionCore.Stamp(
+                size: 42000, modifiedMillis: 1_790_000_000_000,
+                sha256: String(repeating: "a", count: 64))
+            let current = OfficeSourceVersionCore.Stamp(
+                size: 45056, modifiedMillis: 1_790_000_300_000,
+                sha256: String(repeating: "b", count: 64))
+            let size = NSSize(width: max(440, width ?? 480), height: max(260, height ?? 320))
+            let host = NSHostingView(
+                rootView: AnyView(OfficeSourceConflictSheet(
+                    fileName: "report.docx", opened: opened, current: current,
+                    onReload: {}, onSaveCopy: {}, onCancel: {})
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_officeconflict_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "code": "source-changed", "title": "This file changed outside Desire"]
+        }
         if name == "videopreviewbusy" {
             let size = NSSize(width: max(220, width ?? 320), height: max(60, height ?? 96))
             let host = NSHostingView(

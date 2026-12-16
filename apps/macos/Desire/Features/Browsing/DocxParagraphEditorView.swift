@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// docx 段落纯文本编辑 sheet（v0.9.4 件 7-1；v0.9.10 ⑦-1 正文+页眉页脚）：
 /// 只改文字，保留首个 run 的格式；内容控件/域/修订段落只读并注明原因。
@@ -23,6 +25,9 @@ struct DocxParagraphEditorView: View {
     @State private var showInsertDialog = false
     @State private var pendingDelete: Int?
     @State private var showDeleteConfirm = false
+    @State private var sourceSnapshot: OfficeSourceSnapshot?
+    @State private var conflictStamp: OfficeSourceVersionCore.Stamp?
+    @State private var showConflict = false
 
     private var changed: [DocxTextPatcher.PartEdit] {
         parts.flatMap { part in
@@ -123,6 +128,23 @@ struct DocxParagraphEditorView: View {
             Text(String(localized: "The paragraph is removed from the document. A .docx.bak backup is written first."))
         }
         .onAppear(perform: load)
+        .sheet(isPresented: $showConflict) {
+            if let snapshot = sourceSnapshot {
+                OfficeSourceConflictSheet(
+                    fileName: fileURL.lastPathComponent,
+                    opened: snapshot.stamp,
+                    current: conflictStamp,
+                    onReload: {
+                        showConflict = false
+                        load()
+                    },
+                    onSaveCopy: {
+                        showConflict = false
+                        saveCopy()
+                    },
+                    onCancel: { showConflict = false })
+            }
+        }
     }
 
     private func row(_ paragraph: DocxParagraphCore.Paragraph,
@@ -259,6 +281,7 @@ struct DocxParagraphEditorView: View {
 
     private func applyTableOp(_ table: DocxTableCore.Table,
                               _ operation: DocxTableEditCore.Operation) {
+        guard sourceStillMatches() else { return }
         let fm = FileManager.default
         let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
         try? fm.removeItem(at: backup)
@@ -276,6 +299,7 @@ struct DocxParagraphEditorView: View {
     }
 
     private func runParagraphOps(_ ops: [DocxParagraphCore.ParagraphOp]) {
+        guard sourceStillMatches() else { return }
         let fm = FileManager.default
         let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
         try? fm.removeItem(at: backup)
@@ -320,12 +344,40 @@ struct DocxParagraphEditorView: View {
     }
 
     private func load() {
-        parts = DocxTextPatcher.parts(in: fileURL) ?? []
-        tables = DocxTextPatcher.tables(in: fileURL)
+        sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL)
+        let readURL = sourceSnapshot?.originalURL ?? fileURL
+        parts = DocxTextPatcher.parts(in: readURL) ?? []
+        tables = DocxTextPatcher.tables(in: readURL)
         edits = [:]
         cellEdits = [:]
-        if parts.allSatisfy({ $0.paragraphs.isEmpty }) && tables.isEmpty {
+        conflictStamp = nil
+        if sourceSnapshot == nil
+            || (parts.allSatisfy({ $0.paragraphs.isEmpty }) && tables.isEmpty) {
             errorText = String(localized: "Could not read this .docx file.")
+        } else {
+            errorText = nil
+        }
+    }
+
+    /// 当前文件仍等于打开快照？冲突时展示 Sheet，不继续写入。
+    private func sourceStillMatches() -> Bool {
+        guard let snapshot = sourceSnapshot else {
+            errorText = String(localized: "Could not read this .docx file.")
+            return false
+        }
+        switch snapshot.currentCheck() {
+        case .match:
+            return true
+        case .changed(_, let current):
+            conflictStamp = current
+            showConflict = true
+            return false
+        case .missing:
+            errorText = String(localized: "The source file no longer exists.")
+            return false
+        case .unreadable:
+            errorText = String(localized: "The source file could not be read.")
+            return false
         }
     }
 
@@ -333,10 +385,15 @@ struct DocxParagraphEditorView: View {
         let list = changed
         let cells = changedCells
         guard !list.isEmpty || !cells.isEmpty else { return }
+        guard sourceStillMatches() else { return }
         let fm = FileManager.default
         let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
         try? fm.removeItem(at: backup)
         try? fm.copyItem(at: fileURL, to: backup)
+        guard sourceStillMatches() else {
+            try? fm.removeItem(at: backup)
+            return
+        }
         guard let applied = DocxTextPatcher.update(file: fileURL, partEdits: list,
                                                     cellEdits: cells),
               applied > 0 else {
@@ -345,5 +402,26 @@ struct DocxParagraphEditorView: View {
         }
         onSaved()
         dismiss()
+    }
+
+    private func saveCopy() {
+        guard let snapshot = sourceSnapshot else { return }
+        let list = changed
+        let cells = changedCells
+        guard !list.isEmpty || !cells.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent
+            + "-copy." + fileURL.pathExtension
+        panel.allowedContentTypes = [UTType(filenameExtension: fileURL.pathExtension) ?? .data]
+        guard panel.runModal() == .OK, let output = panel.url else { return }
+        let ok = snapshot.saveCopy(to: output) { work in
+            (DocxTextPatcher.update(file: work, partEdits: list, cellEdits: cells) ?? 0) > 0
+        }
+        if ok {
+            onSaved()
+            dismiss()
+        } else {
+            errorText = String(localized: "Could not save a copy.")
+        }
     }
 }

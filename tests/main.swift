@@ -34025,6 +34025,42 @@ func testSpreadsheetFormulaCore() {
     check("公式状态：CalcSettings/Summary Codable 往返",
           roundSettings == auto && roundSummary == recalc)
 }
+// ---------- OfficeSourceVersionCore（v0.9.32 O-03） ----------
+
+func testOfficeSourceVersionCore() {
+    let old = OfficeSourceVersionCore.Stamp(size: 100, modifiedMillis: 1000, sha256: String(repeating: "a", count: 64))
+    let sameDigestNewMT = OfficeSourceVersionCore.Stamp(size: 100, modifiedMillis: 2000, sha256: String(repeating: "a", count: 64))
+    let changed = OfficeSourceVersionCore.Stamp(size: 120, modifiedMillis: 2000, sha256: String(repeating: "b", count: 64))
+    check("源版本：同摘要即使 mtime 变化也判 match 并返回当前 stamp",
+          OfficeSourceVersionCore.classify(expected: old, current: .present(sameDigestNewMT))
+              == .match(stamp: sameDigestNewMT))
+    check("源版本：摘要变化报 changed 且原因顺序 size/modified/digest",
+          OfficeSourceVersionCore.classify(expected: old, current: .present(changed))
+              == .changed(reasons: [.size, .modified, .digest], current: changed))
+    let sameSizeNewMT = OfficeSourceVersionCore.Stamp(size: 100, modifiedMillis: 1000, sha256: String(repeating: "c", count: 64))
+    check("源版本：同 size 同 mtime 不同摘要仍判 changed（digest）",
+          OfficeSourceVersionCore.classify(expected: old, current: .present(sameSizeNewMT))
+              == .changed(reasons: [.digest], current: sameSizeNewMT))
+    check("源版本：missing/unreadable 不被 legacy 放行",
+          OfficeSourceVersionCore.classify(expected: nil, current: .missing) == .missing
+              && OfficeSourceVersionCore.classify(expected: old, current: .unreadable) == .unreadable)
+    check("源版本：legacy expected=nil 对 present 放行并回传当前 stamp",
+          OfficeSourceVersionCore.classify(expected: nil, current: .present(changed))
+              == .match(stamp: changed))
+    check("源版本：摘要格式归一化 64 hex 小写、非法拒绝",
+          OfficeSourceVersionCore.normalizedDigest(String(repeating: "A", count: 64))
+              == String(repeating: "a", count: 64)
+              && OfficeSourceVersionCore.normalizedDigest("abc") == nil
+              && OfficeSourceVersionCore.normalizedDigest(String(repeating: "g", count: 64)) == nil
+              && OfficeSourceVersionCore.normalizedDigest(" " + String(repeating: "0", count: 64) + "\n")
+                  == String(repeating: "0", count: 64))
+    check("源版本：便捷 check(current: nil) 判 unreadable",
+          OfficeSourceVersionCore.check(expected: old, current: nil) == .unreadable)
+    let currentCheck = OfficeSourceVersionCore.classify(expected: old, current: .present(changed))
+    check("源版本：Check 暴露当前摘要与 match 判定",
+          !currentCheck.isMatch && currentCheck.currentStamp == changed)
+}
+
 // ---------- VideoPreviewLifecycleCore（v0.9.32 V-02） ----------
 
 func testVideoPreviewLifecycleCore() {
@@ -34085,6 +34121,7 @@ func testVideoPreviewLifecycleCore() {
               && json["consistent"] as? Bool == true
               && json["discardedReleased"] as? Int == 0, "\(json)")
 }
+testOfficeSourceVersionCore()
 testVideoPreviewLifecycleCore()
 testSpreadsheetFormulaCore()
 testDownloadRecoveryCore()

@@ -104,9 +104,25 @@ struct JobsPanel: View {
         }
     }
 
+    private var unknownRecoveryItems: [UnknownRecoveryCore.Item] {
+        residentStore.unknownRecoveryItems
+    }
+
+    private func unknownReasonLabel(_ reason: UnknownRecoveryCore.Reason) -> String {
+        switch reason {
+        case .inFlightAtQuit:
+            return String(localized: "Job interrupted while a tool call was in flight")
+        case .unconfirmedSideEffect:
+            return String(localized: "Side effect could not be confirmed after restart")
+        case .startedWithoutCompletion:
+            return String(localized: "Tool call started but did not record completion")
+        }
+    }
+
     @ViewBuilder
     private var residentSection: some View {
-        if !residentSpecs.isEmpty || !eventJournal.deadLetters().isEmpty {
+        if !residentSpecs.isEmpty || !unknownRecoveryItems.isEmpty
+            || !eventJournal.deadLetters().isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "moon.stars")
@@ -129,6 +145,71 @@ struct JobsPanel: View {
                             .foregroundStyle(.tertiary)
                         Spacer()
                     }
+                }
+                if !unknownRecoveryItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "questionmark.circle.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.orange)
+                            Text(String(localized: "Unknown side effects — check before retrying"))
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text("\(unknownRecoveryItems.count)")
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                        }
+                        ForEach(unknownRecoveryItems.prefix(3), id: \.callID) { item in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(item.jobTitle ?? item.tool)
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .lineLimit(1)
+                                    Text(item.tool)
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text(unknownReasonLabel(item.reason))
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(.orange)
+                                        .lineLimit(1)
+                                }
+                                Text(String(localized: "No external result was recorded — verify before choosing. This action never replays automatically."))
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                HStack(spacing: 6) {
+                                    Button(String(localized: "Completed and Continue")) {
+                                        _ = residentStore.resolveUnknown(
+                                            callID: item.callID, jobID: item.jobID,
+                                            action: .completed, source: "ui")
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.mini)
+                                    .accessibilityIdentifier("jobs.unknown.\(item.callID).completed")
+                                    Button(String(localized: "Allow Retry")) {
+                                        _ = residentStore.resolveUnknown(
+                                            callID: item.callID, jobID: item.jobID,
+                                            action: .retry, source: "ui")
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                    .accessibilityIdentifier("jobs.unknown.\(item.callID).retry")
+                                    Button(String(localized: "Cancel Task")) {
+                                        _ = residentStore.resolveUnknown(
+                                            callID: item.callID, jobID: item.jobID,
+                                            action: .cancel, source: "ui")
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                    .accessibilityIdentifier("jobs.unknown.\(item.callID).cancel")
+                                }
+                            }
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.orange.opacity(0.06)))
+                        }
+                    }
+                    .padding(.top, 4)
                 }
                 if !eventJournal.deadLetters().isEmpty {
                     HStack(spacing: 6) {

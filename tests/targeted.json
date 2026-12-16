@@ -3015,6 +3015,18 @@
           "timeout": 300
         }
       ]
+    },
+    "resident-unknown-recovery": {
+      "what": "未知副作用恢复指引（v0.9.31 W-02）：unknown/started ledger+checkpoint 生成脱敏条目、非法动作/未知 call 零写、completed/retry/cancel 人工显式解决并写审计与 checkpoint、重复解决拒绝、retry 不自动启动、away-summary、residentunknown 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-unknown-recovery-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

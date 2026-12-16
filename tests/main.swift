@@ -33788,6 +33788,112 @@ func testWorkflowFailureCore() {
               && round.outcomeKnown == false && round.retryable == false
               && round.message == "click failed: x")
 }
+
+// ---------- UnknownRecoveryCore（v0.9.31 W-02） ----------
+
+func testUnknownRecoveryCore() {
+    let jobID = UUID()
+    let callID = "call-unknown-1"
+    let digest = String(repeating: "a", count: 64)
+    let spec = ResidentJobSpec(id: jobID, kind: .agent, origin: .scheduled,
+                               title: "Nightly report", prompt: "hidden prompt")
+    let checkpoint = JobCheckpoint(
+        jobID: jobID, kind: .agent, phase: .unknown, completedSteps: 1,
+        pendingCall: JobCheckpoint.PendingCall(id: callID, name: "sendOutbound",
+                                               argsDigest: digest),
+        updatedAt: Date(timeIntervalSince1970: 100),
+        failureReason: "a tool call was in flight when Desire quit")
+    let ledger = [SideEffectLedgerEntry(callID: callID, tool: "sendOutbound",
+                                        argsHash: digest, status: .unknown,
+                                        updatedAt: Date(timeIntervalSince1970: 100))]
+    let items = UnknownRecoveryCore.items(ledger: ledger,
+                                          checkpoints: [jobID.uuidString: checkpoint],
+                                          specs: [spec])
+    check("未知副作用：生成脱敏条目含 job/title/tool/guidance",
+          items.count == 1 && items[0].callID == callID
+              && items[0].jobID == jobID.uuidString && items[0].jobTitle == "Nightly report"
+              && items[0].tool == "sendOutbound" && items[0].reason == .inFlightAtQuit
+              && items[0].guidance == "verify-external-result"
+              && !String(describing: items[0]).contains("hidden prompt"), "\(items)")
+    let synthetic = UnknownRecoveryCore.items(
+        ledger: [], checkpoints: [jobID.uuidString: checkpoint], specs: [spec])
+    check("未知副作用：checkpoint 在飞调用缺 ledger 也合成条目",
+          synthetic.count == 1 && synthetic[0].callID == callID
+              && synthetic[0].tool == "sendOutbound", "\(synthetic)")
+    let completed = [SideEffectLedgerEntry(callID: "done", tool: "readPage", argsHash: digest,
+                                           status: .completed)]
+    check("未知副作用：已完成/已解决条目不再提示",
+          UnknownRecoveryCore.items(ledger: completed, checkpoints: [:], specs: []).isEmpty)
+
+    let badCall = UnknownRecoveryCore.resolve(
+        callID: "nope", action: .completed, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec], source: "bridge")
+    var badCallFailed = false
+    if case .failure(.invalidCall) = badCall { badCallFailed = true }
+    check("未知副作用：未知/非法 callID 拒绝零写", badCallFailed)
+    let good = UnknownRecoveryCore.resolve(
+        callID: callID, action: .completed, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec],
+        source: "bridge", now: Date(timeIntervalSince1970: 200))
+    if case .success(let result) = good {
+        let cp = result.checkpoints[jobID.uuidString]
+        check("未知副作用：completed 完成账本/解决标记/checkpoint 中断待续",
+              result.ledger.first?.status == .completed
+                  && result.ledger.first?.resolvedAction == "completed"
+                  && result.ledger.first?.resolvedBy == "bridge"
+                  && cp?.phase == .interrupted && cp?.pendingCall == nil
+                  && cp?.sideEffectCallIDs.contains(callID) == true
+                  && cp?.completedSteps == 2 && result.remaining.isEmpty
+                  && result.changedJobIDs == [jobID.uuidString],
+              "\(result.ledger) \(String(describing: cp))")
+    } else { check("未知副作用：completed 成功", false, "\(good)") }
+    let retried = UnknownRecoveryCore.resolve(
+        callID: callID, action: .retry, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec], source: "ui")
+    if case .success(let result) = retried {
+        check("未知副作用：retry 显式允许重试（账本 failed/checkpoint interrupted）",
+              result.ledger.first?.status == .failed
+                  && result.ledger.first?.resolvedAction == "retry"
+                  && result.checkpoints[jobID.uuidString]?.phase == .interrupted
+                  && result.checkpoints[jobID.uuidString]?.pendingCall == nil,
+              "\(result.ledger)")
+    } else { check("未知副作用：retry 成功", false, "\(retried)") }
+    let cancelled = UnknownRecoveryCore.resolve(
+        callID: callID, action: .cancel, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec], source: "ui")
+    if case .success(let result) = cancelled {
+        check("未知副作用：cancel 终止 checkpoint 且不被自动恢复",
+              result.ledger.first?.status == .failed
+                  && result.ledger.first?.resolvedAction == "cancel"
+                  && result.checkpoints[jobID.uuidString]?.phase == .failed
+                  && result.remaining.isEmpty
+                  && SideEffectLedgerCore.verdict(callID: callID, entries: result.ledger)
+                      == .needsConfirmation,
+              "\(String(describing: result.checkpoints[jobID.uuidString]))")
+    } else { check("未知副作用：cancel 成功", false, "\(cancelled)") }
+    let resolvedVerdicts = [
+        SideEffectLedgerEntry(callID: "c1", tool: "t", argsHash: digest,
+                              status: .completed, resolvedAction: "completed"),
+        SideEffectLedgerEntry(callID: "c2", tool: "t", argsHash: digest,
+                              status: .failed, resolvedAction: "retry"),
+    ]
+    check("未知副作用：账本 verdict 遵守人工解决标记",
+          SideEffectLedgerCore.verdict(callID: "c1", entries: resolvedVerdicts) == .skipCompleted
+              && SideEffectLedgerCore.verdict(callID: "c2", entries: resolvedVerdicts) == .run)
+    let legacyJSON = #"{"callID":"old","tool":"t","argsHash":"h","status":"unknown","updatedAt":0}"#
+    let legacy = try! JSONDecoder().decode(SideEffectLedgerEntry.self,
+                                            from: Data(legacyJSON.utf8))
+    let newEntry = SideEffectLedgerEntry(callID: "n", tool: "t", argsHash: "h",
+                                         status: .completed, resolvedAction: "completed",
+                                         resolvedBy: "ui", resolvedAt: Date(timeIntervalSince1970: 1))
+    let round = try! JSONDecoder().decode(SideEffectLedgerEntry.self,
+                                           from: try! JSONEncoder().encode(newEntry))
+    check("未知副作用：旧账本缺解决字段兼容 + 新字段往返",
+          legacy.resolvedAction == nil && legacy.resolvedAt == nil
+              && round.resolvedAction == "completed" && round.resolvedBy == "ui",
+          "\(legacy) \(round)")
+}
+testUnknownRecoveryCore()
 testWorkflowFailureCore()
 testApprovalDecisionCore()
 testWorkflowInputTypedCore()

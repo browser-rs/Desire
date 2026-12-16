@@ -171383,6 +171383,134 @@
           }
         }
       }
+    },
+    "Unknown side effects — check before retrying": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知副作用 — 重试前请核对"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知副作用 — 重試前請核對"
+          }
+        }
+      }
+    },
+    "No external result was recorded — verify before choosing. This action never replays automatically.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未记录外部结果 — 请先核对再选择；此动作绝不自动重放。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未記錄外部結果 — 請先核對再選擇；此動作絕不自動重播。"
+          }
+        }
+      }
+    },
+    "Completed and Continue": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成，继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成，繼續"
+          }
+        }
+      }
+    },
+    "Allow Retry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允許重試"
+          }
+        }
+      }
+    },
+    "Cancel Task": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消任務"
+          }
+        }
+      }
+    },
+    "Job interrupted while a tool call was in flight": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具调用进行中时作业被中断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具呼叫進行中時作業被中斷"
+          }
+        }
+      }
+    },
+    "Side effect could not be confirmed after restart": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启后无法确认副作用结果"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重啟後無法確認副作用結果"
+          }
+        }
+      }
+    },
+    "Tool call started but did not record completion": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具调用已开始但未记录完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具呼叫已開始但未記錄完成"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

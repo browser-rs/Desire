@@ -453,6 +453,7 @@ final class AutomationServer {
         ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
         ep("GET", "/resident/away-summary", "What ran while you were away: running/needs approval/completed/failed + dead letters; titles and tool digests only", example: "…/resident/away-summary")
         ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
+        ep("POST", "/resident/unknown/resolve", "Resolve one unknown side-effect call after manual verification (v0.9.31 W-02): action completed|retry|cancel; records resolution audit and updates ledger/checkpoint; never executes/replays tools automatically", params: ["callID:string", "action:completed|retry|cancel", "jobID?:string", "source?:string (default bridge)"], example: #"-d '{"callID":"call-1","action":"completed"}'"#)
         ep("GET", "/resident/concurrency", "Background job concurrency (1–3, default 2)", example: "…/resident/concurrency")
         ep("POST", "/resident/concurrency", "Set background job concurrency (clamped 1–3)", params: ["maxConcurrent:int"], example: #"-d '{"maxConcurrent":2}'"#)
         ep("GET", "/app/wake", "Scheduled wake state: enabled/eligible/nextFire/lastWakeAt/lastError/agentLoaded", example: "…/app/wake")
@@ -6063,6 +6064,30 @@ case ("GET", "/state"):
             case ("POST", "/resident/handoff"):
                 ResidentJobCoordinator.shared.handoffAtQuit()
                 return try Self.json(ResidentJobCoordinator.shared.bridgeState())
+            case ("POST", "/resident/unknown/resolve"):
+                guard let callID = Self.string(body, "callID"), !callID.isEmpty,
+                      let rawAction = Self.string(body, "action"),
+                      let action = UnknownRecoveryCore.Action(rawValue: rawAction) else {
+                    return try Self.json(["ok": false, "code": "invalid-action",
+                                          "error": "callID and action completed|retry|cancel required"])
+                }
+                let source = Self.string(body, "source") ?? "bridge"
+                let jobID = Self.string(body, "jobID")
+                switch ResidentJobStore.shared.resolveUnknown(
+                    callID: callID, jobID: jobID, action: action, source: source) {
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "code": failure.code,
+                                          "error": failure.message])
+                case .success(let result):
+                    var payload: [String: Any] = [
+                        "ok": true, "callID": callID, "action": action.rawValue,
+                        "changedJobIDs": result.changedJobIDs,
+                        "remaining": result.remaining.count,
+                    ]
+                    payload["unknownSideEffects"] =
+                        ResidentJobCoordinator.shared.bridgeState()["unknownSideEffects"] ?? []
+                    return try Self.json(payload)
+                }
             case ("GET", "/resident/concurrency"):
                 return try Self.json([
                     "ok": true,
@@ -6111,6 +6136,29 @@ case ("GET", "/state"):
                     failureReason: "e2e"))
                 ScheduledWakeController.shared.refresh()
                 return try Self.json(["ok": true, "id": id.uuidString,
+                                      "state": ResidentJobCoordinator.shared.bridgeState()])
+            case ("POST", "/resident/unknown/simulate"):
+                let id = UUID()
+                let callID = Self.string(body, "callID") ?? "call-\(id.uuidString.prefix(8))"
+                let tool = Self.string(body, "tool") ?? "sendOutboundMessage"
+                let title = Self.string(body, "title") ?? "E2E unknown side effect"
+                let digest = Self.string(body, "argsDigest")
+                    ?? String(repeating: "a", count: 64)
+                var spec = ResidentJobSpec(id: id, kind: .agent, origin: .scheduled,
+                                           title: title, prompt: "e2e-unknown")
+                spec.conversationID = UUID()
+                _ = ResidentJobStore.shared.upsert(spec)
+                ResidentJobStore.shared.updateCheckpoint(JobCheckpoint(
+                    jobID: id, kind: .agent, phase: .unknown, completedSteps: 1,
+                    pendingCall: JobCheckpoint.PendingCall(id: callID, name: tool,
+                                                           argsDigest: digest),
+                    updatedAt: Date(),
+                    failureReason: "a tool call was in flight when Desire quit"))
+                ResidentJobStore.shared.appendLedger(SideEffectLedgerEntry(
+                    callID: callID, tool: tool, argsHash: digest,
+                    status: .unknown, updatedAt: Date()))
+                return try Self.json(["ok": true, "id": id.uuidString,
+                                      "callID": callID,
                                       "state": ResidentJobCoordinator.shared.bridgeState()])
             case ("POST", "/resident/clear"):
                 if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
@@ -10628,6 +10676,34 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "residentunknown" {
+            let size = NSSize(width: max(560, width ?? 660), height: max(420, height ?? 580))
+            let host = NSHostingView(
+                rootView: AnyView(JobsPanel())
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_residentunknown_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "unknownSideEffects": ResidentJobStore.shared.unknownRecoveryItems.count]
+        }
         if name == "workflowfailure" {
             let size = NSSize(width: max(320, width ?? 420), height: max(140, height ?? 180))
             let host = NSHostingView(

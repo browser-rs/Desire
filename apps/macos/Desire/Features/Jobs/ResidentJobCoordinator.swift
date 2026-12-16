@@ -216,7 +216,25 @@ final class ResidentJobCoordinator: ObservableObject {
             "deadLetters": DPPEventJournalStore.shared.deadLetters().count,
             "redacted": ProactiveNotificationStore.shared.policy.previewsRedacted,
             "jobs": rows,
+            "unknownSideEffects": unknownSideEffectRows(),
         ]
+    }
+
+    private func unknownSideEffectRows() -> [[String: Any]] {
+        ResidentJobStore.shared.unknownRecoveryItems.map { item in
+            var row: [String: Any] = [
+                "callID": item.callID,
+                "tool": item.tool,
+                "argsDigest": item.argsDigest,
+                "status": item.status,
+                "reason": item.reason.rawValue,
+                "guidance": item.guidance,
+                "updatedAt": item.updatedAt.timeIntervalSince1970,
+            ]
+            if let jobID = item.jobID { row["jobID"] = jobID }
+            if let title = item.jobTitle { row["jobTitle"] = title }
+            return row
+        }
     }
 
     func bridgeState() -> [String: Any] {
@@ -242,6 +260,8 @@ final class ResidentJobCoordinator: ObservableObject {
             "running": BackgroundAgentRunner.shared.runningCount,
             "queued": ResidentQueueStore.shared.entries.count,
             "queue": ResidentQueueStore.shared.statusRows(),
+            "unknownSideEffects": unknownSideEffectRows(),
+            "unknownSideEffectCount": ResidentJobStore.shared.unknownRecoveryItems.count,
         ]
     }
 }

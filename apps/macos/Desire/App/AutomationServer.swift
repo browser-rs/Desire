@@ -983,6 +983,8 @@ final class AutomationServer {
         ep("GET", "/research", "Ranked local research sources (current page/open tabs/page-text index/history/reading list/bookmarks) with citation numbers", params: ["q:string", "limit?:int", "scope?:all|tabs|history"], example: "…/research?q=quantum%20cookware")
         ep("GET", "/documents/research", "Cited passages across documents in a folder (default: agent workspace); supports docx/pdf/xlsx/csv/txt/html", params: ["q:string", "folder?:string", "limit?:int"], example: "…/documents/research?q=budget")
         ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
+        ep("GET", "/spreadsheet/panes", "Spreadsheet viewer diagnostic: four-pane frozen layout frame for the open viewer (visible original CellRefs, region rects, degraded merges, fallback); optional synthetic scroll/viewport injection and hit test", params: ["path:string", "sheet?:int", "viewportWidth?:number", "viewportHeight?:number", "scrollX?:number", "scrollY?:number", "hitX?:number", "hitY?:number", "liveScroll?:1"], example: "…/spreadsheet/panes?path=/tmp/report.xlsx&sheet=1&viewportWidth=620&viewportHeight=360&scrollX=40&scrollY=80&hitX=40&hitY=60")
+        ep("POST", "/spreadsheet/panes/action", "Spreadsheet viewer diagnostic action on the open viewer: sort/filter/edit/save through the real viewer state (automation only; not an Agent tool)", params: ["path:string", "sheet?:int", "action:sort|filter|edit|save", "column?:int|null", "ascending?:bool (sort)", "text?:string (filter)", "row?:int", "col?:int", "value?:string (edit)"], example: #"-d '{"path":"/tmp/report.xlsx","sheet":1,"action":"edit","row":2,"col":1,"value":"42"}'"#)
         ep("GET", "/documents/spreadsheet/structure", "Read an .xlsx sheet's structure: merged ranges, column widths/hidden, frozen pane, row heights and hyperlinks (external targets resolved from the sheet rels)", params: ["path:string", "sheet?:int"], example: "…/documents/spreadsheet/structure?path=/tmp/report.xlsx&sheet=1")
         ep("POST", "/documents/spreadsheet/structure", "Edit an .xlsx sheet's structure (writes a new output file, or in place with a .bak): merge/unmerge, column width, row height, freeze pane, hyperlink add/remove; the result is re-read to validate", params: ["path:string", "sheet?:int", "edits:[{op:merge|unmerge|columnWidth|rowHeight|freeze|hyperlink|removeHyperlink,…}]", "outPath?:string"], example: #"-d '{"path":"/tmp/report.xlsx","edits":[{"op":"merge","firstRow":1,"firstCol":1,"lastRow":1,"lastCol":3}],"outPath":"/tmp/report-structured.xlsx"}'"#)
         ep("GET", "/spreadsheet/charts", "Native XLSX charts: type/title/sheet and cached series values (read-only; unsupported types skipped)", params: ["path:string"], example: "…/spreadsheet/charts?path=/tmp/report.xlsx")
@@ -5787,6 +5789,19 @@ case ("GET", "/state"):
                     sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1,
                     maxRows: Int(Self.string(query, "maxRows") ?? "") ?? 200,
                     maxCols: Int(Self.string(query, "maxCols") ?? "") ?? 100))
+            case ("GET", "/spreadsheet/panes"):
+                return try Self.json(Self.spreadsheetPanes(
+                    path: Self.string(query, "path") ?? "",
+                    sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1,
+                    scrollX: Self.string(query, "scrollX").flatMap(Double.init),
+                    scrollY: Self.string(query, "scrollY").flatMap(Double.init),
+                    viewportWidth: Self.string(query, "viewportWidth").flatMap(Double.init),
+                    viewportHeight: Self.string(query, "viewportHeight").flatMap(Double.init),
+                    hitX: Self.string(query, "hitX").flatMap(Double.init),
+                    hitY: Self.string(query, "hitY").flatMap(Double.init),
+                    liveScroll: (Self.string(query, "liveScroll") ?? "") == "1"))
+            case ("POST", "/spreadsheet/panes/action"):
+                return try Self.json(Self.spreadsheetPanesAction(body: body))
             case ("GET", "/documents/spreadsheet/structure"):
                 return try Self.json(Self.spreadsheetStructureRead(
                     path: Self.string(query, "path") ?? "",
@@ -10611,6 +10626,46 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "sheetfrozenpanes" {
+            let demo = SpreadsheetFrozenPaneSnapshotView.demo()
+            let size = NSSize(width: max(320, width ?? CGFloat(demo.viewportWidth)),
+                              height: max(220, height ?? CGFloat(demo.viewportHeight)))
+            let host = NSHostingView(
+                rootView: AnyView(SpreadsheetFrozenPaneSnapshotView(demo: demo))
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_sheetfrozenpanes_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "frozenRows": demo.frame.frozenRows,
+                    "frozenColumns": demo.frame.frozenColumns,
+                    "fallbackReason": demo.frame.fallbackReason.map { $0 as Any } ?? NSNull(),
+                    "cells": demo.frame.cells.count,
+                    "degradedMerges": demo.frame.degradedMerges.count,
+                    "regions": [
+                        "topLeft": [demo.frame.regions.topLeft.x, demo.frame.regions.topLeft.y,
+                                    demo.frame.regions.topLeft.width, demo.frame.regions.topLeft.height],
+                        "main": [demo.frame.regions.main.x, demo.frame.regions.main.y,
+                                 demo.frame.regions.main.width, demo.frame.regions.main.height],
+                    ]]
+        }
         // 调试面板：`?name=devtools&tab=console|network|element` —— 用当场渲染的
         // NSHostingView 拍照。面板不在 popover 里（主窗分栏），走 ImageRenderer 路径，
         // 且需要临时切一下 live store 的 activePanel（渲染完立刻还原）。
@@ -14103,6 +14158,96 @@ case ("GET", "/state"):
                  "count": domain.count, "clearable": domain.clearable]
             },
         ]
+    }
+
+    /// 冻结窗格诊断动作（v0.9.30 ⑦-1）：通过活动 Viewer 的闭包走真实的排序/
+    /// 筛选/编辑/保存状态路径；仅供自动化取证，不注册为 Agent 工具。
+    static func spreadsheetPanesAction(body: [String: Any]) -> [String: Any] {
+        guard let rawPath = Self.string(body, "path"), !rawPath.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath).standardizedFileURL
+        let sheetIndex = (body["sheet"] as? NSNumber)?.intValue
+            ?? Int((body["sheet"] as? String) ?? "") ?? 1
+        guard let model = SpreadsheetPaneRegistry.shared.model(path: url.path, sheet: sheetIndex) else {
+            return ["ok": false, "error": "viewer not open for this file and sheet"]
+        }
+        guard let action = Self.string(body, "action"), !action.isEmpty else {
+            return ["ok": false, "error": "action required"]
+        }
+        switch action {
+        case "sort":
+            let rawColumn = body["column"]
+            let column: Int?
+            if rawColumn == nil || rawColumn is NSNull {
+                column = nil
+            } else if let number = rawColumn as? NSNumber {
+                column = number.intValue
+            } else if let text = rawColumn as? String {
+                column = text.isEmpty ? nil : Int(text)
+            } else {
+                return ["ok": false, "error": "invalid column"]
+            }
+            let ascending = (body["ascending"] as? NSNumber)?.boolValue ?? true
+            guard model.diagnoseSort(column: column, ascending: ascending) else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action, "column": column.map { $0 as Any } ?? NSNull(),
+                    "ascending": ascending]
+        case "filter":
+            let text = Self.string(body, "text") ?? ""
+            guard model.diagnoseFilter(text) else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action, "text": text]
+        case "edit":
+            guard let row = (body["row"] as? NSNumber)?.intValue,
+                  let col = (body["col"] as? NSNumber)?.intValue else {
+                return ["ok": false, "error": "row and col required"]
+            }
+            let value = Self.string(body, "value") ?? ""
+            guard model.diagnoseCommitEdit(row: row, col: col, value: value) else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action, "row": row, "col": col]
+        case "save":
+            guard model.diagnoseSave() else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action]
+        default:
+            return ["ok": false, "error": "unknown action: \(action)"]
+        }
+    }
+
+    /// 表格四区冻结窗格诊断（v0.9.30 ⑦-1）：读取活动 Viewer 的同一布局模型；
+    /// 可选注入视口/合成滚动偏移供 E2E 断言固定区几何与可见原始 CellRef。
+    static func spreadsheetPanes(path: String, sheetIndex: Int,
+                                 scrollX: Double?, scrollY: Double?,
+                                 viewportWidth: Double?, viewportHeight: Double?,
+                                 hitX: Double? = nil, hitY: Double? = nil,
+                                 liveScroll: Bool) -> [String: Any] {
+        guard !path.isEmpty else { return ["ok": false, "error": "path required"] }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        guard let model = SpreadsheetPaneRegistry.shared.model(path: url.path, sheet: sheetIndex) else {
+            return ["ok": false, "error": "viewer not open for this file and sheet",
+                    "path": url.path, "sheet": sheetIndex]
+        }
+        if liveScroll { model.clearDiagnosticScrollOverride() }
+        if let w = viewportWidth, let h = viewportHeight, w.isFinite, h.isFinite {
+            model.setViewport(.init(width: max(0, w), height: max(0, h)))
+        }
+        if let x = scrollX ?? scrollY, x.isFinite {
+            let nx = scrollX ?? model.scrollX
+            let ny = scrollY ?? model.scrollY
+            if nx.isFinite, ny.isFinite {
+                model.injectScroll(x: nx, y: ny)
+            }
+        }
+        return model.snapshot(hitX: hitX, hitY: hitY)
     }
 
     /// 隐私面板权限规则的只读快照（v0.8.6）：读写分离惯例——查询用新实例

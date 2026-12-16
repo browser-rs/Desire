@@ -33473,6 +33473,224 @@ func testImageAlphaBoundsCore() {
 }
 testImageAlphaBoundsCore()
 
+// ---------- SpreadsheetPaneLayoutCore（v0.9.30 ⑦-1）----------
+
+func testSpreadsheetPaneLayoutCore() {
+    func spec(rows: Int = 8, cols: Int = 4, r: Int = 1, c: Int = 1,
+              top: [Int]? = nil, body: [Int]? = nil,
+              hiddenRows: Set<Int> = [], hiddenCols: Set<Int> = [],
+              rowHeights: [Int: Double] = [:], colWidths: [Int: Double] = [:],
+              merges: [SpreadsheetPaneLayoutCore.MergeRange] = []) -> SpreadsheetPaneLayoutCore.Input {
+        SpreadsheetPaneLayoutCore.Input(
+            rowCount: rows, columnCount: cols, frozenRows: r, frozenColumns: c,
+            topRowIndices: top ?? Array(0..<min(max(0, r), rows)),
+            bodyRowIndices: body ?? Array(min(max(0, r), rows)..<rows),
+            columnIndices: Array(0..<cols), hiddenRows: hiddenRows,
+            hiddenColumns: hiddenCols, rowHeights: rowHeights,
+            columnWidths: colWidths, defaultRowHeight: 20, defaultColumnWidth: 50,
+            rowHeaderWidth: 34, merges: merges)
+    }
+    let viewport = SpreadsheetPaneLayoutCore.Size(width: 220, height: 100)
+    let prepared = SpreadsheetPaneLayoutCore.prepare(spec())
+    let f0 = SpreadsheetPaneLayoutCore.frame(prepared: prepared, viewport: viewport,
+                                              scrollX: 0, scrollY: 0)
+    func cell(_ frame: SpreadsheetPaneLayoutCore.Frame, _ r: Int, _ c: Int)
+        -> SpreadsheetPaneLayoutCore.CellLayout? {
+        SpreadsheetPaneLayoutCore.cell(in: frame, row: r, col: c)
+    }
+    check("冻结窗格：R=1/C=1 四区几何与行号栏独立",
+          f0.fallbackReason == nil && f0.frozenRows == 1 && f0.frozenColumns == 1
+              && f0.topHeight == 20 && f0.frozenWidth == 50
+              && f0.regions.topLeft == .init(x: 34, y: 0, width: 50, height: 20)
+              && f0.regions.top == .init(x: 84, y: 0, width: 136, height: 20)
+              && f0.regions.left == .init(x: 34, y: 20, width: 50, height: 80)
+              && f0.regions.main == .init(x: 84, y: 20, width: 136, height: 80)
+              && f0.regions.rowHeaderTop == .init(x: 0, y: 0, width: 34, height: 20)
+              && f0.regions.rowHeaderBody == .init(x: 0, y: 20, width: 34, height: 80)
+              && cell(f0, 0, 0)?.zone == .topLeft
+              && cell(f0, 0, 1)?.zone == .top
+              && cell(f0, 1, 0)?.zone == .left
+              && cell(f0, 1, 1)?.zone == .main
+              && cell(f0, 0, 0)?.rect == .init(x: 34, y: 0, width: 50, height: 20)
+              && cell(f0, 0, 1)?.rect == .init(x: 84, y: 0, width: 50, height: 20)
+              && cell(f0, 1, 0)?.rect == .init(x: 34, y: 20, width: 50, height: 20)
+              && cell(f0, 1, 1)?.rect == .init(x: 84, y: 20, width: 50, height: 20)
+              && f0.rowHeaders.contains(where: {
+                  $0.row == 0 && $0.zone == .top
+                      && $0.rect == .init(x: 0, y: 0, width: 34, height: 20)
+              })
+              && f0.rowHeaders.contains(where: {
+                  $0.row == 1 && $0.zone == .body
+                      && $0.rect == .init(x: 0, y: 20, width: 34, height: 20)
+              }), "\(f0)")
+    let fs = SpreadsheetPaneLayoutCore.frame(prepared: prepared, viewport: viewport,
+                                              scrollX: 12, scrollY: 30)
+    check("冻结窗格：滚动时固定格 rect 不变，顶部只横移、左侧只纵移、主体双移",
+          cell(fs, 0, 0)?.rect == cell(f0, 0, 0)?.rect
+              && cell(fs, 0, 1)?.rect == .init(x: 72, y: 0, width: 50, height: 20)
+              && cell(fs, 2, 0)?.rect == .init(x: 34, y: 10, width: 50, height: 20)
+              && cell(fs, 2, 1)?.rect == .init(x: 72, y: 10, width: 50, height: 20)
+              && cell(fs, 4, 1)?.rect == .init(x: 72, y: 50, width: 50, height: 20),
+          "\(cell(fs, 0, 1)?.rect ?? .zero) \(cell(fs, 1, 0)?.rect ?? .zero) \(cell(fs, 1, 1)?.rect ?? .zero)")
+    check("冻结窗格：hitTest 返回原始 CellRef，固定/滚动位置命中正确",
+          SpreadsheetPaneLayoutCore.hitTest(
+            frame: fs, point: .init(x: 40, y: 5))?.row == 0
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 40, y: 5))?.col == 0
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 5))?.row == 0
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 5))?.col == 1
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 40, y: 25))?.row == 2
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 60))?.row == 4
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 60))?.col == 1)
+
+    // R=0（XLSX 首行随内容滚动但排除排序）/ CSV 旧首行固定。
+    let zero = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 4, cols: 3, r: 0, c: 0, top: [], body: [0, 2, 1, 3]))
+    let zf = SpreadsheetPaneLayoutCore.frame(prepared: zero,
+                                              viewport: .init(width: 300, height: 200),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：R=0/C=0 无顶/左固定区，首行在主体且保持原始行序映射",
+          zf.topHeight == 0 && zf.frozenWidth == 0
+              && zf.regions.top.isEmpty && zf.regions.left.isEmpty
+              && zf.visibleRowIndices == [0, 1, 2, 3]
+              && cell(zf, 0, 0)?.zone == .main
+              && cell(zf, 2, 0)?.rect.y == 20
+              && cell(zf, 1, 0)?.rect.y == 40,
+          "\(zf.visibleRowIndices)")
+    let csv = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 4, cols: 3, r: 1, c: 0, top: [0], body: [2, 1, 3]))
+    let cf = SpreadsheetPaneLayoutCore.frame(prepared: csv,
+                                              viewport: .init(width: 300, height: 200),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：CSV 旧首行固定表头、主体按排序原始下标映射",
+          cf.topHeight == 20 && cell(cf, 0, 0)?.zone == .top
+              && cell(cf, 2, 0)?.row == 2
+              && cell(cf, 2, 0)?.rect.y == 20
+              && cell(cf, 1, 0)?.rect.y == 40
+              && cell(cf, 3, 0)?.rect.y == 60,
+          "\(cf.visibleRowIndices)")
+
+    // 隐藏行列按原索引过滤尺寸，冻结边界仍按原索引。
+    let hidden = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 6, cols: 5, r: 1, c: 2, hiddenRows: [1], hiddenCols: [0],
+        rowHeights: [0: 30], colWidths: [1: 80]))
+    let hf = SpreadsheetPaneLayoutCore.frame(prepared: hidden,
+                                              viewport: .init(width: 400, height: 300),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：隐藏列/隐藏行过滤显示与尺寸，冻结边界按原始列索引仍为 2",
+          hf.topHeight == 30 && hf.frozenWidth == 80
+              && cell(hf, 0, 0) == nil && cell(hf, 1, 0) == nil
+              && cell(hf, 0, 1)?.zone == .topLeft
+              && cell(hf, 0, 1)?.rect == .init(x: 34, y: 0, width: 80, height: 30)
+              && cell(hf, 0, 2)?.zone == .top
+              && cell(hf, 0, 2)?.rect.x == 114
+              && cell(hf, 2, 1)?.zone == .left
+              && cell(hf, 2, 2)?.zone == .main
+              && hf.visibleRowIndices == [0, 2, 3, 4, 5]
+              && !hf.visibleColumnIndices.contains(0),
+          "\(hf.visibleColumnIndices) \(hf.visibleRowIndices)")
+
+    // 合并：跨冻结边界降级只读；边界内保留 anchor 跨列 + covered。
+    let merges = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 5, cols: 5, r: 1, c: 1, merges: [
+            .init(firstRow: 0, lastRow: 1, firstCol: 0, lastCol: 0),
+            .init(firstRow: 2, lastRow: 2, firstCol: 0, lastCol: 2),
+            .init(firstRow: 2, lastRow: 2, firstCol: 1, lastCol: 2),
+            .init(firstRow: 1, lastRow: 1, firstCol: 2, lastCol: 3),
+        ]))
+    let mf = SpreadsheetPaneLayoutCore.frame(prepared: merges,
+                                              viewport: .init(width: 400, height: 300),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：跨冻结边界合并降级为只读，仅 anchor 显示值、其余格保留",
+          mf.degradedMerges.count == 2
+              && cell(mf, 0, 0)?.degradedMerge == true
+              && cell(mf, 0, 0)?.showsValue == true
+              && cell(mf, 0, 0)?.readOnly == true
+              && cell(mf, 0, 0)?.coveredByMerge == false
+              && cell(mf, 1, 0)?.degradedMerge == true
+              && cell(mf, 1, 0)?.showsValue == false
+              && cell(mf, 1, 0)?.readOnly == true
+              && cell(mf, 2, 0)?.degradedMerge == true
+              && cell(mf, 2, 1)?.degradedMerge == true
+              && cell(mf, 2, 1)?.showsValue == false
+              && cell(mf, 2, 2)?.degradedMerge == true
+              && cell(mf, 1, 2)?.degradedMerge == false
+              && cell(mf, 1, 2)?.mergeSpanColumns == 2
+              && cell(mf, 1, 2)?.rect.width == 100
+              && cell(mf, 1, 3)?.coveredByMerge == true
+              && cell(mf, 1, 3)?.showsValue == false,
+          "\(mf.degradedMerges)")
+
+    // 冻结区 >50% / 单行超视口 fallback，放大窗口恢复。
+    let tall = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 8, cols: 4, r: 3, c: 1))
+    let tallFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: tall, viewport: .init(width: 220, height: 100), scrollX: 0, scrollY: 0)
+    let wide = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 8, cols: 6, r: 1, c: 3))
+    let wideFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: wide, viewport: .init(width: 180, height: 100), scrollX: 0, scrollY: 0)
+    let bigRow = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 4, cols: 3, r: 1, c: 0, rowHeights: [0: 140]))
+    let bigRowFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: bigRow, viewport: .init(width: 300, height: 100), scrollX: 0, scrollY: 0)
+    check("冻结窗格：冻结区超 50% 或单行/列超视口 → frozen-layout-fallback 普通滚动",
+          tallFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode
+              && wideFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode
+              && bigRowFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode
+              && tallFrame.regions.top.isEmpty && tallFrame.regions.left.isEmpty
+              && tallFrame.regions.main == .init(x: 34, y: 0, width: 186, height: 100)
+              && tallFrame.visibleRowIndices.contains(0)
+              && tallFrame.visibleRowIndices.contains(4)
+              && !tallFrame.visibleRowIndices.contains(5)
+              && cell(tallFrame, 0, 0)?.zone == .main,
+          "\(tallFrame.fallbackReason ?? "") \(tallFrame.visibleRowIndices)")
+    let restored = SpreadsheetPaneLayoutCore.frame(
+        prepared: tall, viewport: .init(width: 220, height: 300), scrollX: 0, scrollY: 0)
+    check("冻结窗格：窗口放大后重新评估自动恢复四区",
+          restored.fallbackReason == nil && restored.topHeight == 60
+              && restored.regions.topLeft == .init(x: 34, y: 0, width: 50, height: 60)
+              && cell(restored, 0, 0)?.zone == .topLeft
+              && cell(restored, 3, 1)?.zone == .main,
+          "\(restored.fallbackReason ?? "")")
+
+    // 20k 行：前缀和 + 二分只产出可见窗口，滚动偏移夹取。
+    let rows20k = Array(1..<20_000)
+    let big = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 20_000, cols: 8, r: 1, c: 1, body: rows20k))
+    let bf = SpreadsheetPaneLayoutCore.frame(
+        prepared: big, viewport: .init(width: 400, height: 400), scrollX: 0, scrollY: 100_000)
+    check("冻结窗格：20k 行可见区用二分/前缀和，固定区仍渲染且无整表节点",
+          bf.fallbackReason == nil && bf.visibleRowIndices.contains(5001)
+              && !bf.visibleRowIndices.contains(5000)
+              && bf.visibleRowIndices.count <= 22
+              && bf.cells.count <= 8 * 22
+              && cell(bf, 0, 0)?.zone == .topLeft,
+          "\(bf.visibleRowIndices.first ?? -1) \(bf.visibleRowIndices.count) \(bf.cells.count)")
+    let endFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: big, viewport: .init(width: 400, height: 400),
+        scrollX: 10_000, scrollY: 10_000_000)
+    check("冻结窗格：滚动偏移超出范围时夹到最后一行/列",
+          endFrame.visibleRowIndices.last == 19_999
+              && endFrame.visibleColumnIndices.last == 7
+              && cell(endFrame, 19_999, 7)?.zone == .main,
+          "\(endFrame.visibleRowIndices.last ?? -1) \(endFrame.visibleColumnIndices.last ?? -1)")
+    let clamped = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 3, cols: 3, r: 99, c: 99))
+    let clampFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: clamped, viewport: .init(width: 300, height: 300), scrollX: 0, scrollY: 0)
+    check("冻结窗格：R/C 超行列数时钳制，不崩溃",
+          clampFrame.frozenRows == 3 && clampFrame.frozenColumns == 3
+              && clampFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode,
+          "\(clampFrame.frozenRows) \(clampFrame.frozenColumns) \(clampFrame.fallbackReason ?? "")")
+}
+testSpreadsheetPaneLayoutCore()
+
 testWorkflowInputTypedCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

@@ -2979,6 +2979,18 @@
           "timeout": 300
         }
       ]
+    },
+    "sheet-frozen-panes": {
+      "what": "XLSX 冻结窗格实际显示（v0.9.30 ⑦-1）：四区固定/滚动几何、原始 CellRef 命中、隐藏列/行高、跨边界合并只读降级、排序/筛选仅非冻结原始行 ID、无冻结 R=0 与 CSV 旧首行、超视口 50% 降级与放大恢复、命中编辑保存 XML 保真、离屏四区快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sheet-frozen-panes-e2e.py"
+          ],
+          "timeout": 360
+        }
+      ]
     }
   }
 }

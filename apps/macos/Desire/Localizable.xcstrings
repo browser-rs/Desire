@@ -170295,6 +170295,166 @@
           }
         }
       }
+    },
+    "No frozen panes — row 1 scrolls with the data": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未冻结窗格 — 第 1 行随数据滚动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未凍結窗格 — 第 1 行隨資料捲動"
+          }
+        }
+      }
+    },
+    "Frozen %lld rows · %lld cols": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已冻结 %lld 行 · %lld 列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已凍結 %lld 行 · %lld 列"
+          }
+        }
+      }
+    },
+    "No sort": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不排序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不排序"
+          }
+        }
+      }
+    },
+    "Column %lld ↑": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 列 ↑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 列 ↑"
+          }
+        }
+      }
+    },
+    "Column %lld ↓": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 列 ↓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 列 ↓"
+          }
+        }
+      }
+    },
+    "Sort data rows by a column; frozen rows stay fixed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按列排序数据行；冻结行保持固定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按列排序資料行；凍結行保持固定"
+          }
+        }
+      }
+    },
+    "Frozen panes use too much space — showing normal scrolling (%lld rows, %lld cols frozen).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冻结窗格占用空间过大 — 改为普通滚动（已冻结 %lld 行、%lld 列）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凍結窗格佔用空間過大 — 改為一般捲動（已凍結 %lld 行、%lld 列）。"
+          }
+        }
+      }
+    },
+    "Structure…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结构…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結構…"
+          }
+        }
+      }
+    },
+    "Read-only: merged range crosses a frozen boundary": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读：合并区域跨越冻结边界"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀：合併範圍跨越凍結邊界"
+          }
+        }
+      }
+    },
+    "Merged cells crossing a frozen boundary are read-only. Adjust or remove the freeze in Structure…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨越冻结边界的合并单元格为只读。请在「结构…」中调整或取消冻结。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨越凍結邊界的合併儲存格為唯讀。請在「結構…」中調整或取消凍結。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

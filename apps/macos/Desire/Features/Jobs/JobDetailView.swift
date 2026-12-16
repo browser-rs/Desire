@@ -11,6 +11,8 @@ struct JobDetailView: View {
     @State private var logTail = ""
     @State private var message: String?
     @State private var tracePresentation: RunTraceSheet.Presentation?
+    @State private var imageBatchView: ImageBatchEditStore.ManifestView?
+    @State private var imageBatchMessage: String?
 
     private var job: JobRecord? {
         jobs.allJobs.first { $0.id == jobID }
@@ -81,6 +83,20 @@ struct JobDetailView: View {
                             .controlSize(.small)
                     }
                     .font(.system(size: 10.5))
+                }
+                if job.source == "image-batch-edit", let imageBatchView {
+                    ImageBatchEditSummaryView(
+                        summary: imageBatchView.summary,
+                        outputDir: imageBatchView.outputDir,
+                        manifestPath: imageBatchView.outputDir + "/manifest.json",
+                        canRetry: !job.state.isActive && imageBatchView.summary.failed > 0,
+                        onRetry: retryImageBatch)
+                    if let imageBatchMessage {
+                        Text(imageBatchMessage)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
                 }
                 if let watch {
                     HStack(spacing: 6) {
@@ -186,6 +202,9 @@ struct JobDetailView: View {
         .frame(width: 640, height: 560)
         // 运行中的作业自动跟日志（v0.9.2 件 11）：每秒读一次尾部，终态即停。
         // 终态后再补读一次——最后一秒内写入的行不能因为退出循环而漏掉。
+        .task(id: job?.state) {
+            reloadImageBatchManifest()
+        }
         .task(id: jobID) {
             reloadLog()
             while !Task.isCancelled {
@@ -195,6 +214,28 @@ struct JobDetailView: View {
                 reloadLog()
             }
             reloadLog()
+        }
+    }
+
+    private func reloadImageBatchManifest() {
+        guard let job, job.source == "image-batch-edit" else {
+            imageBatchView = nil
+            return
+        }
+        switch ImageBatchEditStore.shared.manifestView(jobID: jobID) {
+        case .success(let view):
+            imageBatchView = view
+        case .failure:
+            imageBatchView = nil
+        }
+    }
+
+    private func retryImageBatch() {
+        switch ImageBatchEditStore.shared.retryFailed(jobID: jobID) {
+        case .success(let outcome):
+            imageBatchMessage = String(localized: "Retry started as job \(outcome.jobID.uuidString).")
+        case .failure(let error):
+            imageBatchMessage = error.message
         }
     }
 

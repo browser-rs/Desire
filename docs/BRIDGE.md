@@ -352,6 +352,32 @@ curl -s "$B/trace?workflowRunID=<uuid>"    # 工作流运行（无上游时以�
   既有字段不变。Trace 只给安全标题与白名单 refs（`artifactPath`/`source`/`origin`/`trigger`），
   不返回 prompt/context/output/receipt/log/工具参数；实时会话里的工具临时 job 不在关联范围。
 
+## ImagePro 批量修图 manifest / 取消 / 失败项补跑（v0.9.33 I-05）
+
+```bash
+# 启动仍走既有 batchEditImages 工具（返回 job id）；输出写入 <folder>/Edited/
+curl -s -X POST $B/image/batch-edit/retry -d '{"jobID":"<old uuid>"}'
+curl -s "$B/image/batch-edit/manifest?jobID=<uuid>"
+curl -s -X POST $B/diag/image-batch-edit/hold -d '{"next":true}'   # DEBUG-only E2E
+```
+
+- 每项状态写入 `Edited/manifest.json`（`version:1`；覆盖前留 `manifest.json.bak`）：
+  `items[{id,sourceRelativePath,outputRelativePath,state,errorCode,attempts,lastAttemptAt}]`；
+  `state` = `pending|done|failed|cancelled|skipped`，错误码 `source-missing|large-image-limit|
+  load-failed|cutout-no-subject|cutout-failed|render-failed|write-failed|verify-failed|cancelled|
+  unknown`。源文件只读；输出按长边规则回读尺寸/格式，抠图还要求 PNG + alpha；校验失败删除
+  本次输出并记 `verify-failed`，已完成输出保留。
+- `POST /image/batch-edit/retry` 只重试 `.failed` 项（`retryOf` 原 job、复制 `traceID`、
+  复用 manifest 操作），done 项不重读/不覆盖，新输出按唯一命名写入；返回
+  `{ok,jobID,retryOf,retried,kept}`。无失败项 `no-failed-items`；活动任务 `job-active`；
+  非批量任务 `not-image-batch`；未知/非法 id `invalid-job`；坏/缺 manifest
+  `manifest-invalid` / `manifest-missing`。
+- `GET /image/batch-edit/manifest?jobID=` 返回计数 `summary` 与 items（相对路径、状态、错误码、
+  尝试数；不返回像素/源内容）。取消走 `POST /jobs/cancel {"id":"<uuid>"}`（`source ==
+  "image-batch-edit"` 分派）：当前项可完成，剩余 pending 标 `cancelled`、保留已完成输出。
+- `POST /diag/image-batch-edit/hold` 为 DEBUG-only 门闩：`{"jobID","release"}` 挂起/释放，
+  `{"next":true}` 预挂下一个到达检查点的批量任务，`{"clear":true}` 清空（10s 自动释放）。
+
 ## VideoPro 导出诊断与局部重试（v0.9.33 V-04）
 
 ```bash

@@ -3171,6 +3171,18 @@
           "timeout": 480
         }
       ]
+    },
+    "image-batch-retry": {
+      "what": "ImagePro 批量修图 manifest/取消/失败项补跑/回读（v0.9.33 I-05）：Edited/manifest.json 逐项状态与错误码、源只读、输出回读尺寸/格式、done 不重跑、retry 新 job/retryOf/traceID、no-failed-items/坏 manifest/非批量拒绝、DEBUG hold 取消、imagebatchdetail 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-batch-retry-e2e.py"
+          ],
+          "timeout": 480
+        }
+      ]
     }
   }
 }

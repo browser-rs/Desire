@@ -565,6 +565,9 @@ final class AutomationServer {
         ep("POST", "/open-url", "Open an internal deep link (desire://tools[/<tool>]) in a new tab — same path external URL opens use", params: ["url:string"], example: #"-d '{"url":"desire://tools/mortgage"}'"#)
         ep("POST", "/open-file", "Open a local file through the viewer routing (PDF/tables/images/zip/JSON/PPTX/documents/media) in a new tab — same mapping as drag-and-drop and \"Open With\"", params: ["path:string"], example: #"-d '{"path":"/tmp/probe.json"}'"#)
         ep("POST", "/image/batch-exif", "Batch EXIF metadata / privacy cleanup (v0.9.28 ⑥-1): writes title/artist/copyright/description/keywords and/or clearGPS/clearAll into a NEW folder (default <folder>/MetadataCleaned; never overwrites sources or existing outputs; jpg/jpeg/png/heic/tiff/tif; gif/webp/psd counted skipped; max 200 files; manifest.json written)", params: ["folder:string", "output?:string", "recursive?:bool", "limit?:int (1-200)", "title?:string", "artist?:string", "copyright?:string", "description?:string", "keywords?:string|[string]", "clearGPS?:bool", "clearAll?:bool"], example: #"-d '{"folder":"/tmp/photos","clearGPS":true,"artist":"Desire"}'"#)
+        ep("POST", "/image/batch-edit/retry", "Retry only failed items of an image batch edit (v0.9.33 I-05): new job retryOf original + same traceID, reuses manifest operation, keeps done outputs; errors invalid-job/not-image-batch/job-active/manifest-missing/manifest-invalid/no-failed-items", params: ["jobID:uuid"], example: #"-d '{"jobID":"<uuid>"}'"#)
+        ep("GET", "/image/batch-edit/manifest", "Read image batch edit manifest summary/items (v0.9.33 I-05): relative source/output paths, state, errorCode, attempts; never image pixels or source contents", params: ["jobID:uuid"], example: "…/image/batch-edit/manifest?jobID=<uuid>")
+        ep("POST", "/diag/image-batch-edit/hold", "DEBUG-only: hold a batch edit after one finished item before the next (release:true / 10s auto-release / next:true arms next job / clear:true resets; E2E cancel/cleanup)", params: ["jobID?:uuid", "release?:bool", "next?:bool", "clear?:bool"], example: #"-d '{"jobID":"<uuid>","release":false}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
@@ -1426,6 +1429,36 @@ case ("GET", "/state"):
                 return try Self.json(Self.appState(window: Self.string(query, "window")))
             case ("POST", "/image/batch-exif"):
                 return try Self.json(await Self.imageBatchEXIFEndpoint(body))
+            case ("POST", "/image/batch-edit/retry"):
+                guard let raw = Self.string(body, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch ImageBatchEditStore.shared.retryFailed(jobID: id) {
+                case .success(let outcome):
+                    return try Self.json(["ok": true,
+                                          "jobID": outcome.jobID.uuidString,
+                                          "retryOf": outcome.retryOf.uuidString,
+                                          "retried": outcome.retried,
+                                          "kept": outcome.kept])
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
+            case ("GET", "/image/batch-edit/manifest"):
+                guard let raw = Self.string(query, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch ImageBatchEditStore.shared.manifestView(jobID: id) {
+                case .success(let view):
+                    return try Self.json(view.bridgeJSON)
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
             case ("POST", "/image/edit"):
                 // ImagePro 命令 API（UI/Agent/桥共用）。坐标 = 图片像素。
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
@@ -1736,6 +1769,32 @@ case ("GET", "/state"):
                 #else
                 return try Self.json(["ok": false, "code": "debug-only",
                                       "error": "video-export hold is debug-only"])
+                #endif
+            case ("POST", "/diag/image-batch-edit/hold"):
+                #if DEBUG
+                if body["clear"] as? Bool == true {
+                    ImageBatchEditHold.shared.clear()
+                    return try Self.json(["ok": true, "cleared": true])
+                }
+                if body["next"] as? Bool == true {
+                    ImageBatchEditHold.shared.armNext()
+                    return try Self.json(["ok": true, "next": true])
+                }
+                guard let raw = Self.string(body, "jobID") ?? Self.string(body, "job"),
+                      let job = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": "jobID must be a uuid"])
+                }
+                if body["release"] as? Bool == true {
+                    ImageBatchEditHold.shared.release(job)
+                } else {
+                    ImageBatchEditHold.shared.hold(job)
+                }
+                return try Self.json(["ok": true, "jobID": raw,
+                                      "held": ImageBatchEditHold.shared.isHeld(job)])
+                #else
+                return try Self.json(["ok": false, "code": "debug-only",
+                                      "error": "image batch hold is debug-only"])
                 #endif
             case ("GET", "/diag/storage"):
                 return try Self.json(Self.storageReport())
@@ -10772,6 +10831,10 @@ case ("GET", "/state"):
     /// Renders an open panel's content view to PNG **in-process** via
     /// `dataWithPDF` — unlike `screencapture -l` this works while the
     /// display is occluded, on another Space, or capture-shielded.
+    static func invalidJobIDMessage() -> String {
+        String(localized: "Retry needs a valid job id.")
+    }
+
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
@@ -11018,6 +11081,40 @@ case ("GET", "/state"):
                     "guidance": failure.guidance.rawValue,
                     "retryable": failure.retryable,
                     "verified": false]
+        }
+        if name == "imagebatchdetail" {
+            let summary = ImageBatchEditManifestCore.Summary(
+                total: 10, done: 8, failed: 2, pending: 0, cancelled: 0, skipped: 0)
+            let size = NSSize(width: max(420, width ?? 560), height: max(110, height ?? 150))
+            let host = NSHostingView(
+                rootView: AnyView(ImageBatchEditSummaryView(
+                    summary: summary, outputDir: "/tmp/photos/Edited",
+                    manifestPath: "/tmp/photos/Edited/manifest.json",
+                    canRetry: true, onRetry: {})
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imagebatchdetail_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "done": summary.done, "total": summary.total,
+                    "failed": summary.failed, "retryable": true]
         }
         if name == "sheetformulastatus" {
             let summary = SpreadsheetFormulaCore.Summary(

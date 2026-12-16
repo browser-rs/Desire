@@ -34780,7 +34780,124 @@ func testVideoExportDiagnosisCore() {
 }
 
 testRunTraceCore()
+func testImageBatchEditManifestCore() {
+    typealias Core = ImageBatchEditManifestCore
+    check("批量修图 manifest：相对路径校验拒绝绝对/../. 与空段",
+          Core.isValidRelativePath("a/b.png")
+              && !Core.isValidRelativePath("/a/b.png")
+              && !Core.isValidRelativePath("../x.png")
+              && !Core.isValidRelativePath("a//b.png")
+              && !Core.isValidRelativePath("a/./b.png"))
+    let base = URL(fileURLWithPath: "/tmp/photos")
+    let inside = Core.resolveInside(base, relative: "sub/a.png")
+    check("批量修图 manifest：resolveInside 拒绝越界路径",
+          inside?.path == "/tmp/photos/sub/a.png"
+              && Core.resolveInside(base, relative: "../outside.png") == nil
+              && Core.resolveInside(base, relative: "/etc/passwd") == nil)
+    let files = [URL(fileURLWithPath: "/tmp/photos/b.png"),
+                 URL(fileURLWithPath: "/tmp/photos/a.jpg"),
+                 URL(fileURLWithPath: "/tmp/photos/a.jpg"),
+                 URL(fileURLWithPath: "/tmp/elsewhere/c.png")]
+    let op = Core.Operation(format: "jpeg", quality: 0.9, longEdge: 1200,
+                            presetName: nil, filterRaw: nil, cutout: false)
+    let manifest = Core.makeManifest(batchID: UUID(), folder: base,
+                                     outputDirName: "Edited", operation: op,
+                                     files: files, now: Date(timeIntervalSince1970: 10))
+    check("批量修图 manifest：plan 稳定排序/去重/只收 folder 内文件",
+          manifest.items.map(\.sourceRelativePath) == ["a.jpg", "b.png"]
+              && manifest.items.allSatisfy { $0.state == .pending && $0.attempts == 0 }
+              && Core.validate(manifest) == nil)
+    var mutable = manifest
+    let doneOK = Core.mark(&mutable, index: 0, state: .done,
+                           outputRelativePath: "a.jpeg", now: Date(timeIntervalSince1970: 20))
+    let failOK = Core.mark(&mutable, index: 1, state: .failed,
+                           errorCode: .loadFailed, now: Date(timeIntervalSince1970: 21))
+    check("批量修图 manifest：mark done/failed 记输出/错误码/attempts=1",
+          doneOK && failOK
+              && mutable.items[0].state == .done && mutable.items[0].outputRelativePath == "a.jpeg"
+              && mutable.items[0].attempts == 1 && mutable.items[0].errorCode == nil
+              && mutable.items[1].state == .failed && mutable.items[1].errorCode == .loadFailed
+              && mutable.items[1].outputRelativePath == nil && mutable.items[1].attempts == 1)
+    check("批量修图 manifest：retryIndices 只选 failed",
+          Core.retryIndices(mutable) == [1]
+              && { () -> Bool in
+                  var m = mutable
+                  Core.mark(&m, index: 1, state: .done, outputRelativePath: "b.jpeg")
+                  Core.mark(&m, index: 0, state: .cancelled)
+                  return Core.retryIndices(m).isEmpty
+              }())
+    var retryable = mutable
+    Core.mark(&retryable, index: 1, state: .done, outputRelativePath: "b.jpeg",
+              now: Date(timeIntervalSince1970: 30))
+    check("批量修图 manifest：重试 failed 后 attempts 单调递增、done 保持 1",
+          retryable.items[1].state == .done && retryable.items[1].attempts == 2
+              && retryable.items[0].attempts == 1)
+    var cancelling = manifest
+    Core.mark(&cancelling, index: 0, state: .done, outputRelativePath: "a.jpeg")
+    let cancelled = Core.cancelPending(&cancelling, now: Date(timeIntervalSince1970: 40))
+    let summary = Core.summary(cancelling)
+    check("批量修图 manifest：cancelPending 只取消 pending、done 保留、summary 守恒",
+          cancelled == 1 && cancelling.items[1].state == .cancelled
+              && cancelling.items[1].errorCode == .cancelled
+              && cancelling.items[0].state == .done
+              && summary.total == 2 && summary.done == 1 && summary.cancelled == 1
+              && summary.total == summary.done + summary.failed + summary.pending
+                    + summary.cancelled + summary.skipped)
+    var badPath = manifest
+    badPath.items[0].sourceRelativePath = "../escape.png"
+    var duplicate = manifest
+    duplicate.items[1].id = duplicate.items[0].id
+    var wrongVersion = manifest
+    wrongVersion.version = 99
+    var doneNoOutput = manifest
+    doneNoOutput.items[0].state = .done
+    check("批量修图 manifest：坏路径/重复 ID/版本/done 无输出均校验失败",
+          Core.validate(badPath) == .invalidPath
+              && Core.validate(duplicate) == .duplicateID
+              && Core.validate(wrongVersion) == .invalidVersion
+              && Core.validate(doneNoOutput) == .manifestInvalid)
+    let dims1 = Core.expectedDimensions(sourceWidth: 4000, sourceHeight: 3000, longEdge: 1200)
+    let dims2 = Core.expectedDimensions(sourceWidth: 800, sourceHeight: 600, longEdge: 1200)
+    let dims3 = Core.expectedDimensions(sourceWidth: 300, sourceHeight: 900, longEdge: 300)
+    check("批量修图 manifest：缩放规则（长边不放大、短边取整一致）",
+          dims1.width == 1200 && dims1.height == 900
+              && dims2.width == 800 && dims2.height == 600
+              && dims3.width == 100 && dims3.height == 300)
+    let expect = Core.ReadbackExpectation(sourceWidth: 4000, sourceHeight: 3000,
+                                          format: "jpeg", longEdge: 1200, cutout: false)
+    let good = Core.Readback(readable: true, width: 1200, height: 900,
+                             format: "jpeg", hasAlpha: false)
+    let wrongSize = Core.Readback(readable: true, width: 1200, height: 901,
+                                  format: "jpeg", hasAlpha: false)
+    let wrongFormat = Core.Readback(readable: true, width: 1200, height: 900,
+                                    format: "png", hasAlpha: false)
+    let unreadable = Core.Readback(readable: false, width: 0, height: 0,
+                                   format: "jpeg", hasAlpha: false)
+    check("批量修图 manifest：回读校验尺寸/格式/不可读 → verify-failed",
+          Core.verifyReadback(expectation: expect, actual: good) == nil
+              && Core.verifyReadback(expectation: expect, actual: wrongSize) == .verifyFailed
+              && Core.verifyReadback(expectation: expect, actual: wrongFormat) == .verifyFailed
+              && Core.verifyReadback(expectation: expect, actual: unreadable) == .verifyFailed)
+    let cutExpect = Core.ReadbackExpectation(sourceWidth: 600, sourceHeight: 800,
+                                             format: "png", longEdge: nil, cutout: true)
+    let cutNoAlpha = Core.Readback(readable: true, width: 600, height: 800,
+                                   format: "png", hasAlpha: false)
+    let cutAlpha = Core.Readback(readable: true, width: 600, height: 800,
+                                 format: "png", hasAlpha: true)
+    check("批量修图 manifest：抠图要求 PNG 且含 alpha",
+          Core.verifyReadback(expectation: cutExpect, actual: cutNoAlpha) == .verifyFailed
+              && Core.verifyReadback(expectation: cutExpect, actual: cutAlpha) == nil)
+    check("批量修图 manifest：错误码稳定且 Codable 往返",
+          Core.ErrorCode.largeImageLimit.rawValue == "large-image-limit"
+              && Core.ErrorCode.cutoutNoSubject.rawValue == "cutout-no-subject"
+              && Core.ErrorCode.verifyFailed.rawValue == "verify-failed"
+              && Core.ErrorCode.cancelled.rawValue == "cancelled"
+              && (try? JSONDecoder().decode(Core.Manifest.self,
+                                            from: try! JSONEncoder().encode(mutable))) == mutable)
+}
+
 testVideoExportDiagnosisCore()
+testImageBatchEditManifestCore()
 testPrivacyScopeCore()
 testImageExportIntegrityCore()
 testPDFRedactionVerifyCore()

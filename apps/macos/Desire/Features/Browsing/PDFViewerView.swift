@@ -39,6 +39,8 @@ struct PDFViewerView: View {
     /// 安全入口的面板与确认（v0.9.21 ⑦-1b）：水印 / 打开密码 / 涂黑副本。
     @State private var securitySheet: SecuritySheet?
     @State private var pendingRedact = false
+    /// 涂黑验证报告（v0.9.32 O-04）。
+    @State var redactionReport: PDFRedactionReportContext?
     /// PDF 对比审阅（v0.9.25 ⑦-1）：选另一份 PDF 作为 B。
     @State private var compareRequest: PDFCompareRequest?
 
@@ -98,6 +100,13 @@ struct PDFViewerView: View {
         }
         .sheet(item: $compareRequest) { request in
             PDFCompareSheet(aURL: URL(fileURLWithPath: fileURL.path), bURL: request.url)
+        }
+        .sheet(item: $redactionReport) { context in
+            PDFRedactionReportSheet(context: context, onReveal: {
+                if let url = context.outputURL {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            })
         }
         .background {
             // ⇧⌘C 原样复制（v0.8.18）：⌘C 走段落化（PDFView.copy override），

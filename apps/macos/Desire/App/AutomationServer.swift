@@ -646,7 +646,8 @@ final class AutomationServer {
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
         ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
         ep("POST", "/pdf/flatten", "Export a rasterized flattened copy of the open PDF (annotations baked; text no longer searchable; forms/signatures not flattened). output must differ; confirm:true required", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-flattened.pdf","confirm":true}'"#)
-        ep("POST", "/pdf/redact", "TRUE redaction: rasterize the given page(s) with black boxes (text in those regions is gone); output must be a new file; encrypted/locked/signed refused", params: ["page:int (1-based)", "rects:array of [x,y,w,h] in page points", "output:string"], example: #"-d '{"page":1,"rects":[[100,300,200,40]],"output":"out.pdf"}'"#)
+        ep("POST", "/pdf/redact", "TRUE redaction: rasterize the given page(s) with black boxes (text in those regions is gone); output must be a new file; encrypted/locked/signed refused; v0.9.32 O-04 reopens the output to verify page count/bounds, no selectable text on redacted pages, black coverage and unredacted text/annotation preservation — unverified output is deleted and returned as ok:false code:redaction-unverified with verification issues", params: ["page:int (1-based)", "rects:array of [x,y,w,h] in page points", "output:string"], example: #"-d '{"page":1,"rects":[[100,300,200,40]],"output":"out.pdf"}'"#)
+        ep("POST", "/pdf/redaction/verify", "Read-only verification of an existing redacted copy against its source (v0.9.32 O-04): page count/bounds, redacted pages have no extractable text (and black rect samples when rectsByPage given), unredacted text/annotations preserved; returns verification status/issues without modifying files", params: ["source:string", "output:string", "redactedPages?:[int 1-based]", "rectsByPage?:{page:[x,y,w,h]}"], example: #"-d '{"source":"/tmp/a.pdf","output":"/tmp/a-redacted.pdf","redactedPages":[1],"rectsByPage":{"1":[[40,300,500,200]]}}'"#)
         ep("POST", "/pdf/compress", "Compress a PDF to a new file (v0.9.23 ⑦-2): preset raster150|raster96 (JPEG pages; text becomes image and is no longer searchable) or structure (pages copied, text/vector preserved, limited savings); reports input/output bytes, pages and savedPercent; never overwrites the source", params: ["path:string", "output:string", "preset?:raster150|raster96|structure", "password?:string (encrypted input)"], example: #"-d '{"path":"/tmp/scan.pdf","output":"/tmp/scan-small.pdf","preset":"raster96"}'"#)
         ep("POST", "/pdf/watermark", "Text watermark tiled over pages (rasterized copy, output is a new file)", params: ["text:string", "output:string", "opacity?:double 0-1", "angle?:double", "fontSize?:double", "pages?:array (1-based, omit = all)"], example: #"-d '{"text":"CONFIDENTIAL","output":"out.pdf"}'"#)
         ep("POST", "/pdf/encrypt", "Write an open-password copy (PDFKit encryption; never overwrites; password never logged)", params: ["password:string", "output:string", "confirm:true"], example: #"-d '{"password":"secret","output":"out.pdf","confirm":true}'"#)
@@ -4367,6 +4368,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.compressPDF(body))
             case ("POST", "/pdf/redact"):
                 return try Self.json(await Self.pdfRedact(body))
+            case ("POST", "/pdf/redaction/verify"):
+                return try Self.json(Self.pdfRedactionVerify(body))
             case ("POST", "/pdf/watermark"):
                 return try Self.json(Self.pdfWatermark(body))
             case ("POST", "/pdf/encrypt"):
@@ -10733,6 +10736,48 @@ case ("GET", "/state"):
                     "formulaCount": summary.formulaCount,
                     "recalcOnOpen": summary.recalcOnOpen]
         }
+        if name == "pdfredactionreport" || name == "pdfredactionreportfailed" {
+            let failed = name == "pdfredactionreportfailed"
+            let report = failed
+                ? PDFRedactionVerifyCore.Report(
+                    status: .failed, sourcePages: 3, outputPages: 3,
+                    redactedPages: [1], checkedRects: 2, textRemovedPages: [],
+                    issues: [.init(code: .redactedTextExtractable, page: 1),
+                             .init(code: .redactionRectNotDark, page: 1)])
+                : PDFRedactionVerifyCore.Report(
+                    status: .verified, sourcePages: 3, outputPages: 3,
+                    redactedPages: [1], checkedRects: 2, textRemovedPages: [1],
+                    issues: [])
+            let context = PDFRedactionReportContext(
+                outputName: "report-redacted.pdf", outputURL: nil, report: report)
+            let size = NSSize(width: max(460, width ?? 500), height: max(260, height ?? 340))
+            let host = NSHostingView(
+                rootView: AnyView(PDFRedactionReportSheet(context: context, onReveal: {})
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_\(name)_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "status": report.status.rawValue,
+                    "issues": report.issues.map { $0.code.rawValue },
+                    "checkedRects": report.checkedRects]
+        }
         if name == "officeconflict" {
             let opened = OfficeSourceVersionCore.Stamp(
                 size: 42000, modifiedMillis: 1_790_000_000_000,
@@ -15003,10 +15048,58 @@ case ("GET", "/state"):
             return ["error": "page (1-based), rects [[x,y,w,h]…] and output required"]
         }
         let doubles: [[Double]] = rects.map { row in row.compactMap { ($0 as? NSNumber)?.doubleValue } }
-        let count = model.redactRegions(pageIndex: page - 1, rects: doubles,
-                                        to: URL(fileURLWithPath: output))
-        guard let count else { return ["ok": false, "error": "redaction failed or refused"] }
-        return ["ok": true, "pages": count]
+        guard let outcome = model.redactRegionsVerified(
+            pageIndex: page - 1, rects: doubles,
+            to: URL(fileURLWithPath: output)) else {
+            return ["ok": false, "error": "redaction failed or refused"]
+        }
+        var payload: [String: Any] = [
+            "pages": outcome.pages,
+            "verification": outcome.verification.bridgeJSON,
+        ]
+        if outcome.verification.isVerified {
+            payload["ok"] = true
+            return payload
+        }
+        let codes = outcome.verification.issues.map(\.code.rawValue).joined(separator: ",")
+        payload["ok"] = false
+        payload["code"] = "redaction-unverified"
+        payload["error"] = "Redaction verification failed: \(codes)"
+        return payload
+    }
+
+    /// `POST /pdf/redaction/verify`：只读复核已有涂黑副本（v0.9.32 O-04）。
+    static func pdfRedactionVerify(_ body: [String: Any]) -> [String: Any] {
+        guard let sourceRaw = Self.string(body, "source"), !sourceRaw.isEmpty,
+              let outputRaw = Self.string(body, "output"), !outputRaw.isEmpty else {
+            return ["ok": false, "error": "source and output paths required"]
+        }
+        let source = URL(fileURLWithPath: (sourceRaw as NSString).expandingTildeInPath)
+        let output = URL(fileURLWithPath: (outputRaw as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: source.path),
+              FileManager.default.fileExists(atPath: output.path) else {
+            return ["ok": false, "error": "source or output file not found"]
+        }
+        var redacted = Set((body["redactedPages"] as? [Int] ?? []).map { $0 - 1 })
+        var rectsByPage: [Int: [CGRect]] = [:]
+        if let raw = body["rectsByPage"] as? [String: Any] {
+            for (key, value) in raw {
+                guard let page = Int(key), page >= 1, let rows = value as? [[Any]] else { continue }
+                let rects: [CGRect] = rows.compactMap { row in
+                    let numbers = row.compactMap { ($0 as? NSNumber)?.doubleValue }
+                    guard numbers.count >= 4 else { return nil }
+                    return CGRect(x: numbers[0], y: numbers[1],
+                                  width: numbers[2], height: numbers[3])
+                }
+                guard !rects.isEmpty else { continue }
+                rectsByPage[page - 1] = rects
+                if redacted.isEmpty { redacted.insert(page - 1) }
+            }
+        }
+        let report = PDFRedactionVerifier.verify(
+            source: source, output: output, redactedPages: redacted,
+            rectsByPage: rectsByPage)
+        return ["ok": true, "verification": report.bridgeJSON]
     }
 
     static func pdfWatermark(_ body: [String: Any]) throws -> [String: Any] {

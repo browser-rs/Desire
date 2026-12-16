@@ -34061,6 +34061,90 @@ func testOfficeSourceVersionCore() {
           !currentCheck.isMatch && currentCheck.currentStamp == changed)
 }
 
+// ---------- PDFRedactionVerifyCore（v0.9.32 O-04） ----------
+
+func testPDFRedactionVerifyCore() {
+    let okObs = [
+        PDFRedactionVerifyCore.PageObservation(
+            pageIndex: 0, isRedacted: true, sourceTextLength: 12, outputTextLength: 0,
+            sourceAnnotations: 1, outputAnnotations: 0, boundsMatch: true,
+            darkFractions: [1.0], averageLumas: [0.05]),
+        PDFRedactionVerifyCore.PageObservation(
+            pageIndex: 1, isRedacted: false, sourceTextLength: 8, outputTextLength: 8,
+            sourceAnnotations: 2, outputAnnotations: 2, boundsMatch: true),
+        PDFRedactionVerifyCore.PageObservation(
+            pageIndex: 2, isRedacted: false, sourceTextLength: 6, outputTextLength: 6,
+            sourceAnnotations: 0, outputAnnotations: 0, boundsMatch: true),
+    ]
+    let verified = PDFRedactionVerifyCore.evaluate(sourcePages: 3, pages: okObs)
+    check("PDF 验证：全部达标 -> verified 且摘要计数正确",
+          verified.status == .verified && verified.issues.isEmpty
+              && verified.sourcePages == 3 && verified.outputPages == 3
+              && verified.redactedPages == [1] && verified.checkedRects == 1
+              && verified.textRemovedPages == [1], "\(verified)")
+    check("PDF 验证：无像素采样时仅做文本/页检查",
+          PDFRedactionVerifyCore.evaluate(sourcePages: 1, pages: [
+            .init(pageIndex: 0, isRedacted: true, sourceTextLength: 4,
+                  outputTextLength: 0, darkFractions: [], averageLumas: []),
+          ]).status == .verified)
+    let badText = PDFRedactionVerifyCore.evaluate(sourcePages: 1, pages: [
+        .init(pageIndex: 0, isRedacted: true, sourceTextLength: 4,
+              outputTextLength: 2, darkFractions: [0.99], averageLumas: [0.05]),
+    ])
+    check("PDF 验证：被涂页仍可提取文字 -> redacted-text-extractable",
+          badText.status == .failed
+              && badText.issues.contains(.init(code: .redactedTextExtractable, page: 1))
+              && badText.textRemovedPages.isEmpty, "\(badText)")
+    let badRect = PDFRedactionVerifyCore.evaluate(sourcePages: 3, pages: [
+        .init(pageIndex: 0, isRedacted: true, sourceTextLength: 4, outputTextLength: 0,
+              darkFractions: [0.90], averageLumas: [0.05]),
+        .init(pageIndex: 1, isRedacted: true, sourceTextLength: 4, outputTextLength: 0,
+              darkFractions: [0.99], averageLumas: [0.30]),
+        .init(pageIndex: 2, isRedacted: true, sourceTextLength: 4, outputTextLength: 0,
+              darkFractions: [0.99], averageLumas: [0.05]),
+    ])
+    check("PDF 验证：阈值边界 0.90/0.98、亮度 0.30/0.18 判定正确",
+          badRect.status == .failed
+              && badRect.issues.filter { $0.code == .redactionRectNotDark }.count == 2
+              && badRect.issues.allSatisfy { $0.page == 1 || $0.page == 2 }
+              && badRect.textRemovedPages == [1, 2, 3], "\(badRect)")
+    let boundary = PDFRedactionVerifyCore.evaluate(sourcePages: 2, pages: [
+        .init(pageIndex: 0, isRedacted: true, sourceTextLength: 1, outputTextLength: 0,
+              darkFractions: [PDFRedactionVerifyCore.minDarkFraction],
+              averageLumas: [PDFRedactionVerifyCore.maxAverageLuma]),
+        .init(pageIndex: 1, isRedacted: false, sourceTextLength: 1, outputTextLength: 1),
+    ])
+    check("PDF 验证：恰好等于阈值 0.98/0.18 通过", boundary.status == .verified, "\(boundary)")
+    let badUnredacted = PDFRedactionVerifyCore.evaluate(sourcePages: 2, pages: [
+        .init(pageIndex: 0, isRedacted: false, sourceTextLength: 5, outputTextLength: 3,
+              sourceAnnotations: 2, outputAnnotations: 1, boundsMatch: false),
+        .init(pageIndex: 1, isRedacted: false, sourceTextLength: 2, outputTextLength: 2,
+              boundsMatch: true),
+    ])
+    let codes = Set(badUnredacted.issues.map(\.code))
+    check("PDF 验证：未涂页丢文字/批注/页面尺寸变化逐项报错",
+          codes.contains(.unredactedTextLost) && codes.contains(.unredactedAnnotationLost)
+              && codes.contains(.pageBoundsChanged)
+              && badUnredacted.issues.first?.page == 1, "\(badUnredacted)")
+    let pageBad = PDFRedactionVerifyCore.evaluate(sourcePages: 3, pages: [okObs[1]])
+    check("PDF 验证：页数不匹配 -> page-count-mismatch",
+          pageBad.status == .failed
+              && pageBad.issues.contains(.init(code: .pageCountMismatch, page: nil)),
+          "\(pageBad)")
+    let same = PDFRedactionVerifyCore.preflightFailure(.outputSameAsSource)
+    check("PDF 验证：同源/不可读前置失败报告可编码且无原文",
+          same.status == .failed && same.issues.map(\.code) == [.outputSameAsSource]
+              && same.bridgeJSON["status"] as? String == "failed",
+          "\(same)")
+    let json = verified.bridgeJSON
+    check("PDF 验证：桥字段含 status/计数/空 issues 且不含文本键",
+          json["status"] as? String == "verified"
+              && json["sourcePages"] as? Int == 3
+              && json["redactedPages"] as? [Int] == [1]
+              && json["checkedRects"] as? Int == 1
+              && (json["issues"] as? [Any])?.isEmpty == true, "\(json)")
+}
+
 // ---------- VideoPreviewLifecycleCore（v0.9.32 V-02） ----------
 
 func testVideoPreviewLifecycleCore() {
@@ -34121,6 +34205,7 @@ func testVideoPreviewLifecycleCore() {
               && json["consistent"] as? Bool == true
               && json["discardedReleased"] as? Int == 0, "\(json)")
 }
+testPDFRedactionVerifyCore()
 testOfficeSourceVersionCore()
 testVideoPreviewLifecycleCore()
 testSpreadsheetFormulaCore()

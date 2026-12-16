@@ -3075,6 +3075,18 @@
           "timeout": 300
         }
       ]
+    },
+    "pdf-redaction-verify": {
+      "what": "PDF 涂黑结果自动验证（v0.9.32 O-04）：verify Core 阈值/问题码/页数/边界/文字保留、/pdf/redact 独立回读验证与失败删除、/pdf/redaction/verify 复核、未涂黑伪输出报 redacted-text-extractable/redaction-rect-not-dark、同源/覆盖/越界拒绝、pdfredactionreport 成功失败快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-redaction-verify-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

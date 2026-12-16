@@ -172103,6 +172103,262 @@
           }
         }
       }
+    },
+    "Redacted copy verified": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "涂黑副本已验证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塗黑副本已驗證"
+          }
+        }
+      }
+    },
+    "Redaction verification failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "涂黑验证失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塗黑驗證失敗"
+          }
+        }
+      }
+    },
+    "Rasterized pages have no selectable text; unredacted pages kept their text and annotations.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "栅格化页面已无可选择文本；未涂黑页面保留了文字和批注。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點陣化頁面已無可選取文字；未塗黑頁面保留了文字與註解。"
+          }
+        }
+      }
+    },
+    "The unverified copy was removed. The source file was not changed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未通过验证的副本已删除，源文件未改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未通過驗證的副本已刪除，來源檔案未變更。"
+          }
+        }
+      }
+    },
+    "Redacted pages": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "涂黑页数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塗黑頁數"
+          }
+        }
+      }
+    },
+    "Checked rectangles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查的矩形数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查的矩形數"
+          }
+        }
+      }
+    },
+    "Pages with text removed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除文字的页数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除文字的頁數"
+          }
+        }
+      }
+    },
+    "The output PDF could not be reopened.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法重新打开输出的 PDF。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重新開啟輸出的 PDF。"
+          }
+        }
+      }
+    },
+    "Page count differs from the source.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页数与源文件不一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁數與來源檔案不一致。"
+          }
+        }
+      }
+    },
+    "Page size differs from the source.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面尺寸与源文件不一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面尺寸與來源檔案不一致。"
+          }
+        }
+      }
+    },
+    "A redacted page still has selectable text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某个已涂黑页面仍含可选择文本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某個已塗黑頁面仍含可選取文字。"
+          }
+        }
+      }
+    },
+    "A redaction rectangle is not fully covered in black.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某个涂黑矩形未被黑色完全覆盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某個塗黑矩形未被黑色完全覆蓋。"
+          }
+        }
+      }
+    },
+    "An unredacted page lost text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某个未涂黑页面丢失了文字。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某個未塗黑頁面遺失了文字。"
+          }
+        }
+      }
+    },
+    "An unredacted page lost annotations.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某个未涂黑页面丢失了批注。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "某個未塗黑頁面遺失了註解。"
+          }
+        }
+      }
+    },
+    "Output must differ from the source.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出路径必须不同于源文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出路徑必須不同於來源檔案。"
+          }
+        }
+      }
+    },
+    "Redaction verification failed — copy removed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "涂黑验证失败 — 已删除副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塗黑驗證失敗 — 已刪除副本"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

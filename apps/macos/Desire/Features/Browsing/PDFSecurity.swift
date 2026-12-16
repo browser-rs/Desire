@@ -2,6 +2,12 @@ import AppKit
 import Foundation
 import PDFKit
 
+/// 涂黑副本导出 + 回读验证结果（v0.9.32 O-04）。验证失败时输出文件已删除。
+struct PDFRedactionVerificationOutcome {
+    let pages: Int
+    let verification: PDFRedactionVerifyCore.Report
+}
+
 /// PDF 安全收尾（v0.9.20 ⑦-2，写层）：真涂黑（被涂页整页栅格化+黑块）、
 /// 文字水印（逐页栅格化+平铺文字）、打开密码（PDFKit 写选项）。
 /// 三者**输出必须是新文件**，拒绝覆盖源；涂黑/水印复用 flatten 的栅格化路径
@@ -59,6 +65,8 @@ extension PDFWorkbenchModel {
                                    bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             guard let canvas else { continue }
+            canvas.setFillColor(CGColor(gray: 1, alpha: 1))
+            canvas.fill(CGRect(origin: .zero, size: pixelSize))
             canvas.draw(cg, in: CGRect(origin: .zero, size: pixelSize))
             canvas.scaleBy(x: scale, y: scale)
             // 位图 y 轴向下：转成页面坐标（y 向上）供调用方画。
@@ -70,9 +78,14 @@ extension PDFWorkbenchModel {
             canvas.scaleBy(x: 1, y: -1)
             transform(index, canvas, pageRect, scale)
             canvas.restoreGState()
-            let painted = canvas.makeImage().flatMap { NSImage(cgImage: $0, size: pixelSize) }
+            // 页面显示尺寸保持原页点数（像素尺寸是 2x 渲染分辨率，不放大 PDF 页面）；
+            // NSImage 逻辑尺寸用显示点数，PDFPage 才会把 2x 位图缩放到原页大小。
+            let displayBounds = rotated
+                ? CGSize(width: box.height, height: box.width)
+                : box.size
+            let painted = canvas.makeImage().flatMap { NSImage(cgImage: $0, size: displayBounds) }
             guard let painted, let flat = PDFPage(image: painted) else { continue }
-            flat.setBounds(CGRect(origin: .zero, size: pixelSize), for: .mediaBox)
+            flat.setBounds(CGRect(origin: .zero, size: displayBounds), for: .mediaBox)
             out.insert(flat, at: out.pageCount)
         }
         guard out.pageCount > 0, out.write(to: url) else { return nil }
@@ -80,7 +93,9 @@ extension PDFWorkbenchModel {
     }
 
     /// 真涂黑：被涂页整页栅格化 + 黑块。区域内文字真的没了（该页不可搜索）。
-    func redactRegions(pageIndex: Int, rects: [[Double]], to url: URL) -> Int? {
+    /// 返回经过独立回读验证的结果；验证失败时输出已删除。
+    func redactRegionsVerified(pageIndex: Int, rects: [[Double]], to url: URL)
+        -> PDFRedactionVerificationOutcome? {
         if securityRefusal(output: url) != nil {
             return nil
         }
@@ -93,11 +108,20 @@ extension PDFWorkbenchModel {
         case .success(let rects): validated = rects
         case .failure: return nil
         }
-        return redactValidated([pageIndex: validated], to: url)
+        return redactValidatedVerified([pageIndex: validated], to: url)
     }
 
-    /// 已校验区域的涂黑（键 = 0 起页号）：被涂页整页栅格化 + 黑块。
-    private func redactValidated(_ rectsByPage: [Int: [CGRect]], to url: URL) -> Int? {
+    /// 兼容旧入口：仅在验证通过时返回涂黑页数。
+    func redactRegions(pageIndex: Int, rects: [[Double]], to url: URL) -> Int? {
+        guard let outcome = redactRegionsVerified(pageIndex: pageIndex, rects: rects, to: url),
+              outcome.verification.isVerified else { return nil }
+        return outcome.pages
+    }
+
+    /// 已校验区域的涂黑（键 = 0 起页号）：被涂页整页栅格化 + 黑块 + 独立验证。
+    private func redactValidatedVerified(_ rectsByPage: [Int: [CGRect]], to url: URL)
+        -> PDFRedactionVerificationOutcome? {
+        guard let sourceURL = fileURL else { return nil }
         let paintedCount = rebuildRasterized(
             to: url, rasterizing: Set(rectsByPage.keys)) { index, canvas, pageCanvasRect, _ in
             guard let rects = rectsByPage[index] else { return }
@@ -110,7 +134,14 @@ extension PDFWorkbenchModel {
                 canvas.fill(flipped)
             }
         }
-        return paintedCount
+        guard let paintedCount else { return nil }
+        let report = PDFRedactionVerifier.verify(
+            source: sourceURL, output: url,
+            redactedPages: Set(rectsByPage.keys), rectsByPage: rectsByPage)
+        if !report.isVerified {
+            try? FileManager.default.removeItem(at: url)
+        }
+        return PDFRedactionVerificationOutcome(pages: paintedCount, verification: report)
     }
 
     /// 矩形批注。`type` 不带斜杠（"Square"），常量 `PDFAnnotationSubtype.square.rawValue`
@@ -138,7 +169,8 @@ extension PDFWorkbenchModel {
 
     /// 把全部矩形批注框涂黑，输出新文件。每页各自校验并钳进页面；任一页失败整体
     /// 不做（不留"只涂了一半"的副本）。批注本身不动——副本里被涂页已是图片。
-    func redactRectangleAnnotations(to url: URL) -> Int? {
+    /// 导出后独立回读验证；失败删除输出并返回 failed 报告。
+    func redactRectangleAnnotationsVerified(to url: URL) -> PDFRedactionVerificationOutcome? {
         if securityRefusal(output: url) != nil {
             return nil
         }
@@ -159,7 +191,14 @@ extension PDFWorkbenchModel {
             }
         }
         guard !rectsByPage.isEmpty else { return nil }
-        return redactValidated(rectsByPage, to: url)
+        return redactValidatedVerified(rectsByPage, to: url)
+    }
+
+    /// 兼容旧入口：仅在验证通过时返回涂黑页数。
+    func redactRectangleAnnotations(to url: URL) -> Int? {
+        guard let outcome = redactRectangleAnnotationsVerified(to: url),
+              outcome.verification.isVerified else { return nil }
+        return outcome.pages
     }
 
     /// 文字水印：逐页平铺（内容/透明度/角度/字号可调），输出新文件。

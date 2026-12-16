@@ -74,6 +74,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/VideoMixSnapshot.swift
   apps/macos/Desire/Features/VideoPro/VideoMixSnapshotCore.swift
   apps/macos/Desire/Features/VideoPro/VideoPreviewLifecycleCore.swift
+  apps/macos/Desire/Features/Browsing/PDFRedactionVerifyCore.swift
   apps/macos/Desire/Features/Office/OfficeSourceVersionCore.swift
   apps/macos/Desire/Features/VideoPro/AudioDSPCore.swift
   apps/macos/Desire/Features/ImagePro/LayerStackCore.swift

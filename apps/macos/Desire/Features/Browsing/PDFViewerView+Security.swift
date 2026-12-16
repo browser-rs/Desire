@@ -15,8 +15,15 @@ extension PDFViewerView {
             model.statusNote = refusal
             return
         }
-        if model.redactRectangleAnnotations(to: dest) != nil {
-            model.statusNote = String(localized: "Redacted copy → \(dest.lastPathComponent)")
+        if let outcome = model.redactRectangleAnnotationsVerified(to: dest) {
+            if outcome.verification.isVerified {
+                model.statusNote = String(localized: "Redacted copy → \(dest.lastPathComponent)")
+            } else {
+                model.statusNote = String(localized: "Redaction verification failed — copy removed")
+            }
+            redactionReport = PDFRedactionReportContext(
+                outputName: dest.lastPathComponent, outputURL: dest,
+                report: outcome.verification)
         } else {
             model.statusNote = String(localized: "Could not export a redacted copy")
         }

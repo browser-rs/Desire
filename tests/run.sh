@@ -57,6 +57,8 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SkillAuthoring.swift
   apps/macos/Desire/Features/Agent/ConversationRecall.swift
   apps/macos/Desire/Features/Agent/AgentMode.swift
+  apps/macos/Desire/Features/Agent/ApprovalDecisionCore.swift
+  apps/macos/Desire/Features/Agent/ApprovalHistoryEntry.swift
   apps/macos/Desire/Features/Agent/SideChannelRouter.swift
   apps/macos/Desire/Features/Agent/EventTriggerCore.swift
   apps/macos/Desire/Features/Agent/TaskTriggerCondition.swift

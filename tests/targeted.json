@@ -2991,6 +2991,18 @@
           "timeout": 360
         }
       ]
+    },
+    "approval-explain": {
+      "what": "权限决定解释（v0.9.31 A-01）：真实 gate 分支写 reasonCodes/effectiveMode/policyScope 到历史与待批快照、旧历史缺省兼容、站点允许+强制确认同时解释、站点 deny 压全局 allow、解释无敏感参数、approvalreasons 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/approval-explain-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

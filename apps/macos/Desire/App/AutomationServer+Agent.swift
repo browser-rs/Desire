@@ -36,7 +36,8 @@ extension AutomationServer {
         }
         ApprovalPolicyStore.shared.recordHistory(
             toolName: pending.toolCall.function.name,
-            decision: decision, source: "bridge", host: pending.siteHost)
+            decision: decision, source: "bridge", host: pending.siteHost,
+            explanation: pending.explanation)
         // siteGrant 必须**传下去**：站点级「始终允许/拒绝」由 store 的
         // resolveApproval(siteGrant:) 落成规则——此前这里收了参数却没转发，
         // 桥的显式站点授权静默退化成普通放行（2026-10-17 修，gate_e2e D 轮照出）。

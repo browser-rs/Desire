@@ -5860,6 +5860,25 @@ class AgentSessionStore: ObservableObject {
         await acquireApprovalSlot()
         defer { approvalSlotBusy = false }
 
+        // v0.9.31 A-01：在真实 gate 分支时记下策略上下文与原因码，绝不由 UI 重算。
+        let gateRules = ApprovalPolicyStore.shared.rules
+        let gateSiteHost = approvalHost(for: toolCall)
+        let gateRule = ApprovalPolicy.effectiveRule(in: gateRules,
+                                                    toolName: toolCall.function.name,
+                                                    host: gateSiteHost)
+        let gatePolicyScope = ApprovalDecisionCore.scope(for: gateRule)
+        let gatePolicyDecision = gateRule?.decision.rawValue
+        let gateEffectiveMode = ToolGateCore.mode(of: toolCall.function.name,
+                                                  rules: gateRules).rawValue
+        func explain(_ outcome: ApprovalDecisionCore.Outcome,
+                     _ reasons: [ApprovalDecisionCore.ReasonCode])
+            -> ApprovalDecisionCore.Explanation {
+            ApprovalDecisionCore.make(outcome: outcome, reasons: reasons,
+                                      effectiveMode: gateEffectiveMode,
+                                      policyScope: gatePolicyScope,
+                                      policyDecision: gatePolicyDecision)
+        }
+
         // 用户钩子（hooks v1）：beforeToolCall 可编程否决。
         // **唯一在完全访问档仍生效的闸**——钩子是用户亲手写的显式规则，
         // 优先级高于任何笼统的等级授权（deny 规则维持原语义不动：完全访问
@@ -5871,7 +5890,8 @@ class AgentSessionStore: ObservableObject {
             lastHookDenial = hookReason
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "denied (hook: \(hookReason))", source: "hook")
+                decision: "denied (hook: \(hookReason))", source: "hook",
+                explanation: explain(.denied, [.hookDenied]))
             return .denied
         }
 
@@ -5880,12 +5900,15 @@ class AgentSessionStore: ObservableObject {
         if !injectionHits.isEmpty, risk != .readonly,
            InjectionGuardCore.needsConfirmation(toolName: toolCall.function.name,
                                                risk: riskLabel(risk)) {
+            let explanation = explain(.needsConfirmation, [.injectionTaint])
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "held (page injection taint)", source: "injection guard")
+                decision: "held (page injection taint)", source: "injection guard",
+                explanation: explanation)
             return await requestApproval(
                 toolCall: toolCall, risk: risk,
-                guardReason: String(localized: "Page content contains instructions that look like a prompt injection — confirm this sensitive action."))
+                guardReason: String(localized: "Page content contains instructions that look like a prompt injection — confirm this sensitive action."),
+                explanation: explanation)
         }
         // 跨回合污点（v0.9.15 ③-2）：即使没有命中关键词，只要近期读过页面/子代理
         // 结果，危险/出站/购买动作仍多确认一次。普通 click/fill 不触发。
@@ -5895,25 +5918,32 @@ class AgentSessionStore: ObservableObject {
                                           risk: riskLabel(risk)),
            InjectionGuardCore.needsConfirmation(toolName: toolCall.function.name,
                                                risk: riskLabel(risk)) {
+            let explanation = explain(.needsConfirmation, [.crossTurnTaint])
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "held (cross-turn taint)", source: "taint")
+                decision: "held (cross-turn taint)", source: "taint",
+                explanation: explanation)
             let origin = source.tool ?? source.source.rawValue
             return await requestApproval(
                 toolCall: toolCall, risk: risk,
                 guardReason: String(format: String(localized: "This action follows untrusted content from %@ (turn %d) — confirm it."),
-                                    origin, source.turn))
+                                    origin, source.turn),
+                explanation: explanation)
         }
 
         // 消费授权（v0.9.11 ③-1）：place-order 即使完全访问也强制交互确认。
         // 不能复用 fullAccess 的静默路径——否则购买卡永远不会出现。
         if forceApproval {
             let source = actionNotes.isEmpty ? "purchase guard" : "destructive guard"
+            let explanation = explain(.needsConfirmation,
+                                      [actionNotes.isEmpty ? .purchaseGuard : .destructiveGuard])
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "approval required (\(source))", source: source)
+                decision: "approval required (\(source))", source: source,
+                explanation: explanation)
             return await requestApproval(toolCall: toolCall, risk: risk,
-                                         actionNotes: actionNotes)
+                                         actionNotes: actionNotes,
+                                         explanation: explanation)
         }
 
         // 完全访问：用户显式委托全部工具决策——包括 dangerous 级 executeJS
@@ -5925,7 +5955,7 @@ class AgentSessionStore: ObservableObject {
 
         // 站点维度（0.8.1）：本工具在本页面所属站点上的规则。host 点名规则
         // 优先于全局规则；审批卡上“Always on <site>”/“Never on <site>”写入。
-        let siteHost = approvalHost(for: toolCall)
+        let siteHost = gateSiteHost
         // 站点级 Agent 偏好（v0.8.25）：requireConfirmation 压过一切自动放行；
         // autoOperate 只放行 sideEffect（dangerous 永远走审批）。
         let siteAgentPref = SiteAgentPreferenceStore.shared.preference(for: siteHost)
@@ -5936,9 +5966,12 @@ class AgentSessionStore: ObservableObject {
         if let policy = ApprovalPolicyStore.shared.decision(for: toolCall.function.name,
                                                             host: siteHost),
            policy == .deny {
+            let reason: ApprovalDecisionCore.ReasonCode = gatePolicyScope == "site"
+                ? .sitePolicyDeny : .globalPolicyDeny
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name, decision: "denied (policy)",
-                source: "policy", host: siteHost)
+                source: "policy", host: siteHost,
+                explanation: explain(.denied, [reason]))
             return .denied
         }
 
@@ -5952,13 +5985,15 @@ class AgentSessionStore: ObservableObject {
             if !grant.allow {
                 ApprovalPolicyStore.shared.recordHistory(
                     toolName: toolCall.function.name,
-                    decision: "denied (recovered approval)", source: "recovered", host: siteHost)
+                    decision: "denied (recovered approval)", source: "recovered", host: siteHost,
+                    explanation: explain(.denied, [.recoveredDenial]))
                 return .denied
             }
             if !forceConfirm, risk != .dangerous {
                 ApprovalPolicyStore.shared.recordHistory(
                     toolName: toolCall.function.name,
-                    decision: "allowed (recovered approval)", source: "recovered", host: siteHost)
+                    decision: "allowed (recovered approval)", source: "recovered", host: siteHost,
+                    explanation: explain(.allowed, [.recoveredApproval]))
                 // 恢复授权只对第一次匹配调用生效——不写进本轮批量模式（否则
                 // 会意外放开同名后续调用，v0.8.81 批 3 收紧）。
                 return .allowedOnce
@@ -5981,7 +6016,8 @@ class AgentSessionStore: ObservableObject {
                 ApprovalPolicyStore.shared.recordHistory(
                     toolName: toolCall.function.name,
                     decision: "allowed (rest of turn \(ApprovalBatchPattern.maxBatch - remaining + 1)/\(ApprovalBatchPattern.maxBatch))",
-                    source: "batch", host: siteHost)
+                    source: "batch", host: siteHost,
+                    explanation: explain(.allowed, [.batchApproval]))
                 return .allowedOnce
             }
             // 额度用尽：撤掉这条批量授权，下面照常弹审批。
@@ -5999,7 +6035,8 @@ class AgentSessionStore: ObservableObject {
                                             actionName: actionName) {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: "pageAction",
-                decision: "denied (site deny: \(host) × \(actionName))", source: "dpp site deny")
+                decision: "denied (site deny: \(host) × \(actionName))", source: "dpp site deny",
+                explanation: explain(.denied, [.dppSiteDeny]))
             return .denied
         }
 
@@ -6015,7 +6052,8 @@ class AgentSessionStore: ObservableObject {
            !dppActionHasMCP(for: toolCall) {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: "pageAction",
-                decision: "allowed (site grant: \(host) × \(actionName))", source: "dpp site grant")
+                decision: "allowed (site grant: \(host) × \(actionName))", source: "dpp site grant",
+                explanation: explain(.allowed, [.dppSiteAllow]))
             return .allowedOnce
         }
 
@@ -6026,7 +6064,8 @@ class AgentSessionStore: ObservableObject {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
                 decision: "allowed (site auto-operate: \(siteHost ?? "-"))",
-                source: "site prefs", host: siteHost)
+                source: "site prefs", host: siteHost,
+                explanation: explain(.allowed, [.siteAutoOperate]))
             return .allowedOnce
         }
 
@@ -6061,20 +6100,25 @@ class AgentSessionStore: ObservableObject {
                     })
                 switch verdict {
                 case .flag(let reason):
+                    let explanation = explain(.needsConfirmation, [.guardReviewFlagged])
                     ApprovalPolicyStore.shared.recordHistory(
                         toolName: toolCall.function.name,
-                        decision: "held (guard review: \(reason))", source: "guard review")
-                    return await requestApproval(toolCall: toolCall, risk: risk, guardReason: reason)
+                        decision: "held (guard review: \(reason))", source: "guard review",
+                        explanation: explanation)
+                    return await requestApproval(toolCall: toolCall, risk: risk,
+                                                 guardReason: reason, explanation: explanation)
                 case .allow, .unsure:
                     ApprovalPolicyStore.shared.recordHistory(
                         toolName: toolCall.function.name,
-                        decision: "allowed (auto-edit, guard ok)", source: "access level")
+                        decision: "allowed (auto-edit, guard ok)", source: "access level",
+                        explanation: explain(.allowed, [.autoEdit]))
                     return .allowedOnce
                 }
             }
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "allowed (auto-edit)", source: "access level")
+                decision: "allowed (auto-edit)", source: "access level",
+                explanation: explain(.allowed, [.autoEdit]))
             return .allowedOnce
         }
 
@@ -6088,7 +6132,8 @@ class AgentSessionStore: ObservableObject {
            SystemCommandStore.shared.allowedBinaries.contains(tool.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: "runCommand",
-                decision: "allowed (binary allowlist: \(tool))", source: "binary allowlist")
+                decision: "allowed (binary allowlist: \(tool))", source: "binary allowlist",
+                explanation: explain(.allowed, [.binaryAllowlist]))
             return .allowedOnce
         }
 
@@ -6097,7 +6142,8 @@ class AgentSessionStore: ObservableObject {
         if !forceConfirm, risk != .dangerous,
            preference.allowedTools.contains(toolCall.function.name) {
             ApprovalPolicyStore.shared.recordHistory(
-                toolName: toolCall.function.name, decision: "allowed (whitelist)", source: "whitelist")
+                toolName: toolCall.function.name, decision: "allowed (whitelist)", source: "whitelist",
+                explanation: explain(.allowed, [.whitelist]))
             return .allowedOnce
         }
 
@@ -6112,12 +6158,24 @@ class AgentSessionStore: ObservableObject {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
                 decision: policyDetail,
-                source: "policy", host: siteHost)
+                source: "policy", host: siteHost,
+                explanation: explain(.allowed, [gatePolicyScope == "site" ? .sitePolicyAllow : .globalPolicyAllow]))
             return .allowedOnce
         }
 
         // Everything else pauses for the user.
-        return await requestApproval(toolCall: toolCall, risk: risk)
+        var askReasons: [ApprovalDecisionCore.ReasonCode] = []
+        if gatePolicyDecision == "allow" {
+            askReasons.append(gatePolicyScope == "site" ? .sitePolicyAllow : .globalPolicyAllow)
+        }
+        if forceConfirm { askReasons.append(.forceConfirm) }
+        if risk == .dangerous { askReasons.append(.dangerousRisk) }
+        if gatePolicyDecision != "allow", !forceConfirm {
+            askReasons.append(.defaultAsk)
+        }
+        if askReasons.isEmpty { askReasons.append(.defaultAsk) }
+        return await requestApproval(toolCall: toolCall, risk: risk,
+                                     explanation: explain(.needsConfirmation, askReasons))
     }
 
     /// 审批挂起的兜底超时：与 askUser 的 `agentAskUserTimeout` 同一默认（600s）。
@@ -6130,7 +6188,8 @@ class AgentSessionStore: ObservableObject {
     /// 用户能看到"为什么这次被拦下来"。
     private func requestApproval(toolCall: AgentToolCall, risk: ToolRisk,
                                  guardReason: String? = nil,
-                                 actionNotes: [String] = []) async -> ApprovalOutcome {
+                                 actionNotes: [String] = [],
+                                 explanation: ApprovalDecisionCore.Explanation? = nil) async -> ApprovalOutcome {
         await withCheckedContinuation { (continuation: CheckedContinuation<ApprovalOutcome, Never>) in
             var summary = summarizeArguments(toolCall)
             if let guardReason {
@@ -6152,6 +6211,7 @@ class AgentSessionStore: ObservableObject {
                 outbound: pendingOutboundForApproval,
                 outboundNotes: outboundNotesForApproval,
                 actionNotes: actionNotes,
+                explanation: explanation,
                 continuation: continuation
             )
             pendingApproval = approval
@@ -6167,7 +6227,8 @@ class AgentSessionStore: ObservableObject {
                 purchaseNotes: approval.purchaseNotes,
                 outbound: approval.outbound,
                 outboundNotes: approval.outboundNotes,
-                actionNotes: approval.actionNotes.isEmpty ? nil : approval.actionNotes)
+                actionNotes: approval.actionNotes.isEmpty ? nil : approval.actionNotes,
+                explanation: explanation)
             saveCurrentConversation()
             BridgeEventBus.shared.publish("approvalPending", [
                 "tool": toolCall.function.name,
@@ -6276,7 +6337,8 @@ class AgentSessionStore: ObservableObject {
         }
 
         ApprovalPolicyStore.shared.recordHistory(
-            toolName: tool, decision: historyDecision, source: "ui", host: site)
+            toolName: tool, decision: historyDecision, source: "ui", host: site,
+            explanation: approval.explanation)
 
         // runCommand 被批准 = 用户认可这条命令 → binary 顺带入系统访问
         // 允许列表（下次同类命令免审批）。 Dangerous 层级也入列——审批卡
@@ -6329,7 +6391,8 @@ class AgentSessionStore: ObservableObject {
         ApprovalPolicyStore.shared.recordHistory(
             toolName: record.toolName,
             decision: allow ? "allowed (recovered approval)" : "denied (recovered approval)",
-            source: "recovered", host: record.siteHost)
+            source: "recovered", host: record.siteHost,
+            explanation: record.explanation)
         saveCurrentConversation()
         if hasInterruptedTurn {
             _ = resumeInterruptedTurn(origin: origin)
@@ -6484,6 +6547,8 @@ final class PendingToolApproval: Identifiable {
     let outboundNotes: [String]
     /// 破坏性动作提示（v0.9.17 ③-2）；空 = 非破坏性动作。
     let actionNotes: [String]
+    /// 本次真实 gate 分支的决定依据（v0.9.31 A-01）。
+    let explanation: ApprovalDecisionCore.Explanation?
     private var continuation: CheckedContinuation<ApprovalOutcome, Never>?
 
     init(toolCall: AgentToolCall, risk: ToolRisk, argumentsSummary: String,
@@ -6495,6 +6560,7 @@ final class PendingToolApproval: Identifiable {
          outbound: OutboundCore.Request? = nil,
          outboundNotes: [String] = [],
          actionNotes: [String] = [],
+         explanation: ApprovalDecisionCore.Explanation? = nil,
          continuation: CheckedContinuation<ApprovalOutcome, Never>) {
         self.toolCall = toolCall
         self.risk = risk
@@ -6507,6 +6573,7 @@ final class PendingToolApproval: Identifiable {
         self.outbound = outbound
         self.outboundNotes = outboundNotes
         self.actionNotes = actionNotes
+        self.explanation = explanation
         self.continuation = continuation
     }
 

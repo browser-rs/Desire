@@ -3190,6 +3190,7 @@ case ("GET", "/state"):
                         "arguments": recovered.summary,
                         "risk": recovered.risk,
                         "siteHost": recovered.siteHost ?? "",
+                        "explanation": Self.approvalExplanationJSON(recovered.explanation),
                     ])
                 }
                 guard let pending = session.pendingApproval else {
@@ -3206,6 +3207,7 @@ case ("GET", "/state"):
                     "outbound": pending.outbound.map { Self.outboundRequestDict($0) } ?? NSNull(),
                     "outboundNotes": pending.outboundNotes,
                     "actionNotes": pending.actionNotes,
+                    "explanation": Self.approvalExplanationJSON(pending.explanation),
                 ])
             case ("GET", "/agent/action-ledger"):
                 let iso = ISO8601DateFormatter()
@@ -10626,6 +10628,40 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "approvalreasons" {
+            let explanation = ApprovalDecisionCore.Explanation(
+                outcome: .needsConfirmation,
+                reasonCodes: [.sitePolicyAllow, .forceConfirm, .dangerousRisk],
+                effectiveMode: "allow", policyScope: "site", policyDecision: "allow")
+            let size = NSSize(width: max(320, width ?? 420), height: max(160, height ?? 220))
+            let host = NSHostingView(
+                rootView: AnyView(ApprovalDecisionReasonsView(explanation: explanation))
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_approvalreasons_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "outcome": explanation.outcome.rawValue,
+                    "reasonCodes": explanation.reasonCodes.map(\.rawValue)]
+        }
         if name == "sheetfrozenpanes" {
             let demo = SpreadsheetFrozenPaneSnapshotView.demo()
             let size = NSSize(width: max(320, width ?? CGFloat(demo.viewportWidth)),
@@ -12322,6 +12358,7 @@ case ("GET", "/state"):
             "batchCandidateCount": approval.batchCandidateCount,
             "batchArgumentKeys": approval.batchArgumentKeys,
             "batchLimit": ApprovalBatchPattern.maxBatch,
+            "explanation": Self.approvalExplanationJSON(approval.explanation),
         ]
     }
 

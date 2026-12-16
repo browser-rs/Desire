@@ -1633,7 +1633,8 @@ struct AgentPanel: View {
                 purchaseNotes: approval.purchaseNotes,
                 outbound: approval.outbound,
                 outboundNotes: approval.outboundNotes,
-                actionNotes: approval.actionNotes
+                actionNotes: approval.actionNotes,
+                explanation: approval.explanation
             )
         }
     }
@@ -1662,6 +1663,14 @@ struct AgentPanel: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.orange)
                     }
+                }
+                if let explanation = record.explanation {
+                    ApprovalDecisionReasonsView(explanation: explanation)
+                } else {
+                    Text(String(localized: "This recovered approval did not save decision reasons."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityIdentifier("approval.decision.reasons.missing")
                 }
                 HStack(spacing: 8) {
                     Button(String(localized: "Allow and Resume")) {

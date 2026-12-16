@@ -37,6 +37,8 @@ struct ToolApprovalBar: View {
     var outboundNotes: [String] = []
     /// 破坏性动作提示（v0.9.17 ③-2）：非空时隐藏 Always Allow / 站点放行 / 批量放行。
     var actionNotes: [String] = []
+    /// 本次审批的真实 gate 决定依据（v0.9.31 A-01）。
+    var explanation: ApprovalDecisionCore.Explanation? = nil
 
     private var isPurchase: Bool { purchase != nil }
     private var isOutbound: Bool { outbound != nil }
@@ -102,6 +104,9 @@ struct ToolApprovalBar: View {
                           systemImage: "square.stack.3d.forward.filled")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                }
+                if let explanation {
+                    ApprovalDecisionReasonsView(explanation: explanation)
                 }
                 // 批量放行预览（v0.8.81 批 3）：批之前先看到会放行几条/什么形状。
                 if onAllowRestOfTurn != nil, approval.risk != .dangerous, !isRestrictedSend {

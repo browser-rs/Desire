@@ -33691,6 +33691,52 @@ func testSpreadsheetPaneLayoutCore() {
 }
 testSpreadsheetPaneLayoutCore()
 
+
+// ---------- ApprovalDecisionCore（v0.9.31 A-01） ----------
+
+func testApprovalDecisionCore() {
+    let exp = ApprovalDecisionCore.make(
+        outcome: .needsConfirmation,
+        reasons: [.forceConfirm, .sitePolicyAllow, .defaultAsk, .forceConfirm],
+        effectiveMode: "ask", policyScope: "site", policyDecision: "allow")
+    check("审批解释：去重并按站点允许→强制确认顺序排列",
+          exp.reasonCodes == [.sitePolicyAllow, .forceConfirm, .defaultAsk]
+              && exp.outcome == .needsConfirmation
+              && exp.effectiveMode == "ask" && exp.policyScope == "site"
+              && exp.policyDecision == "allow",
+          "\(exp.reasonCodes)")
+    let data = try! JSONEncoder().encode(exp)
+    let decoded = try! JSONDecoder().decode(ApprovalDecisionCore.Explanation.self, from: data)
+    eq("审批解释：Codable 往返一致", decoded, exp)
+    let unknownJSON = #"{"outcome":"denied","reasonCodes":["future-code","site-policy-deny"],"effectiveMode":"allow"}"#
+    let unknown = try! JSONDecoder().decode(ApprovalDecisionCore.Explanation.self,
+                                            from: Data(unknownJSON.utf8))
+    check("审批解释：未知原因码忽略且保留已知码/结果",
+          unknown.outcome == .denied && unknown.reasonCodes == [.sitePolicyDeny]
+              && unknown.effectiveMode == "allow", "\(unknown.reasonCodes)")
+    let oldHistory = #"{"id":"00000000-0000-0000-0000-000000000001","toolName":"executeJS","host":"example.com","decision":"allowed (site policy)","source":"policy","createdAt":0}"#
+    let oldEntry = try! JSONDecoder().decode(ApprovalHistoryEntry.self,
+                                             from: Data(oldHistory.utf8))
+    check("审批历史：旧记录缺 explanation 解码为 nil",
+          oldEntry.toolName == "executeJS" && oldEntry.host == "example.com"
+              && oldEntry.explanation == nil)
+    let newEntry = ApprovalHistoryEntry(toolName: "executeJS", host: "example.com",
+                                        decision: "allowed", source: "policy",
+                                        explanation: exp)
+    let newData = try! JSONEncoder().encode(newEntry)
+    let newDecoded = try! JSONDecoder().decode(ApprovalHistoryEntry.self, from: newData)
+    check("审批历史：explanation 持久化往返/无秘密参数",
+          newDecoded.explanation == exp
+              && String(decoding: newData, as: UTF8.self).contains("sitePolicyAllow") == false
+              && String(decoding: newData, as: UTF8.self).contains("site-policy-allow"))
+    check("审批原因码：站点拒绝/全局允许/恢复/DPP/危险码稳定",
+          ApprovalDecisionCore.ReasonCode.sitePolicyDeny.rawValue == "site-policy-deny"
+              && ApprovalDecisionCore.ReasonCode.globalPolicyAllow.rawValue == "global-policy-allow"
+              && ApprovalDecisionCore.ReasonCode.recoveredApproval.rawValue == "recovered-approval"
+              && ApprovalDecisionCore.ReasonCode.dppSiteDeny.rawValue == "dpp-site-deny"
+              && ApprovalDecisionCore.ReasonCode.dangerousRisk.rawValue == "dangerous-risk")
+}
+testApprovalDecisionCore()
 testWorkflowInputTypedCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

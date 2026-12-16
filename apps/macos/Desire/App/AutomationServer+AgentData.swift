@@ -2918,11 +2918,24 @@ extension AutomationServer {
                 "host": ApprovalPolicy.normalizeHost(host) ?? ""]
     }
 
+    static func approvalExplanationJSON(_ explanation: ApprovalDecisionCore.Explanation?) -> Any {
+        guard let explanation else { return NSNull() }
+        var row: [String: Any] = [
+            "outcome": explanation.outcome.rawValue,
+            "reasonCodes": explanation.reasonCodes.map(\.rawValue),
+        ]
+        if let value = explanation.effectiveMode { row["effectiveMode"] = value }
+        if let value = explanation.policyScope { row["policyScope"] = value }
+        if let value = explanation.policyDecision { row["policyDecision"] = value }
+        return row
+    }
+
     static func approvalHistory(count: Int) throws -> [String: Any] {
         let rows = ApprovalPolicyStore.shared.history.prefix(count).map { h -> [String: Any] in
             ["tool": h.toolName, "host": h.host ?? "",
              "decision": h.decision, "source": h.source,
-             "at": ISO.string(from: h.createdAt)]
+             "at": ISO.string(from: h.createdAt),
+             "explanation": Self.approvalExplanationJSON(h.explanation)]
         }
         return ["history": Array(rows)]
     }

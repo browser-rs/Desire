@@ -67,6 +67,8 @@ struct SpreadsheetViewerView: View {
     @State private var sheetDisplayRows: [Int: [[String]]] = [:]
     /// 每表结构（v0.9.19 ⑦-1）：合并/列宽/行高/冻结/超链接。
     @State private var sheetStructures: [Int: SpreadsheetStructureCore.Structure?] = [:]
+    /// 每表 workbook calcPr/公式缓存状态（v0.9.31 O-02）。
+    @State private var sheetCalcSettings: [Int: SpreadsheetFormulaCore.CalcSettings] = [:]
     /// 条件格式（v0.9.22 ⑦-1）：规则 + 整表数值（min/max/前 N 项求值用）。
     @State private var sheetConditional: [Int: [XlsxConditionalCore.Rule]] = [:]
     /// 条件格式编辑 sheet（v0.9.23 ⑦-1 写回）。
@@ -143,6 +145,7 @@ struct SpreadsheetViewerView: View {
             originalBuffers = [:]
             sheetFormulas = [:]
             sheetDisplayRows = [:]
+            sheetCalcSettings = [:]
             showFormulas = false
             rowCapHit = false
             columnCapHit = false
@@ -220,6 +223,7 @@ struct SpreadsheetViewerView: View {
                 sheetFormulas[activeSheetIndex] = sheet.formulas
                 sheetRowNumbers[activeSheetIndex] = sheet.rowNumbers
                 sheetStructures[activeSheetIndex] = sheet.structure
+                sheetCalcSettings[activeSheetIndex] = sheet.calcSettings
                 sheetConditional[activeSheetIndex] = sheet.conditional
                 let numericValues = sheet.rows.flatMap { row in
                     row.compactMap { XlsxConditionalCore.number($0) }
@@ -303,6 +307,10 @@ struct SpreadsheetViewerView: View {
                     flash(String(localized: "Save failed: this workbook could not be updated in place. Use Export as xlsx (values only)."))
                     return
                 }
+                var calc = sheetCalcSettings[activeSheetIndex] ?? .init()
+                calc.hasCalcPr = true
+                calc.fullCalcOnLoad = true
+                sheetCalcSettings[activeSheetIndex] = calc
             case "tsv":
                 try SpreadsheetBuffer.tsvText(rows: buffer.rows)
                     .write(to: fileURL, atomically: true, encoding: .utf8)
@@ -936,6 +944,18 @@ struct SpreadsheetViewerView: View {
         paneModel.setInput(input)
     }
 
+    private var activeFormulaSummary: SpreadsheetFormulaCore.Summary? {
+        guard let buffer, buffer.rows.count > 0 || sheetFormulas[activeSheetIndex] != nil else {
+            return nil
+        }
+        let formulas = sheetFormulas[activeSheetIndex] ?? [:]
+        let shared = formulas.values.filter(\.shared).count
+        let array = formulas.values.filter(\.array).count
+        return SpreadsheetFormulaCore.summarize(
+            formulaCount: formulas.count, sharedCount: shared, arrayCount: array,
+            calc: sheetCalcSettings[activeSheetIndex] ?? .init())
+    }
+
     private func grid(_ buffer: SpreadsheetBuffer) -> some View {
         GeometryReader { geo in
             let viewport = PaneCore.Size(width: Double(geo.size.width),
@@ -1174,7 +1194,9 @@ struct SpreadsheetViewerView: View {
                alignment: .leading)
         .help(cell.degradedMerge
               ? String(localized: "Read-only: merged range crosses a frozen boundary")
-              : (link?.target ?? ""))
+              : (link?.target ?? (formula != nil
+                  ? String(localized: "Cached value shown; Desire does not calculate formulas.")
+                  : "")))
         .background {
             ZStack {
                 if let fill = conditional?.fill {
@@ -1594,6 +1616,9 @@ struct SpreadsheetViewerView: View {
             if let buffer {
                 Text("\(buffer.rowCount - 1) rows × \(buffer.columnCount) cols")
                     .font(.system(size: 10, design: .monospaced))
+                if let summary = activeFormulaSummary, summary.status != .noFormulas {
+                    SpreadsheetFormulaStatusView(summary: summary)
+                }
                 if rowCapHit || columnCapHit {
                     Text(isXLSX
                          ? String(localized: "Showing the first \(SpreadsheetLimitsCore.viewerMaxRows) rows / \(SpreadsheetLimitsCore.viewerMaxCols) cols; the rest is preserved on save")

@@ -983,7 +983,7 @@ final class AutomationServer {
         ep("GET", "/settings/search", "Search the settings catalog (section/title/subtitle/keywords); returns section raw values", params: ["q:string", "limit?:int"], example: "…/settings/search?q=sync")
         ep("GET", "/research", "Ranked local research sources (current page/open tabs/page-text index/history/reading list/bookmarks) with citation numbers", params: ["q:string", "limit?:int", "scope?:all|tabs|history"], example: "…/research?q=quantum%20cookware")
         ep("GET", "/documents/research", "Cited passages across documents in a folder (default: agent workspace); supports docx/pdf/xlsx/csv/txt/html", params: ["q:string", "folder?:string", "limit?:int"], example: "…/documents/research?q=budget")
-        ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
+        ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency) + v0.9.31 calcSettings/formulaSummary (cached vs external recalc)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
         ep("GET", "/spreadsheet/panes", "Spreadsheet viewer diagnostic: four-pane frozen layout frame for the open viewer (visible original CellRefs, region rects, degraded merges, fallback); optional synthetic scroll/viewport injection and hit test", params: ["path:string", "sheet?:int", "viewportWidth?:number", "viewportHeight?:number", "scrollX?:number", "scrollY?:number", "hitX?:number", "hitY?:number", "liveScroll?:1"], example: "…/spreadsheet/panes?path=/tmp/report.xlsx&sheet=1&viewportWidth=620&viewportHeight=360&scrollX=40&scrollY=80&hitX=40&hitY=60")
         ep("POST", "/spreadsheet/panes/action", "Spreadsheet viewer diagnostic action on the open viewer: sort/filter/edit/save through the real viewer state (automation only; not an Agent tool)", params: ["path:string", "sheet?:int", "action:sort|filter|edit|save", "column?:int|null", "ascending?:bool (sort)", "text?:string (filter)", "row?:int", "col?:int", "value?:string (edit)"], example: #"-d '{"path":"/tmp/report.xlsx","sheet":1,"action":"edit","row":2,"col":1,"value":"42"}'"#)
         ep("GET", "/documents/spreadsheet/structure", "Read an .xlsx sheet's structure: merged ranges, column widths/hidden, frozen pane, row heights and hyperlinks (external targets resolved from the sheet rels)", params: ["path:string", "sheet?:int"], example: "…/documents/spreadsheet/structure?path=/tmp/report.xlsx&sheet=1")
@@ -10687,6 +10687,40 @@ case ("GET", "/state"):
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
+        if name == "sheetformulastatus" {
+            let summary = SpreadsheetFormulaCore.Summary(
+                formulaCount: 3, sharedCount: 1, arrayCount: 1,
+                cachedDisplayCount: 3, status: .recalcOnOpen, recalcOnOpen: true)
+            let size = NSSize(width: max(360, width ?? 520), height: max(80, height ?? 120))
+            let host = NSHostingView(
+                rootView: AnyView(SpreadsheetFormulaStatusView(summary: summary))
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_sheetformulastatus_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "status": summary.status.rawValue,
+                    "formulaCount": summary.formulaCount,
+                    "recalcOnOpen": summary.recalcOnOpen]
+        }
         if name == "residentunknown" {
             let size = NSSize(width: max(560, width ?? 660), height: max(420, height ?? 580))
             let host = NSHostingView(
@@ -14430,11 +14464,31 @@ case ("GET", "/state"):
         }
         guard let sheet else { return ["error": "could not read table"] }
         let formulas = sheet.formulas.mapValues { $0.text }
+        let shared = sheet.formulas.values.filter(\.shared).count
+        let array = sheet.formulas.values.filter(\.array).count
+        let calc = sheet.calcSettings
+        let formulaSummary = SpreadsheetFormulaCore.summarize(
+            formulaCount: sheet.formulas.count, sharedCount: shared,
+            arrayCount: array, calc: calc)
         return ["ok": true, "name": sheet.name, "rows": sheet.rows,
                 "displayRows": sheet.displayRows ?? sheet.rows,
                 "hasDisplay": sheet.displayRows != nil,
                 "date1904": sheet.date1904,
-                "formulas": formulas]
+                "formulas": formulas,
+                "calcSettings": [
+                    "hasCalcPr": calc.hasCalcPr,
+                    "fullCalcOnLoad": calc.fullCalcOnLoad,
+                    "calcMode": calc.calcMode.map { $0 as Any } ?? NSNull(),
+                    "calcId": calc.calcId.map { $0 as Any } ?? NSNull(),
+                ],
+                "formulaSummary": [
+                    "formulaCount": formulaSummary.formulaCount,
+                    "sharedCount": formulaSummary.sharedCount,
+                    "arrayCount": formulaSummary.arrayCount,
+                    "cachedDisplayCount": formulaSummary.cachedDisplayCount,
+                    "status": formulaSummary.status.rawValue,
+                    "recalcOnOpen": formulaSummary.recalcOnOpen,
+                ]]
     }
 
     // MARK: - DOCX 内嵌图片（v0.9.19 ⑦-2）

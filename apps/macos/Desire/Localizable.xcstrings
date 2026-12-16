@@ -171671,6 +171671,102 @@
           }
         }
       }
+    },
+    "Formulas: %lld cached values · manual calculation · Desire does not calculate formulas": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公式：%lld 个缓存值 · 手动计算 · Desire 不计算公式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公式：%lld 個快取值 · 手動計算 · Desire 不計算公式"
+          }
+        }
+      }
+    },
+    "Formulas: %lld cached values · recalculated on open in Excel/LibreOffice": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公式：%lld 个缓存值 · 在 Excel/LibreOffice 打开时重算"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公式：%lld 個快取值 · 在 Excel/LibreOffice 開啟時重算"
+          }
+        }
+      }
+    },
+    "Formulas: %lld cached values from file · Desire does not calculate formulas": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公式：%lld 个来自文件的缓存值 · Desire 不计算公式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公式：%lld 個來自檔案的快取值 · Desire 不計算公式"
+          }
+        }
+      }
+    },
+    "The displayed numbers are cached values saved in the workbook. Desire never evaluates formulas; open it in Excel or LibreOffice to recalculate.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示的数字是工作簿保存的缓存值。Desire 从不计算公式；请在 Excel 或 LibreOffice 中打开以重算。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示的數字是活頁簿儲存的快取值。Desire 從不計算公式；請在 Excel 或 LibreOffice 中開啟以重算。"
+          }
+        }
+      }
+    },
+    "Shared formulas: %lld · array formulas: %lld (read-only in Desire).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享公式：%lld · 数组公式：%lld（在 Desire 中只读）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用公式：%lld · 陣列公式：%lld（在 Desire 中唯讀）。"
+          }
+        }
+      }
+    },
+    "Cached value shown; Desire does not calculate formulas.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示的是缓存值；Desire 不计算公式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示的是快取值；Desire 不計算公式。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

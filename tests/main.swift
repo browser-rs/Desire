@@ -33974,6 +33974,58 @@ func testDownloadRecoveryCore() {
           "\(row)")
 }
 
+// ---------- SpreadsheetFormulaCore（v0.9.31 O-02） ----------
+
+func testSpreadsheetFormulaCore() {
+    let auto = SpreadsheetFormulaCore.parseCalcSettings(
+        #"<workbook><calcPr calcId="123" calcMode="auto" fullCalcOnLoad="1"/></workbook>"#)
+    check("公式状态：解析 calcPr 属性乱序/自闭合",
+          auto.hasCalcPr && auto.fullCalcOnLoad && auto.calcMode == "auto"
+              && auto.calcId == "123", "\(auto)")
+    let manual = SpreadsheetFormulaCore.parseCalcSettings(
+        "<workbook><calcPr calcMode='manual' fullCalcOnLoad='false'></calcPr></workbook>")
+    check("公式状态：单引号/开闭标签/false 解析",
+          manual.hasCalcPr && !manual.fullCalcOnLoad && manual.calcMode == "manual",
+          "\(manual)")
+    let missing = SpreadsheetFormulaCore.parseCalcSettings("<workbook><sheets/></workbook>")
+    let nilXML = SpreadsheetFormulaCore.parseCalcSettings(nil)
+    check("公式状态：缺 calcPr/workbook 容错为空设置",
+          !missing.hasCalcPr && !missing.fullCalcOnLoad && missing.calcMode == nil
+              && nilXML == SpreadsheetFormulaCore.CalcSettings(), "\(missing) \(nilXML)")
+    let none = SpreadsheetFormulaCore.summarize(formulaCount: 0, sharedCount: 0,
+                                                arrayCount: 0, calc: auto)
+    check("公式状态：无公式 -> noFormulas",
+          none.status == .noFormulas && none.cachedDisplayCount == 0, "\(none)")
+    let cached = SpreadsheetFormulaCore.summarize(
+        formulaCount: 3, sharedCount: 1, arrayCount: 1,
+        calc: .init(hasCalcPr: true, fullCalcOnLoad: false, calcMode: "auto"))
+    check("公式状态：仅缓存值 -> cachedOnly 且缓存展示数=公式数",
+          cached.status == .cachedOnly && !cached.recalcOnOpen
+              && cached.cachedDisplayCount == 3 && cached.sharedCount == 1
+              && cached.arrayCount == 1, "\(cached)")
+    let recalc = SpreadsheetFormulaCore.summarize(
+        formulaCount: 3, sharedCount: 1, arrayCount: 1,
+        calc: .init(hasCalcPr: true, fullCalcOnLoad: true, calcMode: "auto"))
+    check("公式状态：fullCalcOnLoad -> recalcOnOpen",
+          recalc.status == .recalcOnOpen && recalc.recalcOnOpen, "\(recalc)")
+    let manualSummary = SpreadsheetFormulaCore.summarize(
+        formulaCount: 2, sharedCount: 0, arrayCount: 0,
+        calc: .init(hasCalcPr: true, fullCalcOnLoad: false, calcMode: "manual"))
+    check("公式状态：manual 模式优先标 recalcManual",
+          manualSummary.status == .recalcManual && !manualSummary.recalcOnOpen,
+          "\(manualSummary)")
+    let clamped = SpreadsheetFormulaCore.summarize(
+        formulaCount: 1, sharedCount: 5, arrayCount: 5, calc: auto)
+    check("公式状态：共享/数组计数不超过公式总数",
+          clamped.sharedCount == 1 && clamped.arrayCount == 1, "\(clamped)")
+    let roundSettings = try! JSONDecoder().decode(
+        SpreadsheetFormulaCore.CalcSettings.self, from: try! JSONEncoder().encode(auto))
+    let roundSummary = try! JSONDecoder().decode(
+        SpreadsheetFormulaCore.Summary.self, from: try! JSONEncoder().encode(recalc))
+    check("公式状态：CalcSettings/Summary Codable 往返",
+          roundSettings == auto && roundSummary == recalc)
+}
+testSpreadsheetFormulaCore()
 testDownloadRecoveryCore()
 testUnknownRecoveryCore()
 testWorkflowFailureCore()

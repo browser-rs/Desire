@@ -3039,6 +3039,18 @@
           "timeout": 300
         }
       ]
+    },
+    "xlsx-formula-status": {
+      "what": "XLSX 公式缓存/重算状态诚实（v0.9.31 O-02）：calcPr auto/manual/fullCalcOnLoad/缺失解析、公式普通/共享/数组汇总、cached-only/recalc-manual/recalc-on-open/no-formulas、读取不改源、查看器编辑保存后 fullCalcOnLoad 且不伪造缓存值/保留公式/另一表不变、sheetformulastatus 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/xlsx-formula-status-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

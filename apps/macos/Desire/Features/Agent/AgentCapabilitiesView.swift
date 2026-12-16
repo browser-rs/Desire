@@ -22,6 +22,9 @@ struct AgentCapabilitiesView: View {
     @State private var showDisabledOnly = false
     @State private var pendingDisable: String?
     @State private var showDisableConfirm = false
+    /// 站点 × 工具三态弹层（v0.9.29 ②-1）。
+    @State private var showSitePolicy = false
+    @State private var sitePolicyToolName = ""
 
     /// 工具使用徽标（v0.8.6）：30 天窗口的调用次数/失败率。init 即读盘
     /// （离屏快照可拍——.task 在离屏宿主不触发）。
@@ -77,6 +80,9 @@ struct AgentCapabilitiesView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: $showSitePolicy) {
+            ToolSitePolicySheet(toolName: sitePolicyToolName)
+        }
     }
 
     private static let topAnchor = "agent.capabilities.top"
@@ -302,6 +308,30 @@ struct AgentCapabilitiesView: View {
             // 只动全局规则；站点级规则在站点弹层里单独管。
             toolModePicker(tool.function.name)
                 .padding(.top, 2)
+            // 站点 × 工具三态（v0.9.29 ②-1）：按 host 覆盖全局模式。
+            let siteCount = approvalStore.siteOverrides(
+                for: tool.function.name).count
+            Button {
+                sitePolicyToolName = tool.function.name
+                showSitePolicy = true
+            } label: {
+                HStack(spacing: 2) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 10.5, weight: .medium))
+                    if siteCount > 0 {
+                        Text(verbatim: "\(siteCount)")
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    }
+                }
+                .foregroundStyle(siteCount > 0 ? Color.orange : Color.secondary)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 2)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Site rules"))
+            .accessibilityLabel(String(localized: "Site rules"))
+            .accessibilityIdentifier("agent.tool.sites.\(tool.function.name)")
+            .padding(.top, 2)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

@@ -166343,6 +166343,198 @@
           }
         }
       }
+    },
+    "Site Rules": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站點規則"
+          }
+        }
+      }
+    },
+    "Default for all sites:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有站点的默认模式："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有站點的預設模式："
+          }
+        }
+      }
+    },
+    "Host or domain": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机或域名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主機或網域"
+          }
+        }
+      }
+    },
+    "example.com": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "example.com"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "example.com"
+          }
+        }
+      }
+    },
+    "Ask (follow global)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "询问（跟随全局）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詢問（跟隨全域）"
+          }
+        }
+      }
+    },
+    "Current site overrides": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前站点覆盖"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前站點覆寫"
+          }
+        }
+      }
+    },
+    "No site-specific rules yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有站点规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有站點規則。"
+          }
+        }
+      }
+    },
+    "Remove site override": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除站点覆盖"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除站點覆寫"
+          }
+        }
+      }
+    },
+    "Site rules apply only on that host and override the global mode. Ask removes the host override and falls back to the global mode.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点规则只在该主机生效并覆盖全局模式。选择“询问”会删除该主机的覆盖并回到全局模式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站點規則只在該主機生效並覆寫全域模式。選擇「詢問」會刪除該主機的覆寫並回到全域模式。"
+          }
+        }
+      }
+    },
+    "Enter a host such as example.com.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入主机名，例如 example.com。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入主機名稱，例如 example.com。"
+          }
+        }
+      }
+    },
+    "Site rules": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站點規則"
+          }
+        }
+      }
+    },
+    "Dangerous tools still require confirmation on every call; a site rule only scopes the approval policy.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "危险工具每次调用仍会要求确认；站点规则只限定审批策略的适用范围。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "危險工具每次呼叫仍會要求確認；站點規則只限定審批策略的適用範圍。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

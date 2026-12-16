@@ -2847,6 +2847,18 @@
           "timeout": 300
         }
       ]
+    },
+    "agent-site-policy": {
+      "what": "站点 × 工具三态治理（site-mode 桥 allow/deny/ask、host 归一与非法输入、全局规则不动、多 host/工具、ask 回落、agentsitepolicy 快照）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-site-policy-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

@@ -461,7 +461,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1094,6 +1094,11 @@ final class AutomationServer {
         ep("GET", "/approvals", "Pending tool approval", example: "…/approvals")
         ep("POST", "/approvals/resolve", "Resolve approval", params: ["decision:string"], example: #"-d '{"decision":"allow_once"}'"#)
         ep("POST", "/approvals/simulate", "Arm a REAL pending approval (no model turn)", params: ["tool?:string", "arguments?:json-string", "risk?:readonly|sideEffect|dangerous", "batchCandidates?:int (E2E preview count)"], example: "-d '{}'")
+        ep("GET", "/approvals/policy", "List approval rules (global and site-specific; host rules expose mode=decision)", example: "…/approvals/policy")
+        ep("POST", "/approvals/policy/add", "Add or update an approval rule (legacy allow/deny; host optional)", params: ["tool:string", "decision:allow|deny", "host?:string"], example: #"-d '{"tool":"executeJS","host":"bank.example","decision":"deny"}'"#)
+        ep("POST", "/approvals/policy/mode", "Set a tool's global approval mode (always allow / ask / disabled); site rules untouched", params: ["tool:string", "mode:allow|ask|deny"], example: #"-d '{"tool":"executeJS","mode":"ask"}'"#)
+        ep("POST", "/approvals/policy/remove", "Remove approval rules by tool (host omitted removes only the global rule)", params: ["tool:string", "host?:string"], example: #"-d '{"tool":"executeJS","host":"bank.example"}'"#)
+        ep("POST", "/approvals/policy/site-mode", "Set a site × tool approval mode (v0.9.29 ②-1): allow/deny upserts a host rule; ask removes it and falls back to the global mode; global rules untouched", params: ["tool:string", "host:string", "mode:allow|ask|deny"], example: #"-d '{"tool":"executeJS","host":"bank.example","mode":"deny"}'"#)
         ep("POST", "/agent/revision/undo", "Undo an auto-revision (restore the original answer)", params: ["message:uuid", "window?:uuid"], example: #"-d '{"message":"…"}'"#)
         ep("GET", "/beforeunload", "beforeunload guard state", params: ["index?:int"], example: "…/beforeunload")
         ep("GET", "/auth/pending", "Pending HTTP Basic/Digest authentication prompt (host/realm; no secrets)", params: ["index?:int"], example: "…/auth/pending")
@@ -7624,6 +7629,12 @@ case ("GET", "/state"):
                     toolName: Self.string(body, "tool") ?? "",
                     mode: Self.string(body, "mode") ?? ""
                 ))
+            case ("POST", "/approvals/policy/site-mode"):
+                return try Self.json(Self.setApprovalSiteMode(
+                    toolName: Self.string(body, "tool") ?? "",
+                    host: Self.string(body, "host") ?? "",
+                    mode: Self.string(body, "mode") ?? ""
+                ))
             case ("POST", "/approvals/policy/remove"):
                 return try Self.json(Self.removeApprovalPolicy(
                     toolName: Self.string(body, "tool") ?? "",
@@ -10684,6 +10695,42 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "theme": fixture.theme.rawValue]
+        }
+        if name == "agentsitepolicy" {
+            // 站点 × 工具三态弹层（v0.9.29 ②-1）：夹具预置覆盖行，不读写规则。
+            let fixture = [
+                ToolGateCore.SiteOverride(toolName: "executeJS", host: "bank.example", mode: .deny),
+                ToolGateCore.SiteOverride(toolName: "executeJS", host: "docs.example", mode: .allow),
+            ]
+            let size = NSSize(width: max(460, width ?? 460), height: max(560, height ?? 560))
+            let hostView = NSHostingView(
+                rootView: AnyView(ToolSitePolicySheet(
+                    toolName: "executeJS", previewOverrides: fixture,
+                    initialHost: "bank.example", initialMode: .deny))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("agentsitepolicy-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "overrides": fixture.count]
         }
         if name == "agenttaskeditor" {
             // 新建任务表单（v0.9.27 ④-1 加 webhook HMAC 签名区）：夹具预填，不落盘。

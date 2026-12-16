@@ -106,6 +106,22 @@ final class ApprovalPolicyStore: ObservableObject {
         saveRules()
     }
 
+    /// 站点 × 工具三态（v0.9.29 ②-1）：只写/删 host 规则，不碰全局模式。
+    @discardableResult
+    func setSiteMode(_ toolName: String, host: String, mode: ToolGateCore.Mode) -> Bool {
+        let next = ToolGateCore.settingSiteMode(rules, toolName: toolName,
+                                                host: host, mode: mode)
+        guard next != rules else { return false }
+        rules = next
+        saveRules()
+        return true
+    }
+
+    /// 站点覆盖读模型（UI/桥校验）：空 toolName 传 nil 列出全部工具。
+    func siteOverrides(for toolName: String? = nil) -> [ToolGateCore.SiteOverride] {
+        ToolGateCore.siteOverrides(of: toolName, rules: rules)
+    }
+
     // MARK: - History
 
     func recordHistory(toolName: String, decision: String, source: String,

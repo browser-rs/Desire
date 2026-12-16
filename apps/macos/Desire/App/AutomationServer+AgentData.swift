@@ -2645,6 +2645,22 @@ extension AutomationServer {
         return ["ok": true, "tool": toolName, "mode": parsed.rawValue]
     }
 
+    /// 站点 × 工具三态（v0.9.29 ②-1）：ask = 删除 host 覆盖回落全局。
+    static func setApprovalSiteMode(toolName: String, host: String,
+                                    mode: String) throws -> [String: Any] {
+        let name = toolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return ["ok": false, "error": "missing tool"] }
+        guard let parsed = ToolGateCore.Mode(rawValue: mode) else {
+            return ["ok": false, "error": "mode must be allow | ask | deny"]
+        }
+        guard let site = ToolGateCore.normalizedSiteHost(host) else {
+            return ["ok": false, "error": "invalid host"]
+        }
+        let changed = ApprovalPolicyStore.shared.setSiteMode(name, host: site, mode: parsed)
+        return ["ok": true, "tool": name, "host": site, "mode": parsed.rawValue,
+                "changed": changed]
+    }
+
     static func addApprovalPolicy(toolName: String, decision: String,
                                           host: String? = nil) throws -> [String: Any] {
         guard let d = ApprovalPolicy.Decision(rawValue: decision) else {

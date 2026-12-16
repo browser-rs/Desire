@@ -11920,6 +11920,64 @@ func testToolGateCore() {
           ToolGateCore.settingMode(allowRules, toolName: "click", mode: .allow) == allowRules)
     check("三态：空工具名忽略",
           ToolGateCore.settingMode(allowRules, toolName: "  ", mode: .deny) == allowRules)
+
+    // 站点 × 工具三态（v0.9.29 ②-1）。
+    check("站点三态：host 归一（小写/去尾点）",
+          ToolGateCore.normalizedSiteHost("Bank.Test.") == "bank.test")
+    check("站点三态：非法 host 拒绝（URL/端口/路径/空白/空）",
+          ToolGateCore.normalizedSiteHost("https://bank.test") == nil
+              && ToolGateCore.normalizedSiteHost("bank.test:443") == nil
+              && ToolGateCore.normalizedSiteHost("bank.test/path") == nil
+              && ToolGateCore.normalizedSiteHost("bank test") == nil
+              && ToolGateCore.normalizedSiteHost("  ") == nil)
+    check("站点三态：无站点规则 = ask（不读全局）",
+          ToolGateCore.siteMode(of: "click", host: "bank.test", rules: [globalAllow]) == .ask)
+    let siteAllowRules = ToolGateCore.settingSiteMode(allowRules, toolName: "click",
+                                                      host: "Bank.Test", mode: .allow)
+    check("站点三态：allow 写 host 规则且归一 host",
+          siteAllowRules.last?.host == "bank.test"
+              && siteAllowRules.last?.decision == .allow
+              && ToolGateCore.siteMode(of: "click", host: "bank.test",
+                                       rules: siteAllowRules) == .allow)
+    check("站点三态：全局模式不变",
+          ToolGateCore.mode(of: "click", rules: siteAllowRules) == .allow
+              && ToolGateCore.siteMode(of: "click", host: "other.test",
+                                       rules: siteAllowRules) == .ask)
+    let siteDenyRules = ToolGateCore.settingSiteMode(siteAllowRules, toolName: "click",
+                                                     host: "bank.test", mode: .deny)
+    check("站点三态：allow → deny 改同一条 host 规则",
+          siteDenyRules.count == siteAllowRules.count
+              && siteDenyRules.last?.decision == .deny
+              && siteDenyRules.filter { $0.host == "bank.test" }.count == 1)
+    let siteAskRules = ToolGateCore.settingSiteMode(siteDenyRules, toolName: "click",
+                                                    host: "bank.test", mode: .ask)
+    check("站点三态：ask 只删 host 覆盖、回落到全局",
+          siteAskRules.count == 1 && siteAskRules[0].host == nil
+              && siteAskRules[0].decision == .allow
+              && ToolGateCore.mode(of: "click", rules: siteAskRules) == .allow)
+    let mixedSite = [
+        ApprovalPolicy(toolName: "executeJS", host: "z.test", decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "a.test", decision: .deny),
+        globalAllow,
+    ]
+    let overrides = ToolGateCore.siteOverrides(rules: mixedSite)
+    eq("站点三态：覆盖清单按 host / tool 排序且过滤全局",
+       overrides.map(\.host), ["a.test", "z.test"])
+    eq("站点三态：按工具过滤覆盖清单",
+       ToolGateCore.siteOverrides(of: "click", rules: mixedSite).map(\.toolName), ["click"])
+    let dupSite = mixedSite + [ApprovalPolicy(toolName: "click", host: "a.test",
+                                              decision: .allow)]
+    check("站点三态：同 (tool, host) 以最后一条为准",
+          ToolGateCore.siteMode(of: "click", host: "a.test", rules: dupSite) == .allow
+              && ToolGateCore.siteOverrides(of: "click", rules: dupSite).count == 1)
+    check("站点三态：同值幂等",
+          ToolGateCore.settingSiteMode(siteAllowRules, toolName: "click", host: "bank.test",
+                                       mode: .allow) == siteAllowRules)
+    check("站点三态：空工具名/非法 host 不动规则",
+          ToolGateCore.settingSiteMode(allowRules, toolName: "  ", host: "bank.test",
+                                       mode: .deny) == allowRules
+              && ToolGateCore.settingSiteMode(allowRules, toolName: "click", host: "x:1",
+                                              mode: .deny) == allowRules)
 }
 func testApprovalPolicyHost() {
     let globalAllow = ApprovalPolicy(toolName: "click", decision: .allow)

@@ -92,6 +92,76 @@ nonisolated enum ToolGateCore {
         return next
     }
 
+    // MARK: - 站点 × 工具三态（v0.9.29 ②-1）
+
+    struct SiteOverride: Equatable, Identifiable, Sendable {
+        var toolName: String
+        var host: String
+        var mode: Mode
+        var id: String { toolName + "|" + host }
+    }
+
+    /// 站点 host 归一化：复用 ApprovalPolicy.normalizeHost，额外拒绝路径/端口/
+    /// 空白，避免把 URL 整串当 host 写进规则。
+    static func normalizedSiteHost(_ raw: String?) -> String? {
+        guard let site = ApprovalPolicy.normalizeHost(raw), !site.isEmpty else { return nil }
+        guard site.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              !site.contains("/"), !site.contains(":") else { return nil }
+        return site
+    }
+
+    /// 全局三态之外，显式查站点覆盖（不看全局）：无站点规则 = ask。
+    static func siteMode(of toolName: String, host: String?, rules: [ApprovalPolicy]) -> Mode {
+        let name = toolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let site = normalizedSiteHost(host) else { return .ask }
+        guard let rule = rules.last(where: { $0.toolName == name && $0.host == site }) else {
+            return .ask
+        }
+        return rule.decision == .allow ? .allow : .deny
+    }
+
+    /// 该工具（或全部工具）的站点覆盖清单；同 (tool, host) 以最后一条为准，
+    /// 按 host、tool 排序方便 UI/桥稳定展示。
+    static func siteOverrides(of toolName: String? = nil,
+                              rules: [ApprovalPolicy]) -> [SiteOverride] {
+        let filter = toolName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var table: [String: SiteOverride] = [:]
+        for rule in rules {
+            guard let rawHost = rule.host, let site = normalizedSiteHost(rawHost) else { continue }
+            if let filter, !filter.isEmpty, rule.toolName != filter { continue }
+            table[rule.toolName + "|" + site] = SiteOverride(
+                toolName: rule.toolName, host: site,
+                mode: rule.decision == .allow ? .allow : .deny)
+        }
+        return table.values.sorted {
+            $0.host != $1.host ? $0.host < $1.host : $0.toolName < $1.toolName
+        }
+    }
+
+    /// 站点三态落到 host 规则：ask = 删除该 (tool, host) 规则回落到全局；
+    /// allow/deny = upsert 最后一条 host 规则；全局规则（host=nil）绝不动。
+    static func settingSiteMode(_ rules: [ApprovalPolicy], toolName: String,
+                                host: String, mode: Mode) -> [ApprovalPolicy] {
+        var next = rules
+        let name = toolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let site = normalizedSiteHost(host) else { return next }
+        if mode == .ask {
+            next.removeAll { $0.toolName == name && $0.host == site }
+            return next
+        }
+        let decision: ApprovalPolicy.Decision = mode == .allow ? .allow : .deny
+        if let index = next.lastIndex(where: { $0.toolName == name && $0.host == site }) {
+            guard next[index].decision != decision || next[index].suspendedDecision != nil else {
+                return next
+            }
+            next[index].decision = decision
+            next[index].suspendedDecision = nil
+        } else {
+            next.append(ApprovalPolicy(toolName: name, host: site, decision: decision))
+        }
+        return next
+    }
+
     /// 关掉它之前要不要先问一句。
     static func needsConfirmation(_ toolName: String) -> Bool {
         criticalTools.contains(toolName)

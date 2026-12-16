@@ -1,5 +1,6 @@
 import AppKit
 import os
+import CoreFoundation
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -597,6 +598,8 @@ enum ImageEditorCommands {
                 document.resizeCanvas(to: CGSize(width: w, height: h))
                 return ["ok": true, "width": Int(document.canvasSize.width),
                         "height": Int(document.canvasSize.height)]
+            case "trimalpha":
+                return await trimAlphaOp(body, session: session)
             case "setcrop":
                 // 非破坏裁剪（v0.9.22 ⑥-1）：文档级 cropRect；传 null 还原。
                 if body.keys.contains("rect") == false {
@@ -2606,8 +2609,120 @@ enum ImageEditorCommands {
         "export", "zoom", "project", "load", "transform", "transformmode",
         "portrait", "enhance", "brushpreset", "actions", "refineselect",
         "preset", "snapshot", "exportpreset", "print", "batchjob",
-        "textstyle",
+        "textstyle", "trimalpha",
     ]
+
+    // MARK: - 透明边自动裁切（v0.9.30 ⑥-1）
+
+    private static func alphaTrimInt(_ raw: Any?) -> Int? {
+        guard let raw, !(raw is NSNull) else { return nil }
+        if let number = raw as? NSNumber {
+            guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+            let value = number.doubleValue
+            guard value.isFinite, value == value.rounded(), abs(value) <= 1_000_000_000
+            else { return nil }
+            return Int(value)
+        }
+        if let value = raw as? Double, value.isFinite, value == value.rounded() {
+            return Int(value)
+        }
+        if let text = raw as? String, let value = Double(text), value.isFinite,
+           value == value.rounded() {
+            return Int(value)
+        }
+        return nil
+    }
+
+    private static func alphaTrimRect(_ rect: ImageAlphaBoundsCore.PixelRect?) -> Any {
+        guard let rect else { return NSNull() }
+        return [rect.x, rect.y, rect.width, rect.height]
+    }
+
+    private static func trimAlphaOp(_ body: [String: Any],
+                                    session: ImageEditorSession) async -> [String: Any] {
+        let mode = (body["mode"] as? String)?.lowercased() ?? "preview"
+        let threshold: Int
+        if let raw = body["threshold"], !(raw is NSNull) {
+            guard let value = alphaTrimInt(raw) else {
+                return ["error": ImageAlphaBoundsCore.Failure.invalidThreshold.message,
+                        "code": "invalid-threshold"]
+            }
+            threshold = value
+        } else {
+            threshold = 0
+        }
+        let padding: Int
+        if let raw = body["padding"], !(raw is NSNull) {
+            guard let value = alphaTrimInt(raw) else {
+                return ["error": ImageAlphaBoundsCore.Failure.invalidPadding.message,
+                        "code": "invalid-padding"]
+            }
+            padding = value
+        } else {
+            padding = 0
+        }
+        if let failure = ImageAlphaBoundsCore.validate(threshold: threshold, padding: padding) {
+            return ["error": failure.message, "code": failure.code]
+        }
+        switch mode {
+        case "preview":
+            let fullCanvas = (body["fullCanvas"] as? Bool)
+                ?? (body["scanFullCanvas"] as? Bool) ?? false
+            let outcome = await session.alphaTrim.previewNow(
+                threshold: threshold, padding: padding, scanFullCanvas: fullCanvas)
+            switch outcome {
+            case .failure(let failure):
+                return ["error": failure.message, "code": failure.code]
+            case .success(let result, let revision):
+                return ["ok": true,
+                        "status": result.status.rawValue,
+                        "canvasWidth": result.canvasWidth,
+                        "canvasHeight": result.canvasHeight,
+                        "scanRect": alphaTrimRect(result.scanRect),
+                        "contentRect": alphaTrimRect(result.contentRect),
+                        "suggestedCrop": alphaTrimRect(result.suggestedCrop),
+                        "currentCrop": alphaTrimRect(result.currentCrop),
+                        "outputWidth": result.outputWidth,
+                        "outputHeight": result.outputHeight,
+                        "threshold": result.threshold,
+                        "padding": result.padding,
+                        "revision": revision,
+                        "generation": session.alphaTrim.previewGeneration]
+            }
+        case "apply":
+            guard let expected = alphaTrimInt(body["expectedRevision"]) else {
+                return ["error": "trimalpha apply needs expectedRevision (integer)",
+                        "code": "stale"]
+            }
+            var expectedGeneration: Int?
+            if let raw = body["generation"], !(raw is NSNull) {
+                guard let value = alphaTrimInt(raw) else {
+                    return ["error": "trimalpha apply generation must be an integer",
+                            "code": "stale"]
+                }
+                expectedGeneration = value
+            }
+            let outcome = session.alphaTrim.apply(
+                expectedRevision: expected, generation: expectedGeneration)
+            switch outcome {
+            case .failure(let failure):
+                return ["error": failure.message, "code": failure.code]
+            case .success(let applied):
+                return ["ok": true,
+                        "applied": applied.applied,
+                        "status": applied.status.rawValue,
+                        "crop": alphaTrimRect(applied.crop),
+                        "canvasWidth": applied.canvasWidth,
+                        "canvasHeight": applied.canvasHeight,
+                        "outputWidth": applied.outputWidth,
+                        "outputHeight": applied.outputHeight,
+                        "revision": applied.revision,
+                        "generation": session.alphaTrim.previewGeneration]
+            }
+        default:
+            return ["error": "trimalpha mode must be preview | apply"]
+        }
+    }
 
     // MARK: - 解析
 

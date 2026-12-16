@@ -83,11 +83,10 @@ nonisolated enum ImageTransforms {
     static func cropped(_ image: CGImage, rect: CGRect) -> CGImage? {
         let clamped = rect.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard !clamped.isNull, clamped.width >= 1, clamped.height >= 1 else { return nil }
-        // CG 原点在左下；视图给的是左上原点 → y 翻转。
-        let cgRect = CGRect(x: clamped.origin.x,
-                            y: CGFloat(image.height) - clamped.maxY,
-                            width: clamped.width, height: clamped.height)
-        return image.cropping(to: cgRect)
+        // v0.9.30 ⑥-1 实测修正：`CGImage.cropping(to:)` 的原点是左上（与 base 像素
+        // 坐标一致，ImageEditorDocument.croppedRegion 同口径）。此前这里按左下再翻
+        // 一次 y，导致非破坏裁切导出/破坏式 crop 取到垂直镜像的另一条区域。
+        return image.cropping(to: clamped)
     }
 
     /// 尺寸调整（Lanczos 由 CoreImage 提供——高质量缩放）。

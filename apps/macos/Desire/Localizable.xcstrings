@@ -169911,6 +169911,390 @@
           }
         }
       }
+    },
+    "Animated documents cannot be trimmed — only the current frame would be scanned.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动图文档无法裁切——只会扫描当前帧，可能损坏其它帧。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動畫文件無法裁切——只會掃描目前影格，可能損壞其他影格。"
+          }
+        }
+      }
+    },
+    "Canvas %lld × %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画布 %lld × %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "畫布 %lld × %lld"
+          }
+        }
+      }
+    },
+    "Could not render the document composite for trimming.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法渲染文档合成图以进行透明边裁切。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法渲染文件合成圖以進行透明邊裁切。"
+          }
+        }
+      }
+    },
+    "Could not scan transparent edges.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法扫描透明边。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法掃描透明邊。"
+          }
+        }
+      }
+    },
+    "Crop set to %lld × %lld (one undo step).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已设置裁切 %lld × %lld（一步撤销）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已設定裁切 %lld × %lld（一步復原）。"
+          }
+        }
+      }
+    },
+    "Current export %lld × %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前导出 %lld × %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前匯出 %lld × %lld"
+          }
+        }
+      }
+    },
+    "Defaults to the current crop when one exists. Scans the visible composite at source precision — hidden layers are preserved and text/shape layers stay editable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有裁切时默认扫描当前裁切范围。按源精度扫描可见合成图——隐藏图层会保留，文字/形状图层仍可编辑。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有裁切時預設掃描目前裁切範圍。依來源精度掃描可見合成圖——隱藏圖層會保留，文字/形狀圖層仍可編輯。"
+          }
+        }
+      }
+    },
+    "Estimated export %lld × %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计导出 %lld × %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預計匯出 %lld × %lld"
+          }
+        }
+      }
+    },
+    "No change — the canvas was left untouched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无变化——画布保持原状。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無變化——畫布保持原狀。"
+          }
+        }
+      }
+    },
+    "No transparent edges to trim — the current crop is already tight.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可裁切的透明边——当前裁切已贴合内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可裁切的透明邊——目前裁切已貼合內容。"
+          }
+        }
+      }
+    },
+    "Padding must be between 0 and 1024 pixels.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边距必须在 0 到 1024 像素之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邊距必須在 0 到 1024 像素之間。"
+          }
+        }
+      }
+    },
+    "Preparing preview…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备预览…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在準備預覽…"
+          }
+        }
+      }
+    },
+    "Recompute from full canvas (replaces current crop)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从全画布重新计算（替换当前裁切）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從全畫布重新計算（取代目前裁切）"
+          }
+        }
+      }
+    },
+    "Scanning… %lld%%": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在扫描… %lld%%"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在掃描… %lld%%"
+          }
+        }
+      }
+    },
+    "Set Crop %lld × %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置裁切 %lld × %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定裁切 %lld × %lld"
+          }
+        }
+      }
+    },
+    "Suggested crop: %lld × %lld at (%lld, %lld)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议裁切：%lld × %lld，位置 (%lld, %lld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建議裁切：%lld × %lld，位置 (%lld, %lld)"
+          }
+        }
+      }
+    },
+    "The document changed after this preview — run preview again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览后文档已发生变化——请重新预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽後文件已發生變化——請重新預覽。"
+          }
+        }
+      }
+    },
+    "The document changed while scanning — rescanning…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描期间文档发生变化——正在重新扫描…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描期間文件發生變化——正在重新掃描…"
+          }
+        }
+      }
+    },
+    "The scanned area is fully transparent — the canvas is kept unchanged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描区域完全透明——画布保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描區域完全透明——畫布保持不變。"
+          }
+        }
+      }
+    },
+    "This canvas exceeds the 100 megapixel trim limit.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此画布超过 100 百万像素的裁切上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此畫布超過 100 百萬像素的裁切上限。"
+          }
+        }
+      }
+    },
+    "Threshold must be between 0 and 254.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阈值必须在 0 到 254 之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閾值必須在 0 到 254 之間。"
+          }
+        }
+      }
+    },
+    "Transparency threshold": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明阈值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明閾值"
+          }
+        }
+      }
+    },
+    "Trim Transparent Edges": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁去透明边"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁去透明邊"
+          }
+        }
+      }
+    },
+    "Trim Transparent Edges…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁去透明边…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁去透明邊…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -33352,6 +33352,127 @@ func testVideoMixSnapshotCore() {
 }
 testVideoMixSnapshotCore()
 
+// ---------- ImageAlphaBoundsCore（v0.9.30 ⑥-1）----------
+
+func testImageAlphaBoundsCore() {
+    check("透明裁边：阈值/边距边界校验",
+          ImageAlphaBoundsCore.validate(threshold: 0, padding: 0) == nil
+              && ImageAlphaBoundsCore.validate(threshold: 254, padding: 1024) == nil
+              && ImageAlphaBoundsCore.validate(threshold: -1, padding: 0) == .invalidThreshold
+              && ImageAlphaBoundsCore.validate(threshold: 255, padding: 0) == .invalidThreshold
+              && ImageAlphaBoundsCore.validate(threshold: 0, padding: -1) == .invalidPadding
+              && ImageAlphaBoundsCore.validate(threshold: 0, padding: 1025) == .invalidPadding)
+    check("透明裁边：alpha > threshold/255 严格判定（8bit/16bit 交叉相乘）",
+          !ImageAlphaBoundsCore.isContent(alpha: 0, maxAlpha: 255, threshold: 0)
+              && ImageAlphaBoundsCore.isContent(alpha: 1, maxAlpha: 255, threshold: 0)
+              && ImageAlphaBoundsCore.isContent(alpha: 10, maxAlpha: 255, threshold: 9)
+              && !ImageAlphaBoundsCore.isContent(alpha: 10, maxAlpha: 255, threshold: 10)
+              && !ImageAlphaBoundsCore.isContent(alpha: 65_278, maxAlpha: 65_535, threshold: 254)
+              && ImageAlphaBoundsCore.isContent(alpha: 65_279, maxAlpha: 65_535, threshold: 254))
+
+    // RGBA8 4×3：内容在 (1,1)-(3,3) 左闭右开。
+    var rgba8 = [UInt8](repeating: 0, count: 4 * 3 * 4)
+    for (x, y, alpha) in [(1, 1, 255), (2, 1, 128), (2, 2, 1)] {
+        rgba8[(y * 4 + x) * 4 + 3] = UInt8(alpha)
+    }
+    let bounds8 = ImageAlphaBoundsCore.scanRGBA8(rgba8, width: 4, height: 3, threshold: 0)
+    check("透明裁边：RGBA8 边界扫描与阈值/角点",
+          bounds8 == .init(minX: 1, minY: 1, maxX: 3, maxY: 3)
+              && ImageAlphaBoundsCore.scanRGBA8(rgba8, width: 4, height: 3, threshold: 10)
+                  == .init(minX: 1, minY: 1, maxX: 3, maxY: 2)
+              && ImageAlphaBoundsCore.scanRGBA8([UInt8](repeating: 0, count: 16),
+                                                width: 2, height: 2, threshold: 0) == nil)
+    // 16bit 极淡边缘（alpha 太小会在转 8bit 时抹掉）：阈值 0 必须保留内容。
+    var rgba16 = [UInt8](repeating: 0, count: 2 * 2 * 8)
+    func writeAlpha16(x: Int, y: Int, alpha: UInt16) {
+        let offset = (y * 2 + x) * 8 + 6
+        rgba16[offset] = UInt8(alpha >> 8)
+        rgba16[offset + 1] = UInt8(alpha & 0xFF)
+    }
+    writeAlpha16(x: 0, y: 1, alpha: 1)
+    writeAlpha16(x: 1, y: 1, alpha: 65_279)
+    let bounds16 = ImageAlphaBoundsCore.scanRGBA16BE(rgba16, width: 2, height: 2, threshold: 0)
+    let bounds16High = ImageAlphaBoundsCore.scanRGBA16BE(rgba16, width: 2, height: 2, threshold: 254)
+    check("透明裁边：RGBA16 源精度扫描（极淡 alpha 不丢，阈值 254 只留极高值）",
+          bounds16 == .init(minX: 0, minY: 1, maxX: 2, maxY: 2)
+              && bounds16High == .init(minX: 1, minY: 1, maxX: 2, maxY: 2))
+
+    // evaluate：无裁切改变 / padding 夹取 / 满幅与全透明无变化。
+    let content = ImageAlphaBoundsCore.ContentBounds(minX: 2, minY: 1, maxX: 8, maxY: 6)
+    let changed = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: content)
+    check("透明裁边：无裁切内容产生像素半开裁切",
+          changed.status == .changed
+              && changed.contentRect == ImageAlphaBoundsCore.PixelRect(x: 2, y: 1, width: 6, height: 5)
+              && changed.suggestedCrop == ImageAlphaBoundsCore.PixelRect(x: 2, y: 1, width: 6, height: 5)
+              && changed.outputWidth == 6 && changed.outputHeight == 5
+              && changed.scanRect == ImageAlphaBoundsCore.PixelRect(x: 0, y: 0, width: 10, height: 8))
+    let padded = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 2, contentBounds: content)
+    check("透明裁边：padding 扩展并夹在画布内（满画布归一 nil）",
+          padded.suggestedCrop == nil && padded.status == .unchanged
+              && padded.outputWidth == 10 && padded.outputHeight == 8)
+    let paddedFullChanged = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 1, contentBounds: content)
+    check("透明裁边：不触边的 padding 产生更大裁切并保留原图坐标",
+          paddedFullChanged.suggestedCrop
+              == ImageAlphaBoundsCore.PixelRect(x: 1, y: 0, width: 8, height: 7))
+    let fullContent = ImageAlphaBoundsCore.ContentBounds(minX: 0, minY: 0, maxX: 10, maxY: 8)
+    let opaque = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: fullContent)
+    check("透明裁边：不透明满幅 = unchanged 无操作",
+          opaque.status == .unchanged && opaque.suggestedCrop == nil
+              && opaque.outputWidth == 10 && opaque.outputHeight == 8)
+    let empty = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: nil)
+    check("透明裁边：全透明 = no-content 保持原画布",
+          empty.status == .noContent && empty.suggestedCrop == nil
+              && empty.outputWidth == 10 && empty.outputHeight == 8)
+
+    // 已有 crop：默认在 crop 内扫描；全画布重算可替换旧 crop。
+    let oldCrop = ImageAlphaBoundsCore.PixelRect(x: 2, y: 1, width: 4, height: 3)
+    let insideContent = ImageAlphaBoundsCore.ContentBounds(minX: 2, minY: 1, maxX: 6, maxY: 4)
+    let sameCrop = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: insideContent)
+    check("透明裁边：已有裁切内内容满幅 = unchanged",
+          sameCrop.status == .unchanged && sameCrop.scanRect == oldCrop
+              && sameCrop.suggestedCrop == oldCrop && sameCrop.outputWidth == 4)
+    let smaller = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0,
+        contentBounds: .init(minX: 3, minY: 1, maxX: 5, maxY: 3))
+    check("透明裁边：已有裁切可进一步收紧到更小 rect",
+          smaller.status == .changed
+              && smaller.suggestedCrop == ImageAlphaBoundsCore.PixelRect(x: 3, y: 1, width: 2, height: 2))
+    let fullRecompute = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: true,
+        threshold: 0, padding: 0, contentBounds: fullContent)
+    check("透明裁边：全画布重算可清除旧裁切",
+          fullRecompute.status == .changed && fullRecompute.suggestedCrop == nil
+              && fullRecompute.scanRect == ImageAlphaBoundsCore.PixelRect(x: 0, y: 0, width: 10, height: 8))
+    let outsideOnly = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0,
+        contentBounds: .init(minX: 7, minY: 5, maxX: 9, maxY: 7))
+    check("透明裁边：默认只考虑当前裁切内内容（裁切外内容不算）",
+          outsideOnly.status == .noContent && outsideOnly.suggestedCrop == oldCrop
+              && outsideOnly.outputWidth == 4)
+    let transparentWithCrop = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: nil)
+    check("透明裁边：已有裁切全透明 = no-content 维持现裁切",
+          transparentWithCrop.status == .noContent
+              && transparentWithCrop.suggestedCrop == oldCrop
+              && transparentWithCrop.outputWidth == 4)
+}
+testImageAlphaBoundsCore()
+
 testWorkflowInputTypedCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

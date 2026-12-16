@@ -11880,6 +11880,51 @@ case ("GET", "/state"):
             return ["path": path, "snapshots": 2, "ignoredCount": 1,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "imagetrim" {
+            // 透明边裁切预览面板（v0.9.30 ⑥-1）：注入 changed 预览夹具。
+            let space = CGColorSpace(name: CGColorSpace.sRGB)!
+            let ctx = CGContext(data: nil, width: 120, height: 90, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            let image = ctx?.makeImage() ?? ImageEditorRaster.transparent(
+                size: CGSize(width: 120, height: 90))!
+            let document = ImageEditorDocument(image: image, name: "Trim preview")
+            let crop = ImageAlphaBoundsCore.PixelRect(x: 10, y: 8, width: 100, height: 74)
+            let result = ImageAlphaBoundsCore.Result(
+                status: .changed, canvasWidth: 120, canvasHeight: 90,
+                scanRect: ImageAlphaBoundsCore.PixelRect(x: 0, y: 0, width: 120, height: 90),
+                contentRect: crop, suggestedCrop: crop, currentCrop: nil,
+                outputWidth: 100, outputHeight: 74, threshold: 0, padding: 0)
+            let store = ImageAlphaTrimStore(document: document, injectedPreview: result,
+                                            injectedRevision: document.revision)
+            let size = NSSize(width: max(420, width ?? 580), height: max(320, height ?? 500))
+            let hostView = NSHostingView(
+                rootView: AnyView(ImageAlphaTrimSheet(store: store))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("imagetrim-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "status": "changed", "outputWidth": 100,
+                    "outputHeight": 74, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "downloadhistory" {
             // 下载记录小节（v0.8.79）：数据从 store 派生（body 里算），离屏可拍。
             let size = NSSize(width: max(420, width ?? 720), height: max(240, height ?? 600))

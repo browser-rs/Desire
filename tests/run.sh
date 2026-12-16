@@ -112,6 +112,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageColorGrading.swift
   apps/macos/Desire/Features/ImagePro/ImageBatchEXIFCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorBlend.swift
+  apps/macos/Desire/Features/ImagePro/ImageAlphaBoundsCore.swift
   apps/macos/Desire/Features/ImagePro/ImageProFilter.swift
   apps/macos/Desire/Features/ImagePro/ImageTransforms.swift
   apps/macos/Desire/Features/ImagePro/PerspectiveCore.swift

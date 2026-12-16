@@ -426,6 +426,8 @@ final class ImageEditorSession: ObservableObject {
 
     var canvasSize: CGSize { document.canvasSize }
     var displayImage: CGImage? { document.composite() }
+    /// 透明边裁切扫描状态（v0.9.30 ⑥-1）：首次打开面板/命令时创建。
+    lazy var alphaTrim = ImageAlphaTrimStore(document: document)
 
     /// 画布显示用（超大图降采样；坐标仍按 base 画布计算）。
     func canvasImage(maxSide: CGFloat = 4096) -> CGImage? {

@@ -31,6 +31,7 @@ struct ImageEditorView: View {
     /// 帧序列编辑弹层（v0.9.26 ⑥-1）。
     @State private var showFrameSequenceSheet = false
     @State private var showStackSheet = false
+    @State private var showAlphaTrim = false
     @State private var showPrintSheet = false
     @State private var showAI = false
     @State private var showTextStyle = false
@@ -152,6 +153,9 @@ struct ImageEditorView: View {
                 session.document.resize(to: CGSize(width: CGFloat(Int(sizeWidth) ?? 0),
                                                     height: CGFloat(Int(sizeHeight) ?? 0)))
             }
+        }
+        .sheet(isPresented: $showAlphaTrim) {
+            ImageAlphaTrimSheet(store: session.alphaTrim)
         }
         .alert(String(localized: "Discard unsaved changes?"), isPresented: $showDiscardAlert) {
             Button(String(localized: "Cancel"), role: .cancel) { pendingTemplate = nil }
@@ -406,6 +410,8 @@ struct ImageEditorView: View {
                     showImageSize = true
                 }
                 Divider()
+                Button(String(localized: "Trim Transparent Edges…")) { showAlphaTrim = true }
+                    .accessibilityIdentifier("image.trim.open")
                 Button(String(localized: "Align & Stack…")) { showStackSheet = true }
                     .disabled(session.document.layers.filter {
                         session.document.selectedLayerIDs.contains($0.id) && !$0.isAdjustment

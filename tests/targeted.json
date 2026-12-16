@@ -2967,6 +2967,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-alpha-trim": {
+      "what": "ImagePro 透明边自动裁切（v0.9.30 ⑥-1）：阈值 alpha>threshold/255、8/16bit 源精度、padding/全透明/满幅、已有 crop 默认范围与全画布重算、stale expectedRevision、一步 undo、隐藏图层/位置保留（非破坏 setCrop）、动图拒绝、ORA 导出 cropRect 一致重载、imagetrim 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-alpha-trim-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

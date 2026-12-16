@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.33] - 2026-12-17
 ### Added
 
 - **恢复会话的标签生命周期可见（v0.9.33 B-01，P1）**：新增 Foundation-only `TabLifecycleCore` 把现有只读属性投影为 `active/activeLoading/backgroundLoaded/backgroundLoading/waitingActivation/waitingNewTab/crashed`，`GET /tabs/lifecycle` 返回计数守恒的报告；`TabOverviewView` 胶囊、Window 菜单「Tab Lifecycle…」与 `TabLifecycleSheet` 可查看并激活等待中的标签。全程只读非创建属性，不触发懒建 WebView，不改恢复/挂起策略；`tab-lifecycle` 19/19。

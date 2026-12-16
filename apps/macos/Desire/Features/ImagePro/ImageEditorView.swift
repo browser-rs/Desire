@@ -45,6 +45,7 @@ struct ImageEditorView: View {
     @State private var showDeleteBrushPreset = false
     @State private var showCanvasSize = false
     @State private var showBatchEXIFSheet = false
+    @State private var exportReportContext: ImageExportReportContext?
     @State private var showImageSize = false
     @State private var sizeWidth = ""
     @State private var sizeHeight = ""
@@ -156,6 +157,13 @@ struct ImageEditorView: View {
         }
         .sheet(isPresented: $showAlphaTrim) {
             ImageAlphaTrimSheet(store: session.alphaTrim)
+        }
+        .sheet(item: $exportReportContext) { context in
+            ImageExportReportSheet(context: context, onReveal: {
+                if let url = context.outputURL {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            })
         }
         .alert(String(localized: "Discard unsaved changes?"), isPresented: $showDiscardAlert) {
             Button(String(localized: "Cancel"), role: .cancel) { pendingTemplate = nil }
@@ -1478,9 +1486,12 @@ struct ImageEditorView: View {
         if exportDepth > 0 { options.bitDepth = exportDepth }
         if exportDPI > 0 { options.dpi = exportDPI }
         options.outputSharpen = outputSharpen
-        _ = session.export(format: format, to: url,
-                           quality: exportQuality, scale: exportScale,
-                           options: options)
+        let ok = session.export(format: format, to: url,
+                                quality: exportQuality, scale: exportScale,
+                                options: options)
+        if ok, let report = session.lastExportReport, report.hasLoss {
+            exportReportContext = ImageExportReportContext(outputURL: url, report: report)
+        }
     }
 }
 

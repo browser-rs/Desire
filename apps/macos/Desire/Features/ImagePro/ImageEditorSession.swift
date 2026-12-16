@@ -1114,15 +1114,23 @@ final class ImageEditorSession: ObservableObject {
     private(set) var lastExportDowngradedTo8Bit = false
     /// 最近一次 OpenRaster 导出结果（桥回执用）。
     private(set) var lastOpenRasterExport: OpenRasterIO.ExportResult?
+    /// 最近一次 PSD/ORA 导出降级报告（v0.9.32 I-02；仅内存态）。
+    @Published private(set) var lastExportReport: ImageExportIntegrityCore.Report?
 
     func export(format: String, to url: URL, quality: Double = 0.92,
                 scale: Double = 1, options: ImageSaveOptions = .default) -> Bool {
         lastExportDowngradedTo8Bit = false
         lastOpenRasterExport = nil
+        lastExportReport = nil
         if format.lowercased() == "ora" {
             do {
                 let result = try OpenRasterIO.export(document: document, to: url)
                 lastOpenRasterExport = result
+                lastExportReport = ImageExportIntegrityCore.oraReport(
+                    layers: result.layers, groups: result.groups,
+                    skipped: result.skipped, flattenedGroups: result.flattenedGroups,
+                    downgradedTo8Bit: result.downgradedTo8Bit,
+                    noticeCodes: result.notices.map(\.code))
                 var note = String(localized: "Exported OpenRaster with \(result.layers) layer(s)")
                 if result.skipped > 0 {
                     note += " · " + String(localized: "\(result.skipped) layer(s) skipped")
@@ -1141,6 +1149,11 @@ final class ImageEditorSession: ObservableObject {
             do {
                 let result = try PSDWriter.export(document: document, to: url)
                 lastExportDowngradedTo8Bit = result.downgradedTo8Bit
+                lastExportReport = ImageExportIntegrityCore.psdReport(
+                    layers: result.layers, skipped: result.skipped,
+                    downgradedTo8Bit: result.downgradedTo8Bit,
+                    groups: result.groups, flattenedGroups: result.flattenedGroups,
+                    flattenedVectorMasks: result.flattenedVectorMasks)
                 var note = String(localized: "Exported PSD with \(result.layers) layer(s)")
                 if result.skipped > 0 {
                     note += " · " + String(localized: "\(result.skipped) layer(s) skipped")

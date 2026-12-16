@@ -3087,6 +3087,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-export-integrity": {
+      "what": "PSD/OpenRaster 导出降级摘要（v0.9.32 I-02）：Notice 归一/去重/排序/Codable、PSD 16-bit/矢量蒙版展平/跳过组、ORA 位深降级/蒙版未导出/blend fallback、旧回执字段保留、普通文档 hasLoss=false、报告不含图层名/路径、imageexportreport 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-export-integrity-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

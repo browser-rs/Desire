@@ -1445,17 +1445,29 @@ enum ImageEditorCommands {
                                         quality: quality, scale: scale,
                                         options: options)
                 if format.lowercased() == "psd" {
-                    return ["ok": ok, "path": path,
-                            "downgradedTo8Bit": session.lastExportDowngradedTo8Bit]
+                    var payload: [String: Any] = [
+                        "ok": ok, "path": path,
+                        "downgradedTo8Bit": session.lastExportDowngradedTo8Bit,
+                    ]
+                    if let report = session.lastExportReport {
+                        payload["exportReport"] = report.bridgeJSON
+                    }
+                    return payload
                 }
                 if format.lowercased() == "ora" {
                     let result = session.lastOpenRasterExport
-                    return ["ok": ok, "path": path,
-                            "layers": result?.layers ?? 0,
-                            "groups": result?.groups ?? 0,
-                            "skipped": result?.skipped ?? 0,
-                            "warnings": result?.warnings ?? [],
-                            "downgradedTo8Bit": result?.downgradedTo8Bit ?? false]
+                    var payload: [String: Any] = [
+                        "ok": ok, "path": path,
+                        "layers": result?.layers ?? 0,
+                        "groups": result?.groups ?? 0,
+                        "skipped": result?.skipped ?? 0,
+                        "warnings": result?.warnings ?? [],
+                        "downgradedTo8Bit": result?.downgradedTo8Bit ?? false,
+                    ]
+                    if let report = session.lastExportReport {
+                        payload["exportReport"] = report.bridgeJSON
+                    }
+                    return payload
                 }
                 return ["ok": ok, "path": path]
             case "zoom", "fit":

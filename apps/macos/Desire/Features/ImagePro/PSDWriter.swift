@@ -14,6 +14,8 @@ enum PSDWriter {
         var flattenedGroups: Int = 0
         /// 矢量蒙版被拍平成栅格蒙版的数量（PSD 不写 vmsk）。
         var flattenedVectorMasks: Int = 0
+        /// 结构化降级摘要（v0.9.32 I-02；由既有计数归一，不含图层名）。
+        var notices: [ImageExportIntegrityCore.Notice] = []
     }
 
     enum ExportError: LocalizedError {
@@ -123,7 +125,11 @@ enum PSDWriter {
                       skipped: skipped,
                       downgradedTo8Bit: downgraded,
                       groups: groups, flattenedGroups: flattenedGroups,
-                      flattenedVectorMasks: flattenedVectorMasks)
+                      flattenedVectorMasks: flattenedVectorMasks,
+                      notices: ImageExportIntegrityCore.psdNotices(
+                        skipped: skipped, downgradedTo8Bit: downgraded,
+                        flattenedGroups: flattenedGroups,
+                        flattenedVectorMasks: flattenedVectorMasks))
     }
 
     private static func appendEntry(for layer: ImageEditorLayer,

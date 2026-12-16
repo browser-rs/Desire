@@ -10778,6 +10778,38 @@ case ("GET", "/state"):
                     "issues": report.issues.map { $0.code.rawValue },
                     "checkedRects": report.checkedRects]
         }
+        if name == "imageexportreport" {
+            let report = ImageExportIntegrityCore.psdReport(
+                layers: 12, skipped: 1, downgradedTo8Bit: true,
+                groups: 3, flattenedGroups: 1, flattenedVectorMasks: 1)
+            let context = ImageExportReportContext(outputURL: nil, report: report)
+            let size = NSSize(width: max(460, width ?? 500), height: max(320, height ?? 460))
+            let host = NSHostingView(
+                rootView: AnyView(ImageExportReportSheet(context: context, onReveal: {})
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageexportreport_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "hasLoss": report.hasLoss,
+                    "notices": report.notices.map { $0.code.rawValue }]
+        }
         if name == "officeconflict" {
             let opened = OfficeSourceVersionCore.Stamp(
                 size: 42000, modifiedMillis: 1_790_000_000_000,

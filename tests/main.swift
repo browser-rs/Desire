@@ -34061,6 +34061,71 @@ func testOfficeSourceVersionCore() {
           !currentCheck.isMatch && currentCheck.currentStamp == changed)
 }
 
+// ---------- ImageExportIntegrityCore（v0.9.32 I-02） ----------
+
+func testImageExportIntegrityCore() {
+    let none = ImageExportIntegrityCore.psdReport(
+        layers: 3, skipped: 0, downgradedTo8Bit: false,
+        groups: 1, flattenedGroups: 0, flattenedVectorMasks: 0)
+    check("导出摘要：PSD 无降级 -> notices 空/hasLoss=false/桥字段齐全",
+          none.notices.isEmpty && !none.hasLoss
+              && none.bridgeJSON["format"] as? String == "psd"
+              && none.bridgeJSON["layers"] as? Int == 3
+              && (none.bridgeJSON["notices"] as? [Any])?.isEmpty == true,
+          "\(none)")
+    let psd = ImageExportIntegrityCore.psdReport(
+        layers: 12, skipped: 2, downgradedTo8Bit: true,
+        groups: 3, flattenedGroups: 1, flattenedVectorMasks: 1)
+    check("导出摘要：PSD 通知码按固定顺序归并计数",
+          psd.hasLoss && psd.notices == [
+            .init(code: .bitDepthDowngraded, count: 1),
+            .init(code: .layerSkipped, count: 2),
+            .init(code: .groupFlattened, count: 1),
+            .init(code: .vectorMaskFlattened, count: 1),
+          ], "\(psd.notices)")
+    let codes: [ImageExportIntegrityCore.NoticeCode] = [
+        .maskOmitted, .blendModeFallback, .layerSkipped, .adjustmentSkipped,
+        .cropLayerSkipped, .blendModeFallback, .layerSkipped,
+    ]
+    let ora = ImageExportIntegrityCore.oraReport(
+        layers: 4, groups: 0, skipped: 4, flattenedGroups: 0,
+        downgradedTo8Bit: true, noticeCodes: codes)
+    check("导出摘要：ORA 去重排序并自动补 bit-depth 通知",
+          ora.notices == [
+            .init(code: .bitDepthDowngraded, count: 1),
+            .init(code: .layerSkipped, count: 2),
+            .init(code: .adjustmentSkipped, count: 1),
+            .init(code: .blendModeFallback, count: 2),
+            .init(code: .maskOmitted, count: 1),
+            .init(code: .cropLayerSkipped, count: 1),
+          ] && ora.format == .ora && ora.hasLoss, "\(ora.notices)")
+    let round = try! JSONDecoder().decode(
+        ImageExportIntegrityCore.Report.self,
+        from: try! JSONEncoder().encode(ora))
+    check("导出摘要：Report Codable 往返一致",
+          round == ora && round.format == .ora && round.hasLoss)
+    let normalized = ImageExportIntegrityCore.normalized([
+        .init(code: .layerSkipped, count: 2),
+        .init(code: .layerSkipped, count: 1),
+        .init(code: .maskOmitted, count: 0),
+        .init(code: .maskOmitted, count: -3),
+    ])
+    check("导出摘要：normalized 合并正计数并过滤 0/负",
+          normalized == [.init(code: .layerSkipped, count: 3)], "\(normalized)")
+    let json = ora.bridgeJSON
+    check("导出摘要：桥 notices 结构为 code/count 且不含图层名",
+          (json["notices"] as? [[String: Any]])?.first?["code"] as? String
+              == "bit-depth-downgraded"
+              && json["hasLoss"] as? Bool == true
+              && json["downgradedTo8Bit"] as? Bool == true,
+          "\(json)")
+    check("导出摘要：通知码顺序常量覆盖全部枚举",
+          ImageExportIntegrityCore.noticeOrder.count
+              == ImageExportIntegrityCore.NoticeCode.allCases.count
+              && Set(ImageExportIntegrityCore.noticeOrder)
+                  == Set(ImageExportIntegrityCore.NoticeCode.allCases))
+}
+
 // ---------- PDFRedactionVerifyCore（v0.9.32 O-04） ----------
 
 func testPDFRedactionVerifyCore() {
@@ -34205,6 +34270,7 @@ func testVideoPreviewLifecycleCore() {
               && json["consistent"] as? Bool == true
               && json["discardedReleased"] as? Int == 0, "\(json)")
 }
+testImageExportIntegrityCore()
 testPDFRedactionVerifyCore()
 testOfficeSourceVersionCore()
 testVideoPreviewLifecycleCore()

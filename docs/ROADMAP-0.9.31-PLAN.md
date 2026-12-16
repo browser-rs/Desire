@@ -1,11 +1,11 @@
 # v0.9.31 规划稿（2026-12-16）—— 解释得清 · 等得明白 · 恢复得住
 
-> **状态**：**实施完成待发版**（2026-12-16；五项全部落地并各自提交在 `feat/v0.9.31`，定向/回归/harness/Debug 构建通过；**尚未发版**，等用户明确说「发」后按 `VERSION-PLANNING.md` §4/§5 执行）。
+> **状态**：**已发版**（2026-12-17，tag `v0.9.31` → `a37d4652` / 构建 **672**，本地双架构稳定签名；闸门回执 `f2414e4b`，见文末发版记录）。**分支**：`feat/v0.9.31` 实施，`release/v0.9.31` 冻结并推 tag，已 ff 合回 main 并推送。
 > **基线**：v0.9.30 已发版（tag `v0.9.30` → `1e235233` / 构建 **671**）；规划基线 `main` / `5381c4c8`。
 > **主题**：① 权限决定解释（A-01，P0 旗舰）；② 工作流失败分类与业务终态（F-02，P0）；③ 未知副作用恢复指引（W-02，P1）；④ 下载恢复状态说明（B-02，P1）；⑤ XLSX 公式缓存/重算状态诚实（O-02，P1 小项）。
 > **参考分析**：[Agent 分析](ANALYSIS-AGENT-2026-12-16.md) A-01、[Fusion 分析](ANALYSIS-FUSION-2026-12-16.md) F-02、[Automation 分析](ANALYSIS-AUTOMATION-2026-12-16.md) W-02、[Browser 分析](ANALYSIS-BROWSER-2026-12-16.md) B-02、[Office 分析](ANALYSIS-OFFICE-2026-12-16.md) O-02；[后续候补池](ROADMAP-BACKLOG.md)「主题方向 A：解释与恢复」；[跨模块分析](IMPROVEMENT-ANALYSIS-2026-12-16.md) R2/R5/R8。本稿取项前已按当前 `main` grep/读码复核，原始分析结论不改写。
 > **交付清单（实际已运行）**：`approval-explain` **13/13**、`workflow-failure` **12/12**、`resident-unknown-recovery` **13/13**、`download-recovery` **14/14**、`xlsx-formula-status` **13/13**；均已在 `tests/targeted.json` 登记，实际结果与五维证据见 §10.1。
-> **最终闸门**：发版闸门（`release-gates.sh 0.9.31` / `release.sh 0.9.31`）**尚未运行**；改动后 Debug 构建通过、`tests/run.sh` **8001/0**（本地化 8268 键三语齐全、What's New 37 条最新 0.9.31、约定 1563 文件零违规）、定向与相关回归通过。
+> **最终闸门**：`scripts/release-gates.sh 0.9.31` 回执 `f2414e4b`（Release 增量构建零警告 + 冒烟 **48/48**；harness/190/agentEval/perf 默认 skipped）；`release.sh` 自带 `tests/run.sh` **8001/0**、What's New/本地化/路由/约定与 `scripts/check-rust.sh` 全过；`release-local.sh` 双架构 Release 0 警告、稳定签名、上传与 digest/解包/签名校验通过，详见文末发版记录。
 > **范围守卫**：五项都是"把已有机制解释清楚/补最小缺口/保留安全边界"，不新增大引擎、不改审批优先级/不自动放权、不自动重放 unknown、不重写下载/回合/分支/Reader 架构、不新增同步域、不重开 App Sandbox、不触碰安装版。容量不足的固定裁剪顺序：O-02（最小）→ B-02 → W-02；A-01/F-02 为主线不可半项。
 > **不做**：表达式 DSL/断点续跑；持久 Webhook 投递/幂等键；Studio 动作试跑；HDR/RAW/自由画布/50k 公式引擎；全量记忆/压缩重写；新 Agent 工具或新同步域。
 
@@ -136,7 +136,7 @@
 
 ### 10.1 实施记录（2026-12-16）
 
-**状态**：五项全部落地并各自提交在 `feat/v0.9.31`；实施完成待发版（未运行发版闸门、未签名/未打包/未发版）。基线：`main` `bd70eb8c`（v0.9.31 规划提交）；开发分支本地提交未推送。
+**状态**：五项全部落地并各自提交在 `feat/v0.9.31`；**已发版**（2026-12-17，tag `v0.9.31` → `a37d4652` / 构建 672，见文末发版记录）。基线：`main` `bd70eb8c`（v0.9.31 规划提交）；开发分支本地提交未推送后经发版合入 main 并推送。
 
 | 条目 | 提交 | 定向验收 | 实际结果与五维证据（声明/配置 → 执行接线 → 用户可见结果 → 持久化/重开 → 异常恢复） |
 |---|---|---|---|
@@ -152,3 +152,10 @@
 - **Rust**：改动仅 `crates/ext/download/src/lib.rs` 的回环代理旁路；`cargo fmt --check`、`cargo clippy -p desire-ext-download --all-targets -- -D warnings`、`cargo test -p desire-ext-download` **11/11** 通过；发版时仍由 `scripts/check-rust.sh` 做全工作区门。
 - **边界与回退**：A-01 旧历史 `explanation=nil` 显示缺失说明、不重建当前策略；F-02 旧历史读回按 Core 重算分类仅作展示，unknown 不自动重点击；W-02 cancel 只停后续/不再恢复，不承诺撤销已发生外部副作用；B-02 恢复字段全部派生，不改历史编码，`/downloads` 不泄漏凭据；O-02 永不本地计算公式；本版无新 Agent 工具、无新同步域、不触碰安装版/不重开沙箱。
 - **环境口径**：本机系统代理指向未监听端口（127.0.0.1:10809），Rust 下载测试因此暴露 loopback 代理旁路缺口并在本版修复；`download-recovery-e2e.py` 为覆盖 URLSession 异步断点路径临时把 `/sidecar/override` 指向无效路径，收尾恢复原路径并断言可用。
+
+## 发版记录（2026-12-17）
+
+- 用户明确说「发」。`origin/main` 先经 `gh api` 与 SSH `ls-remote` 核对为 `5381c4c8`（HTTPS git fetch 连接超时，按既有做法用 SSH 远端同步 `origin/main`）；`feat/v0.9.31` 与 `origin/main` 无分叉，`git merge --ff-only feat/v0.9.31` 合入 main（`a91a1a5d`）。在 main 跑 `scripts/release-gates.sh 0.9.31`：Release 增量构建零警告、冒烟 **48/48** 通过，回执提交 `f2414e4b`（harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.31` 从 main 创建 `release/v0.9.31`，冻结提交 `a37d4652`（版本 0.9.31 / 构建 **672**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步），推送 release 分支；脚本内 `tests/run.sh` **8001/0**、`scripts/check-rust.sh`（fmt/clippy/test）全过、What's New 0.9.31 闸门与回执校验通过。
+- `scripts/release-local.sh 0.9.31 --from build` 加载 `~/.config/desire-signing/env.sh`，以稳定证书 `Desire Local Signing`（certificate root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）签名；Xcode 27.3 构建 arm64/x86_64 Release 各 0 警告，本机无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）。上传并回验：arm64 `Desire-v0.9.31-macos-arm64.zip` **70,855,972 B** SHA-256 `174a77fea6a513f7629684d5e9a77ed70e5d94a87328ae9b72dcf58781426127`、x86_64 `Desire-v0.9.31-macos-x86_64.zip` **74,174,606 B** SHA-256 `11fce291eb8dce781dfd834124ca97362ba0a6cf38b9893e848fb60e26a22d94`、`SHASUMS256.txt` 195 B SHA-256 `b11b1704ebb746d4a0daf90307ee83a6217ced1f2ab82aa00e62eb186815ffcc`、`rollout.json` 35 B SHA-256 `1cea5c76c024979c1ae1db6af3865c9ab09d610ccab6f7ef1a5ddab2d279bab7`；远端 digest 与本地一致，解包/版本/架构/签名通过；差量包未构建（可选资产，客户端回退全量）。tag `v0.9.31` → `a37d46522d613985e6d807ffc1803e94a65421db`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.31 。
+- 发版后 `release/v0.9.31` 已 ff 合回 `main` 并推送；文档回填推送后清理隔离偏好域并核对用户 `aiActiveProfileID`/无残留测试进程与假端点。**经验**：本地双架构轨道 arm64 + x86_64 构建合计约 33 分钟（16GB 机器 x86_64 约 13 分钟），发布前保持无并发构建/测试；`release.sh` 的 freeze 提交在 release 分支，main 在合并后带入版本号/CHANGELOG/website；发版前 receipt 与 release 冻结提交分属两个 SHA（receipt 在 main、tag 指 release 分支）。

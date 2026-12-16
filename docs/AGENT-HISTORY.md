@@ -1422,3 +1422,14 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - **O-02 XLSX 公式缓存/重算状态诚实（`cd4c0e90`）**：`SpreadsheetFormulaCore` 容错解析 `<calcPr>` 并汇总公式/共享/数组/缓存展示数与 `cachedOnly/recalcOnOpen/recalcManual/noFormulas`（manual 优先），`SpreadsheetReader.Sheet` 加 `calcSettings`；查看器状态 chip（`spreadsheet.formula.status`）与缓存说明、保存成功同步 `fullCalcOnLoad=true`、不计算/伪造缓存值；`/spreadsheet` 增 `calcSettings/formulaSummary` 保留旧字段；快照 `sheetformulastatus`；`xlsx-formula-status` 13/13、`spreadsheet-writeback` 27/27 回归通过。**经验**：`calcPr` 缺失/单引号/属性和属性乱序都要容错；切文件后异步加载需重置每表状态。
 - **验证/流程记录**：`tests/run.sh` **8001/0**（本地化 8268 键三语齐全、What's New 37 条最新 0.9.31、约定 1563 文件零违规、桥路由检查通过）；定向 `approval-explain` 13/13、`workflow-failure` 12/12、`resident-unknown-recovery` 13/13、`download-recovery` 14/14、`xlsx-formula-status` 13/13；回归 `download-validator` 5/5、`download-resume` 8/8、`download-queue` 7/7 + 跨重启 8/8、`spreadsheet-writeback` 27/27；Rust `fmt`/`clippy -D warnings`/`test -p desire-ext-download` 11/11；改动后 Debug 构建通过且日志无 warning/error。**尚未发版**：等用户明确说「发」后走 `release-gates.sh 0.9.31` + `release.sh 0.9.31`（本地稳定签名双架构），`check-rust.sh` 全工作区门在发版时执行。
 - **已知边界（本版不宣称）**：A-01 只读解释，不改变 gate 优先级/不扩权；F-02 旧历史缺字段按 Core 重算仅展示，可能已派发动作的失败不会自动重试；W-02 `cancel` 只停止后续/不再恢复，不承诺撤销已发生的外部副作用；B-02 恢复字段均派生不改历史编码，Rust 引擎仅对无显式代理的回环地址直连；O-02 永不本地计算公式，只展示缓存值与重算设置。无新 Agent 工具、无新同步域、不触碰安装版/不重开沙箱。
+
+
+### v0.9.31 发版记录（2026-12-17）
+
+- 用户明确说「发」。`origin/main` 经 `gh api`/SSH `ls-remote` 核对 `5381c4c8`；`feat/v0.9.31` ff 合入 main `a91a1a5d`；`scripts/release-gates.sh 0.9.31` 回执提交 `f2414e4b`（Release 增量构建零警告 + 冒烟 **48/48**；harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.31` 建 `release/v0.9.31`，冻结提交 `a37d4652`（版本 0.9.31 / 构建 **672**，website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8001/0**、`scripts/check-rust.sh` 全过、What's New/本地化/路由/回执校验通过。`release-local.sh` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）构建双架构 Release（各 0 警告）、签名、打包、上传并回验：
+  - arm64 `Desire-v0.9.31-macos-arm64.zip` 70,855,972 B SHA-256 `174a77fea6a513f7629684d5e9a77ed70e5d94a87328ae9b72dcf58781426127`
+  - x86_64 `Desire-v0.9.31-macos-x86_64.zip` 74,174,606 B SHA-256 `11fce291eb8dce781dfd834124ca97362ba0a6cf38b9893e848fb60e26a22d94`
+  - `SHASUMS256.txt` 195 B SHA-256 `b11b1704ebb746d4a0daf90307ee83a6217ced1f2ab82aa00e62eb186815ffcc`；`rollout.json` 35 B SHA-256 `1cea5c76c024979c1ae1db6af3865c9ab09d610ccab6f7ef1a5ddab2d279bab7`
+  - 远端 digest 与本地一致，解包/版本/架构/签名校验通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）；tag `v0.9.31` → `a37d4652`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.31
+- `release/v0.9.31` 已 ff 合回 main 并推送；发版回填已更新规划稿/路线图/候补池与本文件。**经验**：16GB 机器本地双架构 Release 构建约 33 分钟，期间不要并发跑构建/测试；release 分支隔离后 main 只带回冻结版本/CHANGELOG/website。

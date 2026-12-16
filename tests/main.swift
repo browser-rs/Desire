@@ -34061,6 +34061,64 @@ func testOfficeSourceVersionCore() {
           !currentCheck.isMatch && currentCheck.currentStamp == changed)
 }
 
+// ---------- PrivacyScopeCore（v0.9.32 B-03） ----------
+
+func testPrivacyScopeCore() {
+    let matrix = PrivacyScopeCore.matrix
+    check("隐私作用域：5 控件 × 7 目标 = 35 行且组合唯一",
+          matrix.rows.count == 35
+              && PrivacyScopeCore.Control.allCases.count == 5
+              && PrivacyScopeCore.Target.allCases.count == 7
+              && Set(matrix.rows.map { "\($0.control.rawValue)|\($0.target.rawValue)" }).count == 35)
+    check("隐私作用域：浏览器/无痕/访客/容器 Cookie 为 currentAndNew",
+          [PrivacyScopeCore.Target.browserTab, .incognitoTab, .guestWindow, .containerTab]
+            .allSatisfy { matrix.row(.cookiePolicy, $0)?.timing == .currentAndNew }
+              && matrix.row(.cookiePolicy, .browserTab)?.note == "registered-pages")
+    check("隐私作用域：WebApp Cookie currentAndNew、WebRTC newPages",
+          matrix.row(.cookiePolicy, .webApp)?.timing == .currentAndNew
+              && matrix.row(.cookiePolicy, .webApp)?.note == "webapp-window-registered"
+              && matrix.row(.webRTCBlock, .webApp)?.timing == .newPages
+              && matrix.row(.webRTCBlock, .webApp)?.note == "js-script-at-creation")
+    check("隐私作用域：WebRTC 仅新页面/重载（浏览器与 WebApp）",
+          [PrivacyScopeCore.Target.browserTab, .incognitoTab, .guestWindow,
+           .containerTab, .webApp].allSatisfy {
+            matrix.row(.webRTCBlock, $0)?.timing == .newPages
+        })
+    check("隐私作用域：扩展宿主与离屏助手明确不应用",
+          [PrivacyScopeCore.Control.cookiePolicy, .webRTCBlock,
+           .trackingProtection, .httpsUpgrade].allSatisfy { control in
+            matrix.row(control, .extensionHost)?.timing == .notApplied
+                && matrix.row(control, .extensionHost)?.note == "extension-host-isolated"
+                && matrix.row(control, .offscreenHelper)?.timing == .notApplied
+                && matrix.row(control, .offscreenHelper)?.note == "offscreen-helper-isolated"
+        })
+    check("隐私作用域：HTTPS 仅浏览器导航、WebApp 不覆盖",
+          matrix.row(.httpsUpgrade, .browserTab)?.timing == .newPages
+              && matrix.row(.httpsUpgrade, .browserTab)?.note == "browser-navigation-only"
+              && matrix.row(.httpsUpgrade, .webApp)?.timing == .notApplied
+              && matrix.row(.httpsUpgrade, .webApp)?.note == "webapp-not-covered")
+    check("隐私作用域：WebApp 清理数据 currentAndNew 隔离库；扩展/离屏独立",
+          matrix.row(.clearData, .webApp)?.timing == .currentAndNew
+              && matrix.row(.clearData, .webApp)?.note == "isolated-webapp-store"
+              && matrix.row(.clearData, .extensionHost)?.timing == .notApplied
+              && matrix.row(.clearData, .offscreenHelper)?.timing == .notApplied)
+    let json = matrix.bridgeJSON
+    check("隐私作用域：桥 JSON 字段/行数/限制码齐全",
+          json["ok"] as? Bool == true
+              && json["version"] as? Int == 1
+              && (json["controls"] as? [String])?.count == 5
+              && (json["targets"] as? [String])?.count == 7
+              && (json["rows"] as? [[String: Any]])?.count == 35
+              && json["limitations"] as? [String] == PrivacyScopeCore.limitations,
+          "\(json.keys)")
+    check("隐私作用域：限制码固定两项",
+          matrix.limitations == ["third-party-cookies-webkit-default",
+                                 "webrtc-js-level-not-network-kill-switch"])
+    let round = try! JSONDecoder().decode(
+        PrivacyScopeCore.Matrix.self, from: try! JSONEncoder().encode(matrix))
+    check("隐私作用域：Matrix Codable 往返一致", round == matrix)
+}
+
 // ---------- ImageExportIntegrityCore（v0.9.32 I-02） ----------
 
 func testImageExportIntegrityCore() {
@@ -34270,6 +34328,7 @@ func testVideoPreviewLifecycleCore() {
               && json["consistent"] as? Bool == true
               && json["discardedReleased"] as? Int == 0, "\(json)")
 }
+testPrivacyScopeCore()
 testImageExportIntegrityCore()
 testPDFRedactionVerifyCore()
 testOfficeSourceVersionCore()

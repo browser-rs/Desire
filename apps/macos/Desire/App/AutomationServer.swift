@@ -1142,6 +1142,7 @@ final class AutomationServer {
         ep("POST", "/privacy/cookie-policy", "Set cookie policy: always | never | onlyFromMainDocumentDomain (the latter compiles a real third-party block-cookies rule list)", params: ["policy:string"], example: #"-d '{"policy":"onlyFromMainDocumentDomain"}'"#)
         ep("GET", "/privacy/webrtc", "WebRTC JavaScript block state (peer connections + camera/mic/screen capture; applies to new tabs; not a network kill switch)", example: "…/privacy/webrtc")
         ep("POST", "/privacy/webrtc", "Enable/disable the WebRTC JavaScript block for new tabs", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/privacy/scope", "Privacy control scope matrix (v0.9.32 B-03): 5 controls × 7 WebView targets with timing (atCreation/newPages/currentAndNew/notApplied), note codes and limitations; same source as Settings privacy scope sheet", example: "…/privacy/scope")
         ep("GET", "/mcp/catalog", "MCP prompts & resources catalog for one server (v0.9.28 ②-1): prompt argument declarations + resource uri/name/description/mimeType; unknown server error", params: ["server:string"], example: "…/mcp/catalog?server=local")
         ep("POST", "/mcp/prompt", "Render an MCP prompt through the workbench: validates declared arguments (required/4000 chars, unknown ignored) before calling the server; returns text + truncated flag (20,000 chars cap); Error: prefix on failure", params: ["server:string", "name:string", "arguments?:object"], example: #"-d '{"server":"local","name":"summarize","arguments":{"topic":"MCP"}}'"#)
         ep("POST", "/mcp/resource", "Read an MCP resource via the workbench: URI must belong to that server's cached list; returns text + truncated flag (60,000 chars cap); Error: prefix on failure", params: ["server:string", "uri:string"], example: #"-d '{"server":"local","uri":"file:///tmp/readme.txt"}'"#)
@@ -5210,6 +5211,8 @@ case ("GET", "/state"):
                 }
                 PrivacyModeStore.shared.cookieAcceptPolicy = policy
                 return try Self.json(Self.cookiePolicyState())
+            case ("GET", "/privacy/scope"):
+                return try Self.json(PrivacyScopeCore.matrix.bridgeJSON)
             case ("GET", "/privacy/webrtc"):
                 return try Self.json([
                     "ok": true,
@@ -10809,6 +10812,34 @@ case ("GET", "/state"):
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "hasLoss": report.hasLoss,
                     "notices": report.notices.map { $0.code.rawValue }]
+        }
+        if name == "privacyscope" {
+            let size = NSSize(width: max(880, width ?? 880), height: max(520, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(PrivacyScopeSheet()
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_privacyscope_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "rows": PrivacyScopeCore.matrix.rows.count,
+                    "limitations": PrivacyScopeCore.matrix.limitations]
         }
         if name == "officeconflict" {
             let opened = OfficeSourceVersionCore.Stamp(

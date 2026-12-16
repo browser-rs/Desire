@@ -3099,6 +3099,18 @@
           "timeout": 300
         }
       ]
+    },
+    "privacy-scope": {
+      "what": "隐私控件作用域矩阵与 WebApp 接线（v0.9.32 B-03）：5×7=35 行矩阵/限制码、/privacy/scope、普通/无痕新标签 WebRTC 拦截与关闭恢复、WebApp WebRTC 拦截与 Cookie 策略 never→默认切换、扩展/离屏 notApplied、privacyscope 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/privacy-scope-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

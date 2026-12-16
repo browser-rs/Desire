@@ -172631,6 +172631,534 @@
           }
         }
       }
+    },
+    "Where These Settings Apply": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些设置的作用范围"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這些設定的作用範圍"
+          }
+        }
+      }
+    },
+    "See which WebView types use each privacy control and when changes take effect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看各隐私控件适用于哪些 WebView 类型，以及更改何时生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看各隱私控制項適用於哪些 WebView 類型，以及變更何時生效。"
+          }
+        }
+      }
+    },
+    "Open Privacy Scope…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开隐私作用域…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟隱私作用範圍…"
+          }
+        }
+      }
+    },
+    "Control": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制項"
+          }
+        }
+      }
+    },
+    "Browser tabs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览器标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瀏覽器分頁"
+          }
+        }
+      }
+    },
+    "Incognito tabs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无痕标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無痕分頁"
+          }
+        }
+      }
+    },
+    "Guest windows": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "访客窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訪客視窗"
+          }
+        }
+      }
+    },
+    "Container tabs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器分頁"
+          }
+        }
+      }
+    },
+    "Extension hosts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展宿主"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擴充功能宿主"
+          }
+        }
+      }
+    },
+    "Offscreen helpers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离屏助手"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離屏輔助程式"
+          }
+        }
+      }
+    },
+    "Disable WebRTC": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁用 WebRTC"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用 WebRTC"
+          }
+        }
+      }
+    },
+    "HTTPS Upgrade / HTTPS-Only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS 升级 / 仅 HTTPS"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS 升級 / 僅 HTTPS"
+          }
+        }
+      }
+    },
+    "Clear Data": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除資料"
+          }
+        }
+      }
+    },
+    "New pages": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新頁面"
+          }
+        }
+      }
+    },
+    "New pages / reloads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新页面 / 重载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新頁面 / 重新載入"
+          }
+        }
+      }
+    },
+    "Now + new pages": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 + 新页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前 + 新頁面"
+          }
+        }
+      }
+    },
+    "Not applied": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不适用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不適用"
+          }
+        }
+      }
+    },
+    "Third-party cookies are blocked by WebKit by default.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit 默认拦截第三方 Cookie。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit 預設封鎖第三方 Cookie。"
+          }
+        }
+      }
+    },
+    "Disable WebRTC is a JavaScript-level restriction, not a network kill switch.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁用 WebRTC 是 JavaScript 层限制，不是网络层 kill switch。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用 WebRTC 是 JavaScript 層限制，不是網路上層級封鎖。"
+          }
+        }
+      }
+    },
+    "Extension pages and offscreen helpers are isolated from browsing privacy controls.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展页面与离屏助手独立于浏览隐私控件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擴充功能頁面與離屏輔助程式獨立於瀏覽隱私控制項。"
+          }
+        }
+      }
+    },
+    "Registered open tabs update immediately.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已注册的打开标签会立即更新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已註冊的開啟分頁會立即更新。"
+          }
+        }
+      }
+    },
+    "New app windows use the policy; registered open windows follow cookie changes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新应用窗使用该策略；已注册的打开窗口跟随 Cookie 更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新應用程式視窗使用該策略；已註冊的開啟視窗跟隨 Cookie 變更。"
+          }
+        }
+      }
+    },
+    "Content blocker rules apply to new pages.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容拦截规则应用于新页面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內容封鎖規則套用於新頁面。"
+          }
+        }
+      }
+    },
+    "Applies to browser tab navigations.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用于浏览器标签导航。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用於瀏覽器分頁導覽。"
+          }
+        }
+      }
+    },
+    "Web Apps are not covered by this control.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页应用不受此控件覆盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁應用程式不受此控制項涵蓋。"
+          }
+        }
+      }
+    },
+    "Default, profile and container stores.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认、档案与容器数据存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設、設定檔與容器資料儲存。"
+          }
+        }
+      }
+    },
+    "Temporary store; cleared when the window closes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "临时存储；窗口关闭时清除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫存儲存；視窗關閉時清除。"
+          }
+        }
+      }
+    },
+    "Isolated Web App store; cleared on removal.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隔离的网页应用存储；移除时清除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隔離的網頁應用程式儲存；移除時清除。"
+          }
+        }
+      }
+    },
+    "Extension pages stay isolated.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展页面保持隔离。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擴充功能頁面保持隔離。"
+          }
+        }
+      }
+    },
+    "Offscreen helpers use their own data store.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离屏助手使用自己的数据存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離屏輔助程式使用自己的資料儲存。"
+          }
+        }
+      }
+    },
+    "Extension resources and storage are separate.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展资源与存储独立。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擴充功能資源與儲存獨立。"
+          }
+        }
+      }
+    },
+    "Offscreen helpers use temporary stores.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离屏助手使用临时存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離屏輔助程式使用暫存儲存。"
+          }
+        }
+      }
+    },
+    "Injected when the page view is created; new tabs or windows use the updated setting.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在页面视图创建时注入；新标签或新窗口使用更新后的设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "於頁面檢視建立時注入；新分頁或新視窗使用更新後的設定。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

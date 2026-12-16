@@ -23,6 +23,7 @@ struct PrivacySettingsStoreSection: View {
     @AppStorage("historyRetentionDays", store: AppPrefs.defaults) private var historyRetentionDays = 0
     /// 首次进入隐私分区的一句引导（v0.8.83）。
     @AppStorage("hint.privacy.seen", store: AppPrefs.defaults) private var privacyHintSeen = false
+    @State private var showPrivacyScope = false
 
     var body: some View {
         SettingsContainer {
@@ -32,6 +33,22 @@ struct PrivacySettingsStoreSection: View {
                     text: "Permissions are per-site. Open a site's lock menu to review camera, microphone, location and notifications; changes apply immediately.",
                     onDismiss: { privacyHintSeen = true })
             }
+            SettingsSection(
+                title: String(localized: "Where These Settings Apply"),
+                subtitle: String(localized: "See which WebView types use each privacy control and when changes take effect."),
+                icon: "square.grid.3x3"
+            ) {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Open Privacy Scope…")) { showPrivacyScope = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("privacy.scope.open")
+                    Spacer()
+                }
+                .padding(.vertical, 6)
+            }
+
             // MARK: - History retention（v0.8.81 批 2）
 
             SettingsSection(
@@ -340,6 +357,9 @@ struct PrivacySettingsStoreSection: View {
             Button("Clear", role: .destructive) { clearBrowsingData() }
         } message: {
             Text("Selected browsing data will be cleared. This action cannot be undone.")
+        }
+        .sheet(isPresented: $showPrivacyScope) {
+            PrivacyScopeSheet()
         }
     }
 

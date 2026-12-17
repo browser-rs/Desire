@@ -3,6 +3,8 @@
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.36（O-09）**：打开前兼容预检 `POST /documents/preflight`（只读，不改文件、不返回正文）：扫描 docx/pptx/xlsx ZIP 部件与轻量 XML，给出特性清单（宏/嵌入对象/外链/修订/内容控件/域/文本框/现代与旧注释/图表/SmartArt/共享公式/透视表/数据验证/条件格式/合并单元格/冻结窗格等）、`editLevel`（`full-editor`/`limited-edit`/`unsupported`/`not-scanned`）、诊断与 `summary`；坏包/旧格式（.doc/.ppt/.xls 或 OLE 魔数）/非法类型/超扫描上限明确错误码；docx/pptx/xlsx 查看器增加 Compatibility 入口与 Sheet，`officepreflight` 快照。预检只做部件级/特征级扫描，不替代实际编辑器的逐项校验。
+>
 > **v0.9.35**：Markdown/白板 PDF 分页改为按 DOM 块/卡片边界（`PrintPaginationCore`）：表格行/段落/卡片原子尽量不跨页，超高 `pre`/卡片允许拆分并记录 `splitCount`/`splitIDs`，输出仍为 A4；坐标不可信、空内容、超 2000 原子或合成失败时明确退回几何切片并标 `pagination="geometric-fallback"` + warning（不静默假称块保持）。`/diag/office-markdown` 与 `/whiteboard/export` 返回 `pagination/pages/avoidedSplits/splitCount/fallbackReason`；白板 PDF 渲染错误/12k 截断字段保留。
 >
 > **v0.9.33**：Office 文件夹批量转换（`POST /office/batch`）在 `Converted*/manifest.json` 记录逐项状态/错误码/尝试数（覆盖前留 `.bak`，源文件只读），新增 `POST /office/batch/retry` 仅补 `.failed` 项（新 job `retryOf` 原 job、复制 `traceID`，done 输出不重跑）、`GET /office/batch/manifest` 只读摘要，`POST /jobs/cancel` 支持协作取消保留已完成项；`officebatchdetail` 快照。
@@ -99,6 +101,7 @@ pptx 读取
 不渲染版式/主题（文本大纲 + 图片页；v0.9.19 起图片可替换，v0.9.25 起图片可裁剪；v0.9.27 起 legacy 批注可读可写，现代 threaded 批注只读标记不写，批注作者/时间显示与编辑平台一致）；
 查看器路由的压缩包只支持 .zip（`ArchiveKit` 解包支持更多格式，但查看器只挂 .zip）；
 HEIC 导出失败会回退 PNG。webp 未接入图片编辑器路由（`imageExtensions` 不含 webp）。
-v0.9.19 XLSX 结构的已知边界：跨行合并只画锚点行、冻结列未做视觉钉列（首行表头本就钉住）；
-结构编辑入口只有桥，查看器没有合并/冻结工具栏。DOCX 浮动图片可列出/替换但查看器不显示；
+v0.9.30 起 XLSX 冻结窗格四区已在查看器实际显示（v0.9.24 起查看器有结构编辑 Sheet，桥
+`/documents/spreadsheet/structure` 与界面入口并存；不再只有桥）。v0.9.19 的其他边界保留：
+跨行合并只画锚点行、组合/复杂表等仍有局部只读提示；DOCX 浮动图片可列出/替换但查看器不显示；
 替换只覆盖 `word/document.xml` 正文（页眉/页脚图片不在此列）。

@@ -1,6 +1,6 @@
 # v0.9.36 规划稿（2026-12-18）—— 算得准 · 交得全 · 接得稳
 
-> **状态**：**规划中（待用户过目）**（2026-12-18）。基线：`main` / `9e0675bf`（v0.9.35 已发版，tag `v0.9.35` → `807ce9ea` / 构建 676；harness 8421/0、本地化 8917 键、九项定向 E2E 全过）。**未建功能分支、未改实现、未发版**；用户说「按默认开始」后再建 `feat/v0.9.36` 按批次实施。
+> **状态**：**已实现（feat/v0.9.36，待发版）**（2026-12-18）。基线：`main` / `9e0675bf`（v0.9.35 已发版）；按用户「按默认开始」在 `feat/v0.9.36` 完成八主题八项实现与本地验证（§14），**未冻结、未发版**；等用户明确说「发」后再走发版闸门。
 > **主题**：八个产品主题全部覆盖，每主题至少一项：**⑧ 运营 P-07（P0 旗舰）** + ① 浏览器 B-06、② Agent A-06、③ 融合 F-07、④ 自动化 W-04、⑤ VideoPro V-08、⑥ ImagePro I-07、⑦ 办公 O-09。
 > **参考文档定位**：`docs/ANALYSIS-*-2026-12-16.md`、`docs/OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md`、`docs/ROADMAP-BACKLOG.md`、`docs/OPERATIONS-*.md` 仅作**取项与方向辅助参考**，不是事实结论、不是固定范围、不是交付承诺；所有现状以 2026-12-18 当前源码复核为准（见 §13）。分析报告原文不改写，后续只追加结论链接；**合理未取候选不丢弃**，保留在 §12 与 `ROADMAP-BACKLOG.md`。
 > **范围守卫**：不新增同步域（运营字段继续复用既有 promotion 域，先核服务端白名单）；不调用真实平台发布/回复/私信或批量爬取；不在自动化里绕过用户审批（F-07 的二阶段只允许用户显式一次性票据，outbound/persist/danger 仍只给计划）；不重写 Agent 回合/审批/压缩、VideoPro/ImagePro/Office 引擎；不改 250MP 大图护栏；不重开 App Sandbox、不触碰 `/Applications/Desire.app`；真实平台 L3/L4 永远 `not_run`（除非用户另行明确授权并人工执行）。
@@ -519,3 +519,22 @@ O-09 打开前预检:
   - I-07：`ImageEditorProject.swift:14-75` manifest 含 source/mask/crop；`LayerSourceCore.swift:89-114` 已有链接状态；`ImageEditorSession.swift:584-633` 打开缺失只 flash、保存/打开无工程级预检/collect；`ImageEditorCommands.swift:2256-2315` 有 smart/relink/update 单层操作。
   - O-09：`DocxParagraphCore.swift:6-120`、`PresentationTextEditorSheet.swift:217`、`SpreadsheetViewerView.swift:270` 等分散局部只读提示；`SpreadsheetViewerView.swift:734` 已有结构编辑按钮（推翻旧 `OFFICE-SUPPORT.md:103` 的“只有桥”过期描述，需随 O-05 修正）；尚无统一打开前 `OfficePreflightCore`/桥/Sheet。
 - 本稿只新增规划文档并更新 `ROADMAP.md`/`ROADMAP-BACKLOG.md`/`README.md` 的版本规划状态；**未改产品代码、未建分支、未构建/跑测试、未发版**。下一步等用户确认范围或说「按默认开始」。
+
+---
+
+## 14. 实施记录（2026-12-18，feat/v0.9.36，未发版）
+
+按 §0 默认决策（D1–D10）与 §11 批次在 `feat/v0.9.36` 落地，每项独立提交：
+
+- **P-07 ⑧运营（旗舰）**：`MetricProvenanceCore` + `PromotionPost.MetricProvenance` Optional/手写 `decodeIfPresent` + `PromotionStore.recordMetrics/recordImportedMetrics` + CSV 来源/窗口/备注列解析与坏行跳过 + `PromotionInsights/Experiment/Report/View` 口径/覆盖/可比性 + `/promotion/metrics`、`/promotion/metrics/import`、`/promotion/metrics/coverage`、`metricprovenance` 快照；`promotion-metrics-provenance` 14/14。
+- **B-06 ①浏览器**：`ExtensionCapabilityCore` 单一矩阵/评估/`gate`；`PluginBackgroundRuntime` 运行时结构化拒绝（未声明/可选未授予/不支持/站点范围越界），旧包 legacy 标记放行；`MSExInstaller`/`PluginPermissionViews`/`pluginSummary` 安装前/已装显示；`/extensions/capabilities`、`/extensions/capabilities/check`、`extensioncapabilities` 快照；另修复新装/启用插件的 content script 未挂到已开标签 webview 配置（`PluginStore.installContentScriptUserScripts` + 实时刷新）；`extension-capability` 12/12，`plugin-permissions` 16/16。
+- **A-06 ②Agent**：`SkillContractCore`/`SkillContractService` 只读体检（占位符/var/工具/附属文件/触发冲突/风险/超长正文）；`useSkill` 附 `Contract warnings`（≤6 码，不阻断）；技能卡片 Check Contract Sheet、`/skills/contracts`、`skillcontracts` 快照；不返回正文；`skill-contract` 8/8。
+- **F-07 ③融合**：`DPPStudioExecutionCore`/`DPPStudioExecutionService` prepare/approve/execute；local 非 danger 白名单 fill/select/click，风险 click/navigate/open/mcp/upload/pressKey/模板值阻断；`confirm=true`+`planHash` 生成 120s 一次性内存票据，执行目标变化/失败也消费不可重放；回执不含值；`/dpp/studio/action-prepare|approve|execute`、Sheet、`dppstudioexecution` 快照；`dpp-studio-execution` 15/15。
+- **W-04 ④自动化**：`ResidentQueueTakeoverCore` + `ResidentQueueStore` 条目级 O_EXCL claim/心跳/过期/接管/running 不自动接管；`ResidentJobCoordinator` 先 claim+markRunning，仅 `outcome.jobID != nil` 移除队列/complete，否则释放保留 queued；DEBUG `/resident/queue/debug`；`resident-queue-takeover` 12/12，`resident-queue` 11/11、`resident` 13/13。
+- **V-08 ⑤VideoPro**：`channelExport` 支持 subtitles（srt/vtt/ass × all/bilingual）/chapters sidecars，写入 `sidecars/` 并回读校验；`Manifest.sidecars` Optional 自定义 `decodeIfPresent` 兼容旧 manifest；skipped/failed/cancelled 状态；Sheet 选项与结果行、`videochannelexport` 快照；`video-delivery-sidecars` 12/12，`video-channel-export` 回归通过。
+- **I-07 ⑥ImagePro**：`ImageProjectAuditCore`/`ImageProjectAuditService` 只读 audit（manifest 版本/缺层/缺蒙版/活动层/链接源缺失/变更/不可读/legacy/50MB 单对象与 500MB 工程限制）与 collect 仅写新包、changed 需 `acceptChanged`、回读无 linked、源工程/源文件不变；`/image/project/audit|collect`、Project Health Sheet、`imageprojecthealth` 快照；`image-project-collect` 17/17，`image-link`/`image-object-preservation`/`image-export-integrity` 回归通过。
+- **O-09 ⑦办公**：`OfficePreflightCore`/`OfficePreflightService` 只读 ZIP/XML 特性扫描与稳定错误码（不改文件/不返回正文）；docx/pptx/xlsx 查看器入口/Sheet、`/documents/preflight`、`officepreflight` 快照；`OFFICE-SUPPORT.md` 修正过期结构编辑说明；`office-preflight` 7/7，`office-preservation`/`xlsx-structure`/`office-source-conflict` 回归通过。
+
+**统一验证**：`tests/run.sh` 纯逻辑 **8490/0**、本地化 **8990 键**、What's New 42 条最新 0.9.36；Debug arm64 构建成功 0 警告；新增八项定向 14/12/8/15/12/12/17/7 全过；回归 batch（promotion-readiness、promotion-interaction-evidence、promotion-accounts、promotion-publication、extension-commands、extension-event-queue、extension-options、skill-history、dpp-studio-trial、dpp-studio-preview、task-triggers、video-channel-export、image-link、image-object-preservation、image-export-integrity、office-preservation、xlsx-structure、office-source-conflict）全过；`plugin-permissions` 16/16、`resident-queue` 11/11、`resident` 13/13。`videopro-subtitles` 31/35：4 项依赖系统语音合成的讲解视频出片超时（环境 TTS 超时，与本版改动无关，未宣称通过）。
+
+**未做/边界**：不新增同步域、不做真实平台 L3/L4、不新增 Agent 工具名、不改 250MP 大图护栏、未发版（等用户明确说「发」后再走 release-gates + release）。

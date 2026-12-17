@@ -1,3 +1,15 @@
+## [Unreleased]
+### Added
+
+- **运营指标口径与覆盖（v0.9.36 P-07，P0 旗舰）**：`PromotionPost.MetricProvenance` 可选字段（来源/标签/观测时间/窗口/备注）与 `MetricProvenanceCore`：nil 显示缺失不冒充 0，跨来源/窗口/时间倒序不可比并给稳定 reason；指标编辑/CSV 导入支持来源、观测时间、窗口与备注列（坏行整行跳过并统计）；新增 `/promotion/metrics/import`、`/promotion/metrics/coverage`，报告/平台统计/实验可比性显式暴露来源/窗口/缺失样本，新增 `metricprovenance` 快照；`promotion-metrics-provenance` E2E。
+- **扩展能力契约与运行时权限闸门（v0.9.36 B-06，P1）**：新增 `ExtensionCapabilityCore` 单一能力矩阵与 `assess`/`gate`；安装前评估、插件摘要与权限页显示支持/运行时强制/不支持/可选未授予/legacy；新建包未声明敏感命名空间、仅可选未授予、站点范围越界与不支持权限在 background RPC 返回结构化错误（`permission-not-declared` 等），旧包 `permissions=nil` 保持 legacy 兼容并标记；新增 `/extensions/capabilities`、`/extensions/capabilities/check` 与 `extensioncapabilities` 快照；`extension-capability` E2E。
+- **技能契约体检（v0.9.36 A-06，P1）**：新增只读 `SkillContractCore`/`SkillContractService`，诊断未声明占位符、未使用/缺默认 var、未知/重复工具、缺失附属文件、触发短语冲突、风险模式与超长正文；不返回正文、不写文件、不调用模型；`useSkill` 加载时附加 `Contract warnings` 提示但保持可加载；技能卡片/Sheet 与 `/skills/contracts`、`skillcontracts` 快照；`skill-contract` E2E。
+- **DPP Studio 受控本地执行（v0.9.36 F-07，F-05 第二阶段）**：新增 `DPPStudioExecutionCore`/`DPPStudioExecutionService`，仅允许 `effects=local` 且非 danger 的静态 `fill/select/click` 白名单（拒绝风险 click、navigate/open/mcp/upload/pressKey 与模板值）；`prepare` 只读校验目标与计划，`approve` 需 `confirm=true` + 当前 `planHash` 生成一次性 120s 内存票据，`execute` 复核 host/URL/hash/目标后执行、目标变化/失败也消费票据不可重放；回执不含值并写 page ledger/lastDPPAction；新增 `/dpp/studio/action-prepare|approve|execute`、Sheet 与 `dppstudioexecution` 快照；`dpp-studio-execution` E2E。
+- **待跑队列跨进程接管（v0.9.36 W-04，P1）**：新增 `ResidentQueueTakeoverCore` 与条目级 `O_EXCL` claim（ownerPID/bootID/token/state/heartbeat/expiry）；同 owner 续约、异主未过期 busy、过期或 boot 变化才 takeover、`running` 永不自动接管；`ResidentQueueStore` 写 claim 文件/`.bak` 持久化，`ResidentJobCoordinator` 先 claim+markRunning，仅 runner 已持久化 job spec（`outcome.jobID != nil`）才移除队列条目并 complete，否则释放保留 queued；新增 DEBUG `/resident/queue/debug`；`resident-queue-takeover` E2E。
+- **渠道交付伴随文件（v0.9.36 V-08，P1）**：`channelExport` 支持 `subtitles`（srt/vtt/ass、all/bilingual）与 `chapters`，在导出的 `sidecars/` 生成并由 `exportSubtitles`/`exportChapters` 回读校验字幕 cue 数与章节行，记录 `SidecarRecord` 状态/计数/哈希/字节数；旧 manifest 缺 `sidecars` 仍解码；无字幕/无标记 skipped 不阻断，非法选项拒绝；Sheet 增加选项/结果行，`videochannelexport` 快照含伴随文件；`video-delivery-sidecars` E2E。
+- **`.desimage` 工程预检与链接源收集（v0.9.36 I-07，P1）**：新增 `ImageProjectAuditCore`/`ImageProjectAuditService` 只读 audit（manifest 版本/缺层/缺蒙版/活动层/链接源缺失/变更/不可读/legacy/单对象 50MB 与整包 500MB 限制）与 collect（仅写新工程包、源工程/源文件保持不变、changed 需 `acceptChanged=true`、写入后独立回读无 linked 源）；`/image/project/audit|collect`、ImagePro 菜单 Project Health Sheet 与 `imageprojecthealth` 快照；`image-project-collect` E2E。
+- **办公文件打开前兼容预检（v0.9.36 O-09，P1）**：新增 `OfficePreflightCore`/`OfficePreflightService`，只读扫描 docx/pptx/xlsx ZIP 部件与关键 XML，列出宏/嵌入对象/外链/修订/内容控件/域/文本框/现代与旧注释/图表/SmartArt/共享公式/透视表/数据验证/条件格式/合并/冻结窗格等特性、编辑级别与诊断；不返回正文、不写文件；坏包/旧格式/非法类型/超限给稳定错误码；docx/pptx/xlsx 查看器入口与 `/documents/preflight`、`officepreflight` 快照；`office-preflight` E2E。
+
 ## [v0.9.35] - 2026-12-17
 ### Fixed
 

@@ -185713,6 +185713,1612 @@
           }
         }
       }
+    },
+    "Action plans (local trial fill or one-time approved local run)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action plans (local trial fill or one-time approved local run)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作计划（本地试填或经一次审批的本地运行）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動作計畫（本機試填或經一次核准的本機執行）"
+          }
+        }
+      }
+    },
+    "All text tracks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All text tracks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部文字轨道"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部文字軌"
+          }
+        }
+      }
+    },
+    "Approve & Run Once": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve & Run Once"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批准并运行一次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核准並執行一次"
+          }
+        }
+      }
+    },
+    "Audit missing layers, linked sources and package limits without modifying the project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audit missing layers, linked sources and package limits without modifying the project"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审计缺失图层、链接源与工程包限制，不修改工程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "稽核缺少圖層、連結來源與封裝限制，不修改專案"
+          }
+        }
+      }
+    },
+    "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title; same-day rows replace only when source and window match, otherwise a new snapshot is appended.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title; same-day rows replace only when source and window match, otherwise a new snapshot is appended."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从平台仪表盘导出的 CSV/TSV。先按 URL、再按精确标题匹配；同日记录仅在来源与时间窗口一致时替换，否则追加新快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從平台儀表板匯出的 CSV/TSV。先按 URL、再按精確標題比對；同日記錄僅在來源與時間窗口一致時取代，否則附加新快照。"
+          }
+        }
+      }
+    },
+    "Check Contract…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Contract…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查契约…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查契約…"
+          }
+        }
+      }
+    },
+    "Collect Linked Sources…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect Linked Sources…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收集链接源…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收集連結來源…"
+          }
+        }
+      }
+    },
+    "Collect requires accepting changed linked sources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect requires accepting changed linked sources"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收集前需确认已变更的链接源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收集前需確認已變更的連結來源"
+          }
+        }
+      }
+    },
+    "Compatibility preflight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compatibility preflight"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兼容性预检"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相容性預檢"
+          }
+        }
+      }
+    },
+    "Could not save metrics.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save metrics."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存指标。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存指標。"
+          }
+        }
+      }
+    },
+    "Coverage (published posts)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coverage (published posts)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "覆盖率（已发布内容）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "覆蓋率（已發佈內容）"
+          }
+        }
+      }
+    },
+    "Declared permissions, runtime enforcement and unsupported capabilities": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Declared permissions, runtime enforcement and unsupported capabilities"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已声明权限、运行时强制与不支持的能力"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已宣告權限、執行期強制與不支援的能力"
+          }
+        }
+      }
+    },
+    "Extension capability contract": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension capability contract"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展能力契约"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擴充功能能力契約"
+          }
+        }
+      }
+    },
+    "File path": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件路径"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案路徑"
+          }
+        }
+      }
+    },
+    "I reviewed changed linked sources and accept embedding the current files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I reviewed changed linked sources and accept embedding the current files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已检查变更的链接源，并接受嵌入当前文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已檢查變更的連結來源，並接受嵌入目前檔案"
+          }
+        }
+      }
+    },
+    "I understand this changes page state and approve one local run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand this changes page state and approve one local run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我了解这会改变页面状态，并批准运行一次本地操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我了解這會改變頁面狀態，並核准執行一次本機操作"
+          }
+        }
+      }
+    },
+    "Include chapters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include chapters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含章节"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含章節"
+          }
+        }
+      }
+    },
+    "Include subtitles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include subtitles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含字幕"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含字幕"
+          }
+        }
+      }
+    },
+    "Legacy package (permissions not declared): runtime calls stay allowed for compatibility.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legacy package (permissions not declared): runtime calls stay allowed for compatibility."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧版扩展包（未声明权限）：为兼容性保留运行时调用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊版擴充功能封裝（未宣告權限）：為相容性保留執行期呼叫。"
+          }
+        }
+      }
+    },
+    "Metric provenance & coverage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metric provenance & coverage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指标口径与覆盖"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指標口徑與覆蓋"
+          }
+        }
+      }
+    },
+    "No contract issues found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No contract issues found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未发现契约问题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未發現契約問題"
+          }
+        }
+      }
+    },
+    "No values are stored in the receipt; outbound/persist/danger actions remain plan-only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No values are stored in the receipt; outbound/persist/danger actions remain plan-only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回执不保存任何值；出站/持久化/危险动作仍仅生成计划。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回執不儲存任何值；出站/持久化/危險動作仍僅產生計畫。"
+          }
+        }
+      }
+    },
+    "Not measured — displayed as missing, not zero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not measured — displayed as missing, not zero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未测量 —— 显示为缺失，而非 0"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未量測 —— 顯示為缺少，而非 0"
+          }
+        }
+      }
+    },
+    "One-time local run cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-time local run cancelled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消一次性本地运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消一次性本機執行"
+          }
+        }
+      }
+    },
+    "Project Health": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project Health"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程健康"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案健康"
+          }
+        }
+      }
+    },
+    "Project Health…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project Health…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程健康…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案健康…"
+          }
+        }
+      }
+    },
+    "Project path": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程路径"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案路徑"
+          }
+        }
+      }
+    },
+    "Provide both window start and end, or leave both empty.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provide both window start and end, or leave both empty."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请同时填写时间窗口开始和结束，或都留空。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請同時填寫時間窗口開始與結束，或都留空。"
+          }
+        }
+      }
+    },
+    "Read-only preflight: see which structures can be edited, preserved or only read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only preflight: see which structures can be edited, preserved or only read"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读预检：查看哪些结构可编辑、可保留或仅可阅读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀預檢：檢視哪些結構可編輯、可保留或僅可閱讀"
+          }
+        }
+      }
+    },
+    "Ready to collect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to collect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可收集"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可收集"
+          }
+        }
+      }
+    },
+    "Review & Run Once": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review & Run Once"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复核并运行一次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "覆核並執行一次"
+          }
+        }
+      }
+    },
+    "Run Once Locally…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Once Locally…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地运行一次…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機執行一次…"
+          }
+        }
+      }
+    },
+    "Skill Contract": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skill Contract"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能契约"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能契約"
+          }
+        }
+      }
+    },
+    "Source, observation window and missing values are kept explicit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source, observation window and missing values are kept explicit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明确保留来源、观测窗口与缺失值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明確保留來源、觀測窗口與缺少值"
+          }
+        }
+      }
+    },
+    "Subtitle format must be srt, vtt or ass.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle format must be srt, vtt or ass."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕格式必须为 srt、vtt 或 ass。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕格式必須為 srt、vtt 或 ass。"
+          }
+        }
+      }
+    },
+    "Subtitle tracks must be all or bilingual.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle tracks must be all or bilingual."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕轨道必须为全部或双语。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕軌必須為全部或雙語。"
+          }
+        }
+      }
+    },
+    "This will run local steps on the current page once. Values stay hidden; no navigation, submit, upload or outbound action is allowed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This will run local steps on the current page once. Values stay hidden; no navigation, submit, upload or outbound action is allowed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将在当前页面运行一次本地步骤。输入值保持隐藏；不允许导航、提交、上传或出站动作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這將在目前頁面執行一次本機步驟。輸入值保持隱藏；不允許導覽、提交、上傳或出站動作。"
+          }
+        }
+      }
+    },
+    "Use valid yyyy-MM-dd dates with start on or before end.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use valid yyyy-MM-dd dates with start on or before end."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请使用有效的 yyyy-MM-dd 日期，且开始不晚于结束。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請使用有效的 yyyy-MM-dd 日期，且開始不晚於結束。"
+          }
+        }
+      }
+    },
+    "Views comparison:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views comparison:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放量对比："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觀看次數比較："
+          }
+        }
+      }
+    },
+    "host scoped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "host scoped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按站点范围"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依站點範圍"
+          }
+        }
+      }
+    },
+    "not enforced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not enforced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未强制执行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未強制執行"
+          }
+        }
+      }
+    },
+    "not supported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not supported"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援"
+          }
+        }
+      }
+    },
+    "runtime enforced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "runtime enforced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行时强制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行期強制"
+          }
+        }
+      }
+    },
+    "value hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "value hidden"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "值已隐藏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "值已隱藏"
+          }
+        }
+      }
+    },
+    "Plan hash: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan hash: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划哈希：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫雜湊：%@"
+          }
+        }
+      }
+    },
+    "Receipt: %@ · %@ · postcondition %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt: %@ · %@ · postcondition %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回执：%@ · %@ · 后置条件 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回執：%@ · %@ · 後置條件 %@"
+          }
+        }
+      }
+    },
+    "Local run: %@ · %@ · postcondition %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local run: %@ · %@ · postcondition %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地运行：%@ · %@ · 后置条件 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機執行：%@ · %@ · 後置條件 %@"
+          }
+        }
+      }
+    },
+    "Local run blocked: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local run blocked: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地运行被阻止：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機執行被阻擋：%@"
+          }
+        }
+      }
+    },
+    "Local run completed (%lld step(s))": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local run completed (%lld step(s))"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地运行完成（%lld 步）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機執行完成（%lld 步）"
+          }
+        }
+      }
+    },
+    "Errors: %lld · Warnings: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errors: %lld · Warnings: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误：%lld · 警告：%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錯誤：%lld · 警告：%lld"
+          }
+        }
+      }
+    },
+    "Collected into %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collected into %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收集到 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收集至 %@"
+          }
+        }
+      }
+    },
+    "Collect blocked: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect blocked: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收集被阻止：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收集被阻擋：%@"
+          }
+        }
+      }
+    },
+    "Preflight failed: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preflight failed: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预检失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預檢失敗：%@"
+          }
+        }
+      }
+    },
+    "Edit level: %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit level: %@ · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑级别：%@ · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯層級：%@ · %@"
+          }
+        }
+      }
+    },
+    "Legacy: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legacy: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧版：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊版：%@"
+          }
+        }
+      }
+    },
+    "Warnings: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warnings: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "警告：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "警告：%@"
+          }
+        }
+      }
+    },
+    "Views: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览量：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瀏覽量：%@"
+          }
+        }
+      }
+    },
+    "Likes: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Likes: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点赞：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點讚：%@"
+          }
+        }
+      }
+    },
+    "Comments: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comments: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评论：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評論：%@"
+          }
+        }
+      }
+    },
+    "Label: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Label: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標籤：%@"
+          }
+        }
+      }
+    },
+    "Imported %lld rows; skipped %lld. Same-day snapshots were replaced only when source and window matched.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %lld rows; skipped %lld. Same-day snapshots were replaced only when source and window matched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入 %lld 行；跳过 %lld。仅当来源与时间窗口一致时替换同日快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已匯入 %lld 行；跳過 %lld。僅當來源與時間窗口一致時取代同日快照。"
+          }
+        }
+      }
+    },
+    "Metrics show where they came from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metrics show where they came from"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指标说明来源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指標說明來源"
+          }
+        }
+      }
+    },
+    "Manual and CSV metrics now carry their source and observation window. Unmeasured values stay missing instead of turning into zero, and growth only compares like with like.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual and CSV metrics now carry their source and observation window. Unmeasured values stay missing instead of turning into zero, and growth only compares like with like."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手工与 CSV 指标现在保留来源和观测窗口；未测量值保持缺失而不会变成 0，增长只在口径一致时比较。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動與 CSV 指標現在保留來源與觀測窗口；未量測值保持缺少而不會變成 0，成長只在口徑一致時比較。"
+          }
+        }
+      }
+    },
+    "Extensions must declare what they use": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extensions must declare what they use"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展必须声明所用能力"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擴充功能必須宣告所用能力"
+          }
+        }
+      }
+    },
+    "New extension packages are checked against a single capability matrix, and undeclared, optional-ungranted, unsupported or out-of-scope runtime calls are refused with a clear reason. Legacy packages stay compatible and are marked.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New extension packages are checked against a single capability matrix, and undeclared, optional-ungranted, unsupported or out-of-scope runtime calls are refused with a clear reason. Legacy packages stay compatible and are marked."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新扩展包按单一能力矩阵检查；未声明、可选未授予、不支持或越出站点范围的运行时调用会被明确拒绝。旧版扩展包保持兼容并作标记。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新擴充功能封裝依單一能力矩陣檢查；未宣告、可選未授予、不支援或超出站點範圍的執行期呼叫會被明確拒絕。舊版封裝保持相容並標記。"
+          }
+        }
+      }
+    },
+    "Check a skill before you rely on it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check a skill before you rely on it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用前先检查技能契约"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用前先檢查技能契約"
+          }
+        }
+      }
+    },
+    "A read-only contract check lists undeclared placeholders, unknown or duplicate tools, missing companion files, trigger conflicts and risky patterns — without editing the skill or blocking useSkill.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A read-only contract check lists undeclared placeholders, unknown or duplicate tools, missing companion files, trigger conflicts and risky patterns — without editing the skill or blocking useSkill."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读契约体检列出未声明占位符、未知或重复工具、缺失附属文件、触发冲突与风险模式——不修改技能，也不拦截 useSkill。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀契約檢查列出未宣告佔位符、未知或重複工具、缺少附屬檔案、觸發衝突與風險模式——不修改技能，也不阻擋 useSkill。"
+          }
+        }
+      }
+    },
+    "Approve one local Studio run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve one local Studio run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批准一次 Studio 本地运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核准一次 Studio 本機執行"
+          }
+        }
+      }
+    },
+    "DPP Studio can now run a tightly limited set of local fill, select and click steps after you confirm a plan hash once. Each run uses a one-time ticket, values never enter the receipt, and outbound actions remain plan-only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP Studio can now run a tightly limited set of local fill, select and click steps after you confirm a plan hash once. Each run uses a one-time ticket, values never enter the receipt, and outbound actions remain plan-only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认一次计划哈希后，DPP Studio 可执行非常有限的本地 fill、select 与 click 步骤；每次使用一次性票据，回执不含值，出站动作仍只生成计划。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認一次計畫雜湊後，DPP Studio 可執行非常有限的本機 fill、select 與 click 步驟；每次使用一次性票據，回執不含值，出站動作仍僅產生計畫。"
+          }
+        }
+      }
+    },
+    "Delivery proofs for video and images": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery proofs for video and images"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频与图片的交付凭证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片與圖片的交付憑證"
+          }
+        }
+      }
+    },
+    "Channel exports can include verified subtitle and chapter sidecars with hashes in the manifest. ImagePro projects can be audited and collected into a new package with linked sources embedded, leaving the original untouched.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel exports can include verified subtitle and chapter sidecars with hashes in the manifest. ImagePro projects can be audited and collected into a new package with linked sources embedded, leaving the original untouched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渠道导出可包含经回读校验的字幕/章节伴随文件并在 manifest 记录哈希；ImagePro 工程可预检并收集为新工程包、嵌入链接源，原工程保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渠道匯出可包含經回讀驗證的字幕/章節伴隨檔案並在 manifest 記錄雜湊；ImagePro 專案可預檢並收集為新封裝、嵌入連結來源，原專案保持不變。"
+          }
+        }
+      }
+    },
+    "Know office compatibility before opening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Know office compatibility before opening"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开前了解办公文件兼容性"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟前瞭解辦公檔案相容性"
+          }
+        }
+      }
+    },
+    "A read-only preflight lists macros, tracked changes, charts, formulas and other features that are editable, preserved or read-only in Word, PowerPoint and Excel files without changing the file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A read-only preflight lists macros, tracked changes, charts, formulas and other features that are editable, preserved or read-only in Word, PowerPoint and Excel files without changing the file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读预检列出 Word、PowerPoint 与 Excel 文件中的宏、修订、图表、公式等特性及其可编辑/保留/只读状态，不修改文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀預檢列出 Word、PowerPoint 與 Excel 檔案中的巨集、修訂、圖表、公式等特性及其可編輯/保留/唯讀狀態，不修改檔案。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

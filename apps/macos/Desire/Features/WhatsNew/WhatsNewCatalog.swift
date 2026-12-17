@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.36", highlights: [
+            .init(icon: "chart.bar.doc.horizontal",
+                  title: String(localized: "Metrics show where they came from"),
+                  detail: String(localized: "Manual and CSV metrics now carry their source and observation window. Unmeasured values stay missing instead of turning into zero, and growth only compares like with like.")),
+            .init(icon: "puzzlepiece.extension",
+                  title: String(localized: "Extensions must declare what they use"),
+                  detail: String(localized: "New extension packages are checked against a single capability matrix, and undeclared, optional-ungranted, unsupported or out-of-scope runtime calls are refused with a clear reason. Legacy packages stay compatible and are marked.")),
+            .init(icon: "checklist",
+                  title: String(localized: "Check a skill before you rely on it"),
+                  detail: String(localized: "A read-only contract check lists undeclared placeholders, unknown or duplicate tools, missing companion files, trigger conflicts and risky patterns — without editing the skill or blocking useSkill.")),
+            .init(icon: "hand.raised.fill",
+                  title: String(localized: "Approve one local Studio run"),
+                  detail: String(localized: "DPP Studio can now run a tightly limited set of local fill, select and click steps after you confirm a plan hash once. Each run uses a one-time ticket, values never enter the receipt, and outbound actions remain plan-only.")),
+            .init(icon: "shippingbox",
+                  title: String(localized: "Delivery proofs for video and images"),
+                  detail: String(localized: "Channel exports can include verified subtitle and chapter sidecars with hashes in the manifest. ImagePro projects can be audited and collected into a new package with linked sources embedded, leaving the original untouched.")),
+            .init(icon: "doc.badge.gearshape",
+                  title: String(localized: "Know office compatibility before opening"),
+                  detail: String(localized: "A read-only preflight lists macros, tracked changes, charts, formulas and other features that are editable, preserved or read-only in Word, PowerPoint and Excel files without changing the file.")),
+        ]),
         .init(version: "0.9.35", highlights: [
             .init(icon: "person.crop.circle.badge.checkmark",
                   title: String(localized: "Every operations action runs in the right account"),

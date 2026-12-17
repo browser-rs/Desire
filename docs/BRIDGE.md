@@ -617,3 +617,33 @@ curl -s -X POST $B/image/memory-estimate -d '{"width":8000,"height":6000,"layers
 curl -s -X POST $B/diag/office-markdown -d '{"path":"/tmp/a.md","output":"/tmp/a.pdf","format":"pdf"}'   # pagination/pages/avoidedSplits/splitCount
 curl -s -X POST $B/whiteboard/export -d '{"format":"pdf","dir":"/tmp/out"}'                                # 同上 + fallbackReason/complete/warnings
 ```
+
+## v0.9.36 新增面（速查）
+
+```bash
+B=http://127.0.0.1:8799
+# P-07 指标来源/观测窗口与 CSV 导入/覆盖（不伪造缺失值）
+curl -s -X POST $B/promotion/metrics -d '{"idOrURL":"<uuid|url>","views":320,"likes":12,"sourceKind":"manual","observedAt":"2026-12-17","windowStart":"2026-12-10","windowEnd":"2026-12-16"}'
+curl -s -X POST $B/promotion/metrics/import -d '{"text":"url,views,likes,date,source kind,window start,window end\nhttps://…,320,12,2026-12-17,csv,2026-12-10,2026-12-16","apply":false}'
+curl -s "$B/promotion/metrics/coverage?periodDays=30"
+# B-06 扩展能力矩阵/评估（只读）
+curl -s $B/extensions/capabilities
+curl -s -X POST $B/extensions/capabilities/check -d '{"manifest":{"permissions":["tabs","nativeMessaging"],"host_permissions":["https://example.com/*"]}}'
+# A-06 技能契约体检（只读，不返回正文）
+curl -s "$B/skills/contracts?name=<skill>"
+# F-07 Studio 受控本地执行（用户确认 + 一次性票据）
+curl -s -X POST $B/dpp/studio/action-prepare -d '{"protocol":{…},"hosts":["example.com"],"action":"opsRefresh"}'
+curl -s -X POST $B/dpp/studio/action-approve -d '{"protocol":{…},"hosts":["example.com"],"action":"opsRefresh","planHash":"<hash>","confirm":true}'
+curl -s -X POST $B/dpp/studio/action-execute -d '{"ticketID":"<uuid>"}'
+# W-04 待跑队列接管（DEBUG/封闭实例）
+curl -s -X POST $B/resident/queue/debug -d '{"action":"status"}'
+# V-08 渠道交付伴随文件
+curl -s -X POST $B/video/edit -d '{"action":"channelExport","directory":"/tmp/out","channels":["x"],"covers":false,"subtitles":{"format":"srt","tracks":"all"},"chapters":true}'
+# I-07 .desimage 预检/链接源收集（只写新包）
+curl -s -X POST $B/image/project/audit -d '{"path":"/tmp/demo.desimage"}'
+curl -s -X POST $B/image/project/collect -d '{"path":"/tmp/demo.desimage","output":"/tmp/packed.desimage","acceptChanged":false}'
+# O-09 办公打开前预检（只读）
+curl -s -X POST $B/documents/preflight -d '{"path":"/tmp/report.docx"}'
+```
+
+**v0.9.36 边界速记**：`P-07` 的 `nil` 表示未测而非 0，跨来源/窗口返回 `notComparable`；`B-06` 旧包 `permissions=nil` 保持 legacy 标记并放行，新建包未声明/仅可选/范围越界/不支持返回结构化码；`A-06` 只诊断不改技能，`useSkill` 追加最多 6 条 warning 码；`F-07` 仅 `effects=local` 且非 danger 的 `fill/select/click` 可一票一次执行，票据 120s 仅内存，目标变化/失败也消费，回执无值，outbound/persist/danger 仍只给计划；`W-04` 只有 `outcome.jobID != nil` 才移除队列，running 不自动接管；`V-08` sidecar 缺失/无内容为 skipped 不阻断，旧 manifest 缺 `sidecars` 可解；`I-07 collect` 不改源工程/源文件；`O-09` 不改文件且不返回正文。

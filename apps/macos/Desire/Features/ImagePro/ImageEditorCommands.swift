@@ -609,7 +609,11 @@ enum ImageEditorCommands {
                     document.setCrop(nil)
                     document.recordReplay(action: "setcrop", params: ["rect": NSNull()])
                     return ["ok": true, "crop": NSNull(),
-                            "width": Int(document.canvasSize.width),
+                            "cropRect": document.cropRect.map {
+                ["x": $0.origin.x, "y": $0.origin.y,
+                 "width": $0.size.width, "height": $0.size.height] as [String: Any]
+            } ?? NSNull(),
+            "width": Int(document.canvasSize.width),
                             "height": Int(document.canvasSize.height)]
                 }
                 guard let rect = Self.rect(body["rect"]) else {
@@ -2479,8 +2483,35 @@ enum ImageEditorCommands {
                 "mask": layer.hasMask,
                 "vectorMask": layer.vectorMask.map {
                     ["points": $0.points.count, "feather": $0.feather,
-                     "inverted": $0.inverted] as [String: Any]
+                     "inverted": $0.inverted,
+                     "pointData": $0.points.map { [$0.x, $0.y] }] as [String: Any]
                 } ?? NSNull(),
+                "textAnchor": layer.textSpec.map { spec -> [String: Any] in
+                    var out: [String: Any] = [
+                        "anchorX": spec.anchorX, "anchorY": spec.anchorY,
+                        "inkBoxX": spec.inkBoxX, "inkBoxY": spec.inkBoxY,
+                    ]
+                    if let g = spec.pathGeometry {
+                        out["pathX"] = g.x
+                        out["pathY"] = g.y
+                        out["pathWidth"] = g.width
+                        out["pathHeight"] = g.height
+                    }
+                    return out
+                } ?? NSNull(),
+                "shapeGeometry": layer.shapeSpec.map { spec -> [String: Any] in
+                    var out: [String: Any] = [
+                        "kind": spec.kind, "fromX": spec.fromX, "fromY": spec.fromY,
+                        "toX": spec.toX, "toY": spec.toY,
+                    ]
+                    if let contours = spec.pathContours {
+                        out["pathContours"] = contours.map { contour in
+                            contour.map { [$0.x, $0.y] }
+                        }
+                    }
+                    return out
+                } ?? NSNull(),
+                "psdAdjustmentPresent": layer.psdAdjustment != nil,
                 "clipped": layer.isClipped,
                 "clipBase": layer.isClipped
                     ? (document.clippingBaseID(for: layer.id)?.uuidString ?? "")

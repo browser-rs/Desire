@@ -576,7 +576,9 @@ struct WhiteboardPanelView: View {
             alert.addButton(withTitle: "导入")
             alert.addButton(withTitle: "取消")
             if alert.runModal() != .alertFirstButtonReturn { return }
-            store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: id)
+            store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks,
+                                     schemaVersion: spec.schemaVersion, comments: spec.comments),
+                      conversationID: id)
         } else {
             alert.addButton(withTitle: "追加")
             alert.addButton(withTitle: "替换")
@@ -584,9 +586,22 @@ struct WhiteboardPanelView: View {
             let response = alert.runModal()
             if response == .alertThirdButtonReturn { return }
             if response == .alertSecondButtonReturn {
-                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: id)
+                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks,
+                                         schemaVersion: spec.schemaVersion, comments: spec.comments),
+                          conversationID: id)
             } else {
-                store.append(spec.blocks, title: spec.title, conversationID: id)
+                // v0.9.34 O-06：追加保留原有块/评论，并带走导入块绑定的评论与整板评论。
+                let addedIDs = Set(spec.blocks.map(\.id))
+                let incomingComments = (spec.comments ?? []).filter { comment in
+                    guard let blockID = comment.blockID else { return true }
+                    return addedIDs.contains(blockID)
+                }
+                var merged = current
+                if !spec.title.isEmpty { merged.title = spec.title }
+                merged.blocks.append(contentsOf: spec.blocks.filter(\.isValid))
+                let existingIDs = Set((merged.comments ?? []).map(\.id))
+                merged.comments = (merged.comments ?? []) + incomingComments.filter { !existingIDs.contains($0.id) }
+                store.set(merged, conversationID: id)
             }
         }
         importStatus = "已导入 \(spec.blocks.count) 块 ✓"
@@ -600,13 +615,20 @@ struct WhiteboardPanelView: View {
         exportStatus = "正在导出 PDF…"
         Task { @MainActor in
             do {
-                let result = try await WhiteboardPDFExport.pdfData(
+                let result = try await WhiteboardPDFExport.pdfResult(
                     board: store.board(for: session.conversationId?.uuidString))
                 let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
                 let url = StorageRoot.requiredDownloadsDirectory
                     .appendingPathComponent("白板-\(stamp).pdf")
                 try result.data.write(to: url)
-                exportStatus = "已存到下载目录 ✓（\(result.pages) 页）"
+                if result.complete {
+                    exportStatus = "已存到下载目录 ✓（\(result.pages) 页）"
+                } else {
+                    var notes: [String] = []
+                    if result.truncated { notes.append("内容超长已截断（12,000pt 上限）") }
+                    if !result.warnings.isEmpty { notes.append("\(result.warnings.count) 个块渲染失败") }
+                    exportStatus = "已导出但可能不完整（\(result.pages) 页）：" + notes.joined(separator: "；")
+                }
             } catch {
                 exportStatus = "导出失败：\(error.localizedDescription)"
             }

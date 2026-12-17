@@ -11,7 +11,8 @@ struct SyncStatusIndicator: View {
             return false
         }()
         return SyncHealth.derive(signedIn: signedIn, syncing: store.isSyncing,
-                                 hasError: store.lastError != nil)
+                                 hasError: store.lastError != nil,
+                                 failedDomains: store.failureCount)
     }
 
     private var color: Color {
@@ -28,6 +29,9 @@ struct SyncStatusIndicator: View {
     private var helpText: String {
         if store.needsSecretMigration {
             return String(localized: "Sync paused — click to re-authorize")
+        }
+        if health == .error, store.failureCount > 0, store.lastError == nil {
+            return String(localized: "\(store.failureCount) sync domain(s) need attention — click to review")
         }
         return health.title + " · 点击打开同步设置"
     }

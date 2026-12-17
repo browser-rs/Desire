@@ -30,6 +30,7 @@ struct MultiTrackEditorView: View {
     @State private var showMulticam = false
     /// 轨道混音方案面板（v0.9.30 ⑤-1）。
     @State private var showMixSnapshots = false
+    @State private var showParity = false
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
@@ -111,6 +112,9 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showMulticam) {
             MulticamSheet(store: store)
+        }
+        .sheet(isPresented: $showParity) {
+            VideoParitySheet(store: store)
         }
         .sheet(isPresented: $showMixSnapshots) {
             VideoMixSnapshotsSheet(store: store)
@@ -1225,6 +1229,11 @@ struct MultiTrackEditorView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(appAccent)
                 .help(String(localized: "Show in Finder"))
+                Button(String(localized: "Check Parity")) { showParity = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .accessibilityIdentifier("video.export.parity.open")
+                    .help(String(localized: "Compare the export with export-equivalent frames and loudness"))
             case .failed:
                 VideoExportStatusView(failure: store.lastExportFailure,
                                       destination: store.lastExportDestination,

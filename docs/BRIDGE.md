@@ -497,6 +497,34 @@ curl -s "$B/panel/snapshot?name=sitecontrols&pageEditCount=2"  # v0.9.22：pageE
 curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板（工具栏的 sheet；只能开，关闭在界面里）
 ```
 
+## v0.9.34 新增/扩展
+
+```bash
+# B-05 同步失败分类与逐域重试（/sync/status 逐域新增 failure 对象；lastConflictResolutionError）
+curl -s $B/sync/status
+curl -s -X POST $B/sync/retry -d '{"domain":"bookmarks"}'
+
+# F-04 DPP Studio 只读校验与目标预览（零页面写；highlight 默认 false）
+curl -s -X POST $B/dpp/studio/validate -d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'
+curl -s -X POST $B/dpp/studio/preview  -d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'
+
+# A-03/A-04 上下文/压缩/归档/成本实时状态 + 预算内恢复
+curl -s $B/agent/context
+curl -s $B/agent/archive
+curl -s -X POST $B/agent/archive/restore -d '{}'
+curl -s -X POST $B/agent/archive/restore -d '{"mode":"all","allowOverBudget":true}'
+
+# W-05 研究简报证据/时间/回读（/research/briefs/state 新增 evidence；列表含 coverage/readback）
+curl -s "$B/research/briefs/state?id=<uuid>"
+
+# V-01 VideoPro 导出等价抽帧+响度对照（默认对比最近成功导出；显式 destination 可对旧文件）
+curl -s -X POST $B/video/edit -d '{"action":"parity","maxMeanAbsDiff":6,"maxAudioDeltaDB":1}'
+curl -s -X POST $B/video/edit -d '{"action":"parity","destination":"/tmp/old.mp4","times":[0.5,1.0]}'
+```
+
+快照：`syncfailures`、`dppstudiovalidation`、`dppstudiopreview`、`contextcompaction`、
+`archiverestore`、`videoparity`。
+
 ## 注意事项
 
 - 窗口级命令（`/command`）遵循 key-window 语义：app 必须处于激活状态。

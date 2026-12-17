@@ -3195,6 +3195,83 @@
           "timeout": 480
         }
       ]
+    },
+    "sync-failure-nextstep": {
+      "what": "同步失败结构化分类/下一步/逐域重试/截图（B-05）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sync-failure-nextstep-e2e.py"
+          ]
+        }
+      ]
+    },
+    "dpp-studio-preview": {
+      "what": "DPP Studio 只读校验/目标预览/verifiedAt 诚实（F-04）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-studio-preview-e2e.py"
+          ]
+        }
+      ]
+    },
+    "context-continuity": {
+      "what": "压缩/归档连续 + 预算恢复 + 成本/归档用量（A-03/A-04）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/context-continuity-e2e.py"
+          ]
+        }
+      ]
+    },
+    "research-evidence": {
+      "what": "研究简报证据/时间/失败来源/回读（W-05）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/research-evidence-e2e.py"
+          ]
+        }
+      ]
+    },
+    "video-parity": {
+      "what": "VideoPro 预览/导出对齐证据（V-01）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-parity-e2e.py"
+          ]
+        }
+      ]
+    },
+    "image-object-preservation": {
+      "what": "ImagePro 对象保持/裁切蒙版/缩放导出（I-03）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-object-preservation-e2e.py"
+          ]
+        }
+      ]
+    },
+    "office-preservation": {
+      "what": "Markdown/白板产物保持与回读（O-06）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-preservation-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

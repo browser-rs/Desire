@@ -202,7 +202,14 @@ final class VideoEditorStore: ObservableObject {
     @Published private(set) var lastExportFailure: VideoExportDiagnosisCore.Failure?
     @Published private(set) var lastExportDestination: URL?
     @Published private(set) var lastExportVerified = false
+    @Published private(set) var lastParity: VideoParityCore.Report?
     private(set) var lastExportObservation: VideoExportDiagnosisCore.Verification.Observation?
+    /// 最近一次成功导出的不可变上下文（仅内存；重启后无上下文）。
+    private var lastExportFingerprint: Data?
+    private var lastExportPresetName: String?
+    private var lastExportTargetHeight: Double?
+    private var lastExportAudioOnly = false
+    private var lastParityRunning = false
 
     private struct ExportRetryContext {
         let project: TimelineCore.Project
@@ -3276,6 +3283,8 @@ final class VideoEditorStore: ObservableObject {
         lastExportDestination = destination
         lastExportVerified = false
         lastExportObservation = nil
+        lastParity = nil
+        lastExportFingerprint = nil
         exportTask = Task { [weak self] in
             do {
                 let result = try await VideoExportAttempt.run(
@@ -3296,6 +3305,11 @@ final class VideoEditorStore: ObservableObject {
                     self?.lastExportObservation = result.observation
                     self?.lastExportDestination = result.destination
                     self?.lastExportRetry = nil
+                    self?.lastParity = nil
+                    self?.lastExportFingerprint = Self.projectFingerprint(project)
+                    self?.lastExportPresetName = preset?.name
+                    self?.lastExportTargetHeight = targetHeight
+                    self?.lastExportAudioOnly = audioOnly
                     self?.exportState = .done(result.destination)
                     if let self, !self.exportHistory.contains(result.destination) {
                         self.exportHistory.insert(result.destination, at: 0)
@@ -3364,6 +3378,77 @@ final class VideoEditorStore: ObservableObject {
                 report["videoHeight"] = size.height
             }
         }
+        report["lastParity"] = lastParity.map { VideoParityCore.bridgeJSON($0) } ?? NSNull()
+        report["canParity"] = lastExportVerified && lastExportDestination != nil
+            && lastExportFingerprint != nil
+        return report
+    }
+
+    nonisolated static func projectFingerprint(_ project: TimelineCore.Project) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(project)
+    }
+
+    /// 运行导出对齐检查（v0.9.34 V-01，opt-in；不阻断/不修改导出）。
+    /// destination 缺省用最近一次成功导出；若当前工程相对导出时已改动返回
+    /// `stale-export`，不拿旧输出做误导性对比。
+    func runParityCheck(destination explicitDestination: URL? = nil,
+                        times: [Double]? = nil,
+                        maxMeanAbsDiff: Double? = nil,
+                        maxAudioDeltaDB: Double? = nil,
+                        includeAudio: Bool = true) async throws -> VideoParityCore.Report {
+        guard !lastParityRunning else {
+            throw VideoParityCore.VideoParityError.invalidQuery
+        }
+        lastParityRunning = true
+        defer { lastParityRunning = false }
+        var thresholds = VideoParityCore.Thresholds()
+        if let maxMeanAbsDiff { thresholds.maxMeanAbsDiff = maxMeanAbsDiff }
+        if let maxAudioDeltaDB { thresholds.maxAudioDeltaDB = maxAudioDeltaDB }
+        thresholds = try thresholds.validated()
+
+        let destination: URL
+        let context: String
+        if let explicitDestination {
+            destination = explicitDestination
+            context = "explicit-destination"
+            guard FileManager.default.fileExists(atPath: destination.path) else {
+                throw VideoParityCore.VideoParityError.outputUnreadable
+            }
+        } else {
+            guard lastExportVerified, let dest = lastExportDestination,
+                  let fingerprint = lastExportFingerprint else {
+                throw VideoParityCore.VideoParityError.noExport
+            }
+            guard let current = Self.projectFingerprint(project), current == fingerprint else {
+                throw VideoParityCore.VideoParityError.staleExport
+            }
+            destination = dest
+            context = "last-export"
+        }
+        let preset = (lastExportPresetName ?? selectedExportPresetName).isEmpty
+            ? nil
+            : VideoExportPresetStore.shared.preset(named: lastExportPresetName ?? selectedExportPresetName)
+        let targetHeight = lastExportFingerprint != nil ? lastExportTargetHeight : exportTargetHeight
+        let audioOnly = lastExportFingerprint != nil ? lastExportAudioOnly : exportAudioOnly
+        let expectedDuration = VideoExportVerification.expected(
+            project: project, preset: preset, targetHeight: targetHeight,
+            forceAudioOnly: audioOnly, range: nil).durationSeconds
+        let sampleTimes = try VideoParityCore.validatedTimes(times, duration: expectedDuration)
+        let sourcePaths = Set(project.tracks.flatMap(\.clips).compactMap { $0.sourceURL?.path })
+        let usedProxy = lastPreviewSources.contains { !sourcePaths.contains($0) }
+        let preview = VideoParityService.PreviewInfo(
+            usedProxy: usedProxy,
+            width: Int(lastPreviewRenderSize.width.rounded()),
+            height: Int(lastPreviewRenderSize.height.rounded()),
+            frameRate: Double(project.canvas?.frameRate ?? 30))
+        let report = try await VideoParityService.run(
+            project: project, destination: destination, preset: preset,
+            targetHeight: targetHeight, forceAudioOnly: audioOnly,
+            times: sampleTimes, thresholds: thresholds, includeAudio: includeAudio,
+            preview: preview, context: context, stale: false)
+        lastParity = report
         return report
     }
 
@@ -3388,6 +3473,11 @@ final class VideoEditorStore: ObservableObject {
         lastExportVerified = true
         lastExportObservation = observation
         lastExportRetry = nil
+        lastParity = nil
+        lastExportFingerprint = Self.projectFingerprint(project)
+        lastExportPresetName = selectedExportPresetName.isEmpty ? nil : selectedExportPresetName
+        lastExportTargetHeight = exportTargetHeight
+        lastExportAudioOnly = exportAudioOnly
     }
 
     /// 命令/桥直接导出失败/取消后的诊断记录。

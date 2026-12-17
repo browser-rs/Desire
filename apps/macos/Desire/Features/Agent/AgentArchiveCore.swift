@@ -152,12 +152,32 @@ enum ArchiveRestoreError: LocalizedError, Equatable {
     case noConversation
     case noArchive
     case writeFailed
+    case staleSelection
+    case noRoom
+    case restoreOverBudget
+
+    var code: String {
+        switch self {
+        case .noConversation: "no-conversation"
+        case .noArchive: "archive-empty"
+        case .writeFailed: "write-failed"
+        case .staleSelection: "stale-selection"
+        case .noRoom: "no-room"
+        case .restoreOverBudget: "restore-over-budget"
+        }
+    }
 
     var errorDescription: String? {
         switch self {
         case .noConversation: String(localized: "No active conversation")
         case .noArchive: String(localized: "No archived turns for this conversation")
         case .writeFailed: String(localized: "Could not write the archive backup")
+        case .staleSelection:
+            CompactionContinuityCore.RestorePlanError.staleSelection.message
+        case .noRoom:
+            CompactionContinuityCore.RestorePlanError.noRoom.message
+        case .restoreOverBudget:
+            CompactionContinuityCore.RestorePlanError.restoreOverBudget.message
         }
     }
 }

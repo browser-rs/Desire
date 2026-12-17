@@ -9,10 +9,11 @@ nonisolated enum SyncHealth: String {
     case error
     case ok
 
-    static func derive(signedIn: Bool, syncing: Bool, hasError: Bool) -> SyncHealth {
+    static func derive(signedIn: Bool, syncing: Bool, hasError: Bool,
+                       failedDomains: Int = 0) -> SyncHealth {
         if !signedIn { return .signedOut }
         if syncing { return .syncing }
-        if hasError { return .error }
+        if hasError || failedDomains > 0 { return .error }
         return .ok
     }
 

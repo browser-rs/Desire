@@ -46,7 +46,11 @@ enum WhiteboardPPTXExport {
             let indent = raw.prefix { $0 == " " }.count / 2
             bullets.append(.init(level: min(3, indent), text: text))
         }
-        if title.isEmpty, let first = bullets.first?.text { title = first }
+        if title.isEmpty, let first = bullets.first?.text {
+            // v0.9.34 O-06：提升为页标题后不再把同一条当 bullet 重复一次。
+            title = first
+            bullets.removeFirst()
+        }
         return PresentationDeck.Slide(title: title, bullets: bullets, notes: [],
                                       imageData: nil, imageExtension: nil,
                                       imageWidth: nil, imageHeight: nil)
@@ -54,15 +58,17 @@ enum WhiteboardPPTXExport {
 
     /// 表格 → 文本页：首行（或块标题）当页标题，其余行逐条成要点。
     static func tableSlide(for block: WhiteboardBlock) -> PresentationDeck.Slide {
-        let rows = block.content.components(separatedBy: "\n").filter { raw in
-            let trimmed = raw.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return false }
-            let stripped = trimmed.filter { !$0.isWhitespace && $0 != "|" }
-            return !(stripped.isEmpty || stripped.allSatisfy { $0 == "-" || $0 == ":" })
-        }.map { row in
-            row.split(separator: "|", omittingEmptySubsequences: true)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .joined(separator: " · ")
+        let lines = block.content.components(separatedBy: "\n").filter {
+            !$0.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        var rows: [String] = []
+        if let table = MarkdownTableCore.parse(lines: lines) {
+            let matrix = [table.header] + table.rows
+            rows = matrix.map { $0.joined(separator: " · ") }
+        } else {
+            rows = lines.map { line in
+                MarkdownTableCore.splitCells(line).joined(separator: " · ")
+            }
         }
         var title = block.title ?? ""
         var body = rows

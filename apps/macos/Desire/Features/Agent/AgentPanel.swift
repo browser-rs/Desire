@@ -36,7 +36,17 @@ struct AgentPanel: View {
     private var costChipText: String {
         let usage = store.conversationUsage
         let tokens = AgentUsage.formatTokens(usage.totalTokens)
-        return usage.formattedUSD.map { "\(tokens) · \($0)" } ?? tokens
+        let summary = AgentCostPresentationCore.summary(for: usage)
+        switch summary.state {
+        case .known:
+            if let total = summary.formattedTotal { return "\(tokens) · \(total)" }
+            return tokens
+        case .partial:
+            let known = summary.formattedKnown.map { " \($0)" } ?? ""
+            return "\(tokens) · " + String(localized: "Partial pricing") + known
+        case .unknown:
+            return "\(tokens) · " + String(localized: "Price not set")
+        }
     }
 
     /// 发送前预演：token 常显；金额只在输入单价已知时显示（只估输入）。
@@ -213,7 +223,11 @@ struct AgentPanel: View {
             AgentArchiveSheet(
                 conversationTitle: store.conversationTitle ?? "",
                 initialMessages: store.archivedMessages() ?? [],
-                onRestore: { store.restoreArchivedMessages() },
+                liveMessages: store.messages,
+                budgetChars: store.effectiveContextBudget,
+                onRestore: { ids, allowOverBudget in
+                    store.applyArchiveRestore(ids: ids, allowOverBudget: allowOverBudget)
+                },
                 onClear: { store.clearArchivedMessages() }
             )
         }
@@ -707,6 +721,21 @@ struct AgentPanel: View {
 
             sessionDirectiveBar
             contextPackBar
+            if store.costBudgetUnknownForCurrentModel {
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9))
+                    Text(String(localized: "Cost guard inactive: current model has no price. Tokens are still recorded."))
+                        .font(.caption2)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.orange)
+                .contentColumnWidth(contentMaxWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 12)
+                .padding(.top, 2)
+                .accessibilityIdentifier("agent.cost.budget.unenforced")
+            }
             if let estimate = store.costPreflight(for: inputText) {
                 HStack(spacing: 4) {
                     Image(systemName: "function")
@@ -800,7 +829,7 @@ struct AgentPanel: View {
                 voiceManager: voiceManager,
                 modelMenu: AnyView(AgentModelMenu(store: store, preference: store.preference)),
                 thinkingMenu: AnyView(AgentThinkingMenu(preference: store.preference)),
-                contextChip: AnyView(AgentContextChip(store: store)),
+                contextChip: AnyView(AgentContextChip(store: store, onOpenArchive: { showArchive = true })),
                 fullAccessPill: AnyView(AgentFullAccessPill(store: store)),
                 onSessionDirective: {
                     directiveDraft = store.activeDirective ?? ""

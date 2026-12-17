@@ -48,7 +48,7 @@ final class BoardRenderService: NSObject, WKNavigationDelegate {
 
     private func key(_ spec: WhiteboardSpec, width: CGFloat) -> String {
         let body = spec.title + "\u{1f}" + spec.blocks.map {
-            "\($0.type)\u{1f}\($0.title ?? "")\u{1f}\($0.content)"
+            "\($0.type)\u{1f}\($0.title ?? "")\u{1f}\($0.content)\u{1f}\($0.height ?? -1)"
         }.joined(separator: "\u{1e}")
         return body.sha256Base36() + "@\(Int(width))"
     }

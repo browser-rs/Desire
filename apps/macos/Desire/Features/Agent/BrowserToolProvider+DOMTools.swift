@@ -977,17 +977,41 @@ extension BrowserToolProvider {
                 return Self.fail("No valid blocks (type must be mermaid | chart | note | table | image; image needs a data:image/ URI)")
             }
             let title = titleOverride ?? (args["title"] as? String)
+            let existingBoard = store.board(for: conversationID)
             if action == "append" {
-                let existing = store.board(for: conversationID).blocks.count
+                let existing = existingBoard.blocks.count
                 guard existing + blocks.count <= WhiteboardSpec.maxBlocks else {
                     return Self.fail("Board would exceed \(WhiteboardSpec.maxBlocks) blocks (currently \(existing)) — consolidate into fewer blocks or clear it first")
                 }
                 store.append(blocks, title: title, conversationID: conversationID)
+            } else if action == "insert" {
+                // v0.9.34 O-06：insert 曾落到 else 分支把整板替换掉（Agent 路径）。
+                let existing = existingBoard.blocks.count
+                guard existing + blocks.count <= WhiteboardSpec.maxBlocks else {
+                    return Self.fail("Board would exceed \(WhiteboardSpec.maxBlocks) blocks (currently \(existing)) — consolidate into fewer blocks or clear it first")
+                }
+                var rawIndex: Int? = nil
+                if let value = args["index"] as? Int { rawIndex = value }
+                else if let value = args["index"] as? Double { rawIndex = Int(value) }
+                else if let value = args["index"] as? String { rawIndex = Int(value) }
+                let zeroBased: Int?
+                if let rawIndex {
+                    guard rawIndex >= 1, rawIndex <= existing + 1 else {
+                        return Self.fail("index \(rawIndex) out of range — use 1...\(existing + 1)")
+                    }
+                    zeroBased = rawIndex - 1
+                } else {
+                    zeroBased = nil
+                }
+                var next = existingBoard.insertingBlocks(blocks, at: zeroBased)
+                if let title, !title.isEmpty { next.title = title }
+                store.set(next, conversationID: conversationID)
             } else {
                 store.set(WhiteboardSpec(title: title ?? "白板", blocks: blocks), conversationID: conversationID)
             }
             let board = store.board(for: conversationID)
-            return "Whiteboard \(action == "append" ? "appended" : "updated"): \(blocks.count) block(s)\(skipped > 0 ? ", \(skipped) skipped" : ""), now \(board.blockListSummary()) — rendered inline in the chat (user can open the whiteboard panel to edit/export)"
+            let verb = action == "append" ? "appended" : (action == "insert" ? "inserted" : "updated")
+            return "Whiteboard \(verb): \(blocks.count) block(s)\(skipped > 0 ? ", \(skipped) skipped" : ""), now \(board.blockListSummary()) — rendered inline in the chat (user can open the whiteboard panel to edit/export)"
 
         case "networkRules":
             // 会话级拦截（0.6.6）：规则不持久化、app 退出即消失——Agent 可为

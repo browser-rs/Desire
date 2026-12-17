@@ -44,6 +44,10 @@ final class SyncStore: ObservableObject {
     private var lastAuthError: Error?
     /// 各域最近一次同步结果（ok 时间 / failed 文案）。
     @Published private(set) var domainStatus: [SyncDomain: DomainStatus] = [:]
+    /// 结构化失败记录（v0.9.34 B-05）：仅内存态，成功即清；旧字段 domainStatus 保留。
+    @Published private(set) var domainFailures: [SyncDomain: SyncFailureRecord] = [:]
+    /// 冲突解决失败提示（v0.9.34 B-05）：有值时冲突面板保留行并显示。
+    @Published private(set) var lastConflictResolutionError: String?
     /// 同步诊断（0.6.8 同步日志）：逐域累计推送条数 / 拉取条数 / LWW 冲突次数
     /// 与最近一次冲突（条目记号 = clientId 尾段 + 时间）。随 UserDefaults 持久化，
     /// 设置 → Sync 的诊断区块展示。
@@ -300,10 +304,30 @@ final class SyncStore: ObservableObject {
               !needsSecretMigration, !dirtyDomains.isEmpty else { return }
         if hadFailure {
             changeSyncDelay = min(changeSyncDelay * 2, Self.maxRetryDelaySeconds)
+            refreshNextRetryTimes()
         } else {
             changeSyncDelay = Self.changeDebounceSeconds
         }
         scheduleChangeSync(after: changeSyncDelay)
+    }
+
+    /// 自动重试下次时间只用于展示（不改变调度）；只有可自动重试的记录给时间。
+    private func refreshNextRetryTimes() {
+        let deadline = Date().addingTimeInterval(changeSyncDelay)
+        for (domain, record) in domainFailures where record.retryable {
+            domainFailures[domain] = record.withNextRetry(deadline)
+        }
+    }
+
+    /// 给 UI/桥用的当前记录：待推标记/待删数是实时派生。
+    func currentFailure(_ domain: SyncDomain) -> SyncFailureRecord? {
+        guard let stored = domainFailures[domain] else { return nil }
+        return stored.withPending(dirty: isDirty(domain),
+                                  deletes: pendingTombstoneCounts[domain] ?? 0)
+    }
+
+    var failureCount: Int {
+        SyncDomain.allCases.filter { isEnabled($0) && domainFailures[$0] != nil }.count
     }
 
     private func startNetworkMonitoring() {
@@ -696,6 +720,8 @@ final class SyncStore: ObservableObject {
         lastError = nil
         dirtyDomains = []
         domainStatus = [:]
+        domainFailures = [:]
+        lastConflictResolutionError = nil
         changeSyncTask?.cancel()
         changeSyncTask = nil
         changeSyncDelay = Self.changeDebounceSeconds
@@ -806,6 +832,92 @@ final class SyncStore: ObservableObject {
     /// 401 时刷新令牌并整体重试一次。isAuto = 定时/防抖/唤醒触发的后台轮次：
     /// 离线静默跳过，失败只落 domainStatus；手动失败才刷新全局 lastError。
     func syncNow(isAuto: Bool = false) async {
+        await performSync(isAuto: isAuto, only: nil)
+    }
+
+    /// 手动逐域重试（v0.9.34 B-05）：只走该域现有同步路径，不清本地改动，
+    /// 不自动处理冲突/登录/密钥/服务端版本问题。返回 nil 表示已尝试。
+    @discardableResult
+    func retry(domain: SyncDomain) async -> SyncFailureCore.RetryRejection? {
+        let signedIn: Bool = {
+            if case .signedIn = authState { return true }
+            return false
+        }()
+        let rejection = SyncFailureCore.retryRejection(
+            signedIn: signedIn, enabled: isEnabled(domain), syncing: isSyncing,
+            failure: currentFailure(domain), isDirty: isDirty(domain),
+            pendingDeletes: pendingTombstoneCounts[domain] ?? 0)
+        if let rejection { return rejection }
+        if needsSecretMigration || AppSecretsVault.shared.isLoading || !hasSyncKey {
+            return .retryNotApplicable
+        }
+        await performSync(isAuto: false, only: [domain])
+        return nil
+    }
+
+    private func failureRecord(domain: SyncDomain, error: Error,
+                               stage: SyncFailureCore.Stage,
+                               sessionExpired: Bool = false) -> SyncFailureRecord {
+        let input = Self.failureInput(for: error, stage: stage,
+                                      sessionExpired: sessionExpired)
+        let classified = SyncFailureCore.classify(input)
+        let previous = domainFailures[domain]
+        let attempts = (previous?.attempts ?? 0) + 1
+        return SyncFailureRecord(
+            kind: classified.kind,
+            rawMessage: error.localizedDescription,
+            at: Date(),
+            retryable: classified.autoRetry,
+            canRetryNow: classified.canRetryNow,
+            action: classified.action,
+            attempts: attempts,
+            nextRetryAt: nil,
+            pendingDirty: isDirty(domain),
+            pendingDeletes: pendingTombstoneCounts[domain] ?? 0)
+    }
+
+    nonisolated static func failureInput(for error: Error,
+                                         stage: SyncFailureCore.Stage,
+                                         sessionExpired: Bool = false) -> SyncFailureCore.Input {
+        if let api = error as? SyncAPIError {
+            switch api {
+            case .unauthorized:
+                return SyncFailureCore.Input(stage: .auth, httpStatus: 401,
+                                             isSessionExpired: true)
+            case .classified(_, let details):
+                return SyncFailureCore.Input(
+                    stage: stage, httpStatus: details.httpStatus,
+                    serverCode: details.serverCode, urlErrorCode: details.urlErrorCode,
+                    isDecodingFailure: details.isDecodingFailure,
+                    isSessionExpired: sessionExpired)
+            case .server, .network:
+                return SyncFailureCore.Input(stage: stage,
+                                             isSessionExpired: sessionExpired)
+            }
+        }
+        if error is DecodingError {
+            return SyncFailureCore.Input(stage: stage, isDecodingFailure: true)
+        }
+        if error is SyncCrypto.CryptoError {
+            return SyncFailureCore.Input(stage: .decrypt, isVaultUnreadable: true)
+        }
+        if let urlError = error as? URLError {
+            return SyncFailureCore.Input(stage: stage,
+                                         urlErrorCode: urlError.code.rawValue)
+        }
+        return SyncFailureCore.Input(stage: stage,
+                                     isSessionExpired: sessionExpired)
+    }
+
+    private func recordFailure(domain: SyncDomain, error: Error,
+                               stage: SyncFailureCore.Stage = .push,
+                               sessionExpired: Bool = false) {
+        domainFailures[domain] = failureRecord(
+            domain: domain, error: error, stage: stage,
+            sessionExpired: sessionExpired)
+    }
+
+    private func performSync(isAuto: Bool, only: Set<SyncDomain>?) async {
         if isSyncing {
             // 正在跑的轮次收集不到这批变更——结束后补排一场（见 settleAutoFollowUp）。
             scheduleChangeSync()
@@ -839,28 +951,30 @@ final class SyncStore: ObservableObject {
         defer { isSyncing = false }
         var outcome = SyncCycleOutcome()
         do {
-            outcome = try await runSyncCycle()
+            outcome = try await runSyncCycle(only: only)
         } catch SyncAPIError.unauthorized {
             // access 过期：强制刷新后整体重试一次
             keychainDelete(accessAccount)
             do {
                 _ = try await validAccessToken()
-                outcome = try await runSyncCycle()
+                outcome = try await runSyncCycle(only: only)
             } catch let refreshError as SyncAPIError {
                 if case .unauthorized = refreshError {
                     // refresh 也被服务端拒绝（吊销/轮换丢失/服务端换密钥）：
                     // 会话已死——干净登出并给出明确指引，不再每轮空转报 401。
+                    let authError = SyncAPIError.unauthorized(
+                        message: String(localized: "Sync session expired — please sign in again."))
+                    outcome = failAllEnabledDomains(authError, stage: .auth,
+                                                    sessionExpired: true, record: false)
                     handleSessionExpired()
-                    outcome = failAllEnabledDomains(
-                        String(localized: "Sync session expired — please sign in again."))
                 } else {
-                    outcome = failAllEnabledDomains(refreshError.localizedDescription)
+                    outcome = failAllEnabledDomains(refreshError, stage: .auth)
                 }
             } catch {
-                outcome = failAllEnabledDomains(error.localizedDescription)
+                outcome = failAllEnabledDomains(error, stage: .auth)
             }
         } catch {
-            outcome = failAllEnabledDomains(error.localizedDescription)
+            outcome = failAllEnabledDomains(error, stage: only == nil ? .push : .push)
         }
         if outcome.hasFailure {
             if !isAuto { lastError = outcome.errorText() }
@@ -876,10 +990,22 @@ final class SyncStore: ObservableObject {
 
     /// 令牌/主密钥级失败（影响所有启用域）：全部启用域记失败，汇总口径统一。
     private func failAllEnabledDomains(_ message: String) -> SyncCycleOutcome {
+        failAllEnabledDomains(SyncAPIError.server(message), stage: .push, record: false)
+    }
+
+    private func failAllEnabledDomains(_ error: Error,
+                                       stage: SyncFailureCore.Stage = .push,
+                                       sessionExpired: Bool = false,
+                                       record: Bool = true) -> SyncCycleOutcome {
         var outcome = SyncCycleOutcome()
+        let message = error.localizedDescription
         for adapter in domainAdapters where isEnabled(adapter.domain) {
             outcome.failed[adapter.domain] = message
             domainStatus[adapter.domain] = .failed(message)
+            if record {
+                recordFailure(domain: adapter.domain, error: error,
+                              stage: stage, sessionExpired: sessionExpired)
+            }
         }
         return outcome
     }
@@ -894,6 +1020,7 @@ final class SyncStore: ObservableObject {
         clearSyncState()
         authState = .signedOut
         domainStatus = [:]
+        domainFailures = [:]
         changeSyncTask?.cancel()
         changeSyncTask = nil
         changeSyncDelay = Self.changeDebounceSeconds
@@ -1285,12 +1412,35 @@ final class SyncStore: ObservableObject {
         dirtyDomains = Set(SyncDomain.allCases)
     }
 
+#if DEBUG
+    /// E2E 专用：注入一条结构化域失败（不访问网络/不伪造登录态）；仅 DEBUG 存在。
+    func debugSeedFailure(domain: SyncDomain, kind: SyncFailureCore.FailureKind,
+                          action: SyncFailureCore.Action, message: String,
+                          retryable: Bool, canRetryNow: Bool, attempts: Int,
+                          pendingDirty: Bool, pendingDeletes: Int,
+                          nextRetryIn: TimeInterval?) {
+        let now = Date()
+        domainFailures[domain] = SyncFailureRecord(
+            kind: kind, rawMessage: message, at: now, retryable: retryable,
+            canRetryNow: canRetryNow, action: action, attempts: max(1, attempts),
+            nextRetryAt: nextRetryIn.map { now.addingTimeInterval($0) },
+            pendingDirty: pendingDirty, pendingDeletes: pendingDeletes)
+        domainStatus[domain] = .failed(message)
+    }
+
+    func debugClearFailures() {
+        domainFailures = [:]
+        lastConflictResolutionError = nil
+    }
+#endif
+
     /// 冲突动作：useLocal = 把本地条目 LWW 戳提到现在并重推；false = 接受
     /// 服务端胜者（已在本机落地，只需移除记录）。返回 false = 无法定位本地条目。
     @discardableResult
     func resolveConflict(noteID: UUID, useLocal: Bool) -> Bool {
         guard let index = recentConflicts.firstIndex(where: { $0.id == noteID }),
               let domain = SyncDomain(rawValue: recentConflicts[index].domain) else {
+            lastConflictResolutionError = String(localized: "This conflict is no longer available.")
             return false
         }
         let note = recentConflicts[index]
@@ -1300,6 +1450,7 @@ final class SyncStore: ObservableObject {
                   let master = masterKeyBase64,
                   let localID = localID(forClientID: clientID, domain: domain, master: master) else {
                 recordConflictAudit(note, useLocal: true, result: "failed")
+                lastConflictResolutionError = String(localized: "Couldn't locate this item for Use Local. It may have been removed on this Mac.")
                 return false
             }
             // 先恢复输掉的本地内容，再把 LWW 戳提到现在（只提戳会把服务端
@@ -1339,12 +1490,14 @@ final class SyncStore: ObservableObject {
             }
             guard touched else {
                 recordConflictAudit(note, useLocal: true, result: "failed")
+                lastConflictResolutionError = String(localized: "Couldn't update this item for Use Local. It may have been removed on this Mac.")
                 return false
             }
             recordConflictAudit(note, useLocal: true, result: "applied")
         } else {
             recordConflictAudit(note, useLocal: false, result: "kept-remote")
         }
+        lastConflictResolutionError = nil
         recentConflicts.remove(at: index)
         defaults.set(try? JSONEncoder().encode(recentConflicts), forKey: Self.conflictNotesKey)
         if useLocal {
@@ -1454,29 +1607,44 @@ final class SyncStore: ObservableObject {
         }
     }
 
-    private func runSyncCycle() async throws -> SyncCycleOutcome {
+    private func runSyncCycle(only: Set<SyncDomain>? = nil) async throws -> SyncCycleOutcome {
         let token = try await validAccessToken()
         guard let master = masterKeyBase64 else {
             throw SyncCrypto.CryptoError.invalidKeyFormat
         }
         var outcome = SyncCycleOutcome()
-        // 每轮取一次能力声明（公开端点、极轻）；失败保留上次结果，不阻断同步。
-        await refreshServerCapabilities(token: token)
-        noteSkillTreeChanges()
-        if isEnabled(.whiteboard), !unsupportedDomains.contains(.whiteboard) {
+        if only == nil {
+            // 每轮取一次能力声明（公开端点、极轻）；失败保留上次结果，不阻断同步。
+            await refreshServerCapabilities(token: token)
+            noteSkillTreeChanges()
+        }
+        let includesWhiteboard = only?.contains(.whiteboard) ?? true
+        if includesWhiteboard, isEnabled(.whiteboard),
+           !unsupportedDomains.contains(.whiteboard) {
             await prepareWhiteboardImages(token: token, master: master)
         }
         for adapter in domainAdapters where isEnabled(adapter.domain) {
+            if let only, !only.contains(adapter.domain) { continue }
             if unsupportedDomains.contains(adapter.domain) {
                 let message = String(localized: "Server update required")
                 outcome.failed[adapter.domain] = message
                 domainStatus[adapter.domain] = .failed(message)
+                let previous = domainFailures[adapter.domain]
+                let classified = SyncFailureCore.classify(
+                    SyncFailureCore.Input(stage: .push, isServerUpdateRequired: true))
+                domainFailures[adapter.domain] = SyncFailureRecord(
+                    kind: classified.kind, rawMessage: message, at: Date(),
+                    retryable: classified.autoRetry, canRetryNow: classified.canRetryNow,
+                    action: classified.action, attempts: (previous?.attempts ?? 0) + 1,
+                    nextRetryAt: nil, pendingDirty: isDirty(adapter.domain),
+                    pendingDeletes: pendingTombstoneCounts[adapter.domain] ?? 0)
                 continue
             }
             do {
                 try await runDomainSync(adapter, token: token, master: master)
                 outcome.succeeded.insert(adapter.domain)
                 domainStatus[adapter.domain] = .ok(Date())
+                domainFailures.removeValue(forKey: adapter.domain)
             } catch {
                 // 401 = 令牌过期，抛给上层整体刷新重试；其余按域隔离，不阻断其他域。
                 if let syncError = error as? SyncAPIError, case .unauthorized = syncError {
@@ -1485,9 +1653,11 @@ final class SyncStore: ObservableObject {
                 let message = error.localizedDescription
                 outcome.failed[adapter.domain] = message
                 domainStatus[adapter.domain] = .failed(message)
+                recordFailure(domain: adapter.domain, error: error)
             }
         }
-        if isEnabled(.whiteboard), !unsupportedDomains.contains(.whiteboard) {
+        if includesWhiteboard, isEnabled(.whiteboard),
+           !unsupportedDomains.contains(.whiteboard) {
             await fillWhiteboardImages(token: token, master: master)
         }
         return outcome

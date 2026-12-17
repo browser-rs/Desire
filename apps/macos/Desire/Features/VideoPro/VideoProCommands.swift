@@ -455,6 +455,8 @@ enum VideoProCommands {
                 return ["ok": true, "canUndo": store.canUndo]
             case "export":
                 return try await export(body, store: store)
+            case "parity":
+                return try await parityOp(body, store: store)
             case "exportanimation":
                 return try await exportAnimationOp(body, store: store)
             case "exportframes":
@@ -751,7 +753,7 @@ enum VideoProCommands {
         "track", "mixsnapshot", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "subtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
-        "recipe", "exportsegments", "exportanimation", "exportframes",
+        "recipe", "exportsegments", "exportanimation", "exportframes", "parity",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -2899,6 +2901,48 @@ enum VideoProCommands {
             store.noteExportFailure(destination: destination, failure: failure)
             log.fault("videopro export FAILED: code=\(failure.code.rawValue, privacy: .public) stage=\(failure.stage.rawValue, privacy: .public)")
             return Self.attemptFailureResponse(failure, error: error)
+        }
+    }
+
+    // MARK: - 导出对齐证据（v0.9.34 V-01）
+
+    static func parityOp(_ body: [String: Any], store: VideoEditorStore) async throws -> [String: Any] {
+        var destination: URL? = nil
+        if let raw = (body["destination"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            destination = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        }
+        var times: [Double]? = nil
+        if let rawTimes = body["times"] {
+            guard let array = rawTimes as? [Any] else {
+                return ["ok": false, "code": "invalid-time", "error": "times must be an array of seconds"]
+            }
+            var parsed: [Double] = []
+            for item in array {
+                guard let value = Self.number(item) else {
+                    return ["ok": false, "code": "invalid-time", "error": "times must contain numbers"]
+                }
+                parsed.append(value)
+            }
+            times = parsed
+        }
+        let maxMean = Self.number(body["maxMeanAbsDiff"])
+        let maxAudio = Self.number(body["maxAudioDeltaDB"])
+        let includeAudio = body["includeAudio"] as? Bool ?? true
+        do {
+            let report = try await store.runParityCheck(
+                destination: destination, times: times,
+                maxMeanAbsDiff: maxMean, maxAudioDeltaDB: maxAudio,
+                includeAudio: includeAudio)
+            var payload = VideoParityCore.bridgeJSON(report)
+            payload["ok"] = true
+            payload["report"] = VideoParityCore.bridgeJSON(report)
+            return payload
+        } catch let error as VideoParityCore.VideoParityError {
+            return ["ok": false, "code": error.code, "error": error.message]
+        } catch {
+            return ["ok": false, "code": "reference-failed",
+                    "error": error.localizedDescription]
         }
     }
 

@@ -60,7 +60,10 @@
 | Kindle .mobi/.azw/.azw3 | 不直接开（Agent 取文；书架走 Calibre 路径） | 只读（无 DRM，仅未加密 PalmDOC/KF8 文本；HUFF/CDIC 明确报错） | — | readDocument（Rust 原生取文，回 title/author/format → Book 摘要；`document` 命令同样支持） |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |
 | JSON .json/.jsonl/.ndjson/.geojson | JSON 查看器（语法着色） | 格式化/压缩/键排序后保存（.bak） | → csv/xlsx/md/txt | formatJSON |
-| Markdown .md/.markdown | Markdown 工作台（预览/表格/代码块/大纲侧栏） | 可编辑，原子写 + `.md.bak` | → docx/rtf/html/pdf/txt（A4 分页） | writeFile / editFile（文本级） |
+| Markdown .md/.markdown | Markdown 工作台（预览/表格/代码块/大纲侧栏；v0.9.34 共享表格语义：转义 `\|`、行内代码内竖线、空单元格、对齐；无分隔行不再误判表格；行内代码内强调/链接不替换；围栏语言 class） | 可编辑，原子写 + `.md.bak` | → docx/rtf/html/pdf/txt（v0.9.34 显式源类型，不再用 `<h/<p/<ul` 子串猜 HTML；本地相对图片在文档目录内嵌为 data URI（单图 20MB/总量 64MB 上限，缺失/越界/超限给出 warning）；PDF 打印样式 `pre-wrap`/避切；A4 几何切片且分页边界披露；DOCX/RTF 结构受系统 textutil 能力边界） | writeFile / editFile（文本级）；导出经 `MarkdownExportCore`（显式源类型/资源嵌入/回读） |
+| 白板 `.board` / 面板白板 | 结构化有序块（mermaid/chart/note/table/image/flow/mindmap，≤60 块）、评论（≤200）、`desire-board/1`；v0.9.34 `.board` 导入保留评论/schema/块 UUID（追加保留原块与原评论，带走导入块绑定评论与整板评论） | 面板/桥编辑、Agent 工具（v0.9.34 `insert` 按 1-based index 插入并保留原块，越界/超限拒绝） | → HTML（可见板标题 + note Markdown + 共享表格解析；评论可选附录）、Markdown（表格规范序列化/图片 data URI）、PDF（整板栅格 A4 切片；v0.9.34 渲染错误/12k 高度截断显式 `complete=false/truncated`）、PPTX（文本/图片页；v0.9.34 共享表格解析、首 bullet 不再重复为标题）、PNG；`.board` 导出含评论 | 桥 `/whiteboard`、`/whiteboard/export`（png/pptx）；`insert` 与桥等价 |
+
+**v0.9.34 办公产物边界**：Markdown DOCX/RTF 走系统 `textutil`——标题/正文/链接与本地图片的实际保留以回读结果为边界，缺失/超限资源在导出 warnings 可见（不静默丢图）；PDF 仍是 WebView 渲染 + A4 几何切片（非文本框/分页重排），长表/代码块可能跨页；白板 PDF 仍为栅格整板切片（不宣称可搜索文本），渲染错误/超 12,000pt 截断会显式标记；PPTX 白板仍为大纲文本/图片页（非完整表格样式）。
 
 **JSON 工作台**：查看器工具条可直接切换格式化 / 压缩 / 键排序 / 缩进档位；
 状态条显示字节数、行数、合法性；解析失败显示行号列号并在顶部告警条给出原因。

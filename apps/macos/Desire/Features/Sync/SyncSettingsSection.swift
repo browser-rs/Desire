@@ -374,6 +374,7 @@ struct SyncSettingsSection: View {
     @ViewBuilder
     private func signedIn(_ account: String) -> some View {
         syncSection(account)
+        SyncFailuresSection(store: store, onOpenConflicts: { showsConflicts = true })
         keySection
         passwordSection
         categoriesSection
@@ -952,6 +953,13 @@ private struct ConflictDetailsSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let error = store.lastConflictResolutionError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("sync.conflict.error")
+            }
             List(store.recentConflicts) { note in
                 HStack(spacing: 8) {
                     Text(domainName(note.domain))

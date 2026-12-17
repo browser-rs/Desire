@@ -96,8 +96,17 @@ struct UsageStats {
         var modelBuckets: [String: ModelBucket] = [:]
         var perfSamples: [String: [(Double, Double)]] = [:]
 
+        func dateFromDayKey(_ key: String) -> Date {
+            let parts = key.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3,
+                  let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+            else { return calendar.startOfDay(for: Date()) }
+            return date
+        }
+
         for conversation in conversations {
-            guard !conversation.messages.isEmpty else { continue }
+            guard !conversation.messages.isEmpty
+                    || !(conversation.compactedUsage?.isEmpty ?? true) else { continue }
             stats.conversations += 1
             if let first = conversation.messages.first?.createdAt,
                let last = conversation.messages.last?.createdAt {
@@ -165,6 +174,49 @@ struct UsageStats {
                 for record in bypass {
                     attribute(record.promptTokens, record.completionTokens, key: modelKey(record.model))
                 }
+            }
+            // 已归档轮次用量（v0.9.34 A-04）：压缩后 token/费用/日预算不回退；
+            // 恢复消息时 AgentSessionStore 已从账本扣回，故这里不会双计。
+            if let ledger = conversation.compactedUsage, !ledger.isEmpty {
+                for entry in ledger.entries {
+                    let prompt = entry.promptTokens
+                    let completion = entry.completionTokens
+                    guard prompt > 0 || completion > 0 || entry.cachedPromptTokens > 0 else { continue }
+                    let day = dateFromDayKey(entry.dayKey)
+                    let key = entry.model.isEmpty ? subagentModelKey : entry.model
+                    let tokens = prompt + completion
+                    if tokens > 0 {
+                        stats.totalTokens += tokens
+                        stats.promptTokens += prompt
+                        stats.completionTokens += completion
+                        let cached = min(prompt, entry.cachedPromptTokens)
+                        if cached > 0 {
+                            stats.cachedPromptTokens += cached
+                            modelBuckets[key, default: ModelBucket()].cached += cached
+                        }
+                        buckets[day, default: DayBucket()].tokens += tokens
+                        buckets[day, default: DayBucket()].byModel[key, default: 0] += tokens
+                        modelBuckets[key, default: ModelBucket()].tokens += tokens
+                        modelBuckets[key, default: ModelBucket()].prompt += prompt
+                        modelBuckets[key, default: ModelBucket()].completion += completion
+                        if let known = price(key == subagentModelKey ? nil : key),
+                           let amount = known.cost(promptTokens: prompt, completionTokens: completion) {
+                            stats.cost = (stats.cost ?? 0) + amount
+                            buckets[day, default: DayBucket()].cost += amount
+                            modelBuckets[key, default: ModelBucket()].cost += amount
+                        } else {
+                            stats.unpricedTokens += tokens
+                            buckets[day, default: DayBucket()].unpriced = true
+                            modelBuckets[key, default: ModelBucket()].unpriced = true
+                        }
+                    }
+                }
+                for (dayKey, turns) in ledger.turnsByDay where turns > 0 {
+                    let day = dateFromDayKey(dayKey)
+                    stats.turns += turns
+                    buckets[day, default: DayBucket()].turns += turns
+                }
+                stats.bypassTokens += ledger.bypassTokens
             }
         }
 

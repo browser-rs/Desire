@@ -205,6 +205,15 @@ enum CostBudgetMonitor {
                     "limit": evaluation.limit,
                     "percent": evaluation.percent]
         }
+        let sessionSummary = AgentScheduler.shared.deliveryTarget?.conversationCostSummary
+        let currentModelUnpriced = sessionSummary?.state != .known
+            || sessionSummary == nil
+        let state = AgentCostPresentationCore.budgetState(
+            dailyLimit: budget.daily, monthlyLimit: budget.monthly,
+            day: costs?.day, month: costs?.month,
+            hasToday: costs?.hasToday ?? false, hasMonth: costs?.hasMonth ?? false,
+            currentModelUnpriced: currentModelUnpriced && budget.isConfigured)
+        let unpricedModels = sessionSummary?.unpricedModels ?? []
         return [
             "dailyLimit": budget.daily,
             "monthlyLimit": budget.monthly,
@@ -216,6 +225,11 @@ enum CostBudgetMonitor {
                                       unknown: (costs?.hasMonth ?? false) && monthEvaluation == nil),
             "blocked": blockedHit.map { ["scope": $0.scope.rawValue,
                                          "spent": $0.spent, "limit": $0.limit] } ?? NSNull(),
+            "state": state.rawValue,
+            "unknown": state == .unknownUnenforced,
+            "unpricedModels": unpricedModels,
+            "unpricedTokens": sessionSummary?.unpricedTokens ?? 0,
+            "costState": (sessionSummary?.state ?? .unknown).rawValue,
             "dayKey": CostBudgetCore.dayKey(now),
             "monthKey": CostBudgetCore.monthKey(now),
             "alerts": alerts.sorted(),

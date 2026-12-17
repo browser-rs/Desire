@@ -15,29 +15,29 @@ enum WhiteboardHTMLExport {
     /// `|` 分割、全分隔线行（`| --- | :---: |` 形态）跳过——0.7.1 走查
     /// 实测分隔线曾被当数据行渲染（文档声称跳过但实现缺失）。
     static func markdownTableHTML(_ content: String) -> String {
-        let rows = content.components(separatedBy: "\n").filter {
+        // v0.9.34 O-06：与 Markdown/PPTX 共用表格解析（转义竖线/空单元/对齐）。
+        let lines = content.components(separatedBy: "\n").filter {
             !$0.trimmingCharacters(in: .whitespaces).isEmpty
         }
-        guard !rows.isEmpty else { return "" }
-        func isSeparator(_ row: String) -> Bool {
-            // 去掉全部空白（含管道间空格）再判：`| --- | :---: |` → `------:`
-            let stripped = row.filter { !$0.isWhitespace && $0 != "|" }
-            return !stripped.isEmpty && stripped.allSatisfy { $0 == "-" || $0 == ":" }
+        guard let table = MarkdownTableCore.parse(lines: lines) else {
+            return "<pre class='src'>\(esc(content))</pre>"
         }
-        var out = "<table>"
-        var headerDone = false
-        for row in rows {
-            if isSeparator(row) { continue }
-            let cells = row.split(separator: "|", omittingEmptySubsequences: true)
-                .map { "<td>\(esc($0.trimmingCharacters(in: .whitespaces)))</td>" }
-                .joined()
-            let tag = headerDone ? "td" : "th"
-            headerDone = true
-            let wrapped = cells.replacingOccurrences(of: "<td>", with: "<\(tag)>")
-                .replacingOccurrences(of: "</td>", with: "</\(tag)>")
-            out += "<tr>\(wrapped)</tr>"
+        func alignStyle(_ alignment: String) -> String {
+            alignment == "none" ? "" : " style='text-align:\(alignment)'"
         }
-        out += "</table>"
+        var out = "<table><thead><tr>"
+        for (i, cell) in table.header.enumerated() {
+            let a = i < table.alignments.count ? alignStyle(table.alignments[i]) : ""
+            out += "<th\(a)>\(MarkdownHTMLCore.inline(cell))</th>"
+        }
+        out += "</tr></thead><tbody>"
+        for row in table.rows {
+            out += "<tr>" + row.enumerated().map { i, cell in
+                let a = i < table.alignments.count ? alignStyle(table.alignments[i]) : ""
+                return "<td\(a)>\(MarkdownHTMLCore.inline(cell))</td>"
+            }.joined() + "</tr>"
+        }
+        out += "</tbody></table>"
         return out
     }
 
@@ -117,15 +117,15 @@ enum WhiteboardHTMLExport {
             out += flowHTML(block.content)
         case WhiteboardBlock.Kind.mindmap:
             out += mindmapHTML(block.content)
-        default: // note
-            out += "<p class='note'>\(esc(block.content))</p>"
+        default: // note — 与预览共用 Markdown 子集渲染
+            out += "<div class='note'>\(MarkdownHTMLCore.html(block.content))</div>"
         }
         out += "</section>"
         return out
     }
 
     /// 整板 HTML 文档。
-    static func document(for spec: WhiteboardSpec) -> String {
+    static func document(for spec: WhiteboardSpec, includeComments: Bool = false) -> String {
         let body: String
         if spec.blocks.isEmpty {
             body = "<p class='empty'>（白板为空）</p>"
@@ -133,6 +133,13 @@ enum WhiteboardHTMLExport {
             body = spec.blocks.map { blockHTML($0) }.joined(separator: "\n")
         }
         let title = esc(spec.title)
+        var commentsHTML = ""
+        if includeComments, let comments = spec.comments, !comments.isEmpty {
+            commentsHTML = "<section class='comments'><h2>Comments</h2>"
+                + WhiteboardComment.ordered(comments).map { c in
+                    "<p><strong>\(esc(c.author))</strong> · \(esc(c.text))</p>"
+                }.joined() + "</section>"
+        }
         return """
         <!DOCTYPE html>
         <html lang="zh-Hans">
@@ -163,7 +170,9 @@ enum WhiteboardHTMLExport {
           .empty { color: #8a7f6f; }
         </style>
         </head><body>
+        <h1>\(title)</h1>
         \(body)
+        \(commentsHTML)
         </body></html>
         """
     }

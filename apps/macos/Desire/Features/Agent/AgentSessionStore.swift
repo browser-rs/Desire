@@ -113,6 +113,12 @@ class AgentSessionStore: ObservableObject {
     @Published var conversationId: UUID?
     /// 当前会话伴生归档条数（缓存；恢复/清理/加载/归档时更新）。
     @Published private(set) var archiveCount: Int = 0
+    /// 最近一次持久压缩记录（v0.9.34 A-03；元数据，不含正文）。
+    @Published private(set) var lastCompaction: CompactionRecord?
+    /// 已归档轮次用量账本（v0.9.34 A-04；按日+模型 token，不存 USD）。
+    @Published private(set) var compactedUsage: UsageLedger?
+    /// 最近一次 finalizeDigest 是否真的拿到了语义摘要（A-03 记录用）。
+    private var lastDigestWasSemantic = false
     /// 会话级临时指令（内存镜像；持久化在 Conversation.directive）。
     /// 切会话时由 loadConversation 路径刷新。
     @Published private(set) var activeDirective: String?
@@ -673,7 +679,20 @@ class AgentSessionStore: ObservableObject {
     /// 与轨迹页/桥端点**同一套算法**（`AgentUsage.of`），所以"面板上显示的"和
     /// "导出的轨迹里的"永远不会是两个数。没填单价 → 只有 token、没有金额。
     var conversationUsage: AgentUsage {
-        AgentUsage.of(messages, price: preference.usagePrice(for:))
+        AgentUsage.of(messages, ledger: compactedUsage,
+                      price: preference.usagePrice(for:))
+    }
+
+    /// 当前会话费用状态（v0.9.34 A-04）：已知/部分/未知 + 未定价模型。
+    var conversationCostSummary: AgentCostPresentationCore.CostSummary {
+        AgentCostPresentationCore.summary(for: conversationUsage)
+    }
+
+    /// 已配置成本预算但当前模型未定价：守卫无法硬停，UI 必须明示。
+    var costBudgetUnknownForCurrentModel: Bool {
+        let budget = CostBudgetMonitor.budget()
+        guard budget.isConfigured else { return false }
+        return preference.usagePrice(for: preference.model) == nil
     }
 
     /// 发送前成本预演（v0.9.10 ②-1）：只读本地字符账/校准，不发请求。
@@ -1106,8 +1125,10 @@ class AgentSessionStore: ObservableObject {
         let carried = ContextCompaction.carriedCompactionNotes(
             from: dropped, marker: Self.compactedHistoryMarker)
         var digest = mechanical ?? ""
+        lastDigestWasSemantic = false
         if let semantic = await generateSemanticDigest(dropped: dropped) {
             digest = semantic
+            lastDigestWasSemantic = true
         }
         // 保留工件（v0.9.18 ②-1）：路径/URL/ID 独立于摘要附在末尾；语义摘要
         // 可能漏掉它们，机械摘要从来不提。只回计数到 UI/桥，原文随摘要进请求。
@@ -1130,8 +1151,10 @@ class AgentSessionStore: ObservableObject {
     @discardableResult
     /// preservationHint（v0.8.71）：用户经 /compact 的保留指令（"保留所有
     /// 路径"）——并入语义摘要提示词，让摘要按用户要求侧重保留。
-    func compactNow(target: Int? = nil, preservationHint: String? = nil) async -> Int {
+    func compactNow(target: Int? = nil, preservationHint: String? = nil,
+                    trigger: String = "auto") async -> Int {
         let targetBudget = max(20_000, target ?? Int(Double(effectiveContextBudget) * 0.6))
+        let beforeChars = CompactionContinuityCore.estimatedChars(messages)
         var snapshot = messages
 
         // **Tier 1 微压缩**（批 B）：保留窗（最近 2 个用户块）之外的超长工具
@@ -1145,8 +1168,17 @@ class AgentSessionStore: ObservableObject {
             archiveDroppedTurns(collapsedResults)
             messages = tier1
             snapshot = tier1
+            compactedUsage = UsageLedgerCore.adding(
+                messages: collapsedResults, to: compactedUsage ?? UsageLedger())
             updateContextFraction(force: true)
             if !ContextCompaction.estimatedSentTotal(snapshot, budget: targetBudget).dropped {
+                lastCompaction = CompactionRecord(
+                    at: Date(),
+                    trigger: CompactionContinuityCore.normalizedTrigger(trigger),
+                    targetBudget: targetBudget, beforeChars: beforeChars,
+                    afterChars: CompactionContinuityCore.estimatedChars(messages),
+                    keptCount: messages.count, droppedCount: collapsedResults.count,
+                    digestSource: "mechanical", retentionCount: lastRetentionCount)
                 saveCurrentConversation()
                 Log.agent.info("conversation tier-1 compacted: \(collapsedResults.count) tool outputs collapsed, \(saved) chars saved (target \(targetBudget))")
                 return collapsedResults.count
@@ -1170,12 +1202,24 @@ class AgentSessionStore: ObservableObject {
         // ArchiveGC 容量护栏 10MB，判定纯逻辑在 ArchiveGC）。
         archiveDroppedTurns(dropped)
         messages = [note] + kept
+        compactedUsage = UsageLedgerCore.adding(
+            messages: dropped, to: compactedUsage ?? UsageLedger())
         // 计数器同步（2026-11-15 bug 修复）：两个增量门槛都按 messages 数组
         // 下标计数——压缩把数组缩短后不调整的话 `count - processed` 变负，
         // 记忆学习从此静默停摆（归档里未提取的轮次不补提取，要点在摘要）。
         let droppedCount = snapshot.count - kept.count
         memoryProcessedCount = max(0, memoryProcessedCount - droppedCount)
         summarizedCount = max(0, summarizedCount - droppedCount)
+        lastCompaction = CompactionRecord(
+            at: Date(),
+            trigger: CompactionContinuityCore.normalizedTrigger(trigger),
+            targetBudget: targetBudget, beforeChars: beforeChars,
+            afterChars: CompactionContinuityCore.estimatedChars(messages),
+            keptCount: kept.count,
+            droppedCount: collapsedResults.count + dropped.count,
+            digestSource: CompactionContinuityCore.normalizedDigestSource(
+                lastDigestWasSemantic ? "semantic" : "mechanical"),
+            retentionCount: lastRetentionCount)
         saveCurrentConversation()
         updateContextFraction(force: true)
         Log.agent.info("conversation compacted: \(droppedCount) messages archived, \(kept.count) kept (target \(targetBudget))")
@@ -1256,9 +1300,48 @@ class AgentSessionStore: ObservableObject {
         return (archived.count, AgentArchiveCore.stats(archived))
     }
 
-    /// 把伴生归档合并回当前会话：先备份归档为 `.archive.json.bak`，再写合并后的
-    /// 当前会话并移除归档文件。失败原因面向 UI/桥。
-    func restoreArchivedMessages() -> Result<Int, ArchiveRestoreError> {
+    /// 当前归档统计（条数/字节/首末时间）；只读盘、不含正文。
+    func archiveStats() -> ArchiveStats {
+        CompactionContinuityCore.archiveStats(archivedMessages() ?? [])
+    }
+
+    /// 恢复预览（v0.9.34 A-03）：纯估算，不写盘；默认 fit（只选能装进预算的最新连续段）。
+    func restorePreview(ids: [UUID]? = nil,
+                        mode: CompactionContinuityCore.RestoreMode = .fit)
+        -> Result<CompactionContinuityCore.RestorePlan, ArchiveRestoreError> {
+        guard let key = archiveKey else { return .failure(.noConversation) }
+        guard let archived = DiskStore.load([AgentMessage].self, key: key), !archived.isEmpty else {
+            return .failure(.noArchive)
+        }
+        switch CompactionContinuityCore.makeRestorePlan(
+            archived: archived, live: messages, budgetChars: effectiveContextBudget,
+            selectedIDs: ids, mode: mode) {
+        case .success(let plan): return .success(plan)
+        case .failure(let error):
+            switch error {
+            case .archiveEmpty: return .failure(.noArchive)
+            case .staleSelection: return .failure(.staleSelection)
+            case .noRoom: return .failure(.noRoom)
+            case .restoreOverBudget: return .failure(.restoreOverBudget)
+            }
+        }
+    }
+
+    struct ArchiveRestoreOutcome: Equatable {
+        var restoredCount: Int
+        var remainingCount: Int
+        var omittedForBudget: Int
+        var fitsBudget: Bool
+        var removedSummaryNote: Bool
+        var occupancyAfter: Double
+        var selectedIDs: [UUID]
+    }
+
+    /// 把选中的归档合并回当前会话：先备份完整归档，再移除/重写剩余归档。
+    /// 默认只选能装进当前预算的最新连续段；超预算需显式 allowOverBudget。
+    func applyArchiveRestore(ids: [UUID]? = nil, allowOverBudget: Bool = false,
+                             mode: CompactionContinuityCore.RestoreMode = .fit)
+        -> Result<ArchiveRestoreOutcome, ArchiveRestoreError> {
         guard let id = conversationId, let key = archiveKey else {
             return .failure(.noConversation)
         }
@@ -1268,23 +1351,132 @@ class AgentSessionStore: ObservableObject {
         guard AgentArchiveCore.backupKey(for: key) != nil else {
             return .failure(.writeFailed)
         }
-        let plan = AgentArchiveCore.restorePlan(archived: archived, live: messages)
-        // 先落一份完整备份（DiskStore 同编码路径复制旧文件到 .json.bak），
-        // 再移除归档；flushSync 把防抖窗口内的顺序写/删变成确定性结果。
-        DiskStore.saveWithBackup(archived, key: key)
+        let planResult = CompactionContinuityCore.makeRestorePlan(
+            archived: archived, live: messages, budgetChars: effectiveContextBudget,
+            selectedIDs: ids, mode: mode)
+        let plan: CompactionContinuityCore.RestorePlan
+        switch planResult {
+        case .success(let p): plan = p
+        case .failure(let error):
+            switch error {
+            case .archiveEmpty: return .failure(.noArchive)
+            case .staleSelection: return .failure(.staleSelection)
+            case .noRoom: return .failure(.noRoom)
+            case .restoreOverBudget: return .failure(.restoreOverBudget)
+            }
+        }
+        if let error = CompactionContinuityCore.applyError(for: plan,
+                                                           allowOverBudget: allowOverBudget) {
+            switch error {
+            case .noRoom: return .failure(.noRoom)
+            case .staleSelection: return .failure(.staleSelection)
+            case .restoreOverBudget: return .failure(.restoreOverBudget)
+            case .archiveEmpty: return .failure(.noArchive)
+            }
+        }
+        let selectedSet = Set(plan.selectedIDs)
+        let selectedArchived = archived.filter { selectedSet.contains($0.id) }
+        let merged = AgentArchiveCore.restorePlan(archived: selectedArchived, live: messages)
+        var newMessages = merged.messages
+        if plan.summaryNoteWillBeRemoved {
+            newMessages.removeAll { CompactionContinuityCore.isCompactionSummaryNote($0) }
+        }
+        let remaining = archived.filter { !selectedSet.contains($0.id) }
+        // saveWithBackup 会把覆盖前的完整归档复制成 .json.bak；剩余为空则写后移除。
+        DiskStore.saveWithBackup(remaining, key: key)
         DiskStore.flushSync()
-        messages = plan.messages
-        saveCurrentConversation()
-        DiskStore.remove(key: key)
+        messages = newMessages
+        if plan.remainingCount == 0 {
+            DiskStore.remove(key: key)
+            archiveCount = 0
+        } else {
+            archiveCount = plan.remainingCount
+        }
+        if let ledger = compactedUsage {
+            let remainingLedger = UsageLedgerCore.removing(
+                messages: selectedArchived, from: ledger)
+            compactedUsage = remainingLedger.isEmpty ? nil : remainingLedger
+        }
         conversationStore.invalidateArchiveCache(for: id)
-        archiveCount = 0
-        DiskStore.flushSync()
+        saveCurrentConversation()
+        updateContextFraction(force: true)
         streamingVersion += 1
-        Log.agent.info("archive restored: \(archived.count) archived, \(plan.restoredCount) new, \(plan.messages.count) total")
-        return .success(plan.restoredCount)
+        // 无论剩余是否为空都冲刷：清空归档时的移除与当前会话保存都在防抖队列里，
+        // 不冲刷会让调用方/桥立刻回读看到旧文件。
+        DiskStore.flushSync()
+        Log.agent.info("archive restored: \(selectedArchived.count) archived selected, \(plan.restoredCount) new, remaining \(plan.remainingCount)")
+        return .success(ArchiveRestoreOutcome(
+            restoredCount: plan.restoredCount,
+            remainingCount: plan.remainingCount,
+            omittedForBudget: plan.omittedForBudget,
+            fitsBudget: plan.fitsBudget,
+            removedSummaryNote: plan.summaryNoteWillBeRemoved,
+            occupancyAfter: contextFraction,
+            selectedIDs: plan.selectedIDs))
     }
 
+    /// 兼容旧调用：默认 fit 预算内恢复，只返回恢复条数。
+    func restoreArchivedMessages() -> Result<Int, ArchiveRestoreError> {
+        applyArchiveRestore().map(\.restoredCount)
+    }
+
+#if DEBUG
+    /// E2E 专用：播种压缩/归档/用量上下文（不调用模型/网络）；仅 DEBUG 存在。
+    func debugSeedContext(liveCount: Int, liveChars: Int, archivedCount: Int,
+                          archivedChars: Int, pricedModel: String, unknownModel: String,
+                          includeSummaryNote: Bool) {
+        let now = Date()
+        var live: [AgentMessage] = []
+        if includeSummaryNote {
+            live.append(AgentMessage(role: .system, content: CompactionContinuityCore.compactedHistoryMarker + "\nseeded summary"))
+        }
+        for i in 0..<max(1, liveCount) {
+            let role: AgentMessageRole = i % 2 == 0 ? .user : .assistant
+            var message = AgentMessage(role: role, content: String(repeating: "L", count: max(1, liveChars)))
+            if role == .assistant {
+                message.model = unknownModel
+                message.promptTokens = 1000
+                message.completionTokens = 100
+            }
+            live.append(message)
+        }
+        var archived: [AgentMessage] = []
+        for _ in 0..<max(0, archivedCount) {
+            var message = AgentMessage(
+                role: .assistant,
+                content: String(repeating: "A", count: max(1, archivedChars)),
+            )
+            message.model = pricedModel
+            message.promptTokens = 1000
+            message.completionTokens = 100
+            archived.append(message)
+        }
+        messages = live
+        if conversationId == nil { conversationId = UUID() }
+        saveCurrentConversation()
+        archiveCount = archived.count
+        lastCompaction = CompactionRecord(
+            at: now, trigger: "auto", targetBudget: effectiveContextBudget,
+            beforeChars: CompactionContinuityCore.estimatedChars(archived) + CompactionContinuityCore.estimatedChars(live),
+            afterChars: CompactionContinuityCore.estimatedChars(live),
+            keptCount: live.count, droppedCount: archived.count,
+            digestSource: "mechanical", retentionCount: 0)
+        compactedUsage = archived.isEmpty ? nil : UsageLedgerCore.contributions(from: archived)
+        if let key = archiveKey {
+            DiskStore.saveWithBackup(archived, key: key)
+            DiskStore.flushSync()
+        }
+        if let id = conversationId {
+            conversationStore.invalidateArchiveCache(for: id)
+        }
+        saveCurrentConversation()
+        updateContextFraction(force: true)
+        streamingVersion += 1
+    }
+#endif
+
     /// 清空伴生归档（先写 `.archive.json.bak` 再移除主文件；备份保留）。
+    /// 清空不回退已发生用量的账本（A-04）：若旧会话还没账本，清空前先补记归档用量。
     func clearArchivedMessages() -> Result<Int, ArchiveRestoreError> {
         guard let id = conversationId, let key = archiveKey else {
             return .failure(.noConversation)
@@ -1295,12 +1487,16 @@ class AgentSessionStore: ObservableObject {
         guard AgentArchiveCore.backupKey(for: key) != nil else {
             return .failure(.writeFailed)
         }
+        if compactedUsage == nil {
+            compactedUsage = UsageLedgerCore.contributions(from: archived)
+        }
         DiskStore.saveWithBackup(archived, key: key)
         DiskStore.flushSync()
         DiskStore.remove(key: key)
         DiskStore.flushSync()
         conversationStore.invalidateArchiveCache(for: id)
         archiveCount = 0
+        saveCurrentConversation()
         return .success(archived.count)
     }
 
@@ -1317,7 +1513,7 @@ class AgentSessionStore: ObservableObject {
             let hint = parsed.argument.trimmingCharacters(in: .whitespacesAndNewlines)
             compactPreservationHint = hint.isEmpty ? nil : hint
             Task { [weak self] in
-                let dropped = await self?.compactNow(preservationHint: hint.isEmpty ? nil : hint) ?? 0
+                let dropped = await self?.compactNow(preservationHint: hint.isEmpty ? nil : hint, trigger: "manual") ?? 0
                 guard let self else { return }
                 if dropped > 0 {
                     appendLocalAssistant(String(localized: "Compacted: \(dropped) older entries were archived — summarized turns and collapsed tool outputs stay searchable via recallConversation."))
@@ -2294,6 +2490,8 @@ class AgentSessionStore: ObservableObject {
         answerVariants = [:]
         conversationId = nil
         archiveCount = 0
+        lastCompaction = nil
+        compactedUsage = nil
         conversationModelProfileID = nil
         conversationTitle = nil
         lastRetentionCount = 0
@@ -2391,6 +2589,12 @@ class AgentSessionStore: ObservableObject {
         answerVariants = conv.answerVariants ?? [:]
         conversationId = conv.id
         archiveCount = archivedMessages()?.count ?? 0
+        lastCompaction = conv.lastCompaction
+        compactedUsage = conv.compactedUsage
+        if compactedUsage == nil, let archived = archivedMessages(), !archived.isEmpty {
+            // 旧会话懒补记：已有归档的用量先进入账本；不丢也不因重开再叠加。
+            compactedUsage = UsageLedgerCore.contributions(from: archived)
+        }
         conversationStore.invalidateArchiveCache(for: conv.id)
         conversationProfileID = conv.profileID
         conversationProfileResolved = true
@@ -2576,7 +2780,9 @@ class AgentSessionStore: ObservableObject {
                 return copy
             }
         }
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory, answerVariants: persistedVariants.isEmpty ? nil : persistedVariants)
+        var conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory, answerVariants: persistedVariants.isEmpty ? nil : persistedVariants)
+        conv.lastCompaction = lastCompaction
+        conv.compactedUsage = compactedUsage
         conversationStore.save(conv)
     }
 
@@ -3967,7 +4173,7 @@ class AgentSessionStore: ObservableObject {
                     // ——按当前生效预算的 60% 实压一次（比失败那发真的更小），
                     // 不写 override（真值回归后旧校准没有存在意义）。
                     updateContextFraction(force: true)
-                    await compactNow(target: max(20_000, Int(Double(effectiveContextBudget) * 0.6)))
+                    await compactNow(target: max(20_000, Int(Double(effectiveContextBudget) * 0.6)), trigger: "overflow")
                 } else {
                     // 窗口未知：减半是对真实窗口的唯一逼近手段（回合开始会
                     // 清，不跨回合残留）。

@@ -130,7 +130,9 @@ struct BoardGallerySheet: View {
             alert.addButton(withTitle: "导入")
             alert.addButton(withTitle: "取消")
             guard alert.runModal() == .alertFirstButtonReturn else { return false }
-            store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: conversationID)
+            store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks,
+                                     schemaVersion: spec.schemaVersion, comments: spec.comments),
+                      conversationID: conversationID)
         } else {
             alert.addButton(withTitle: "追加")
             alert.addButton(withTitle: "替换")
@@ -138,9 +140,21 @@ struct BoardGallerySheet: View {
             let response = alert.runModal()
             if response == .alertThirdButtonReturn { return false }
             if response == .alertSecondButtonReturn {
-                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: conversationID)
+                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks,
+                                         schemaVersion: spec.schemaVersion, comments: spec.comments),
+                          conversationID: conversationID)
             } else {
-                store.append(spec.blocks, title: spec.title, conversationID: conversationID)
+                let addedIDs = Set(spec.blocks.map(\.id))
+                let incoming = (spec.comments ?? []).filter { comment in
+                    guard let blockID = comment.blockID else { return true }
+                    return addedIDs.contains(blockID)
+                }
+                var merged = current
+                if !spec.title.isEmpty { merged.title = spec.title }
+                merged.blocks.append(contentsOf: spec.blocks.filter(\.isValid))
+                let existingIDs = Set((merged.comments ?? []).map(\.id))
+                merged.comments = (merged.comments ?? []) + incoming.filter { !existingIDs.contains($0.id) }
+                store.set(merged, conversationID: conversationID)
             }
         }
         return true

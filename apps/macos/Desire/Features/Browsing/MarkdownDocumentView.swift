@@ -346,8 +346,12 @@ struct MarkdownDocumentView: View {
             panel.allowedContentTypes = [type]
         }
         guard panel.runModal() == .OK, let dest = panel.url else { return }
-        if DocumentText.exportDocument(content: text, format: "docx", to: dest) {
-            flash(String(localized: "Exported → \(dest.lastPathComponent)"))
+        let result = DocumentText.exportDocumentDetailed(
+            content: text, format: "docx", to: dest,
+            sourceKind: .markdown, baseURL: fileURL.deletingLastPathComponent())
+        if result.ok {
+            let warning = result.warnings.isEmpty ? "" : " · " + result.warnings.prefix(2).joined(separator: "; ")
+            flash(String(localized: "Exported → \(dest.lastPathComponent)") + warning)
         } else {
             flash(String(localized: "Word export failed"))
         }
@@ -360,12 +364,14 @@ struct MarkdownDocumentView: View {
         panel.allowedContentTypes = [.pdf]
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         exporting = true
-        let html = MarkdownPreviewHTML.document(markdown: text)
+        let base = fileURL.deletingLastPathComponent()
+        let prepared = MarkdownExportCore.prepare(content: text, kind: .markdown, baseURL: base)
         Task { @MainActor in
-            let ok = await DocumentConvert.renderHTMLToPDF(html, to: dest)
+            let ok = await DocumentConvert.renderHTMLToPDF(prepared.html, baseURL: base, to: dest)
             exporting = false
-            flash(ok ? String(localized: "Exported → \(dest.lastPathComponent)")
-                     : String(localized: "PDF export failed"))
+            let warning = prepared.warnings.isEmpty ? "" : " · " + prepared.warnings.prefix(2).joined(separator: "; ")
+            flash((ok ? String(localized: "Exported → \(dest.lastPathComponent)")
+                      : String(localized: "PDF export failed")) + warning)
         }
     }
 

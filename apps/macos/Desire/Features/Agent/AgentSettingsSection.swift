@@ -1206,7 +1206,14 @@ struct AgentSettingsSection: View {
     }
 
     private func priceRow(_ model: String) -> some View {
-        SettingsRow(model, systemImage: nil) {
+        let source: String = {
+            switch store.priceSource(for: model) {
+            case .custom: return String(localized: "Custom")
+            case .builtIn: return String(localized: "Built-in estimate")
+            case .unknown: return String(localized: "Not set")
+            }
+        }()
+        return SettingsRow(model, subtitle: source, systemImage: nil) {
             HStack(spacing: 6) {
                 priceField(model: model, keyPath: \.inputPerMTok, placeholder: "in")
                 Text(verbatim: "$/M")
@@ -1255,7 +1262,7 @@ struct AgentSettingsSection: View {
     private var costSection: some View {
         SettingsSection(
             title: String(localized: "Cost"),
-            subtitle: String(localized: "Price per million tokens in USD, used to show what a conversation costs. Left blank = unknown: that model shows tokens only, never \"$0\"."),
+            subtitle: String(localized: "Price per million tokens in USD. A custom price overrides the built-in estimate; with neither, costs show as unknown — tokens only, never \"$0\"."),
             icon: "dollarsign.circle"
         ) {
             VStack(spacing: 0) {
@@ -2707,6 +2714,7 @@ private struct CostBudgetSection: View {
     @AppStorage("costBudget.monthly", store: AppPrefs.defaults) private var monthly = 0.0
     @AppStorage("costBudget.enforce", store: AppPrefs.defaults) private var enforce = false
     @State private var armed = false
+    @State private var live: [String: Any] = [:]
 
     var body: some View {
         SettingsSection(
@@ -2775,8 +2783,61 @@ private struct CostBudgetSection: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
+                SettingsRowDivider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "Current usage"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(liveSummaryText)
+                        .font(.system(size: 11))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("agent.cost.budget.snapshot")
+                    if let models = live["unpricedModels"] as? [String], !models.isEmpty {
+                        Text(String(localized: "Unpriced models: \(models.joined(separator: ", "))"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
             }
         }
+        .onAppear { live = CostBudgetMonitor.snapshot() }
+        .onChange(of: daily) { _, _ in live = CostBudgetMonitor.snapshot() }
+        .onChange(of: monthly) { _, _ in live = CostBudgetMonitor.snapshot() }
+        .onChange(of: enforce) { _, _ in live = CostBudgetMonitor.snapshot() }
+    }
+
+    private var liveSummaryText: String {
+        guard daily > 0 || monthly > 0 else {
+            return String(localized: "No budget configured — no alerts or hard stop.")
+        }
+        let state = (live["state"] as? String) ?? "normal"
+        let dailyText = budgetLine(live["daily"], hasLimit: daily > 0, label: String(localized: "Today"))
+        let monthlyText = budgetLine(live["monthly"], hasLimit: monthly > 0, label: String(localized: "This month"))
+        var line = "\(dailyText) · \(monthlyText)"
+        switch state {
+        case "unknown-unenforced":
+            line += " · " + String(localized: "Cost guard is not enforceable while usage is unpriced (tokens are still recorded).")
+        case "blocked":
+            line += " · " + String(localized: "Budget reached.")
+        case "near-limit":
+            line += " · " + String(localized: "Near limit.")
+        default:
+            break
+        }
+        return line
+    }
+
+    private func budgetLine(_ raw: Any?, hasLimit: Bool, label: String) -> String {
+        guard hasLimit else { return "\(label): —" }
+        guard let dict = raw as? [String: Any] else { return "\(label): —" }
+        if (dict["unknown"] as? Bool) == true { return "\(label): Unknown" }
+        let spent = (dict["spent"] as? NSNumber)?.doubleValue ?? 0
+        let limit = (dict["limit"] as? NSNumber)?.doubleValue ?? 0
+        let percent = Int(((dict["percent"] as? NSNumber)?.doubleValue ?? 0).rounded())
+        return "\(label): $\(String(format: "%.2f", spent)) / $\(String(format: "%.2f", limit)) (\(percent)%)"
     }
 }
 

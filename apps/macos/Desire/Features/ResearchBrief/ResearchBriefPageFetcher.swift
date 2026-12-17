@@ -14,7 +14,11 @@ final class ResearchBriefPageFetcher {
         var title: String
         var text: String
         var finalURL: String
+        var requestedURL: String = ""
         var publishedAt: String?
+        var updatedAt: String? = nil
+        var fetchedAt: Date = Date()
+        var publishedAtRaw: String? = nil
         /// 失败/受限归因：empty / login / timeout / http。
         var note: String?
     }
@@ -26,7 +30,8 @@ final class ResearchBriefPageFetcher {
 
     func fetch(url: URL, timeout: TimeInterval = 20) async -> Result {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
-            return Result(title: "", text: "", finalURL: url.absoluteString, publishedAt: nil, note: "http")
+            return Result(title: "", text: "", finalURL: url.absoluteString,
+                          requestedURL: url.absoluteString, publishedAt: nil, note: "http")
         }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -50,7 +55,8 @@ final class ResearchBriefPageFetcher {
             webView.navigationDelegate = nil
             let timedOut = waiter.timedOut
             return Result(title: "", text: "", finalURL: url.absoluteString,
-                          publishedAt: nil, note: timedOut ? "timeout" : "http")
+                          requestedURL: url.absoluteString, publishedAt: nil,
+                          fetchedAt: Date(), note: timedOut ? "timeout" : "http")
         }
 
         // 给 SPA/懒加载一点时间把正文渲染出来（不无限等）。
@@ -65,11 +71,13 @@ final class ResearchBriefPageFetcher {
             if (t.length > best.length) best = t;
           }
           var body = best.length > 200 ? best : text(document.body);
-          var meta = document.querySelector('meta[property="article:published_time"], meta[name="date"], meta[property="og:updated_time"]');
+          var pub = document.querySelector('meta[property="article:published_time"], meta[name="date"], meta[itemprop="datePublished"]');
+          var upd = document.querySelector('meta[property="article:modified_time"], meta[property="og:updated_time"], meta[name="dateModified"], meta[itemprop="dateModified"]');
           return JSON.stringify({
             title: document.title || '',
             text: body.slice(0, \(Self.maxTextChars)),
-            published: meta ? (meta.getAttribute('content') || '') : '',
+            published: pub ? (pub.getAttribute('content') || '') : '',
+            updated: upd ? (upd.getAttribute('content') || '') : '',
             url: location.href
           });
         })()
@@ -78,16 +86,24 @@ final class ResearchBriefPageFetcher {
         webView.stopLoading()
         webView.navigationDelegate = nil
 
-        var result = Result(title: "", text: "", finalURL: webView.url?.absoluteString ?? url.absoluteString,
-                            publishedAt: nil, note: nil)
+        var result = Result(title: "", text: "",
+                            finalURL: webView.url?.absoluteString ?? url.absoluteString,
+                            requestedURL: url.absoluteString, publishedAt: nil,
+                            fetchedAt: Date(), note: nil)
         if let data = raw.data(using: .utf8),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             result.title = object["title"] as? String ?? ""
             result.text = object["text"] as? String ?? ""
             let published = object["published"] as? String ?? ""
-            if !published.isEmpty { result.publishedAt = published }
+            if !published.isEmpty {
+                result.publishedAt = published
+                result.publishedAtRaw = published
+            }
+            let updated = object["updated"] as? String ?? ""
+            if !updated.isEmpty { result.updatedAt = updated }
             if let final = object["url"] as? String, !final.isEmpty { result.finalURL = final }
         }
+        result.fetchedAt = Date()
         let lowerFinal = result.finalURL.lowercased()
         if result.text.count < 200 {
             result.note = lowerFinal.contains("login") || lowerFinal.contains("signin")

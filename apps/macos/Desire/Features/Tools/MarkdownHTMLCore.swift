@@ -9,18 +9,28 @@ nonisolated enum MarkdownHTMLCore {
         var index = 0
         var inCode = false
         var codeBuffer: [String] = []
+        var fenceChar: Character = "`"
+        var fenceLength = 3
+        var codeLanguage = ""
         var usedAnchors = Set<String>()
         while index < lines.count {
             let rawLine = lines[index]
             let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("```") || line.hasPrefix("~~~") {
-                if inCode {
-                    out.append("<pre><code>" + escape(codeBuffer.joined(separator: "\n")) + "</code></pre>")
-                    codeBuffer = []
-                    inCode = false
-                } else {
-                    inCode = true
-                }
+            if !inCode, let info = openingFence(line) {
+                inCode = true
+                fenceChar = info.char
+                fenceLength = info.length
+                codeLanguage = info.language
+                codeBuffer = []
+                index += 1
+                continue
+            }
+            if inCode, isClosingFence(line, char: fenceChar, minLength: fenceLength) {
+                let cls = codeLanguage.isEmpty ? "" : " class=\"language-\(sanitizeClass(codeLanguage))\""
+                out.append("<pre><code\(cls)>" + escape(codeBuffer.joined(separator: "\n")) + "</code></pre>")
+                codeBuffer = []
+                inCode = false
+                codeLanguage = ""
                 index += 1
                 continue
             }
@@ -66,26 +76,38 @@ nonisolated enum MarkdownHTMLCore {
                 continue
             }
             else if line.hasPrefix("|") {
-                // GFM 表格（v0.9.3 件 7-3）：连续以 | 开头的行；第二行是
-                // `| --- | :---: |` 分隔线（跳过）。单元格走 inline（转义/图片/链接）。
-                var rows: [[String]] = []
+                // v0.9.34 O-06：共享表格解析（转义竖线/行内代码/空单元/对齐；
+                // 无合法分隔行不判表）。段落文本照常走 inline。
+                var tableLines: [String] = []
                 while index < lines.count {
                     let candidate = lines[index].trimmingCharacters(in: .whitespaces)
                     guard candidate.hasPrefix("|") else { break }
-                    rows.append(tableCells(candidate))
+                    tableLines.append(candidate)
                     index += 1
                 }
-                let body = rows.filter { !isTableSeparator($0) }
-                if !body.isEmpty {
-                    let header = body[0].map { inline($0) }
+                if let parsed = MarkdownTableCore.parse(lines: tableLines) {
+                    func alignStyle(_ alignment: String) -> String {
+                        alignment == "none" ? "" : " style=\"text-align:\(alignment)\""
+                    }
                     var table = "<table><thead><tr>"
-                        + header.map { "<th>\($0)</th>" }.joined() + "</tr></thead>"
-                    if body.count > 1 {
-                        table += "<tbody>" + body.dropFirst().map { row in
-                            "<tr>" + row.map { "<td>\(inline($0))</td>" }.joined() + "</tr>"
+                    for (i, cell) in parsed.header.enumerated() {
+                        let a = i < parsed.alignments.count ? alignStyle(parsed.alignments[i]) : ""
+                        table += "<th\(a)>\(inline(cell))</th>"
+                    }
+                    table += "</tr></thead>"
+                    if !parsed.rows.isEmpty {
+                        table += "<tbody>" + parsed.rows.map { row in
+                            var tr = "<tr>"
+                            for (i, cell) in row.enumerated() {
+                                let a = i < parsed.alignments.count ? alignStyle(parsed.alignments[i]) : ""
+                                tr += "<td\(a)>\(inline(cell))</td>"
+                            }
+                            return tr + "</tr>"
                         }.joined() + "</tbody>"
                     }
                     out.append(table + "</table>")
+                } else {
+                    out.append("<p>" + inline(tableLines.joined(separator: " ")) + "</p>")
                 }
                 continue
             }
@@ -168,24 +190,26 @@ nonisolated enum MarkdownHTMLCore {
         return Int(digits)
     }
 
-    /// 表格行 → 单元格（去掉首尾管道，保留中间空单元格）。
-    private static func tableCells(_ line: String) -> [String] {
-        var body = line
-        if body.hasPrefix("|") { body.removeFirst() }
-        if body.hasSuffix("|") { body.removeLast() }
-        return body.split(separator: "|", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+    private static func openingFence(_ line: String) -> (char: Character, length: Int, language: String)? {
+        guard let first = line.first, first == "`" || first == "~" else { return nil }
+        let count = line.prefix { $0 == first }.count
+        guard count >= 3 else { return nil }
+        let rest = String(line.dropFirst(count)).trimmingCharacters(in: .whitespaces)
+        if first == "`" && rest.contains("`") { return nil }
+        return (first, count, rest)
     }
 
-    /// `| --- | :---: |` 分隔线：去空白与管道后只剩 - 和 :。
-    private static func isTableSeparator(_ cells: [String]) -> Bool {
-        guard !cells.isEmpty else { return false }
-        return cells.allSatisfy { cell in
-            let stripped = cell.filter { !$0.isWhitespace }
-            return !stripped.isEmpty
-                && stripped.allSatisfy { $0 == "-" || $0 == ":" }
-                && stripped.contains("-")
-        }
+    private static func isClosingFence(_ line: String, char: Character, minLength: Int) -> Bool {
+        guard line.first == char else { return false }
+        let count = line.prefix { $0 == char }.count
+        guard count >= minLength else { return false }
+        let rest = line.dropFirst(count).trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty
+    }
+
+    private static func sanitizeClass(_ raw: String) -> String {
+        let first = raw.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+        return String(first.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }.prefix(24))
     }
 
     private static func escape(_ text: String) -> String {
@@ -196,15 +220,23 @@ nonisolated enum MarkdownHTMLCore {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    /// 行内：先 HTML 转义，再处理图片、`code`、**粗体**、*斜体*、[文本](链接)。
+    /// 行内：先保护行内代码 span（其中的强调/链接标记原样保留），再做转义与
+    /// 图片/粗体/斜体/链接替换；脚本类 scheme 拒绝（v0.9.34 O-06）。
     static func inline(_ text: String) -> String {
-        var escaped = escape(text)
-        // 行内代码优先（保护其中的星号）
-        escaped = escaped.replacingOccurrences(
-            of: "`([^`]+)`",
-            with: "<code>$1</code>",
-            options: .regularExpression)
-        // 图片先于链接（否则 ![alt](src) 会被链接规则吃掉）
+        var working = text
+        var codeSpans: [String] = []
+        let regex = try? NSRegularExpression(pattern: "`([^`]+)`")
+        if let regex {
+            let ns = working as NSString
+            let matches = regex.matches(in: working, range: NSRange(location: 0, length: ns.length))
+            for match in matches.reversed() {
+                let code = ns.substring(with: match.range(at: 1))
+                let token = "\u{0001}CODE\(codeSpans.count)\u{0002}"
+                codeSpans.append(code)
+                working = (working as NSString).replacingCharacters(in: match.range, with: token)
+            }
+        }
+        var escaped = escape(working)
         escaped = escaped.replacingOccurrences(
             of: "!\\[([^\\]]*)\\]\\(([^)\\s]+)\\)",
             with: "<img src=\"$2\" alt=\"$1\">",
@@ -221,12 +253,15 @@ nonisolated enum MarkdownHTMLCore {
             of: "\\[([^\\]]+)\\]\\(([^)\\s]+)\\)",
             with: "<a href=\"$2\">$1</a>",
             options: .regularExpression)
-        // 拒绝脚本类 scheme（v0.9.19 F17）：下载来的 .md 可能带
-        // `javascript:` 链接，预览点一下就在页面上下文执行。
         escaped = escaped.replacingOccurrences(
             of: #"<a href="(?:javascript|data|vbscript):[^"]*">"#,
             with: "<a href=\"#\">",
             options: [.regularExpression, .caseInsensitive])
+        for (index, code) in codeSpans.enumerated() {
+            escaped = escaped.replacingOccurrences(
+                of: "\u{0001}CODE\(index)\u{0002}",
+                with: "<code>\(escape(code))</code>")
+        }
         return escaped
     }
 }
@@ -251,11 +286,12 @@ nonisolated enum MarkdownPreviewHTML {
           p { margin: 0.6em 0; }
           img { max-width: 100%; border-radius: 6px; }
           code { background: #f3f4f6; border-radius: 4px; padding: 1px 4px; font-size: 0.9em; }
-          pre { background: #f6f8fa; border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+          pre { background: #f6f8fa; border-radius: 8px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
           pre code { background: transparent; padding: 0; }
           blockquote { margin: 0.8em 0; padding: 2px 14px; border-left: 3px solid #d0d7de;
                        color: #57606a; }
-          table { border-collapse: collapse; width: 100%; margin: 0.8em 0; font-size: 13.5px; }
+          table { border-collapse: collapse; width: 100%; max-width: 100%; margin: 0.8em 0; font-size: 13.5px; }
+          @media print { h1, h2, h3, h4 { break-after: avoid; } tr, pre, img, blockquote { break-inside: avoid; } }
           th, td { border: 1px solid #d8dee4; padding: 5px 9px; text-align: left; vertical-align: top; }
           th { background: #f6f8fa; }
           a { color: #0969da; }

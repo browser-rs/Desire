@@ -48,6 +48,73 @@ struct Conversation: Identifiable, Codable {
     /// 回复多候选（v0.9.23 ②-1）：key = 该轮用户消息 id；每轮 ≤4 版。
     /// Optional——旧会话文件缺键安全。
     var answerVariants: [String: [AnswerVariant]]? = nil
+    /// 最近一次持久压缩记录（v0.9.34 A-03）：只存计数/时间/来源，不存正文。
+    var lastCompaction: CompactionRecord? = nil
+    /// 已归档轮次的用量账本（v0.9.34 A-04）：按日+模型 token，不存 USD。
+    var compactedUsage: UsageLedger? = nil
+}
+
+extension Conversation {
+    private enum CodingKeys: String, CodingKey {
+        case id, title, createdAt, updatedAt, pinnedAt, deletedAt, messages, inputHistory
+        case planSteps, turnActive, directive, budgetStopLevel, pendingApproval
+        case queuedMessages, profileID, contextPackIDs, modelProfileID, planMode
+        case workingDirectory, answerVariants, lastCompaction, compactedUsage
+    }
+
+    /// 手写 Codable：新增持久字段全部 Optional + decodeIfPresent（旧会话文件
+    /// 缺键安全，不靠合成 Decodable 的默认值补缺键）。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)
+        deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
+        messages = try c.decode([AgentMessage].self, forKey: .messages)
+        inputHistory = try c.decodeIfPresent([String].self, forKey: .inputHistory)
+        planSteps = try c.decodeIfPresent([AgentPlanStep].self, forKey: .planSteps)
+        turnActive = try c.decodeIfPresent(Bool.self, forKey: .turnActive)
+        directive = try c.decodeIfPresent(String.self, forKey: .directive)
+        budgetStopLevel = try c.decodeIfPresent(Int.self, forKey: .budgetStopLevel)
+        pendingApproval = try c.decodeIfPresent(PendingApprovalSnapshot.self, forKey: .pendingApproval)
+        queuedMessages = try c.decodeIfPresent([String].self, forKey: .queuedMessages)
+        profileID = try c.decodeIfPresent(UUID.self, forKey: .profileID)
+        contextPackIDs = try c.decodeIfPresent([UUID].self, forKey: .contextPackIDs)
+        modelProfileID = try c.decodeIfPresent(UUID.self, forKey: .modelProfileID)
+        planMode = try c.decodeIfPresent(Bool.self, forKey: .planMode)
+        workingDirectory = try c.decodeIfPresent(String.self, forKey: .workingDirectory)
+        answerVariants = try c.decodeIfPresent([String: [AnswerVariant]].self, forKey: .answerVariants)
+        lastCompaction = try c.decodeIfPresent(CompactionRecord.self, forKey: .lastCompaction)
+        compactedUsage = try c.decodeIfPresent(UsageLedger.self, forKey: .compactedUsage)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(updatedAt, forKey: .updatedAt)
+        try c.encodeIfPresent(pinnedAt, forKey: .pinnedAt)
+        try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        try c.encode(messages, forKey: .messages)
+        try c.encodeIfPresent(inputHistory, forKey: .inputHistory)
+        try c.encodeIfPresent(planSteps, forKey: .planSteps)
+        try c.encodeIfPresent(turnActive, forKey: .turnActive)
+        try c.encodeIfPresent(directive, forKey: .directive)
+        try c.encodeIfPresent(budgetStopLevel, forKey: .budgetStopLevel)
+        try c.encodeIfPresent(pendingApproval, forKey: .pendingApproval)
+        try c.encodeIfPresent(queuedMessages, forKey: .queuedMessages)
+        try c.encodeIfPresent(profileID, forKey: .profileID)
+        try c.encodeIfPresent(contextPackIDs, forKey: .contextPackIDs)
+        try c.encodeIfPresent(modelProfileID, forKey: .modelProfileID)
+        try c.encodeIfPresent(planMode, forKey: .planMode)
+        try c.encodeIfPresent(workingDirectory, forKey: .workingDirectory)
+        try c.encodeIfPresent(answerVariants, forKey: .answerVariants)
+        try c.encodeIfPresent(lastCompaction, forKey: .lastCompaction)
+        try c.encodeIfPresent(compactedUsage, forKey: .compactedUsage)
+    }
 }
 
 

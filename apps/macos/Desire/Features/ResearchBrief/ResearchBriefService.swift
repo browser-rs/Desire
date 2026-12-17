@@ -83,13 +83,26 @@ final class ResearchBriefService {
             document.state = state
             document.error = error
             document.updatedAt = Date()
-            ResearchBriefStore.shared.save(document)
-            JobStore.shared.finish(jobID, state: jobState,
+            var readback = ResearchBriefStore.shared.save(document)
+            if state == .done, !readback.ok {
+                // 写后回读失败：不伪报 ready。
+                readback = ResearchReadback(at: Date(),
+                                            ok: false,
+                                            issues: readback.issues + ["readback-failed"],
+                                            documentVersion: 1)
+                document.state = .failed
+                document.error = "readback-failed"
+                document.readback = readback
+                _ = ResearchBriefStore.shared.save(document)
+            }
+            let finalState = document.state
+            JobStore.shared.finish(jobID,
+                                   state: finalState == .done ? .done : (finalState == .cancelled ? .cancelled : .failed),
                                    detail: document.topic,
                                    receipt: "\(document.sources.count) source(s) · \(document.unverifiedQuotes) unverified",
                                    artifactURL: ResearchBriefStore.shared.markdownURL(id: documentID).path,
-                                   error: error)
-            if state == .done {
+                                   error: document.error)
+            if finalState == .done {
                 if let exported = ResearchBriefStore.shared.exportToDownloads(document) {
                     document.deliverablePath = exported.path
                     ResearchBriefStore.shared.save(document)
@@ -132,13 +145,19 @@ final class ResearchBriefService {
         JobStore.shared.update(jobID, detail: seedURLs.isEmpty ? "Searching…" : "Using provided pages…",
                                progress: 0.15)
         let candidates: [ResearchBriefSearchParser.Hit]
+        var searchFailures = 0
         if seedURLs.isEmpty {
-            candidates = await search(queries: effectiveQueries, limit: document.depth * 2,
-                                      preferChinese: document.isChinese)
+            let found = await search(queries: effectiveQueries, limit: document.depth * 2,
+                                     preferChinese: document.isChinese)
+            candidates = found.hits
+            searchFailures = found.failures
         } else {
+            var seenSeed = Set<String>()
             candidates = seedURLs.compactMap { raw -> ResearchBriefSearchParser.Hit? in
                 let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard trimmed.hasPrefix("http"), URL(string: trimmed) != nil else { return nil }
+                let key = ResearchEvidenceCore.normalizeURL(trimmed)
+                guard seenSeed.insert(key).inserted else { return nil }
                 return ResearchBriefSearchParser.Hit(
                     title: trimmed, url: trimmed,
                     domain: ResearchBriefComposer.domain(of: trimmed))
@@ -156,12 +175,21 @@ final class ResearchBriefService {
         if checkCancelled() { return }
         document.state = .fetching
         ResearchBriefStore.shared.save(document)
-        let pages = await fetchPages(candidates: candidates, limit: document.depth) { done, total, title in
+        let fetchedPages = await fetchPages(candidates: candidates, limit: document.depth) { done, total, title in
             JobStore.shared.update(jobID,
                                    detail: "Fetching \(done)/\(total): \(title)",
                                    progress: 0.15 + 0.55 * Double(done) / Double(max(1, total)))
         }
         if checkCancelled() { return }
+        // 重定向后同 URL 去重（只保留首个），并统计被截断的候选数。
+        var seenFinal = Set<String>()
+        var pages: [ResearchBriefComposer.Page] = []
+        var duplicatePages = 0
+        for page in fetchedPages {
+            let key = ResearchEvidenceCore.normalizeURL(page.url.isEmpty ? page.title : page.url)
+            if seenFinal.insert(key).inserted { pages.append(page) }
+            else { duplicatePages += 1 }
+        }
         Self.log.info("brief \(documentID.uuidString, privacy: .public): \(pages.count, privacy: .public) pages fetched")
 
         // 4) 阅读 + 成文（composer 内部完成）
@@ -179,6 +207,8 @@ final class ResearchBriefService {
         if checkCancelled() { return }
         document = composed
         document.id = documentID          // composer 生成新 id，这里归位
+        document.skippedCandidates = max(0, candidates.count - document.depth) + duplicatePages
+        document.searchFailureCount = searchFailures
         finish(document.state == .done ? .done : .failed,
                jobState: document.state == .done ? .done : .failed,
                error: document.error)
@@ -186,12 +216,16 @@ final class ResearchBriefService {
 
     // MARK: - 检索
 
-    private func search(queries: [String], limit: Int, preferChinese: Bool) async -> [ResearchBriefSearchParser.Hit] {
+    private func search(queries: [String], limit: Int, preferChinese: Bool)
+        async -> (hits: [ResearchBriefSearchParser.Hit], failures: Int) {
         let order: [Engine] = preferChinese ? [.baidu, .bing, .duckduckgo] : [.bing, .duckduckgo, .baidu]
         var all: [ResearchBriefSearchParser.Hit] = []
+        var failures = 0
         for engine in order {
             for query in queries {
-                let hits = await searchOne(engine: engine, query: query)
+                let found = await searchOne(engine: engine, query: query)
+                let hits = found.hits
+                if found.failed { failures += 1 }
                 if hits.count >= 3, all.isEmpty {
                     all = hits          // 首个够用的引擎直接采用
                 } else if all.isEmpty || all.count < 6 {
@@ -205,7 +239,7 @@ final class ResearchBriefService {
         var perDomain: [String: Int] = [:]
         var result: [ResearchBriefSearchParser.Hit] = []
         for hit in all {
-            let key = hit.url.lowercased()
+            let key = ResearchEvidenceCore.normalizeURL(hit.url)
             guard seen.insert(key).inserted else { continue }
             let count = perDomain[hit.domain, default: 0]
             guard count < 2 else { continue }
@@ -213,11 +247,11 @@ final class ResearchBriefService {
             result.append(hit)
             if result.count >= limit { break }
         }
-        return result
+        return (result, failures)
     }
 
-    private func searchOne(engine: Engine, query: String) async -> [ResearchBriefSearchParser.Hit] {
-        guard let url = engine.url(query: query) else { return [] }
+    private func searchOne(engine: Engine, query: String) async -> (hits: [ResearchBriefSearchParser.Hit], failed: Bool) {
+        guard let url = engine.url(query: query) else { return ([], true) }
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
                          forHTTPHeaderField: "User-Agent")
@@ -226,14 +260,14 @@ final class ResearchBriefService {
             let (data, response) = try await ProxyEnvironment.session.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,
                   let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-                return []
+                return ([], true)
             }
             let hits = ResearchBriefSearchParser.parse(html: html, baseURL: url.absoluteString)
             Self.log.info("brief search \(engine.rawValue, privacy: .public): \(hits.count, privacy: .public) hits")
-            return hits
+            return (hits, false)
         } catch {
             Self.log.info("brief search \(engine.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-            return []
+            return ([], true)
         }
     }
 
@@ -277,7 +311,10 @@ final class ResearchBriefService {
                         text: result.text,
                         publishedAt: result.publishedAt,
                         gated: result.note == "login",
-                        note: result.note))
+                        note: result.note,
+                        requestedURL: result.requestedURL,
+                        updatedAtRaw: result.updatedAt,
+                        fetchedAt: result.fetchedAt))
                 }
             }
             while inFlight < maxConcurrent { addNext(); if next >= targets.count { break } }

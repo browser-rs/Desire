@@ -15,8 +15,14 @@ nonisolated struct AgentUsage: Equatable {
     var bypassTokens: Int = 0
     /// 有定价的那些调用折算出的美元金额；只要有一个调用无法定价就是 nil。
     var usd: Double?
+    /// 已定价部分之和（v0.9.34 A-04）：部分未定价时也可展示“已定价部分”，不冒充总额。
+    var knownUSD: Double?
     /// 是否有调用因为缺单价而没算进去（提示"金额是下界/未知"时用）。
     var hasUnpriced = false
+    /// 未定价调用的 token/次数/模型（v0.9.34 A-04；只给呈现与桥，不改变总额语义）。
+    var unpricedTokens = 0
+    var unpricedCalls = 0
+    var unpricedModels: [String] = []
 
     var totalTokens: Int { promptTokens + completionTokens }
 
@@ -33,32 +39,69 @@ nonisolated struct AgentUsage: Equatable {
     static func of(_ messages: [AgentMessage], price: (String?) -> ModelPrice?) -> AgentUsage {
         var usage = AgentUsage()
         // 一段用量按某模型查价入账；查不到单价就记为"有算不进去的"。
-        func add(_ prompt: Int, _ completion: Int, model: String?) {
+        func add(_ prompt: Int, _ completion: Int, model: String?, cached: Int = 0) {
             guard prompt > 0 || completion > 0 else { return }
             usage.promptTokens += prompt
             usage.completionTokens += completion
+            usage.cachedPromptTokens += cached
             if let known = price(model), let cost = known.cost(promptTokens: prompt, completionTokens: completion) {
-                usage.usd = (usage.usd ?? 0) + cost
+                usage.knownUSD = (usage.knownUSD ?? 0) + cost
             } else {
                 usage.hasUnpriced = true
+                usage.unpricedTokens += prompt + completion
+                usage.unpricedCalls += 1
+                let key = model.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? UsageLedgerCore.unattributedModelKey
+                if !usage.unpricedModels.contains(key) { usage.unpricedModels.append(key) }
             }
         }
         for message in messages {
-            usage.cachedPromptTokens += message.cachedPromptTokens ?? 0
             let bypass = message.bypassUsage ?? []
             let bypassPrompt = bypass.reduce(0) { $0 + $1.promptTokens }
             let bypassCompletion = bypass.reduce(0) { $0 + $1.completionTokens }
             // 主回合 = 消息总量 − 旁路逐笔（钳到 0：只防历史数据写坏，正常记账两者恰好相等）。
             add(max(0, (message.promptTokens ?? 0) - bypassPrompt),
                 max(0, (message.completionTokens ?? 0) - bypassCompletion),
-                model: message.model)
+                model: message.model,
+                cached: min(message.promptTokens ?? 0, message.cachedPromptTokens ?? 0))
             for record in bypass {
                 add(record.promptTokens, record.completionTokens, model: record.model)
                 usage.bypassTokens += record.promptTokens + record.completionTokens
             }
         }
         // 有算不进去的调用 → 金额不是总额，别冒充总额。
-        if usage.hasUnpriced { usage.usd = nil }
+        usage.usd = usage.hasUnpriced ? nil : usage.knownUSD
+        return usage
+    }
+
+    /// 合并 live 消息与已归档账本（v0.9.34 A-04）：同一会话压缩前后总用量不缩水，
+    /// 恢复归档消息时由调用方先从 ledger 扣回再传入（不双计）。
+    static func of(_ messages: [AgentMessage], ledger: UsageLedger?,
+                   price: (String?) -> ModelPrice?) -> AgentUsage {
+        var usage = of(messages, price: price)
+        guard let ledger, !ledger.isEmpty else { return usage }
+        func addLedger(_ prompt: Int, _ completion: Int, calls: Int, model: String?) {
+            guard prompt > 0 || completion > 0 else { return }
+            usage.promptTokens += prompt
+            usage.completionTokens += completion
+            if let known = price(model), let cost = known.cost(promptTokens: prompt, completionTokens: completion) {
+                usage.knownUSD = (usage.knownUSD ?? 0) + cost
+            } else {
+                usage.hasUnpriced = true
+                usage.unpricedTokens += prompt + completion
+                usage.unpricedCalls += max(1, calls)
+                let key = model.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? UsageLedgerCore.unattributedModelKey
+                if !usage.unpricedModels.contains(key) { usage.unpricedModels.append(key) }
+            }
+        }
+        for entry in ledger.entries {
+            let model = entry.model == UsageLedgerCore.unattributedModelKey ? nil : entry.model
+            usage.cachedPromptTokens += entry.cachedPromptTokens
+            addLedger(entry.promptTokens, entry.completionTokens, calls: entry.calls, model: model)
+        }
+        usage.bypassTokens += ledger.bypassTokens
+        usage.usd = usage.hasUnpriced ? nil : usage.knownUSD
         return usage
     }
 

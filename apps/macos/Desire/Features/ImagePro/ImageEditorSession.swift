@@ -1182,9 +1182,15 @@ final class ImageEditorSession: ObservableObject {
         // 也按 cropRect 裁（见 PSDWriter）。
         var source = document.croppedForExport(composite)
         if scale != 1, scale > 0.05 {
-            let w = max(1, Int((CGFloat(composite.width) * CGFloat(scale)).rounded()))
-            let h = max(1, Int((CGFloat(composite.height) * CGFloat(scale)).rounded()))
-            if let resized = ImageTransforms.resized(composite, width: w, height: h) {
+            // v0.9.34 I-03：缩放必须基于已裁切的 source；此前用未裁切 composite
+            // 计算尺寸并缩放 composite，导致 scale≠1 时丢掉 cropRect。
+            let crop = document.cropRect?.integral
+            let dims = ImageGeometryTransformCore.scaledExportDimensions(
+                sourceWidth: composite.width, sourceHeight: composite.height,
+                cropWidth: Int(crop?.width ?? CGFloat(composite.width)),
+                cropHeight: Int(crop?.height ?? CGFloat(composite.height)),
+                scale: Double(scale))
+            if let resized = ImageTransforms.resized(source, width: dims.width, height: dims.height) {
                 source = resized
             }
         }

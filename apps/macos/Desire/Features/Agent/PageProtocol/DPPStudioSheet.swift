@@ -33,6 +33,16 @@ struct DPPStudioSheet: View {
     @State private var bodyText = ""
     @State private var errors: [String] = []
     @State private var warnings: [String] = []
+    // v0.9.34 F-04：结构化诊断/只读预览/验证指纹（verifiedAt 只在预览通过后写）
+    @State private var diagnostics: [DPPStudioValidationCore.Diagnostic] = []
+    @State private var actionPlans: [DPPStudioValidationCore.ActionPlan] = []
+    @State private var validationReport = DPPStudioValidationCore.Report()
+    @State private var previewResult: DPPStudioPreviewService.PreviewResult?
+    @State private var previewBusy = false
+    @State private var previewMessage: String?
+    @State private var pickedSelector: String?
+    @State private var verifiedFingerprint: String?
+    @State private var verifiedAtStamp: Date?
     @State private var testView = ""
     @State private var testOutput: String?
     @State private var captureRows: [DPPFormsCaptureCore.Row] = []
@@ -70,6 +80,11 @@ struct DPPStudioSheet: View {
         _downloadMeasured = State(initialValue: DPPDownloadRulesEditing.measuredSummary(previewAdapter.download?.measured))
         _loadedDownload = State(initialValue: previewAdapter.download)
         _testView = State(initialValue: previewAdapter.protocolBody.views.keys.sorted().first ?? "")
+        _verifiedAtStamp = State(initialValue: previewAdapter.verifiedAt)
+        _verifiedFingerprint = State(initialValue: previewAdapter.verifiedAt == nil ? nil :
+            DPPStudioValidationCore.fingerprint(
+                protocol: previewAdapter.protocolBody, name: previewAdapter.name,
+                hosts: previewAdapter.hosts, pathPrefixes: previewAdapter.pathPrefixes))
     }
 
     var body: some View {
@@ -100,15 +115,27 @@ struct DPPStudioSheet: View {
                         .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5)
                 )
             validationBlock
+            previewBlock
             testBlock
             formsCaptureBlock
             downloadBlock
             footer
         }
         .padding(16)
-        .frame(width: 660, height: 740)
+        .frame(width: 660, height: 780)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear(perform: prefill)
+        .onDisappear {
+            if let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab {
+                tab.browser.onDPPStudioPick = nil
+                if tab.browser.elementPickIntent == .dppStudio {
+                    tab.browser.elementPickIntent = .block
+                    tab.browser.webView.evaluateJavaScript(
+                        "if (window.__desirePickerTeardown) window.__desirePickerTeardown();",
+                        completionHandler: nil)
+                }
+            }
+        }
     }
 
     // MARK: - Sections
@@ -159,7 +186,9 @@ struct DPPStudioSheet: View {
 
     @ViewBuilder
     private var validationBlock: some View {
-        if !errors.isEmpty || !warnings.isEmpty {
+        if !diagnostics.isEmpty || !actionPlans.isEmpty {
+            DPPStudioDiagnosticsView(diagnostics: diagnostics, actionPlans: actionPlans)
+        } else if !errors.isEmpty || !warnings.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(errors, id: \.self) { error in
                     Label(error, systemImage: "xmark.octagon")
@@ -173,6 +202,16 @@ struct DPPStudioSheet: View {
                 }
             }
         }
+    }
+
+    private var previewBlock: some View {
+        DPPStudioPreviewSection(
+            result: previewResult, busy: previewBusy, message: previewMessage,
+            pickedSelector: pickedSelector,
+            onRefresh: { refreshPreview(highlight: false) },
+            onHighlight: { refreshPreview(highlight: true) },
+            onPick: { startSelectorPick() },
+            onCopyPicked: { copyPickedSelector() })
     }
 
     private var testBlock: some View {
@@ -571,6 +610,18 @@ struct DPPStudioSheet: View {
         bodyText = prettyProtocol(adapter.protocolBody)
         loadDownloadState(from: adapter)
         testView = viewNames.first ?? ""
+        diagnostics = []
+        actionPlans = []
+        validationReport = DPPStudioValidationCore.Report()
+        previewResult = nil
+        previewMessage = nil
+        if let verifiedAt = adapter.verifiedAt {
+            verifiedFingerprint = currentFingerprint(adapter.protocolBody)
+            verifiedAtStamp = verifiedAt
+        } else {
+            verifiedFingerprint = nil
+            verifiedAtStamp = nil
+        }
     }
 
     private func loadDownloadState(from adapter: DPPAdapter) {
@@ -600,6 +651,13 @@ struct DPPStudioSheet: View {
         bodyText = DPPOpsContract.templateProtocolJSON(channelSlug: (initialPlatform ?? "").lowercased())
         errors = []
         warnings = []
+        diagnostics = []
+        actionPlans = []
+        validationReport = DPPStudioValidationCore.Report()
+        previewResult = nil
+        previewMessage = nil
+        verifiedFingerprint = nil
+        verifiedAtStamp = nil
         testOutput = nil
         resetDownloadState()
         testView = viewNames.first ?? ""
@@ -618,15 +676,102 @@ struct DPPStudioSheet: View {
     }
 
     private func validateNow() {
-        errors = []
-        warnings = []
-        guard let proto = tryDecode() else { return }
-        let structural = DPPAdapterAuthoring.validate(name: name, hosts: hostList, pathPrefixes: pathList)
-        let ops = DPPOpsContract.report(for: proto)
+        let decoded = decodeProtocolSilently()
         let download = resolveDownloadRules()
         downloadErrors = download.errors
-        errors = structural + ops.errors + download.errors
-        warnings = ops.warnings
+        let report = DPPStudioValidationCore.validate(
+            protocol: decoded.proto, rawJSONError: decoded.error,
+            name: name, hosts: hostList, pathPrefixes: pathList,
+            downloadErrors: download.errors, downloadWarnings: [])
+        validationReport = report
+        diagnostics = report.diagnostics
+        actionPlans = report.actionPlans
+        errors = report.diagnostics.filter { $0.severity == .error }.map(\.message)
+        warnings = report.diagnostics.filter { $0.severity == .warning }.map(\.message)
+    }
+
+    private func decodeProtocolSilently() -> (proto: DesireProtocol?, error: String?) {
+        guard let data = bodyText.data(using: .utf8) else {
+            return (nil, String(localized: "Protocol JSON is invalid."))
+        }
+        do {
+            return (try JSONDecoder().decode(DesireProtocol.self, from: data), nil)
+        } catch {
+            return (nil, String(localized: "Protocol JSON is invalid: \(error.localizedDescription)"))
+        }
+    }
+
+    private func currentFingerprint(_ proto: DesireProtocol) -> String {
+        DPPStudioValidationCore.fingerprint(
+            protocol: proto, name: name, hosts: hostList, pathPrefixes: pathList)
+    }
+
+    private func refreshPreview(highlight: Bool) {
+        validateNow()
+        guard previewBusy == false else { return }
+        guard let proto = decodeProtocolSilently().proto else {
+            previewResult = nil
+            previewMessage = decodeProtocolSilently().error
+            return
+        }
+        previewBusy = true
+        previewMessage = nil
+        let hosts = hostList
+        let paths = pathList
+        let currentName = name
+        Task { @MainActor in
+            defer { previewBusy = false }
+            do {
+                let result = try await DPPStudioPreviewService.preview(
+                    proto: proto, name: currentName, hosts: hosts,
+                    pathPrefixes: paths, highlight: highlight)
+                previewResult = result
+                if !highlight {
+                    let report = DPPStudioValidationCore.validate(
+                        protocol: proto, name: currentName, hosts: hosts,
+                        pathPrefixes: paths, downloadErrors: resolveDownloadRules().errors,
+                        includeDecodeWarnings: false)
+                    if DPPStudioValidationCore.previewPassed(
+                        report: report, hostMatched: result.hostMatched,
+                        pathMatched: result.pathMatched, targets: result.targets) {
+                        let fp = DPPStudioValidationCore.fingerprint(
+                            protocol: proto, name: currentName,
+                            hosts: hosts, pathPrefixes: paths)
+                        verifiedFingerprint = fp
+                        verifiedAtStamp = Date()
+                    }
+                }
+            } catch let error as DPPStudioPreviewService.PreviewError {
+                previewResult = nil
+                previewMessage = error.message
+            } catch {
+                previewResult = nil
+                previewMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func startSelectorPick() {
+        previewMessage = nil
+        guard let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab else {
+            previewMessage = String(localized: "No active browser tab.")
+            return
+        }
+        let browser = tab.browser
+        browser.onDPPStudioPick = { [weak browser] selector, _ in
+            Task { @MainActor in
+                pickedSelector = selector
+                browser?.onDPPStudioPick = nil
+            }
+        }
+        browser.elementPickIntent = .dppStudio
+        browser.webView.evaluateJavaScript(WebView.pickerJS, completionHandler: nil)
+    }
+
+    private func copyPickedSelector() {
+        guard let pickedSelector, !pickedSelector.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(pickedSelector, forType: .string)
     }
 
     /// 下载段：开关关 → nil；JSON 模式以 JSON 为真相；表单模式保留实测/修订/未暴露字段。
@@ -647,6 +792,8 @@ struct DPPStudioSheet: View {
         guard errors.isEmpty, let proto = tryDecode() else { return }
         let downloadRules = resolveDownloadRules().rules
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fp = currentFingerprint(proto)
+        let stamp: Date? = verifiedFingerprint == fp ? (verifiedAtStamp ?? Date()) : nil
         var adapter = DPPAdapter(
             name: trimmedName,
             hosts: hostList,
@@ -654,7 +801,7 @@ struct DPPStudioSheet: View {
             protocolBody: proto,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             opsVersion: DPPOpsContract.report(for: proto).isOps ? DPPOpsContract.version : nil,
-            verifiedAt: Date(),
+            verifiedAt: stamp,
             download: downloadRules)
         adapter.protocolBody.warnings.append("adapter: \(trimmedName)")
         do {

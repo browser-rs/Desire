@@ -95,6 +95,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterHealthCore.swift
   apps/macos/Desire/Features/Jobs/RunTraceCore.swift
   apps/macos/Desire/Features/VideoPro/VideoExportDiagnosisCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoParityCore.swift
   apps/macos/Desire/Features/ImagePro/ImageBatchEditManifestCore.swift
   apps/macos/Desire/Features/Jobs/OfficeBatchManifestCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryProfileCore.swift
@@ -137,6 +138,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageEditorTool.swift
   apps/macos/Desire/Features/ImagePro/ShapeBooleanCore.swift
   apps/macos/Desire/Features/ImagePro/VectorMaskCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageGeometryTransformCore.swift
   apps/macos/Desire/Features/ImagePro/LayerEffectCore.swift
   apps/macos/Desire/Features/ImagePro/LayerSourceCore.swift
   apps/macos/Desire/Features/ImagePro/PSDLinkCore.swift
@@ -168,6 +170,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterAuthoring.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPFormsCaptureCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPOpsContract.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPStudioValidationCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPActionUndoCore.swift
   apps/macos/Desire/Features/Agent/Purchases/PurchaseCore.swift
   apps/macos/Desire/Features/Agent/ActionIntentCore.swift
@@ -402,6 +405,9 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/DailyBrief.swift
   apps/macos/Desire/Features/ShareCard/PageShareCardLayout.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardHTMLExport.swift apps/macos/Desire/Features/Agent/ContextCompaction.swift apps/macos/Desire/Features/Agent/CompactionRetentionCore.swift
+  apps/macos/Desire/Features/Agent/CompactionContinuityCore.swift
+  apps/macos/Desire/Features/Agent/UsageLedgerCore.swift
+  apps/macos/Desire/Features/Agent/AgentCostPresentationCore.swift
   apps/macos/Desire/Features/Agent/AgentTrace.swift
   apps/macos/Desire/App/FilePathing.swift
   apps/macos/Desire/Features/Agent/AgentTextSanitizer.swift
@@ -510,6 +516,7 @@ SOURCES=(
   apps/macos/Desire/Features/Sync/WorkspaceSync.swift
   apps/macos/Desire/Features/Sync/HistoryArchiveSearch.swift
   apps/macos/Desire/Features/Sync/SyncHealth.swift
+  apps/macos/Desire/Features/Sync/SyncFailureCore.swift
   apps/macos/Desire/Features/Sync/SyncCrypto.swift
   apps/macos/Desire/Features/Sync/SyncMerge.swift
   apps/macos/Desire/Features/Sync/SyncCredentialMerge.swift
@@ -589,6 +596,8 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/Base58Core.swift
   apps/macos/Desire/Features/Browsing/MarkdownEditCore.swift
   apps/macos/Desire/Features/Tools/MarkdownHTMLCore.swift
+  apps/macos/Desire/Features/Tools/MarkdownTableCore.swift
+  apps/macos/Desire/Features/Tools/MarkdownExportCore.swift
   apps/macos/Desire/Features/Tools/MarkdownOutlineCore.swift
   apps/macos/Desire/App/UpdateRollbackCore.swift
   apps/macos/Desire/App/UpdateRolloutCore.swift
@@ -651,6 +660,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/VideoExportPreset.swift
   apps/macos/Desire/Features/VideoPro/LoudnessCore.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefModels.swift
+  apps/macos/Desire/Features/ResearchBrief/ResearchEvidenceCore.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefCore.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefComposer.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefSearchParser.swift

@@ -2315,14 +2315,51 @@ final class ImageEditorDocument: ObservableObject {
               clamped.size != canvasSize else { return }
         pushHistory("Crop")
         bakeOffsets()
+        let oldCanvas = canvasSize
+        let newCanvas = clamped.size
+        transformObjectSpecs(forCrop: clamped, oldCanvas: oldCanvas, newCanvas: newCanvas)
         for (id, bitmap) in bitmaps {
             bitmaps[id] = ImageTransforms.cropped(bitmap, rect: clamped) ?? bitmap
         }
-        canvasSize = clamped.size
+        // v0.9.34 I-03：栅格蒙版必须与位图一起裁，否则裁切后错位。
+        for (id, mask) in masks {
+            masks[id] = ImageTransforms.cropped(mask, rect: clamped) ?? mask
+        }
+        canvasSize = newCanvas
         cropRect = nil
         selection = ImageEditorSelection()
         compositeCache = nil
         commit()
+    }
+
+    /// 破坏式裁切后把对象规格/矢量蒙版重映射到新画布坐标系（I-03）。
+    private func transformObjectSpecs(forCrop crop: CGRect, oldCanvas: CGSize,
+                                      newCanvas: CGSize) {
+        for index in layers.indices {
+            let id = layers[index].id
+            let oldBitmap: CGSize
+            if let bitmap = bitmaps[id] {
+                oldBitmap = CGSize(width: bitmap.width, height: bitmap.height)
+            } else {
+                oldBitmap = oldCanvas
+            }
+            if var spec = layers[index].textSpec {
+                ImageGeometryTransformCore.remapTextSpec(
+                    &spec, crop: crop, oldCanvas: oldCanvas,
+                    newSize: newCanvas, oldBitmap: oldBitmap)
+                layers[index].textSpec = spec
+            }
+            if var spec = layers[index].shapeSpec {
+                ImageGeometryTransformCore.remapShapeSpec(
+                    &spec, crop: crop, oldCanvas: oldCanvas, newSize: newCanvas)
+                layers[index].shapeSpec = spec
+            }
+            if var mask = layers[index].vectorMask {
+                ImageGeometryTransformCore.remapVectorMask(
+                    &mask, crop: crop, oldBitmap: oldBitmap, newBitmap: newCanvas)
+                layers[index].vectorMask = mask
+            }
+        }
     }
 
     /// 拉直 + 裁剪（v0.9.4 件 6-1）：先把每层位图/蒙版按角度拉直（覆盖原框、
@@ -2338,6 +2375,7 @@ final class ImageEditorDocument: ObservableObject {
         }
         pushHistory("Straighten & Crop")
         bakeOffsets()
+        let oldCanvas = canvasSize
         for (id, bitmap) in bitmaps {
             let straightened = ImageTransforms.straightened(bitmap, degrees: degrees) ?? bitmap
             bitmaps[id] = ImageTransforms.cropped(straightened, rect: clamped) ?? straightened
@@ -2346,6 +2384,7 @@ final class ImageEditorDocument: ObservableObject {
             let straightened = ImageTransforms.straightened(mask, degrees: degrees) ?? mask
             masks[id] = ImageTransforms.cropped(straightened, rect: clamped) ?? straightened
         }
+        transformObjectSpecs(forCrop: clamped, oldCanvas: oldCanvas, newCanvas: clamped.size)
         canvasSize = clamped.size
         cropRect = nil
         selection = ImageEditorSelection()

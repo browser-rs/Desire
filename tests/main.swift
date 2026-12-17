@@ -684,6 +684,115 @@ do {
           Set([SyncHealth.signedOut, .syncing, .error, .ok].map(\.title)).count == 4)
 }
 
+// ---------- 同步失败分类与逐域重试规则（v0.9.34 B-05） ----------
+
+do {
+    func cls(_ input: SyncFailureCore.Input) -> SyncFailureCore.Classification {
+        SyncFailureCore.classify(input)
+    }
+    let offline = cls(.init(urlErrorCode: URLError.notConnectedToInternet.rawValue))
+    check("失败分类：离线→check-connection 可自动/手动重试",
+          offline.kind == .offline && offline.action == .checkConnection
+            && offline.autoRetry && offline.canRetryNow)
+    let timeout = cls(.init(urlErrorCode: URLError.timedOut.rawValue))
+    check("失败分类：超时→retry", timeout.kind == .timeout && timeout.action == .retry
+            && timeout.canRetryNow)
+    let auth = cls(.init(stage: .auth, httpStatus: 401, isSessionExpired: true))
+    check("失败分类：401/会话过期→auth/sign-in 不可盲重试",
+          auth.kind == .auth && auth.action == .signIn
+            && !auth.autoRetry && !auth.canRetryNow)
+    let decrypt = cls(.init(stage: .decrypt, isVaultUnreadable: true))
+    check("失败分类：密钥不可读→decrypt/reauthorize",
+          decrypt.kind == .decrypt && decrypt.action == .reauthorize && !decrypt.canRetryNow)
+    let rate = cls(.init(httpStatus: 429))
+    check("失败分类：429→rate-limited/wait 可自动重试",
+          rate.kind == .rateLimited && rate.action == .wait && rate.autoRetry)
+    let transient = cls(.init(httpStatus: 503))
+    check("失败分类：5xx→server-transient/retry",
+          transient.kind == .serverTransient && transient.action == .retry && transient.canRetryNow)
+    let rejected = cls(.init(httpStatus: 422))
+    check("失败分类：4xx→rejected 手动可重试但不自动风暴",
+          rejected.kind == .rejected && rejected.action == .retry
+            && !rejected.autoRetry && rejected.canRetryNow)
+    let schema = cls(.init(isDecodingFailure: true))
+    check("失败分类：解码失败→schema/update-server",
+          schema.kind == .schema && schema.action == .updateServer && !schema.canRetryNow)
+    let update = cls(.init(isServerUpdateRequired: true))
+    check("失败分类：服务端需更新→server-update-required",
+          update.kind == .serverUpdateRequired && update.action == .updateServer)
+    let conflict = cls(.init(isConflict: true))
+    check("失败分类：冲突→resolve-conflict",
+          conflict.kind == .conflict && conflict.action == .resolveConflict
+            && !conflict.canRetryNow)
+    let unknown = cls(.init())
+    check("失败分类：未知→legacy-unknown/retry",
+          unknown.kind == .legacyUnknown && unknown.action == .retry && unknown.canRetryNow)
+    // 优先级：密钥不可读压过 401；401 压过解码/服务端更新
+    check("失败分类：decrypt 优先于 auth",
+          cls(.init(httpStatus: 401, isVaultUnreadable: true)).kind == .decrypt)
+    check("失败分类：auth 优先于 schema",
+          cls(.init(httpStatus: 401, isDecodingFailure: true)).kind == .auth)
+    check("失败分类：408/504 视为 timeout",
+          cls(.init(httpStatus: 408)).kind == .timeout
+            && cls(.init(httpStatus: 504)).kind == .timeout)
+    check("失败分类：旧文案保守映射",
+          SyncFailureCore.legacyKind(from: "Server update required") == .serverUpdateRequired
+            && SyncFailureCore.legacyKind(from: "Request timed out") == .timeout
+            && SyncFailureCore.legacyKind(from: "something new") == .legacyUnknown)
+
+    let retryRecord = SyncFailureRecord(
+        kind: .offline, rawMessage: "offline", at: Date(), retryable: true,
+        canRetryNow: true, action: .checkConnection, attempts: 2,
+        nextRetryAt: nil, pendingDirty: true, pendingDeletes: 1)
+    check("逐域重试拒绝：未登录", SyncFailureCore.retryRejection(
+        signedIn: false, enabled: true, syncing: false, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == .notSignedIn)
+    check("逐域重试拒绝：域禁用", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: false, syncing: false, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == .domainDisabled)
+    check("逐域重试拒绝：同步中", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: true, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == .syncBusy)
+    check("逐域重试拒绝：需专属动作不可盲重试", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false,
+        failure: SyncFailureRecord(
+            kind: .auth, rawMessage: "expired", at: Date(), retryable: false,
+            canRetryNow: false, action: .signIn, attempts: 1,
+            nextRetryAt: nil, pendingDirty: false, pendingDeletes: 0),
+        isDirty: false, pendingDeletes: 0) == .retryNotApplicable)
+    check("逐域重试允许：可重试记录", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == nil)
+    check("逐域重试允许：无记录但 dirty/待删", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false, failure: nil,
+        isDirty: true, pendingDeletes: 0) == nil
+        && SyncFailureCore.retryRejection(
+            signedIn: true, enabled: true, syncing: false, failure: nil,
+            isDirty: false, pendingDeletes: 2) == nil)
+    check("逐域重试拒绝：无记录且干净", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false, failure: nil,
+        isDirty: false, pendingDeletes: 0) == .retryNotApplicable)
+
+    let updated = retryRecord.withPending(dirty: false, deletes: 3)
+        .withNextRetry( Date(timeIntervalSince1970: 1234))
+    check("失败记录：派生 pending/nextRetry 不改原值",
+          updated.pendingDirty == false && updated.pendingDeletes == 3
+            && updated.nextRetryAt?.timeIntervalSince1970 == 1234
+            && retryRecord.pendingDirty == true)
+    let json = updated.bridgeJSON()
+    check("失败记录桥 JSON：kind/action/attempts/pending 字段稳定",
+          json["kind"] as? String == "offline"
+            && json["action"] as? String == "check-connection"
+            && json["attempts"] as? Int == 2
+            && json["pendingDeletes"] as? Int == 3)
+    check("同步健康：后台逐域失败也为 error",
+          SyncHealth.derive(signedIn: true, syncing: false, hasError: false,
+                            failedDomains: 1) == .error)
+    check("同步健康：无逐域失败保持 ok",
+          SyncHealth.derive(signedIn: true, syncing: false, hasError: false,
+                            failedDomains: 0) == .ok)
+}
+
 // ---------- 归档历史检索（v0.7.25）----------
 
 do {
@@ -2569,7 +2678,9 @@ func testWhiteboardSpec() {
     check("白板：HTML 表格行", html.contains("<th>列</th>") && html.contains("<td>a</td>"))
     check("白板：HTML image 内联", html.contains("data:image/png;base64,AAAA"))
     check("白板：HTML 空板占位", WhiteboardHTMLExport.document(for: WhiteboardSpec()).contains("白板为空"))
-    check("白板：HTML 表格解析", WhiteboardHTMLExport.markdownTableHTML("| a | b |").contains("<th>a</th><th>b</th>"))
+    check("白板：HTML 表格解析（合法分隔行）",
+          WhiteboardHTMLExport.markdownTableHTML("| a | b |\n| --- | --- |").contains("<th>a</th><th>b</th>"))
+    // （v0.9.34 O-06：无分隔行的管道文本不再误判为表格）
     // flow / mindmap 分支（v0.9.3 件 7-2）：此前都落到 note 段落里显示原始 JSON/文本。
     let flowHTML = WhiteboardHTMLExport.flowHTML(
         #"{"direction":"TB","nodes":[{"id":"a","label":"开始","shape":"start"},{"id":"b","label":"审批"}],"edges":[{"from":"a","to":"b","label":"提交"}]}"#)
@@ -4518,6 +4629,141 @@ func testPageActionPreviewCore() {
     eq("动作预览：未知动作降级", unknown.first?.action, "teleport")
 }
 testPageActionPreviewCore()
+
+// ---------- DPP Studio 只读校验/目标预览 Core（v0.9.34 F-04） ----------
+
+do {
+    func proto(_ json: String) -> DesireProtocol {
+        try! JSONDecoder().decode(DesireProtocol.self, from: Data(json.utf8))
+    }
+    // 非 ops 协议也要拿到结构化诊断（旧实现只校验 name/hosts/pathPrefixes）。
+    let basic = proto("""
+    {"views":{"list":{"item":"", "fields":{},"paging":{}}},
+     "signals":{"ready":""},
+     "actions":[{"name":"go","run":"not-json"},
+                {"name":"go","run":"[]"},
+                {"name":"bad","run":"[{\\\"mystery\\\":1}]"}]}
+    """)
+    let baseReport = DPPStudioValidationCore.validate(
+        protocol: basic, name: "", hosts: [], pathPrefixes: ["no-slash"],
+        downloadErrors: ["bad download"], downloadWarnings: ["warn download"])
+    let codes = Set(baseReport.diagnostics.map(\.code))
+    check("Studio 校验：非 ops 也有视图/字段/信号/动作诊断",
+          !baseReport.valid && codes.contains("view-item-empty")
+            && codes.contains("view-fields-empty") && codes.contains("signal-selector-empty")
+            && codes.contains("action-run-not-array") && codes.contains("action-name-duplicate")
+            && baseReport.warningsCount >= 1,
+          baseReport.diagnostics.map { "\($0.code)@\($0.path)" }.joined(separator: ","))
+    check("Studio 校验：结构/下载规则诊断带路径与 code",
+          codes.contains("adapter-name-empty") && codes.contains("adapter-host-invalid")
+            && codes.contains("path-prefix-invalid") && codes.contains("download-rule-invalid")
+            && codes.contains("download-rule-warning"),
+          baseReport.diagnostics.map(\.code).joined(separator: ","))
+    check("Studio 校验：诊断稳定排序（error 先于 warning，path 字典序）",
+          baseReport.diagnostics.first?.severity == .error
+            && baseReport.diagnostics.last?.severity == .warning
+            && baseReport.errorsCount == baseReport.diagnostics.filter { $0.severity == .error }.count)
+    check("Studio 校验：同 path+code 去重",
+          Set(baseReport.diagnostics.map { "\($0.path)|\($0.code)" }).count == baseReport.diagnostics.count)
+    check("Studio 校验：非法 JSON → protocol-unreadable error",
+          DPPStudioValidationCore.validate(protocol: nil, rawJSONError: "boom", name: "a",
+                                           hosts: ["a.com"], pathPrefixes: []).diagnostics
+            .contains { $0.code == "protocol-unreadable" && $0.path == "protocol" })
+    let good = proto("""
+    {"views":{"list":{"item":".card","fields":{"title":".title","price":".price@data-x","note":"@title"}}},
+     "signals":{"ready":".ready"},
+     "actions":[{"name":"refresh","effects":"local","run":"[{\\\"click\\\":\\\".refresh\\\"}]"}]}
+    """)
+    let goodReport = DPPStudioValidationCore.validate(
+        protocol: good, name: "demo", hosts: ["example.com"], pathPrefixes: ["/jobs"])
+    check("Studio 校验：合法非 ops 协议 valid 且 actionPlan 有脱敏步骤",
+          goodReport.valid && goodReport.actionPlans.count == 1
+            && goodReport.actionPlans[0].name == "refresh"
+            && goodReport.actionPlans[0].steps.first?.action == "click"
+            && goodReport.actionPlans[0].steps.first?.target == ".refresh",
+          goodReport.diagnostics.map { "\($0.code)@\($0.path)" }.joined(separator: ","))
+    check("Studio 校验：字段 @attr 只取属性不算空选择器",
+          goodReport.diagnostics.allSatisfy { $0.code != "field-selector-empty" },
+          goodReport.diagnostics.map(\.code).joined(separator: ","))
+    let ops = proto("""
+    {"profile":"ops","views":{"opsComposer":{"item":".form","fields":{"title":".t"}}},
+     "actions":[{"name":"opsCompose","effects":"outbound","danger":true,"run":"[{\\\"fill\\\":{\\\".t\\\":\\\"x\\\"}}]"},
+                {"name":"opsPublish","effects":"local","run":"[{\\\"click\\\":\\\".publish\\\"}]"}]}
+    """)
+    let opsReport = DPPStudioValidationCore.validate(
+        protocol: ops, name: "ops", hosts: ["example.com"], pathPrefixes: [])
+    let opsCodes = Set(opsReport.diagnostics.map(\.code))
+    check("Studio 校验：ops 安全契约映射稳定 code/path",
+          opsCodes.contains("ops-compose-effect") && opsCodes.contains("ops-compose-danger")
+            && opsCodes.contains("ops-publish-effect")
+            && !opsReport.valid,
+          opsReport.diagnostics.map { "\($0.code)@\($0.path)" }.joined(separator: ","))
+    let decoded = proto("""
+    {"views":{"list":{"item":".card","fields":{"title":".title"}}}, "signals":{"ready":".ready"}}
+    """)
+    let refs = DPPStudioValidationCore.selectors(in: decoded)
+    check("目标选择器：按 path 稳定提取 views/signals",
+          refs.map(\.path) == ["views.list.item", "views.list.fields.title", "signals.ready"],
+          refs.map(\.path).joined(separator: ","))
+    let ref = DPPStudioValidationCore.SelectorRef(path: "views.list.item", role: .viewItem,
+                                                   selector: ".card")
+    let visible = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 1, visibleCount: 1, rect: .init(x: 1, y: 2, width: 3, height: 4), error: nil)
+    let multi = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 3, visibleCount: 2, rect: nil, error: nil)
+    let hidden = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 1, visibleCount: 0, rect: nil, error: nil)
+    let missing = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 0, visibleCount: 0, rect: nil, error: nil)
+    let invalid = DPPStudioValidationCore.targetResult(
+        ref: ref, count: nil, visibleCount: nil, rect: nil, error: "invalid-selector")
+    check("目标状态真值：visible/ambiguous/hidden/missing/invalid",
+          visible.displayState == .visible && multi.displayState == .ambiguous
+            && hidden.displayState == .hidden && missing.displayState == .missing
+            && invalid.displayState == .invalid && visible.status == .found
+            && missing.status == .missing && invalid.status == .invalid)
+    check("目标 JSON 不含页面正文/HTML",
+          !visible.bridgeJSON.values.contains { ($0 as? String)?.contains("<") == true })
+    let explicitBad = DPPStudioValidationCore.normalizeExplicitSelectors(["ok", "   "])
+    check("显式 selectors 校验：空串拒绝", explicitBad.refs.isEmpty && explicitBad.error != nil)
+    let explicitLong = DPPStudioValidationCore.normalizeExplicitSelectors([String(repeating: "a", count: 513)])
+    check("显式 selectors 校验：超长拒绝", explicitLong.refs.isEmpty && explicitLong.error != nil)
+    let explicitControl = DPPStudioValidationCore.normalizeExplicitSelectors(["a\u{01}b"])
+    check("显式 selectors 校验：控制字符拒绝", explicitControl.refs.isEmpty && explicitControl.error != nil)
+    let explicitTooMany = DPPStudioValidationCore.normalizeExplicitSelectors(
+        (0..<65).map { ".x\($0)" })
+    check("显式 selectors 校验：超过 64 条拒绝", explicitTooMany.refs.isEmpty && explicitTooMany.error != nil)
+    let explicitOK = DPPStudioValidationCore.normalizeExplicitSelectors([".a", " .b "])
+    check("显式 selectors 校验：合法通过并 trim",
+          explicitOK.error == nil && explicitOK.refs.map(\.selector) == [".a", ".b"])
+    let fp1 = DPPStudioValidationCore.fingerprint(protocol: good, name: "demo",
+                                                  hosts: ["example.com"], pathPrefixes: ["/jobs"])
+    let fp2 = DPPStudioValidationCore.fingerprint(protocol: good, name: "demo",
+                                                  hosts: ["example.com"], pathPrefixes: ["/other"])
+    check("验证指纹：host/path/协议任一变化即不同", fp1 != fp2)
+    check("预览通过条件：需协议有效+host/path 匹配+view 命中且无 invalid/missing",
+          DPPStudioValidationCore.previewPassed(
+            report: goodReport, hostMatched: true, pathMatched: true,
+            targets: [visible]) == true
+            && DPPStudioValidationCore.previewPassed(
+                report: goodReport, hostMatched: false, pathMatched: true,
+                targets: [visible]) == false)
+    let viewRef = DPPStudioValidationCore.SelectorRef(path: "views.list.item", role: .viewItem,
+                                                      selector: ".card")
+    let viewTarget = DPPStudioValidationCore.targetResult(
+        ref: viewRef, count: 1, visibleCount: 1, rect: nil, error: nil)
+    check("预览通过条件：合法目标集通过",
+          DPPStudioValidationCore.previewPassed(
+            report: goodReport, hostMatched: true, pathMatched: true,
+            targets: [viewTarget]))
+    check("预览通过条件：含 invalid/missing 不通过",
+          !DPPStudioValidationCore.previewPassed(
+            report: goodReport, hostMatched: true, pathMatched: true,
+            targets: [viewTarget, invalid])
+            && !DPPStudioValidationCore.previewPassed(
+                report: goodReport, hostMatched: true, pathMatched: true,
+                targets: [viewTarget, missing]))
+}
 
 func testEventFenceCore() {
     let clean = EventFenceCore.fence(
@@ -14070,8 +14316,8 @@ func testToolboxBatch2Cores() {
     check("MD：链接", linked.contains("<a href=\"https://a.com\">x</a>"))
     // 表格 + 图片（v0.9.3 件 7-3，Markdown 工作台）
     let table = MarkdownHTMLCore.html("| 名称 | 值 |\n| --- | :---: |\n| a | **1** |")
-    check("MD：表格结构", table.contains("<table><thead><tr><th>名称</th><th>值</th></tr></thead>"))
-    check("MD：表格单元格行内样式", table.contains("<td>a</td><td><strong>1</strong></td>"))
+    check("MD：表格结构", table.contains("<table><thead><tr><th>名称</th><th style=\"text-align:center\">值</th></tr></thead>"))
+    check("MD：表格单元格行内样式", table.contains("<td>a</td><td style=\"text-align:center\"><strong>1</strong></td>"))
     check("MD：无表体也合法",
           MarkdownHTMLCore.html("| 只有 | 表头 |\n| --- | --- |")
             .contains("<table><thead>") == true
@@ -34988,6 +35234,528 @@ testUnknownRecoveryCore()
 testWorkflowFailureCore()
 testApprovalDecisionCore()
 testWorkflowInputTypedCore()
+
+// ---------- 压缩连续性/用量账本/成本呈现（v0.9.34 A-03/A-04） ----------
+
+do {
+    func tAt(_ minutes: Int) -> Date { Date(timeIntervalSince1970: 1_700_000_000 + Double(minutes * 60)) }
+
+    let record = CompactionRecord(at: tAt(10), trigger: "manual", targetBudget: 60_000,
+                                  beforeChars: 34_000, afterChars: 12_000,
+                                  keptCount: 18, droppedCount: 42,
+                                  digestSource: "semantic", retentionCount: 3)
+    let encoded = try! JSONEncoder().encode(record)
+    let decoded = try! JSONDecoder().decode(CompactionRecord.self, from: encoded)
+    eq("压缩记录：往返保持", decoded, record)
+    eq("压缩记录：非法 trigger 归一 auto", CompactionContinuityCore.normalizedTrigger("weird"), "auto")
+    eq("压缩记录：digest 非法归一 semantic",
+       CompactionContinuityCore.normalizedDigestSource("nonsense"), "semantic")
+
+    let a1 = msg(.user, String(repeating: "a", count: 100), at: tAt(0))
+    let a2 = msg(.assistant, String(repeating: "b", count: 200), model: "m", p: 100, c: 50, at: tAt(1))
+    let a3 = msg(.user, String(repeating: "c", count: 300), at: tAt(2))
+    let a4 = msg(.assistant, String(repeating: "d", count: 400), model: "m", p: 200, c: 80, at: tAt(3))
+    let archived = [a4, a1, a3, a2]
+    let summaryNote = msg(.system, "[compacted history]\nold summary", at: tAt(4))
+    let liveMessage = msg(.assistant, String(repeating: "e", count: 500), at: tAt(5))
+    let live = [summaryNote, liveMessage]
+    let stats = CompactionContinuityCore.archiveStats(archived)
+    check("归档统计：条数/字节/首末时间",
+          stats.count == 4 && stats.totalBytes > 0
+            && stats.oldestAt == a1.createdAt && stats.newestAt == a4.createdAt)
+    if case .success(let allFit) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: [liveMessage], budgetChars: 6_000,
+        selectedIDs: nil, mode: .fit) {
+        check("恢复规划 fit：装得下时全选并保持时间顺序",
+              !allFit.noRoom && allFit.fitsBudget && allFit.selectedIDs.count == 4
+                && allFit.selectedIDs == [a1.id, a2.id, a3.id, a4.id]
+                && allFit.remainingCount == 0,
+              "selected=\(allFit.selectedIDs.count) added=\(allFit.estimatedAddedChars)")
+    } else { check("恢复规划 fit：应成功", false) }
+    if case .success(let tight) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 1_000, selectedIDs: nil, mode: .fit) {
+        check("恢复规划：无余量 → noRoom 且不选任何消息",
+              tight.noRoom && tight.selectedIDs.isEmpty
+                && CompactionContinuityCore.applyError(for: tight, allowOverBudget: false) == .noRoom)
+    } else { check("恢复规划：无余量应返回空计划而非失败", false) }
+    if case .success(let all) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 1_000, selectedIDs: nil, mode: .all) {
+        check("恢复规划 all：全选且超出预算如实标记",
+              all.selectedIDs.count == 4 && !all.fitsBudget && !all.noRoom
+                && CompactionContinuityCore.applyError(for: all, allowOverBudget: false) == .restoreOverBudget
+                && CompactionContinuityCore.applyError(for: all, allowOverBudget: true) == nil)
+        check("恢复规划：全恢复清空归档时标记移除压缩备注",
+              all.summaryNoteWillBeRemoved && all.summaryNoteCount == 1 && all.remainingCount == 0)
+    } else { check("恢复规划 all：应成功", false) }
+    if case .success(let partial) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 6_000,
+        selectedIDs: [a4.id], mode: .fit) {
+        check("恢复规划：显式选择单条、部分恢复保留备注",
+              partial.selectedIDs == [a4.id] && partial.remainingCount == 3
+                && !partial.summaryNoteWillBeRemoved)
+    } else { check("恢复规划：显式选择应返回规划", false) }
+    if case .success(let limited) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: [msg(.assistant, String(repeating: "e", count: 2_500), at: tAt(6))],
+        budgetChars: 4_200, selectedIDs: nil, mode: .fit) {
+        check("恢复规划 fit：从最新连续段选择到预算边界（超出则整条略过不切开）",
+              !limited.noRoom && limited.fitsBudget
+                && limited.selectedIDs == [a3.id, a4.id]
+                && limited.omittedForBudget == 2,
+              "selected=\(limited.selectedIDs.count) omitted=\(limited.omittedForBudget)")
+    } else { check("恢复规划 fit：边界测试应成功", false) }
+    if case .success(let explicit) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: [], budgetChars: 10_000,
+        selectedIDs: [a4.id, a2.id], mode: .fit) {
+        check("恢复规划：显式 IDs 按归档时间排序",
+              explicit.selectedIDs == [a2.id, a4.id] && explicit.remainingCount == 2
+                && !explicit.summaryNoteWillBeRemoved)
+    } else { check("恢复规划：显式 IDs 应成功", false) }
+    switch CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 1_000,
+        selectedIDs: [UUID()], mode: .fit) {
+    case .failure(.staleSelection): check("恢复规划：过期/不存在 ID → staleSelection", true)
+    default: check("恢复规划：过期/不存在 ID → staleSelection", false)
+    }
+    switch CompactionContinuityCore.makeRestorePlan(
+        archived: [], live: live, budgetChars: 1_000) {
+    case .failure(.archiveEmpty): check("恢复规划：空归档 → archiveEmpty", true)
+    default: check("恢复规划：空归档 → archiveEmpty", false)
+    }
+
+    let userM = msg(.user, "u", at: tAt(0))
+    let before = UsageLedgerCore.contributions(from: [userM, a2])
+    check("用量账本：按日/模型记录 token 与轮数",
+          before.entries.count == 1 && before.entries[0].model == "m"
+            && before.entries[0].promptTokens == 100
+            && before.entries[0].completionTokens == 50
+            && before.turnsByDay.values.reduce(0, +) == 1)
+    let addedLedger = UsageLedgerCore.adding(messages: [userM, a2], to: UsageLedger())
+    let removedLedger = UsageLedgerCore.removing(messages: [userM, a2], from: addedLedger)
+    eq("用量账本：加后再减回空账本", removedLedger, UsageLedger())
+    let twice = UsageLedgerCore.adding(messages: [a2], to: addedLedger)
+    check("用量账本：重复加会累加（由调用方保证只加一次）",
+          twice.entries.first?.promptTokens == 200)
+    let restored = UsageLedgerCore.removing(messages: [a2], from: twice)
+    check("用量账本：扣除一份不丢另一份",
+          restored.entries.first?.promptTokens == 100
+            && restored.entries.first?.completionTokens == 50)
+    var ledgerConv = conv("账本", [a2])
+    ledgerConv.compactedUsage = UsageLedgerCore.contributions(from: [userM, a3, a4])
+    let statsLedger = UsageStats.derive(from: [ledgerConv]) { _ in
+        ModelPrice(inputPerMTok: 1, outputPerMTok: 2)
+    }
+    eq("用量统计：live + 归档账本 token 合计", statsLedger.totalTokens, 150 + 280)
+    eq("用量统计：live + 归档账本轮数", statsLedger.turns, 2)
+    check("用量统计：live + 归档费用都计入（含已知模型）", statsLedger.cost != nil)
+
+    let pricedOnly = AgentUsage.of([priced]) { prices[$0 ?? ""] }
+    let mixed = AgentUsage.of([priced, unpriced]) { prices[$0 ?? ""] }
+    let unknownOnly = AgentUsage.of([unpriced]) { prices[$0 ?? ""] }
+    let sPriced = AgentCostPresentationCore.summary(for: pricedOnly)
+    let sMixed = AgentCostPresentationCore.summary(for: mixed)
+    let sUnknown = AgentCostPresentationCore.summary(for: unknownOnly)
+    check("成本三态：known/knownUSD/totalUSD",
+          sPriced.state == .known && sPriced.totalUSD != nil && sPriced.knownUSD == sPriced.totalUSD)
+    check("成本三态：partial 不冒充总额，unpriced 计数/模型可见",
+          sMixed.state == .partial && sMixed.totalUSD == nil && sMixed.knownUSD != nil
+            && sMixed.unpricedTokens == 5_100 && sMixed.unpricedCalls == 1
+            && sMixed.unpricedModels == ["unknown-model"], "\(sMixed)")
+    check("成本三态：unknown 不显 $0",
+          sUnknown.state == .unknown && sUnknown.totalUSD == nil && sUnknown.knownUSD == nil)
+    check("价格来源：自定义 > 内置 > 未知",
+          AgentCostPresentationCore.priceSource(
+            custom: ModelPrice(inputPerMTok: 1, outputPerMTok: 2),
+            builtIn: ModelPrice(inputPerMTok: 3, outputPerMTok: 4)) == .custom
+            && AgentCostPresentationCore.priceSource(
+                custom: ModelPrice(), builtIn: ModelPrice(inputPerMTok: 3, outputPerMTok: 4)) == .builtIn
+            && AgentCostPresentationCore.priceSource(custom: nil, builtIn: nil) == .unknown)
+    check("预算状态：not-configured / normal / near-limit / blocked / unknown-unenforced",
+          AgentCostPresentationCore.budgetState(dailyLimit: 0, monthlyLimit: 0, day: nil,
+                                                month: nil, hasToday: false, hasMonth: false,
+                                                currentModelUnpriced: false) == .notConfigured
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 2,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .normal
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 9,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .nearLimit
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 10,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .blocked
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 3,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: true) == .unknownUnenforced
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: nil,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .unknownUnenforced)
+    let summaryJSON = sMixed.bridgeJSON
+    check("成本桥字段：costState/knownUSD/unpricedModels 稳定",
+          summaryJSON["costState"] as? String == "partial"
+            && summaryJSON["totalUSD"] is NSNull
+            && (summaryJSON["unpricedModels"] as? [String]) == ["unknown-model"])
+}
+
+// ---------- 研究简报证据/时间/回读（v0.9.34 W-05） ----------
+
+do {
+    // 旧文档（缺新字段）解码安全
+    let oldJSON = """
+    {"id":"11111111-1111-4111-8111-111111111111","topic":"Old","language":"en","template":"summary","depth":6,"state":"done","createdAt":0,"updatedAt":0,"sources":[{"id":1,"title":"A","url":"https://a.test/x","domain":"a.test","publishedAt":"2025-01-02","fetchedAt":0,"excerpt":"hello world","gated":false}],"sections":[{"heading":"H","markdown":"Claim [1]."}],"points":[],"unverifiedQuotes":0,"droppedRefs":0,"uncitedBullets":0,"truncatedByBudget":false,"tokensUsed":0}
+    """
+    let oldDoc = try! JSONDecoder().decode(ResearchBriefDocument.self, from: Data(oldJSON.utf8))
+    check("简报旧模型：缺新字段解码为 nil 且不伪造实际抓取时间",
+          oldDoc.sources[0].failureKind == nil && oldDoc.sources[0].fetchedAtIsActual == nil
+            && oldDoc.skippedCandidates == nil && oldDoc.readback == nil)
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var okSource = ResearchBriefSource(
+        id: 1, title: "Readable", url: "https://a.test/post/", domain: "a.test",
+        publishedAt: "2025-03-02T10:00:00Z", fetchedAt: now, excerpt: "The sky is blue and water is wet.",
+        gated: false, note: nil, failureKind: nil, requestedURL: nil,
+        updatedAtRaw: "2025-03-03 12:30 +0800", fetchedAtIsActual: true)
+    let gatedSource = ResearchBriefSource(
+        id: 2, title: "Members", url: "https://b.test/members", domain: "b.test",
+        publishedAt: "2025-02-01", fetchedAt: now, excerpt: "", gated: true,
+        note: "login", failureKind: nil, requestedURL: "https://b.test/old",
+        updatedAtRaw: nil, fetchedAtIsActual: true)
+    let failedSource = ResearchBriefSource(
+        id: 3, title: "Gone", url: "https://c.test/x", domain: "c.test",
+        publishedAt: "not a date", fetchedAt: now, excerpt: "", gated: false,
+        note: "timeout", failureKind: nil, requestedURL: nil,
+        updatedAtRaw: nil, fetchedAtIsActual: nil)
+    var doc = ResearchBriefDocument(topic: "Topic", language: "en")
+    doc.sources = [okSource, gatedSource, failedSource]
+    doc.sections = [
+        ResearchBriefSection(heading: "S1", markdown: "A readable cited claim [1].\nA gated claim [2].\nUncited paragraph.\nBad ref only [9].\nMixed refs [1] and [8].\n```\nuncited code [1]\n```"),
+        ResearchBriefSection(heading: "S2", markdown: "- bullet with unavailable [3]"),
+    ]
+    doc.points = [
+        ResearchBriefPoint(sourceID: 1, point: "p1", quote: "The sky is blue", verified: true),
+        ResearchBriefPoint(sourceID: 1, point: "p2", quote: "made up quote", verified: false),
+    ]
+    doc.unverifiedQuotes = 1
+    doc.skippedCandidates = 4
+    doc.searchFailureCount = 2
+    let report = ResearchEvidenceCore.report(for: doc)
+    let statuses = report.claims.map(\.status)
+    check("证据报告：论断状态真值（可读/不可用来源/无引用/非法引用/混合）",
+          statuses == [.citedReadable, .citedUnavailableSource, .uncited,
+                       .invalidRef, .partialInvalidRef, .citedUnavailableSource],
+          "\(statuses)")
+    check("证据报告：代码块不算论断", !report.claims.contains { $0.text.contains("uncited code") })
+    check("证据报告：coverage 计数（来源/可读/门控/失败/跳过/搜索失败/域名/未引用/引文）",
+          report.coverage.total == 3 && report.coverage.readable == 1
+            && report.coverage.gated == 1 && report.coverage.failed == 1
+            && report.coverage.skippedCandidates == 4 && report.coverage.searchFailureCount == 2
+            && report.coverage.uniqueDomains == 3
+            && report.coverage.uncitedClaims == 1 && report.coverage.unverifiedQuotes == 1
+            && report.coverage.citedSourceIDs == [1, 2, 3]
+            && report.coverage.uncitedSourceIDs.isEmpty,
+          "\(report.coverage)")
+    check("证据报告：未核验引文逐条列出（不只计数）",
+          report.quoteFindings.count == 1
+            && report.quoteFindings[0].sourceID == 1
+            && report.quoteFindings[0].quote == "made up quote")
+    check("证据报告：明确未做语义蕴含判断", report.semanticEntailmentChecked == false)
+    check("失败归因：旧 note/gated 映射稳定",
+          ResearchEvidenceCore.failureKind(note: "login", gated: false) == "fetch-login"
+            && ResearchEvidenceCore.failureKind(note: nil, gated: true) == "fetch-login"
+            && ResearchEvidenceCore.failureKind(note: "timeout", gated: false) == "fetch-timeout"
+            && ResearchEvidenceCore.failureKind(note: "http-404", gated: false) == "fetch-http"
+            && ResearchEvidenceCore.failureKind(note: "empty", gated: false) == "fetch-empty"
+            && ResearchEvidenceCore.failureKind(note: "budget", gated: false) == "fetch-budget"
+            && ResearchEvidenceCore.failureKind(note: "http", gated: false) == "fetch-invalid-url"
+            && ResearchEvidenceCore.failureKind(note: nil, gated: false) == nil)
+    let tISO = ResearchEvidenceCore.parseTime("2025-03-02T10:00:00Z")
+    let tRFC = ResearchEvidenceCore.parseTime("Sun, 02 Mar 2025 10:00:00 +0000")
+    let tDay = ResearchEvidenceCore.parseTime("2025-03-02")
+    let tNoZone = ResearchEvidenceCore.parseTime("2025-03-02 10:00:00")
+    let tBad = ResearchEvidenceCore.parseTime("not a date")
+    check("时间解析：ISO/RFC 带时区、纯日期 precision=day、无时区/非法保留 raw",
+          tISO.date != nil && tISO.precision == "instant"
+            && tRFC.date != nil && tRFC.precision == "instant"
+            && tDay.date != nil && tDay.precision == "day"
+            && tNoZone.date == nil && tNoZone.precision == "raw"
+            && tBad.date == nil && tBad.precision == "raw")
+    let rendered = ResearchBriefCore.render(doc)
+    check("简报渲染：包含时间标注/失败来源/未核验引文/无引用论断/机械证据声明",
+          rendered.contains("Published:") && rendered.contains("Updated:")
+            && rendered.contains("login wall") && rendered.contains("made up quote")
+            && rendered.contains("Uncited paragraph.") && rendered.contains("Mechanical evidence")
+            && rendered.contains("Fetched:") && rendered.contains("Recorded:"))
+    check("URL 归一化：去 fragment/host 小写/尾斜杠",
+          ResearchEvidenceCore.normalizeURL("HTTPS://Example.COM/a/#x")
+            == "https://example.com/a")
+    check("URL 归一化：不同路径不等", ResearchEvidenceCore.normalizeURL("https://a.test/a")
+          != ResearchEvidenceCore.normalizeURL("https://a.test/b"))
+    let rb = ResearchReadback(at: now, ok: false, issues: ["brief-readback-mismatch"])
+    let rbData = try! JSONEncoder().encode(rb)
+    check("回读记录：往返保持", (try? JSONDecoder().decode(ResearchReadback.self, from: rbData)) == rb)
+}
+
+// ---------- VideoPro 导出对齐证据 Core（v0.9.34 V-01） ----------
+
+do {
+    let thresholds = VideoParityCore.Thresholds()
+    check("Parity 阈值：默认值合法且越界拒绝",
+          (try? thresholds.validated()) == thresholds
+            && (try? VideoParityCore.Thresholds(maxMeanAbsDiff: 0.1, maxAudioDeltaDB: 1).validated()) == nil
+            && (try? VideoParityCore.Thresholds(maxMeanAbsDiff: 6, maxAudioDeltaDB: 9).validated()) == nil)
+    let ref = [UInt8](repeating: 100, count: 4 * 4)
+    var same = ref
+    var shifted = ref
+    for i in stride(from: 0, to: shifted.count, by: 4) { shifted[i] = 104 }
+    let d0 = VideoParityCore.frameDiff(reference: ref, export: same, channels: 4)!
+    check("帧比较：identity mean/max/p99 = 0",
+          d0.mean == 0 && d0.max == 0 && d0.p99 == 0)
+    let d1 = VideoParityCore.frameDiff(reference: ref, export: shifted, channels: 4)!
+    check("帧比较：每像素最大通道差（4 级）→ mean=4 max=4",
+          abs(d1.mean - 4.0) < 1e-9 && d1.max == 4 && d1.p99 == 4)
+    check("帧比较：尺寸不等 → size-mismatch 失败",
+          VideoParityCore.compareFrame(
+            reference: ref, export: shifted,
+            referenceWidth: 2, referenceHeight: 2,
+            exportWidth: 3, exportHeight: 2, channels: 4,
+            timestamp: 1, thresholds: thresholds).failureCode == "size-mismatch")
+    check("帧比较：空/长度不匹配字节 → frame-decode-failed",
+          VideoParityCore.frameDiff(reference: [], export: [], channels: 4) == nil
+            && VideoParityCore.frameDiff(reference: [1,2], export: [1], channels: 4) == nil)
+    let passFrame = VideoParityCore.compareFrame(
+        reference: ref, export: shifted,
+        referenceWidth: 2, referenceHeight: 2,
+        exportWidth: 2, exportHeight: 2, channels: 4,
+        timestamp: 0.5, thresholds: thresholds)
+    check("帧比较：mean=4 ≤ 6 → passed",
+          passFrame.passed && passFrame.failureCode == nil && passFrame.meanAbsDiff == 4)
+    var strict = thresholds
+    strict.maxMeanAbsDiff = 2
+    let failFrame = VideoParityCore.compareFrame(
+        reference: ref, export: shifted,
+        referenceWidth: 2, referenceHeight: 2,
+        exportWidth: 2, exportHeight: 2, channels: 4,
+        timestamp: 0.5, thresholds: strict)
+    check("帧比较：mean 超阈值 → frame-diff-exceeds-threshold",
+          !failFrame.passed && failFrame.failureCode == "frame-diff-exceeds-threshold")
+    let failedDecode = VideoParityCore.failedFrame(timestamp: 2, code: .frameDecodeFailed)
+    check("帧比较：解码失败样本", !failedDecode.passed
+          && failedDecode.failureCode == "frame-decode-failed")
+    func loud(_ integrated: Double, _ peak: Double) -> LoudnessCore.Result {
+        LoudnessCore.Result(integrated: integrated, truePeak: peak, samplePeak: peak - 0.1,
+                            blockMax: integrated + 1, gatedBlocks: 3)
+    }
+    let audioPass = VideoParityCore.compareAudio(
+        reference: loud(-14.2, -1.0), export: loud(-14.1, -1.1), thresholds: thresholds)
+    check("音频比较：ΔLU 0.1 ≤ 1.0 → passed",
+          audioPass.passed && (audioPass.deltaLU ?? 9) < 0.11 && audioPass.failureCode == nil)
+    let audioFail = VideoParityCore.compareAudio(
+        reference: loud(-14.2, -1.0), export: loud(-10.0, -1.0), thresholds: thresholds)
+    check("音频比较：ΔLU 超阈值 → audio-diff-exceeds-threshold",
+          !audioFail.passed && audioFail.failureCode == "audio-diff-exceeds-threshold")
+    let audioBothNil = VideoParityCore.compareAudio(reference: nil, export: nil, thresholds: thresholds)
+    let audioOneNil = VideoParityCore.compareAudio(reference: loud(-14, -1), export: nil, thresholds: thresholds)
+    check("音频比较：双侧无音轨 skipped/passed；单侧缺失 audio-track-mismatch",
+          audioBothNil.skipped && audioBothNil.passed && audioBothNil.skipReason == "no-audio"
+            && audioOneNil.skipped && !audioOneNil.passed
+            && audioOneNil.failureCode == "audio-track-mismatch")
+    let times = VideoParityCore.defaultTimes(duration: 10)
+    check("采样时刻：默认 3 个在时长内且有序",
+          times.count == 3 && times[0] > 0 && times[0] < 5 && times[1] == 5
+            && times[2] > 5 && times[2] < 10)
+    check("采样时刻：自定义验证（顺序/范围/最多 8 个）",
+          (try? VideoParityCore.validatedTimes([1, 2], duration: 10)) == [1, 2]
+            && (try? VideoParityCore.validatedTimes([10], duration: 10)) == nil
+            && (try? VideoParityCore.validatedTimes([-1], duration: 10)) == nil
+            && (try? VideoParityCore.validatedTimes([], duration: 10)) == nil
+            && (try? VideoParityCore.validatedTimes(Array(repeating: 1.0, count: 9), duration: 10)) == nil)
+    let diffs = VideoParityCore.declaredPreviewDifferences(
+        previewUsedProxy: true, previewWidth: 960, previewHeight: 540,
+        exportWidth: 1920, exportHeight: 1080, previewFrameRate: 30,
+        exportFrameRate: 24, hasLoudnessTarget: true,
+        transparentCanvas: true, preservesAlpha: false)
+    check("声明差异：proxy/分辨率/帧率/响度/alpha 全部显式列出",
+          diffs == ["proxy", "preview-resolution-cap", "preview-frame-rate",
+                    "preview-skips-loudness", "preview-alpha-flatten"]
+            && diffs.allSatisfy { VideoParityCore.differenceDescription($0) != $0 })
+    let report = VideoParityCore.makeReport(
+        destination: URL(fileURLWithPath: "/tmp/out.mp4"), context: "last-export",
+        stale: false, thresholds: thresholds, frames: [passFrame], audio: audioPass,
+        declaredDifferences: [])
+    let json = VideoParityCore.bridgeJSON(report)
+    check("Parity 报告：passed/failureCodes/音频帧字段与桥 JSON",
+          report.passed && report.failureCodes.isEmpty && json["passed"] as? Bool == true
+            && (json["frames"] as? [[String: Any]])?.first?["meanAbsDiff"] as? Double == 4)
+    var failedFrames = [failFrame]
+    failedFrames.append(failedDecode)
+    let failedReport = VideoParityCore.makeReport(
+        destination: URL(fileURLWithPath: "/tmp/out.mp4"), context: "last-export",
+        stale: false, thresholds: strict, frames: failedFrames, audio: audioFail,
+        declaredDifferences: diffs)
+    check("Parity 报告：失败码去重且顺序稳定",
+          !failedReport.passed
+            && failedReport.failureCodes == ["frame-diff-exceeds-threshold",
+                                             "frame-decode-failed",
+                                             "audio-diff-exceeds-threshold"])
+}
+
+// ---------- ImagePro 几何保持 Core（v0.9.34 I-03） ----------
+
+do {
+    let crop = CGRect(x: 100, y: 60, width: 400, height: 300)
+    let oldCanvas = CGSize(width: 1000, height: 800)
+    let newCanvas = CGSize(width: 400, height: 300)
+    check("裁切校验：合法/越界/太小",
+          ImageGeometryTransformCore.isValidCrop(crop, canvas: oldCanvas)
+            && !ImageGeometryTransformCore.isValidCrop(CGRect(x: 900, y: 0, width: 200, height: 100), canvas: oldCanvas)
+            && ImageGeometryTransformCore.clampedCrop(crop, canvas: oldCanvas) == crop
+            && ImageGeometryTransformCore.clampedCrop(CGRect(x: 0, y: 0, width: 1000, height: 800), canvas: oldCanvas) == nil)
+    var text = ImageTextSpec(text: "标题", anchorX: 150, anchorY: 100)
+    text.inkBoxX = 140; text.inkBoxY = 80
+    text.pathGeometry = ImagePathGeometry(kind: "rectangle", x: 120, y: 70, width: 200, height: 100)
+    ImageGeometryTransformCore.remapTextSpec(&text, crop: crop, oldCanvas: oldCanvas,
+                                             newSize: newCanvas, oldBitmap: oldCanvas)
+    check("文字规格裁切平移：anchor/ink/pathGeometry 减去 crop 原点",
+          text.anchorX == 50 && text.anchorY == 40 && text.inkBoxX == 40 && text.inkBoxY == 20
+            && text.pathGeometry?.x == 20 && text.pathGeometry?.y == 10
+            && text.pathGeometry?.width == 200 && text.pathGeometry?.height == 100)
+    var shape = ImageShapeSpec(fromX: 150, fromY: 100, toX: 350, toY: 200)
+    shape.pathContours = [[ShapeBooleanCore.Point(x: 0.1, y: 0.2),
+                           ShapeBooleanCore.Point(x: 0.5, y: 0.2),
+                           ShapeBooleanCore.Point(x: 0.5, y: 0.8)]]
+    ImageGeometryTransformCore.remapShapeSpec(&shape, crop: crop, oldCanvas: oldCanvas,
+                                              newSize: newCanvas)
+    check("形状裁切：from/to 平移；归一化路径按旧/新画布重映射",
+          shape.fromX == 50 && shape.fromY == 40 && shape.toX == 250 && shape.toY == 140
+            && abs((shape.pathContours?[0][1].x ?? 0) - ((0.5 * 1000 - 100) / 400)) < 1e-9
+            && abs((shape.pathContours?[0][1].y ?? 0) - ((0.2 * 800 - 60) / 300)) < 1e-9)
+    var mask = VectorMaskCore.Mask(points: [CGPoint(x: 0.1, y: 0.1),
+                                            CGPoint(x: 0.9, y: 0.1),
+                                            CGPoint(x: 0.9, y: 0.9),
+                                            CGPoint(x: 0.1, y: 0.9)])
+    ImageGeometryTransformCore.remapVectorMask(&mask, crop: crop,
+                                               oldBitmap: CGSize(width: 800, height: 600),
+                                               newBitmap: CGSize(width: 400, height: 300))
+    check("矢量蒙版裁切：按层位图旧尺寸重映射归一化点",
+          abs(mask.points[0].x - ((0.1 * 800 - 100) / 400)) < 1e-9
+            && abs(mask.points[3].y - ((0.9 * 600 - 60) / 300)) < 1e-9)
+    let outside = ImageGeometryTransformCore.remapNormalized(
+        [CGPoint(x: 0.05, y: 0.05)], oldSize: CGSize(width: 100, height: 100),
+        crop: CGRect(x: 10, y: 10, width: 90, height: 90), newSize: CGSize(width: 90, height: 90))
+    check("归一化重映射：部分出界不 clamp（保留负坐标避免形状失真）",
+          outside[0].x < 0 && outside[0].y < 0)
+    check("缩放导出尺寸：先裁切再乘 scale",
+          ImageGeometryTransformCore.scaledExportDimensions(
+            sourceWidth: 2400, sourceHeight: 1600, cropWidth: 1600, cropHeight: 1000, scale: 0.5)
+            == (800, 500)
+            && ImageGeometryTransformCore.scaledExportDimensions(
+                sourceWidth: 2400, sourceHeight: 1600, cropWidth: 1600, cropHeight: 1000, scale: 1)
+                == (1600, 1000))
+    check("对象保持矩阵：setCrop preserved / flattenCrop remapped / 旋转烘焙 declaredBaked",
+          ImageGeometryTransformCore.outcome(operation: "setCrop", object: "text") == .preserved
+            && ImageGeometryTransformCore.outcome(operation: "flattenCrop", object: "text") == .remapped
+            && ImageGeometryTransformCore.outcome(operation: "flattenCrop", object: "vectorMask") == .remapped
+            && ImageGeometryTransformCore.outcome(operation: "bakeRotatedOrScaled", object: "text") == .declaredBaked
+            && ImageGeometryTransformCore.outcome(operation: "unknown", object: "text") == .unsupported)
+    // 工程解码：vectorMask 与 psdAdjustment 不再漏读
+    let layerJSON = """
+    {"id":"11111111-1111-4111-8111-111111111111","name":"L","vectorMask":{"points":[[0.1,0.1],[0.9,0.1],[0.5,0.9]],"feather":0,"inverted":false},"psdAdjustment":{"kind":"curves"},"offsetX":0,"offsetY":0}
+    """
+    let layer = try! JSONDecoder().decode(ImageEditorProjectManifest.LayerRecord.self,
+                                          from: Data(layerJSON.utf8))
+    check("工程解码：vectorMask 与 psdAdjustment 保留（此前漏解）",
+          layer.vectorMask?.points.count == 3 && layer.psdAdjustment?.kind == .curves)
+}
+
+// ---------- Markdown/白板产物保持 Core（v0.9.34 O-06） ----------
+
+do {
+    let table = MarkdownTableCore.parse(lines: [
+        "| Name | Value | Empty |",
+        "| :--- | :---: | ---: |",
+        "| a \\| b | `x|y` | |",
+        "| only |",
+    ])!
+    check("表格解析：转义竖线/行内代码竖线/空单元/对齐保留",
+          table.header == ["Name", "Value", "Empty"]
+            && table.alignments == ["left", "center", "right"]
+            && table.rows[0][0] == "a | b" && table.rows[0][1] == "`x|y`"
+            && table.rows[0][2] == ""
+            && table.rows[1].count == 3 && table.rows[1][1] == "" && table.rows[1][2] == "",
+          String(describing: table))
+    check("表格解析：无分隔行不算表", MarkdownTableCore.parse(lines: ["| a | b |", "| c | d |"]) == nil)
+    check("表格解析：分隔线列数不足按最大列补空并保留对齐默认 none",
+          MarkdownTableCore.parse(lines: ["| a | b | c |", "| --- | --- |", "| 1 |"])?.alignments
+            == ["none", "none", "none"])
+    let serialized = MarkdownTableCore.serialize(table)
+    let reparsed = MarkdownTableCore.parse(lines: serialized.components(separatedBy: "\n"))
+    check("表格序列化：往返保持单元格与对齐",
+          reparsed?.header == table.header && reparsed?.rows == table.rows
+            && reparsed?.alignments == table.alignments, serialized)
+    let rendered = MarkdownHTMLCore.html("""
+    | A | B |
+    | --- | ---: |
+    | a \\| b | `**x**` |
+    """)
+    check("Markdown 渲染表格：正确列/对齐/转义/行内代码不被加粗",
+          rendered.contains("<th style=\"text-align:right\">B</th>")
+            && rendered.contains("<td>a | b</td>")
+            && rendered.contains("<code>**x**</code>")
+            && !rendered.contains("<code><strong>x</strong></code>"), rendered)
+    let inline = MarkdownHTMLCore.inline("Run `**not bold**` and **bold** [x](https://a.test)")
+    check("行内渲染：代码 span 内强调不替换，外部粗体/链接生效",
+          inline.contains("<code>**not bold**</code>")
+            && inline.contains("<strong>bold</strong>")
+            && inline.contains("<a href=\"https://a.test\">x</a>"), inline)
+    check("行内渲染：危险 scheme 仍拒绝",
+          MarkdownHTMLCore.inline("[x](javascript:alert(1))").contains("href=\"#\""))
+    let fenced = MarkdownHTMLCore.html("""
+    ````swift
+    let x = "```"
+    ```
+    ````
+    """)
+    check("围栏代码：info string 保留 class、短围栏不提前闭合",
+          fenced.contains("<code class=\"language-swift\">") && fenced.contains("```"), fenced)
+    check("源类型：扩展名/内容判定（含 <p> 之外文本不误判 HTML）",
+          MarkdownExportCore.sourceKind(fileExtension: "md", content: "<p>still md</p>") == .markdown
+            && MarkdownExportCore.sourceKind(fileExtension: nil, content: "  <!DOCTYPE html><html>") == .html
+            && MarkdownExportCore.sourceKind(fileExtension: nil, content: "Write <p> in code fence\n```\n<p>\n```") == .markdown
+            && MarkdownExportCore.sourceKind(fileExtension: "txt", content: "plain <p> text") == .plainText)
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("o06-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
+    try! png.write(to: tmp.appendingPathComponent("a.png"))
+    let prepared = MarkdownExportCore.prepare(
+        content: "![ok](a.png)\n![missing](missing.png)\n![remote](https://e.test/x.png)",
+        kind: .markdown, baseURL: tmp)
+    check("资源嵌入：本地相对图片转 data URI，缺失 warning，远程保留",
+          prepared.embeddedImages == 1 && prepared.skippedImages == 1
+            && prepared.html.contains("data:image/png;base64,")
+            && prepared.html.contains("https://e.test/x.png")
+            && prepared.warningsKeys == ["missing-image"], "\(prepared.warnings) \(prepared.warningsKeys)")
+    let escape = MarkdownExportCore.prepare(
+        content: "![out](../outside.png)", kind: .markdown, baseURL: tmp)
+    check("资源嵌入：目录外相对路径拒绝并 warning",
+          escape.embeddedImages == 0 && escape.skippedImages == 1
+            && !escape.warnings.isEmpty
+            && (escape.warningsKeys == ["unsafe-image"] || escape.warningsKeys == ["missing-image"]),
+          escape.warnings.joined(separator: "; "))
+    let withComments = WhiteboardSpec(
+        title: "Board", blocks: [WhiteboardBlock(type: "note", content: "**hi**")],
+        comments: [WhiteboardComment(blockID: nil, text: "note", author: "A")])
+    let htmlWith = WhiteboardHTMLExport.document(for: withComments, includeComments: true)
+    let htmlWithout = WhiteboardHTMLExport.document(for: withComments)
+    check("白板 HTML：可见标题、note Markdown 渲染、评论可选附录",
+          htmlWith.contains("<h1>Board</h1>") && htmlWith.contains("<strong>hi</strong>")
+            && htmlWith.contains("Comments") && htmlWith.contains("note")
+            && !htmlWithout.contains("Comments"), htmlWith)
+    let tb = WhiteboardBlock(type: "table",
+                             content: "| A | B | C |\n| --- | --- | --- |\n| 1 |  | 3 |")
+    check("白板表格 HTML/PPTX：共享解析保留空单元与转义",
+          WhiteboardHTMLExport.markdownTableHTML(tb.content).contains("<td></td>")
+            && WhiteboardHTMLExport.markdownTableHTML("| A | B |\n| --- | --- |\n| x \\| y | 2 |")
+                .contains("x | y"))
+}
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

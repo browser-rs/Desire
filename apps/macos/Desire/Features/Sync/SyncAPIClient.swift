@@ -1,12 +1,24 @@
 import Foundation
 
 /// 同步服务的错误。401 单列——SyncStore 据此刷新令牌并重试一次。
-enum SyncAPIError: LocalizedError {
+/// classified 携带 HTTP 状态/信封 code/URLError 等结构化事实，供 B-05 分类；
+/// 不记录请求头/token/响应原文。
+nonisolated struct SyncFailureDetails: Equatable, Sendable {
+    var httpStatus: Int?
+    var serverCode: String?
+    var retryAfter: Double?
+    var urlErrorCode: Int?
+    var isDecodingFailure: Bool = false
+}
+
+nonisolated enum SyncAPIError: LocalizedError {
     /// 令牌失效/过期——SyncStore 据此刷新令牌并重试一次
     case unauthorized(message: String?)
     /// 服务端返回的业务错误（message 可直接展示）
     case server(String)
     case network(String)
+    /// 结构化传输/服务端失败（B-05）
+    case classified(message: String, details: SyncFailureDetails)
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +26,7 @@ enum SyncAPIError: LocalizedError {
             message ?? String(localized: "Sync session expired")
         case .server(let message): message
         case .network(let message): message
+        case .classified(let message, _): message
         }
     }
 
@@ -364,7 +377,12 @@ nonisolated enum SyncAPIClient {
                                         timeout: timeout, contentType: contentType)
         guard let envelope = try? SyncJSON.makeDecoder().decode(SyncEnvelope<Response>.self, from: data),
               envelope.code == 0, let payload = envelope.data else {
-            throw SyncAPIError.network(String(localized: "Sync server returned invalid data"))
+            let details = SyncFailureDetails(httpStatus: nil, serverCode: nil,
+                                            retryAfter: nil, urlErrorCode: nil,
+                                            isDecodingFailure: true)
+            throw SyncAPIError.classified(
+                message: String(localized: "Sync server returned invalid data"),
+                details: details)
         }
         return payload
     }
@@ -376,8 +394,8 @@ nonisolated enum SyncAPIClient {
     ) async throws -> Data {
         let request = try makeRequest(method, baseURL, path, body: body, token: token,
                                       timeout: timeout, contentType: contentType)
-        let (status, data) = try await perform(request)
-        if let error = responseError(status, data) { throw error }
+        let (status, data, retryAfter) = try await perform(request)
+        if let error = responseError(status, data, retryAfter: retryAfter) { throw error }
         return data
     }
 
@@ -403,32 +421,44 @@ nonisolated enum SyncAPIClient {
     }
 
     /// 发出去：传输失败与 401 抛错，其余原样回状态码与响应体（由调用方判）。
-    private static func perform(_ request: URLRequest) async throws -> (status: Int, data: Data) {
+    private static func perform(_ request: URLRequest) async throws -> (status: Int, data: Data, retryAfter: Double?) {
         let data: Data
         let urlResponse: URLResponse
         do {
             (data, urlResponse) = try await ProxyEnvironment.session.data(for: request)
         } catch {
-            throw SyncAPIError.network(error.localizedDescription)
+            let urlError = error as? URLError
+            let details = SyncFailureDetails(
+                httpStatus: nil, serverCode: nil, retryAfter: nil,
+                urlErrorCode: urlError?.code.rawValue)
+            throw SyncAPIError.classified(message: error.localizedDescription, details: details)
         }
-        let status = (urlResponse as? HTTPURLResponse)?.statusCode ?? 0
+        let http = urlResponse as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
         if status == 401 {
             // 服务器 401 带具体原因(验证码错误/账号禁用等),透出真实消息
             let serverMessage = (try? SyncJSON.makeDecoder().decode(SyncEnvelope<SyncNull>.self, from: data))
                 .flatMap { $0.message }
             throw SyncAPIError.unauthorized(message: serverMessage)
         }
-        return (status, data)
+        let retryAfter = http?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
+        return (status, data, retryAfter)
     }
 
     /// 非 2xx 的响应 → 错误（200 但信封 code≠0 也算）；nil = 成功。
-    private static func responseError(_ status: Int, _ data: Data) -> SyncAPIError? {
+    private static func responseError(_ status: Int, _ data: Data, retryAfter: Double? = nil) -> SyncAPIError? {
         let envelope = try? SyncJSON.makeDecoder().decode(SyncEnvelope<SyncNull>.self, from: data)
         if let envelope, envelope.code != 0 {
-            return .server(envelope.message ?? String(localized: "Sync server error"))
+            let message = envelope.message ?? String(localized: "Sync server error")
+            let details = SyncFailureDetails(httpStatus: status == 200 ? nil : status,
+                                            serverCode: String(envelope.code),
+                                            retryAfter: retryAfter)
+            return .classified(message: message, details: details)
         }
         if !(200...299).contains(status) {
-            return .server(String(localized: "Sync server error"))
+            let details = SyncFailureDetails(httpStatus: status, serverCode: nil,
+                                            retryAfter: retryAfter)
+            return .classified(message: String(localized: "Sync server error"), details: details)
         }
         return nil
     }
@@ -464,9 +494,9 @@ nonisolated enum SyncAPIClient {
     static func remoteBlobDownload(baseURL: String, accessToken: String, id: String) async throws -> Data {
         let request = try makeRequest("GET", baseURL, "/remote/blobs/\(id)", body: nil, token: accessToken,
                                       timeout: 60, contentType: "")
-        let (status, data) = try await perform(request)
+        let (status, data, retryAfter) = try await perform(request)
         if status == 404 { throw SyncBlobError.notFound }
-        if let error = responseError(status, data) { throw error }
+        if let error = responseError(status, data, retryAfter: retryAfter) { throw error }
         return data
     }
 
@@ -475,9 +505,9 @@ nonisolated enum SyncAPIClient {
     static func remoteBlobRenew(baseURL: String, accessToken: String, id: String) async throws {
         let request = try makeRequest("POST", baseURL, "/remote/blobs/\(id)/renew", body: nil,
                                       token: accessToken, timeout: 20, contentType: "")
-        let (status, data) = try await perform(request)
+        let (status, data, retryAfter) = try await perform(request)
         if status == 404 { throw SyncBlobError.notFound }
-        if let error = responseError(status, data) { throw error }
+        if let error = responseError(status, data, retryAfter: retryAfter) { throw error }
     }
 
     /// 取走方落盘成功后删除（也可由上传方撤回）。

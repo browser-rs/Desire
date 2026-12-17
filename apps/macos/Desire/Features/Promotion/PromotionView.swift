@@ -52,6 +52,7 @@ struct PromotionView: View {
     @State private var showMetricsImport = false
     @State private var runningPlaybook: Playbook?
     @State private var editingPlaybook: Playbook?
+    @State private var assetsCampaign: PromotionCampaign?
     @ObservedObject private var operationsLoop = OperationsLoop.shared
     @State private var loopRunning = false
 
@@ -91,6 +92,9 @@ struct PromotionView: View {
         }
         .sheet(item: $runbookCampaign) { campaign in
             PromotionRunbookSheet(campaign: campaign)
+        }
+        .sheet(item: $assetsCampaign) { campaign in
+            PromotionCampaignAssetsSheet(campaign: campaign)
         }
         .sheet(item: $replyInteraction) { item in
             PromotionReplySheet(interaction: item, onSendToAgent: onSendToAgent)
@@ -408,6 +412,9 @@ struct PromotionView: View {
                     }
                 }
                 Divider()
+                Button(String(localized: "Campaign Assets…")) {
+                    assetsCampaign = campaign
+                }
                 Button(String(localized: "Runbook…")) {
                     runbookCampaign = campaign
                 }

@@ -3399,6 +3399,18 @@
           "timeout": 240
         }
       ]
+    },
+    "browser-campaign-capture": {
+      "what": "页面图片→战役素材：右键条目、本地入库生成渠道变体、manifest/.bak/来源清单、追加不覆盖与 legacy/损坏保护",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/browser-campaign-capture-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

@@ -463,7 +463,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|campaignassets|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1197,6 +1197,8 @@ final class AutomationServer {
         ep("POST", "/promotion/campaign/generate", "Generate a campaign + per-platform drafts from a release brief (deterministic, no model); drafts are never auto-published", params: ["version:string", "title?:string", "objective?:string", "productURL?:string", "highlights:[string]", "platforms?:[string]", "audience?:string", "cta?:string", "goal?:string", "startDate?:yyyy-MM-dd"], example: #"-d '{"version":"0.8.2","highlights":["后台任务","运营驾驶舱"],"platforms":["X","V2EX","小红书"]}'"#)
         ep("POST", "/promotion/campaign/status", "Update a campaign status (planning/drafting/scheduled/publishing/review/done/archived)", params: ["id:string", "status:string"], example: #"-d '{"id":"<uuid>","status":"scheduled"}'"#)
         ep("POST", "/promotion/campaign/remove", "Remove a campaign (linked posts are kept, link cleared)", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("GET", "/promotion/campaign/assets", "Read-only campaign asset manifest summary (relative paths/source metadata/sha256 prefix/size/variants) plus legacy assets; zero writes", params: ["campaignID:uuid"], example: "…/promotion/campaign/assets?campaignID=<uuid>")
+        ep("POST", "/promotion/campaign/asset", "Add a LOCAL image file to a campaign asset directory: copies, generates channel variants, writes manifest (with .bak) and appends assets without replacing old paths; no remote fetch", params: ["campaignID:uuid", "sourcePath:string", "sourceKind?:manual|context-menu|agent-tool", "sourceURL?:string", "pageURL?:string", "pageTitle?:string", "licenseNote?:string", "channelSlugs?:[string]"], example: #"-d '{"campaignID":"<uuid>","sourcePath":"/tmp/image.png","channelSlugs":["x"]}'"#)
         ep("GET", "/promotion/publications", "Durable local publication attempts, receipt status and side-effect ledger; manual published flags are not evidence", example: "…/promotion/publications")
         ep("POST", "/promotion/publication", "Create an immutable Discourse topic review or reconcile by read-only GET. approve-fixture is restricted to hermetic loopback; real approval is local UI only", params: ["op:plan|reconcile|approve-fixture", "postID?:uuid", "accountID?:uuid", "categoryID?:int", "attemptID?:uuid", "reviewedHash?:string", "candidatePostID?:int"], example: #"-d '{"op":"plan","postID":"<uuid>","accountID":"<uuid>","categoryID":1}'"#)
         ep("POST", "/promotion/accounts/manage", "Manage operations account records by exact UUID; list, create/edit, pause/resume, unbind or remove; cookies are retained", params: ["op:list|save|active|unbind|remove", "id?:uuid", "domain?:media|promotion|ecommerce", "platform?:string", "handle?:string", "url?:string", "note?:string", "revision?:Unix seconds", "active?:bool", "query?:string", "includeInactive?:bool"], example: #"-d '{"op":"list"}'"#)
@@ -1661,9 +1663,12 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "dryRun": PageContextMenu.dryRun])
             case ("GET", "/contextmenu/last"):
                 let rows: [[String: Any]] = PageContextMenu.recorded.map { info in
+                    let campaigns = PromotionStore.shared.campaigns.map {
+                        PageContextMenuModel.CampaignChoice(id: $0.id.uuidString, title: $0.title)
+                    }
                     let entries = PageContextMenuModel.entries(for: PageContextMenuModel.Info(
                         imageUrl: info.imageUrl, linkUrl: info.linkUrl, linkText: info.linkText,
-                        selection: info.selection, pageUrl: info.pageUrl))
+                        selection: info.selection, pageUrl: info.pageUrl, campaigns: campaigns))
                     return ["imageUrl": info.imageUrl, "linkUrl": info.linkUrl, "linkText": info.linkText,
                             "selection": info.selection, "pageUrl": info.pageUrl, "trusted": info.trusted,
                             "ids": PageContextMenuModel.ids(for: entries)]
@@ -2408,6 +2413,13 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionCampaignStatus(body))
             case ("POST", "/promotion/campaign/remove"):
                 return try Self.json(Self.promotionCampaignRemove(body))
+            case ("GET", "/promotion/campaign/assets"):
+                guard let campaignID = query["campaignID"], !campaignID.isEmpty else {
+                    return try Self.json(["ok": false, "error": "Error: invalid-input", "code": "invalid-input"])
+                }
+                return try Self.json(Self.promotionCampaignAssets(query))
+            case ("POST", "/promotion/campaign/asset"):
+                return try Self.json(Self.promotionCampaignAssetAdd(body))
             case ("GET", "/promotion/publications"):
                 return try Self.json(Self.promotionPublicationState())
             case ("POST", "/promotion/publication"):
@@ -9543,9 +9555,13 @@ case ("GET", "/state"):
 
     /// 右键菜单会给某个目标出哪些条目——与真实菜单同一个模型（条目 id + 当前语言文案）。
     static func contextMenuEntries(_ query: [String: String]) -> [String: Any] {
+        let campaigns = PromotionStore.shared.campaigns.map {
+            PageContextMenuModel.CampaignChoice(id: $0.id.uuidString, title: $0.title)
+        }
         let info = PageContextMenuModel.Info(imageUrl: Self.string(query, "imageUrl") ?? "",
                                              linkUrl: Self.string(query, "linkUrl") ?? "",
-                                             selection: Self.string(query, "selection") ?? "")
+                                             selection: Self.string(query, "selection") ?? "",
+                                             campaigns: campaigns)
         let entries = PageContextMenuModel.entries(for: info)
         let ids = PageContextMenuModel.ids(for: entries)
         return ["ids": ids,
@@ -13402,6 +13418,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_researchbriefevidence_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "campaignassets" {
+            // 战役素材清单（v0.9.35 B-07）：固定记录在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 660), height: max(360, height ?? 500))
+            let host = NSHostingView(
+                rootView: AnyView(CampaignAssetsFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_campaignassets_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

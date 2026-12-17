@@ -36237,6 +36237,81 @@ do {
 }
 
 
+// ---------- 战役素材清单 Core（v0.9.35 B-07） ----------
+
+do {
+    let hex = "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"
+    let record = CampaignAssetCatalogCore.Record(
+        path: "hero.png", sourceURL: "https://example.com/hero.png",
+        capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
+        sourceKind: .contextMenu, sha256: hex, byteCount: 1234,
+        width: 1200, height: 675, variants: ["x": "variants/hero-x-1200x675.png"])
+    var manifest = CampaignAssetCatalogCore.Manifest()
+    check("B-07 manifest：merge 首条 added",
+          CampaignAssetCatalogCore.merge(record, into: &manifest) == .added
+            && manifest.records.count == 1)
+    let duplicateOutcome = CampaignAssetCatalogCore.merge(record, into: &manifest)
+    check("B-07 manifest：同 sha256+sourceURL 去重并返回已有 id",
+          duplicateOutcome == .duplicate(existingID: record.id) && manifest.records.count == 1)
+    var differentSource = record
+    differentSource.id = UUID()
+    differentSource.path = "hero2.png"
+    differentSource.sourceURL = "https://example.com/other"
+    check("B-07 manifest：同图不同来源仍可追加",
+          CampaignAssetCatalogCore.merge(differentSource, into: &manifest) == .added
+            && manifest.records.count == 2)
+    if let data = CampaignAssetCatalogCore.encode(manifest),
+       case .success(let decoded) = CampaignAssetCatalogCore.decode(data) {
+        check("B-07 manifest：编码/解码往返保持记录与顺序",
+              decoded == manifest && decoded.records.map(\.path) == ["hero.png", "hero2.png"])
+    } else { check("B-07 manifest：编码/解码往返应成功", false) }
+    if case .failure(let error) = CampaignAssetCatalogCore.decode(Data("not json".utf8)) {
+        check("B-07 manifest：坏 JSON → manifest-invalid", error.code == "manifest-invalid")
+    } else { check("B-07 manifest：坏 JSON 应失败", false) }
+    var badPath = record
+    badPath.path = "../escape.png"
+    check("B-07 manifest：绝对/.. 路径不安全",
+          !CampaignAssetCatalogCore.isSafeRelativePath("../escape.png")
+            && !CampaignAssetCatalogCore.isSafeRelativePath("/tmp/a.png")
+            && !CampaignAssetCatalogCore.isSafeRelativePath("a//b.png")
+            && CampaignAssetCatalogCore.isSafeRelativePath("variants/a.png"))
+    check("B-07 manifest：validate 拒绝越界/重复路径/错误 schema",
+          CampaignAssetCatalogCore.validate(.init(records: [badPath])).contains { $0.code == "asset-unsafe-path" }
+            && CampaignAssetCatalogCore.validate(.init(records: [record, record])).contains { $0.code == "manifest-invalid" }
+            && CampaignAssetCatalogCore.validate(.init(schema: "campaign-assets/99", records: [])).contains { $0.code == "manifest-invalid" })
+    var full = CampaignAssetCatalogCore.Manifest()
+    for i in 0..<CampaignAssetCatalogCore.maxRecords {
+        var r = record
+        r.id = UUID()
+        r.path = "a\(i).png"
+        r.sha256 = String(format: "%064x", i + 1)
+        r.sourceURL = "https://example.com/\(i)"
+        _ = CampaignAssetCatalogCore.merge(r, into: &full)
+    }
+    var overflow = record
+    overflow.id = UUID()
+    overflow.path = "overflow.png"
+    overflow.sha256 = String(repeating: "f", count: 64)
+    overflow.sourceURL = "https://example.com/overflow"
+    check("B-07 manifest：200 条上限",
+          full.records.count == 200
+            && CampaignAssetCatalogCore.merge(overflow, into: &full) == .limitReached
+            && CampaignAssetCatalogCore.validate(full).isEmpty)
+    let summary = CampaignAssetCatalogCore.summaryJSON(record)
+    let summaryText = String(describing: summary)
+    check("B-07 manifest：摘要含相对路径/来源/哈希前缀/尺寸/变体",
+          (summary["path"] as? String) == "hero.png"
+            && (summary["sourceKind"] as? String) == "context-menu"
+            && (summary["sha256Prefix"] as? String) == "aabbccddeeff"
+            && (summary["variants"] as? [String: String])?["x"] == "variants/hero-x-1200x675.png"
+            && !summaryText.contains(hex))
+    let minimalLegacy = #"{"id":"55555555-5555-4555-8555-555555555555","path":"old.png"}"#
+    if let old = try? JSONDecoder().decode(CampaignAssetCatalogCore.Record.self, from: Data(minimalLegacy.utf8)) {
+        check("B-07 manifest：旧/缺可选字段记录可解码为 legacy",
+              old.sourceKind == .legacy && old.variants.isEmpty && old.sha256.isEmpty)
+    } else { check("B-07 manifest：缺可选字段记录应可解码", false) }
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -63,7 +63,7 @@ def check_menu(failures):
     cases, reverse_prefix, toolbox_submenu = menu_host()
     emitted = literal | dynamic
     # 父条目（只负责展开子菜单，自己不执行）
-    parents = {"image.reverseSearch", "selection.toolbox"}
+    parents = {"image.reverseSearch", "image.addToCampaign", "selection.toolbox"}
 
     missing_title = sorted(emitted - titles)
     if missing_title:

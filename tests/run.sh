@@ -363,6 +363,7 @@ SOURCES=(
   apps/macos/Desire/Features/AddressBar/TabToSearch.swift
   apps/macos/Desire/Features/Promotion/PromotionPreflight.swift
   apps/macos/Desire/Features/Promotion/PromotionContentReadinessCore.swift
+  apps/macos/Desire/Features/Promotion/CampaignAssetCatalogCore.swift
   apps/macos/Desire/Features/Agent/RoutingDecision.swift
   apps/macos/Desire/Features/Agent/Conversation.swift
   apps/macos/Desire/Features/Agent/AgentHistoryBucketing.swift

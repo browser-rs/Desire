@@ -23,6 +23,8 @@ enum PageContextMenu {
         var screenX: Double
         var screenY: Double
         var pageUrl: String
+        /// 可用运营战役（动态「Add to Campaign…」子菜单）；默认空隐藏。
+        var campaigns: [PageContextMenuModel.CampaignChoice] = []
         /// 真用户的事件（isTrusted）。脚本合成的事件只进干跑记录、不弹菜单——
         /// 菜单是模态跟踪，Agent 的 executeJS / 页面脚本合成的 contextmenu 把它
         /// 弹出来，主队列就停摆。
@@ -52,13 +54,17 @@ enum PageContextMenu {
             return
         }
         guard info.trusted else { return }
-        let model = PageContextMenuModel.Info(imageUrl: info.imageUrl, linkUrl: info.linkUrl,
-                                              linkText: info.linkText, selection: info.selection,
-                                              pageUrl: info.pageUrl)
+        var shownInfo = info
+        shownInfo.campaigns = PromotionStore.shared.campaigns.map {
+            PageContextMenuModel.CampaignChoice(id: $0.id.uuidString, title: $0.title)
+        }
+        let model = PageContextMenuModel.Info(imageUrl: shownInfo.imageUrl, linkUrl: shownInfo.linkUrl,
+                                              linkText: shownInfo.linkText, selection: shownInfo.selection,
+                                              pageUrl: shownInfo.pageUrl, campaigns: shownInfo.campaigns)
         let menu = NSMenu()
         menu.autoenablesItems = false
         for entry in PageContextMenuModel.entries(for: model) {
-            menu.addItem(menuItem(for: entry, info: info))
+            menu.addItem(menuItem(for: entry, info: shownInfo))
         }
         menu.popUp(positioning: nil, at: NSPoint(x: info.screenX, y: info.screenY), in: nil)
     }
@@ -69,6 +75,17 @@ enum PageContextMenu {
             return NSMenuItem.separator()
         case .item(let id, let submenu):
             // 局部变量别叫 menuItem——会遮住本函数自己的名字（递归建子菜单时就调不到了）。
+            if id.hasPrefix("image.addToCampaign.") {
+                let campaignID = String(id.dropFirst("image.addToCampaign.".count))
+                let title = info.campaigns.first { $0.id == campaignID }?.title
+                    ?? PageContextMenuModel.title(for: id)
+                let entryItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                entryItem.target = MenuTarget.shared
+                entryItem.action = #selector(MenuTarget.run(_:))
+                entryItem.representedObject = { perform(id: id, info: info) }
+                entryItem.isEnabled = true
+                return entryItem
+            }
             let entryItem = NSMenuItem(title: PageContextMenuModel.title(for: id), action: nil, keyEquivalent: "")
             if let submenu, !submenu.isEmpty {
                 let child = NSMenu(title: entryItem.title)
@@ -106,6 +123,10 @@ enum PageContextMenu {
     }
 
     private static func perform(id: String, info: Info) {
+        if id.hasPrefix("image.addToCampaign.") {
+            addImageToCampaign(id: id, info: info)
+            return
+        }
         switch id {
         case "image.edit":
             editImage(urlString: info.imageUrl, pageURLString: info.pageUrl)
@@ -149,6 +170,8 @@ enum PageContextMenu {
         case "image.addToWhiteboard":
             // 素材互通（v0.8.91 件 10）：与贴图右键、截图工具条同一条路。
             handOffImage(.whiteboard, info: info)
+        case "image.addToCampaign":
+            break
         case "image.pin":
             handOffImage(.pin, info: info)
         case "image.sendToPhone":
@@ -254,6 +277,35 @@ enum PageContextMenu {
             try? await Task.sleep(for: .milliseconds(350))
             TabSessionCoordinator.shared.activeTabManager?.selectedTab?.browser.webView
                 .load(URLRequest(url: url))
+        }
+    }
+
+    /// 把图片加入运营战役素材库（v0.9.35 B-07）：先经既有 downloadForEdit 取图到临时文件，
+    /// 再交给 CampaignAssetService 复制/生成变体/写 manifest；不弹保存面板、不访问外网。
+    private static func addImageToCampaign(id: String, info: Info) {
+        let raw = String(id.dropFirst("image.addToCampaign.".count))
+        guard let campaignID = UUID(uuidString: raw) else {
+            toast(String(localized: "Campaign not found."))
+            return
+        }
+        downloadForEdit(urlString: info.imageUrl, pageURLString: info.pageUrl) { destination, _ in
+            Task { @MainActor in
+                defer { try? FileManager.default.removeItem(at: destination) }
+                let pageTitle = TabSessionCoordinator.shared.activeTabManager?.selectedTab?.browser.pageTitle
+                let result = CampaignAssetService.addFromFile(
+                    campaignID: campaignID, sourcePath: destination.path,
+                    sourceKind: .contextMenu, sourceURL: info.imageUrl,
+                    pageURL: info.pageUrl, pageTitle: pageTitle,
+                    channelSlugs: [])
+                switch result {
+                case .success(let outcome):
+                    toast(outcome.added
+                        ? String(localized: "Added to campaign assets.")
+                        : String(localized: "This image is already in campaign assets."))
+                case .failure(let error):
+                    toast(error.message)
+                }
+            }
         }
     }
 

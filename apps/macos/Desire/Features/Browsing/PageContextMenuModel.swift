@@ -13,12 +13,19 @@ import Foundation
 nonisolated enum PageContextMenuModel {
 
     /// 右键目标的纯数据描述（与 `PageContextMenu.Info` 同字段，不含屏幕坐标）。
+    struct CampaignChoice: Equatable {
+        var id: String
+        var title: String
+    }
+
     struct Info: Equatable {
         var imageUrl = ""
         var linkUrl = ""
         var linkText = ""
         var selection = ""
         var pageUrl = ""
+        /// Available campaigns for "Add to Campaign…" dynamic submenu; empty hides it.
+        var campaigns: [CampaignChoice] = []
 
         var hasImage: Bool { !imageUrl.isEmpty }
         var hasLink: Bool { !linkUrl.isEmpty }
@@ -52,7 +59,7 @@ nonisolated enum PageContextMenuModel {
             target.selection = ""
         }
         if target.hasImage {
-            return [
+            var items: [Entry] = [
                 .item(id: "image.edit"),
                 .item(id: "image.agentFix"),
                 .item(id: "image.reverseSearch",
@@ -66,9 +73,16 @@ nonisolated enum PageContextMenuModel {
                 .item(id: "image.addToVideoPro"),
                 // 素材互通（v0.8.91 件 10）：白板与贴屏；"发到手机"留在最后。
                 .item(id: "image.addToWhiteboard"),
+            ]
+            if !target.campaigns.isEmpty {
+                items.append(.item(id: "image.addToCampaign",
+                    submenu: target.campaigns.map { .item(id: "image.addToCampaign.\($0.id)") }))
+            }
+            items.append(contentsOf: [
                 .item(id: "image.pin"),
                 .item(id: "image.sendToPhone"),
-            ]
+            ])
+            return items
         }
         if target.hasLink {
             return [
@@ -132,6 +146,7 @@ nonisolated enum PageContextMenuModel {
         case "image.share": String(localized: "Share Image…")
         case "image.addToVideoPro": String(localized: "Add to VideoPro")
         case "image.addToWhiteboard": String(localized: "Add to Whiteboard")
+        case "image.addToCampaign": String(localized: "Add to Campaign…")
         case "image.pin": String(localized: "Pin to Screen")
         case "image.sendToPhone": String(localized: "Send Image to Phone")
         case "link.copyMarkdown": String(localized: "Copy Link as Markdown")

@@ -38101,6 +38101,46 @@ do {
     } else { check("F-08 core：旧回执 JSON 应可解码", false) }
 }
 
+// ---------- 待跑队列控制（v0.9.37 W-09） ----------
+
+do {
+    check("W-09 core：容量 50 满拒绝",
+          ResidentQueueControlCore.canEnqueue(currentCount: 0)
+            && ResidentQueueControlCore.canEnqueue(currentCount: 49)
+            && !ResidentQueueControlCore.canEnqueue(currentCount: 50)
+            && !ResidentQueueControlCore.canEnqueue(currentCount: 51))
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let id = UUID()
+    let running = ResidentQueueTakeoverCore.Claim(
+        entryID: id, ownerPID: 10, bootID: "boot", token: "t",
+        state: .running, claimedAt: now.addingTimeInterval(-999),
+        heartbeatAt: now.addingTimeInterval(-999))
+    let runningDecision = ResidentQueueControlCore.cancelDecision(
+        claim: running, now: now, bootID: "other-boot")
+    check("W-09 core：running 永不取消（即使过期/boot 变化）",
+          !runningDecision.allowed && runningDecision.code == "entry-running")
+    let active = ResidentQueueTakeoverCore.Claim(
+        entryID: id, ownerPID: 10, bootID: "boot", token: "t",
+        state: .claimed, claimedAt: now.addingTimeInterval(-10),
+        heartbeatAt: now.addingTimeInterval(-10))
+    let activeDecision = ResidentQueueControlCore.cancelDecision(
+        claim: active, now: now, bootID: "boot")
+    check("W-09 core：活跃异主/本机 claimed 拒绝 claim-active",
+          !activeDecision.allowed && activeDecision.code == "claim-active")
+    let stale = ResidentQueueTakeoverCore.Claim(
+        entryID: id, ownerPID: 10, bootID: "old-boot", token: "t",
+        state: .claimed, claimedAt: now.addingTimeInterval(-120),
+        heartbeatAt: now.addingTimeInterval(-120))
+    let staleDecision = ResidentQueueControlCore.cancelDecision(
+        claim: stale, now: now, bootID: "new-boot")
+    check("W-09 core：过期/boot 变化 claimed 允许取消并清 stale claim",
+          staleDecision.allowed && staleDecision == .allowed(clearStaleClaim: true))
+    let unclaimed = ResidentQueueControlCore.cancelDecision(
+        claim: nil, now: now, bootID: "boot")
+    check("W-09 core：无 claim 的 queued 允许取消",
+          unclaimed.allowed && unclaimed == .allowed(clearStaleClaim: false))
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -148,10 +148,13 @@ final class BackgroundAgentRunner: ObservableObject {
 
         // 等待槽位的回合落盘（v0.9.17 ④-1）：拿到槽位即移除；运行中的作业由
         // specs/checkpoints/租约恢复，不能留在队列里。
-        let queueID = ResidentQueueStore.shared.enqueue(
+        let enqueueResult = ResidentQueueStore.shared.enqueue(
             title: "Background: \(taskName)", prompt: trimmed,
             taskName: taskName, origin: origin,
             priority: priority, enqueuedAt: enqueuedAt)
+        guard case .success(let queueID) = enqueueResult else {
+            return Outcome(ok: false, error: "queue-full", jobID: nil)
+        }
         defer { ResidentQueueStore.shared.remove(queueID) }
         await waitForSlot()
         ResidentQueueStore.shared.remove(queueID)

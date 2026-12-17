@@ -188332,6 +188332,28 @@
         }
       }
     },
+    "Clear queued": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear queued"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空可取消项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空可取消項"
+          }
+        }
+      }
+    },
     "Contract diagnostics": {
       "localizations": {
         "en": {
@@ -188790,6 +188812,160 @@
           "stringUnit": {
             "state": "translated",
             "value": "已阻斷"
+          }
+        }
+      }
+    },
+    "Jobs · Waiting Queue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jobs · Waiting Queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作业 · 等待队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業 · 等待佇列"
+          }
+        }
+      }
+    },
+    "Queue cleared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue cleared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列已清空"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "佇列已清空"
+          }
+        }
+      }
+    },
+    "Queue rows show titles and state only; prompts never appear here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue rows show titles and state only; prompts never appear here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列行只显示标题与状态，永不显示提示词正文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "佇列列只顯示標題與狀態，永不顯示提示詞正文。"
+          }
+        }
+      }
+    },
+    "Removed %lld; kept %lld running and %lld claimed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed %lld; kept %lld running and %lld claimed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 条；保留 %lld 条运行中与 %lld 条已认领"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 條；保留 %lld 條執行中與 %lld 條已認領"
+          }
+        }
+      }
+    },
+    "Remove this queued run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this queued run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除此排队回合"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除此排隊回合"
+          }
+        }
+      }
+    },
+    "Running or claimed runs cannot be cancelled from the waiting queue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running or claimed runs cannot be cancelled from the waiting queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中或已认领的回合不能从等待队列取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中或已認領的回合不能從等待佇列取消"
+          }
+        }
+      }
+    },
+    "Waiting Queue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting Queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待佇列"
           }
         }
       }

@@ -1,3 +1,4 @@
+import Combine
 import Darwin
 import Foundation
 
@@ -7,8 +8,19 @@ import Foundation
 /// 移除；运行中的作业由 specs/checkpoints/租约负责恢复，不能进这条队列（否则重启
 /// 会重复执行）。文件与 specs/checkpoints 同口径原子直写，不经 500ms 防抖。
 @MainActor
-final class ResidentQueueStore {
+final class ResidentQueueStore: ObservableObject {
     static let shared = ResidentQueueStore()
+
+    enum EnqueueError: String, Error, Equatable {
+        case queueFull = "queue-full"
+    }
+
+    enum CancelError: String, Error, Equatable {
+        case entryNotFound = "entry-not-found"
+        case entryRunning = "entry-running"
+        case claimActive = "claim-active"
+        case cancelFailed = "cancel-failed"
+    }
 
     struct Entry: Codable, Equatable, Sendable {
         var id: UUID
@@ -23,7 +35,7 @@ final class ResidentQueueStore {
     private static let key = "jobs.residentQueue"
     static let cap = 50
 
-    private(set) var entries: [Entry] = []
+    @Published private(set) var entries: [Entry] = []
 
     private init() {
         load()
@@ -31,19 +43,20 @@ final class ResidentQueueStore {
 
     func enqueue(title: String, prompt: String, taskName: String,
                  origin: ResidentJobSpec.Origin, priority: Int = 0,
-                 enqueuedAt: Date = Date()) -> UUID {
+                 enqueuedAt: Date = Date()) -> Result<UUID, EnqueueError> {
+        guard ResidentQueueControlCore.canEnqueue(currentCount: entries.count) else {
+            return .failure(.queueFull)
+        }
         let entry = Entry(id: UUID(), title: String(title.prefix(160)),
                           prompt: prompt, taskName: String(taskName.prefix(120)),
                           originRaw: origin.rawValue, priority: priority,
                           enqueuedAt: enqueuedAt)
         entries.append(entry)
-        if entries.count > Self.cap {
-            entries.removeFirst(entries.count - Self.cap)
-        }
         persist()
-        return entry.id
+        return .success(entry.id)
     }
 
+    /// 供 runner 自己移除刚拿到槽位的条目（不用于用户取消）。
     func remove(_ id: UUID) {
         guard entries.contains(where: { $0.id == id }) else { return }
         entries.removeAll { $0.id == id }
@@ -51,11 +64,87 @@ final class ResidentQueueStore {
         persist()
     }
 
+    /// 用户/桥取消排队条目：运行中或活跃异主 claim 拒绝。
+    func cancel(_ id: UUID, ownerPID: Int32? = nil, bootID: String? = nil,
+                now: Date = Date()) -> Result<Void, CancelError> {
+        guard entries.contains(where: { $0.id == id }) else {
+            return .failure(.entryNotFound)
+        }
+        let currentBoot = bootID ?? ResidentJobStore.shared.bootID
+        let claim = self.claim(for: id)
+        let corruptFile = claim == nil && hasClaimFile(id)
+        if corruptFile {
+            let url = claimURL(id)
+            let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+            let modified = (attrs?[.modificationDate] as? Date) ?? Date()
+            if now.timeIntervalSince(modified) <= ResidentQueueTakeoverCore.defaultTimeout {
+                return .failure(.claimActive)
+            }
+            // 过期损坏 claim：清理后允许取消。
+            removeClaimFile(id)
+        } else {
+            let decision = ResidentQueueControlCore.cancelDecision(
+                claim: claim, now: now, bootID: currentBoot)
+            if case .denied(let code) = decision {
+                return .failure(code == "entry-running" ? .entryRunning : .claimActive)
+            }
+        }
+        entries.removeAll { $0.id == id }
+        removeClaimFile(id)
+        persist()
+        return .success(())
+    }
+
+    func clearCancellable(now: Date = Date()) -> (removed: Int, skippedRunning: Int, skippedActive: Int) {
+        var keep: [Entry] = []
+        var removed = 0
+        var skippedRunning = 0
+        var skippedActive = 0
+        let boot = ResidentJobStore.shared.bootID
+        for entry in entries {
+            let claim = self.claim(for: entry.id)
+            let corrupt = claim == nil && hasClaimFile(entry.id)
+            if corrupt {
+                let url = claimURL(entry.id)
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                let modified = (attrs?[.modificationDate] as? Date) ?? Date()
+                if now.timeIntervalSince(modified) > ResidentQueueTakeoverCore.defaultTimeout {
+                    removed += 1
+                    removeClaimFile(entry.id)
+                    continue
+                }
+                skippedActive += 1
+                keep.append(entry)
+                continue
+            }
+            let decision = ResidentQueueControlCore.cancelDecision(
+                claim: claim, now: now, bootID: boot)
+            switch decision {
+            case .allowed:
+                removed += 1
+                removeClaimFile(entry.id)
+            case .denied(let code):
+                if code == "entry-running" { skippedRunning += 1 } else { skippedActive += 1 }
+                keep.append(entry)
+            }
+        }
+        if removed > 0 {
+            entries = keep
+            persist()
+        }
+        return (removed, skippedRunning, skippedActive)
+    }
+
+    /// DEBUG/测试清理：强制清空队列与 claim 文件（不经用户取消路径）。
     func clear() {
         guard !entries.isEmpty else { return }
         for entry in entries { removeClaimFile(entry.id) }
         entries.removeAll()
         persist()
+    }
+
+    private func hasClaimFile(_ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: claimURL(id).path)
     }
 
     /// 队列顺序：priority 小优先，同优先级按入队时间（与 `ResidentQueueCore` 一致）。
@@ -90,10 +179,12 @@ final class ResidentQueueStore {
         if let data = try? JSONEncoder().encode(claim) {
             try? data.write(to: claimURL(claim.entryID), options: .atomic)
         }
+        objectWillChange.send()
     }
 
     private func removeClaimFile(_ id: UUID) {
         try? FileManager.default.removeItem(at: claimURL(id))
+        objectWillChange.send()
     }
 
     /// 申请条目级 claim：O_EXCL 创建，异主未过期返回 nil（busy）；旧主过期/boot
@@ -212,6 +303,7 @@ final class ResidentQueueStore {
                 "enqueuedAt": iso.string(from: entry.enqueuedAt),
                 "state": current?.state.rawValue ?? ResidentQueueTakeoverCore.EntryState.queued.rawValue,
                 "stale": stale,
+                "cancellable": current == nil || (stale && current?.state != .running),
             ]
             if let current {
                 row["ownerPID"] = current.ownerPID

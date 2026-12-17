@@ -1,0 +1,124 @@
+import SwiftUI
+
+/// JobsPanel 的待跑队列区块（v0.9.37 W-09）：可复用纯 props 行视图 + 固定夹具。
+struct ResidentQueueRowsView: View {
+    let rows: [[String: Any]]
+    let cap: Int
+    var onCancel: ((UUID) -> Void)? = nil
+    var onClear: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: "list.bullet.indent")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tint)
+                Text(String(localized: "Waiting Queue"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("\(rows.count)/\(cap)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                if let onClear, rows.contains(where: { ($0["cancellable"] as? Bool) == true }) {
+                    Button(String(localized: "Clear queued")) { onClear() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .accessibilityIdentifier("jobs.queue.clear")
+                }
+            }
+            ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { _, row in
+                rowView(row)
+                    .accessibilityIdentifier("jobs.queue.row.\(row["id"] as? String ?? "")")
+            }
+            if rows.count > 5 {
+                Text("+\(rows.count - 5)")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
+        .accessibilityIdentifier("jobs.queue.section")
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: [String: Any]) -> some View {
+        let id = (row["id"] as? String).flatMap(UUID.init(uuidString:))
+        let state = (row["state"] as? String) ?? "queued"
+        let cancellable = (row["cancellable"] as? Bool) ?? (state == "queued")
+        let stale = (row["stale"] as? Bool) ?? false
+        HStack(spacing: 6) {
+            Text("#\(row["position"] as? Int ?? 0)")
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .frame(width: 24, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text((row["title"] as? String) ?? "—")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+                Text("\((row["taskName"] as? String) ?? "") · \((row["origin"] as? String) ?? "") · p\(row["priority"] as? Int ?? 0)")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if state != "queued" || stale {
+                Text(stale && state != "running" ? String(localized: "stale") : state)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(stale ? Color.orange : Color.secondary)
+            }
+            if let onCancel, let id {
+                Button(String(localized: "Cancel")) { onCancel(id) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(!cancellable)
+                    .accessibilityHint(cancellable
+                        ? String(localized: "Remove this queued run")
+                        : String(localized: "Running or claimed runs cannot be cancelled from the waiting queue"))
+                    .accessibilityIdentifier("jobs.queue.cancel.\(id.uuidString)")
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// 离屏快照夹具（`residentqueue`）：固定 queued / stale claimed / running 三态。
+struct ResidentQueueFixtureView: View {
+    let rows: [[String: Any]]
+
+    init() {
+        rows = [
+            ["id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", "position": 1,
+             "title": "Background: research brief", "taskName": "research",
+             "origin": "scheduled", "priority": 0, "state": "queued",
+             "stale": false, "cancellable": true],
+            ["id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2", "position": 2,
+             "title": "Background: weekly report", "taskName": "weekly",
+             "origin": "scheduled", "priority": 0, "state": "claimed",
+             "stale": true, "cancellable": true],
+            ["id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3", "position": 3,
+             "title": "Background: publish prep", "taskName": "publish",
+             "origin": "background", "priority": 1, "state": "running",
+             "stale": false, "cancellable": false],
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Jobs · Waiting Queue")
+                .font(.system(size: 13, weight: .semibold))
+            ResidentQueueRowsView(rows: rows, cap: 50)
+            Text(String(localized: "Queue rows show titles and state only; prompts never appear here."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityIdentifier("jobs.queue.fixture")
+    }
+}

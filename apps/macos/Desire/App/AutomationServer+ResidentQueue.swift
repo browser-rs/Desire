@@ -3,10 +3,36 @@ import Foundation
 /// 待跑队列 debug/自动化取证桥（v0.9.36 W-04）：只用于封闭实例测试，
 /// 不暴露 prompt 正文，不新造生产执行路径。
 extension AutomationServer {
+    static func residentQueuePayload() -> [String: Any] {
+        let store = ResidentQueueStore.shared
+        return ["ok": true, "count": store.entries.count,
+                "cap": ResidentQueueControlCore.cap,
+                "items": store.statusRows()]
+    }
+
+    static func residentQueueCancel(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let store = ResidentQueueStore.shared
+        let hadClaim = store.claim(for: id) != nil
+        switch store.cancel(id) {
+        case .success:
+            return ["ok": true, "id": id.uuidString, "state": "cancelled",
+                    "claimCleared": hadClaim]
+        case .failure(let error):
+            return ["ok": false, "code": error.rawValue,
+                    "error": "Error: \(error.rawValue)"]
+        }
+    }
+
     static func residentQueueDebug(_ body: [String: Any]) -> [String: Any] {
         let store = ResidentQueueStore.shared
         let action = (string(body, "action") ?? "status").lowercased()
-        func status() -> [String: Any] { ["ok": true, "queue": store.statusRows()] }
+        func status() -> [String: Any] {
+            ["ok": true, "bootID": ResidentJobStore.shared.bootID,
+             "queue": store.statusRows()]
+        }
         guard action != "status" else { return status() }
         if action == "clear" {
             store.clear()

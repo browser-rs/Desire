@@ -12,6 +12,7 @@ struct JobsPanel: View {
     @ObservedObject private var store = JobStore.shared
     @ObservedObject private var watches = JobWatchStore.shared
     @ObservedObject private var residentStore = ResidentJobStore.shared
+    @ObservedObject private var queueStore = ResidentQueueStore.shared
     @ObservedObject private var eventJournal = DPPEventJournalStore.shared
     /// 作业链（v0.9.21 ④-1）：面板顶部的「作业链」段与续跑确认。
     @ObservedObject private var chains = JobChainRunner.shared
@@ -32,6 +33,7 @@ struct JobsPanel: View {
     /// 续跑确认打开的是哪条链；`chainNote` 是续跑 / 取消被拒时的原因（写在链段下面）。
     @State private var resumeChain: JobChainRunner.Snapshot?
     @State private var chainNote: String?
+    @State private var queueNote: String?
     /// 链段内容的高度（量出来的；面板高度固定，链段超过上限就自己滚）。
     @State private var chainContentHeight: CGFloat = 0
 
@@ -116,6 +118,37 @@ struct JobsPanel: View {
             return String(localized: "Side effect could not be confirmed after restart")
         case .startedWithoutCompletion:
             return String(localized: "Tool call started but did not record completion")
+        }
+    }
+
+    @ViewBuilder
+    private var waitingQueueSection: some View {
+        if !queueStore.entries.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ResidentQueueRowsView(
+                    rows: queueStore.statusRows(),
+                    cap: ResidentQueueControlCore.cap,
+                    onCancel: { id in
+                        switch queueStore.cancel(id) {
+                        case .success:
+                            queueNote = nil
+                        case .failure(let error):
+                            queueNote = error.rawValue
+                        }
+                    },
+                    onClear: {
+                        let summary = queueStore.clearCancellable()
+                        queueNote = summary.skippedRunning + summary.skippedActive > 0
+                            ? String(localized: "Removed \(summary.removed); kept \(summary.skippedRunning) running and \(summary.skippedActive) claimed")
+                            : (summary.removed > 0 ? String(localized: "Queue cleared") : nil)
+                    })
+                if let queueNote {
+                    Text(queueNote)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("jobs.queue.note")
+                }
+            }
         }
     }
 
@@ -342,6 +375,7 @@ struct JobsPanel: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
+                        waitingQueueSection
                         residentSection
                         section(String(localized: "Needs review"), jobs: review)
                         section(String(localized: "Running"), jobs: running)

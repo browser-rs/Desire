@@ -452,6 +452,8 @@ final class AutomationServer {
         ep("POST", "/app/resident/login-item", "Register/unregister the login item (only the /Applications build)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/app/resident/summary", "Emit the missed-run catch-up summary now (E2E/debug helper)", example: "-d '{}'")
         ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
+        ep("GET", "/resident/queue", "Waiting queue rows (ordered, state/claim/stale, no prompt text) + capacity", example: "…/resident/queue")
+        ep("POST", "/resident/queue/cancel", "Cancel one waiting queue entry when unclaimed or stale; running entries and active foreign claims are rejected", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/resident/away-summary", "What ran while you were away: running/needs approval/completed/failed + dead letters; titles and tool digests only", example: "…/resident/away-summary")
         ep("POST", "/resident/queue/debug", "DEBUG/closed-instance queue takeover evidence: status/writeClaim/claim/markRunning/complete/release with ownerPID/bootID/state/ageSeconds (no prompt text in response)", params: ["action:string", "id?:uuid", "ownerPID?:int", "bootID?:string", "state?:queued|claimed|running|done|expired", "ageSeconds?:number"], example: #"-d '{"action":"claim","id":"<uuid>"}'"#)
         ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
@@ -6668,6 +6670,10 @@ case ("GET", "/state"):
                     "ok": true,
                     "maxConcurrent": BackgroundAgentRunner.shared.maxConcurrent,
                 ])
+            case ("GET", "/resident/queue"):
+                return try Self.json(Self.residentQueuePayload())
+            case ("POST", "/resident/queue/cancel"):
+                return try Self.json(Self.residentQueueCancel(body))
             #if DEBUG
             case ("POST", "/resident/queue/debug"):
                 return try Self.json(Self.residentQueueDebug(body))
@@ -6677,20 +6683,30 @@ case ("GET", "/state"):
                 }
                 var ids: [String] = []
                 for (index, entry) in entries.enumerated() {
-                    let id = ResidentQueueStore.shared.enqueue(
+                    let result = ResidentQueueStore.shared.enqueue(
                         title: (entry["title"] as? String) ?? "E2E queue \(index + 1)",
                         prompt: (entry["prompt"] as? String) ?? "QUEUE-\(index + 1)",
                         taskName: (entry["taskName"] as? String) ?? "E2E queue",
                         origin: .background,
                         priority: (entry["priority"] as? Int) ?? index,
                         enqueuedAt: Date().addingTimeInterval(Double(index) * 0.001))
-                    ids.append(id.uuidString)
+                    switch result {
+                    case .success(let id): ids.append(id.uuidString)
+                    case .failure(let error):
+                        return try Self.json(["ok": false, "code": error.rawValue,
+                                              "error": "Error: \(error.rawValue)",
+                                              "ids": ids,
+                                              "queue": ResidentQueueStore.shared.statusRows()])
+                    }
                 }
                 return try Self.json(["ok": true, "ids": ids,
                                       "queue": ResidentQueueStore.shared.statusRows()])
             case ("POST", "/resident/queue/clear"):
-                ResidentQueueStore.shared.clear()
+                let summary = ResidentQueueStore.shared.clearCancellable()
                 return try Self.json(["ok": true,
+                                      "removed": summary.removed,
+                                      "skippedRunning": summary.skippedRunning,
+                                      "skippedActive": summary.skippedActive,
                                       "queue": ResidentQueueStore.shared.statusRows()])
             case ("POST", "/resident/simulate"):
                 let id = UUID()
@@ -13757,6 +13773,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_extensioncapabilities_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "residentqueue" {
+            // 待跑队列区块（v0.9.37 W-09）：固定 queued/stale/running 三态，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 640), height: max(220, height ?? 320))
+            let host = NSHostingView(
+                rootView: AnyView(ResidentQueueFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_residentqueue_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

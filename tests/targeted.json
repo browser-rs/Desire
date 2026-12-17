@@ -3639,6 +3639,18 @@
           "timeout": 240
         }
       ]
+    },
+    "resident-queue-control": {
+      "what": "待跑队列控制：列表无 prompt、取消 queued/stale/活跃/运行拒绝、clear 跳过运行、满队列 queue-full、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-queue-control-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

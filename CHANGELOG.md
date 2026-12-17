@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.37] - 2026-12-18
 ### Changed
 
 - **应用内更新签名身份过渡策略（v0.9.37）**：新增 Foundation-only `UpdateSigningPolicyCore`，`UpdateChecker` 验签改为按身份策略判定——同叶子证书保持可用、Apple Team 证书续期按相同 Team ID 接受、旧自签包（固定叶子指纹）可升级到绑定 Team `F8JZTX6J52` 的 Apple 签名更新、Apple 版保留回滚到旧自签备份的路径，其余仍拒绝 `updated app was signed by a different identity`。这是从自签 `Desire Local Signing` 迁移到 Apple 签发证书的桥梁：macOS Keychain partition 校验对无 Team ID 应用按每次构建变化的 cdhash 授权，导致更新后仍反复要求输入钥匙串密码；旧已装版本先通过自签的 v0.9.37 过渡版，再切 Apple 签名后不再每次更新弹授权。新增 harness 用例（8559/0）；`docs/SIGNING.md` 补充真实根因与迁移步骤。

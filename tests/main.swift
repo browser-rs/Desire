@@ -37953,6 +37953,97 @@ do {
     } else { check("B-08 core：旧 Plugin JSON 应可解码", false) }
 }
 
+// ---------- 技能包导入预检（v0.9.37 A-08） ----------
+
+do {
+    let text = "---\nname: weekly-report\ndescription: Weekly summary\nvars: target\n---\n给 {{target}} 的周报，读取 references/notes.md。"
+    let entries: [SkillPackageAuditCore.ArchiveEntry] = [
+        .init(path: "weekly-report/SKILL.md", bytes: text.utf8.count, isDirectory: false, isLink: false),
+        .init(path: "weekly-report/references/notes.md", bytes: 12, isDirectory: false, isLink: false),
+    ]
+    let okPreview = SkillPackageAuditCore.inspect(.init(
+        kind: "skill", entries: entries, text: text,
+        existingNames: [], knownTools: ["readFile"]))
+    check("A-08 core：正常目录技能预览通过并识别文件/名称/契约",
+          okPreview.ok && okPreview.proposedName == "weekly-report"
+            && okPreview.shape == "directory-skill"
+            && okPreview.files.map(\.path) == ["SKILL.md", "references/notes.md"]
+            && okPreview.blockers.isEmpty
+            && okPreview.contract != nil
+            && okPreview.rootPrefix == "weekly-report/")
+    let unsafe = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [
+            .init(path: "../evil.md", bytes: 10, isDirectory: false, isLink: false),
+            .init(path: "/abs.md", bytes: 10, isDirectory: false, isLink: false),
+            .init(path: "link.md", bytes: 0, isDirectory: false, isLink: true),
+            .init(path: "ok/SKILL.md", bytes: text.utf8.count, isDirectory: false, isLink: false),
+        ], text: text))
+    check("A-08 core：路径越界/绝对路径/链接全部阻断",
+          !unsafe.ok
+            && unsafe.blockers.contains("unsafe-package-path")
+            && unsafe.blockers.contains("archive-link-rejected"))
+    let ambiguous = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [
+            .init(path: "a/SKILL.md", bytes: 10, isDirectory: false, isLink: false),
+            .init(path: "b/SKILL.md", bytes: 10, isDirectory: false, isLink: false),
+        ], text: text))
+    check("A-08 core：多个技能根 → ambiguous-package",
+          ambiguous.blockers.contains("ambiguous-package"))
+    let missing = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [.init(path: "a/readme.txt", bytes: 10, isDirectory: false, isLink: false)]))
+    check("A-08 core：缺 SKILL.md/唯一 md → missing-skill-file",
+          missing.blockers.contains("missing-skill-file"))
+    let single = SkillPackageAuditCore.inspect(.init(
+        kind: "markdown", entries: [.init(path: "loose.md", bytes: 40, isDirectory: false, isLink: false)],
+        text: "Loose skill body"))
+    check("A-08 core：单 md 兼容无 frontmatter",
+          single.ok && single.proposedName == "loose" && single.shape == "single-markdown")
+    let tooMany = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: (0..<(SkillPackageAuditCore.maxFiles + 1)).map {
+            .init(path: "dir/f\($0).txt", bytes: 1, isDirectory: false, isLink: false)
+        } + [.init(path: "dir/SKILL.md", bytes: text.utf8.count, isDirectory: false, isLink: false)],
+        text: text))
+    check("A-08 core：超过最大文件数 → too-many-files",
+          tooMany.blockers.contains("too-many-files"))
+    let tooLarge = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [
+            .init(path: "big.md", bytes: SkillPackageAuditCore.maxFileBytes + 1,
+                  isDirectory: false, isLink: false),
+        ], text: "x"))
+    check("A-08 core：单文件/总量超限 → package-too-large",
+          tooLarge.blockers.contains("package-too-large"))
+    let invalidName = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [.init(path: "x/SKILL.md", bytes: text.utf8.count,
+                                     isDirectory: false, isLink: false)],
+        text: "---\nname: ../escape\n---\nbody"))
+    check("A-08 core：非法技能名 → invalid-skill-name",
+          invalidName.blockers.contains("invalid-skill-name"))
+    let unknownTool = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [.init(path: "x/SKILL.md", bytes: text.utf8.count,
+                                     isDirectory: false, isLink: false)],
+        text: "---\nname: x\ntools: postToX\n---\nbody",
+        knownTools: ["readFile"]))
+    check("A-08 core：契约未知工具进入 warnings 不阻断",
+          unknownTool.ok && unknownTool.warnings.contains("unknown-declared-tool")
+            && unknownTool.contract?.diagnostics.contains { $0.code == .unknownDeclaredTool } == true)
+    let metadata = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [
+            .init(path: "__MACOSX/x/SKILL.md", bytes: 4, isDirectory: false, isLink: false),
+            .init(path: "x/SKILL.md", bytes: text.utf8.count, isDirectory: false, isLink: false),
+            .init(path: "x/.DS_Store", bytes: 4, isDirectory: false, isLink: false),
+        ], text: text))
+    check("A-08 core：元数据条目跳过并记 warning",
+          metadata.ok && metadata.warnings.contains("metadata-skipped")
+            && metadata.files.count == 1)
+    let existing = SkillPackageAuditCore.inspect(.init(
+        kind: "zip", entries: [.init(path: "x/SKILL.md", bytes: text.utf8.count,
+                                     isDirectory: false, isLink: false)],
+        text: text, existingNames: ["weekly-report"], backupAvailable: true))
+    check("A-08 core：同名提示替换确认且回显备份可用",
+          existing.existingSameName && existing.requiresReplaceConfirmation
+            && existing.backupAvailable)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

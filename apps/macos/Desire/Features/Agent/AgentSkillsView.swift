@@ -6,6 +6,13 @@ import SwiftUI
 /// `SkillStore`（与 Agent 提示词里的技能清单同源）：列表、导入（zip/目录/
 /// 单 md）、重新扫描、正文预览；每条技能经 `SkillScanner` 做危险模式扫描并
 /// 给出风险徽标（只提示不拦截，拦截交给既有审批链）。
+private struct SkillImportRequest: Identifiable {
+    let id = UUID()
+    let path: String
+    let sourceURL: String?
+    let deleteOnClose: Bool
+}
+
 struct AgentSkillsView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
@@ -31,6 +38,7 @@ struct AgentSkillsView: View {
     @State private var showInstallURL = false
     @State private var installURLText = ""
     @State private var isInstallingFromURL = false
+    @State private var importRequest: SkillImportRequest?
     /// 导出落盘成功提示（skill 名 → 路径）。
     @State private var exportedPath: String?
     /// 分享（v0.8.10）：出直链 + QR 的 sheet。
@@ -168,6 +176,14 @@ struct AgentSkillsView: View {
         }
         .sheet(isPresented: $showGallery) {
             SkillGallerySheet()
+        }
+        .sheet(item: $importRequest) { request in
+            SkillImportPreviewSheet(
+                path: request.path, sourceURL: request.sourceURL,
+                deleteOnClose: request.deleteOnClose) { _ in
+                    store.reload()
+                    scanRisks()
+                }
         }
         .onChange(of: showGallery) { _, shown in
             // 安装完回来重扫风险（v0.8.21：此前新装技能的风险徽标要等下次出现）
@@ -371,12 +387,8 @@ struct AgentSkillsView: View {
         // 不按类型过滤：zip / 目录 / 单 md 都合法，导入器自己校验并报错。
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            do {
-                _ = try store.importArchive(at: url)
-                scanRisks()
-            } catch {
-                importFailure = error.localizedDescription
-            }
+            importRequest = SkillImportRequest(
+                path: url.path, sourceURL: nil, deleteOnClose: false)
         }
     }
 
@@ -390,8 +402,19 @@ struct AgentSkillsView: View {
         Task { @MainActor in
             defer { isInstallingFromURL = false }
             do {
-                _ = try await store.installFromURL(url)
-                scanRisks()
+                let (data, response) = try await ProxyEnvironment.session.data(from: url)
+                guard let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode) else {
+                    importFailure = String(localized: "Update check failed: HTTP \((response as? HTTPURLResponse)?.statusCode ?? -1)")
+                    return
+                }
+                let ext = ["zip", "skill"].contains(url.pathExtension.lowercased())
+                    ? url.pathExtension.lowercased() : "md"
+                let tmp = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("skill-download-\(UUID().uuidString).\(ext)")
+                try data.write(to: tmp)
+                importRequest = SkillImportRequest(
+                    path: tmp.path, sourceURL: url.absoluteString, deleteOnClose: true)
             } catch {
                 importFailure = error.localizedDescription
             }
@@ -416,12 +439,22 @@ struct AgentSkillsView: View {
                     importFailure = String(localized: "\"\(skill.name)\" is up to date.")
                     return
                 }
-                let ext = url.pathExtension.lowercased() == "zip" ? "zip" : "md"
+                let ext = ["zip", "skill"].contains(url.pathExtension.lowercased())
+                    ? url.pathExtension.lowercased() : "md"
                 let tmp = FileManager.default.temporaryDirectory
                     .appendingPathComponent("skill-update-\(UUID().uuidString).\(ext)")
                 try data.write(to: tmp)
                 defer { try? FileManager.default.removeItem(at: tmp) }
-                let updated = try store.importArchive(at: tmp)
+                let result = SkillPackageImportService.installPayload(
+                    path: tmp.path, confirmReplace: true, allowWarnings: true)
+                guard result["ok"] as? Bool == true,
+                      let updatedName = result["name"] as? String,
+                      let updated = store.skills.first(where: { $0.name == updatedName }) else {
+                    importFailure = (result["message"] as? String)
+                        ?? (result["code"] as? String)
+                        ?? String(localized: "Could not distill a draft from that run")
+                    return
+                }
                 // 重装后补盖来源与**新内容的 hash**（当前盘上内容）。
                 store.stampSource(name: updated.name, sourceURL: source,
                                   contentHash: SkillStore.currentHash(for: updated))

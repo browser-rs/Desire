@@ -3615,6 +3615,18 @@
           "timeout": 240
         }
       ]
+    },
+    "skill-import-preflight": {
+      "what": "技能包导入预览：路径/链接/多根阻断、warning 确认、同名备份/原子替换/restore-last/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/skill-import-preflight-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

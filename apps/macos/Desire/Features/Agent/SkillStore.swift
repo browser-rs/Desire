@@ -438,115 +438,32 @@ final class SkillStore: ObservableObject {
         case unsupported
         case noSkill
         case unpack(String)
+        case rejected(String)
 
         var errorDescription: String? {
             switch self {
             case .unsupported: "Only .zip/.skill packages, skill directories, or .md files can be imported"
             case .noSkill: "No SKILL.md or .md file found in the package"
             case .unpack(let detail): "Couldn't unpack: \(detail)"
+            case .rejected(let code): "Skill package was rejected: \(code)"
             }
         }
     }
 
-    /// 统一导入入口：zip 解包（ditto）、目录直装、单 md 拷贝。技能名 =
-    /// SKILL.md frontmatter name / 目录名 / 文件名。同名 = 覆盖更新。
+    /// 统一导入入口（v0.9.37 A-08）：走安全包预检 + 完整备份 + 原子替换服务。
+    /// 旧调用方（Gallery/桥/URL）保留同名覆盖语义，但失败不会损坏旧技能；
+    /// UI 的本地/URL 导入走 `SkillImportPreviewSheet` 做只读预览与显式确认。
     @discardableResult
     func importArchive(at url: URL) throws -> Skill {
-        let fm = FileManager.default
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else {
-            throw ImportError.noSkill
-        }
-        let staging = fm.temporaryDirectory
-            .appendingPathComponent("skill-import-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: staging) }
-
-        var sourceDir: URL?
-        var singleFile: URL?
-        if isDir.boolValue {
-            // 目录：SKILL.md 在根 = 目录 skill；单 md = 散文件
-            if fm.fileExists(atPath: url.appendingPathComponent("SKILL.md").path) {
-                sourceDir = url
-            } else {
-                let mds = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil))?
-                    .filter { $0.pathExtension.lowercased() == "md" } ?? []
-                guard let md = mds.first else { throw ImportError.noSkill }
-                singleFile = md
-            }
-        } else if url.pathExtension.lowercased() == "zip"
-                  // .skill 是自家导出格式（同 zip 容器，UI Save 面板默认就叫
-                  // 这个名）——不认的话"导出→导入"自家往返都走不通（E2E 实测）。
-                  || url.pathExtension.lowercased() == "skill" {
-            // 60s 超时（v0.9.19 F3；坏包会卡住 ditto）。
-            let unpacked: ProcessTimeout.Output
-            do {
-                unpacked = try ProcessTimeout.run(
-                    executable: URL(fileURLWithPath: "/usr/bin/ditto"),
-                    arguments: ["-x", "-k", url.path, staging.path], timeout: 60)
-            } catch {
-                throw ImportError.unpack(error.localizedDescription)
-            }
-            guard unpacked.status == 0 else {
-                throw ImportError.unpack(String(unpacked.stderr.suffix(200)))
-            }
-            // 解包后：根 SKILL.md / 根单 md / 唯一子目录的 SKILL.md
-            if fm.fileExists(atPath: staging.appendingPathComponent("SKILL.md").path) {
-                sourceDir = staging
-            } else {
-                let children = (try? fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)) ?? []
-                let subdirs = children.filter {
-                    (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-                }
-                let withSkill = subdirs.first {
-                    fm.fileExists(atPath: $0.appendingPathComponent("SKILL.md").path)
-                }
-                if let withSkill {
-                    sourceDir = withSkill
-                } else {
-                    let mds = children.filter { $0.pathExtension.lowercased() == "md" }
-                    guard let md = mds.first else { throw ImportError.noSkill }
-                    singleFile = md
-                }
-            }
-        } else if url.pathExtension.lowercased() == "md" {
-            singleFile = url
-        } else {
-            throw ImportError.unsupported
-        }
-
-        // 落位：目录整拷 / 单 md 拷贝；同名先删（= 更新）。
-        let installed: Skill
-        if let dir = sourceDir {
-            // 技能名 = SKILL.md frontmatter name（有则用）；否则目录名。
-            let skillFile = dir.appendingPathComponent("SKILL.md")
-            let text = try String(contentsOf: skillFile, encoding: .utf8)
-            let frontmatterName = Self.parse(text, url: skillFile).name
-            let name = (frontmatterName != skillFile.lastPathComponent)
-                ? frontmatterName : dir.lastPathComponent
-            let target = Self.directory.appendingPathComponent(name, isDirectory: true)
-            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-            try fm.copyItem(at: dir, to: target)
-            let description = Self.parse(text, url: skillFile).description
-            installed = Skill(name: name, description: description,
-                              url: target.appendingPathComponent("SKILL.md"), directory: target)
-        } else if let md = singleFile {
-            let text = try String(contentsOf: md, encoding: .utf8)
-            let parsed = Self.parse(text, url: md)
-            // parse 回落的名字 = md 文件名（可能是 imported.md 这种无语义名）
-            // —— 无 frontmatter name 时用源文件名（去扩展名）。
-            let finalName = parsed.name == md.lastPathComponent
-                ? md.deletingPathExtension().lastPathComponent
-                : parsed.name
-            let target = Self.directory.appendingPathComponent("\(finalName).md")
-            try text.write(to: target, atomically: true, encoding: .utf8)
-            installed = Skill(name: finalName, description: parsed.description, url: target)
-        } else {
-            throw ImportError.noSkill
+        let result = SkillPackageImportService.installPayload(
+            path: url.path, confirmReplace: true, allowWarnings: true)
+        guard result["ok"] as? Bool == true, let name = result["name"] as? String else {
+            throw ImportError.rejected((result["code"] as? String) ?? "install-failed")
         }
         reload()
-        _ = SkillHistoryStore.shared.snapshotFile(skillName: installed.name, url: installed.url)
-        Self.log.info("skill imported: \(installed.name, privacy: .public) (\(installed.directory != nil ? "directory" : "file", privacy: .public))")
+        guard let installed = skills.first(where: { $0.name == name }) else {
+            throw ImportError.noSkill
+        }
         return installed
     }
 
@@ -597,7 +514,7 @@ final class SkillStore: ObservableObject {
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw ImportError.unpack("HTTP \((response as? HTTPURLResponse)?.statusCode ?? -1)")
         }
-        let ext = remote.pathExtension.lowercased() == "zip" ? "zip" : "md"
+        let ext = ["zip", "skill"].contains(remote.pathExtension.lowercased()) ? remote.pathExtension.lowercased() : "md"
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("skill-download-\(UUID().uuidString).\(ext)")
         try data.write(to: tmp)

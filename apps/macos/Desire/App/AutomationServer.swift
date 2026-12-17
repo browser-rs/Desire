@@ -789,6 +789,8 @@ final class AutomationServer {
         ep("GET", "/skills/versions/diff", "Line diff between a saved skill version and the current SKILL.md", params: ["name:string", "id:string"], example: "…/skills/versions/diff?name=my-skill&id=20261215-010203-456.md")
         ep("POST", "/skills/versions/restore", "Restore a skill version (backs up current first, reloads skills; directory skills touch SKILL.md only)", params: ["name:string", "id:string"], example: #"-d '{"name":"my-skill","id":"20261215-010203-456.md"}'"#)
         ep("POST", "/skills/versions/snapshot", "Snapshot the current skill content now (history/E2E helper)", params: ["name:string"], example: #"-d '{"name":"my-skill"}'"#)
+        ep("POST", "/skills/import/preview", "Read-only skill package preview: path/size/link checks, proposed name, SkillContract diagnostics and risk summaries; writes nothing", params: ["path:string (zip/.skill/dir/.md)"], example: #"-d '{"path":"/tmp/example.skill"}'"#)
+        ep("POST", "/skills/import/restore-last", "Restore the latest complete import backup for a skill atomically (backs up/replaces current target)", params: ["name:string"], example: #"-d '{"name":"my-skill"}'"#)
         ep("POST", "/skills/distill", "Distill a SKILL.md draft from the live conversation (one bypass model call); save=true writes it", params: ["save?:bool", "window?:string"], example: #"-d '{"save":true}'"#)
         ep("GET", "/skills/files", "Every file under the skills directory as a relative path (same set the skills sync domain collects)", example: "…/skills/files")
         ep("GET", "/skills/file", "Read one file under the skills directory by relative path (text as content, otherwise base64)", params: ["path:string"], example: "…/skills/file?path=my-skill/SKILL.md")
@@ -8276,16 +8278,19 @@ case ("GET", "/state"):
                 return try Self.json(["ok": had])
             case ("POST", "/skills/delete"):
                 return try Self.json(Self.deleteSkill(name: Self.string(body, "name") ?? ""))
+            case ("POST", "/skills/import/preview"):
+                return try Self.json(SkillPackageImportService.previewPayload(
+                    path: Self.string(body, "path") ?? ""))
+            case ("POST", "/skills/import/restore-last"):
+                return try Self.json(SkillPackageImportService.restoreLastPayload(
+                    name: Self.string(body, "name") ?? ""))
             case ("POST", "/skills/import"):
                 // path（本地 zip/目录/md）优先；否则 url（远程单 md）。
                 if let path = Self.string(body, "path"), !path.isEmpty {
-                    do {
-                        let skill = try SkillStore.shared.importArchive(at: URL(fileURLWithPath: path))
-                        return try Self.json(["ok": true, "name": skill.name,
-                                              "multiFile": skill.directory != nil])
-                    } catch {
-                        return try Self.json(["error": error.localizedDescription])
-                    }
+                    return try Self.json(SkillPackageImportService.installPayload(
+                        path: path,
+                        confirmReplace: body["confirmReplace"] as? Bool ?? false,
+                        allowWarnings: body["allowWarnings"] as? Bool ?? false))
                 }
                 return try await Self.json(Self.importSkill(
                     name: Self.string(body, "name") ?? "",
@@ -13658,6 +13663,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videochannelexport_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "skillimportpreview" {
+            // 技能包导入预览（v0.9.37 A-08）：固定预览在 init 备好，离屏直拍。
+            let size = NSSize(width: max(560, width ?? 640), height: max(380, height ?? 500))
+            let host = NSHostingView(
+                rootView: AnyView(SkillImportPreviewFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_skillimportpreview_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

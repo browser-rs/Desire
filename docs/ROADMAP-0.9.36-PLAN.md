@@ -1,6 +1,6 @@
 # v0.9.36 规划稿（2026-12-18）—— 算得准 · 交得全 · 接得稳
 
-> **状态**：**已实现（feat/v0.9.36，待发版）**（2026-12-18）。基线：`main` / `9e0675bf`（v0.9.35 已发版）；按用户「按默认开始」在 `feat/v0.9.36` 完成八主题八项实现与本地验证（§14），**未冻结、未发版**；等用户明确说「发」后再走发版闸门。
+> **状态**：**已发版（2026-12-18，tag `v0.9.36` → `52fe5d28` / 构建 677）**。基线：`main` / `9e0675bf`（v0.9.35 已发版）；按用户「按默认开始」在 `feat/v0.9.36` 完成八主题八项实现与本地验证（§14），用户「发」后完成闸门回执 `bd7c5b31`、冻结 `52fe5d28`、本地双架构稳定签名上传与回验（§14.1）。
 > **主题**：八个产品主题全部覆盖，每主题至少一项：**⑧ 运营 P-07（P0 旗舰）** + ① 浏览器 B-06、② Agent A-06、③ 融合 F-07、④ 自动化 W-04、⑤ VideoPro V-08、⑥ ImagePro I-07、⑦ 办公 O-09。
 > **参考文档定位**：`docs/ANALYSIS-*-2026-12-16.md`、`docs/OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md`、`docs/ROADMAP-BACKLOG.md`、`docs/OPERATIONS-*.md` 仅作**取项与方向辅助参考**，不是事实结论、不是固定范围、不是交付承诺；所有现状以 2026-12-18 当前源码复核为准（见 §13）。分析报告原文不改写，后续只追加结论链接；**合理未取候选不丢弃**，保留在 §12 与 `ROADMAP-BACKLOG.md`。
 > **范围守卫**：不新增同步域（运营字段继续复用既有 promotion 域，先核服务端白名单）；不调用真实平台发布/回复/私信或批量爬取；不在自动化里绕过用户审批（F-07 的二阶段只允许用户显式一次性票据，outbound/persist/danger 仍只给计划）；不重写 Agent 回合/审批/压缩、VideoPro/ImagePro/Office 引擎；不改 250MP 大图护栏；不重开 App Sandbox、不触碰 `/Applications/Desire.app`；真实平台 L3/L4 永远 `not_run`（除非用户另行明确授权并人工执行）。
@@ -522,7 +522,7 @@ O-09 打开前预检:
 
 ---
 
-## 14. 实施记录（2026-12-18，feat/v0.9.36，未发版）
+## 14. 实施记录（2026-12-18，feat/v0.9.36 → main）
 
 按 §0 默认决策（D1–D10）与 §11 批次在 `feat/v0.9.36` 落地，每项独立提交：
 
@@ -537,4 +537,13 @@ O-09 打开前预检:
 
 **统一验证**：`tests/run.sh` 纯逻辑 **8490/0**、本地化 **8990 键**、What's New 42 条最新 0.9.36；Debug arm64 构建成功 0 警告；新增八项定向 14/12/8/15/12/12/17/7 全过；回归 batch（promotion-readiness、promotion-interaction-evidence、promotion-accounts、promotion-publication、extension-commands、extension-event-queue、extension-options、skill-history、dpp-studio-trial、dpp-studio-preview、task-triggers、video-channel-export、image-link、image-object-preservation、image-export-integrity、office-preservation、xlsx-structure、office-source-conflict）全过；`plugin-permissions` 16/16、`resident-queue` 11/11、`resident` 13/13。`videopro-subtitles` 31/35：4 项依赖系统语音合成的讲解视频出片超时（环境 TTS 超时，与本版改动无关，未宣称通过）。
 
-**未做/边界**：不新增同步域、不做真实平台 L3/L4、不新增 Agent 工具名、不改 250MP 大图护栏、未发版（等用户明确说「发」后再走 release-gates + release）。
+**未做/边界**：不新增同步域、不做真实平台 L3/L4、不新增 Agent 工具名、不改 250MP 大图护栏；发版记录见 §14.1。
+
+### v0.9.36 发版记录（2026-12-18）
+
+- 用户明确说「发」。`feat/v0.9.36`（实现提交 `95b090a7` P-07 / `bb5fcbaf` B-06 / `e05a8f83` A-06 / `c07b1cf6` F-07 / `72b6c5b0` W-04 / `b110287d` V-08 / `1b98ab6e` I-07 / `ba7b7b4d` O-09 / 文档与 i18n `b1771860`）已 ff 合入并推送 `main`（`b1771860`）。
+- `scripts/release-gates.sh 0.9.36` 在 main 运行并提交回执 **`bd7c5b31`**（`releaseBuild=passed` 增量 Release 构建零警告 + `smoke=passed` 48/48；harness/190/agentEval/perf 默认 skipped；回执记录 commit `b1771860`）。
+- `scripts/release.sh 0.9.36` 从 main 创建并推送 `release/v0.9.36`，冻结提交 **`52fe5d28`**（版本 0.9.36 / 构建 **677**，CHANGELOG 冻结 `[v0.9.36] - 2026-12-18`，website zh/en/llms/sitemap 同步）；脚本内 harness **8490/0**、本地化 **8990** 键、What's New 42 条最新 0.9.36、静态门全过、`check-rust.sh`（fmt/clippy/test）全过、回执/版本断言通过。
+- `release-local.sh` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）完成 arm64/x86_64 Release 构建（各 0 警告）、签名、打包、上传与回验：arm64 `Desire-v0.9.36-macos-arm64.zip` **73,736,602 B** SHA-256 `9c39489d8fbdfb6c06dd20cdf1184473d7ecd9f69e91e39b5a2d026b36db19a9`；x86_64 `Desire-v0.9.36-macos-x86_64.zip` **77,321,109 B** SHA-256 `9429b93a89b0a596ddb3f9f1db110d6d9d0f067fc05ee3c773a51388220f8e95`；`SHASUMS256.txt` **195 B** SHA-256 `49811a7f97e9cbf2b1f188bb94d059bc24452f25e8cfb49ba6fc9786aa8c2aa2`；`rollout.json` **35 B** SHA-256 `44b67205008ba2d4b01576d4c30fc8aa1e5a9cf66a8e4f06893c86ded0a952e0`。远端 digest 与本地/三方一致；解包版本/架构/签名通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）。
+- tag `v0.9.36` → `52fe5d283901133a492e34d6f56f2b6f1e724602`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.36 ；`release/v0.9.36` 已 ff 合回 main 并推送（main=`52fe5d28`）。发版后回填 `ROADMAP.md`/`ROADMAP-BACKLOG.md`/`README.md`/`AGENT-HISTORY.md` 与本记录。
+- 清理：`defaults delete me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`；无残留 dev/fake/构建进程；未触碰 `/Applications/Desire.app`。`videopro-subtitles` 31/35（4 项系统 Speech 合成超时环境项）如实记录，未宣称通过。

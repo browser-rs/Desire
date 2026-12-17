@@ -20,6 +20,7 @@ struct DocumentViewerView: View {
     @State private var webViewRef: WKWebView?
     @State private var flashNote: String?
     @State private var showParagraphEditor = false
+    @State private var showPreflight = false
     /// docx 内嵌图片（v0.9.19 ⑦-2）：查看器临时目录 / HTML 基准 URL / 图片数。
     @State private var htmlBaseURL: URL?
     @State private var previewTempDir: URL?
@@ -64,6 +65,9 @@ struct DocumentViewerView: View {
         .sheet(isPresented: $showParagraphEditor) {
             DocxParagraphEditorView(fileURL: fileURL) { load() }
         }
+        .sheet(isPresented: $showPreflight) {
+            OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
+        }
         .alert(String(localized: "Export loses embedded images"),
                isPresented: $showImageExportWarning) {
             Button(String(localized: "Cancel"), role: .cancel) {
@@ -101,6 +105,13 @@ struct DocumentViewerView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help(String(localized: "Edit paragraph text (docx)"))
+                Button { showPreflight = true } label: {
+                    Image(systemName: "doc.badge.gearshape")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Compatibility preflight"))
+                .accessibilityIdentifier("office.preflight.open")
             }
             // 打印 / 导出 PDF（v0.8.13 基础件 4）。
             Button {

@@ -75,6 +75,7 @@ struct SpreadsheetViewerView: View {
     @State private var showConditionalSheet = false
     /// 结构编辑 sheet（v0.9.24 ⑦-1）。
     @State private var showStructureSheet = false
+    @State private var showPreflight = false
     @State private var sheetConditionalValues: [Int: [Double]] = [:]
     /// 用公式文本替代缓存值显示。
     @State private var showFormulas = false
@@ -133,6 +134,9 @@ struct SpreadsheetViewerView: View {
                 structure: activeStructure ?? SpreadsheetStructureCore.Structure(),
                 selection: selectedStructureRange,
                 onApply: { edit in applyStructureEdit(edit) })
+        }
+        .sheet(isPresented: $showPreflight) {
+            OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
         }
         .onAppear {
             configurePaneDiagnostics()
@@ -582,6 +586,15 @@ struct SpreadsheetViewerView: View {
             .disabled(buffer == nil)
             .keyboardShortcut("p", modifiers: .command)
             .help(String(localized: "Print (⌘P)"))
+            Button {
+                showPreflight = true
+            } label: {
+                Image(systemName: "doc.badge.gearshape")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "Compatibility preflight"))
+            .accessibilityIdentifier("office.preflight.open")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

@@ -3567,6 +3567,18 @@
           "timeout": 240
         }
       ]
+    },
+    "office-preflight": {
+      "what": "办公兼容预检：docx/pptx/xlsx 特性/只读错误码/不改文件/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-preflight-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

@@ -647,6 +647,7 @@ final class AutomationServer {
         ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer), a plain text box paragraph, or a table cell ({table,row,col,value}, 1-based); first run formatting is kept, .bak written, zip verified; trackChanges:true writes author-side w:ins/w:del (simple non-textbox text paragraphs only, table cells and text boxes skipped)", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string", "trackChanges?:bool", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","paragraph":1,"value":"ACME","trackChanges":true,"author":"WenQiang"}'"#)
         ep("POST", "/documents/docx/paragraph-ops", "Insert or delete plain top-level body paragraphs in a .docx (v0.9.24 ⑦-2): ops = [{op: insertBefore|insertAfter, paragraph:N, text} | {op: delete, paragraph:N}], 1-based paragraph indexes from /documents/docx/parts, all-or-nothing; inserts copy the anchor paragraph's pPr; fields/content controls/tables/bookmarks/comments are rejected; .bak + zip check", params: ["path:string", "ops:[{op,paragraph,text?}]"], example: #"-d '{"path":"/tmp/report.docx","ops":[{"op":"insertAfter","paragraph":2,"text":"New paragraph"}]}'"#)
         ep("GET", "/documents/docx/revisions", "List DOCX tracked changes (author/date/text/paragraph/simple) and comments (read-only)", params: ["path:string"], example: "…/documents/docx/revisions?path=/tmp/report.docx")
+        ep("POST", "/documents/preflight", "Read-only office compatibility preflight for docx/pptx/xlsx: feature list (macros/tracked/content-controls/charts/shared formulas/etc), edit level and warnings; never writes or returns body text", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
         ep("POST", "/documents/docx/revisions", "Accept/reject simple DOCX tracked changes (action=accept|reject, ids optional = all); .bak + zip check; complex revisions skipped", params: ["path:string", "action:string", "ids?:[string]"], example: #"-d '{"path":"/tmp/report.docx","action":"accept"}'"#)
         ep("POST", "/documents/docx/comment", "Add a DOCX comment anchored to a body paragraph (0-based); writes comments.xml + rels/content types, .bak + zip check", params: ["path:string", "paragraph:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","paragraph":1,"text":"Check this"}'"#)
         ep("POST", "/documents/docx/format", "Run-level DOCX formatting (v0.9.21 ⑦-2): bold / italic / underline one passage inside a paragraph (1-based; occurrence picks repeats); other runs and rPr attributes are preserved, .bak + zip check", params: ["path:string", "paragraph:int", "text:string", "format:bold|italic|underline", "on?:bool", "occurrence?:int", "part?:string"], example: #"-d '{"path":"/tmp/a.docx","paragraph":2,"text":"重要","format":"bold","on":true}'"#)
@@ -4734,6 +4735,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.pptxCommentsEndpoint(body))
             case ("POST", "/documents/pptx/crop-image"):
                 return try Self.json(Self.pptxCropEndpoint(body))
+            case ("POST", "/documents/preflight"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: missing path"])
+                }
+                return try Self.json(OfficePreflightService.inspect(path: path))
             case ("POST", "/documents/presentation"):
                 return try Self.json(Self.readPresentationEndpoint(body))
             case ("POST", "/documents/presentation/export"):
@@ -13735,6 +13742,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_imageprojecthealth_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "officepreflight" {
+            // v0.9.36 officepreflight：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(OfficePreflightFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_officepreflight_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

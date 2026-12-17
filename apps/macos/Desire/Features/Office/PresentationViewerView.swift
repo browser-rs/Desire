@@ -33,6 +33,7 @@ struct PresentationViewerView: View {
     @State private var cropRequest: PresentationCropRequest?
     /// 添加批注 sheet（v0.9.27 ⑦-1）。
     @State private var commentRequest: PresentationCommentRequest?
+    @State private var showPreflight = false
 
     private struct PresentationCropRequest: Identifiable {
         let id = UUID()
@@ -88,6 +89,9 @@ struct PresentationViewerView: View {
                 load()
                 flash(String(localized: "Slide text saved · backup: .pptx.bak"))
             }
+        }
+        .sheet(isPresented: $showPreflight) {
+            OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
         }
         .sheet(item: $commentRequest) { req in
             PPTXCommentSheet(fileURL: fileURL, slideIndex: req.slideIndex) { note in
@@ -197,6 +201,11 @@ struct PresentationViewerView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(document == nil || exporting)
+            Button(String(localized: "Compatibility…")) { showPreflight = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(document == nil)
+                .accessibilityIdentifier("office.preflight.open")
         }
         Button(String(localized: "Copy Markdown")) { copyMarkdown() }
             .buttonStyle(.bordered)
@@ -228,6 +237,8 @@ struct PresentationViewerView: View {
                 .disabled(document == nil)
                 Button(String(localized: "Insert Image Slide…")) { insertImageSlide() }
                     .disabled(document == nil || exporting)
+                Button(String(localized: "Compatibility…")) { showPreflight = true }
+                    .disabled(document == nil)
                 Divider()
             }
             Button(String(localized: "Copy Markdown")) { copyMarkdown() }

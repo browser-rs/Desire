@@ -83,6 +83,7 @@ SOURCES=(
   apps/macos/Desire/Features/PrivacyMode/PrivacyScopeCore.swift
   apps/macos/Desire/Features/ImagePro/ImageExportIntegrityCore.swift
   apps/macos/Desire/Features/Office/OfficeSourceVersionCore.swift
+  apps/macos/Desire/Features/Office/OfficePreflightCore.swift
   apps/macos/Desire/Features/VideoPro/AudioDSPCore.swift
   apps/macos/Desire/Features/ImagePro/LayerStackCore.swift
   apps/macos/Desire/Features/ImagePro/FilterStackCore.swift

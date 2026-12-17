@@ -37652,6 +37652,66 @@ do {
             && ImageProjectAuditCore.collectDecision(tooLarge, acceptChanged: true).code == "source-too-large")
 }
 
+// ---------- 办公文件兼容预检（v0.9.36 O-09） ----------
+
+do {
+    check("O-09 core：扩展名分类",
+          OfficePreflightCore.kind(forExtension: "DOCX") == "docx"
+            && OfficePreflightCore.kind(forExtension: "pptx") == "pptx"
+            && OfficePreflightCore.kind(forExtension: "xlsx") == "xlsx"
+            && OfficePreflightCore.kind(forExtension: "doc") == nil)
+    let richDocx = OfficePreflightCore.assess(.init(
+        kind: "docx",
+        partNames: ["word/document.xml", "word/comments.xml", "word/commentsExtended.xml",
+                    "word/embeddings/oleObject1.bin", "word/vbaProject.bin", "customXml/item1.xml"],
+        xmlByPart: ["word/document.xml": "<w:document><w:sdt/><w:ins w:id=\"1\"/><w:fldChar/><w:txbxContent/><w:hyperlink r:id=\"x\" TargetMode=\"External\"/></w:document>"],
+        totalBytes: 120_000))
+    let richCodes = Set(richDocx.features.map(\.code))
+    check("O-09 core：docx 识别宏/嵌入对象/外链/修订/内容控件/域/文本框/现代与旧注释",
+          richCodes.isSuperset(of: ["macros", "embedded-objects", "external-links",
+                                    "tracked-changes", "content-controls", "fields",
+                                    "text-boxes", "modern-comments", "legacy-comments"])
+            && richDocx.editLevel == "limited-edit" && richDocx.canOpen && richDocx.errors == 0
+            && richDocx.diagnostics.contains { $0.code == "macros-preserved" && $0.severity == .warning }
+            && richDocx.diagnostics.contains { $0.code == "custom-xml" }
+            && richDocx.summary.contains("feature(s)"),
+          String(describing: richDocx))
+    let plainDocx = OfficePreflightCore.assess(.init(
+        kind: "docx", partNames: ["word/document.xml"],
+        xmlByPart: ["word/document.xml": "<w:document><w:body><w:p/></w:body></w:document>"]))
+    check("O-09 core：纯 docx 为 full-editor 且有 plain-package 信息",
+          plainDocx.features.isEmpty && plainDocx.editLevel == "full-editor"
+            && plainDocx.diagnostics.contains { $0.code == "plain-package" }
+            && plainDocx.summary == "no special features detected")
+    let pptx = OfficePreflightCore.assess(.init(
+        kind: "pptx",
+        partNames: ["ppt/slides/slide1.xml", "ppt/charts/chart1.xml",
+                    "ppt/diagrams/data1.xml", "ppt/comments/modernComment1.xml"],
+        xmlByPart: ["ppt/slides/slide1.xml": "<a:tbl><a:tc><a:tcPr gridSpan=\"2\" rowSpan=\"1\"/></a:tc></a:tbl>"]))
+    check("O-09 core：pptx 识别图表/SmartArt/现代注释/合并单元格",
+          Set(pptx.features.map(\.code)).isSuperset(of: [
+            "charts", "smartart", "modern-comments", "merged-table-cells"])
+            && pptx.editLevel == "limited-edit")
+    let xlsx = OfficePreflightCore.assess(.init(
+        kind: "xlsx",
+        partNames: ["xl/worksheets/sheet1.xml", "xl/pivotTables/pivotTable1.xml",
+                    "xl/charts/chart1.xml"],
+        xmlByPart: ["xl/worksheets/sheet1.xml": "<worksheet><sheetData><c><f t=\"shared\"/></c></sheetData><dataValidation/><conditionalFormatting/><mergeCells/><pane xSplit=\"1\"/></worksheet>"]))
+    check("O-09 core：xlsx 识别共享公式/透视表/数据验证/条件格式/图表/合并/冻结窗格",
+          Set(xlsx.features.map(\.code)).isSuperset(of: [
+            "shared-array-formulas", "pivot-tables", "data-validation",
+            "conditional-formatting", "charts", "merged-cells", "freeze-panes"])
+            && xlsx.editLevel == "limited-edit")
+    let invalid = OfficePreflightCore.assess(.init(kind: "pdf"))
+    let tooMany = OfficePreflightCore.assess(.init(
+        kind: "docx", partNames: Array(repeating: "word/x.xml", count: OfficePreflightCore.maxParts + 1)))
+    check("O-09 core：非法类型不可打开；超扫描上限明确报错",
+          !invalid.canOpen && invalid.editLevel == "unsupported" && invalid.errors == 1
+            && invalid.bridgeJSON["ok"] as? Bool == false
+            && tooMany.errors == 1 && tooMany.editLevel == "not-scanned"
+            && tooMany.diagnostics.first?.code == "scan-limit-exceeded")
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

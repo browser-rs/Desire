@@ -1,6 +1,6 @@
 # v0.9.37 规划稿（2026-12-18）—— 交得清 · 验得实 · 回得去
 
-> **状态**：**已实现、待发版**（用户 2026-12-18「按默认开始」；九项独立提交已完成并验证，尚未冻结/打 tag/上传资产/发版；等用户明确说「发」后才走 §12 发版闸门）。基线：`main` / `5145189a`（v0.9.36 已发版，tag `v0.9.36` → `52fe5d28` / 构建 **677**；本地双架构稳定签名、闸门回执 `bd7c5b31`、harness 8490/0、本地化 8990 键）；分支 `feat/v0.9.37`。实施、验证与偏差见 §15。
+> **状态**：**已发版**（2026-12-18 用户「发」；`feat/v0.9.37` 已 ff 合入 main 并推送，`release/v0.9.37` 冻结 `bf2ce175` / 构建 **678**，tag `v0.9.37` → `bf2ce175`；本机双架构稳定签名构建上传与远端回验通过）。基线：`main` / `5145189a`（v0.9.36 已发版，tag `v0.9.36` → `52fe5d28` / 构建 **677**）。实施、验证与偏差见 §15，发版记录见 §15.5。
 > **主题**：八个产品主题全部覆盖，每主题至少一项：**⑧ 运营 P-09（P0 旗舰，周报冻结与可交付证据包）+ P-08（竞品变化历史）**；① 浏览器 **B-08**（扩展可选权限授予/撤销）、② Agent **A-08**（技能包导入预检与原子替换）、③ 融合 **F-08**（Studio 执行回执历史与复核）、④ 自动化 **W-09**（待跑队列可见/可取消/满队列显式拒绝）、⑤ VideoPro **V-09**（渠道交付包完整性校验）、⑥ ImagePro **I-08**（`.desimage` 原子保存、备份与恢复）、⑦ 办公 **O-10**（PDF 打开前只读兼容预检）。
 > **参考文档定位**：`docs/ROADMAP-BACKLOG.md`、`docs/ROADMAP-0.9.36-PLAN.md` §12.3（P-08/P-09 后续路线）、`docs/ANALYSIS-*-2026-12-16.md`、`docs/OPERATIONS-*.md` 仅作**取项与方向辅助参考**，不是事实结论或固定范围；所有现状已按 2026-12-18 当前 `main` 源码复核（见 §14）。分析报告原文不改写，后续只追加结论链接。
 > **范围守卫**：不新增同步域（P-08/P-09 为本地文件，运营字段仍复用既有 promotion 域）；不新增 Agent 工具名（`toolDefs` 保持 351，不改 `agent-eval` 用例数）；不改变八主题与可选轨道容量规则；不触碰 `/Applications/Desire.app`、不重开 App Sandbox、不要求前台/人工授权/守屏；本版不做真实平台 L3/L4、不自动发布/回复/私信，不用假数据冒充平台已验证；不做 Rust 提取器新增（只保留 `check-rust.sh`）。
@@ -1016,3 +1016,13 @@ Actions: create-forms ✖ pdf-signed · flatten-forms ✖ pdf-signed · ocr ✓
 
 
 - **标签很多时新开标签不在可见范围**：顶部标签栏水平滚动视图加 `ScrollViewReader` + pill 位置/视口宽度偏好，仅在选中 pill 越出可视区时滚动到居中（避免点可见标签时无故跳动），新标签/切换/恢复均跟随；垂直标签栏完整列表与窄窗图标列同样滚动到选中项。Debug 构建通过。
+
+
+### 15.5 发版记录（2026-12-18）
+
+- 用户明确说「发」。`scripts/release-gates.sh 0.9.37` 在 main（`98ca6f1d`）执行并提交回执 **`e8723af4`**：`releaseBuild=passed`（增量 Release 构建零警告）、`smoke=passed` 48/48，其余闸门按默认 skipped。
+- `scripts/release.sh 0.9.37` 从 main 创建并推送 `release/v0.9.37`，冻结提交 **`bf2ce175`**（版本 0.9.37 / 构建 **678**；CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8559/0**（本地化 9113 键、What's New 43 条最新 0.9.37、静态闸门全过）、`scripts/check-rust.sh`（fmt/clippy/test）全过。
+- 签名使用旧稳定自签身份的 `~/.config/desire-signing/env.sh`（`Desire Local Signing`，root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）作为 v0.9.36→v0.9.37 桥梁；新 Apple Development 证书已导出到 `~/.config/desire-signing/apple-env.sh`（Team `F8JZTX6J52`，identity SHA-1 `5080CCBB…`），留给 v0.9.38 起切换以消除每次更新后的钥匙串授权。
+- `release-local.sh` 双架构 Release 构建各 0 警告、签名、打包并上传/回验：arm64 `Desire-v0.9.37-macos-arm64.zip` **74,427,482 B** SHA-256 `1802eaa8ab80a2f9098063e5cddf207dfb3aaa5f55efd961c7d1f90a48897ccf`；x86_64 `Desire-v0.9.37-macos-x86_64.zip` **78,072,102 B** SHA-256 `e0581dbc2fa3362762541bc61dd1c94ecdb88e7fbd730ad6041f13ffbfb0ba68`；`SHASUMS256.txt` **195 B** SHA-256 `e8fc959d27db8c7f14f853671a6455bb0771c3cd2d3c130bf7e32c87398ab246`；`rollout.json` **35 B** SHA-256 `3d722a45850359c34116912bf3eb38a4229141d8545008f2a38a3c731e9f157c`。远端 digest 与本地/本地校验三方一致，arm64/x86_64 解包版本与架构通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）。
+- tag `v0.9.37` → `bf2ce175d7970e4aa5d3260a70527bfa913f36ff`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.37 ；`release/v0.9.37` 已 ff 合回 main 并推送；发版后 docs 回填（本文件/ROADMAP/README/BACKLOG/AGENT-HISTORY）与清理见下。
+- 发版包含实施后的三项补充修复：WebKit 活动下载误标已暂停 `9166546b`、标签栏大量标签自动滚动到选中项 `98ca6f1d`、更新签名身份过渡策略 `a1879f17`；未改 `/Applications/Desire.app`，已清理隔离偏好域 `me.siwi.Desire.automation` 与测试临时目录。

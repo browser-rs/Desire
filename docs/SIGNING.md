@@ -28,13 +28,13 @@ Gatekeeper 现状（非 notarized 仍需手动放行安装）。
    本机 2026-12-18 已由 Xcode 自动签名生成新证书（CN `Apple Development:
    WenQiang Zhao (FXD98A98Q5)`，有效期至 2027-12-05），首次 `codesign` 访问
    其私钥需要在钥匙串弹窗点一次“始终允许”或导出 p12 时输入登录密码。
-2. **桥梁版本**：v0.9.37 仍用旧 `Desire Local Signing` 自签，保证已安装的
-   v0.9.36 可以应用内升级；它包含 `UpdateSigningPolicyCore`，允许旧自签叶子
-   升级到绑定 Team `F8JZTX6J52` 的 Apple 签名新包（也允许同 Team 的 Apple
-   证书续期与回滚到旧自签备份）。
+2. **桥梁版本**：v0.9.37 已于 2026-12-18 用旧 `Desire Local Signing` 自签发布
+   （tag `v0.9.37` → `bf2ce175` / 构建 678，保证已安装的 v0.9.36 可以应用内升级）；
+   它包含 `UpdateSigningPolicyCore`，允许旧自签叶子升级到绑定 Team `F8JZTX6J52`
+   的 Apple 签名新包（也允许同 Team 的 Apple 证书续期与回滚到旧自签备份）。
 3. **切换发布**：v0.9.38 及以后用 Apple Development 证书签名
    （`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh scripts/release.sh …`
-   或届时把 `env.sh` 换成 Apple 身份）。已装 v0.9.37 的应用内更新会接受；
+   或届时把 `env.sh` 换成 Apple 身份）。v0.9.37 已发布、不再重签；已装 v0.9.37 的应用内更新会接受；
    之后 Keychain partition 命中 `teamid:F8JZTX6J52`（既有条目已含该分区），
    不再每次更新弹登录密码；证书续期由同 Team 规则接受（首次 ACL 变更仍可能
    需授权一次）。未装 v0.9.37 的旧版仍需先经过自签过渡版或手动重装一次。

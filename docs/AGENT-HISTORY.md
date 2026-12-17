@@ -1622,3 +1622,12 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 ### v0.9.37 补充修复：标签栏滚动到选中项（2026-12-18）
 
 - 顶部标签栏大量标签时新开标签/切换标签不会滚入视野：`TabBar` 水平 `ScrollView` 加 `ScrollViewReader`，用 `TabPillFramesPreferenceKey`/`TabScrollViewportWidthKey` 判断选中 pill 是否越出可视区，只在必要时居中滚动（避免点击可见标签时抖动）；`VerticalTabBarView` 完整 `List` 与窄窗 `compactList` 同样按选中项滚动。Debug 构建通过；临时实例 AX 实测 16 个标签新开末项后末 pill 进入可视区、切回首个标签后首 pill 进入可视区。
+
+
+### v0.9.37 发版记录（2026-12-18）
+
+- 用户明确说「发」。`main` 基线 `5145189a`；`feat/v0.9.37` 经 `98ca6f1d` 合入 main；`scripts/release-gates.sh 0.9.37` 在 main（`98ca6f1d`）提交回执 **`e8723af4`**（`releaseBuild=passed` 增量 Release 零警告 + `smoke=passed` 48/48；harness/190/agentEval/perf skipped）。
+- `scripts/release.sh 0.9.37` 从 main 创建并推送 `release/v0.9.37`，冻结提交 **`bf2ce175`**（版本 0.9.37 / 构建 **678**；CHANGELOG `[Unreleased]` 冻结为 `[v0.9.37] - 2026-12-18`，website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8559/0**、本地化 **9113** 键、What's New 43 条最新 0.9.37、`scripts/check-rust.sh`（fmt/clippy/test）全过。
+- 签名：默认用旧稳定自签 `~/.config/desire-signing/env.sh`（`Desire Local Signing`，root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）作为 v0.9.36→v0.9.37 桥梁；新 Apple Development 身份已导出到 `~/.config/desire-signing/apple-env.sh`（Team `F8JZTX6J52`，identity SHA-1 `5080CCBB…`），v0.9.38 起切换。发版时移除了本地 `.git/config` 中 `url.https://github.com/.insteadOf git@github.com:` 强制 HTTPS 重写，SSH fetch/push 经 `~/.ssh/config` 的 `github.com` → `ssh.github.com:443` 工作。
+- `release-local.sh` 完成 arm64 + x86_64 Release 构建（各 0 警告）、稳定签名、打包、上传与回验：arm64 `Desire-v0.9.37-macos-arm64.zip` **74,427,482 B** SHA-256 `1802eaa8ab80a2f9098063e5cddf207dfb3aaa5f55efd961c7d1f90a48897ccf`；x86_64 `Desire-v0.9.37-macos-x86_64.zip` **78,072,102 B** SHA-256 `e0581dbc2fa3362762541bc61dd1c94ecdb88e7fbd730ad6041f13ffbfb0ba68`；`SHASUMS256.txt` **195 B** SHA-256 `e8fc959d27db8c7f14f853671a6455bb0771c3cd2d3c130bf7e32c87398ab246`；`rollout.json` **35 B** SHA-256 `3d722a45850359c34116912bf3eb38a4229141d8545008f2a38a3c731e9f157c`。远端 digest 与本地/本地校验三方一致；arm64/x86_64 解包版本/架构通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构/签名已校验）；差量包未构建（可选）。
+- tag `v0.9.37` → `bf2ce175d7970e4aa5d3260a70527bfa913f36ff`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.37 ；`release/v0.9.37` 已 ff 合回 main 并推送；发版后回填 `ROADMAP-0.9.37-PLAN.md` §15.5、`ROADMAP.md`、`ROADMAP-BACKLOG.md`、`README.md` 与本文件。清理 `me.siwi.Desire.automation`、用户 `aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`、无 dev/fake 残留；未触碰 `/Applications/Desire.app`。

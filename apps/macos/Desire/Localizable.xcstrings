@@ -168533,6 +168533,248 @@
           }
         }
       }
+    },
+    "1. Configure and save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Configure and save"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 配置并保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 設定並儲存"
+          }
+        }
+      }
+    },
+    "2. Sign in on the website": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. Sign in on the website"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 在网站登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 在網站登入"
+          }
+        }
+      }
+    },
+    "3. Check the signed-in identity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. Check the signed-in identity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 核验登录身份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 核驗登入身分"
+          }
+        }
+      }
+    },
+    "Open Session to Sign In": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Session to Sign In"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开会话并登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟工作階段並登入"
+          }
+        }
+      }
+    },
+    "Open the saved account tab and sign in there. Return to account management to check the identity; opening a tab alone does not verify login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the saved account tab and sign in there. Return to account management to check the identity; opening a tab alone does not verify login."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在已保存的账号标签页中登录，再返回账号管理核验身份。打开页面本身不代表登录已验证。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在已儲存的帳號分頁中登入，再返回帳號管理核驗身分。開啟頁面本身不代表登入已驗證。"
+          }
+        }
+      }
+    },
+    "The account or session changed elsewhere. Close and reopen setup to load the latest configuration.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The account or session changed elsewhere. Close and reopen setup to load the latest configuration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号或会话已在其他位置更改，请关闭后重新打开配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳號或工作階段已在其他位置變更，請關閉後重新開啟設定。"
+          }
+        }
+      }
+    },
+    "Save these changes before opening or checking this account session.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save these changes before opening or checking this account session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先保存这些更改，再打开或核验账号会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先儲存這些變更，再開啟或核驗帳號工作階段。"
+          }
+        }
+      }
+    },
+    "Enter an HTTPS composer URL, or HTTP on localhost for a local forum.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an HTTPS composer URL, or HTTP on localhost for a local forum."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 HTTPS 编辑器地址；本地论坛可使用 localhost 的 HTTP 地址。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入 HTTPS 編輯器網址；本機論壇可使用 localhost 的 HTTP 網址。"
+          }
+        }
+      }
+    },
+    "Enter a signed-in user selector and expected identity. Check the optional attribute name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a signed-in user selector and expected identity. Check the optional attribute name."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写登录用户的选择器和期望身份，并检查可选的属性名称。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請填寫登入使用者的選擇器和預期身分，並檢查選填的屬性名稱。"
+          }
+        }
+      }
+    },
+    "Resume the account and check that its dedicated container and browser window are available.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume the account and check that its dedicated container and browser window are available."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请启用账号，并确认专用容器和浏览器窗口可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請啟用帳號，並確認專用容器和瀏覽器視窗可用。"
+          }
+        }
+      }
+    },
+    "The signed-in user could not be confirmed. Sign in in the saved account tab, then check again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signed-in user could not be confirmed. Sign in in the saved account tab, then check again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认登录用户，请先在已保存的账号标签页登录，再次核验。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認登入使用者，請先在已儲存的帳號分頁登入，再次核驗。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

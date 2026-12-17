@@ -3,9 +3,14 @@ import Foundation
 import SwiftUI
 
 extension AutomationServer {
-    static func promotionAccountsSnapshot(width: CGFloat?, height: CGFloat?) async throws -> [String: Any] {
-        let size = NSSize(width: max(820, width ?? 1000), height: max(520, height ?? 720))
-        let host = NSHostingView(rootView: PromotionAccountManagementPanel()
+    static func promotionAccountsSnapshot(width: CGFloat?, height: CGFloat?, accountID: String? = nil) async throws -> [String: Any] {
+        let content: AnyView
+        if let accountID {
+            guard let id = UUID(uuidString: accountID), let account = PromotionStore.shared.accounts.first(where: { $0.id == id }) else { return ["error": "Error: account-not-found"] }
+            content = AnyView(PromotionAccountSessionSheet(account: account))
+        } else { content = AnyView(PromotionAccountManagementPanel()) }
+        let size = NSSize(width: max(accountID == nil ? 820 : 680, width ?? 1000), height: max(520, height ?? (accountID == nil ? 720 : 900)))
+        let host = NSHostingView(rootView: content
             .appAccent(AppAccent.current).background(Color(nsColor: .windowBackgroundColor))
             .frame(width: size.width, height: size.height))
         host.frame = NSRect(origin: .zero, size: size)

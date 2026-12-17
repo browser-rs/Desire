@@ -46,6 +46,7 @@ extension AutomationServer {
              "composerURL": binding.composerURL, "identitySelector": binding.identitySelector,
              "identityAttribute": binding.identityAttribute ?? "", "expectedIdentity": binding.expectedIdentity,
              "containerAvailable": ContainerStore.shared.container(for: binding.containerID) != nil,
+             "bindingHash": PromotionPublicationCore.bindingHash(binding),
              "verification": "not-checked", "deviceLocal": true]
         }]
     }
@@ -56,6 +57,38 @@ extension AutomationServer {
         }
         let store = PromotionAccountSessionStore.shared
         switch string(body, "op") ?? "" {
+        case "setup":
+            guard let account = PromotionStore.shared.accounts.first(where: { $0.id == id }) else { return ["ok": false, "error": "Error: account-not-found"] }
+            let action = string(body, "action") ?? "status"
+            guard ["status", "save", "open", "verify"].contains(action) else { return ["ok": false, "error": "Error: unknown-setup-action"] }
+            let hash = string(body, "expectedBindingHash")
+            let revision = body["expectedAccountRevision"] as? Double
+            guard action == "status" || (hash != nil && revision != nil) else { return ["ok": false, "error": "Error: setup-guards-required"] }
+            let setup = PromotionSessionSetupStore(account: account, bindingHash: hash, revision: revision)
+            if let value = string(body, "composerURL") { setup.draft.composerURL = value }
+            if let value = string(body, "identitySelector") { setup.draft.selector = value }
+            if let value = string(body, "identityAttribute") { setup.draft.attribute = value }
+            if let value = string(body, "expectedIdentity") { setup.draft.identity = value }
+            var tab: Tab?
+            var observation: PromotionIdentityObservation?
+            switch action {
+            case "save": _ = setup.save()
+            case "open": tab = setup.open()
+            case "verify": observation = await setup.verify()
+            default: break
+            }
+            var result: [String: Any] = ["ok": setup.error == nil, "code": setup.code,
+                "canUseSavedBinding": setup.canUseSavedBinding, "bindingHash": setup.bindingHash,
+                "accountRevision": setup.revision, "error": setup.error.map { "Error: " + $0 } ?? ""]
+            if let observation {
+                let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .secondsSince1970
+                if let data = try? encoder.encode(observation), let value = try? JSONSerialization.jsonObject(with: data) { result["observation"] = value }
+            }
+            if let tab {
+                result["tabID"] = tab.id.uuidString
+                result["index"] = TabSessionCoordinator.shared.activeTabManager?.tabs.firstIndex(where: { $0.id == tab.id }) ?? -1
+            }
+            return result
         case "verify":
             let value = await PromotionIdentityStore.shared.verify(id)
             let encoder = JSONEncoder()
@@ -67,7 +100,8 @@ extension AutomationServer {
         case "bind":
             if let error = store.bind(accountID: id, composerURL: string(body, "composerURL") ?? "",
                 selector: string(body, "identitySelector") ?? "",
-                attribute: string(body, "identityAttribute"), identity: string(body, "expectedIdentity") ?? "") {
+                attribute: string(body, "identityAttribute"), identity: string(body, "expectedIdentity") ?? "",
+                expectedBindingHash: string(body, "expectedBindingHash"), expectedAccountRevision: body["expectedAccountRevision"] as? Double) {
                 return ["ok": false, "error": "Error: " + error]
             }
             return ["ok": true, "containerID": store.session(for: id)?.containerID.uuidString ?? ""]

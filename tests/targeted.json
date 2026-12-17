@@ -2974,6 +2974,18 @@
           "timeout": 240
         }
       ]
+    },
+    "promotion-setup": {
+      "what": "账号会话引导：未保存配置围栏、过期编辑保护、幂等保存、登录后身份核验与离屏表单",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-setup-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

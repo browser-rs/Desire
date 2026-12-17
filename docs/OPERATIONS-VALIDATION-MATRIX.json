@@ -165,5 +165,34 @@
     ],
     "livePlatformVerified": false,
     "realPublicActionsPerformed": false
+  },
+  "setupFixture": {
+    "date": "2026-12-17",
+    "suite": "promotion-setup",
+    "passed": 24,
+    "total": 24,
+    "durationSeconds": 2,
+    "environment": "loopback fixture, real WebKit and same SetupStore used by native sheet",
+    "proves": [
+      "unsaved-draft-blocks-old-session-open-and-verify",
+      "explicit-binding-and-account-revision-fences",
+      "no-op-and-normalized-save-preserve-binding-and-review",
+      "sign-in-then-read-only-identity-observation",
+      "stale-editor-cannot-overwrite-or-resurrect-unbound-session",
+      "guided-sheet-offscreen-render"
+    ],
+    "regressions": {
+      "promotion-sessions": "33/33",
+      "promotion-accounts": "32/32"
+    },
+    "isolationRetests": {
+      "runs": 2,
+      "passedEach": 24,
+      "realPreferencesUnchangedEach": true,
+      "initialFingerprintCheck": "changed after separate installed-app startup; active model profile unchanged; not counted as unchanged"
+    },
+    "nativeForegroundClickVerified": false,
+    "livePlatformVerified": false,
+    "realPublicActionsPerformed": false
   }
 }

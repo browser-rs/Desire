@@ -1355,3 +1355,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 运营页增加统一账号管理面板，复用原账号台账、隔离会话与身份观测；新建/UUID编辑/搜索筛选/启停/会话/核验/解绑/确认删除。旧仅新建Sheet替换为共享编辑器，旧行直接删除改为管理入口。
 - 保存以revision拒绝过期编辑，保留ID/创建时间/最新指标；身份资料修改解绑，备注和主页可清空。停用轮换本地绑定revision，恢复不复活旧审阅；Cookie与发布回执保留，解绑不等于网站登出。
 - CLI accounts/manage与operationsaccounts离屏快照接线；promotion-accounts **32/32（3秒）**，Debug增量构建通过（原actor警告，未clean/Release）；面板渲染与视觉检查通过。封闭startup与真实偏好不变、实例/假端点清理核对通过。详见OPERATIONS-ACCOUNT-MANAGEMENT.md；真实平台/团队权限/stableID确认映射仍不在本项验证范围。
+
+
+### v0.9.30账号接入引导增补（2026-12-17，未发版）
+
+- 配置Sheet改为独立SetupStore＋瞬时Draft，三步配置/登录/核验；草稿未保存、账号版本或绑定摘要变化时禁用打开/核验并隐藏旧观测。原生登录按钮选中专用标签并关闭配置/管理面板；桥测试保持后台。
+- bind支持可选账号revision和bindingHash围栏，规范化等价保存复用原绑定，不再无故撤销审阅；显式停用invalidateEvidence保持原撤销语义。setup桥与表单离屏快照接线，不扩模型改绑定权限。
+- Debug增量构建通过（原actor警告，未clean/Release）；promotion-setup **24/24（2秒）**，会话回归 **33/33（5秒）**、管理回归 **32/32（3秒）**。初次偏好指纹变化与测试退出后安装版独立启动相符，未记文件不变通过；安装版运行中独立复测两次均24/24，活动模型档案与真实plist mtime/hash均未变，未回写用户偏好。详见OPERATIONS-ACCOUNT-SETUP.md；真实平台与原生前台点击不外推。

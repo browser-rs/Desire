@@ -107,3 +107,5 @@
 运营账号身份：[OPS-4只读观测、Discourse用户ID与失效边界](OPERATIONS-IDENTITY-VALIDATION.md)。
 
 运营账号管理：[账号中心入口、生命周期与自动化](OPERATIONS-ACCOUNT-MANAGEMENT.md)。
+
+运营账号接入：[三步引导、未保存围栏与幂等绑定](OPERATIONS-ACCOUNT-SETUP.md)。

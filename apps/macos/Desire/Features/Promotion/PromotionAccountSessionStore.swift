@@ -16,13 +16,23 @@ final class PromotionAccountSessionStore: ObservableObject {
 
     @discardableResult
     func bind(accountID: UUID, composerURL: String, selector: String,
-              attribute: String?, identity: String) -> String? {
-        guard PromotionStore.shared.accounts.contains(where: { $0.id == accountID && $0.isActive }) else {
+              attribute: String?, identity: String, expectedBindingHash: String? = nil,
+              expectedAccountRevision: Double? = nil) -> String? {
+        guard let account = PromotionStore.shared.accounts.first(where: { $0.id == accountID && $0.isActive }) else {
             return "account-missing-or-inactive"
         }
+        let previous = session(for: accountID)
+        if let expectedAccountRevision, account.effectiveUpdatedAt.timeIntervalSince1970 != expectedAccountRevision { return "setup-account-changed" }
+        if let expectedBindingHash, (previous.map(PromotionPublicationCore.bindingHash) ?? "") != expectedBindingHash { return "setup-binding-changed" }
+        let composerURL = composerURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let selector = selector.trimmingCharacters(in: .whitespacesAndNewlines)
+        let attribute = attribute?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let identity = identity.trimmingCharacters(in: .whitespacesAndNewlines)
         if let error = PromotionSessionCore.validationError(composerURL: composerURL, selector: selector,
                                                            attribute: attribute, identity: identity) { return error }
-        let previous = session(for: accountID)
+        if let previous, previous.composerURL == composerURL, previous.identitySelector == selector,
+           (previous.identityAttribute ?? "") == (attribute ?? ""), previous.expectedIdentity == identity,
+           ContainerStore.shared.container(for: previous.containerID) != nil { return nil }
         // Keep an existing store only for the same origin; rebinding to a different
         // site never carries that site's old cookies along.
         let container: UUID

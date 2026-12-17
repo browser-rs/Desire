@@ -346,3 +346,8 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 ### 运营账号管理
 
 `POST /promotion/accounts/manage`支持list/save/active/unbind/remove；新建拒绝同领域/平台/handle重复，编辑按id并必须传list回执中的revision（Unix秒），资料字段整体替换，清空url/note受支持。停用保留会话Cookie但轮换绑定revision，使旧审阅与观测失效；改领域/平台/handle解绑，删除保留Cookie和发布回执。`GET /panel/snapshot?name=operationsaccounts`离屏展示管理面板。完整参数及边界见[账号管理](OPERATIONS-ACCOUNT-MANAGEMENT.md)。
+
+
+### 账号接入引导
+
+会话路由新增op=setup，action=status/save/open/verify；状态返回code/canUseSavedBinding/bindingHash/accountRevision，非status动作必须传expectedBindingHash与expectedAccountRevision。预览表单未保存/版本冲突时禁止打开或核验旧绑定；verify失败ok=false。同路由bind兼容可选版本围栏，等价配置保存保留原摘要。operationsaccounts离屏快照的tab可传账号UUID以预览三步接入表单。详见[账号接入契约](OPERATIONS-ACCOUNT-SETUP.md)。

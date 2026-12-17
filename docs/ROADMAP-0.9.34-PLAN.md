@@ -1,6 +1,6 @@
 # v0.9.34 规划稿（2026-12-17）—— 查得准 · 接得稳 · 保得真
 
-> **状态**：**实施完成待发版（未发版）**（2026-12-17；分支 `feat/v0.9.34`，实现提交 `ed03907d` 随后，收口文档见 §14）。七主题八项（B-05 / A-03 + A-04 / F-04 / W-05 / V-01 / I-03 / O-06）已落地并完成构建与定向验证；**未发版、未合并 main**，等用户明确说「发」。
+> **状态**：**已发版**（2026-12-17，tag `v0.9.34` → `2bcf5c09` / 构建 **675**；闸门回执 `f6fccf48`；本地双架构稳定签名发布）。七主题八项（B-05 / A-03 + A-04 / F-04 / W-05 / V-01 / I-03 / O-06）已落地并完成构建、定向验证与发版；实施结果与偏差见 §14，后续补全见 §14.1，发版记录见 §14.2。
 > **主题（七大主题全覆盖）**：① 浏览器基础 **B-05**；② Agent 基础 **A-03**（主线）＋ **A-04**（随附小项）；③ 浏览器 + Agent 融合 **F-04**；④ 替人干活与后台自动化 **W-05**；⑤ VideoPro **V-01**；⑥ ImagePro **I-03**；⑦ 办公能力 **O-06**（附 O-05 矩阵维护）。
 > **参考文档的定位**：`docs/ANALYSIS-*.md`、`docs/IMPROVEMENT-ANALYSIS-2026-12-16.md`、`docs/ROADMAP-BACKLOG.md` 只作为**取项与方向辅助参考**，不是事实结论、不是固定范围、也不是交付承诺；其中“MISSING/候选”均可能已过时或已实现。进入本稿的每一项都以当前源码、桥/工具面与可自动验证的产物为准；分析报告原文不改写，实施/收口后仅追加链接。**合理但本版未取的候选不丢弃**：全部保留在候补池并按真实样本/证据逐步排入后续迭代，见 §13。
 > **基线**：v0.9.33 已发版（2026-12-17，tag `v0.9.33` → `35672d0f` / 构建 **674**；闸门回执 `d5b9880e`；本地双架构稳定签名发布；`main` 发版回填 `8971c43f`）。本稿源码事实复核基线为 `main` / `8971c43f`；行号会随实现漂移，进入实施前按类型/API/字符串重新查仓。
@@ -684,4 +684,15 @@
 - **补全后总验证**：harness **8252/0**（本地化新增 13 键三语齐全、静态门零违规）；Debug 增量构建 **BUILD SUCCEEDED，0 条代码警告**；定向补测 6 套全过（context-continuity 24、research-evidence 13、image-object-preservation 21、office-preservation 18、dpp-studio-preview 22、video-parity 17）。
 - **仍未关闭的边界**：DOCX/RTF 仍受 `textutil` 限；PDF 仍 A4 几何切片（`PrintPaginationCore`/块边界规划未实现）；F-04 仍是轻量只读拾取栏；A-04 轨迹视图未接账本；W-05 E2E 仍为 DEBUG 夹具；O-06 `.board` 导入 UI 路径与桥共享 Core 经 harness/桥 E2E 验证但未单独自动化 UI 点击。归档账本全库回溯迁移仍未做。
 
-> **发版记录**：尚未发版（等用户明确说「发」后按 `docs/VERSION-PLANNING.md` 走闸门/发布/回填）。
+### 14.2 发版记录（2026-12-17）
+
+- 用户明确说「发」。`feat/v0.9.34`（含收口、补全与发版准备提交，HEAD `aa98140d`）已 ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.34` 回执提交 **`f6fccf48`**（`releaseBuild=passed` 增量 Release 构建零警告 + `smoke=passed` **48/48**；harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.34` 从 main 创建并推送 `release/v0.9.34`，冻结提交 **`2bcf5c09c120b811e5d36e31db072d5203a568a3`**（版本 0.9.34 / 构建 **675**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8254/0**（本地化 **8681** 键三语齐全、What's New **40** 条最新 0.9.34、约定/路由/定向登记静态闸门通过）、`check-rust.sh`（fmt/clippy -D warnings/test）全过、闸门回执校验通过。
+- `release-local.sh` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）完成双架构 Release 构建（arm64/x86_64 均 **0 警告**）、签名、打包、上传与回验：
+  - arm64 `Desire-v0.9.34-macos-arm64.zip` **72,208,157 B** SHA-256 `2bd215e9194b23b7c263013b0c1bc912eeb11c8aa92126d18cd63256cc913ac7`
+  - x86_64 `Desire-v0.9.34-macos-x86_64.zip` **75,671,411 B** SHA-256 `2b0aae24f85632b5178080388e849e4242b257a9db249775f5107b1cf6dc79e8`
+  - `SHASUMS256.txt` **195 B** SHA-256 `6aee8106d9fd2a656e745d32a51c629a8422512a0e67a578569d8fb95b0fce1f`
+  - `rollout.json` **35 B** SHA-256 `a8fb05adf662f46d506e7bec83141ca3f3202dd04881eea95e817fbd9bcbb2d9`
+  - 远端资产 digest 与本地/三方一致；arm64/x86_64 解包版本/架构通过；x86_64 sidecar 架构校验通过（本机无 Rosetta 跳过执行握手）；差量包未构建（可选）。
+- tag `v0.9.34` 指向 `2bcf5c09`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.34 ；`release/v0.9.34` 已 ff 合回 `main` 并推送（回填前 main = `2bcf5c09`）；发版回填更新 `ROADMAP-0.9.34-PLAN.md`、`ROADMAP.md`、`ROADMAP-BACKLOG.md` 与 `AGENT-HISTORY.md`。
+- 发版后清理隔离偏好域（`defaults delete me.siwi.Desire.automation`），核对用户 `me.siwi.Desire aiActiveProfileID` 仍为 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`、无残留 dev/fake/xcodebuild 进程与 8799/8877 监听；未触碰 `/Applications/Desire.app`。

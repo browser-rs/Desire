@@ -220,5 +220,28 @@
     },
     "livePlatformVerified": false,
     "realPublicActionsPerformed": false
+  },
+  "multiPlatformEditorFixture": {
+    "date": "2026-12-17",
+    "suite": "promotion-platform-editors",
+    "passed": 40,
+    "total": 40,
+    "durationSeconds": 8,
+    "environment": "real WebKit with loopback platform-shaped DOM and pinned real CodeMirror 5.65.16",
+    "proves": [
+      "v2ex-native-topic-fields",
+      "zhihu-article-and-body-only-answer-shapes",
+      "juejin-cm5-article-and-native-note-shapes",
+      "explicit-editor-mode-and-title-requirement",
+      "read-only-and-missing-editor-api-block-before-write",
+      "async-reset-and-hydration-detected",
+      "identity-change-during-settle-blocks-success",
+      "disabled-adapter-cannot-fill-internal-editor-input",
+      "zero-publish-post"
+    ],
+    "templateGalleryIncluded": false,
+    "siteSelectorsVerified": false,
+    "livePlatformVerified": false,
+    "realPublicActionsPerformed": false
   }
 }

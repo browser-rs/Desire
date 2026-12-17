@@ -67,3 +67,10 @@ JSON，纯声明、零代码，动作照常走 `pageAction` 审批链。
 2. 用「Test extraction」只读验证字段；
 3. 保存为禁用草稿 → 设置页启用；
 4. 真实页面跑一轮 `pageExtract`/`pageAction`，把 `notes` 写成"YYYY-MM-DD 真实 DOM 核对"。
+
+
+## 编辑器预演增补（2026-12-17）
+
+启用的opsComposer可用context.opsBodyEditor=native|codemirror5、opsTitleRequired=true|false显式声明正文实现及标题要求。CM5必须使用真实实例API回读；native不选择CM5/CM6/Monaco内部输入框，填后150ms重核身份与目标。纯文本输入不承诺富文本格式或服务器保存。
+
+本目录原掘金compose包的历史声明不能当作当前文章编辑器实测证据；新增的掘金文章/短内容、知乎文章/回答和V2EX主题[现场模板](../../operations-templates/README.md)保留在画廊之外，必须自行核对选择器后保存为禁用草稿、再显式启用。实测与边界见[三平台报告](../../OPERATIONS-OTHER-PLATFORMS.md)。

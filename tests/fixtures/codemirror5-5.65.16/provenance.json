@@ -1,0 +1,22 @@
+{
+  "package": "codemirror",
+  "version": "5.65.16",
+  "license": "MIT",
+  "files": [
+    {
+      "file": "codemirror.js",
+      "url": "https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js",
+      "sha256": "0644e6418c4129c9584b9b772b8b8bdb0b4fbab1efd848a98baf1fe147381f22"
+    },
+    {
+      "file": "codemirror.css",
+      "url": "https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css",
+      "sha256": "eb494ea972d2661ef86f7f6ac656dd6786d721e49c9c1b46e1eb967e4b6f9bf3"
+    },
+    {
+      "file": "LICENSE",
+      "url": "https://cdn.jsdelivr.net/npm/codemirror@5.65.16/LICENSE",
+      "sha256": "168a4becc968f5001e2ee2e0291b6e4daabafc1894a11ade1e11d56e96096e07"
+    }
+  ]
+}

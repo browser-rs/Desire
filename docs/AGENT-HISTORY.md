@@ -1368,3 +1368,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 根因：共享发布readback仅依赖入口上下文，网络await期间停用/解绑/删除后仍可能把旧结果记verified并反映到草稿。修复为回读前后复核snapshotIsCurrent，失效则outcomeUnknown/receipt-context-changed，保留对象引用和unknown账本，不标published、不重发。历史已完成证据不被抹去，已发请求不能撤回。
 - Debug构建通过（原actor警告，未clean/Release）；新定向 **18/18（2秒）**，发布回归 **40/40（7秒）**。初次真实plist指纹变化伴随安装版退出，活动档案未变，原次文件不变不算通过；两次独立18/18复测分别核字节＋退出后12秒、mtime/hash，均未变。未回写用户偏好。细节见OPERATIONS-PUBLICATION-PIPELINE.md新增撤销围栏段；真实平台不外推。
+
+
+### v0.9.30三平台编辑器预演增补（2026-12-17，未发版）
+
+- 启用DPP可显式声明opsBodyEditor=codemirror5和opsTitleRequired=false，支持真CM5 Markdown与仅正文对象；native继续textarea/contenteditable纯文本。填后150ms重核身份/唯一目标/值/本地绑定，识别受控异步重置与hydration替换。测试发现隐藏CM输入被native误报成功，已排除CM5/CM6/Monaco内部输入。
+- 五份未验证现场模板覆盖V2EX主题、知乎文章/回答、掘金CM5文章/短内容，不含发布动作，不入已验证画廊。官方文档核实范围与失败取证见OPERATIONS-OTHER-PLATFORMS.md；不以库兼容性替代线上DOM验证。
+- Debug构建通过（原actor警告，未clean/Release）；新定向 **40/40（8秒）**，真实CM5.65.16 MIT发行版与来源/哈希保留；异步改动后的会话回归33/33（6秒），后续隐藏输入修复在新定向覆盖。DPP一致性13包、路由/工具/约定/实例寻址通过；真实偏好不变，实例与假端点收尾。真实平台L3/L4、附件/格式与服务器保存未验证。

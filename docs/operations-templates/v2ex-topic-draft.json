@@ -1,0 +1,30 @@
+{
+  "format": "desire/adapter-1",
+  "name": "v2ex-topic-draft-TEMPLATE",
+  "hosts": [
+    "www.v2ex.com"
+  ],
+  "pathPrefixes": [
+    "/new"
+  ],
+  "notes": "UNVERIFIED TEMPLATE — replace selectors from your own signed-in page in DPP Studio. No public actions. CodeMirror mode requires a real CM5 instance; not CM6 or a hidden textarea.",
+  "opsVersion": 1,
+  "protocolBody": {
+    "protocolVersion": "desire/1",
+    "profile": "ops",
+    "views": {
+      "opsComposer": {
+        "item": ".REPLACE_ME_COMPOSER",
+        "fields": {
+          "body": ".REPLACE_ME_BODY",
+          "title": ".REPLACE_ME_TITLE"
+        }
+      }
+    },
+    "context": {
+      "opsBodyEditor": "native",
+      "opsTitleRequired": "true",
+      "verification": "template-only-not-live-verified"
+    }
+  }
+}

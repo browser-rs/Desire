@@ -832,6 +832,7 @@ extension AutomationServer {
                 "accountID": result.accountID?.uuidString ?? "", "tabID": result.tabID?.uuidString ?? "",
                 "index": TabSessionCoordinator.shared.activeTabManager?.tabs.firstIndex(where: { $0.id == result.tabID }) ?? -1,
                 "identityVerified": result.identityVerified, "adapterMode": result.adapterMode,
+                "bodyEditor": result.bodyEditor,
                 "code": result.code ?? ""]
     }
 

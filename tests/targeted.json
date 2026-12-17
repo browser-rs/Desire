@@ -2998,6 +2998,18 @@
           "timeout": 180
         }
       ]
+    },
+    "promotion-platform-editors": {
+      "what": "V2EX/知乎/掘金形态的DPP预演、真实CM5、正文模式、异步回读、只读/错误编辑器/错号拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-platform-editors-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

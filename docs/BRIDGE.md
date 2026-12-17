@@ -351,3 +351,8 @@ curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板
 ### 账号接入引导
 
 会话路由新增op=setup，action=status/save/open/verify；状态返回code/canUseSavedBinding/bindingHash/accountRevision，非status动作必须传expectedBindingHash与expectedAccountRevision。预览表单未保存/版本冲突时禁止打开或核验旧绑定；verify失败ok=false。同路由bind兼容可选版本围栏，等价配置保存保留原摘要。operationsaccounts离屏快照的tab可传账号UUID以预览三步接入表单。详见[账号接入契约](OPERATIONS-ACCOUNT-SETUP.md)。
+
+
+### 多平台编辑器草稿预演
+
+prepare回执新增bodyEditor。启用的DPP opsComposer可用context.opsBodyEditor=native|codemirror5及opsTitleRequired=true|false声明编辑器和标题要求；CM5必须是真实例wrapper，禁用包不授予访问权。填入后等待150ms重核目标、字段、身份与本地绑定，native排除CM5/CM6/Monaco内部输入；不证明服务器autosave或公开发布。详见[三平台接入报告](OPERATIONS-OTHER-PLATFORMS.md)与未验证现场模板。

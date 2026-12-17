@@ -3507,6 +3507,18 @@
           "timeout": 240
         }
       ]
+    },
+    "skill-contract": {
+      "what": "技能契约体检：未声明占位符/未知工具/缺失附属/触发冲突/风险诊断、useSkill 提示与只读桥/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/skill-contract-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

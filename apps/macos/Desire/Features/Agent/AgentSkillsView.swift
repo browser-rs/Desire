@@ -39,6 +39,8 @@ struct AgentSkillsView: View {
     @State private var updateChecking: String?
     /// 版本历史 sheet（v0.9.25 ②-1）。
     @State private var historySkill: SkillStore.Skill?
+    /// 技能契约体检 sheet（v0.9.36 A-06）。
+    @State private var contractSkill: SkillStore.Skill?
     /// nil = 新建；非 nil = 编辑该技能（写入它的 url，同名即覆盖）。
     @State private var editingSkill: SkillStore.Skill?
     @State private var isCreating = false
@@ -127,7 +129,8 @@ struct AgentSkillsView: View {
                                 onExport: { exportSkill($0) },
                                 onShare: { shareSkill = $0 },
                                 onUpdateCheck: { checkForUpdate($0) },
-                                onHistory: { historySkill = skill }
+                                onHistory: { historySkill = skill },
+                                onContract: { contractSkill = skill }
                             )
                         }
                     }
@@ -159,6 +162,9 @@ struct AgentSkillsView: View {
         }
         .sheet(item: $historySkill) { skill in
             SkillHistorySheet(skillName: skill.name)
+        }
+        .sheet(item: $contractSkill) { skill in
+            SkillContractSheet(skill: skill, onClose: { contractSkill = nil })
         }
         .sheet(isPresented: $showGallery) {
             SkillGallerySheet()
@@ -504,6 +510,8 @@ private struct AgentSkillCard: View {
     var onUpdateCheck: ((SkillStore.Skill) -> Void)? = nil
     /// 版本历史（v0.9.25 ②-1）。
     var onHistory: (() -> Void)? = nil
+    /// 契约体检（v0.9.36 A-06）。
+    var onContract: (() -> Void)? = nil
 
     /// **健康展示**（B3）：SkillHealth 语义 → 卡片底行。只提示不硬闸。
     /// 键用 \(x) 内插形式（目录键自动成 %lld/%@）；字面 % 不能进键。
@@ -610,6 +618,9 @@ private struct AgentSkillCard: View {
             }
             if let onHistory {
                 Button(String(localized: "Version History…")) { onHistory() }
+            }
+            if let onContract {
+                Button(String(localized: "Check Contract…")) { onContract() }
             }
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([skill.url])

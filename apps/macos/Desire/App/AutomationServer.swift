@@ -778,6 +778,7 @@ final class AutomationServer {
         ep("POST", "/memory/conflicts/resolve", "Resolve a conflict: resolution=keepNew|keepOld|keepBoth|merge; factID (review) or newText (manual)", params: ["factID?/newText?", "relatedIDs:[uuid]", "resolution", "mergedText?"], example: #"-d '{"newText":"…","relatedIDs":["…"],"resolution":"merge"}'"#)
         ep("GET", "/skills/candidates", "Skill candidate inbox: kind=draft (distilled from successful long runs) or kind=patch (targeted correction to an existing skill, with find/replace/reason); all waiting for user adoption", example: "…/skills/candidates")
         ep("GET", "/skills/scoped-tools", "Which tool definitions a direct-hit turn of this skill would send: declared/mentioned/history sources, the resulting set, and whether slimming applies", params: ["name:string"], example: "…/skills/scoped-tools?name=my-skill")
+        ep("GET", "/skills/contracts", "Read-only skill contract diagnostics (undeclared placeholders, unknown declared tools, missing companion files, trigger conflicts, risk patterns); never returns skill bodies or writes", params: ["name?:string"], example: "…/skills/contracts")
         ep("POST", "/skills/candidates/adopt", "Adopt one candidate by id: draft → written as a new skill; patch → applied in place to the named skill with the previous version backed up under skill-backups/", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/skills/candidates/discard", "Dismiss one candidate by id", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("GET", "/skills/versions", "Skill version history (v0.9.25 ②-1): snapshots newest first (kept latest 10), current flag", params: ["name:string"], example: "…/skills/versions?name=my-skill")
@@ -8136,6 +8137,8 @@ case ("GET", "/state"):
                 return try await Self.json(Self.retrievalEval(body: body))
             case ("GET", "/skills"):
                 return try Self.json(Self.listSkills())
+            case ("GET", "/skills/contracts"):
+                return try Self.json(Self.skillContracts(query))
             case ("GET", "/skills/scoped-tools"):
                 return try Self.json(Self.scopedToolsForSkill(
                     name: Self.string(query, "name") ?? ""))
@@ -13595,6 +13598,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videochannelexport_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "skillcontracts" {
+            // 技能契约体检（v0.9.36 A-06）：固定诊断在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(SkillContractFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_skillcontracts_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

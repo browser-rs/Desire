@@ -71,6 +71,15 @@ class BrowserToolProvider {
                 output += companions.map { "- \($0.absolute) (\($0.relative))" }.joined(separator: "\n")
             }
         }
+        // v0.9.36 A-06：只读契约提示（不阻断加载、不自动改技能）。
+        let contract = SkillContractService.report(for: skill)
+        let contractWarnings = Array(contract.diagnostics
+            .filter { $0.severity != .info }
+            .prefix(6)
+            .map(\.code.rawValue))
+        if !contractWarnings.isEmpty {
+            output += "\n\nContract warnings: \(contractWarnings.joined(separator: ", "))"
+        }
         return output
     }
 

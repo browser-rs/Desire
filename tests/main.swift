@@ -37196,6 +37196,65 @@ do {
             && !ExtensionCapabilityCore.hostPatternMatches("https://other.com/*", url: allURL))
 }
 
+// ---------- 技能契约体检（v0.9.36 A-06） ----------
+
+do {
+    let risky = SkillContractCore.Input(
+        name: "weekly-report",
+        description: "",
+        frontmatterPresent: true,
+        body: "Use {{target}} and {{missing}}. Read scripts/run.sh then references/missing.md.\nrm -rf /",
+        declaredVars: [
+            SkillVars.Var(name: "target", defaultValue: "本周", description: "对象"),
+            SkillVars.Var(name: "unused", defaultValue: nil, description: nil),
+        ],
+        declaredTools: ["readFile", "readFile", "unknownTool"],
+        companionPaths: ["scripts/run.sh"],
+        knownTools: ["readFile"],
+        triggerPhrases: ["写周报", "整理"],
+        conflictingTriggers: ["写周报"])
+    let report = SkillContractCore.assess(risky)
+    let codes = Set(report.diagnostics.map(\.code))
+    check("A-06 core：诊断未声明占位/未用 var/未知工具/重复工具/缺附属/触发冲突/风险",
+          codes.contains(.missingDescription) && codes.contains(.undeclaredPlaceholder)
+            && codes.contains(.unusedVar) && codes.contains(.missingDefault)
+            && codes.contains(.duplicateTool) && codes.contains(.unknownDeclaredTool)
+            && codes.contains(.missingCompanionFile) && codes.contains(.triggerAmbiguous)
+            && codes.contains(.unsafePattern),
+          "\(codes)")
+    check("A-06 core：诊断按严重度排序且摘要计数一致",
+          report.errors == 0 && report.warnings >= 5
+            && report.summary == "\(report.errors) error(s) · \(report.warnings) warning(s) · \(report.infos) info"
+            && report.diagnostics.map(\.severity) == report.diagnostics.map(\.severity).sorted()
+            && report.bridgeJSON["skill"] as? String == "weekly-report")
+    let clean = SkillContractCore.assess(.init(
+        name: "clean", description: "desc", frontmatterPresent: true,
+        body: "Do the thing for {{who}}.", declaredVars: [.init(name: "who", defaultValue: "you", description: nil)],
+        declaredTools: ["readFile"], companionPaths: [], knownTools: ["readFile"]))
+    check("A-06 core：干净技能零诊断",
+          clean.diagnostics.isEmpty && clean.summary == "ok (0 info)")
+    let broken = SkillContractCore.assess(.init(
+        name: " ", description: "", frontmatterPresent: false, body: ""))
+    let brokenCodes = Set(broken.diagnostics.map(\.code))
+    check("A-06 core：空名/空正文是 error，旧式无 frontmatter 仅 info",
+          brokenCodes.contains(.missingName) && brokenCodes.contains(.emptyBody)
+            && brokenCodes.contains(.missingFrontmatter)
+            && broken.errors == 2
+            && broken.diagnostics.first { $0.code == .missingFrontmatter }?.severity == .info,
+          "\(brokenCodes)")
+    let huge = SkillContractCore.assess(.init(
+        name: "huge", description: "x", frontmatterPresent: true,
+        body: String(repeating: "a", count: SkillContractCore.maxBodyCharacters + 1)))
+    check("A-06 core：超长正文给 warning", Set(huge.diagnostics.map(\.code)).contains(.overContentLimit))
+    let stripped = SkillContractCore.stripFrontmatter("---\nname: x\n---\nbody line")
+    let refs = SkillContractCore.referencedCompanionPaths(
+        in: "`scripts/b.sh` scripts/a.sh refs/ ignored references/x.md ../scripts/bad.sh")
+    check("A-06 core：frontmatter 剥离与附属路径提取去重排序",
+          stripped == "body line"
+            && refs == ["references/x.md", "scripts/a.sh", "scripts/b.sh"],
+          "\(stripped) | \(refs)")
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

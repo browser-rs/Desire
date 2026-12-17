@@ -1,3 +1,20 @@
+## [Unreleased]
+### Fixed
+
+- **内置 `desire://` 页面不再触发系统打开安装版（v0.9.34 修复）**：`Tab.init` 曾在 SwiftUI 挂载前把 `desire://tools/videoEditor` 交给 `WKWebView.load`，在 `navigationDelegate` 为空时被 WebKit 当作外部 scheme 交给 LaunchServices，按默认 handler 拉起 `/Applications/Desire.app` 并打开 VideoPro（跑 video-* 测试时复现）。新增 `InternalURLPolicy` 守卫 Tab 初始化与会话恢复，`TabManager.addTab` 统一将内置 URL 路由到 `InternalPages`，WebView 导航/弹窗策略遇到 `desire://` 取消并回调宿主机内页，移除重复 open；harness 8254/0。
+
+### Added
+
+- **同步失败分类、下一步与逐域重试（v0.9.34 B-05，P1）**：新增 `SyncFailureCore`（离线/超时/鉴权/限流/服务端暂态/拒绝/schema/解密/服务端版本过新/冲突等失败类型与 retry/sign-in/reauthorize/update-server/resolve-conflict 等下一步及重试适用性）并接入 `SyncAPIError` 结构化错误、`Retry-After` 与 `SyncStore.performSync/retry(domain:)`；`/sync/status` 逐域带 `failure`、`failureCount` 与冲突失败原因，新增 `/sync/retry`；设置同步失败区、逐域重试按钮、`SyncHealth` 与 `syncfailures` 快照；`sync-failure-nextstep` 19/19。
+- **上下文压缩记录与按预算恢复（v0.9.34 A-03，P1）**：新增 `CompactionContinuityCore`、`Conversation.lastCompaction`/`compactedUsage`（Optional + 手写 Codable）；压缩记录保留条数/丢弃数/预算/摘要来源，归档恢复预览按预算给 fit/partial/over 计划与省略数量、超预算需显式确认、全恢复移除压缩摘要备注；`/agent/context`、`/agent/archive` preview、`/agent/archive/restore`、Archive Sheet 预览/勾选/确认、Context 弹层摘要与 `contextcompaction`/`archiverestore` 快照；`context-continuity` 24/24。
+- **成本三态、预算不确定态与归档用量账本（v0.9.34 A-04，P1）**：新增 `UsageLedgerCore` 与 `Conversation.compactedUsage`，压缩/恢复/清空归档时移动/扣回/保留已发生用量不双计，`UsageStats` 与 `AgentUsage` 纳入账本；成本呈现区分 known/partial/unknown、`knownUSD`/未定价 token/调用/模型与价格来源，未启用预算明确告警；成本分解与 `/agent/cost-breakdown` 单独展示 `archived` 组；`/agent/context`、`/agent/messages`、`/agent/stats` 增补成本字段。
+- **DPP Studio 只读校验与目标可见预览（v0.9.34 F-04，P1）**：新增 `DPPStudioValidationCore`（结构化诊断、ops 映射、选择器提取、目标状态/矩形/指纹）与 `DPPStudioPreviewService`（活动标签顶层只读查询、默认零 DOM/事件/滚动/存储写、仅显式 highlight 临时描边与滚动、上限与 host/path 匹配）；新增 `/dpp/studio/validate`、`/dpp/studio/preview`；Studio 接入诊断/预览/拾取/Highlight，`verifiedAt` 只在显式验证且与预览指纹匹配后保存；`dppstudiovalidation`/`dppstudiopreview` 快照；`dpp-studio-preview` 22/22。
+- **研究简报证据、时间与写后回读（v0.9.34 W-05，P1）**：新增 `ResearchEvidenceCore`（论断引用状态、引用失效/不可读来源/无引用、未核验引文、机械证据附录与 URL 归一化，明确不做语义蕴含裁判）；来源记录失败类型、重定向请求 URL、发布/更新原串分开与真实抓取时间标记，搜索失败/候选跳过/重复页计数与内容回读校验（失败标 `readback-failed`）；BriefsPage 显示证据摘要、引文/来源状态、时间与请求→最终地址，新增 `researchbriefevidence` 快照；`research-evidence` 13/13。
+- **VideoPro 导出等价对照证据（v0.9.34 V-01，P1）**：新增 `VideoParityCore`/`VideoParityService`，对最近成功导出或显式目标按导出等价合成抽帧比较 RGBA 帧差并对照混音/导出音频响度，阈值/非法参数/缺失输出/工程改动后 `stale-export` 均给稳定错误码；`/video/edit action=parity`、导出状态 `canParity/lastParity`、`VideoParitySheet` 与 `videoparity` 快照；`exportRaw` 统一走 `composed(for:)` 对齐整轨响度目标；真实音频夹具 `video-parity` 17/17。
+- **ImagePro 对象保持矩阵、裁切对齐与缩放导出修复（v0.9.34 I-03，P1）**：新增 `ImageGeometryTransformCore` 与保持矩阵；破坏式裁切/拉直同时裁位图与栅格蒙版、平移文字/形状绝对坐标并重映射路径轮廓与归一化矢量蒙版；缩放导出按 crop 后源尺寸计算；`LayerRecord` 补解 `vectorMask` 与 `psdAdjustment` 旧字段，桥 `state` 暴露逐层 `objectPreservation`/`preservationMatrix`，新增 `imageobjectmatrix` 快照；`image-object-preservation` 21/21。
+- **Markdown/白板产物保持、回读与多格式导入导出（v0.9.34 O-06，P1）**：新增 `MarkdownTableCore`/`MarkdownExportCore`/`MarkdownHTMLCore` 统一表格转义/空单元/对齐、行内代码保护与围栏规则；Markdown 导出显式源类型与 baseURL，本地相对图片内嵌 data URI（超限/缺失/越界给 warning），HTML 直写 prepared HTML，PDF 加打印样式/字体图片等待，DOCX/RTF 走 textutil 并明确降级 warning；白板 Agent `insert` 真插入不替换整板，HTML/Markdown/PDF/PPTX 共享表格解析与标题去重，PDF 暴露渲染错误与 12k 截断告警；新增 `WhiteboardImportCore` 统一本地/Gallery/桥 `.board` 导入（保留评论/schema/块 UUID，append 跳过原因报告），桥 `POST /whiteboard action=import`，`/whiteboard/export` 扩展 html/markdown/pdf/board 并支持评论，面板新增 Include Comments 开关；`office-preservation` 18/18；更新 `docs/OFFICE-SUPPORT.md`。
+
+
 ## [v0.9.33] - 2026-12-17
 ### Added
 

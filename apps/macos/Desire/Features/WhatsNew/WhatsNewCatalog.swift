@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.34", highlights: [
+            .init(icon: "arrow.triangle.2.circlepath.circle",
+                  title: String(localized: "Sync failures that tell you what to do next"),
+                  detail: String(localized: "When sync fails, Desire now explains whether it was offline, timed out, needs sign-in, needs a server update or hit a conflict — and offers a per-domain retry only when it can help.")),
+            .init(icon: "gauge.with.dots.needle.50percent",
+                  title: String(localized: "Compaction and costs you can trust"),
+                  detail: String(localized: "See how many messages compression kept or moved to the archive, preview a restore that fits your context budget, and get an honest split of known, partial and unpriced costs that keeps archived usage.")),
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Preview DPP Studio targets before saving"),
+                  detail: String(localized: "Studio now validates adapters with structured diagnostics and shows read-only target counts, visibility and rectangles on the active page, without touching forms, events, scrolling or storage.")),
+            .init(icon: "doc.text.magnifyingglass",
+                  title: String(localized: "Research briefs with checkable evidence"),
+                  detail: String(localized: "Briefs now list uncited or invalid references, unverified quotes, failed and gated sources, and separate published, updated and actual fetch times — plus a read-back check after saving.")),
+            .init(icon: "film.stack",
+                  title: String(localized: "Exports that prove what they kept"),
+                  detail: String(localized: "VideoPro compares exported frames and loudness against a matching reference, ImagePro keeps crop, masks and editable text and shapes aligned and exports the cropped size, and Markdown and whiteboards preserve tables, images, comments and multi-format exports with clear limits.")),
+        ]),
         .init(version: "0.9.33", highlights: [
             .init(icon: "arrow.triangle.branch",
                   title: String(localized: "Follow every run to the artifact it produced"),

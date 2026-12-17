@@ -180271,6 +180271,226 @@
           }
         }
       }
+    },
+    "Sync failures that tell you what to do next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync failures that tell you what to do next"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步失败时告诉你下一步怎么做"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步失敗時告訴你下一步怎麼做"
+          }
+        }
+      }
+    },
+    "When sync fails, Desire now explains whether it was offline, timed out, needs sign-in, needs a server update or hit a conflict — and offers a per-domain retry only when it can help.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When sync fails, Desire now explains whether it was offline, timed out, needs sign-in, needs a server update or hit a conflict — and offers a per-domain retry only when it can help."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步失败时，Desire 会说明是离线、超时、需要登录、需要更新服务端还是遇到冲突——并且只在重试确实有帮助时提供逐域重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步失敗時，Desire 會說明是離線、逾時、需要登入、需要更新伺服器還是遇到衝突——並且只在重試確實有幫助時提供逐網域重試。"
+          }
+        }
+      }
+    },
+    "Compaction and costs you can trust": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compaction and costs you can trust"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩与费用，清清楚楚"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮與費用，清清楚楚"
+          }
+        }
+      }
+    },
+    "See how many messages compression kept or moved to the archive, preview a restore that fits your context budget, and get an honest split of known, partial and unpriced costs that keeps archived usage.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See how many messages compression kept or moved to the archive, preview a restore that fits your context budget, and get an honest split of known, partial and unpriced costs that keeps archived usage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看压缩保留或移入归档的消息数量，预览符合上下文预算的恢复方案，并如实区分已知、部分与未定价费用，已归档用量也不会丢。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看壓縮保留或移入封存的消息數量，預覽符合上下文預算的還原方案，並如實區分已知、部分與未定價費用，已封存用量也不會遺失。"
+          }
+        }
+      }
+    },
+    "Preview DPP Studio targets before saving": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview DPP Studio targets before saving"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存前预览 DPP Studio 目标"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存前預覽 DPP Studio 目標"
+          }
+        }
+      }
+    },
+    "Studio now validates adapters with structured diagnostics and shows read-only target counts, visibility and rectangles on the active page, without touching forms, events, scrolling or storage.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio now validates adapters with structured diagnostics and shows read-only target counts, visibility and rectangles on the active page, without touching forms, events, scrolling or storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio 用结构化诊断校验适配器，并在当前页只读显示目标数量、可见性与矩形，不改表单、不派发事件、不滚动、不写存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio 用結構化診斷校驗適配器，並在目前頁面唯讀顯示目標數量、可見性與矩形，不改表單、不派發事件、不捲動、不寫入儲存。"
+          }
+        }
+      }
+    },
+    "Research briefs with checkable evidence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Research briefs with checkable evidence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "研究简报：证据可核对"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "研究簡報：證據可核對"
+          }
+        }
+      }
+    },
+    "Briefs now list uncited or invalid references, unverified quotes, failed and gated sources, and separate published, updated and actual fetch times — plus a read-back check after saving.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefs now list uncited or invalid references, unverified quotes, failed and gated sources, and separate published, updated and actual fetch times — plus a read-back check after saving."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简报会列出无引用或非法引用、未核验引文、失败与受限来源，并分开显示发布、更新与实际抓取时间，保存后还会回读校验。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簡報會列出無引用或非法引用、未驗證引文、失敗與受限來源，並分開顯示發布、更新與實際擷取時間，儲存後還會回讀校驗。"
+          }
+        }
+      }
+    },
+    "Exports that prove what they kept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exports that prove what they kept"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出结果可验证保留了哪些内容"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出結果可驗證保留了哪些內容"
+          }
+        }
+      }
+    },
+    "VideoPro compares exported frames and loudness against a matching reference, ImagePro keeps crop, masks and editable text and shapes aligned and exports the cropped size, and Markdown and whiteboards preserve tables, images, comments and multi-format exports with clear limits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro compares exported frames and loudness against a matching reference, ImagePro keeps crop, masks and editable text and shapes aligned and exports the cropped size, and Markdown and whiteboards preserve tables, images, comments and multi-format exports with clear limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 按导出等价参考比对抽帧与响度，ImagePro 让裁切、蒙版与可编辑文字/形状保持对齐并按裁切尺寸导出，Markdown 与白板保留表格、图片、评论及多格式导出并明示边界。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 依匯出等價參考比對抽幀與響度，ImagePro 讓裁切、遮色片與可編輯文字/形狀保持對齊並依裁切尺寸匯出，Markdown 與白板保留表格、圖片、留言及多格式匯出並明示邊界。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

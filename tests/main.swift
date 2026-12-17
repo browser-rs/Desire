@@ -36318,6 +36318,7 @@ protocol TestFailureCodeProviding { var code: String { get } }
 extension VideoChannelExportCore.ExportError: TestFailureCodeProviding {}
 extension ImageMemoryBudgetCore.BudgetError: TestFailureCodeProviding {}
 extension PrintPaginationCore.PaginationError: TestFailureCodeProviding {}
+extension PromotionReportArchiveCore.ArchiveError: TestFailureCodeProviding {}
 extension Result where Failure: TestFailureCodeProviding {
     var failureCode: String? {
         if case .failure(let error) = self { return error.code }
@@ -37710,6 +37711,96 @@ do {
             && invalid.bridgeJSON["ok"] as? Bool == false
             && tooMany.errors == 1 && tooMany.editLevel == "not-scanned"
             && tooMany.diagnostics.first?.code == "scan-limit-exceeded")
+}
+
+// ---------- 运营周报冻结与交付包（v0.9.37 P-09） ----------
+
+do {
+    check("P-09 core：周期边界 1...90",
+          PromotionReportArchiveCore.validatePeriod(0) == "invalid-period"
+            && PromotionReportArchiveCore.validatePeriod(1) == nil
+            && PromotionReportArchiveCore.validatePeriod(90) == nil
+            && PromotionReportArchiveCore.validatePeriod(91) == "invalid-period")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let start = now.addingTimeInterval(-7 * 86_400)
+    let csvProv = PromotionPost.MetricProvenance(
+        sourceKind: "csv", observedAt: now, windowStart: start, windowEnd: now)
+    let legacyProv = PromotionPost.MetricProvenance()
+    let published = PromotionPost(
+        platform: "X", title: "Weekly post", body: "", status: .published,
+        url: "https://example.com/p", publishedAt: now.addingTimeInterval(-3600),
+        metrics: .init(views: 0, likes: 12, comments: nil, collectedAt: now, provenance: csvProv),
+        metricHistory: [.init(at: now, views: 0, likes: 12, comments: nil, provenance: csvProv)])
+    let legacy = PromotionPost(
+        platform: "掘金", title: "Legacy post", body: "", status: .published,
+        url: "https://example.com/l", publishedAt: now.addingTimeInterval(-7200),
+        metrics: .init(views: nil, likes: nil, comments: 0, collectedAt: now, provenance: legacyProv),
+        metricHistory: [])
+    let draft = PromotionPost(platform: "X", title: "Draft", body: "", status: .draft)
+    let fixedID = UUID(uuidString: "66666666-6666-4666-8666-666666666666")!
+    let built = PromotionReportArchiveCore.makeSnapshot(
+        goals: [], posts: [published, legacy, draft], accounts: [], lessons: [],
+        interactions: [], experiments: [], now: now, periodDays: 7, id: fixedID)
+    guard case .success(let snapshot) = built else {
+        check("P-09 core：makeSnapshot 应成功", false)
+        exit(1)
+    }
+    check("P-09 core：快照捕获 summary/coverage/双哈希且校验通过",
+          snapshot.id == fixedID && snapshot.schemaVersion == 1
+            && snapshot.periodDays == 7 && snapshot.periodStart == start && snapshot.periodEnd == now
+            && snapshot.summary.publishedInPeriod == 2 && snapshot.summary.totalPublished == 2
+            && snapshot.summary.measuredViews == 1 && snapshot.summary.missingViews == 1
+            && snapshot.summary.zeroViews == 1
+            && snapshot.coverage.first { $0.field == "views" }?.measured == 1
+            && snapshot.coverage.first { $0.field == "views" }?.missing == 1
+            && snapshot.coverage.first { $0.field == "views" }?.zero == 1
+            && snapshot.coverage.first { $0.field == "views" }?.legacy == 1
+            && snapshot.markdownSHA256.count == 64 && snapshot.contentSHA256.count == 64
+            && !snapshot.markdown.isEmpty
+            && PromotionReportArchiveCore.verify(snapshot))
+    let rebuilt = PromotionReportArchiveCore.makeSnapshot(
+        goals: [], posts: [published, legacy, draft], accounts: [], lessons: [],
+        interactions: [], experiments: [], now: now, periodDays: 7,
+        id: UUID(uuidString: "77777777-7777-4777-8777-777777777777")!)
+    if case .success(let other) = rebuilt {
+        check("P-09 core：contentSHA 不含 id，确定性可重算",
+              other.contentSHA256 == snapshot.contentSHA256
+                && other.markdownSHA256 == snapshot.markdownSHA256)
+    } else { check("P-09 core：重建快照应成功", false) }
+    let later = PromotionReportArchiveCore.makeSnapshot(
+        goals: [], posts: [published, legacy, draft], accounts: [], lessons: [],
+        interactions: [], experiments: [], now: now.addingTimeInterval(60),
+        periodDays: 7, id: snapshot.id)
+    if case .success(let other) = later {
+        check("P-09 core：时间推进后新快照哈希不同",
+              other.contentSHA256 != snapshot.contentSHA256)
+    } else { check("P-09 core：后续快照应成功", false) }
+    var tampered = snapshot
+    tampered.markdown += "\n篡改"
+    check("P-09 core：篡改 Markdown 校验失败", !PromotionReportArchiveCore.verify(tampered))
+    var tamperedSummary = snapshot
+    tamperedSummary.summary.measuredViews = 99
+    check("P-09 core：篡改 summary 校验失败", !PromotionReportArchiveCore.verify(tamperedSummary))
+    if let data = PromotionReportArchiveCore.encode(snapshot) {
+        let decoded = PromotionReportArchiveCore.decode(data)
+        check("P-09 core：快照编解码往返",
+              decoded == snapshot
+                && decoded.map(PromotionReportArchiveCore.verify) == true
+                && decoded.map { PromotionReportArchiveCore.meta($0).bridgeJSON["periodDays"] as? Int } == 7)
+    } else { check("P-09 core：快照编码应成功", false) }
+    let bad = PromotionReportArchiveCore.makeSnapshot(
+        goals: [], posts: [], accounts: [], lessons: [], interactions: [],
+        experiments: [], now: now, periodDays: 0)
+    check("P-09 core：非法周期返回 invalid-period",
+          bad.failureCode == "invalid-period")
+    let huge = PromotionPost(
+        platform: "X", title: String(repeating: "x", count: 2_100_000),
+        body: "", status: .published, publishedAt: now)
+    let large = PromotionReportArchiveCore.makeSnapshot(
+        goals: [], posts: [huge], accounts: [], lessons: [], interactions: [],
+        experiments: [], now: now, periodDays: 7)
+    check("P-09 core：超 2MB Markdown 拒绝 snapshot-too-large",
+          large.failureCode == "snapshot-too-large")
 }
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

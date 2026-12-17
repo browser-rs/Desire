@@ -826,6 +826,36 @@ extension AutomationServer {
         return out
     }
 
+    static func promotionReportFreeze(_ body: [String: Any]) -> [String: Any] {
+        let days = (body["periodDays"] as? Int)
+            ?? (body["periodDays"] as? Double).map(Int.init)
+            ?? (body["periodDays"] as? String).flatMap(Int.init) ?? 7
+        let include = (body["includeMarkdown"] as? Bool) ?? false
+        return PromotionReportArchiveService.freeze(periodDays: days, includeMarkdown: include)
+    }
+
+    static func promotionReportDetail(_ query: [String: String]) -> [String: Any] {
+        guard let id = query["id"], !id.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let include = query["includeMarkdown"] != "0"
+        return PromotionReportArchiveService.detail(id: id, includeMarkdown: include)
+    }
+
+    static func promotionReportExport(_ body: [String: Any]) -> [String: Any] {
+        guard let id = string(body, "id"), let directory = string(body, "directory") else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        return PromotionReportArchiveService.export(id: id, directory: directory)
+    }
+
+    static func promotionReportDelete(_ body: [String: Any]) -> [String: Any] {
+        guard let id = string(body, "id") else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        return PromotionReportArchiveService.delete(id: id)
+    }
+
     /// 运营周报（与 promotionReport 工具、面板复制同源）。
     static func promotionReport(_ query: [String: String]) -> [String: Any] {
         let store = PromotionStore.shared

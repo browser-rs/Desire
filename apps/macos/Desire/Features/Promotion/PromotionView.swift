@@ -50,6 +50,7 @@ struct PromotionView: View {
     @State private var isCreatingExperiment = false
     @State private var editingExperiment: PromotionExperiment?
     @State private var showMetricsImport = false
+    @State private var showReportArchive = false
     @State private var runningPlaybook: Playbook?
     @State private var editingPlaybook: Playbook?
     @State private var assetsCampaign: PromotionCampaign?
@@ -104,6 +105,9 @@ struct PromotionView: View {
         }
         .sheet(item: $editingExperiment) { experiment in
             PromotionExperimentEditorSheet(experiment: experiment)
+        }
+        .sheet(isPresented: $showReportArchive) {
+            PromotionReportArchiveSheet()
         }
         .sheet(isPresented: $showMetricsImport) {
             // 直通（v0.8.12 融合 15）：当前标签开着 CSV/TSV 表格时预填其文件，
@@ -163,6 +167,10 @@ struct PromotionView: View {
             HoverIcon(systemName: reportCopied ? "checkmark.circle" : "doc.text",
                       action: copyReport,
                       help: String(localized: "Copy weekly report"))
+            HoverIcon(systemName: "clock.arrow.circlepath",
+                      action: { showReportArchive = true },
+                      help: String(localized: "Weekly reports (freeze & export)…"))
+                .accessibilityIdentifier("promotion.reports.open")
             // 周报导出正式格式（v0.8.15）：docx/rtf（exportDocument 管道）——
             // 周报发出去就是附件而不是聊天气泡。
             Menu {

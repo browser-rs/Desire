@@ -3579,6 +3579,18 @@
           "timeout": 180
         }
       ]
+    },
+    "promotion-report-snapshot": {
+      "what": "周报冻结与交付包：冻结不可变/导出回读哈希/损坏跳过/列表/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-report-snapshot-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

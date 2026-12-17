@@ -1281,6 +1281,11 @@ final class AutomationServer {
         ep("POST", "/promotion/lesson/remove", "Remove a lesson by id", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/review", "Schedule (idempotent) or remove an operations automation task", params: ["kind?:dailyCollect|weeklyReview|dailyTopics|mentionScan", "action?:schedule|remove"], example: #"-d '{"kind":"dailyTopics"}'"#)
         ep("GET", "/promotion/report", "Operations weekly report as Markdown (shared with the promotionReport tool and the panel's copy button)", params: ["periodDays?:int"], example: "…/promotion/report?periodDays=7")
+        ep("POST", "/promotion/reports/freeze", "Freeze an immutable weekly report snapshot locally (summary/coverage/markdown hashes); never updates later", params: ["periodDays?:int (1-90, default 7)", "includeMarkdown?:bool"], example: #"-d '{"periodDays":7}'"#)
+        ep("GET", "/promotion/reports", "List frozen weekly report snapshots newest first (metadata only; unreadable snapshots counted)", example: "…/promotion/reports")
+        ep("GET", "/promotion/reports/detail", "Read one frozen weekly report snapshot and its immutable Markdown", params: ["id:uuid", "includeMarkdown?:0|1"], example: "…/promotion/reports/detail?id=<uuid>")
+        ep("POST", "/promotion/reports/export", "Export a frozen report as report.md/report.json/manifest.json into a new folder under directory (readback verified, no overwrite)", params: ["id:uuid", "directory:string"], example: #"-d '{"id":"<uuid>","directory":"/tmp/out"}'"#)
+        ep("POST", "/promotion/reports/delete", "Delete one frozen report snapshot (exported packs are not touched)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/interaction", "Log interaction(s) (comments/DMs/reviews) into the ledger — single object or {items:[…]}, duplicates skipped", params: ["platform?:string", "author?:string", "text?:string", "kind?:comment|dm|mention|review", "url?:string", "postTitle?:string", "items?:array"], example: #"-d '{"platform":"掘金","author":"u1","text":"好文！","url":"https://…"}'"#)
         ep("POST", "/promotion/interaction/reply", "Draft/close one interaction, mark replied/ignored with local evidence (never platform-verified), or fill a page via explicit account context (fill:true)", params: ["id:string", "reply?:string", "status?:replied|ignored|pending", "evidenceKind?:manual|agent (dpp/fallback rejected)", "accountID?:uuid", "fill?:bool"], example: #"-d '{"id":"<uuid>","reply":"谢谢支持！","status":"replied"}'"#)
         ep("POST", "/promotion/interaction/remove", "Remove an interaction by id", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -2813,6 +2818,16 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionReview(body))
             case ("GET", "/promotion/report"):
                 return try Self.json(Self.promotionReport(query))
+            case ("POST", "/promotion/reports/freeze"):
+                return try Self.json(Self.promotionReportFreeze(body))
+            case ("GET", "/promotion/reports"):
+                return try Self.json(PromotionReportArchiveService.listPayload())
+            case ("GET", "/promotion/reports/detail"):
+                return try Self.json(Self.promotionReportDetail(query))
+            case ("POST", "/promotion/reports/export"):
+                return try Self.json(Self.promotionReportExport(body))
+            case ("POST", "/promotion/reports/delete"):
+                return try Self.json(Self.promotionReportDelete(body))
             case ("POST", "/promotion/interaction"):
                 return try Self.json(Self.promotionInteractionLog(body))
             case ("POST", "/promotion/interaction/reply"):
@@ -13769,6 +13784,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_officepreflight_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "promotionreportsnapshot" {
+            // 运营周报冻结与交付包（v0.9.37 P-09）：固定快照在 init 备好，离屏直拍。
+            let size = NSSize(width: max(560, width ?? 820), height: max(380, height ?? 540))
+            let host = NSHostingView(
+                rootView: AnyView(PromotionReportArchiveFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_promotionreportsnapshot_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

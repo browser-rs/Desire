@@ -6,6 +6,7 @@ struct PluginPermissionList: View {
     let hostPermissions: [String]
     let optionalPermissions: [PluginPackageCore.Capability]
     let riskLevel: PluginPackageCore.Risk
+    var assessment: ExtensionCapabilityCore.Assessment? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -14,6 +15,9 @@ struct PluginPermissionList: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 riskBadge
+            }
+            if let assessment {
+                capabilitySummary(assessment)
             }
             if summary.capabilities.isEmpty {
                 Text("No special permissions")
@@ -87,6 +91,35 @@ struct PluginPermissionList: View {
     }
 
     @ViewBuilder
+    private func capabilitySummary(_ assessment: ExtensionCapabilityCore.Assessment) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if assessment.legacyMode {
+                Label("Legacy package (permissions not declared): runtime calls stay allowed for compatibility.",
+                      systemImage: "clock.arrow.circlepath")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+            if !assessment.unsupported.isEmpty {
+                Label("Declared but not supported at runtime: \(assessment.unsupported.joined(separator: ", "))",
+                      systemImage: "xmark.octagon")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+            if !assessment.optionalUngranted.isEmpty {
+                Label("Optional permissions are not granted automatically: \(assessment.optionalUngranted.joined(separator: ", "))",
+                      systemImage: "hand.raised")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            if !assessment.runtimeEnforced.isEmpty {
+                Text("Runtime-enforced permissions: \(assessment.runtimeEnforced.joined(separator: ", "))")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    @ViewBuilder
     private func row(_ capability: PluginPackageCore.Capability) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "shield.lefthalf.filled")
@@ -134,7 +167,8 @@ struct PluginInstallSheet: View {
                         summary: inspection.summary,
                         hostPermissions: inspection.hostPermissions,
                         optionalPermissions: inspection.summary.optionalCapabilities,
-                        riskLevel: inspection.summary.riskLevel)
+                        riskLevel: inspection.summary.riskLevel,
+                        assessment: inspection.capability)
                     if inspection.permissionsExpanded && inspection.isUpdate {
                         Label("This version requests new permissions compared with the installed one.",
                               systemImage: "exclamationmark.triangle")
@@ -229,6 +263,13 @@ struct PluginPermissionSheet: View {
         PluginPackageCore.summarize(permissions)
     }
 
+    private var capability: ExtensionCapabilityCore.Assessment {
+        ExtensionCapabilityCore.assess(
+            declared: plugin.permissions,
+            hosts: plugin.hostPermissions ?? [],
+            optional: plugin.optionalPermissions ?? [])
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -251,7 +292,8 @@ struct PluginPermissionSheet: View {
                         summary: summary,
                         hostPermissions: permissions.hosts,
                         optionalPermissions: summary.optionalCapabilities,
-                        riskLevel: summary.riskLevel)
+                        riskLevel: summary.riskLevel,
+                        assessment: capability)
                     Divider()
                     sourceDetails
                 }

@@ -43,12 +43,9 @@ nonisolated enum PluginPackageCore {
     }
 
     /// Desire 真正实现的能力（webext-api.js 的命名空间 + background runtime）。
-    /// 不在表里的权限按「包声明了但 Desire 不支持」显示——允许安装，不假装支持。
-    static let supportedPermissions: Set<String> = [
-        "storage", "tabs", "cookies", "downloads", "scripting",
-        "declarativeNetRequest", "webRequest", "notifications", "contextMenus",
-        "alarms", "windows", "i18n", "activeTab", "unlimitedStorage",
-    ]
+    /// 单一真相来自 `ExtensionCapabilityCore.matrix`；不在表里的权限按「包声明了但
+    /// Desire 不支持」显示——允许安装，不假装支持。
+    static let supportedPermissions: Set<String> = ExtensionCapabilityCore.supportedPermissionIDs
 
     private static let riskTable: [String: Risk] = [
         "storage": .low, "alarms": .low, "contextMenus": .low,

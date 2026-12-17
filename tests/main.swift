@@ -37132,6 +37132,70 @@ do {
           noMetric.rows.isEmpty && noMetric.errors.contains { $0.contains("No metric columns") })
 }
 
+// ---------- 扩展能力契约（v0.9.36 B-06） ----------
+
+do {
+    let matrix = ExtensionCapabilityCore.matrix
+    check("B-06 core：矩阵覆盖支持/不支持/风险/强制字段",
+          matrix.count >= 18
+            && Set(matrix.map(\.permission)).count == matrix.count
+            && matrix.first { $0.permission == "storage" }?.supported == true
+            && matrix.first { $0.permission == "history" }?.supported == false
+            && matrix.first { $0.permission == "scripting" }?.hostScoped == true
+            && ExtensionCapabilityCore.supportedPermissionIDs.contains("cookies")
+            && !ExtensionCapabilityCore.supportedPermissionIDs.contains("nativeMessaging"))
+    let legacy = ExtensionCapabilityCore.assess(
+        declared: nil, hosts: [], optional: [])
+    check("B-06 core：旧包 permissions=nil 标 legacyMode 且保留兼容",
+          legacy.legacyMode && legacy.warnings.contains("legacyMode")
+            && ExtensionCapabilityCore.gate(declared: nil, namespace: "history").allowed)
+    let assessed = ExtensionCapabilityCore.assess(
+        declared: ["storage", "tabs", "nativeMessaging", "noSuch"],
+        hosts: ["<all_urls>"], optional: ["bookmarks"])
+    check("B-06 core：评估分出不支持/未授予可选/全站警告/强制清单",
+          !assessed.legacyMode
+            && assessed.unsupported == ["bookmarks", "nativeMessaging", "noSuch"]
+            && assessed.optionalUngranted == ["bookmarks"]
+            && assessed.runtimeEnforced == ["storage", "tabs"]
+            && assessed.warnings.contains("allSitesHostAccess")
+            && assessed.warnings.contains("unsupportedPermissions")
+            && assessed.warnings.contains("optionalPermissionsNotGranted")
+            && assessed.rows.first?.risk == .high,
+          String(describing: assessed))
+    let undeclared = ExtensionCapabilityCore.gate(declared: ["storage"], namespace: "tabs")
+    let unsupported = ExtensionCapabilityCore.gate(declared: ["history"], namespace: "history")
+    let optionalOnly = ExtensionCapabilityCore.gate(
+        declared: [], hosts: [], optional: ["notifications"], namespace: "notifications")
+    let noHost = ExtensionCapabilityCore.gate(
+        declared: ["scripting"], hosts: [], namespace: "scripting")
+    let outOfScope = ExtensionCapabilityCore.gate(
+        declared: ["scripting"], hosts: ["https://*.example.com/*"], namespace: "scripting",
+        args: [["url": "https://evil.test/x"]])
+    let inScope = ExtensionCapabilityCore.gate(
+        declared: ["scripting"], hosts: ["https://*.example.com/*"], namespace: "scripting",
+        args: [["url": "https://app.example.com/x"]])
+    check("B-06 core：运行时闸门拒绝未声明/不支持/未授予可选/越站点范围",
+          undeclared.code == "permission-not-declared"
+            && unsupported.code == "permission-unsupported"
+            && optionalOnly.code == "permission-optional-not-granted"
+            && noHost.code == "permission-host-scope-denied"
+            && outOfScope.code == "permission-host-scope-denied"
+            && inScope.allowed,
+          "\(String(describing: undeclared.code)) \(String(describing: unsupported.code)) \(String(describing: optionalOnly.code)) \(String(describing: outOfScope.code))")
+    check("B-06 core：运行时命名空间无需声明即可通过",
+          ExtensionCapabilityCore.gate(declared: [], namespace: "runtime").allowed
+            && ExtensionCapabilityCore.gate(declared: [], namespace: "events").allowed)
+    let allURL = URL(string: "https://sub.example.com/a")!
+    let fileURL = URL(string: "file:///tmp/a")!
+    check("B-06 core：host pattern 匹配 <all_urls>/通配/限定 scheme",
+          ExtensionCapabilityCore.hostPatternMatches("<all_urls>", url: allURL)
+            && ExtensionCapabilityCore.hostPatternMatches("<all_urls>", url: fileURL)
+            && ExtensionCapabilityCore.hostPatternMatches("*.example.com", url: allURL)
+            && ExtensionCapabilityCore.hostPatternMatches("https://*.example.com/*", url: allURL)
+            && !ExtensionCapabilityCore.hostPatternMatches("http://*.example.com/*", url: allURL)
+            && !ExtensionCapabilityCore.hostPatternMatches("https://other.com/*", url: allURL))
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

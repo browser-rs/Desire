@@ -3495,6 +3495,18 @@
           "timeout": 240
         }
       ]
+    },
+    "extension-capability": {
+      "what": "扩展能力契约：能力矩阵/安装评估/legacy 标记、未声明与可选权限运行时闸门、摘要/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/extension-capability-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

@@ -819,7 +819,9 @@ final class AutomationServer {
         ep("POST", "/tabgroups/undo", "Undo the last organize", example: "-d '{}'")
         ep("GET", "/downloads/dangerous", "Pending dangerous-download confirmation (bar)", example: "…/downloads/dangerous")
         ep("POST", "/downloads/dangerous/resolve", "Resolve the confirmation (allow=true reloads the URL as a download)", params: ["allow:bool"], example: "-d '{\"allow\":true}'")
-        ep("GET", "/plugins", "User plugin (userscript) list", example: "…/plugins")
+        ep("GET", "/plugins", "User plugin (userscript) list (includes v0.9.36 capability assessment/legacyMode)", example: "…/plugins")
+        ep("GET", "/extensions/capabilities", "Read-only extension capability matrix + installed assessments (supported/runtime-enforced/host-scoped/unsupported/legacy)", example: "…/extensions/capabilities")
+        ep("POST", "/extensions/capabilities/check", "Read-only capability assessment for a manifest or explicit permission arrays; does not install or write", params: ["manifest?:object", "permissions?:[string]", "hostPermissions?:[string]", "optionalPermissions?:[string]"], example: #"-d '{"permissions":["tabs","nativeMessaging","noSuchPermission"],"hostPermissions":["https://example.com/*"]}'"#)
         ep("POST", "/plugins/options", "Open an extension's options page in its own window", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/plugins/command", "Dispatch a declared extension command to its background (commands.onCommand); only names in the manifest are accepted", params: ["id:uuid", "command:string"], example: #"-d '{"id":"<uuid>","command":"toggle"}'"#)
         ep("GET", "/webext/debug", "ExtensionEventHub listener count + tab listener flags", example: "…/webext/debug")
@@ -2043,6 +2045,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.console(count: Int(query["count"] ?? "20") ?? 20))
             case ("GET", "/plugins"):
                 return try Self.json(Self.pluginList())
+            case ("GET", "/extensions/capabilities"):
+                return try Self.json(Self.extensionCapabilities())
+            case ("POST", "/extensions/capabilities/check"):
+                return try Self.json(Self.extensionCapabilitiesCheck(body))
             case ("POST", "/plugins/options"):
                 guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
                       let plugin = AppState.live?.pluginStore.plugins.first(where: {
@@ -13592,6 +13598,33 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "extensioncapabilities" {
+            // 扩展能力契约（v0.9.36 B-06）：固定评估在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(ExtensionCapabilityFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_extensioncapabilities_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "metricprovenance" {
             // 指标来源/窗口/覆盖（v0.9.36 P-07）：固定数据在 init 备好，离屏直拍。
             let size = NSSize(width: max(520, width ?? 680), height: max(360, height ?? 520))
@@ -14677,6 +14710,9 @@ case ("GET", "/state"):
             hosts: p.hostPermissions ?? [],
             optional: p.optionalPermissions ?? [])
         let summary = PluginPackageCore.summarize(permissions)
+        let capability = ExtensionCapabilityCore.assess(
+            declared: p.permissions, hosts: p.hostPermissions ?? [],
+            optional: p.optionalPermissions ?? [])
         return [
             "id": p.id.uuidString,
             "name": p.name,
@@ -14693,6 +14729,10 @@ case ("GET", "/state"):
             "optionalPermissions": p.optionalPermissions ?? [],
             "unsupportedPermissions": summary.capabilities.filter { !$0.supported }.map(\.id),
             "riskLevel": summary.riskLevel.rawValue,
+            "legacyMode": capability.legacyMode,
+            "capabilitySummary": capability.bridgeJSON,
+            "runtimeEnforcedPermissions": capability.runtimeEnforced,
+            "optionalUngrantedPermissions": capability.optionalUngranted,
             "packageHash": p.packageHash ?? "",
             "signatureVerified": p.signatureVerified ?? false,
             "sourceKind": p.sourceKind ?? "manual",

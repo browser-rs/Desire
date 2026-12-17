@@ -567,9 +567,7 @@ class BrowserState: ObservableObject {
                 forURLScheme: "desire-war")
         }
         if let store = AppState.live?.pluginStore {
-            for script in store.contentScriptUserScripts() {
-                config.userContentController.addUserScript(script)
-            }
+            store.installContentScriptUserScripts(on: config.userContentController)
         }
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let webpagePrefs = WKWebpagePreferences()

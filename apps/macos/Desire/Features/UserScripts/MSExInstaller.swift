@@ -47,6 +47,8 @@ enum MSExInstaller {
         let hostPermissions: [String]
         let optionalPermissions: [String]
         let summary: PluginPackageCore.Summary
+        /// v0.9.36 B-06：安装前能力契约（支持/运行时强制/不支持/legacy）。
+        let capability: ExtensionCapabilityCore.Assessment
         let packageHash: String
         let existingPlugin: Plugin?
         let addedPermissions: [String]
@@ -171,6 +173,9 @@ enum MSExInstaller {
             permissions: permissions.declared, hostPermissions: permissions.hosts,
             optionalPermissions: permissions.optional,
             summary: PluginPackageCore.summarize(permissions),
+            capability: ExtensionCapabilityCore.assess(
+                declared: permissions.declared, hosts: permissions.hosts,
+                optional: permissions.optional),
             packageHash: packageHash, existingPlugin: existing,
             addedPermissions: permissions.declared.filter { !existingPermissions.contains($0) },
             addedHostPermissions: permissions.hosts.filter { !existingHosts.contains($0) },

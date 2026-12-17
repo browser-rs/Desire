@@ -279,6 +279,7 @@ SOURCES=(
   apps/macos/Desire/Features/UserScripts/Plugin.swift
   apps/macos/Desire/Features/UserScripts/NativeMessagingCore.swift
   apps/macos/Desire/Features/UserScripts/PluginPackageCore.swift
+  apps/macos/Desire/Features/UserScripts/ExtensionCapabilityCore.swift
   apps/macos/Desire/Features/UserScripts/ExtensionManifestCore.swift
   apps/macos/Desire/Features/UserScripts/ExtensionCommandsCore.swift
   apps/macos/Desire/Features/UserScripts/ExtensionEventQueueCore.swift

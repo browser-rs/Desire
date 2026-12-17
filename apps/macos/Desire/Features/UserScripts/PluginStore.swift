@@ -68,6 +68,7 @@ class PluginStore: ObservableObject {
     func add(_ plugin: Plugin) {
         plugins.append(plugin)
         save()
+        refreshContentScriptsInLiveWebViews()
         onPluginsChanged?()
     }
 
@@ -76,6 +77,7 @@ class PluginStore: ObservableObject {
         let wasEnabled = plugins[i].isEnabled
         plugins[i] = plugin
         save()
+        refreshContentScriptsInLiveWebViews()
         onPluginsChanged?()
         guard wasEnabled != plugin.isEnabled else { return }
         // DNR 规则随启停热插拔（停用=摘规则，启用=重编译挂回）——此前只有
@@ -124,6 +126,7 @@ class PluginStore: ObservableObject {
         let wasEnabled = plugins[i].isEnabled
         plugins[i].isEnabled = enabled
         save()
+        refreshContentScriptsInLiveWebViews()
         onPluginsChanged?()
         guard wasEnabled != enabled else { return }
         PluginDNRStore.shared.setEnabled(pluginID: id, enabled: enabled)
@@ -169,55 +172,87 @@ class PluginStore: ObservableObject {
         return (js, css)
     }
 
+    private static let contentScriptKey = "desirePluginContentScriptIDs"
+
     /// 新包 content_scripts 的 documentStart/End 注入（v0.9.16 ①-2）。
     /// 每个块一个 WKUserScript，dispatcher 自己按 location/frame 判断；
     /// 旧包（contentScripts nil）不在这里，继续走 `inject(into:for:)`。
-    func contentScriptUserScripts() -> [WKUserScript] {
+    func contentScriptUserScripts(for plugin: Plugin) -> [WKUserScript] {
+        guard plugin.isEnabled, let blocks = plugin.contentScripts, !blocks.isEmpty,
+              let resourcesPath = plugin.resourcesPath else { return [] }
         let runtime = UserScriptLoader.load("webext-api")
+        let prologue = PluginI18N.prologue(resourcesPath: resourcesPath)
+            + (runtime.isEmpty ? "" : runtime + "\n")
+            + "window.__desireExtID = '\(plugin.id.uuidString)';\n"
+            + "window.__desireURLScheme = 'desire-war';\n"
         var out: [WKUserScript] = []
-        for plugin in plugins where plugin.isEnabled {
-            guard let blocks = plugin.contentScripts, !blocks.isEmpty,
-                  let resourcesPath = plugin.resourcesPath else { continue }
-            let prologue = PluginI18N.prologue(resourcesPath: resourcesPath)
-                + (runtime.isEmpty ? "" : runtime + "\n")
-                + "window.__desireExtID = '\(plugin.id.uuidString)';\n"
-                + "window.__desireURLScheme = 'desire-war';\n"
-            for block in blocks {
-                let jsSources = block.js.compactMap {
-                    try? PluginResources.readTextFile(resourcesPath: resourcesPath,
-                                                     relativePath: $0)
-                }
-                if !jsSources.isEmpty {
-                    let source = prologue + jsSources.map {
-                        PluginContentScriptCore.dispatcherJS(script: block, source: $0)
-                    }.joined(separator: "\n")
-                    out.append(WKUserScript(
-                        source: source,
-                        injectionTime: block.runAt == .documentStart
-                            ? .atDocumentStart : .atDocumentEnd,
-                        forMainFrameOnly: false,
-                        in: WebView.pluginWorld(plugin.id)))
-                }
-                let cssSources = block.css.compactMap {
-                    try? PluginResources.readTextFile(resourcesPath: resourcesPath,
-                                                     relativePath: $0)
-                }
-                if !cssSources.isEmpty {
-                    let source = prologue + cssSources.map {
-                        PluginContentScriptCore.styleDispatcherJS(
-                            script: block, css: $0,
-                            pluginID: plugin.id.uuidString)
-                    }.joined(separator: "\n")
-                    out.append(WKUserScript(
-                        source: source,
-                        injectionTime: block.runAt == .documentStart
-                            ? .atDocumentStart : .atDocumentEnd,
-                        forMainFrameOnly: false,
-                        in: WebView.pluginWorld(plugin.id)))
-                }
+        for block in blocks {
+            let jsSources = block.js.compactMap {
+                try? PluginResources.readTextFile(resourcesPath: resourcesPath,
+                                                 relativePath: $0)
+            }
+            if !jsSources.isEmpty {
+                let source = prologue + jsSources.map {
+                    PluginContentScriptCore.dispatcherJS(script: block, source: $0)
+                }.joined(separator: "\n")
+                out.append(WKUserScript(
+                    source: source,
+                    injectionTime: block.runAt == .documentStart
+                        ? .atDocumentStart : .atDocumentEnd,
+                    forMainFrameOnly: false,
+                    in: WebView.pluginWorld(plugin.id)))
+            }
+            let cssSources = block.css.compactMap {
+                try? PluginResources.readTextFile(resourcesPath: resourcesPath,
+                                                 relativePath: $0)
+            }
+            if !cssSources.isEmpty {
+                let source = prologue + cssSources.map {
+                    PluginContentScriptCore.styleDispatcherJS(
+                        script: block, css: $0,
+                        pluginID: plugin.id.uuidString)
+                }.joined(separator: "\n")
+                out.append(WKUserScript(
+                    source: source,
+                    injectionTime: block.runAt == .documentStart
+                        ? .atDocumentStart : .atDocumentEnd,
+                    forMainFrameOnly: false,
+                    in: WebView.pluginWorld(plugin.id)))
             }
         }
         return out
+    }
+
+    func contentScriptUserScripts() -> [WKUserScript] {
+        plugins.flatMap { contentScriptUserScripts(for: $0) }
+    }
+
+    /// 把尚未注册的已启用插件 content script 挂到 webview 的配置上（创建期或
+    /// 新装/启用后）。同插件重复调用幂等——已注册的 id 记在 userContentController 上，
+    /// 避免每轮导航重复执行内容脚本。
+    func installContentScriptUserScripts(on controller: WKUserContentController) {
+        var installed = (objc_getAssociatedObject(controller, Self.contentScriptKey) as? [String])
+            ?? []
+        for plugin in plugins where plugin.isEnabled && !(plugin.contentScripts ?? []).isEmpty {
+            let key = plugin.id.uuidString
+            guard !installed.contains(key) else { continue }
+            let scripts = contentScriptUserScripts(for: plugin)
+            guard !scripts.isEmpty else { continue }
+            for script in scripts { controller.addUserScript(script) }
+            installed.append(key)
+        }
+        objc_setAssociatedObject(controller, Self.contentScriptKey, installed,
+                                 .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    /// 新装/启用插件后让已打开的标签在下一次导航也能执行其 content script。
+    private func refreshContentScriptsInLiveWebViews() {
+        for manager in TabSessionCoordinator.shared.liveManagers() {
+            for tab in manager.tabs where tab.browser.hasLiveWebView {
+                installContentScriptUserScripts(
+                    on: tab.browser.webView.configuration.userContentController)
+            }
+        }
     }
 
     func inject(into webView: WKWebView, for url: URL, tabID: UUID? = nil) {

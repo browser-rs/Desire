@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.36] - 2026-12-18
 ### Added
 
 - **运营指标口径与覆盖（v0.9.36 P-07，P0 旗舰）**：`PromotionPost.MetricProvenance` 可选字段（来源/标签/观测时间/窗口/备注）与 `MetricProvenanceCore`：nil 显示缺失不冒充 0，跨来源/窗口/时间倒序不可比并给稳定 reason；指标编辑/CSV 导入支持来源、观测时间、窗口与备注列（坏行整行跳过并统计）；新增 `/promotion/metrics/import`、`/promotion/metrics/coverage`，报告/平台统计/实验可比性显式暴露来源/窗口/缺失样本，新增 `metricprovenance` 快照；`promotion-metrics-provenance` E2E。

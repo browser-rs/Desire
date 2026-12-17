@@ -827,6 +827,7 @@ final class AutomationServer {
         ep("GET", "/plugins", "User plugin (userscript) list (includes v0.9.36 capability assessment/legacyMode)", example: "…/plugins")
         ep("GET", "/extensions/capabilities", "Read-only extension capability matrix + installed assessments (supported/runtime-enforced/host-scoped/unsupported/legacy)", example: "…/extensions/capabilities")
         ep("POST", "/extensions/capabilities/check", "Read-only capability assessment for a manifest or explicit permission arrays; does not install or write", params: ["manifest?:object", "permissions?:[string]", "hostPermissions?:[string]", "optionalPermissions?:[string]"], example: #"-d '{"permissions":["tabs","nativeMessaging","noSuchPermission"],"hostPermissions":["https://example.com/*"]}'"#)
+        ep("POST", "/extensions/optional-permissions", "Grant or revoke declared optional API permissions for an installed extension (explicit, persisted, effective on next RPC; no host patterns)", params: ["id:uuid", "action:grant|revoke", "permission?:string", "permissions?:[string]"], example: #"-d '{"id":"<uuid>","action":"grant","permission":"storage"}'"#)
         ep("POST", "/plugins/options", "Open an extension's options page in its own window", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/plugins/command", "Dispatch a declared extension command to its background (commands.onCommand); only names in the manifest are accepted", params: ["id:uuid", "command:string"], example: #"-d '{"id":"<uuid>","command":"toggle"}'"#)
         ep("GET", "/webext/debug", "ExtensionEventHub listener count + tab listener flags", example: "…/webext/debug")
@@ -2079,6 +2080,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.extensionCapabilities())
             case ("POST", "/extensions/capabilities/check"):
                 return try Self.json(Self.extensionCapabilitiesCheck(body))
+            case ("POST", "/extensions/optional-permissions"):
+                return try Self.json(Self.extensionOptionalPermissions(body))
             case ("POST", "/plugins/options"):
                 guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
                       let plugin = AppState.live?.pluginStore.plugins.first(where: {
@@ -13793,6 +13796,33 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "extensionoptionalpermissions" {
+            // 扩展可选权限（v0.9.37 B-08）：固定授予/未授予/不支持三态，离屏直拍。
+            let size = NSSize(width: max(500, width ?? 620), height: max(260, height ?? 360))
+            let host = NSHostingView(
+                rootView: AnyView(ExtensionOptionalPermissionsFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_extensionoptionalpermissions_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "competitorhistory" {
             // 竞品变化历史（v0.9.37 P-08）：固定四态 fixture 在 init 备好，离屏直拍。
             let size = NSSize(width: max(560, width ?? 760), height: max(380, height ?? 480))
@@ -14934,7 +14964,8 @@ case ("GET", "/state"):
         let summary = PluginPackageCore.summarize(permissions)
         let capability = ExtensionCapabilityCore.assess(
             declared: p.permissions, hosts: p.hostPermissions ?? [],
-            optional: p.optionalPermissions ?? [])
+            optional: p.optionalPermissions ?? [],
+            granted: p.grantedOptionalPermissions)
         return [
             "id": p.id.uuidString,
             "name": p.name,
@@ -14949,12 +14980,14 @@ case ("GET", "/state"):
             "permissions": p.permissions ?? [],
             "hostPermissions": p.hostPermissions ?? [],
             "optionalPermissions": p.optionalPermissions ?? [],
+            "optionalGrantedPermissions": p.grantedOptionalPermissions ?? [],
             "unsupportedPermissions": summary.capabilities.filter { !$0.supported }.map(\.id),
             "riskLevel": summary.riskLevel.rawValue,
             "legacyMode": capability.legacyMode,
             "capabilitySummary": capability.bridgeJSON,
             "runtimeEnforcedPermissions": capability.runtimeEnforced,
             "optionalUngrantedPermissions": capability.optionalUngranted,
+            "optionalGranted": capability.optionalGranted,
             "packageHash": p.packageHash ?? "",
             "signatureVerified": p.signatureVerified ?? false,
             "sourceKind": p.sourceKind ?? "manual",

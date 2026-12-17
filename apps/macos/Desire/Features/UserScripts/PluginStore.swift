@@ -75,22 +75,69 @@ class PluginStore: ObservableObject {
     func update(_ plugin: Plugin) {
         guard let i = plugins.firstIndex(where: { $0.id == plugin.id }) else { return }
         let wasEnabled = plugins[i].isEnabled
-        plugins[i] = plugin
+        var incoming = plugin
+        let existingGrants = plugins[i].grantedOptionalPermissions ?? []
+        let candidateGrants = plugin.grantedOptionalPermissions ?? existingGrants
+        let kept = ExtensionCapabilityCore.sanitizeGranted(
+            candidateGrants, optional: plugin.optionalPermissions ?? [],
+            declared: plugin.permissions ?? [])
+        incoming.grantedOptionalPermissions = kept.isEmpty ? nil : kept
+        plugins[i] = incoming
         save()
         refreshContentScriptsInLiveWebViews()
         onPluginsChanged?()
-        guard wasEnabled != plugin.isEnabled else { return }
+        guard wasEnabled != incoming.isEnabled else { return }
         // DNR 规则随启停热插拔（停用=摘规则，启用=重编译挂回）——此前只有
         // 卸载才清，停用的拦截类插件继续拦请求（用户实测"勾选没作用"主诉）。
-        PluginDNRStore.shared.setEnabled(pluginID: plugin.id, enabled: plugin.isEnabled)
+        PluginDNRStore.shared.setEnabled(pluginID: incoming.id, enabled: incoming.isEnabled)
         // 内置广告拦截：插件面板是同一状态的另一个入口（v0.8.32 单一真相
         // 在插件）——反向同步设置层（VideoAdBlocker.isEnabled/UserDefaults/
         // ContentBlocker 网络层规则此前不更新：面板勾掉后已开标签继续拦、
         // 设置页开关仍显示开）。setEnabled 内部的 setBuiltInAdGuardEnabled
         // 回写是幂等的（isEnabled 已同值 → 不再进本分支），无循环。
-        if plugin.id == Self.builtInAdGuardID, let blocker = AppState.live?.videoAdBlocker {
-            blocker.setEnabled(plugin.isEnabled)
+        if incoming.id == Self.builtInAdGuardID, let blocker = AppState.live?.videoAdBlocker {
+            blocker.setEnabled(incoming.isEnabled)
         }
+    }
+
+    func grantOptionalPermissions(_ id: UUID, permissions: [String])
+        -> Result<[String], ExtensionCapabilityCore.OptionalError> {
+        guard let i = plugins.firstIndex(where: { $0.id == id }) else {
+            return .failure(.pluginNotFound)
+        }
+        let result = ExtensionCapabilityCore.grant(
+            optional: plugins[i].optionalPermissions ?? [],
+            granted: plugins[i].grantedOptionalPermissions,
+            declared: plugins[i].permissions ?? [],
+            requested: permissions)
+        guard case .success(let updated) = result else { return result }
+        let previous = plugins[i].grantedOptionalPermissions ?? []
+        plugins[i].grantedOptionalPermissions = updated.isEmpty ? nil : updated
+        if previous != updated {
+            save()
+            onPluginsChanged?()
+        }
+        return .success(updated)
+    }
+
+    func revokeOptionalPermissions(_ id: UUID, permissions: [String])
+        -> Result<[String], ExtensionCapabilityCore.OptionalError> {
+        guard let i = plugins.firstIndex(where: { $0.id == id }) else {
+            return .failure(.pluginNotFound)
+        }
+        let result = ExtensionCapabilityCore.revoke(
+            optional: plugins[i].optionalPermissions ?? [],
+            granted: plugins[i].grantedOptionalPermissions,
+            declared: plugins[i].permissions ?? [],
+            requested: permissions)
+        guard case .success(let updated) = result else { return result }
+        let previous = plugins[i].grantedOptionalPermissions ?? []
+        plugins[i].grantedOptionalPermissions = updated.isEmpty ? nil : updated
+        if previous != updated {
+            save()
+            onPluginsChanged?()
+        }
+        return .success(updated)
     }
 
     func remove(_ plugin: Plugin) {

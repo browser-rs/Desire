@@ -54,8 +54,10 @@ struct Plugin: Identifiable, Codable {
     var permissions: [String]?
     /// manifest `host_permissions` / MV2 permissions 里的 URL 条目。
     var hostPermissions: [String]?
-    /// manifest `optional_permissions`（只展示，运行时不授予）。
+    /// manifest `optional_permissions`（v0.9.37 B-08：显式授予后才会在运行时放行）。
     var optionalPermissions: [String]?
+    /// 已显式授予的可选 API 权限（Optional + decodeIfPresent；旧数据缺键 = 未授予）。
+    var grantedOptionalPermissions: [String]?
     /// manifest `commands`（v0.9.17 ①-2）；nil = 旧数据/未声明。
     var commands: [ExtensionCommandsCore.Command]?
     /// 安装时对**原始包**（zip 文件字节 / 目录确定性遍历）计算的 SHA-256。
@@ -68,7 +70,7 @@ struct Plugin: Identifiable, Codable {
     /// 来源位置（本地路径或下载 URL，审计用）。
     var sourceURL: String?
 
-    init(id: UUID = UUID(), name: String, description: String = "", version: String = "1.0", author: String = "", urlPatterns: [String] = ["*"], excludePatterns: [String] = [], runAt: RunAt = .documentEnd, jsCode: String = "", cssCode: String = "", isEnabled: Bool = true, createdAt: Date = Date(), pinned: Bool? = nil, icon: String? = nil, popupHTML: String? = nil, iconPNG: Data? = nil, popupBaseOrigin: String? = nil, backgroundCode: String? = nil, resourcesPath: String? = nil, optionsPage: String? = nil, optionsOpenInTab: Bool? = nil, webAccessibleResources: [ExtensionManifestCore.WAREntry]? = nil, contentScripts: [ExtensionManifestCore.ContentScript]? = nil, permissions: [String]? = nil, hostPermissions: [String]? = nil, optionalPermissions: [String]? = nil, commands: [ExtensionCommandsCore.Command]? = nil, packageHash: String? = nil, signatureVerified: Bool? = nil, sourceKind: String? = nil, sourceURL: String? = nil) {
+    init(id: UUID = UUID(), name: String, description: String = "", version: String = "1.0", author: String = "", urlPatterns: [String] = ["*"], excludePatterns: [String] = [], runAt: RunAt = .documentEnd, jsCode: String = "", cssCode: String = "", isEnabled: Bool = true, createdAt: Date = Date(), pinned: Bool? = nil, icon: String? = nil, popupHTML: String? = nil, iconPNG: Data? = nil, popupBaseOrigin: String? = nil, backgroundCode: String? = nil, resourcesPath: String? = nil, optionsPage: String? = nil, optionsOpenInTab: Bool? = nil, webAccessibleResources: [ExtensionManifestCore.WAREntry]? = nil, contentScripts: [ExtensionManifestCore.ContentScript]? = nil, permissions: [String]? = nil, hostPermissions: [String]? = nil, optionalPermissions: [String]? = nil, grantedOptionalPermissions: [String]? = nil, commands: [ExtensionCommandsCore.Command]? = nil, packageHash: String? = nil, signatureVerified: Bool? = nil, sourceKind: String? = nil, sourceURL: String? = nil) {
         self.id = id
         self.name = name
         self.description = description
@@ -95,11 +97,98 @@ struct Plugin: Identifiable, Codable {
         self.permissions = permissions
         self.hostPermissions = hostPermissions
         self.optionalPermissions = optionalPermissions
+        self.grantedOptionalPermissions = grantedOptionalPermissions
         self.commands = commands
         self.packageHash = packageHash
         self.signatureVerified = signatureVerified
         self.sourceKind = sourceKind
         self.sourceURL = sourceURL
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, description, version, author, urlPatterns, excludePatterns,
+             runAt, jsCode, cssCode, isEnabled, createdAt, pinned, icon, popupHTML,
+             iconPNG, popupBaseOrigin, backgroundCode, resourcesPath, optionsPage,
+             optionsOpenInTab, webAccessibleResources, contentScripts, permissions,
+             hostPermissions, optionalPermissions, grantedOptionalPermissions,
+             commands, packageHash, signatureVerified, sourceKind, sourceURL
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? nil ?? UUID()
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil ?? ""
+        description = (try? c.decodeIfPresent(String.self, forKey: .description)) ?? nil ?? ""
+        version = (try? c.decodeIfPresent(String.self, forKey: .version)) ?? nil ?? "1.0"
+        author = (try? c.decodeIfPresent(String.self, forKey: .author)) ?? nil ?? ""
+        urlPatterns = (try? c.decodeIfPresent([String].self, forKey: .urlPatterns)) ?? nil ?? ["*"]
+        excludePatterns = (try? c.decodeIfPresent([String].self, forKey: .excludePatterns)) ?? nil ?? []
+        let runRaw = (try? c.decodeIfPresent(String.self, forKey: .runAt)) ?? nil ?? RunAt.documentEnd.rawValue
+        runAt = RunAt(rawValue: runRaw) ?? .documentEnd
+        jsCode = (try? c.decodeIfPresent(String.self, forKey: .jsCode)) ?? nil ?? ""
+        cssCode = (try? c.decodeIfPresent(String.self, forKey: .cssCode)) ?? nil ?? ""
+        isEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .isEnabled)) ?? nil ?? true
+        createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? nil ?? Date()
+        pinned = (try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil
+        icon = (try? c.decodeIfPresent(String.self, forKey: .icon)) ?? nil
+        popupHTML = (try? c.decodeIfPresent(String.self, forKey: .popupHTML)) ?? nil
+        iconPNG = (try? c.decodeIfPresent(Data.self, forKey: .iconPNG)) ?? nil
+        popupBaseOrigin = (try? c.decodeIfPresent(String.self, forKey: .popupBaseOrigin)) ?? nil
+        backgroundCode = (try? c.decodeIfPresent(String.self, forKey: .backgroundCode)) ?? nil
+        resourcesPath = (try? c.decodeIfPresent(String.self, forKey: .resourcesPath)) ?? nil
+        optionsPage = (try? c.decodeIfPresent(String.self, forKey: .optionsPage)) ?? nil
+        optionsOpenInTab = (try? c.decodeIfPresent(Bool.self, forKey: .optionsOpenInTab)) ?? nil
+        webAccessibleResources = (try? c.decodeIfPresent(
+            [ExtensionManifestCore.WAREntry].self, forKey: .webAccessibleResources)) ?? nil
+        contentScripts = (try? c.decodeIfPresent(
+            [ExtensionManifestCore.ContentScript].self, forKey: .contentScripts)) ?? nil
+        permissions = (try? c.decodeIfPresent([String].self, forKey: .permissions)) ?? nil
+        hostPermissions = (try? c.decodeIfPresent([String].self, forKey: .hostPermissions)) ?? nil
+        optionalPermissions = (try? c.decodeIfPresent([String].self, forKey: .optionalPermissions)) ?? nil
+        grantedOptionalPermissions = (try? c.decodeIfPresent(
+            [String].self, forKey: .grantedOptionalPermissions)) ?? nil
+        commands = (try? c.decodeIfPresent(
+            [ExtensionCommandsCore.Command].self, forKey: .commands)) ?? nil
+        packageHash = (try? c.decodeIfPresent(String.self, forKey: .packageHash)) ?? nil
+        signatureVerified = (try? c.decodeIfPresent(Bool.self, forKey: .signatureVerified)) ?? nil
+        sourceKind = (try? c.decodeIfPresent(String.self, forKey: .sourceKind)) ?? nil
+        sourceURL = (try? c.decodeIfPresent(String.self, forKey: .sourceURL)) ?? nil
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(description, forKey: .description)
+        try c.encode(version, forKey: .version)
+        try c.encode(author, forKey: .author)
+        try c.encode(urlPatterns, forKey: .urlPatterns)
+        try c.encode(excludePatterns, forKey: .excludePatterns)
+        try c.encode(runAt.rawValue, forKey: .runAt)
+        try c.encode(jsCode, forKey: .jsCode)
+        try c.encode(cssCode, forKey: .cssCode)
+        try c.encode(isEnabled, forKey: .isEnabled)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(pinned, forKey: .pinned)
+        try c.encodeIfPresent(icon, forKey: .icon)
+        try c.encodeIfPresent(popupHTML, forKey: .popupHTML)
+        try c.encodeIfPresent(iconPNG, forKey: .iconPNG)
+        try c.encodeIfPresent(popupBaseOrigin, forKey: .popupBaseOrigin)
+        try c.encodeIfPresent(backgroundCode, forKey: .backgroundCode)
+        try c.encodeIfPresent(resourcesPath, forKey: .resourcesPath)
+        try c.encodeIfPresent(optionsPage, forKey: .optionsPage)
+        try c.encodeIfPresent(optionsOpenInTab, forKey: .optionsOpenInTab)
+        try c.encodeIfPresent(webAccessibleResources, forKey: .webAccessibleResources)
+        try c.encodeIfPresent(contentScripts, forKey: .contentScripts)
+        try c.encodeIfPresent(permissions, forKey: .permissions)
+        try c.encodeIfPresent(hostPermissions, forKey: .hostPermissions)
+        try c.encodeIfPresent(optionalPermissions, forKey: .optionalPermissions)
+        try c.encodeIfPresent(grantedOptionalPermissions, forKey: .grantedOptionalPermissions)
+        try c.encodeIfPresent(commands, forKey: .commands)
+        try c.encodeIfPresent(packageHash, forKey: .packageHash)
+        try c.encodeIfPresent(signatureVerified, forKey: .signatureVerified)
+        try c.encodeIfPresent(sourceKind, forKey: .sourceKind)
+        try c.encodeIfPresent(sourceURL, forKey: .sourceURL)
     }
 
     var isPinned: Bool { pinned ?? false }

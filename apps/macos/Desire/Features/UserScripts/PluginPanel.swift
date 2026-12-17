@@ -87,7 +87,7 @@ struct PluginPanel: View {
                     onCancel: { activeSheet = nil },
                     onInstall: { performInstall(pending) })
             case .permissions(let plugin):
-                PluginPermissionSheet(plugin: plugin,
+                PluginPermissionSheet(plugin: plugin, store: store,
                                       onClose: { activeSheet = nil })
             case .editor(let plugin):
                 PluginEditor(plugin: plugin, store: store)

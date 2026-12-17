@@ -3603,6 +3603,18 @@
           "timeout": 240
         }
       ]
+    },
+    "extension-optional-permissions": {
+      "what": "扩展可选权限：显式授予/撤销即时生效、未声明/不支持/host 拒绝、legacy 兼容/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/extension-optional-permissions-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

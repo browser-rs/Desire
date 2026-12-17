@@ -777,7 +777,8 @@ final class PluginBackgroundRuntime: NSObject {
         return ExtensionCapabilityCore.gate(
             declared: plugin.permissions, hosts: plugin.hostPermissions ?? [],
             optional: plugin.optionalPermissions ?? [], namespace: ns,
-            function: function, args: args)
+            function: function, args: args,
+            granted: plugin.grantedOptionalPermissions ?? [])
     }
 
     static func dispatchHostRPC(ns: String, fn: String, args: [Any], pluginID: UUID,

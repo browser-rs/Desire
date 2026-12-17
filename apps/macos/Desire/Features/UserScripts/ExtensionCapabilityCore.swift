@@ -37,6 +37,37 @@ nonisolated enum ExtensionCapabilityCore {
         }
     }
 
+    struct OptionalState: Equatable, Sendable {
+        var optional: [String]
+        var granted: [String]
+        var effective: [String]
+        var ungranted: [String]
+        var stale: [String]
+
+        var bridgeJSON: [String: Any] {
+            ["optional": optional, "granted": granted, "effective": effective,
+             "ungranted": ungranted, "stale": stale]
+        }
+    }
+
+    enum OptionalError: String, Error, Equatable, Sendable {
+        case invalidInput = "invalid-input"
+        case pluginNotFound = "plugin-not-found"
+        case optionalNotDeclared = "optional-not-declared"
+        case permissionUnsupported = "permission-unsupported"
+        case invalidOptionalPermission = "invalid-optional-permission"
+
+        var message: String {
+            switch self {
+            case .invalidInput: "Permission list is empty or malformed"
+            case .pluginNotFound: "Extension is not installed"
+            case .optionalNotDeclared: "Permission is not declared in optional_permissions"
+            case .permissionUnsupported: "Permission is not supported by Desire"
+            case .invalidOptionalPermission: "Only supported API optional permissions can be granted"
+            }
+        }
+    }
+
     struct Assessment: Equatable, Sendable {
         var declared: [String]
         var hosts: [String]
@@ -44,6 +75,7 @@ nonisolated enum ExtensionCapabilityCore {
         var rows: [Capability]
         var unsupported: [String]
         var optionalUngranted: [String]
+        var optionalGranted: [String]
         var runtimeEnforced: [String]
         var legacyMode: Bool
         var warnings: [String]
@@ -54,6 +86,7 @@ nonisolated enum ExtensionCapabilityCore {
                 "rows": rows.map(\.bridgeJSON),
                 "unsupported": unsupported,
                 "optionalUngranted": optionalUngranted,
+                "optionalGranted": optionalGranted,
                 "runtimeEnforced": runtimeEnforced,
                 "legacyMode": legacyMode,
                 "warnings": warnings,
@@ -154,14 +187,110 @@ nonisolated enum ExtensionCapabilityCore {
         return out
     }
 
+    static func optionalState(optional: [String], granted: [String]?,
+                              declared: [String]? = nil) -> OptionalState {
+        let optionalList = unique(optional)
+        let normalizedOptional = Dictionary(uniqueKeysWithValues: optionalList.map {
+            (normalize($0), $0)
+        })
+        let declaredIds = Set(unique(declared ?? []).map(normalize))
+        let grantedIds = Set(unique(granted ?? []).map(normalize))
+        var grantedList: [String] = []
+        var effective: [String] = []
+        var ungranted: [String] = []
+        let optionalIds = Set(normalizedOptional.keys)
+        for canonical in optionalList {
+            let normalized = normalize(canonical)
+            let explicitlyGranted = grantedIds.contains(normalized)
+            let alreadyDeclared = declaredIds.contains(normalized)
+            if explicitlyGranted { grantedList.append(canonical) }
+            if explicitlyGranted || alreadyDeclared {
+                effective.append(canonical)
+            } else {
+                ungranted.append(canonical)
+            }
+        }
+        let stale = unique(granted ?? []).filter {
+            !optionalIds.contains(normalize($0))
+        }
+        return OptionalState(optional: optionalList, granted: grantedList,
+                             effective: effective, ungranted: ungranted, stale: stale)
+    }
+
+    static func sanitizeGranted(_ raw: [String]?, optional: [String],
+                                declared: [String]? = nil) -> [String] {
+        let state = optionalState(optional: optional, granted: raw, declared: declared)
+        return state.effective.filter { grantedRaw in
+            // 保留显式授予且仍然有效（supported 且未在 required 中重复）的项。
+            let normalized = normalize(grantedRaw)
+            let optionalIds = Set(optional.map(normalize))
+            let declaredIds = Set(unique(declared ?? []).map(normalize))
+            guard optionalIds.contains(normalized), !declaredIds.contains(normalized) else { return false }
+            return capability(for: grantedRaw).supported
+        }
+    }
+
+    private static func isHostPatternPermission(_ raw: String) -> Bool {
+        let value = normalize(raw)
+        if value.isEmpty { return true }
+        if isAllSites(value) { return true }
+        if value.contains("://") || value.contains("<all_urls>") || value.contains("/") { return true }
+        if value.hasPrefix("*") { return true }
+        return false
+    }
+
+    static func grant(optional: [String], granted: [String]?,
+                      declared: [String]? = nil,
+                      requested: [String]) -> Result<[String], OptionalError> {
+        let requestedList = unique(requested)
+        guard !requestedList.isEmpty else { return .failure(.invalidInput) }
+        let optionalList = unique(optional)
+        let optionalByNormalized = Dictionary(uniqueKeysWithValues: optionalList.map {
+            (normalize($0), $0)
+        })
+        let declaredIds = Set(unique(declared ?? []).map(normalize))
+        var next = Set(sanitizeGranted(granted, optional: optionalList, declared: declared ?? []).map(normalize))
+        for raw in requestedList {
+            if isHostPatternPermission(raw) {
+                return .failure(.invalidOptionalPermission)
+            }
+            let normalized = normalize(raw)
+            guard let canonical = optionalByNormalized[normalized] else {
+                return .failure(.optionalNotDeclared)
+            }
+            if declaredIds.contains(normalized) {
+                return .failure(.invalidOptionalPermission)
+            }
+            guard capability(for: canonical).supported else {
+                return .failure(.permissionUnsupported)
+            }
+            next.insert(normalized)
+        }
+        let output = optionalList.filter { next.contains(normalize($0)) }
+        return .success(output)
+    }
+
+    static func revoke(optional: [String], granted: [String]?,
+                       declared: [String]? = nil,
+                       requested: [String]) -> Result<[String], OptionalError> {
+        let requestedList = unique(requested)
+        guard !requestedList.isEmpty else { return .failure(.invalidInput) }
+        for raw in requestedList where isHostPatternPermission(raw) {
+            return .failure(.invalidOptionalPermission)
+        }
+        let remove = Set(requestedList.map(normalize))
+        let current = sanitizeGranted(granted, optional: optional, declared: declared ?? [])
+        return .success(current.filter { !remove.contains(normalize($0)) })
+    }
+
     static func assess(declared: [String]?, hosts: [String],
-                       optional: [String]) -> Assessment {
+                       optional: [String], granted: [String]? = nil) -> Assessment {
         let legacy = declared == nil
         let declaredList = unique(declared ?? [])
         let optionalList = unique(optional)
         let hostList = unique(hosts)
-        let declaredSet = Set(declaredList.map(normalize))
-        let optionalNotDeclared = optionalList.filter { !declaredSet.contains(normalize($0)) }
+        let optionalState = optionalState(
+            optional: optionalList, granted: granted, declared: declaredList)
         var rows: [Capability] = []
         var seen = Set<String>()
         for id in declaredList {
@@ -181,12 +310,13 @@ nonisolated enum ExtensionCapabilityCore {
         if legacy { warnings.append("legacyMode") }
         if hostList.contains(where: isAllSites) { warnings.append("allSitesHostAccess") }
         if !unsupported.isEmpty { warnings.append("unsupportedPermissions") }
-        if !optionalNotDeclared.isEmpty { warnings.append("optionalPermissionsNotGranted") }
+        if !optionalState.ungranted.isEmpty { warnings.append("optionalPermissionsNotGranted") }
         let enforced = rows.filter { $0.supported && $0.runtimeEnforced }
             .map(\.permission).sorted()
         return Assessment(
             declared: declaredList, hosts: hostList, optional: optionalList, rows: rows,
-            unsupported: unsupported, optionalUngranted: optionalNotDeclared,
+            unsupported: unsupported, optionalUngranted: optionalState.ungranted,
+            optionalGranted: optionalState.effective,
             runtimeEnforced: enforced, legacyMode: legacy, warnings: warnings)
     }
 
@@ -245,15 +375,21 @@ nonisolated enum ExtensionCapabilityCore {
 
     static func gate(declared: [String]?, hosts: [String]? = nil,
                      optional: [String]? = nil, namespace: String,
-                     function: String = "", args: [Any] = []) -> GateResult {
+                     function: String = "", args: [Any] = [],
+                     granted: [String]? = nil) -> GateResult {
         guard let declared else { return .allow }   // legacy packages keep compatibility
         let ns = normalize(namespace)
         let required = requiredPermissions(for: ns) ?? []
         let declaredIds = Set(unique(declared).map(normalize))
         let optionalIds = Set(unique(optional ?? []).map(normalize))
+        let grantedIds = Set(unique(granted ?? []).map(normalize)).intersection(optionalIds)
+        let effectiveOptionalIds = optionalIds.intersection(grantedIds.union(declaredIds))
         let hostList = hosts ?? []
         if !required.isEmpty {
-            guard let matched = required.first(where: { declaredIds.contains(normalize($0)) }) else {
+            guard let matched = required.first(where: {
+                let id = normalize($0)
+                return declaredIds.contains(id) || effectiveOptionalIds.contains(id)
+            }) else {
                 if required.contains(where: { optionalIds.contains(normalize($0)) }) {
                     return .deny(code: "permission-optional-not-granted",
                                  message: "Extension optional permission '\(required[0])' is not granted for \(ns)")

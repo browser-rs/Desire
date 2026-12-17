@@ -373,6 +373,12 @@ enum MSExInstaller {
             // 包资源目录随 uuid 复用——importPackage 先清旧再拷（= 更新）。
             let resourcesPath = try? PluginResources.importPackage(
                 from: extractDir, pluginID: existing.id)
+            let mergedIconPNG: Data? = iconPNG ?? existing.iconPNG
+            let mergedPopupOrigin: String? = popupBaseOrigin ?? existing.popupBaseOrigin
+            let mergedBackground: String? = backgroundCode ?? existing.backgroundCode
+            let mergedResources: String? = resourcesPath ?? existing.resourcesPath
+            let mergedHash: String? = packageHash ?? existing.packageHash
+            let mergedSourceURL: String? = sourceURL ?? source.url ?? existing.sourceURL
             let updated = Plugin(
                 id: existing.id, name: resolvedName, description: plugin.description,
                 version: plugin.version, author: plugin.author,
@@ -380,10 +386,10 @@ enum MSExInstaller {
                 runAt: plugin.runAt, jsCode: plugin.jsCode, cssCode: plugin.cssCode,
                 isEnabled: existing.isEnabled, createdAt: existing.createdAt,
                 pinned: existing.pinned, icon: plugin.icon, popupHTML: plugin.popupHTML,
-                iconPNG: iconPNG ?? existing.iconPNG,
-                popupBaseOrigin: popupBaseOrigin ?? existing.popupBaseOrigin,
-                backgroundCode: backgroundCode ?? existing.backgroundCode,
-                resourcesPath: resourcesPath ?? existing.resourcesPath,
+                iconPNG: mergedIconPNG,
+                popupBaseOrigin: mergedPopupOrigin,
+                backgroundCode: mergedBackground,
+                resourcesPath: mergedResources,
                 optionsPage: plugin.optionsPage,
                 optionsOpenInTab: plugin.optionsOpenInTab,
                 webAccessibleResources: plugin.webAccessibleResources,
@@ -391,10 +397,11 @@ enum MSExInstaller {
                 permissions: plugin.permissions,
                 hostPermissions: plugin.hostPermissions,
                 optionalPermissions: plugin.optionalPermissions,
-                packageHash: packageHash ?? existing.packageHash,
+                grantedOptionalPermissions: existing.grantedOptionalPermissions,
+                packageHash: mergedHash,
                 signatureVerified: source.signatureVerified,
                 sourceKind: source.kind,
-                sourceURL: sourceURL ?? source.url ?? existing.sourceURL)
+                sourceURL: mergedSourceURL)
             store.update(updated)
             resultPlugin = updated
         } else {
@@ -630,6 +637,10 @@ enum MSExInstaller {
         if let existing = store.plugins.first(where: { $0.name == pkg.name }) {
             let resourcesPath = try? PluginResources.importPackage(
                 from: dir, pluginID: existing.id)
+            let mergedIconPNG: Data? = iconPNG ?? existing.iconPNG
+            let mergedResources: String? = resourcesPath ?? existing.resourcesPath
+            let mergedHash: String? = packageHash ?? existing.packageHash
+            let mergedSourceURL: String? = sourceURL ?? source.url ?? existing.sourceURL
             let updated = Plugin(
                 id: existing.id, name: base.name, description: base.description,
                 version: base.version, author: base.author,
@@ -637,20 +648,21 @@ enum MSExInstaller {
                 runAt: base.runAt, jsCode: base.jsCode, cssCode: base.cssCode,
                 isEnabled: existing.isEnabled, createdAt: existing.createdAt,
                 pinned: existing.pinned, icon: base.icon,
-                popupHTML: base.popupHTML, iconPNG: iconPNG ?? existing.iconPNG,
+                popupHTML: base.popupHTML, iconPNG: mergedIconPNG,
                 popupBaseOrigin: existing.popupBaseOrigin,
                 backgroundCode: existing.backgroundCode,
-                resourcesPath: resourcesPath ?? existing.resourcesPath,
+                resourcesPath: mergedResources,
                 optionsPage: nil, optionsOpenInTab: nil,
                 webAccessibleResources: nil,
                 contentScripts: base.contentScripts,
                 permissions: existing.permissions,
                 hostPermissions: existing.hostPermissions,
                 optionalPermissions: existing.optionalPermissions,
-                packageHash: packageHash ?? existing.packageHash,
+                grantedOptionalPermissions: existing.grantedOptionalPermissions,
+                packageHash: mergedHash,
                 signatureVerified: source.signatureVerified,
                 sourceKind: source.kind,
-                sourceURL: sourceURL ?? source.url ?? existing.sourceURL)
+                sourceURL: mergedSourceURL)
             store.update(updated)
             result = updated
         } else {

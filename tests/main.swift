@@ -36319,6 +36319,9 @@ extension VideoChannelExportCore.ExportError: TestFailureCodeProviding {}
 extension ImageMemoryBudgetCore.BudgetError: TestFailureCodeProviding {}
 extension PrintPaginationCore.PaginationError: TestFailureCodeProviding {}
 extension PromotionReportArchiveCore.ArchiveError: TestFailureCodeProviding {}
+extension ExtensionCapabilityCore.OptionalError: TestFailureCodeProviding {
+    var code: String { rawValue }
+}
 extension Result where Failure: TestFailureCodeProviding {
     var failureCode: String? {
         if case .failure(let error) = self { return error.code }
@@ -37868,6 +37871,86 @@ do {
           baseline.legacy == nil && baseline.kind == .baseline
             && baseline.bridgeJSON["kind"] as? String == "baseline"
             && baseline.bridgeJSON["usedView"] as? Bool == true)
+}
+
+// ---------- 扩展可选权限（v0.9.37 B-08） ----------
+
+do {
+    let optional = ["storage", "alarms", "history"]
+    let initial = ExtensionCapabilityCore.optionalState(
+        optional: optional, granted: nil, declared: ["tabs"])
+    check("B-08 core：optionalState 未授予全部列入 ungranted",
+          initial.effective.isEmpty && initial.ungranted == optional && initial.stale.isEmpty
+            && ExtensionCapabilityCore.gate(
+                declared: ["tabs"], optional: optional, namespace: "storage",
+                function: "get", args: []).code == "permission-optional-not-granted")
+    let grantStorage = ExtensionCapabilityCore.grant(
+        optional: optional, granted: nil, declared: ["tabs"], requested: ["Storage"])
+    check("B-08 core：grant 规范化并返回声明顺序",
+          (try? grantStorage.get()) == ["storage"]
+            && ExtensionCapabilityCore.gate(
+                declared: ["tabs"], optional: optional, namespace: "storage",
+                function: "get", args: [], granted: ["storage"]).allowed
+            && ExtensionCapabilityCore.gate(
+                declared: ["tabs"], optional: optional, namespace: "tabs",
+                function: "query", args: []).allowed)
+    check("B-08 core：grant 拒绝未声明/不支持/host pattern/必选重复/空请求",
+          ExtensionCapabilityCore.grant(optional: optional, granted: nil,
+                                        declared: ["tabs"], requested: ["downloads"]).failureCode == "optional-not-declared"
+            && ExtensionCapabilityCore.grant(optional: optional, granted: nil,
+                                             declared: ["tabs"], requested: ["history"]).failureCode == "permission-unsupported"
+            && ExtensionCapabilityCore.grant(optional: optional, granted: nil,
+                                             declared: ["tabs"], requested: ["<all_urls>"]).failureCode == "invalid-optional-permission"
+            && ExtensionCapabilityCore.grant(optional: ["storage"], granted: nil,
+                                             declared: ["storage"], requested: ["storage"]).failureCode == "invalid-optional-permission"
+            && ExtensionCapabilityCore.grant(optional: optional, granted: nil,
+                                             declared: ["tabs"], requested: []).failureCode == "invalid-input")
+    let revoked = ExtensionCapabilityCore.revoke(
+        optional: optional, granted: ["storage", "alarms"], declared: ["tabs"],
+        requested: ["storage"])
+    check("B-08 core：revoke 保留其余授予且幂等",
+          (try? revoked.get()) == ["alarms"]
+            && (try? ExtensionCapabilityCore.revoke(
+                optional: optional, granted: ["storage"], declared: ["tabs"],
+                requested: ["storage"]).get()) == []
+            && ExtensionCapabilityCore.revoke(
+                optional: optional, granted: ["storage"], declared: ["tabs"],
+                requested: ["<all_urls>"]).failureCode == "invalid-optional-permission")
+    check("B-08 core：stale 授予不生效且 sanitize 过滤",
+          ExtensionCapabilityCore.optionalState(
+            optional: ["storage"], granted: ["storage", "alarms", "history"],
+            declared: ["tabs"]).stale == ["alarms", "history"]
+            && ExtensionCapabilityCore.sanitizeGranted(
+                ["storage", "alarms", "history", "storage"], optional: ["storage"],
+                declared: ["tabs"]) == ["storage"]
+            && ExtensionCapabilityCore.gate(
+                declared: ["tabs"], optional: ["storage"], namespace: "storage",
+                function: "get", args: [], granted: ["alarms"]).code == "permission-optional-not-granted")
+    let assessed = ExtensionCapabilityCore.assess(
+        declared: ["tabs"], hosts: [], optional: optional, granted: ["storage"])
+    check("B-08 core：assessment 暴露 granted/ungranted 且 legacy 不变",
+          assessed.optionalGranted == ["storage"]
+            && assessed.optionalUngranted == ["alarms", "history"]
+            && assessed.bridgeJSON["optionalGranted"] as? [String] == ["storage"]
+            && ExtensionCapabilityCore.gate(
+                declared: nil, optional: optional, namespace: "storage",
+                function: "get", args: []).allowed)
+    let oldPlugin = #"{"id":"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA","name":"Old","urlPatterns":["*"]}"#
+    if let plugin = try? JSONDecoder().decode(Plugin.self, from: Data(oldPlugin.utf8)) {
+        check("B-08 core：旧 Plugin JSON 缺授予字段可解码",
+              plugin.name == "Old" && plugin.grantedOptionalPermissions == nil)
+        var grantedPlugin = plugin
+        grantedPlugin.permissions = ["tabs"]
+        grantedPlugin.optionalPermissions = ["storage", "alarms"]
+        grantedPlugin.grantedOptionalPermissions = ["storage"]
+        if let data = try? JSONEncoder().encode(grantedPlugin),
+           let back = try? JSONDecoder().decode(Plugin.self, from: data) {
+            check("B-08 core：Plugin 授予字段编解码往返",
+                  back.grantedOptionalPermissions == ["storage"]
+                    && back.optionalPermissions == ["storage", "alarms"]
+                    && back.permissions == ["tabs"])
+        } else { check("B-08 core：Plugin 编码应成功", false) }
+    } else { check("B-08 core：旧 Plugin JSON 应可解码", false) }
 }
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

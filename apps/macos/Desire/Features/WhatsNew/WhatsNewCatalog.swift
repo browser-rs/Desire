@@ -22,6 +22,29 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.35", highlights: [
+            .init(icon: "person.crop.circle.badge.checkmark",
+                  title: String(localized: "Every operations action runs in the right account"),
+                  detail: String(localized: "Mention scans, health checks, competitor checks and reply preparation now use an explicit account context — or an ephemeral session for public pages — and stop with a clear reason when an account is missing, inactive, unbound or mismatched.")),
+            .init(icon: "checklist",
+                  title: String(localized: "Know what blocks a post before you prepare it"),
+                  detail: String(localized: "A read-only readiness check lists channel limits, empty fields, placeholders, links, evidence and asset mismatches with blockers that stop preparation and warnings you can review — without network requests or writes.")),
+            .init(icon: "bubble.left.and.bubble.right",
+                  title: String(localized: "Reply with visible context and honest evidence"),
+                  detail: String(localized: "Interactions show whether a lead came from a search snippet or a real thread, which account owns it and why replying is blocked. Filled replies and manual marks are never labeled as platform-verified.")),
+            .init(icon: "photo.on.rectangle.angled",
+                  title: String(localized: "Turn page images into campaign assets"),
+                  detail: String(localized: "Right-click an image to add it to a campaign: Desire copies the original locally, creates channel variants, records source URL, page and hash in a manifest, and leaves existing assets intact.")),
+            .init(icon: "wand.and.stars",
+                  title: String(localized: "Plan Studio actions and trial-fill only locally"),
+                  detail: String(localized: "DPP Studio shows each action's effects and approval requirement. Only local, static fill actions can be trial-filled after every target is uniquely visible — never clicking, submitting, navigating or writing storage.")),
+            .init(icon: "clock.arrow.2.circlepath",
+                  title: String(localized: "A deterministic daily operations loop"),
+                  detail: String(localized: "Run mention scans, competitor checks, attribution and inbox collection on a fixed daily plan with per-step outcomes, same-day idempotency, persisted state without page text and at most one notification per run.")),
+            .init(icon: "film.stack",
+                  title: String(localized: "Export one timeline for every channel size"),
+                  detail: String(localized: "VideoPro exports horizontal, vertical and square canvases plus cover frames in one run with a manifest. Image memory estimates now explain assumptions and ranges without decoding pixels, and Markdown and whiteboard PDFs paginate by blocks with explicit fallback warnings.")),
+        ]),
         .init(version: "0.9.34", highlights: [
             .init(icon: "arrow.triangle.2.circlepath.circle",
                   title: String(localized: "Sync failures that tell you what to do next"),

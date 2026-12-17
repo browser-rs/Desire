@@ -185405,6 +185405,314 @@
           }
         }
       }
+    },
+    "Every operations action runs in the right account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every operations action runs in the right account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每项运营动作都在正确账号中执行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每項營運動作都在正確帳號中執行"
+          }
+        }
+      }
+    },
+    "Mention scans, health checks, competitor checks and reply preparation now use an explicit account context — or an ephemeral session for public pages — and stop with a clear reason when an account is missing, inactive, unbound or mismatched.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mention scans, health checks, competitor checks and reply preparation now use an explicit account context — or an ephemeral session for public pages — and stop with a clear reason when an account is missing, inactive, unbound or mismatched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提及扫描、账号健康、竞品检查与回复准备统一使用显式账号上下文（公共页面使用临时会话）；账号缺失、停用、未绑定或不匹配时明确停止并说明原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提及掃描、帳號健康、競品檢查與回覆準備統一使用顯式帳號上下文（公共頁面使用臨時會話）；帳號缺失、停用、未綁定或不匹配時明確停止並說明原因。"
+          }
+        }
+      }
+    },
+    "Know what blocks a post before you prepare it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Know what blocks a post before you prepare it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备发布前就知道内容为何不就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "準備發布前就知道內容為何不就緒"
+          }
+        }
+      }
+    },
+    "A read-only readiness check lists channel limits, empty fields, placeholders, links, evidence and asset mismatches with blockers that stop preparation and warnings you can review — without network requests or writes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A read-only readiness check lists channel limits, empty fields, placeholders, links, evidence and asset mismatches with blockers that stop preparation and warnings you can review — without network requests or writes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读就绪预检列出渠道限制、空字段、占位符、链接、证据与素材不匹配，阻断项会阻止继续准备，警告项仅供核对——零网络请求、零写入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀就緒預檢列出渠道限制、空欄位、佔位符、連結、證據與素材不匹配，阻斷項會阻止繼續準備，警告項僅供核對——零網路請求、零寫入。"
+          }
+        }
+      }
+    },
+    "Reply with visible context and honest evidence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply with visible context and honest evidence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复时看清上下文与诚实证据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回覆時看清上下文與誠實證據"
+          }
+        }
+      }
+    },
+    "Interactions show whether a lead came from a search snippet or a real thread, which account owns it and why replying is blocked. Filled replies and manual marks are never labeled as platform-verified.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interactions show whether a lead came from a search snippet or a real thread, which account owns it and why replying is blocked. Filled replies and manual marks are never labeled as platform-verified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "互动条目区分搜索片段与真实线程，显示归属账号及阻断原因；填充或手动标记的回复永不冒称平台已核验。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "互動條目區分搜尋片段與真實執行緒，顯示歸屬帳號及阻斷原因；填入或手動標記的回覆永不冒充平台已核驗。"
+          }
+        }
+      }
+    },
+    "Turn page images into campaign assets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn page images into campaign assets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把网页图片直接变成运营战役素材"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把網頁圖片直接變成營運戰役素材"
+          }
+        }
+      }
+    },
+    "Right-click an image to add it to a campaign: Desire copies the original locally, creates channel variants, records source URL, page and hash in a manifest, and leaves existing assets intact.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right-click an image to add it to a campaign: Desire copies the original locally, creates channel variants, records source URL, page and hash in a manifest, and leaves existing assets intact."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右键图片即可加入战役：本地复制原图、生成渠道变体，并把来源 URL、页面与哈希记入清单，不覆盖已有素材。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右鍵圖片即可加入戰役：本地複製原圖、產生渠道變體，並把來源 URL、頁面與雜湊記入清單，不覆寫既有素材。"
+          }
+        }
+      }
+    },
+    "Plan Studio actions and trial-fill only locally": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan Studio actions and trial-fill only locally"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio 展示动作计划，试跑只做本地填表"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio 展示動作計畫，試跑只做本地填表"
+          }
+        }
+      }
+    },
+    "DPP Studio shows each action's effects and approval requirement. Only local, static fill actions can be trial-filled after every target is uniquely visible — never clicking, submitting, navigating or writing storage.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP Studio shows each action's effects and approval requirement. Only local, static fill actions can be trial-filled after every target is uniquely visible — never clicking, submitting, navigating or writing storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP Studio 显示每个动作的副作用与审批要求；只有本地静态填充动作在目标唯一可见时可试填，绝不点击、提交、导航或写存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP Studio 顯示每個動作的副作用與審批要求；只有本地靜態填充動作在目標唯一可見時可試填，絕不點擊、提交、導覽或寫入儲存。"
+          }
+        }
+      }
+    },
+    "A deterministic daily operations loop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A deterministic daily operations loop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确定性的每日运营循环"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確定性的每日營運循環"
+          }
+        }
+      }
+    },
+    "Run mention scans, competitor checks, attribution and inbox collection on a fixed daily plan with per-step outcomes, same-day idempotency, persisted state without page text and at most one notification per run.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run mention scans, competitor checks, attribution and inbox collection on a fixed daily plan with per-step outcomes, same-day idempotency, persisted state without page text and at most one notification per run."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按固定每日计划执行提及扫描、竞品检查、归因与待办汇总，逐步记录结果，同日幂等，状态不落页面正文，每次运行最多通知一次。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按固定每日計畫執行提及掃描、競品檢查、歸因與待辦彙整，逐步記錄結果，同日冪等，狀態不落頁面正文，每次執行最多通知一次。"
+          }
+        }
+      }
+    },
+    "Export one timeline for every channel size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export one timeline for every channel size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次导出多渠道画幅与封面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次匯出多渠道畫幅與封面"
+          }
+        }
+      }
+    },
+    "VideoPro exports horizontal, vertical and square canvases plus cover frames in one run with a manifest. Image memory estimates now explain assumptions and ranges without decoding pixels, and Markdown and whiteboard PDFs paginate by blocks with explicit fallback warnings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro exports horizontal, vertical and square canvases plus cover frames in one run with a manifest. Image memory estimates now explain assumptions and ranges without decoding pixels, and Markdown and whiteboard PDFs paginate by blocks with explicit fallback warnings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 一次导出横屏、竖屏、方形画布与封面帧并写入清单；大图内存估算不改阈值并给出区间与依据；Markdown 与白板 PDF 按块分页，回退时明确告警。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 一次匯出橫屏、直屏、方形畫布與封面影格並寫入清單；大圖記憶體估算不改閾值並給出區間與依據；Markdown 與白板 PDF 按區塊分頁，回退時明確警示。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

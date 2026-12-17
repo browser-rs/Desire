@@ -1,0 +1,67 @@
+import Foundation
+
+/// 待跑队列 debug/自动化取证桥（v0.9.36 W-04）：只用于封闭实例测试，
+/// 不暴露 prompt 正文，不新造生产执行路径。
+extension AutomationServer {
+    static func residentQueueDebug(_ body: [String: Any]) -> [String: Any] {
+        let store = ResidentQueueStore.shared
+        let action = (string(body, "action") ?? "status").lowercased()
+        func status() -> [String: Any] { ["ok": true, "queue": store.statusRows()] }
+        guard action != "status" else { return status() }
+        if action == "clear" {
+            store.clear()
+            return status()
+        }
+        guard let rawID = string(body, "id"), let id = UUID(uuidString: rawID) else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        switch action {
+        case "writeclaim":
+            guard let stateRaw = string(body, "state"),
+                  let state = ResidentQueueTakeoverCore.EntryState(rawValue: stateRaw.lowercased()) else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            let now = Date()
+            let age = max(0, (body["ageSeconds"] as? Double) ?? 0)
+            let owner = Int32((body["ownerPID"] as? Int) ?? 99999)
+            let boot = string(body, "bootID") ?? "old-boot"
+            let token = string(body, "token") ?? UUID().uuidString
+            let claim = ResidentQueueTakeoverCore.Claim(
+                entryID: id, ownerPID: owner, bootID: boot, token: token, state: state,
+                claimedAt: now.addingTimeInterval(-age),
+                heartbeatAt: now.addingTimeInterval(-age))
+            store.debugWriteClaim(claim)
+            return status()
+        case "claim":
+            let owner = Int32((body["ownerPID"] as? Int) ?? Int(ResidentJobStore.shared.ownerPID))
+            let boot = string(body, "bootID") ?? ResidentJobStore.shared.bootID
+            let claim = store.claimEntry(id, ownerPID: owner, bootID: boot,
+                                         now: Date())
+            var out: [String: Any] = ["ok": claim != nil, "queue": store.statusRows()]
+            if let claim { out["claim"] = claim.bridgeJSON }
+            else { out["code"] = "claim-busy" }
+            return out
+        case "markrunning":
+            let owner = Int32((body["ownerPID"] as? Int) ?? Int(ResidentJobStore.shared.ownerPID))
+            let boot = string(body, "bootID") ?? ResidentJobStore.shared.bootID
+            let ok = store.markRunning(id, ownerPID: owner, bootID: boot)
+            var out = status()
+            out["ok"] = ok
+            return out
+        case "complete":
+            let owner = Int32((body["ownerPID"] as? Int) ?? Int(ResidentJobStore.shared.ownerPID))
+            let boot = string(body, "bootID") ?? ResidentJobStore.shared.bootID
+            let ok = store.complete(id, ownerPID: owner, bootID: boot)
+            var out = status()
+            out["ok"] = ok
+            return out
+        case "release":
+            let owner = Int32((body["ownerPID"] as? Int) ?? Int(ResidentJobStore.shared.ownerPID))
+            let boot = string(body, "bootID") ?? ResidentJobStore.shared.bootID
+            store.releaseClaim(id, ownerPID: owner, bootID: boot)
+            return status()
+        default:
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+    }
+}

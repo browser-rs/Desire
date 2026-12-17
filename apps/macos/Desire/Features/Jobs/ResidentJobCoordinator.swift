@@ -72,24 +72,40 @@ final class ResidentJobCoordinator: ObservableObject {
         }
     }
 
-    /// 接管上次退出时还在排队的回合（v0.9.17 ④-1）：按原优先级/入队时间重新交给
-    /// runner；runner 自己遵守并发上限并重新落盘等待项。先移除旧项再启动，避免
-    /// 二次 resume 重复执行。
+    /// 接管上次退出时还在排队的回合（v0.9.17 ④-1；v0.9.36 W-04 条目级 claim）：
+    /// 先 claim（O_EXCL）再运行；只有 runner 已持久化 job spec（jobID 非 nil）才从
+    /// 队列移除并完成 claim，否则释放 claim 保留 queued；运行中的作业由既有
+    /// checkpoint/ledger 恢复，绝不因重启重复执行。
     private func adoptPersistedQueue() async {
         guard BackgroundAgentRunner.shared.isEnabled else { return }
         let entries = ResidentQueueStore.shared.ordered()
         guard !entries.isEmpty else { return }
+        let ownerPID = ResidentJobStore.shared.ownerPID
+        let bootID = ResidentJobStore.shared.bootID
+        var claimed: [(ResidentQueueStore.Entry, ResidentQueueTakeoverCore.Claim)] = []
         for entry in entries {
-            ResidentQueueStore.shared.remove(entry.id)
+            if let claim = ResidentQueueStore.shared.claimEntry(
+                entry.id, ownerPID: ownerPID, bootID: bootID) {
+                _ = ResidentQueueStore.shared.markRunning(
+                    entry.id, ownerPID: ownerPID, bootID: bootID)
+                claimed.append((entry, claim))
+            }
         }
+        guard !claimed.isEmpty else { return }
+        let store = ResidentQueueStore.shared
         await withTaskGroup(of: Void.self) { group in
-            for entry in entries {
+            for (entry, _) in claimed {
                 group.addTask { @MainActor [weak self] in
                     let origin = ResidentJobSpec.Origin(rawValue: entry.originRaw) ?? .background
-                    _ = await BackgroundAgentRunner.shared.run(
+                    let outcome = await BackgroundAgentRunner.shared.run(
                         prompt: entry.prompt, taskName: entry.taskName,
                         origin: origin, priority: entry.priority,
                         enqueuedAt: entry.enqueuedAt)
+                    if outcome.jobID != nil {
+                        _ = store.complete(entry.id, ownerPID: ownerPID, bootID: bootID)
+                    } else {
+                        store.releaseClaim(entry.id, ownerPID: ownerPID, bootID: bootID)
+                    }
                     self?.lastResumeAt = Date()
                 }
             }

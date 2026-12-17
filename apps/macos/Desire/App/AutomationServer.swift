@@ -453,6 +453,7 @@ final class AutomationServer {
         ep("POST", "/app/resident/summary", "Emit the missed-run catch-up summary now (E2E/debug helper)", example: "-d '{}'")
         ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
         ep("GET", "/resident/away-summary", "What ran while you were away: running/needs approval/completed/failed + dead letters; titles and tool digests only", example: "…/resident/away-summary")
+        ep("POST", "/resident/queue/debug", "DEBUG/closed-instance queue takeover evidence: status/writeClaim/claim/markRunning/complete/release with ownerPID/bootID/state/ageSeconds (no prompt text in response)", params: ["action:string", "id?:uuid", "ownerPID?:int", "bootID?:string", "state?:queued|claimed|running|done|expired", "ageSeconds?:number"], example: #"-d '{"action":"claim","id":"<uuid>"}'"#)
         ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
         ep("POST", "/resident/unknown/resolve", "Resolve one unknown side-effect call after manual verification (v0.9.31 W-02): action completed|retry|cancel; records resolution audit and updates ledger/checkpoint; never executes/replays tools automatically", params: ["callID:string", "action:completed|retry|cancel", "jobID?:string", "source?:string (default bridge)"], example: #"-d '{"callID":"call-1","action":"completed"}'"#)
         ep("GET", "/resident/concurrency", "Background job concurrency (1–3, default 2)", example: "…/resident/concurrency")
@@ -6605,6 +6606,8 @@ case ("GET", "/state"):
                     "maxConcurrent": BackgroundAgentRunner.shared.maxConcurrent,
                 ])
             #if DEBUG
+            case ("POST", "/resident/queue/debug"):
+                return try Self.json(Self.residentQueueDebug(body))
             case ("POST", "/resident/queue/simulate"):
                 guard let entries = body["entries"] as? [[String: Any]], !entries.isEmpty else {
                     return try Self.json(["error": "entries:[{title,prompt,priority?}] required"])

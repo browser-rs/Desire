@@ -3531,6 +3531,18 @@
           "timeout": 240
         }
       ]
+    },
+    "resident-queue-takeover": {
+      "what": "常驻待跑队列接管：条目 claim 续约/异主 busy/过期或 boot takeover/running 不重放/complete 移除",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-queue-takeover-e2e.py"
+          ],
+          "timeout": 120
+        }
+      ]
     }
   }
 }

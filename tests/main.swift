@@ -37377,6 +37377,70 @@ do {
                 currentURL: "https://example.com/compose", now: now) == "effect-requires-approval")
 }
 
+// ---------- 待跑队列接管规则（v0.9.36 W-04） ----------
+
+do {
+    let id = UUID()
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let first = ResidentQueueTakeoverCore.decide(
+        existing: nil, entryID: id, ownerPID: 101, bootID: "boot-a",
+        token: "t1", now: now)
+    let claim = first.claim
+    check("W-04 core：无 claim → claimed；同一 owner 续约",
+          first.name == "claimed" && claim?.state == .claimed
+            && claim?.expiresAt == now.addingTimeInterval(ResidentQueueTakeoverCore.defaultTimeout)
+            && ResidentQueueTakeoverCore.owns(claim, ownerPID: 101, bootID: "boot-a")
+            && !ResidentQueueTakeoverCore.owns(claim, ownerPID: 102, bootID: "boot-a")
+            && !ResidentQueueTakeoverCore.owns(nil, ownerPID: 101, bootID: "boot-a"))
+    let renewed = ResidentQueueTakeoverCore.decide(
+        existing: claim, entryID: id, ownerPID: 101, bootID: "boot-a",
+        token: "t2", now: now.addingTimeInterval(10))
+    check("W-04 core：同 owner 续约刷新 token/expiry",
+          renewed.name == "renewed" && renewed.claim?.token == "t2"
+            && renewed.claim?.expiresAt == now.addingTimeInterval(70)
+            && renewed.claim?.state == .claimed)
+    var running = ResidentQueueTakeoverCore.markRunning(claim!, now: now.addingTimeInterval(5))
+    running.expiresAt = now.addingTimeInterval(1)
+    let busyRunning = ResidentQueueTakeoverCore.decide(
+        existing: running, entryID: id, ownerPID: 202, bootID: "boot-b",
+        token: "t3", now: now.addingTimeInterval(100))
+    var busyRunningIsOldRunning = false
+    if case .busy(let owner, let state) = busyRunning {
+        busyRunningIsOldRunning = owner == 101 && state == .running
+    }
+    check("W-04 core：running claim 永不自动接管（即使过期/boot 变化）",
+          busyRunning.name == "busy" && busyRunningIsOldRunning)
+    let busyFresh = ResidentQueueTakeoverCore.decide(
+        existing: claim, entryID: id, ownerPID: 202, bootID: "boot-a",
+        token: "t3", now: now.addingTimeInterval(10))
+    let expired = ResidentQueueTakeoverCore.decide(
+        existing: claim, entryID: id, ownerPID: 202, bootID: "boot-a",
+        token: "t4", now: now.addingTimeInterval(61))
+    let bootChanged = ResidentQueueTakeoverCore.decide(
+        existing: claim, entryID: id, ownerPID: 202, bootID: "boot-b",
+        token: "t5", now: now.addingTimeInterval(1))
+    var busyFreshOwner = false
+    if case .busy(let owner, _) = busyFresh { busyFreshOwner = owner == 101 }
+    check("W-04 core：异主未过期 busy；过期/boot 变化才 takeover",
+          busyFresh.name == "busy" && busyFreshOwner
+            && expired.name == "takeover" && expired.claim?.ownerPID == 202
+            && expired.claim?.state == .claimed && expired.claim?.token == "t4"
+            && bootChanged.name == "takeover" && bootChanged.claim?.bootID == "boot-b")
+    let hb = ResidentQueueTakeoverCore.heartbeat(claim!, now: now.addingTimeInterval(20))
+    let staleBoot = ResidentQueueTakeoverCore.isStale(
+        claim!, now: now.addingTimeInterval(10), bootID: "boot-b")
+    let staleExpired = ResidentQueueTakeoverCore.isStale(
+        claim!, now: now.addingTimeInterval(61), bootID: "boot-a")
+    let runningFreshStale = ResidentQueueTakeoverCore.isStale(
+        running, now: now.addingTimeInterval(100), bootID: "boot-a")
+    check("W-04 core：心跳延长/过期判定/running 不按过期标 stale",
+          hb.expiresAt == now.addingTimeInterval(80)
+            && staleBoot && staleExpired && !runningFreshStale
+            && !ResidentQueueTakeoverCore.isStale(
+                claim!, now: now.addingTimeInterval(10), bootID: "boot-a")
+            && ResidentQueueTakeoverCore.markRunning(claim!, now: now).state == .running)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -1048,6 +1048,8 @@ struct WebView: NSViewRepresentable {
     /// 启用的 SponsorBlock 类别（随开关注入页面）。
     var sponsorBlockCategories: [String] = []
     var onOpenLinkInNewTab: ((URL) -> Void)?
+    /// 页面内 desire:// 内置链接 → 宿主路由（不交给 WebKit/LaunchServices，v0.9.34 修复）。
+    var onOpenInternalURL: ((InternalDestination) -> Void)?
     /// 链接 → 无痕标签（v0.8.52 批 4）。
     var onOpenLinkInIncognito: ((URL) -> Void)?
     /// 选区 → 指定搜索引擎（v0.8.52 批 4）。
@@ -3131,6 +3133,16 @@ try {
                 parent.onOpenFilesInNewTabs?([url])
                 return
             }
+            if InternalURLPolicy.isInternal(url.absoluteString) {
+                // 内置 desire:// 页面由 SwiftUI 渲染：绝不能交给 WKWebView 加载
+                //（无 delegate 时 WebKit 会调 LaunchServices，按默认 handler 拉起
+                // /Applications 的正式版并打开对应深链）。
+                decisionHandler(.cancel)
+                if let destination = InternalPages.parse(url.absoluteString) {
+                    parent.onOpenInternalURL?(destination)
+                }
+                return
+            }
             if let scheme = url.scheme?.lowercased(), !Self.internalSchemes.contains(scheme) {
                 // Custom application scheme (tg://, spotify://, zoommtg://,
                 // vscode:// …) — hand it to the OS so the registered desktop
@@ -3507,6 +3519,13 @@ try {
         // MARK: - WKUIDelegate - 新窗口
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url,
+               InternalURLPolicy.isInternal(url.absoluteString) {
+                if let destination = InternalPages.parse(url.absoluteString) {
+                    parent.onOpenInternalURL?(destination)
+                }
+                return nil
+            }
             if let url = navigationAction.request.url,
                let scheme = url.scheme?.lowercased(), !Self.internalSchemes.contains(scheme) {
                 // window.open("tg://…") and friends: launch the app instead

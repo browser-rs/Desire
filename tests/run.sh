@@ -393,6 +393,7 @@ SOURCES=(
   apps/macos/Desire/Features/Reader/ReaderHighlight.swift
   apps/macos/Desire/Features/Activity/ActivityCenter.swift
   apps/macos/Desire/Features/Settings/BackupArchive.swift
+  apps/macos/Desire/Features/Tools/InternalURLPolicy.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardSpec.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardImportCore.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardComment.swift

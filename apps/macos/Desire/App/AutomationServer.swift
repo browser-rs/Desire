@@ -9283,7 +9283,6 @@ case ("GET", "/state"):
             }
         }
         let before = tm.tabs.count
-        let existing = Set(tm.tabs.map(\.id))
         // 自动化标签与 UI 标签同配置：此前缺省参数（videoAdBlocker/contentBlocker
         // 全 nil）让桥开的标签没有视频广告 CSS/反拦截脚本，E2E 与真人看到的
         // 页面不是同一个东西。
@@ -9294,10 +9293,6 @@ case ("GET", "/state"):
                   videoAdBlocker: appState?.videoAdBlocker,
                   autoPlayPolicy: appState?.settings.autoPlayPolicy ?? .requireUserAction,
                   containerID: containerID)
-        if let destination = InternalPages.parse(url),
-           let created = tm.tabs.first(where: { !existing.contains($0.id) }) {
-            InternalPages.open(destination, in: created)
-        }
         return ["ok": true, "index": before, "count": tm.tabs.count,
                 "containerCreated": containerCreated]
     }

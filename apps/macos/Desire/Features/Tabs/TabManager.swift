@@ -158,7 +158,8 @@ class Tab: ObservableObject {
         }
         if !restored,
            let url = suspendedURL ?? browser.webView.url ?? URL(string: urlString),
-           !TabRestorePolicy.isBlank(url) {
+           !TabRestorePolicy.isBlank(url),
+           InternalURLPolicy.shouldLoadInWebView(url.absoluteString) {
             // didStart 会把 lastScrollY 归零，这里先把目标位置交给
             // didFinish 的恢复钩子（WebView.pendingScrollRestore）。
             if suspendedScrollY > 0 { browser.pendingScrollRestore = suspendedScrollY }
@@ -303,14 +304,20 @@ class Tab: ObservableObject {
         // 触碰 webView（否则懒建失效）。手势在 makeWebView 统一设置。
         if let url {
             urlString = url
-            isOnNewTabPage = false
-            // loadsPage = false：会话恢复的**非选中**标签用——只记 URL 不发起
-            // 加载（挂起态首次 activate 时由 restoreSuspendedState 恢复）。
-            // 此前 init 立即 load，N 个标签启动即 N 个并发请求（P0-B）。
-            // 批 1B：`loadsPage == false` 的恢复标签连 WebView 骨架也不建
-            // （deferWebView）——实测 40 标签省 ~250ms 启动（restoreTabs.ms）。
-            if loadsPage, let validURL = URL(string: url) {
-                browser.webView.load(URLRequest(url: validURL))
+            // 内置页面（desire://…）由 SwiftUI 渲染，绝不交给 WKWebView：
+            // view 未挂载时 navigationDelegate 还是 nil，WebKit 会把 desire://
+            // 当成外部 scheme 交给 LaunchServices，拉起 /Applications 的正式版
+            //（2026-12-17 实测：跑 video-parity 时正式版被打开 VideoPro）。
+            if InternalURLPolicy.shouldLoadInWebView(url) {
+                isOnNewTabPage = false
+                // loadsPage = false：会话恢复的**非选中**标签用——只记 URL 不发起
+                // 加载（挂起态首次 activate 时由 restoreSuspendedState 恢复）。
+                // 此前 init 立即 load，N 个标签启动即 N 个并发请求（P0-B）。
+                // 批 1B：`loadsPage == false` 的恢复标签连 WebView 骨架也不建
+                // （deferWebView）——实测 40 标签省 ~250ms 启动（restoreTabs.ms）。
+                if loadsPage, let validURL = URL(string: url) {
+                    browser.webView.load(URLRequest(url: validURL))
+                }
             }
         }
         browser.$pageTitle
@@ -879,7 +886,12 @@ class TabManager: ObservableObject {
         // Profile 的 cookie 隔离整条链路断在这里（切人物后登录态全进默认
         // store，跨档案串档）。
         let resolvedContainer = containerID ?? defaultContainerID
-        let tab = Tab(url: url, incognito: incognito || isGuest, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: autoPlayPolicy, containerID: resolvedContainer, profileDataStore: profileDataStore ?? self.profileDataStore, isGuest: isGuest, guestDataStore: isGuest ? guestDataStore : nil)
+        // 内置 desire:// 不在 Tab.init 里 load 进 WKWebView（否则在 SwiftUI
+        // 挂载前 navigationDelegate 为 nil，WebKit 会调用 LaunchServices 打开
+        // 正式版）；标签创建后统一走 InternalPages 路由。
+        let internalDestination = url.flatMap { InternalPages.parse($0) }
+        let tabURL = InternalURLPolicy.isInternal(url) ? nil : url
+        let tab = Tab(url: tabURL, incognito: incognito || isGuest, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: autoPlayPolicy, containerID: resolvedContainer, profileDataStore: profileDataStore ?? self.profileDataStore, isGuest: isGuest, guestDataStore: isGuest ? guestDataStore : nil)
         defer {
             BridgeEventBus.shared.publish("tabOpened", ["index": tabs.firstIndex(where: { $0.id == tab.id }) ?? -1, "count": tabs.count])
             ExtensionEventHub.shared.fire("tabs.onCreated", tabID: tab.id, extra: ["url": url ?? "", "index": tabs.firstIndex(where: { $0.id == tab.id }) ?? -1])
@@ -892,6 +904,9 @@ class TabManager: ObservableObject {
             let insertIndex = min(selectedIndex + 1, tabs.count)
             tabs.insert(tab, at: insertIndex)
             if makeActive { selectedIndex = insertIndex }
+        }
+        if let destination = internalDestination {
+            InternalPages.open(destination, in: tab)
         }
         persistSession()
     }
@@ -1322,7 +1337,8 @@ class TabManager: ObservableObject {
         // When interactionState restored, it already carries the page +
         // history: a fresh load here would CANCEL the restoration and
         // reduce the tab to a bare URL load (scroll/session state lost).
-        if !restoredInteractionState, !saved.isOnNewTabPage, let urlString = saved.url, let parsed = URL(string: urlString) {
+        if !restoredInteractionState, !saved.isOnNewTabPage, let urlString = saved.url,
+           InternalURLPolicy.shouldLoadInWebView(urlString), let parsed = URL(string: urlString) {
             tab.suppressHistoryOnce = true
             tab.browser.webView.load(URLRequest(url: parsed))
         }

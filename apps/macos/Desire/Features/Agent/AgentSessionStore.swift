@@ -1788,12 +1788,8 @@ class AgentSessionStore: ObservableObject {
         case "research":
             if parsed.argument.isEmpty {
                 if let tm = TabSessionCoordinator.shared.activeTabManager {
-                    let before = Set(tm.tabs.map(\.id))
+                    // TabManager.addTab 内部路由内置页面（不会把 desire:// 交给 WKWebView）。
                     tm.addTab(url: "desire://research")
-                    if let created = tm.tabs.first(where: { !before.contains($0.id) }),
-                       let destination = InternalPages.parse("desire://research") {
-                        InternalPages.open(destination, in: created)
-                    }
                     appendLocalAssistant(String(localized: "Opened the research page."))
                 } else {
                     appendLocalAssistant(String(localized: "No browser window is available."))

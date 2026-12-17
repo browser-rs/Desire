@@ -113,8 +113,8 @@ struct ErrorPageView: View {
                 tab.browser.lastError = nil
                 if tab.browser.webView.canGoBack {
                     tab.browser.webView.goBack()
-                } else if let url = URL(string: "desire://newtab") {
-                    tab.browser.webView.load(URLRequest(url: url))
+                } else if let destination = InternalPages.parse("desire://newtab") {
+                    InternalPages.open(destination, in: tab)
                 }
             } onProceed: {
                 SafeBrowsingStore.shared.proceed(with: warning)

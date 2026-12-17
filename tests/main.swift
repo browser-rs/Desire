@@ -35870,6 +35870,21 @@ do {
                 .contains("## Comments"), mdComments)
 }
 
+// ---------- 内置 URL 不得交给 WKWebView（v0.9.34 修复） ----------
+
+do {
+    check("内置 URL：desire:// 识别且禁止 WebView 加载",
+          InternalURLPolicy.isInternal("desire://tools/videoEditor")
+            && !InternalURLPolicy.shouldLoadInWebView("desire://tools/videoEditor")
+            && !InternalURLPolicy.shouldLoadInWebView("DESIRE://research")
+            && !InternalURLPolicy.shouldLoadInWebView(" desire://whiteboard?text=hi "))
+    check("内置 URL：普通网页仍允许 WebView 加载",
+          !InternalURLPolicy.isInternal("https://example.com")
+            && InternalURLPolicy.shouldLoadInWebView("https://example.com")
+            && InternalURLPolicy.shouldLoadInWebView("about:blank")
+            && InternalURLPolicy.shouldLoadInWebView(nil))
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

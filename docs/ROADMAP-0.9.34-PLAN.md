@@ -674,6 +674,7 @@
 
 **提交**：`f2ce923e fix(v0.9.34): unify video raw export loudness and verify audio parity`、`b515f09b feat(v0.9.34): enrich cost/evidence/image/whiteboard verification surfaces`（均基于 `feat/v0.9.34`，未发版/未合并 main）。
 
+- **内置 desire:// 泄漏修复**：`38adb763` 修复测试中 `/new-tab desire://tools/videoEditor` 触发 WebKit LaunchServices 打开正式版 VideoPro 的问题（`InternalURLPolicy` + `TabManager.addTab` 内部路由 + `Tab.init`/恢复守卫 + WebView 策略 cancel + 去掉重复 open）；新增 harness 8254/0、Debug 0 警告、video-parity 17/17，运行前后正式版 PID 不变且无 LaunchServices open 日志。
 - **V-01**：`exportRaw` 改走 `composed(for:)`（与预设/引擎/parity 参考一致的整轨响度），`video-parity-e2e.py` 加入真实音频片段并断言参考/导出 LUFS、Δ 在阈值内与 `passed`（**17/17**）。
 - **A-04**：`CostBreakdown.derive` 接收 `UsageLedger`，归档用量独立成 `archived` 组；成本分解 popover 按 "Archived" 标签展示，桥 `/agent/cost-breakdown` 传 `session.compactedUsage` 并补 `knownUSD/unpricedTokens/unpricedCalls/unpricedModels`；context-continuity **24/24**（含全恢复后 archived 组消失/计价回流断言）。
 - **W-05**：拆分 `ResearchBriefDetailView`（页面与快照共用、props/callbacks 零 Store 依赖），新增 `ResearchBriefEvidenceFixtureView` 与 `/panel/snapshot?name=researchbriefevidence`；research-evidence **13/13**。

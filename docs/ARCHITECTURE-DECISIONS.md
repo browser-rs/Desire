@@ -4,6 +4,15 @@
 
 ## 架构决策（勿回退、勿重复踩坑）
 
+- **内置 `desire://` 绝不交给 WKWebView 加载（2026-12-17 v0.9.34 实测）**：
+  `Tab` 在 SwiftUI 视图挂载前就会创建 `WKWebView`，此时 `navigationDelegate` 还是 nil；
+  把 `desire://tools/videoEditor` 之类 URL 直接 `webView.load` 会被 WebKit 当成外部 scheme
+  调用 LaunchServices，按 `desire` 默认 handler 拉起 `/Applications/Desire.app` 并打开
+  对应深链（跑 video-* 测试时正式版被打开 VideoPro）。规则：内置页面一律经
+  `InternalPages.open` 在 SwiftUI 侧渲染；`InternalURLPolicy.shouldLoadInWebView` 守卫
+  `Tab.init`/session 恢复，`TabManager.addTab` 负责路由内置 URL，WebView 导航策略遇到
+  `desire://` 直接 cancel + 回调宿主路由（`onOpenInternalURL`），绝不 `webView.load` 或交给
+  外部打开。
 - **新窗口必须分两类处理（OAuth 弹窗 vs 链接新标签）**（2026-10-20 crates.io 登录实测）：
   脚本文档开的窗口（`window.open`，`navigationType == .other` 或带显式尺寸）必须返回
   **真弹窗 webview**（`PopupWindowController`：拿 WebKit 给的 configuration 建

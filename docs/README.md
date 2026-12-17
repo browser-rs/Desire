@@ -12,7 +12,7 @@
 
 后续改进参考：[2026-12-16 分析报告](IMPROVEMENT-ANALYSIS-2026-12-16.md)（产品、架构、可靠性、证据与改进优先级；非交付承诺）。
 
-按产品主题取项：[七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md)（浏览器、Agent、融合、后台自动化、VideoPro、ImagePro、办公；各有独立报告）。
+按产品主题取项：[七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md)（浏览器、Agent、融合、后台自动化、VideoPro、ImagePro、办公；各有独立报告）；2026-12-17 起规划规范新增第八产品主题「运营能力」，既有运营专项见下方运营文档。
 
 运营系统专题：[能力证据审计](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md) · [账号系统设计](OPERATIONS-ACCOUNT-SYSTEM.md) · [AI浏览器/DPP/desire-tools融合与实施](OPERATIONS-SYSTEM-PLAN.md)。
 
@@ -30,7 +30,7 @@
 | [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) | 架构决策全文（勿回退）+ 性能与页面生命周期 + API 会话/配额/可观测 |
 | [AGENT-HISTORY.md](AGENT-HISTORY.md) | 各版本的实施沉淀与回归入口（v0.8.91 → ，按版本追加，只追加） |
 | [MODULE-BACKEND.md](MODULE-BACKEND.md) / [MODULE-RUST-EXT.md](MODULE-RUST-EXT.md) / [MODULE-VIDEOPRO.md](MODULE-VIDEOPRO.md) / [MODULE-IMAGEPRO.md](MODULE-IMAGEPRO.md) | 模块专章：后端（含端点扩展模式）/ 端上 Rust 扩展 / VideoPro 合成与测试 / ImagePro |
-| [VERSION-PLANNING.md](VERSION-PLANNING.md) | 版本号与节奏、七主题 + 三可选轨道、规划稿模板、验收矩阵、发版流程、文档维护 |
+| [VERSION-PLANNING.md](VERSION-PLANNING.md) | 版本号与节奏、八主题 + 三可选轨道、规划稿模板、验收矩阵、发版流程、文档维护 |
 | [ROADMAP.md](ROADMAP.md) | 主题框架摘要、版本总览与近期索引、按版摘要段 |
 
 ## 架构与接口

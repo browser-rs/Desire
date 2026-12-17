@@ -630,6 +630,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/MarkdownExportCore.swift
   apps/macos/Desire/Features/Tools/MarkdownOutlineCore.swift
   apps/macos/Desire/App/UpdateRollbackCore.swift
+  apps/macos/Desire/App/UpdateSigningPolicyCore.swift
   apps/macos/Desire/App/UpdateRolloutCore.swift
   apps/macos/Desire/Features/Tools/BarcodeCore.swift
   apps/macos/Desire/Features/Tools/ASCIIInfoCore.swift

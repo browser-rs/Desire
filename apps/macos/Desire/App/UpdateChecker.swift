@@ -525,10 +525,12 @@ final class UpdateChecker: NSObject, ObservableObject {
         guard let incoming else {
             throw UpdateError.signature("updated app is not signed with a certificate")
         }
-        guard incoming.identifier == running.identifier, incoming.leaf == running.leaf else {
-            throw UpdateError.signature("updated app was signed by a different identity")
+        switch UpdateSigningPolicyCore.evaluate(running: running, incoming: incoming) {
+        case .accept(let reason):
+            Self.log.info("update install: signature ok (\(reason, privacy: .public), \(running.identifier, privacy: .public), team=\(running.teamIdentifier ?? "-", privacy: .public)→\(incoming.teamIdentifier ?? "-", privacy: .public))")
+        case .reject(let message):
+            throw UpdateError.signature(message)
         }
-        Self.log.info("update install: signature ok (identity bound to \(running.identifier, privacy: .public))")
     }
 
     /// 完整性校验（嵌套代码 + 资源）。备份/恢复与更新共用。
@@ -560,8 +562,9 @@ final class UpdateChecker: NSObject, ObservableObject {
         }
     }
 
-    /// 签名身份：(bundle identifier, 叶子证书 DER 的 SHA-256)。没有证书返回 nil。
-    private static func signingIdentity(of staticCode: SecStaticCode) throws -> (identifier: String, leaf: String)? {
+    /// 签名身份：bundle identifier、叶子证书 DER 的 SHA-256 与 Apple Team ID。
+    /// 没有证书（ad-hoc）返回 nil。
+    private static func signingIdentity(of staticCode: SecStaticCode) throws -> UpdateSigningPolicyCore.Identity? {
         var info: CFDictionary?
         let status = SecCodeCopySigningInformation(
             staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
@@ -572,7 +575,11 @@ final class UpdateChecker: NSObject, ObservableObject {
         let certificates = dict[kSecCodeInfoCertificates as String] as? [SecCertificate] ?? []
         guard let leaf = certificates.first else { return nil }
         let digest = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
-        return (identifier, digest.map { String(format: "%02x", $0) }.joined())
+        let team = dict[kSecCodeInfoTeamIdentifier as String] as? String
+        return UpdateSigningPolicyCore.Identity(
+            identifier: identifier,
+            leafSHA256: digest.map { String(format: "%02x", $0) }.joined(),
+            teamIdentifier: team)
     }
 
     /// 运行中的 app → 静态代码（签名信息只接受 SecStaticCode）。

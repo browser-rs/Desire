@@ -2,19 +2,42 @@
 
 ## 为什么
 
-Release 目前是 **adhoc/linker-signed**：macOS 的 Keychain ACL 把条目绑定到
+Release 最初是 **adhoc/linker-signed**：macOS 的 Keychain ACL 把条目绑定到
 designated requirement，而 adhoc 的 requirement 是 **cdhash**——每次发新构建
-cdhash 都变，用户升级后第一次读 `app-secrets-v1` 仍可能被要求授权一次。
+cdhash 都变，用户升级后第一次读 `app-secrets-v1` 会被要求授权一次。
 
-用一张**固定的代码签名证书**（self-signed 即可）签名后，designated requirement
-变成：
+2026-12-18 **实测更正**：固定自签证书（`Desire Local Signing`）只能稳定
+**ACL designated requirement**，不能消除每次更新后的钥匙串授权。macOS 26 的
+`securityd` 还会校验 **ACL partition list**：对没有 Apple Team ID 的自签应用，
+partition ID 是本次二进制的 **cdhash**；每次更新 cdhash 变化，日志出现
+`ACL partition mismatch: client cdhash:… ACL ("cdhash:…", "teamid:F8JZTX6J52")`
+并弹登录密码框。用户点“始终允许”只会把当次 cdhash 加入分区表，下一次更新仍会弹。
+新创建的自签条目也一样：测试中同一路径、同一自签证书的两次不同构建在 login
+keychain 上仍触发 partition mismatch（临时 keychain 不强制此校验，不能用它代替
+login keychain 复测）。
 
-```
-identifier "me.siwi.Desire" and certificate root = H"…"
-```
+**结论**：只有 Apple 签发、带 Team ID（当前 `F8JZTX6J52`）的签名证书才能让
+partition ID 跨版本稳定为 `teamid:F8JZTX6J52`；自签只能作为过渡。它不改变
+Gatekeeper 现状（非 notarized 仍需手动放行安装）。
 
-跨构建稳定。用户第一次点“始终允许”后，后续升级不再弹。它**不改变 Gatekeeper
-现状**（仍不是 notarized/Developer ID，安装仍需 `xattr -cr`），只解决 Keychain ACL。
+## 迁移到 Apple 签名（2026-12-18 起）
+
+1. **证书**：用 Xcode 账户（Team `F8JZTX6J52`，Personal Team）生成新的
+   Apple Development 证书，输出/导出为 `~/.config/desire-signing/apple-env.sh`
+   （与旧自签 `env.sh` 分开保存，0600、不进仓库；私钥/口令只在本地）。
+   本机 2026-12-18 已由 Xcode 自动签名生成新证书（CN `Apple Development:
+   WenQiang Zhao (FXD98A98Q5)`，有效期至 2027-12-05），首次 `codesign` 访问
+   其私钥需要在钥匙串弹窗点一次“始终允许”或导出 p12 时输入登录密码。
+2. **桥梁版本**：v0.9.37 仍用旧 `Desire Local Signing` 自签，保证已安装的
+   v0.9.36 可以应用内升级；它包含 `UpdateSigningPolicyCore`，允许旧自签叶子
+   升级到绑定 Team `F8JZTX6J52` 的 Apple 签名新包（也允许同 Team 的 Apple
+   证书续期与回滚到旧自签备份）。
+3. **切换发布**：v0.9.38 及以后用 Apple Development 证书签名
+   （`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh scripts/release.sh …`
+   或届时把 `env.sh` 换成 Apple 身份）。已装 v0.9.37 的应用内更新会接受；
+   之后 Keychain partition 命中 `teamid:F8JZTX6J52`（既有条目已含该分区），
+   不再每次更新弹登录密码；证书续期由同 Team 规则接受（首次 ACL 变更仍可能
+   需授权一次）。未装 v0.9.37 的旧版仍需先经过自签过渡版或手动重装一次。
 
 ## 一次性生成 + 上传 secrets
 

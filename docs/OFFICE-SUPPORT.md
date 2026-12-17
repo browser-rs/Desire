@@ -3,6 +3,8 @@
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.35**：Markdown/白板 PDF 分页改为按 DOM 块/卡片边界（`PrintPaginationCore`）：表格行/段落/卡片原子尽量不跨页，超高 `pre`/卡片允许拆分并记录 `splitCount`/`splitIDs`，输出仍为 A4；坐标不可信、空内容、超 2000 原子或合成失败时明确退回几何切片并标 `pagination="geometric-fallback"` + warning（不静默假称块保持）。`/diag/office-markdown` 与 `/whiteboard/export` 返回 `pagination/pages/avoidedSplits/splitCount/fallbackReason`；白板 PDF 渲染错误/12k 截断字段保留。
+>
 > **v0.9.33**：Office 文件夹批量转换（`POST /office/batch`）在 `Converted*/manifest.json` 记录逐项状态/错误码/尝试数（覆盖前留 `.bak`，源文件只读），新增 `POST /office/batch/retry` 仅补 `.failed` 项（新 job `retryOf` 原 job、复制 `traceID`，done 输出不重跑）、`GET /office/batch/manifest` 只读摘要，`POST /jobs/cancel` 支持协作取消保留已完成项；`officebatchdetail` 快照。
 >
 > **v0.9.32**：DOCX 段落/表格编辑器、PPTX 文字/批注编辑器在外部修改源文件后拒绝保存（`OfficeSourceVersionCore` 摘要快照；冲突 Sheet 支持 Reload from Disk / Save Copy / Cancel；桥可选 `expectedSha256`、成功回 `sourceSha256`，冲突不改源与旧 `.bak`）；PDF 涂黑副本导出后自动独立回读验证（页数/边界保持、被涂页无可选择文本、涂黑矩形暗覆盖/亮度、未涂页文字与批注保持；失败删除本次输出且源不变）并提供 `POST /pdf/redaction/verify` 只读复核与报告 Sheet；不宣称 PDF 文档级元数据/附件清除。

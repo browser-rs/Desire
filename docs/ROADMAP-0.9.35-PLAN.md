@@ -463,3 +463,32 @@ opsPublish · outbound/persist · approval required (no Studio execute)
 - 基线 `main` / `5e0a94a8`（v0.9.34 已发版 + 运营专项合并 + 第八主题规范）；已读 `docs/VERSION-PLANNING.md`、`docs/ROADMAP.md`、`docs/ROADMAP-BACKLOG.md`、`docs/OPERATIONS-*.md`、`docs/ANALYSIS-*-2026-12-16.md`、`docs/IMPROVEMENT-ANALYSIS-2026-12-16.md`、`docs/OFFICE-SUPPORT.md` 及近期源码。
 - 逐项 grep/读码复核：`PromotionPreflight` 仅 Agent 工具调用、`PromotionPreflight.swift:7-68`；`PromotionInteraction.swift:6-79`、`MentionRadarScanner.swift:18-59`、`PromotionReplyDesk.swift:62-153`、`PromotionReplyHelper.swift:18-70`；`PageContextMenuModel.swift:16-107`、`CampaignAssetPlan.swift:5-63`、`PromotionCampaign.swift:43-50`、`BrowserToolProvider+DOMTools.swift:2371-2412`；`PromotionAccountSessionStore.swift:17-83`、`MentionRadarScanner.swift:43`、`PromotionAccountHealthChecker.swift:20-36`、`PromotionCompetitorChecker.swift:21-32`；`DPPStudioSheet.swift:12-20,678-752`、`DPPStudioPreviewSection.swift:199-209`、`BrowserToolProvider+DOMTools.swift:1418-1535`、`AgentSessionStore.swift:6235-6256,6490-6510`；`OperationsLoop.swift:26-89`、`OperationsLoopPlan.swift:87-172`、`PromotionAutomation.swift`；`TimelineCore.swift:910-936`、`VideoEditorStore.swift:3245-3265,3432,3644`、`CampaignAssetPlan.swift:5-33`；`LargeImagePolicy.swift:31-62`、`LargeImageGuard.swift:195-213`、`ImageEditorDocument.swift:100-120`；`DocumentConvert.swift:253-306`、`WhiteboardPDFExport.swift:23-78`、`WhiteboardPDFLayout.swift:7-29`。
 - 本稿只新增规划文档并按流程更新 `ROADMAP.md`/`ROADMAP-BACKLOG.md`（标记候选 `已纳入 v0.9.35 规划（未实施）`）；**未改产品代码、未建分支、未构建/跑测试、未发版**。下一步等用户确认范围或说「按默认开始」。
+
+---
+
+## 15. 实施与验证记录（2026-12-17）
+
+### 15.1 交付提交（`feat/v0.9.35`，每项独立 commit）
+
+| 条目 | 提交 | 实施内容与关键边界 |
+|---|---|---|
+| A-07 账号执行上下文 | `af8a0b2b` | `AccountExecutionContextCore`/`AccountExecutionContextService` + 隔离/临时会话；提及、健康、竞品、回复、发布预演统一显式账号上下文；缺账号/停用/解绑/改绑/跨源/访客窗 fail-closed，不回落默认 store；公共扫描 ephemeral 不写持久 Cookie；账号回执无 Cookie/容器 UUID；`promotion-account-context` 26/26 |
+| P-06 内容就绪预检 | `cfa1b3f4` | `PromotionContentReadinessCore`/`PromotionReadinessService`；渠道限制/占位符/承诺词/版本/链接/重复/证据/素材维度确定性 blocker/warning/fingerprint；`evidenceRefs` Optional 兼容；Prepare 面板阻断 + Check Readiness、`/promotion/readiness`、`promotionPreflight` 工具、`promotionreadiness` 快照；`promotion-readiness` 26/26 |
+| B-07 页面素材与清单 | `ad5b353e` | `CampaignAssetCatalogCore`/`CampaignAssetService`；右键图片 Add to Campaign 动态子菜单→本地复制/渠道变体/manifest（`.bak`、200 条上限、去重、相对路径、哈希）；旧 `assets` 只读兼容，损坏 manifest 保留报错；`/promotion/campaign/assets`、`/promotion/campaign/asset`、`campaignassets` 快照；`browser-campaign-capture` 24/24 |
+| P-03 互动上下文与证据 | `6ffa00bf` | `InteractionEvidenceCore`；互动 Optional 锚点/回复证据/上下文评估（旧 JSON `decodeIfPresent` 兼容）；搜索片段不冒充 thread-bound、缺作者/线程/账号/错账号/已回复/过期阻断；显式账号回复准备、DPP `opsReply`/fallback 唯一可见目标才填充；填充/手动/Agent 证据永不标平台核验；回复台/回复行阻塞与证据展示、`/promotion/interaction/reply` fill/evidence 校验、`promotionreply` 快照；`promotion-interaction-evidence` 32/32 |
+| F-05 Studio 计划与试跑 | `1ee51023` | `DPPStudioActionPlanCore`/`DPPStudioTrialService`；effects/danger 分类、审批提示、仅 `effects=local` 且全静态 `fill` 才本地试填；先校验唯一可见目标，无点击/提交/导航/存储写，receipt 不含值；页面 unsupported/loading/host-mismatch 优先阻断；`/dpp/studio/action-plan`、`/dpp/studio/action-trial`、Studio 计划区、`dppstudiotrial` 快照；`dpp-studio-trial` 26/26 |
+| W-08 每日运营循环 | `e873d651` | `OperationsRunCore`；dayKey 步骤计划/幂等/部分失败/通知去重，mentionScan/competitorCheck/attributionDelta/todoCollect；状态原子落盘 `operations/loop-state.json`+`.bak`（只存 ID/计数/码，不存页面正文）；force 重跑；内置 `operationsLoop` 调度；`/promotion/loop`、`/promotion/loop/run`、`/promotion/competitor/source`、循环卡与 `operationsloop` 快照；`operations-loop` 15/15 |
+| V-07 渠道多画幅导出 | `74fdb423` | `VideoChannelExportCore`/`VideoChannelExportService`；内置渠道画布/封面计划（x/juejin/v2ex 横屏、xiaohongshu 竖屏、square，本地默认非官方规格）、15/50/85% 或自定义封面、顺序复用既有导出校验、`ChannelExports/<project>-<timestamp>/` + manifest（`.bak`、哈希/尺寸/时长/状态，成功失败取消均写）；不覆盖已有输出；`/video/edit action=channelExport`、Channel Export Pack Sheet、`videochannelexport` 快照；`video-channel-export` 17/17 |
+| I-04 大图内存预算 | `8f0dd197` | `ImageMemoryBudgetCore`；8/16-bit、层、蒙版、选区、撤销、显示合成与导出缓冲输出 min/expected/max 与假设，位深未知标低置信；`LargeImagePolicy.budget` 只读估算，旧 estimate/decide 与 100MP/250MP 阈值不变；`/image/memory-estimate`、`/image/state` `memoryBudget`、`/image/large/pending` range/assumptions、Guard 弹窗展示；`image-memory-budget` 17/17 |
+| O-08 打印分页 | `bd55eb51` | `PrintPaginationCore`；原子段落/表格行/卡片/长 pre 避切分页，超高单元允许拆分并记录 `splitCount/splitIDs`；Markdown→PDF 按 DOM 块 + `WKPDFConfiguration.rect` 切片合成 A4，白板 PDF 用卡片 rects 检查边界；坐标不可用/空内容/超 2000 原子/合成失败显式回退几何切片并标 `pagination=geometric-fallback`+warning；`/diag/office-markdown`、白板导出分页字段、Markdown 告警；`office-pagination` 13/13 |
+
+补充偏差/边界：白板 PDF 为整页栅格化输出，E2E 验证 A4 页面/文件有效而非文本抽取；Markdown 真实块边界与白板卡片 rect 由页内 DOM 测量驱动，失败时显式 fallback，不宣称无告警的完美分页；真实平台 L3/L4 仍 `not_run`，所有证据仅为本地夹具/L2。
+
+### 15.2 验证与文档
+
+- 构建：Debug 构建 `** BUILD SUCCEEDED **`（0 error，0 warning）；未做 Release 双架构构建（等用户说「发」走发版闸门）。
+- Harness：`bash tests/run.sh` → **8421/0**；静态门（路由 `check-routes.py`、捕获动作、video-pro-actions、conventions、localization 8903 键、targeted 291 areas 等）全部通过。
+- 新增定向 E2E（全部后台封闭实例、无前台/无授权弹窗）：`promotion-account-context` 26/26、`promotion-readiness` 26/26、`browser-campaign-capture` 24/24、`promotion-interaction-evidence` 32/32、`dpp-studio-trial` 26/26、`operations-loop` 15/15、`video-channel-export` 17/17、`image-memory-budget` 17/17、`office-pagination` 13/13。
+- 回归（改动面相关）：`markdown` 18/18、`pdf-export-pages` 5/5、`office-preservation` 18/18、`dpp-studio-preview` 22/22、`image-crop` 14/14、`image-export-integrity` 16/16、`video-parity` 17/17，以及 `promotion-*`（sessions/identity/accounts/setup/publication 等）全部通过。
+- 文档：`docs/BRIDGE.md` 增补 v0.9.35 路由；`docs/OFFICE-SUPPORT.md` 记录分页/fallback 边界；`CHANGELOG.md` `[Unreleased]` 写入九项交付说明；`Localizable.xcstrings` 三语补齐 64 个新增键。
+- 状态：**已实施、待用户明确说「发」**；未冻结、未创建 tag、未上传资产、未改官方安装版。发版按 `docs/VERSION-PLANNING.md` §4.2/§5 执行（本地稳定签名双架构 + 闸门回执）。

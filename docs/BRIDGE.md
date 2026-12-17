@@ -586,3 +586,34 @@ curl -s -X POST $B/whiteboard/export -d '{"format":"board","dir":"/tmp/out"}'
 ### 多平台编辑器草稿预演
 
 prepare回执新增bodyEditor。启用的DPP opsComposer可用context.opsBodyEditor=native|codemirror5及opsTitleRequired=true|false声明编辑器和标题要求；CM5必须是真实例wrapper，禁用包不授予访问权。填入后等待150ms重核目标、字段、身份与本地绑定，native排除CM5/CM6/Monaco内部输入；不证明服务器autosave或公开发布。详见[三平台接入报告](OPERATIONS-OTHER-PLATFORMS.md)与未验证现场模板。
+
+## v0.9.35 运营与创作新增面（速查）
+
+```bash
+B=http://127.0.0.1:8799
+# P-06 内容就绪预检（只读，零写入/零网络）
+curl -s -X POST $B/promotion/readiness -d '{"postID":"<uuid>","channelSlug":"x","checkAssets":true}'
+curl -s -X POST $B/promotion/readiness -d '{"title":"…","body":"…","platform":"X","evidenceRefs":["https://…"]}'
+# B-07 战役素材来源清单（仅本地文件；manifest + .bak；不抓远程 URL）
+curl -s "$B/promotion/campaign/assets?campaignID=<uuid>"
+curl -s -X POST $B/promotion/campaign/asset -d '{"campaignID":"<uuid>","sourcePath":"/tmp/a.png","sourceURL":"https://example.com/a.png","channelSlugs":["x"]}'
+# P-03 互动上下文/回复证据（fill:true 只填不发；replied 只是本地标记，永不 platformVerified）
+curl -s $B/promotion/state                          # interactions 含 contextAssessment/replyEvidence
+curl -s -X POST $B/promotion/interaction/reply -d '{"id":"<uuid>","fill":true,"accountID":"<uuid>","reply":"…"}'
+curl -s -X POST $B/promotion/interaction/reply -d '{"id":"<uuid>","status":"replied","evidenceKind":"manual"}'
+# F-05 Studio 动作计划/本地 fill-only 试跑
+curl -s -X POST $B/dpp/studio/action-plan -d '{"protocol":{…},"hosts":["example.com"],"host":"example.com","pageURL":"https://example.com/…","targets":{"#title":"visible"},"action":"opsCompose"}'
+curl -s -X POST $B/dpp/studio/action-trial -d '{"protocol":{…},"hosts":["example.com"],"action":"opsCompose"}'
+# W-08 每日运营循环（确定性、无模型）
+curl -s -X POST $B/promotion/competitor/source -d '{"action":"add","name":"Pricing","url":"https://example.com/pricing"}'
+curl -s $B/promotion/loop
+curl -s -X POST $B/promotion/loop/run -d '{"force":false}'
+curl -s -X POST $B/promotion/review -d '{"kind":"operationsLoop","action":"schedule"}'
+# V-07 渠道多画幅导出包 + 封面 + manifest
+curl -s -X POST $B/video/edit -d '{"action":"channelExport","directory":"/tmp/out","channels":["x","xiaohongshu"],"covers":true,"height":360}'
+# I-04 大图内存预算估算（只读，不分配像素、不改阈值）
+curl -s -X POST $B/image/memory-estimate -d '{"width":8000,"height":6000,"layers":3,"bitsPerComponent":16,"masks":1,"hasSelection":true}'
+# O-08 分页证据字段（Markdown PDF / 白板 PDF）
+curl -s -X POST $B/diag/office-markdown -d '{"path":"/tmp/a.md","output":"/tmp/a.pdf","format":"pdf"}'   # pagination/pages/avoidedSplits/splitCount
+curl -s -X POST $B/whiteboard/export -d '{"format":"pdf","dir":"/tmp/out"}'                                # 同上 + fallbackReason/complete/warnings
+```

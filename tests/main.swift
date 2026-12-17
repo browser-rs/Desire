@@ -36316,8 +36316,6 @@ do {
 // v0.9.35 新 Core 的 Result 测试辅助。
 protocol TestFailureCodeProviding { var code: String { get } }
 extension VideoChannelExportCore.ExportError: TestFailureCodeProviding {}
-extension ImageMemoryBudgetCore.BudgetError: TestFailureCodeProviding {}
-extension PrintPaginationCore.PaginationError: TestFailureCodeProviding {}
 extension Result where Failure: TestFailureCodeProviding {
     var failureCode: String? {
         if case .failure(let error) = self { return error.code }
@@ -36736,6 +36734,112 @@ do {
        let back = try? JSONDecoder().decode(OperationsRunCore.LastState.self, from: data) {
         check("W-08 run：状态持久化往返", back.dayKey == key && back.lastRun?.id == run.id)
     } else { check("W-08 run：状态持久化往返应成功", false) }
+}
+
+// ---------- 渠道多画幅导出 Core（v0.9.35 V-07） ----------
+
+do {
+    let x = VideoChannelExportCore.profile(for: "X")!
+    let xhs = VideoChannelExportCore.profile(for: "xiaohongshu")!
+    let square = VideoChannelExportCore.profile(for: "square")!
+    check("V-07 core：内置渠道映射与默认尺寸",
+          VideoChannelExportCore.profile(for: "juejin") != nil
+            && VideoChannelExportCore.profile(for: "v2ex") != nil
+            && VideoChannelExportCore.targetSize(profile: x, heightOverride: nil).width == 1920
+            && VideoChannelExportCore.targetSize(profile: x, heightOverride: nil).height == 1080
+            && VideoChannelExportCore.targetSize(profile: xhs, heightOverride: nil).width == 1080
+            && VideoChannelExportCore.targetSize(profile: xhs, heightOverride: nil).height == 1920
+            && VideoChannelExportCore.targetSize(profile: square, heightOverride: nil).width == 1080)
+    check("V-07 core：height 覆盖按短边缩放",
+          VideoChannelExportCore.targetSize(profile: x, heightOverride: 360).width == 640
+            && VideoChannelExportCore.targetSize(profile: x, heightOverride: 360).height == 360
+            && VideoChannelExportCore.targetSize(profile: xhs, heightOverride: 360).width == 360
+            && VideoChannelExportCore.targetSize(profile: xhs, heightOverride: 360).height == 640
+            && VideoChannelExportCore.targetSize(profile: square, heightOverride: 360).width == 360)
+    let covers = VideoChannelExportCore.defaultCoverTimes(duration: 10)
+    check("V-07 core：默认封面 15/50/85%",
+          covers.map(\.label) == ["15%", "50%", "85%"]
+            && abs(covers[0].time - 1.5) < 0.001 && abs(covers[1].time - 5.0) < 0.001
+            && abs(covers[2].time - 8.5) < 0.001)
+    check("V-07 core：封面关闭/越界时间拒绝",
+          (try? VideoChannelExportCore.coverRequests(duration: 10, covers: false, times: nil).get().count) == 0
+            && VideoChannelExportCore.coverRequests(duration: 10, covers: true, times: [-1]).failureCode == "invalid-cover-time"
+            && VideoChannelExportCore.coverRequests(duration: 10, covers: true, times: [11]).failureCode == "invalid-cover-time")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let planResult = VideoChannelExportCore.makePlan(
+        projectName: "Launch Demo", projectFingerprint: "fp", duration: 2.0,
+        presetName: "H.264 1080p", channels: ["X", "xiaohongshu"], covers: true,
+        times: [0.5, 1.5], heightOverride: 360, overwrite: false,
+        background: "#112233", now: now)
+    if case .success(let plan) = planResult {
+    check("V-07 core：plan 生成安全相对路径/渠道画幅/封面/设置",
+          plan.folderRelativePath.hasPrefix("ChannelExports/Launch-Demo-")
+            && plan.manifestRelativePath.hasSuffix("/manifest.json")
+            && plan.channels.count == 2
+            && plan.channels[0].width == 640 && plan.channels[0].height == 360
+            && plan.channels[1].width == 360 && plan.channels[1].height == 640
+            && plan.channels.allSatisfy { $0.background == "#112233" }
+            && plan.covers.count == 2
+            && plan.channels[0].coverRelativePaths.count == 2
+            && plan.channels.allSatisfy { v in
+                VideoChannelExportCore.sanitizedComponent(v.outputRelativePath, fallback: "") != ""
+                    && !v.outputRelativePath.hasPrefix("/") && !v.outputRelativePath.contains("..")
+            }, String(describing: plan))
+    check("V-07 core：错误码 invalid-channel/duplicate-channel/empty-timeline/output-exists",
+          VideoChannelExportCore.makePlan(projectName: "x", projectFingerprint: "f", duration: 2,
+              presetName: nil, channels: ["nope"], covers: false, times: nil,
+              heightOverride: nil, overwrite: false).failureCode == "invalid-channel"
+            && VideoChannelExportCore.makePlan(projectName: "x", projectFingerprint: "f", duration: 2,
+                presetName: nil, channels: ["x", "x"], covers: false, times: nil,
+                heightOverride: nil, overwrite: false).failureCode == "duplicate-channel"
+            && VideoChannelExportCore.makePlan(projectName: "x", projectFingerprint: "f", duration: 0,
+                presetName: nil, channels: ["x"], covers: false, times: nil,
+                heightOverride: nil, overwrite: false).failureCode == "empty-timeline"
+            && VideoChannelExportCore.makePlan(projectName: "Launch Demo", projectFingerprint: "fp", duration: 2,
+                presetName: nil, channels: ["X", "xiaohongshu"], covers: true, times: [0.5, 1.5],
+                heightOverride: 360, overwrite: false, background: "#112233",
+                existingPaths: ["\(plan.folderRelativePath)/\(plan.channels[0].outputRelativePath)"],
+                now: now).failureCode == "output-exists"
+            && VideoChannelExportCore.makePlan(projectName: "Launch Demo", projectFingerprint: "fp", duration: 2,
+                presetName: nil, channels: ["X", "xiaohongshu"], covers: true, times: [0.5, 1.5],
+                heightOverride: 360, overwrite: true, background: "#112233",
+                existingPaths: ["\(plan.folderRelativePath)/\(plan.channels[0].outputRelativePath)"],
+                now: now).failureCode == nil)
+    var record = VideoChannelExportCore.ManifestRecord(
+        channelSlug: "x", displayName: "X", width: 640, height: 360, duration: 2,
+        file: "x/a.mp4", sha256: String(repeating: "a", count: 64), byteCount: 100,
+        coverFiles: [.init(label: "50%", time: 1, path: "x/c.png", sha256: String(repeating: "b", count: 64))],
+        status: "done", errorCode: nil)
+    var manifest = VideoChannelExportCore.Manifest(
+        projectName: "Launch Demo", projectFingerprint: "fp", sourcePath: "/tmp/a.mp4",
+        canvasWidth: 640, canvasHeight: 360, frameRate: 30, duration: 2,
+        presetName: "H.264 1080p", startedAt: now, finishedAt: now.addingTimeInterval(1),
+        status: "done", records: [record], estimatedOutputs: 2,
+        projectChangedDuringRun: false, cancelled: false)
+    check("V-07 core：manifest 状态 done/failed/cancelled",
+          VideoChannelExportCore.manifestStatus(records: [record], cancelled: false) == "done"
+            && VideoChannelExportCore.manifestStatus(records: [
+                .init(channelSlug: "x", displayName: "X", width: 640, height: 360, duration: 2,
+                      file: "x/a.mp4", sha256: "", byteCount: 0, coverFiles: [], status: "failed",
+                      errorCode: "export-failed")], cancelled: false) == "failed"
+            && VideoChannelExportCore.manifestStatus(records: [record], cancelled: true) == "cancelled")
+    if let data = VideoChannelExportCore.encode(manifest),
+       case .success(let back) = VideoChannelExportCore.decode(data) {
+        check("V-07 core：manifest 编解码往返、bridge 摘要有哈希前缀",
+              back == manifest
+                && ((back.bridgeJSON["records"] as? [[String: Any]])?.first?["sha256"] as? String)?.count == 12)
+    } else { check("V-07 core：manifest 编解码往返应成功", false) }
+    check("V-07 core：坏 manifest/schema 拒绝",
+          VideoChannelExportCore.decode(Data("nope".utf8)).failureCode == "invalid-input"
+            && VideoChannelExportCore.decode(Data(#"{"schema":"bad","projectName":"x","projectFingerprint":"f","frameRate":30,"duration":1,"startedAt":0,"status":"done","records":[],"estimatedOutputs":0,"projectChangedDuringRun":false,"cancelled":false}"#.utf8)).failureCode == "invalid-input")
+    record.errorCode = "export-failed"
+    manifest.records = [record]
+    manifest.status = "failed"
+    check("V-07 core：failed 记录仍保留错误码可供清单读取",
+          manifest.bridgeJSON["status"] as? String == "failed")
+    } else {
+        check("V-07 core：makePlan 应成功", false)
+    }
 }
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

@@ -455,6 +455,8 @@ enum VideoProCommands {
                 return ["ok": true, "canUndo": store.canUndo]
             case "export":
                 return try await export(body, store: store)
+            case "channelexport":
+                return await VideoChannelExportService.run(body, store: store)
             case "parity":
                 return try await parityOp(body, store: store)
             case "exportanimation":
@@ -754,6 +756,7 @@ enum VideoProCommands {
         "subtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
         "recipe", "exportsegments", "exportanimation", "exportframes", "parity",
+        "channelexport",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。

@@ -3447,6 +3447,18 @@
           "timeout": 300
         }
       ]
+    },
+    "video-channel-export": {
+      "what": "渠道多画幅导出包：横竖画布/封面/ffprobe/manifest 哈希/.bak/错误码/源工程不变",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-channel-export-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

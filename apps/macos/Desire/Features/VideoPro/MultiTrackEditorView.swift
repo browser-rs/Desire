@@ -31,6 +31,7 @@ struct MultiTrackEditorView: View {
     /// 轨道混音方案面板（v0.9.30 ⑤-1）。
     @State private var showMixSnapshots = false
     @State private var showParity = false
+    @State private var showChannelExport = false
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
@@ -112,6 +113,9 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showMulticam) {
             MulticamSheet(store: store)
+        }
+        .sheet(isPresented: $showChannelExport) {
+            VideoChannelExportSheet(store: store)
         }
         .sheet(isPresented: $showParity) {
             VideoParitySheet(store: store)
@@ -1149,6 +1153,11 @@ struct MultiTrackEditorView: View {
                     }
                     .disabled(store.projectDuration <= 0)
                     .accessibilityIdentifier("video.export.frames")
+                    Button(String(localized: "Channel Export Pack…")) {
+                        showChannelExport = true
+                    }
+                    .disabled(store.projectDuration <= 0)
+                    .accessibilityIdentifier("video.export.channelPack")
                 } label: {
                     Label(presetSummary, systemImage: "slider.horizontal.3")
                 }

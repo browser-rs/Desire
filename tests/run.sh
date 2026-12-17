@@ -366,6 +366,7 @@ SOURCES=(
   apps/macos/Desire/Features/Promotion/InteractionEvidenceCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPStudioActionPlanCore.swift
   apps/macos/Desire/Features/Jobs/OperationsRunCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoChannelExportCore.swift
   apps/macos/Desire/Features/Promotion/CampaignAssetCatalogCore.swift
   apps/macos/Desire/Features/Agent/RoutingDecision.swift
   apps/macos/Desire/Features/Agent/Conversation.swift

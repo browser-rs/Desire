@@ -35757,6 +35757,119 @@ do {
                 .contains("x | y"))
 }
 
+// ---------- 成本明细含归档账本（v0.9.34 A-04 补） ----------
+
+do {
+    func price(_ model: String?) -> ModelPrice? {
+        model == "model-a" ? ModelPrice(inputPerMTok: 1, outputPerMTok: 2) : nil
+    }
+    var live = AgentMessage(role: .assistant, content: "live")
+    live.model = "model-a"
+    live.promptTokens = 100
+    live.completionTokens = 20
+    let ledger = UsageLedger(entries: [
+        UsageLedgerEntry(dayKey: "2026-12-17", model: "model-a",
+                         promptTokens: 1000, completionTokens: 200, calls: 2),
+        UsageLedgerEntry(dayKey: "2026-12-17", model: "model-b",
+                         promptTokens: 300, completionTokens: 30, calls: 1),
+        UsageLedgerEntry(dayKey: "2026-12-17",
+                         model: UsageLedgerCore.unattributedModelKey,
+                         promptTokens: 50, completionTokens: 5, calls: 1),
+    ])
+    let result = CostBreakdown.derive([live], ledger: ledger, price: price)
+    let archived = result.groups.filter { $0.category == "archived" }
+    let pricedGroup = archived.first { $0.model == "model-a" }
+    let unpricedGroup = archived.first { $0.model == "model-b" }
+    let orphanGroup = archived.first { $0.model == nil }
+    check("成本明细：归档账本独立成组且按模型拆分",
+          archived.count == 3 && pricedGroup?.promptTokens == 1000
+            && pricedGroup?.completionTokens == 200 && pricedGroup?.usd != nil
+            && unpricedGroup?.promptTokens == 300 && unpricedGroup?.usd == nil
+            && orphanGroup?.promptTokens == 50 && orphanGroup?.usd == nil,
+          "\(archived)")
+    check("成本明细：live + 归档顺序（main 在 archived 前）",
+          result.groups.map(\.category) == ["main", "archived", "archived", "archived"])
+    check("成本明细：合计含归档账本、knownUSD 与未定价模型",
+          result.usage.totalTokens == 1705 && result.usage.hasUnpriced
+            && result.usage.usd == nil && result.usage.knownUSD != nil
+            && result.usage.unpricedTokens == 385
+            && result.usage.unpricedModels == ["model-b", UsageLedgerCore.unattributedModelKey],
+          "\(result.usage)")
+}
+
+// ---------- 图像对象保持矩阵（v0.9.34 I-03 补） ----------
+
+do {
+    let m = ImageGeometryTransformCore.matrix()
+    check("保持矩阵：setCrop 对所有对象 preserved、flattenCrop 平移类 remapped、bake 声明烘焙",
+          m["setCrop"]?["text"] == "preserved" && m["setCrop"]?["vectorMask"] == "preserved"
+            && m["flattenCrop"]?["text"] == "remapped" && m["flattenCrop"]?["shape"] == "remapped"
+            && m["flattenCrop"]?["vectorMask"] == "remapped" && m["flattenCrop"]?["rasterMask"] == "remapped"
+            && m["bakeRotatedOrScaled"]?["text"] == "declared-baked"
+            && m["bakeRotatedOrScaled"]?["vectorMask"] == "preserved"
+            && m["projectSaveReload"]?["psdAdjustment"] == "preserved"
+            && m["exportCrop"]?["vectorMask"] == "preserved"
+            && m["flattenCrop"]?["psdAdjustment"] == "unsupported", "\(m)")
+}
+
+// ---------- 白板 .board 导入/合并（v0.9.34 O-06 补） ----------
+
+do {
+    let blockA = WhiteboardBlock(type: "note", content: "A")
+    let blockB = WhiteboardBlock(type: "note", content: "B")
+    let blockC = WhiteboardBlock(type: "note", content: "C")
+    let badBlock = WhiteboardBlock(type: "note", content: "   ")
+    let commentWhole = WhiteboardComment(text: "whole", author: "A")
+    let commentBound = WhiteboardComment(blockID: blockC.id, text: "bound", author: "B")
+    let commentOrphan = WhiteboardComment(blockID: UUID(), text: "orphan", author: "C")
+    let current = WhiteboardSpec(title: "Current", blocks: [blockA],
+                                 schemaVersion: nil, comments: [commentWhole])
+    var incoming = WhiteboardSpec(title: "Incoming", blocks: [blockB, blockC, badBlock],
+                                  schemaVersion: WhiteboardSpec.boardSchemaVersion,
+                                  comments: [commentWhole, commentBound, commentOrphan])
+    let append = WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .append,
+                                            maxBlocks: WhiteboardSpec.maxBlocks)
+    if case .success(let out) = append {
+        check("导入 append：保留现有块/标题，追加有效块，评论只带整板/新块并去重",
+              out.mode == .append && out.board.title == "Current"
+                && out.board.blocks.map(\.id) == [blockA.id, blockB.id, blockC.id]
+                && out.commentsPreserved == 1 && out.commentsSkipped == 2
+                && out.board.comments?.map(\.id) == [commentWhole.id, commentBound.id]
+                && out.skippedReasons.count == 2, "\(out)")
+    } else { check("导入 append：应成功", false) }
+    let blocked = WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .append,
+                                             maxBlocks: 2)
+    check("导入 append：超 maxBlocks 拒绝",
+          blocked == .failure(.tooManyBlocks(2)))
+    let emptyNew = WhiteboardImportCore.apply(current: WhiteboardSpec(), incoming: incoming,
+                                              mode: .new)
+    if case .success(let out) = emptyNew {
+        check("导入 new：空板整板导入保留标题/块/评论/schema",
+              out.board.title == "Incoming" && out.board.blocks.count == 3
+                && out.commentsPreserved == 3 && out.board.schemaVersion == WhiteboardSpec.boardSchemaVersion)
+    } else { check("导入 new：应成功", false) }
+    check("导入 new：非空当前板拒绝",
+          WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .new)
+            == .failure(.boardNotEmpty))
+    let replace = WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .replace)
+    if case .success(let out) = replace {
+        check("导入 replace：整板替换",
+              out.board.title == "Incoming" && out.board.blocks.count == 3
+                && out.commentsPreserved == 3)
+    } else { check("导入 replace：应成功", false) }
+    let decoded = WhiteboardImportCore.decode(Data(#"{"title":"x","blocks":[],"schemaVersion":"desire-board/99"}"#.utf8))
+    check("导入 decode：未知 schema 拒绝",
+          decoded == .failure(.unsupportedSchema("desire-board/99")))
+    let invalid = WhiteboardImportCore.decode(Data("not json".utf8))
+    check("导入 decode：坏 JSON → invalidFile", invalid == .failure(.invalidFile))
+    let mdComments = WhiteboardSpec(title: "T", blocks: [blockA],
+                                    comments: [commentWhole]).markdownExport(includeComments: true)
+    check("白板 Markdown 导出：includeComments 追加 Comments 节、默认不含",
+          mdComments.contains("## Comments") && mdComments.contains("whole")
+            && !WhiteboardSpec(title: "T", blocks: [blockA], comments: [commentWhole]).markdownExport()
+                .contains("## Comments"), mdComments)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

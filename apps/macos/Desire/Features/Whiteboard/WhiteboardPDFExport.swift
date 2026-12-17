@@ -20,10 +20,17 @@ enum WhiteboardPDFExport {
     }
 
     /// 导出 PDF 并如实返回渲染错误/高度截断（v0.9.34 O-06）。
-    static func pdfResult(board: WhiteboardSpec) async throws -> PDFResult {
+    static func pdfResult(board: WhiteboardSpec, includeComments: Bool = false) async throws -> PDFResult {
         let contentWidth = CGFloat(WhiteboardPDFLayout.contentWidth)
         var forRender = board
         forRender.title = ""   // 标题走元数据，不在画布重复
+        if includeComments, let comments = board.comments, !comments.isEmpty {
+            let body = WhiteboardComment.ordered(comments).map { comment in
+                "- **\(comment.author)**: \(comment.text)"
+            }.joined(separator: "\n")
+            forRender.blocks.append(WhiteboardBlock(type: WhiteboardBlock.Kind.note,
+                                                    title: "Comments", content: body))
+        }
         let rendered = try await BoardRenderService.shared.render(forRender, width: contentWidth)
         let warnings = rendered.errors
         let truncated = rendered.image.size.height >= 11_999

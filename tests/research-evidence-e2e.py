@@ -106,6 +106,11 @@ def main() -> int:
            (to_ex, len(after_rows) - before))
         bad_state = call("GET", "/research/briefs/state?id=not-a-uuid")
         ok("非法/未知 id 返回错误", "error" in bad_state, bad_state)
+        snap = call("GET", "/panel/snapshot?name=researchbriefevidence")
+        ok("researchbriefevidence 快照产出 PNG",
+           snap.get("width", 0) > 100 and snap.get("height", 0) > 100
+           and pathlib.Path(snap.get("path", "")).exists()
+           and pathlib.Path(snap.get("path", "")).stat().st_size > 1000, snap)
     finally:
         if brief_id:
             try:

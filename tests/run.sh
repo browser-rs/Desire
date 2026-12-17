@@ -394,6 +394,7 @@ SOURCES=(
   apps/macos/Desire/Features/Activity/ActivityCenter.swift
   apps/macos/Desire/Features/Settings/BackupArchive.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardSpec.swift
+  apps/macos/Desire/Features/Whiteboard/WhiteboardImportCore.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardComment.swift
   apps/macos/Desire/Features/Whiteboard/BoardGallery.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardPDFLayout.swift

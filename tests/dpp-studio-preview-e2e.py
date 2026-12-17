@@ -25,6 +25,7 @@ from e2e_guard import guard_single_dev_instance, instance_data_dir  # noqa: E402
 
 BASE = "http://127.0.0.1:8799"
 PORT = 8877
+TAB_INDEX = 0
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 checks = []
 
@@ -91,11 +92,11 @@ def js(code):
 
 
 def navigate(url):
-    call("POST", "/navigate", {"url": url, "index": 0})
+    call("POST", "/navigate", {"url": url, "index": TAB_INDEX})
     deadline = time.time() + 20
     while time.time() < deadline:
         ready = call("POST", "/execute", {
-            "js": "document.readyState + '|' + (location.href || '')", "index": 0}).get("result")
+            "js": "document.readyState + '|' + (location.href || '')", "index": TAB_INDEX}).get("result")
         if isinstance(ready, str) and ready.startswith("complete|" + url):
             return True
         time.sleep(0.25)
@@ -132,6 +133,10 @@ def main() -> int:
     thread.start()
     adapter = "e2e-studio-preview"
     created_adapter = False
+    global TAB_INDEX
+    opened_tab = call("POST", "/new-tab", {"url": "about:blank"})
+    if isinstance(opened_tab.get("index"), int):
+        TAB_INDEX = opened_tab["index"]
     try:
         ok("本地夹具服务启动并导航成功", navigate(f"http://127.0.0.1:{PORT}/"), "navigation failed")
         before_adapters = adapter_names()
@@ -279,6 +284,27 @@ def main() -> int:
            and hs_obj.get("w") == {"input": 0, "click": 0, "submit": 0, "change": 0}
            and hs_obj.get("k") == "keep-me", (highlighted, hs_obj))
 
+        # unsupported page (fresh blank tab without URL)
+        blank_tab = call("POST", "/new-tab", {})
+        blank_index = blank_tab.get("index")
+        unsupported = {}
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            unsupported = call("POST", "/dpp/studio/preview", {
+                "protocol": good_protocol(), "name": "good", "hosts": ["127.0.0.1"],
+                "pathPrefixes": ["/"]})
+            if unsupported.get("pageState") == "unsupported":
+                break
+            time.sleep(0.25)
+        ok("preview 不支持页（无 URL 新标签）→ pageState=unsupported、targets=[]、ok=true",
+           isinstance(blank_index, int)
+           and unsupported.get("ok") is True
+           and unsupported.get("pageState") == "unsupported"
+           and unsupported.get("targets") == []
+           and unsupported.get("protocolValid") is True, (blank_tab, unsupported))
+        if isinstance(blank_index, int):
+            call("POST", "/tabs/close", {"index": blank_index})
+
         # verifiedAt draft semantics
         remove = call("POST", "/dpp/adapters/remove", {"name": adapter})
         _ = remove
@@ -314,7 +340,7 @@ def main() -> int:
         except Exception:
             pass
         try:
-            navigate("about:blank")
+            call("POST", "/tabs/close", {"index": TAB_INDEX})
         except Exception:
             pass
         httpd.shutdown()

@@ -167,6 +167,25 @@ def main() -> int:
         ok("裁切后可继续编辑并导出 120×80", res3.get("ok") is True and png_size(target3) == (120, 80),
            (res3, png_size(target3)))
 
+        op_rows = s1.get("objectPreservation") or []
+        op_by_object = {}
+        for row in op_rows:
+            op_by_object.setdefault(row.get("object"), []).append(row)
+        matrix = s1.get("preservationMatrix") or {}
+        ok("桥 state 暴露 objectPreservation 逐层摘要与 preservationMatrix",
+           any(r.get("outcome") == "remapped" and r.get("operation") == "flattenCrop"
+               for r in op_by_object.get("text") or [])
+           and any(r.get("outcome") == "remapped" for r in op_by_object.get("shape") or [])
+           and any(r.get("outcome") == "remapped" for r in op_by_object.get("vectorMask") or [])
+           and any(r.get("outcome") == "remapped" for r in op_by_object.get("rasterMask") or [])
+           and (matrix.get("setCrop") or {}).get("text") == "preserved"
+           and (matrix.get("flattenCrop") or {}).get("rasterMask") == "remapped", (op_rows, matrix))
+        matrix_snap = call("GET", "/panel/snapshot?name=imageobjectmatrix")
+        ok("imageobjectmatrix 快照产出 PNG",
+           matrix_snap.get("width", 0) > 100 and matrix_snap.get("height", 0) > 100
+           and pathlib.Path(matrix_snap.get("path", "")).exists()
+           and pathlib.Path(matrix_snap.get("path", "")).stat().st_size > 1000, matrix_snap)
+
         # 工程保存/重开保持
         project = work / "keep.desimage"
         saved = edit(action="project", op="save", path=str(project))

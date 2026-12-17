@@ -17,6 +17,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+import uuid
 import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -140,6 +141,58 @@ def main() -> int:
         ok("白板 HTML：comments 可选附录包含评论且默认输出不含",
            "Comments" in wb_html and "please review" in wb_html, wb_html[-400:])
 
+        # 白板 .board/HTML/Markdown/PDF 导出回读（v0.9.34 O-06 补）
+        board_dir = work / "board-export"
+        board_exp = call("POST", "/whiteboard/export", {
+            "format": "board", "dir": str(board_dir)})
+        board_files = [pathlib.Path(f.get("path", "")) for f in board_exp.get("files") or []]
+        board_json = json.loads(board_files[0].read_text(encoding="utf-8")) if board_files and board_files[0].is_file() else {}
+        ok(".board 导出：含 schema/块 UUID/评论，可 JSON 回读",
+           board_exp.get("ok") is True
+           and (board_exp.get("files") or [{}])[0].get("name", "").endswith(".board")
+           and board_json.get("schemaVersion") == "desire-board/1"
+           and len(board_json.get("blocks") or []) == 2
+           and any(c.get("text") == "please review" for c in board_json.get("comments") or []),
+           (board_exp, board_json))
+        html_dir = work / "html-export"
+        html_exp = call("POST", "/whiteboard/export", {
+            "format": "html", "comments": True, "dir": str(html_dir)})
+        html_file = pathlib.Path((html_exp.get("files") or [{}])[0].get("path", ""))
+        exported_html = html_file.read_text(encoding="utf-8") if html_file.is_file() else ""
+        ok("HTML 导出（comments=1）：文件回读含可见标题/note/表格/评论",
+           html_exp.get("ok") is True and html_exp.get("commentsIncluded") is True
+           and "<h1>Fixture Board</h1>" in exported_html
+           and "<strong>bold</strong>" in exported_html
+           and "please review" in exported_html
+           and "<td></td>" in exported_html, (html_exp, exported_html[:200]))
+        md_dir = work / "md-export"
+        md_exp = call("POST", "/whiteboard/export", {
+            "format": "markdown", "comments": True, "dir": str(md_dir)})
+        md_file = pathlib.Path((md_exp.get("files") or [{}])[0].get("path", ""))
+        exported_md = md_file.read_text(encoding="utf-8") if md_file.is_file() else ""
+        md_plain_dir = work / "md-plain"
+        md_plain_exp = call("POST", "/whiteboard/export", {
+            "format": "markdown", "dir": str(md_plain_dir)})
+        md_plain_file = pathlib.Path((md_plain_exp.get("files") or [{}])[0].get("path", ""))
+        exported_md_plain = md_plain_file.read_text(encoding="utf-8") if md_plain_file.is_file() else ""
+        ok("Markdown 导出：标题/块/表格，comments 选项控制 Comments 节",
+           md_exp.get("ok") is True and exported_md.startswith("# Fixture Board")
+           and "Hello **bold**" in exported_md and "x \\| y" in exported_md
+           and "## Comments" in exported_md and "please review" in exported_md
+           and "## Comments" not in exported_md_plain, (exported_md, exported_md_plain))
+        pdf_dir = work / "pdf-export"
+        pdf_exp = call("POST", "/whiteboard/export", {
+            "format": "pdf", "comments": True, "dir": str(pdf_dir)})
+        pdf_file = pathlib.Path((pdf_exp.get("files") or [{}])[0].get("path", ""))
+        pdf_bytes = pdf_file.read_bytes() if pdf_file.is_file() else b""
+        ok("PDF 导出：有效 PDF、pages/complete/truncated/warnings 字段",
+           pdf_exp.get("ok") is True and pdf_bytes[:4] == b"%PDF"
+           and (pdf_exp.get("pages") or 0) >= 1
+           and isinstance(pdf_exp.get("complete"), bool)
+           and isinstance(pdf_exp.get("truncated"), bool)
+           and isinstance(pdf_exp.get("warnings"), list),
+           (pdf_exp, len(pdf_bytes)))
+
         # Agent whiteboard insert：不再整板替换
         chain = call("POST", "/diag/tool-chain", {"steps": [
             {"tool": "whiteboard", "args": {
@@ -163,6 +216,62 @@ def main() -> int:
         ok("Agent whiteboard insert 越界拒绝且不改板",
            len(after_bad) == 2 and "out of range" in str(bad_insert.get("text") or ""),
            (bad_insert.get("text"), after_bad))
+
+        # .board 导入桥（v0.9.34 O-06 补）：append 保留原块/评论并跳过无主评论
+        new_block_id = str(uuid.uuid4())
+        attached_id = str(uuid.uuid4())
+        orphan_id = str(uuid.uuid4())
+        created = (board_json.get("comments") or [{}])[0].get("createdAt", 0)
+        incoming = {
+            "title": "Imported Source",
+            "schemaVersion": "desire-board/1",
+            "blocks": [{"id": new_block_id, "type": "note", "content": "imported note"}],
+            "comments": [
+                {"id": attached_id, "blockID": new_block_id, "text": "attached",
+                 "author": "Tester", "createdAt": created},
+                {"id": str(uuid.uuid4()), "blockID": str(uuid.uuid4()), "text": "orphan",
+                 "author": "Tester", "createdAt": created},
+                {"id": orphan_id, "text": "whole incoming",
+                 "author": "Tester", "createdAt": created},
+            ],
+        }
+        imp = call("POST", "/whiteboard", {
+            "action": "import", "spec": incoming, "mode": "append"})
+        ok("桥 import append：新增 1 块、保留绑定/整板评论、跳过无主评论并报告",
+           imp.get("ok") is True and imp.get("mode") == "append"
+           and imp.get("blocksAdded") == 1 and imp.get("commentsPreserved") == 2
+           and imp.get("commentsSkipped") == 1 and imp.get("blockCount") == 3
+           and len(imp.get("skippedReasons") or []) == 1, imp)
+        board_dir2 = work / "board-export2"
+        bexp2 = call("POST", "/whiteboard/export", {
+            "format": "board", "dir": str(board_dir2)})
+        bfile2 = pathlib.Path((bexp2.get("files") or [{}])[0].get("path", ""))
+        bjson2 = json.loads(bfile2.read_text(encoding="utf-8")) if bfile2.is_file() else {}
+        b_blocks = bjson2.get("blocks") or []
+        ok("append 后 .board 回读：块顺序保持、评论包含整板+绑定、排除无主",
+           [b.get("content") for b in b_blocks] == ["zero", "one", "imported note"]
+           and b_blocks[2].get("id", "").lower() == new_block_id
+           and any(c.get("id", "").lower() == attached_id
+                   for c in bjson2.get("comments") or [])
+           and any(c.get("id", "").lower() == orphan_id
+                   for c in bjson2.get("comments") or [])
+           and not any(c.get("text") == "orphan" for c in bjson2.get("comments") or []),
+           bjson2)
+        new_reject = call("POST", "/whiteboard", {
+            "action": "import", "spec": incoming, "mode": "new"})
+        ok("桥 import new：当前板非空拒绝 board-not-empty",
+           new_reject.get("ok") is False and new_reject.get("code") == "board-not-empty",
+           new_reject)
+        bad_mode = call("POST", "/whiteboard", {
+            "action": "import", "spec": incoming, "mode": "weird"})
+        ok("桥 import：非法 mode → invalid-mode",
+           bad_mode.get("ok") is False and bad_mode.get("code") == "invalid-mode", bad_mode)
+        bad_schema = call("POST", "/whiteboard", {
+            "action": "import", "mode": "append",
+            "spec": {"title": "X", "blocks": [], "schemaVersion": "desire-board/99"}})
+        ok("桥 import：未知 schema 拒绝 unsupported-schema",
+           bad_schema.get("ok") is False and bad_schema.get("code") == "unsupported-schema",
+           bad_schema)
 
         # PPTX 导出产物
         pptx_dir = work / "pptx"

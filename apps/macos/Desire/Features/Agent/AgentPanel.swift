@@ -359,6 +359,7 @@ struct AgentPanel: View {
                 .popover(isPresented: $showCostDetails, arrowEdge: .bottom) {
                     CostBreakdownPopover(
                         breakdown: CostBreakdown.derive(store.messages,
+                                                        ledger: store.compactedUsage,
                                                         price: store.preference.usagePrice(for:)))
                 }
                 .help("本对话成本明细")

@@ -246,7 +246,7 @@ extension WhiteboardSpec {
 
     /// Markdown 导出（面板/桥共用）：mermaid/chart 围栏化、note/table 原文、
     /// image 内联 data URI（保真优先）。可贴进任何 Markdown 工具。
-    func markdownExport() -> String {
+    func markdownExport(includeComments: Bool = false) -> String {
         guard !blocks.isEmpty else { return "# \(title)\n\n（白板是空的）\n" }
         var out = ["# \(title)", ""]
         for (i, block) in blocks.enumerated() {
@@ -266,6 +266,14 @@ extension WhiteboardSpec {
                 out.append("![\(block.title ?? "image")](\(block.content))")
             default:
                 out.append(block.content)
+            }
+            out.append("")
+        }
+        if includeComments, let comments, !comments.isEmpty {
+            out.append("## Comments")
+            out.append("")
+            for comment in WhiteboardComment.ordered(comments) {
+                out.append("- **\(comment.author)**: \(comment.text)")
             }
             out.append("")
         }

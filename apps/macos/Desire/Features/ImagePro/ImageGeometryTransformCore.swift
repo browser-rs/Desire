@@ -30,6 +30,24 @@ nonisolated enum ImageGeometryTransformCore {
         }
     }
 
+    /// 全量保持矩阵（供桥 `state.preservationMatrix` 与 harness 真值表共享）。
+    /// 返回 operation → object → outcome；未声明组合为 `unsupported`。
+    static let matrixOperations = ["setCrop", "flattenCrop", "bakeRotatedOrScaled",
+                                   "projectSaveReload", "exportCrop"]
+    static let matrixObjects = ["text", "shape", "vectorMask", "rasterMask", "psdAdjustment"]
+
+    static func matrix() -> [String: [String: String]] {
+        var out: [String: [String: String]] = [:]
+        for op in matrixOperations {
+            var row: [String: String] = [:]
+            for obj in matrixObjects {
+                row[obj] = outcome(operation: op, object: obj).rawValue
+            }
+            out[op] = row
+        }
+        return out
+    }
+
     static func isValidCrop(_ rect: CGRect, canvas: CGSize) -> Bool {
         guard canvas.width >= 1, canvas.height >= 1,
               rect.width >= 1, rect.height >= 1,

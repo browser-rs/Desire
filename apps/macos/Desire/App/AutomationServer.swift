@@ -463,7 +463,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|videoparity|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1278,8 +1278,8 @@ final class AutomationServer {
         ep("POST", "/dpp/action-approvals/deny", "Deny a DPP page action for a host (v0.9.23 ⑩: persisted; checked before allow/site grants)", params: ["host:string", "action:string"], example: #"-d '{"host":"a.b","action":"submit"}'"#)
         ep("POST", "/dpp/action-approvals/revoke", "Revoke a DPP action approval/deny by id or host+action", params: ["id?:uuid", "host?:string", "action?:string"], example: #"-d '{"host":"a.b","action":"submit"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
-        ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
-        ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files or a minimal PPTX (format=pptx: note/table → text slides, diagrams → one image slide per block): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png|pptx", "perBlock?:bool", "width?:int (default 1280)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
+        ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | import (spec .board object/JSON, mode new|replace|append; v0.9.34 preserves comments and reports skipped) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "spec?:object|string (.board import)", "mode?:string (import: new|replace|append)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
+        ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files, a minimal PPTX, HTML, Markdown, PDF, or .board JSON (format=pptx: note/table → text slides, diagrams → one image slide per block): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png|pptx|html|markdown|pdf|board", "perBlock?:bool", "width?:int (default 1280)", "comments?:bool (include comments for html/markdown/pdf; 1/true)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
         ep("POST", "/creative/handoff", "Creative handoff (v0.8.91 item 10) — the same code path as the Send To menus: send an image file / the clipboard image / the current whiteboard to the image editor, the whiteboard, VideoPro or a pin", params: ["source:file|clipboard|whiteboard", "destination:imagePro|whiteboard|videoPro|pin|phone", "path?:string (source=file)", "url?:string (http(s) address — enables phone)", "title?:string", "mode?:whole|perBlock (whiteboard → VideoPro)", "motion?:bool (default true)", "dir?:string"], example: #"-d '{"source":"file","path":"/tmp/a.png","destination":"pin"}'"#)
         ep("GET", "/dpp/config", "Agent-side DPP config (enabled / promptHints / defaultEventMode / siteModes)", example: "…/dpp/config")
         ep("POST", "/dpp/config", "Set agent-side DPP config (omit fields to keep)", params: ["enabled?:bool", "promptHints?:bool", "defaultEventMode?:string(off|draft|auto)"], example: #"-d '{"enabled":true,"defaultEventMode":"auto"}'"#)
@@ -3085,6 +3085,51 @@ case ("GET", "/state"):
                     return try Self.json(["ok": true, "action": action,
                                           "commentCount": board.comments?.count ?? 0,
                                           "openCount": board.openCommentCount])
+                }
+                if action == "import" {
+                    let rawSpec = body["spec"]
+                    let data: Data
+                    if let dict = rawSpec as? [String: Any] {
+                        guard JSONSerialization.isValidJSONObject(dict),
+                              let encoded = try? JSONSerialization.data(withJSONObject: dict) else {
+                            return try Self.json(["ok": false, "code": "invalid-board-file",
+                                                  "error": "spec is not valid JSON"])
+                        }
+                        data = encoded
+                    } else if let text = rawSpec as? String {
+                        data = Data(text.utf8)
+                    } else {
+                        return try Self.json(["ok": false, "code": "invalid-board-file",
+                                              "error": "Missing spec object or .board JSON text"])
+                    }
+                    let incoming: WhiteboardSpec
+                    switch WhiteboardImportCore.decode(data) {
+                    case .success(let decoded):
+                        incoming = decoded
+                    case .failure(let failure):
+                        return try Self.json(["ok": false, "code": failure.code,
+                                              "error": failure.message])
+                    }
+                    let rawMode = Self.string(body, "mode") ?? "new"
+                    guard let mode = WhiteboardImportCore.Mode(rawValue: rawMode) else {
+                        return try Self.json(["ok": false, "code": "invalid-mode",
+                                              "error": "mode must be new | replace | append"])
+                    }
+                    let current = store.board(for: conversationID)
+                    switch WhiteboardImportCore.apply(current: current, incoming: incoming,
+                                                      mode: mode,
+                                                      maxBlocks: WhiteboardSpec.maxBlocks) {
+                    case .success(let outcome):
+                        store.set(outcome.board, conversationID: conversationID)
+                        var payload = outcome.bridgeJSON
+                        payload["ok"] = true
+                        payload["action"] = "import"
+                        payload["blockCount"] = outcome.board.blocks.count
+                        return try Self.json(payload)
+                    case .failure(let failure):
+                        return try Self.json(["ok": false, "code": failure.code,
+                                              "error": failure.message])
+                    }
                 }
                 guard var rawBlocks = body["blocks"] as? [[String: Any]], !rawBlocks.isEmpty else {
                     return try Self.json(["error": "Missing blocks array (action=render|append)"])
@@ -5231,7 +5276,9 @@ case ("GET", "/state"):
                     return try Self.json(["error": "no live agent session"])
                 }
                 let price = AppState.live?.aiPreference.usagePrice(for:) ?? { _ in nil }
-                let result = CostBreakdown.derive(session.messages, price: price)
+                let result = CostBreakdown.derive(session.messages,
+                                                  ledger: session.compactedUsage,
+                                                  price: price)
                 return try Self.json([
                     "groups": result.groups.map { group -> [String: Any] in
                         ["category": group.category,
@@ -5243,7 +5290,11 @@ case ("GET", "/state"):
                     },
                     "totalTokens": result.usage.totalTokens,
                     "usd": result.usage.usd.map { $0 as Any } ?? NSNull(),
+                    "knownUSD": result.usage.knownUSD.map { $0 as Any } ?? NSNull(),
                     "hasUnpriced": result.usage.hasUnpriced,
+                    "unpricedTokens": result.usage.unpricedTokens,
+                    "unpricedCalls": result.usage.unpricedCalls,
+                    "unpricedModels": result.usage.unpricedModels,
                 ])
             case ("GET", "/ai/routing"):
                 guard let pref = AppState.live?.aiPreference else { return try Self.json(["error": "preference not ready"]) }
@@ -9687,6 +9738,74 @@ case ("GET", "/state"):
     static func whiteboardExport(body: [String: Any]) async -> [String: Any] {
         let format = (Self.string(body, "format") ?? "png").lowercased()
         let board = handoffBoard(body)
+        let includeComments = (body["comments"] as? NSNumber)?.boolValue
+            ?? (body["comments"] as? Bool)
+            ?? (body["includeComments"] as? NSNumber)?.boolValue
+            ?? (body["includeComments"] as? Bool)
+            ?? false
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        if ["html", "markdown", "md", "pdf", "board"].contains(format) {
+            let dir = handoffDirectory(body) ?? StorageRoot.requiredDownloadsDirectory
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            switch format {
+            case "html":
+                let url = dir.appendingPathComponent("白板-\(stamp).html")
+                let html = WhiteboardHTMLExport.document(for: board,
+                                                         includeComments: includeComments)
+                guard (try? html.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+                    return ["error": "html write failed"]
+                }
+                return ["ok": true, "format": "html", "folder": dir.path, "count": 1,
+                        "commentsIncluded": includeComments,
+                        "files": [["index": 1, "path": url.path,
+                                   "name": url.lastPathComponent, "block": "board"]]]
+            case "markdown", "md":
+                let url = dir.appendingPathComponent("白板-\(stamp).md")
+                let text = board.markdownExport(includeComments: includeComments)
+                guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+                    return ["error": "markdown write failed"]
+                }
+                return ["ok": true, "format": "markdown", "folder": dir.path, "count": 1,
+                        "commentsIncluded": includeComments,
+                        "files": [["index": 1, "path": url.path,
+                                   "name": url.lastPathComponent, "block": "board"]]]
+            case "board":
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                guard let data = try? encoder.encode(board.shareable) else {
+                    return ["error": "board encode failed"]
+                }
+                let url = dir.appendingPathComponent("白板-\(stamp).board")
+                guard (try? data.write(to: url)) != nil else {
+                    return ["error": "board write failed"]
+                }
+                return ["ok": true, "format": "board", "folder": dir.path, "count": 1,
+                        "comments": board.comments?.count ?? 0,
+                        "schemaVersion": WhiteboardSpec.boardSchemaVersion,
+                        "files": [["index": 1, "path": url.path,
+                                   "name": url.lastPathComponent, "block": "board"]]]
+            default:
+                do {
+                    let result = try await WhiteboardPDFExport.pdfResult(
+                        board: board, includeComments: includeComments)
+                    let url = dir.appendingPathComponent("白板-\(stamp).pdf")
+                    guard (try? result.data.write(to: url)) != nil else {
+                        return ["error": "pdf write failed"]
+                    }
+                    return ["ok": true, "format": "pdf", "folder": dir.path, "count": 1,
+                            "commentsIncluded": includeComments,
+                            "pages": result.pages,
+                            "complete": result.complete,
+                            "truncated": result.truncated,
+                            "warnings": result.warnings,
+                            "files": [["index": 1, "path": url.path,
+                                       "name": url.lastPathComponent, "block": "board"]]]
+                } catch {
+                    return handoffError(error)
+                }
+            }
+        }
         if format == "pptx" {
             // 白板 → 可编辑演示稿（v0.9.3 件 7-2），与面板导出同一 writer。
             guard !board.blocks.isEmpty else { return ["error": "whiteboard is empty"] }
@@ -9703,7 +9822,7 @@ case ("GET", "/state"):
                                "block": "board"]]]
         }
         guard format == "png" else {
-            return ["error": "format must be png | pptx"]
+            return ["error": "format must be png | pptx | html | markdown | pdf | board"]
         }
         let perBlock = (body["perBlock"] as? NSNumber)?.boolValue ?? false
         let width = CGFloat((body["width"] as? NSNumber)?.doubleValue ?? 1280)
@@ -13141,6 +13260,33 @@ case ("GET", "/state"):
             return ["path": path, "snapshots": 2, "ignoredCount": 1,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "imageobjectmatrix" {
+            // 图像对象保持矩阵（v0.9.34 I-03 补）：固定行，离屏直拍。
+            let size = NSSize(width: max(360, width ?? 460), height: max(220, height ?? 240))
+            let host = NSHostingView(
+                rootView: AnyView(ImageObjectMatrixFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageobjectmatrix_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "imagetrim" {
             // 透明边裁切预览面板（v0.9.30 ⑥-1）：注入 changed 预览夹具。
             let space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -13217,6 +13363,33 @@ case ("GET", "/state"):
             return ["path": path, "sites": history.sites.count, "batches": history.batches.count,
                     "finished": history.finished, "failed": history.failed,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "researchbriefevidence" {
+            // 研究简报证据区（v0.9.34 W-05）：固定数据，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(420, height ?? 720))
+            let host = NSHostingView(
+                rootView: AnyView(ResearchBriefEvidenceFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_researchbriefevidence_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "videoparity" {
             let size = NSSize(width: max(520, width ?? 660), height: max(360, height ?? 520))

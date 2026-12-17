@@ -2598,6 +2598,9 @@ enum ImageEditorCommands {
             "originalAvailable": document.originalImage != nil && document.hasEdits,
             "previewing": document.previewAdjust != nil || document.previewFilter != nil,
             "layers": layers,
+            // 对象保持派生矩阵（v0.9.34 I-03 补）：逐层当前对象/操作/outcome + 全量矩阵。
+            "objectPreservation": objectPreservationRows(document),
+            "preservationMatrix": ImageGeometryTransformCore.matrix(),
             "frameSequenceCount": document.frameSequence?.count ?? 0,
             "frameDelayCount": document.frameDelays?.count ?? 0,
             "uniform": document.frameDelays == nil,
@@ -2613,6 +2616,31 @@ enum ImageEditorCommands {
                 ] as [String: Any]
             },
         ]
+    }
+
+    private static func objectPreservationRows(_ document: ImageEditorDocument) -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        for layer in document.layers {
+            let rotated = abs(layer.rotation) > 0.0001 || abs(layer.scale - 1) > 0.0001
+            let op = rotated ? "bakeRotatedOrScaled" : "flattenCrop"
+            func append(_ object: String, _ operation: String) {
+                let outcome = ImageGeometryTransformCore.outcome(operation: operation, object: object)
+                rows.append([
+                    "layerID": layer.id.uuidString,
+                    "layer": layer.name,
+                    "object": object,
+                    "operation": operation,
+                    "outcome": outcome.rawValue,
+                    "editable": outcome == .preserved || outcome == .remapped,
+                ])
+            }
+            if layer.textSpec != nil { append("text", op) }
+            if layer.shapeSpec != nil { append("shape", op) }
+            if layer.vectorMask != nil { append("vectorMask", op) }
+            if layer.hasMask { append("rasterMask", op) }
+            if layer.psdAdjustment != nil { append("psdAdjustment", "projectSaveReload") }
+        }
+        return rows
     }
 
     /// 2× 超分（v0.8.86 批 1）：EdgePreserve 用放大后的自身作尺寸引导、

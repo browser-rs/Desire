@@ -126,37 +126,37 @@ struct BoardGallerySheet: View {
         alert.messageText = "导入社区模板"
         alert.informativeText = spec.importSummary
             + (current.blocks.isEmpty ? "" : "\n\n当前白板已有 \(current.blocks.count) 块。")
+        let mode: WhiteboardImportCore.Mode?
         if current.blocks.isEmpty {
             alert.addButton(withTitle: "导入")
             alert.addButton(withTitle: "取消")
-            guard alert.runModal() == .alertFirstButtonReturn else { return false }
-            store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks,
-                                     schemaVersion: spec.schemaVersion, comments: spec.comments),
-                      conversationID: conversationID)
+            mode = alert.runModal() == .alertFirstButtonReturn ? .new : nil
         } else {
             alert.addButton(withTitle: "追加")
             alert.addButton(withTitle: "替换")
             alert.addButton(withTitle: "取消")
             let response = alert.runModal()
-            if response == .alertThirdButtonReturn { return false }
-            if response == .alertSecondButtonReturn {
-                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks,
-                                         schemaVersion: spec.schemaVersion, comments: spec.comments),
-                          conversationID: conversationID)
+            if response == .alertThirdButtonReturn {
+                mode = nil
+            } else if response == .alertSecondButtonReturn {
+                mode = .replace
             } else {
-                let addedIDs = Set(spec.blocks.map(\.id))
-                let incoming = (spec.comments ?? []).filter { comment in
-                    guard let blockID = comment.blockID else { return true }
-                    return addedIDs.contains(blockID)
-                }
-                var merged = current
-                if !spec.title.isEmpty { merged.title = spec.title }
-                merged.blocks.append(contentsOf: spec.blocks.filter(\.isValid))
-                let existingIDs = Set((merged.comments ?? []).map(\.id))
-                merged.comments = (merged.comments ?? []) + incoming.filter { !existingIDs.contains($0.id) }
-                store.set(merged, conversationID: conversationID)
+                mode = .append
             }
         }
-        return true
+        guard let mode else { return false }
+        switch WhiteboardImportCore.apply(current: current, incoming: spec, mode: mode) {
+        case .success(let outcome):
+            store.set(outcome.board, conversationID: conversationID)
+            if outcome.commentsSkipped > 0 {
+                statusText = "已导入「\(spec.title)」（\(spec.blocks.count) 块，评论保留 \(outcome.commentsPreserved) 跳过 \(outcome.commentsSkipped)）✓"
+            } else {
+                statusText = "已导入「\(spec.title)」（\(spec.blocks.count) 块）✓"
+            }
+            return true
+        case .failure(let failure):
+            statusText = "导入失败：\(failure.message)"
+            return false
+        }
     }
 }

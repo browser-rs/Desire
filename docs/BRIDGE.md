@@ -520,10 +520,17 @@ curl -s "$B/research/briefs/state?id=<uuid>"
 # V-01 VideoPro 导出等价抽帧+响度对照（默认对比最近成功导出；显式 destination 可对旧文件）
 curl -s -X POST $B/video/edit -d '{"action":"parity","maxMeanAbsDiff":6,"maxAudioDeltaDB":1}'
 curl -s -X POST $B/video/edit -d '{"action":"parity","destination":"/tmp/old.mp4","times":[0.5,1.0]}'
+
+# O-06 白板 .board 导入（new|replace|append）+ 多格式导出（html/markdown/pdf/board；comments=1）
+curl -s -X POST $B/whiteboard -d '{"action":"import","mode":"append","spec":{"title":"t","blocks":[]}}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"html","comments":true,"dir":"/tmp/out"}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"markdown","comments":true,"dir":"/tmp/out"}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"pdf","comments":true,"dir":"/tmp/out"}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"board","dir":"/tmp/out"}'
 ```
 
-快照：`syncfailures`、`dppstudiovalidation`、`dppstudiopreview`、`contextcompaction`、
-`archiverestore`、`videoparity`。
+快照：`syncfailures`、`dppstudiovalidation`、`dppstudiopreview`、`researchbriefevidence`、
+`contextcompaction`、`archiverestore`、`imageobjectmatrix`、`videoparity`。
 
 ## 注意事项
 

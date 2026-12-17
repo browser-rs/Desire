@@ -86,6 +86,21 @@ def main() -> int:
            and cost.get("unpricedCalls") == 1
            and cost.get("unpricedModels") == ["noprice-model"], cost)
 
+        breakdown = call("GET", "/agent/cost-breakdown")
+        bd_groups = breakdown.get("groups") or []
+        archived_groups = [g for g in bd_groups if g.get("category") == "archived"]
+        main_groups = [g for g in bd_groups if g.get("category") == "main"]
+        ok("成本明细：归档账本独立成 archived 组，live 主组与合计含账本",
+           len(archived_groups) == 1
+           and archived_groups[0].get("model") == "priced-model"
+           and archived_groups[0].get("promptTokens") == 4000
+           and archived_groups[0].get("completionTokens") == 400
+           and archived_groups[0].get("usd") is not None
+           and any(g.get("model") == "noprice-model" and g.get("usd") is None for g in main_groups)
+           and breakdown.get("totalTokens") == 5500
+           and breakdown.get("hasUnpriced") is True
+           and (breakdown.get("knownUSD") or 0) > 0, breakdown)
+
         archive = call("GET", "/agent/archive")
         preview = archive.get("preview") or {}
         ok("/agent/archive 带 fit 预览：装得下 3 条、为预算省略 1 条、保留摘要备注",
@@ -153,6 +168,15 @@ def main() -> int:
            and forced.get("archiveRemoved") is True, forced)
         ctx3 = call("GET", "/agent/context")
         stats_after = call("GET", "/agent/stats")
+        breakdown_after = call("GET", "/agent/cost-breakdown")
+        bd_after_groups = breakdown_after.get("groups") or []
+        ok("全恢复后成本明细：archived 组消失，live 组恢复计价，合计仍 5500",
+           all(g.get("category") != "archived" for g in bd_after_groups)
+           and any(g.get("model") == "priced-model" for g in bd_after_groups)
+           and breakdown_after.get("totalTokens") == 5500
+           and (breakdown_after.get("knownUSD") or 0)
+               == (breakdown.get("knownUSD") or 0), breakdown_after)
+
         ok("全恢复后：归档 0、用量仍 5500、knownUSD 不变、无账本残留",
            (ctx3.get("archive") or {}).get("count") == 0
            and stats_after.get("totalTokens") == 5500

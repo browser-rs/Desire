@@ -107,6 +107,9 @@ def main() -> int:
         download_id = item.get("id")
         first_bytes = item.get("bytes") or 0
         ok("已有实际进度（不是 0 字节占位）", first_bytes > 0, str(first_bytes))
+        ok("活动 WebKit 下载如实显示 transferring，不误标为已暂停",
+           item.get("paused") is False and item.get("recoveryPhase") == "transferring",
+           str(item))
 
         # 切走：修复前 Coordinator 会被拆掉，进度与完成回调从此丢失。
         switched = call("POST", "/new-tab", {"url": "about:blank"})

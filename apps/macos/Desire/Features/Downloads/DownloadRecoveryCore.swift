@@ -112,7 +112,9 @@ nonisolated enum DownloadRecoveryCore {
                                  resumableAfterRestart: canResumeAfterRestart(f),
                                  canResume: true)
         }
-        if f.hasActiveTask {
+        // WebKit (WKDownload) 没有放进 activeTasks，但在 `hasResumeAction`
+        // 为真时存在活的传输控制器；静默/恢复后的元数据行才没有 resumeAction。
+        if f.hasActiveTask || f.hasResumeAction {
             return RecoveryState(phase: .transferring,
                                  keepsPartialBytes: f.downloadedBytes > 0,
                                  resumableAfterRestart: canResumeAfterRestart(f),

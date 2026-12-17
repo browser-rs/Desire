@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Fixed
+
+- **WebKit 下载进行中误显示“已暂停”（v0.9.37 修复）**：`DownloadRecoveryCore` 未把只有 `resumeAction` 的活动 WebKit 下载（不进入 URLSession `activeTasks`/Rust 字典）视为在跑，导致文件正常下载时面板显示“已暂停 — 无续传断点；恢复将从头开始”且进度条误用强调色；现只要存在活动 `resumeAction` 或 `hasActiveTask` 即归为 `transferring`，暂停/恢复真实断点判定不变。新增 harness 用例与 `download-tab-switch` E2E 断言；下载相关定向回归全过。
+
 ### Added
 
 - **运营周报冻结与可交付证据包（v0.9.37 P-09，P0 旗舰）**：新增 Foundation-only `PromotionReportArchiveCore` 与 `PromotionReportArchiveService`，按 1–90 天周期冻结本机不可变周报快照（Markdown 与内容 SHA-256、摘要、指标口径覆盖行），落盘后回读校验；导出生成 `report.md`、`report.json`、`manifest.json`（逐文件字节/SHA-256）于临时目录校验后原子移入，拒绝覆盖已有目标；新增 `POST /promotion/reports/freeze`、`GET /promotion/reports`、`GET /promotion/reports/detail`、`POST /promotion/reports/export`、`POST /promotion/reports/delete`，运营页入口/Sheet 与 `promotionreportsnapshot` 快照；`promotion-report-snapshot` E2E。

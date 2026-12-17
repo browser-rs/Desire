@@ -1000,8 +1000,13 @@ Actions: create-forms ✖ pdf-signed · flatten-forms ✖ pdf-signed · ocr ✓
 
 ### 15.3 验证结果
 
-- **Harness/静态闸门**：`bash tests/run.sh` **8554/0**；本地化覆盖 **9113** 键三语齐全、格式串 0 问题、What's New 43 条最新 **0.9.37**、路由/约定/定向登记（308 areas）/忽略规则/process contract 全过。
-- **Debug 构建**：arm64 Debug **clean build**（固定 DerivedData、`CODE_SIGNING_ALLOWED=NO`；测试前 adhoc 重签）**BUILD SUCCEEDED**，0 条代码编译警告（`grep warning:` 零命中）。
+- **Harness/静态闸门**：`bash tests/run.sh` **8555/0**；本地化覆盖 **9113** 键三语齐全、格式串 0 问题、What's New 43 条最新 **0.9.37**、路由/约定/定向登记（308 areas）/忽略规则/process contract 全过。
+- **Debug 构建**：arm64 Debug **clean build**（固定 DerivedData、`CODE_SIGNING_ALLOWED=NO`；测试前 adhoc 重签）**BUILD SUCCEEDED**，0 条代码编译警告（`grep warning:` 零命中）；后续 WebKit 下载状态修复后增量构建通过（0 error/warning）。
 - **新增定向 E2E（扩展后计数）**：P-09 `promotion-report-snapshot` **16/16**、P-08 `promotion-competitor-history` **12/12**、B-08 `extension-optional-permissions` **14/14**、A-08 `skill-import-preflight` **17/17**、F-08 `dpp-studio-receipt-history` **12/12**、W-09 `resident-queue-control` **14/14**、V-09 `video-delivery-verify` **14/14**、I-08 `image-project-save` **16/16**、O-10 `pdf-preflight` **16/16**；全部后台封闭实例自动运行。
 - **回归批（41 个相关 area）**：`promotion-*`（metrics-provenance/readiness/interaction-evidence/publication/accounts、sync-promotion、operations-loop）、`extension-*`（capability/options/commands/event-queue、plugin-permissions）、`skill-*`（skill-history/skill-contract/sync-skills）、`dpp-studio-*`（execution/trial/preview、dpp-forms）、`resident*`（resident-queue/resident-queue-takeover/resident/resident-unknown-recovery/task-triggers）、`video-*`（channel-export/delivery-sidecars/parity/export-diagnosis）、`image-*`（project-collect/object-preservation/crop/export-integrity）、`office-preflight`/`pdf-*`（compare/visual-compare/redaction-verify/security/ocr/form-controls/form-create/form-flatten）。同一实例批次 39/41 通过；`resident` 与 `pdf-form-create` 因前序 area 留下 resident specs/活动 PDF 标签在共享实例中失败，单独在全新封闭实例复跑分别 **13/13**、**15/15** 通过（非本版功能回归）。
 - **边界/跳过**：未跑真实平台 L3/L4、不发真实网络/平台动作；`release-gates.sh`/`release.sh` 未运行（按约定等用户「发」）；未触碰 `/Applications/Desire.app`，未改用户偏好/档案。
+
+
+### 15.4 补充修复（2026-12-18）
+
+- **WebKit 下载活动状态误报为已暂停**：用户反馈下载文件正常落盘，但面板显示「已暂停 — 无续传断点；恢复将从头开始 67%」且进度条为强调色。根因是活动 `WKDownload` 不在 `activeTasks`/`rustDownloads` 中，`DownloadRecoveryCore` 只认 `hasActiveTask`，把「state=inProgress、isPaused=false、hasResumeAction=true」的在跑行落入 `pausedRestartRequired`；`DownloadPanel` 因此显示暂停文案、进度条却走 `appAccent`。修复：存在活动 `resumeAction` 或 `hasActiveTask` 的在跑行归为 `transferring`（不改变暂停/断点/恢复语义）。新增 harness 用例与 `download-tab-switch` E2E 断言；harness **8555/0**，定向回归 `download-tab-switch` 8/8、`download-recovery` 14/14、`download-resume` 8/8（新封闭实例单跑，`download-recovery` 会把 `rustEngineDisabled` 留在同实例）、`download-queue` 7/7 + `download-queue-restart` 8/8 全过。文件本身正常，属显示状态修正。

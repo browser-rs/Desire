@@ -34292,6 +34292,11 @@ func testDownloadRecoveryCore() {
     check("下载恢复：暂停但进程内任务仍挂起 -> session-only",
           suspended.phase == .pausedSessionOnly && !suspended.resumableAfterRestart,
           "\(suspended)")
+    let webKitActive = eval(facts(state: "inProgress", paused: false, action: true, bytes: 100))
+    check("下载恢复：WebKit/活动控制器在跑 -> transferring 不误标暂停",
+          webKitActive.phase == .transferring && webKitActive.keepsPartialBytes
+              && !webKitActive.canResume && !webKitActive.resumableAfterRestart,
+          "\(webKitActive)")
     let completed = eval(facts(state: "completed", bytes: 1000))
     let failed = eval(facts(state: "failed", bytes: 100))
     check("下载恢复：完成/失败终态不提供恢复",

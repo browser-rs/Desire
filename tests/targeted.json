@@ -3591,6 +3591,18 @@
           "timeout": 240
         }
       ]
+    },
+    "promotion-competitor-history": {
+      "what": "竞品变化历史：baseline/unchanged/changed 真值、摘录截断、限长/去重/源删除清历史/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-competitor-history-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

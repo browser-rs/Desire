@@ -1269,6 +1269,8 @@ final class AutomationServer {
         ep("POST", "/promotion/readiness", "Read-only content readiness report (blockers/warnings/fingerprint): by postID or inline title/body; optional channelSlug/checkAssets/campaignID; zero writes/network", params: ["postID?:uuid", "title?:string", "body?:string", "platform?:string", "url?:string", "evidenceRefs?:[string]", "channelSlug?:string", "checkAssets?:bool", "campaignID?:uuid"], example: #"-d '{"postID":"<uuid>","channelSlug":"x","checkAssets":true}'"#)
         ep("GET", "/promotion/loop", "Daily operations loop state: scheduled/isRunning/dayKey/last run step outcomes (IDs/status/codes/counts only, no page text)", example: "…/promotion/loop")
         ep("POST", "/promotion/competitor/source", "Add/remove/toggle a competitor monitoring source (URL + name; used by deterministic operations loop)", params: ["action:add|remove|toggle", "name?:string", "url?:string", "note?:string", "id?:uuid", "enabled?:bool"], example: #"-d '{"action":"add","name":"Market","url":"https://example.com/pricing"}'"#)
+        ep("POST", "/promotion/competitor/check", "Run a read-only competitor check now and append a local change-history record (baseline/unchanged/changed; no full page text returned)", params: ["id:uuid", "accountID?:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("GET", "/promotion/competitor/history", "Local competitor change history (bounded summaries/excerpts; not synced) for a source", params: ["sourceID:uuid"], example: "…/promotion/competitor/history?sourceID=<uuid>")
         ep("POST", "/promotion/loop/run", "Run deterministic daily operations loop now (mention scan/competitor check/attribution/todo collect); same-day completed steps skipped unless force=true", params: ["force?:bool", "trigger?:manual|force|scheduled"], example: #"-d '{"force":false}'"#)
         ep("POST", "/promotion/metrics", "Record engagement metrics for a post by id or published URL, with optional provenance (sourceKind/sourceLabel/observedAt/windowStart/windowEnd/note); returns metrics provenance and growth comparison", params: ["idOrURL:string", "views?:int", "likes?:int", "comments?:int", "sourceKind?:manual|csv|dpp|api", "sourceLabel?:string", "observedAt?:date(number|ISO8601|yyyy-MM-dd)", "windowStart?:date", "windowEnd?:date", "note?:string"], example: #"-d '{"idOrURL":"https://…","views":320,"likes":12,"sourceKind":"manual","windowStart":"2026-12-10","windowEnd":"2026-12-17"}'"#)
         ep("POST", "/promotion/metrics/import", "Preview or apply CSV/TSV platform metrics import with provenance columns; dry-run by default, atomic row validation, no network", params: ["text:string", "apply?:bool"], example: #"-d '{"text":"url,views,likes,date,source\nhttps://…,320,12,2026-12-17,csv","apply":false}'"#)
@@ -2792,6 +2794,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionReadiness(body))
             case ("POST", "/promotion/competitor/source"):
                 return try Self.json(Self.promotionCompetitorSourceAction(body))
+            case ("POST", "/promotion/competitor/check"):
+                return try Self.json(await Self.promotionCompetitorCheck(body))
+            case ("GET", "/promotion/competitor/history"):
+                return try Self.json(Self.promotionCompetitorHistory(query))
             case ("GET", "/promotion/loop"):
                 return try Self.json(Self.promotionLoopState())
             case ("POST", "/promotion/loop/run"):
@@ -13784,6 +13790,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_officepreflight_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "competitorhistory" {
+            // 竞品变化历史（v0.9.37 P-08）：固定四态 fixture 在 init 备好，离屏直拍。
+            let size = NSSize(width: max(560, width ?? 760), height: max(380, height ?? 480))
+            let host = NSHostingView(
+                rootView: AnyView(CompetitorHistoryFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_competitorhistory_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

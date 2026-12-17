@@ -824,6 +824,42 @@ extension AutomationServer {
         }
     }
 
+    static func promotionCompetitorCheck(_ body: [String: Any]) async -> [String: Any] {
+        guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        guard let source = PromotionStore.shared.competitorSource(id: id) else {
+            return ["ok": false, "code": "source-not-found", "error": "Error: source-not-found"]
+        }
+        var accountID: UUID?
+        if let rawAccount = Self.string(body, "accountID"), !rawAccount.isEmpty {
+            guard let parsed = UUID(uuidString: rawAccount) else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            accountID = parsed
+        }
+        guard let result = await PromotionCompetitorChecker.check(
+            source: source, accountID: accountID) else {
+            return ["ok": false, "code": "check-failed", "error": "Error: check-failed"]
+        }
+        return ["ok": true, "id": id.uuidString, "changed": result.changed,
+                "summary": result.summary, "lines": result.lines,
+                "usedView": result.usedView,
+                "historyCount": PromotionStore.shared.history(for: id).count]
+    }
+
+    static func promotionCompetitorHistory(_ query: [String: String]) -> [String: Any] {
+        guard let raw = query["sourceID"], let id = UUID(uuidString: raw) else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        guard let source = PromotionStore.shared.competitorSource(id: id) else {
+            return ["ok": false, "code": "source-not-found", "error": "Error: source-not-found"]
+        }
+        let entries = PromotionStore.shared.history(for: id)
+        return ["ok": true, "sourceID": id.uuidString, "name": source.name,
+                "count": entries.count, "entries": entries.map(\.bridgeJSON)]
+    }
+
     static func promotionLoopState() -> [String: Any] {
         OperationsLoop.shared.bridgeState()
     }

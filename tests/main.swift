@@ -37803,6 +37803,73 @@ do {
           large.failureCode == "snapshot-too-large")
 }
 
+// ---------- 竞品变化历史（v0.9.37 P-08） ----------
+
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let longLine = String(repeating: "x", count: 300)
+    let rawAdded = (0..<25).map { "added line \($0)" } + [longLine, longLine]
+    let rawRemoved = ["removed one", "removed two", "removed one"]
+    let record = CompetitorHistoryCore.record(
+        kind: .changed, url: "https://example.com/pricing",
+        contentHash: String(repeating: "a", count: 64), totalLines: 42,
+        summary: "+ line", added: rawAdded, removed: rawRemoved,
+        usedView: true, checkedAt: now)
+    check("P-08 core：change record 保留完整计数并截断摘录",
+          record.addedCount == rawAdded.count && record.removedCount == rawRemoved.count
+            && record.added.count == CompetitorHistoryCore.maxExcerptLines
+            && record.added.allSatisfy { $0.count <= CompetitorHistoryCore.maxLineChars }
+            && record.removed == ["removed one", "removed two"]
+            && record.truncated
+            && record.bridgeJSON["kind"] as? String == "changed")
+    var history: [CompetitorHistoryCore.ChangeRecord] = []
+    for i in 0..<(CompetitorHistoryCore.maxEntriesPerSource + 5) {
+        let entry = CompetitorHistoryCore.record(
+            kind: i == 0 ? .baseline : (i % 2 == 0 ? .changed : .unchanged),
+            url: "https://example.com/pricing", contentHash: "\(i)",
+            totalLines: 10 + i, summary: i == 0 ? "first" : "", added: [], removed: [],
+            usedView: false, checkedAt: now.addingTimeInterval(Double(i)))
+        history = CompetitorHistoryCore.append(entry, to: history)
+    }
+    check("P-08 core：历史按最新在前且上限 40",
+          history.count == CompetitorHistoryCore.maxEntriesPerSource
+            && history.first?.totalLines == 10 + CompetitorHistoryCore.maxEntriesPerSource + 4
+            && history.last?.totalLines == 15)
+    let encodedHistory = [UUID(): history]
+    if let data = CompetitorHistoryCore.encode(encodedHistory),
+       let decoded = CompetitorHistoryCore.decode(data) {
+        let anyKey = decoded.keys.first
+        let decodedHistory = anyKey.flatMap { decoded[$0] }
+        check("P-08 core：历史文件编解码往返",
+              decoded.count == 1 && decodedHistory?.count == history.count
+                && decodedHistory?.first?.id == history.first?.id)
+    } else { check("P-08 core：历史编码应成功", false) }
+    let source = PromotionCompetitorSource(
+        name: "Market", url: "https://example.com/pricing",
+        lastCheckedAt: now, lastChangeAt: now.addingTimeInterval(-10),
+        lastSnapshot: "a\nb", lastChangeSummary: "+ pricing 21")
+    let migrated = CompetitorHistoryCore.migrated(from: source)
+    check("P-08 core：旧 source 迁移为一条 legacy 记录且不伪造 hash/摘录",
+          migrated.count == 1
+            && migrated[0].legacy == true
+            && migrated[0].kind == .changed
+            && migrated[0].contentHash.isEmpty
+            && migrated[0].added.isEmpty && migrated[0].removed.isEmpty
+            && migrated[0].addedCount == 0 && migrated[0].removedCount == 0
+            && migrated[0].summary == "+ pricing 21"
+            && migrated[0].checkedAt == now)
+    let blankSource = PromotionCompetitorSource(name: "Blank", url: "https://example.com/blank")
+    check("P-08 core：无检查过的来源不迁移", CompetitorHistoryCore.migrated(from: blankSource).isEmpty)
+    let baseline = CompetitorHistoryCore.record(
+        kind: .baseline, url: "https://example.com/pricing", contentHash: "h",
+        totalLines: 42, summary: "First snapshot (42 lines)", added: [], removed: [],
+        usedView: true, checkedAt: now)
+    check("P-08 core：baseline 不标记 legacy，bridge JSON 含字段",
+          baseline.legacy == nil && baseline.kind == .baseline
+            && baseline.bridgeJSON["kind"] as? String == "baseline"
+            && baseline.bridgeJSON["usedView"] as? Bool == true)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

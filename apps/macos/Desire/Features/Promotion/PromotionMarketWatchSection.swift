@@ -10,6 +10,7 @@ struct PromotionMarketWatchSection: View {
 
     @State private var adding = false
     @State private var editing: PromotionCompetitorSource?
+    @State private var historySource: PromotionCompetitorSource?
     @State private var checking: Set<UUID> = []
     @State private var message: String?
 
@@ -49,6 +50,9 @@ struct PromotionMarketWatchSection: View {
         .sheet(item: $editing) { source in
             PromotionCompetitorEditorSheet(source: source)
         }
+        .sheet(item: $historySource) { source in
+            CompetitorHistorySheet(source: source)
+        }
     }
 
     private func sourceRow(_ source: PromotionCompetitorSource) -> some View {
@@ -86,6 +90,13 @@ struct PromotionMarketWatchSection: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(!source.isEnabled || checking.contains(source.id))
+                Button(String(localized: "History (\(store.history(for: source.id).count))")) {
+                    historySource = source
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10))
+                .foregroundStyle(appAccent)
+                .accessibilityIdentifier("promotion.competitor.history.open.\(source.id.uuidString)")
                 Button(String(localized: "Edit")) { editing = source }
                     .buttonStyle(.plain)
                     .font(.system(size: 10))

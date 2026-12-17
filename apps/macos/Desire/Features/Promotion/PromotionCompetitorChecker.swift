@@ -13,6 +13,8 @@ enum PromotionCompetitorChecker {
         let lines: Int
         let url: String
         var code: String? = nil
+        var added: [String] = []
+        var removed: [String] = []
     }
 
     static func check(source: PromotionCompetitorSource, accountID: UUID? = nil) async -> Result? {
@@ -72,11 +74,12 @@ enum PromotionCompetitorChecker {
         }
         PromotionStore.shared.recordCompetitorCheck(
             source.id, snapshot: normalized,
-            changed: diff.changed, summary: diff.summary)
+            changed: diff.changed, summary: diff.summary,
+            added: diff.added, removed: diff.removed, usedView: usedView)
         return Result(changed: diff.changed, summary: diff.summary,
                       usedView: usedView,
                       lines: normalized.split(separator: "\n").count,
-                      url: source.url)
+                      url: source.url, added: diff.added, removed: diff.removed)
     }
 
     private static func waitReady(_ webView: WKWebView,

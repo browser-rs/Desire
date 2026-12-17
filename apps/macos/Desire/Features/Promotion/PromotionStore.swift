@@ -26,6 +26,9 @@ final class PromotionStore: ObservableObject {
     @Published private(set) var experiments: [PromotionExperiment] = []
     /// 竞品/市场监测来源（v0.8.3）。
     @Published private(set) var competitorSources: [PromotionCompetitorSource] = []
+    /// 竞品变化历史（v0.9.37 P-08）：本地文件，不进 promotion 同步。
+    @Published private(set) var competitorHistory: [UUID: [CompetitorHistoryCore.ChangeRecord]] = [:]
+    @Published private(set) var competitorHistoryWarning: String?
     /// 同步 tombstone：实体 UUID → 删除时刻（v0.9.0 同步域）。
     /// v0.8.95 件 1：落盘（`promotion.deletions`）并在加载时按统一口径裁剪。
     @Published private(set) var pendingDeletions: [String: Date] = [:]
@@ -52,6 +55,18 @@ final class PromotionStore: ObservableObject {
         experiments = DiskStore.load([PromotionExperiment].self, key: Self.experimentsKey) ?? []
         competitorSources = DiskStore.load([PromotionCompetitorSource].self,
                                            key: Self.competitorSourcesKey) ?? []
+        let history = CompetitorHistoryStorage.load()
+        competitorHistory = history.entries
+        competitorHistoryWarning = history.warning
+        var seeded = false
+        for source in competitorSources where competitorHistory[source.id] == nil {
+            let migrated = CompetitorHistoryCore.migrated(from: source)
+            if !migrated.isEmpty {
+                competitorHistory[source.id] = migrated
+                seeded = true
+            }
+        }
+        if seeded { _ = CompetitorHistoryStorage.save(competitorHistory) }
         let tombstones = DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:]
         pendingDeletions = SyncRetention.prune(tombstones, domain: SyncDomain.promotion.rawValue).kept
     }
@@ -734,8 +749,13 @@ final class PromotionStore: ObservableObject {
         }
         if let url {
             let clean = url.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let parsed = URL(string: clean), parsed.scheme == "http" || parsed.scheme == "https" {
+            if let parsed = URL(string: clean), parsed.scheme == "http" || parsed.scheme == "https",
+               parsed.absoluteString != competitorSources[idx].url {
                 competitorSources[idx].url = clean
+                // URL 变了以后不能拿旧站点的快照做 diff：清 last 快照，下次检查记新 baseline。
+                competitorSources[idx].lastSnapshot = nil
+                competitorSources[idx].lastChangeSummary = nil
+                competitorSources[idx].lastChangeAt = nil
             }
         }
         if let note { competitorSources[idx].note = note }
@@ -748,6 +768,9 @@ final class PromotionStore: ObservableObject {
     func removeCompetitorSource(_ id: UUID, recordTombstone: Bool = true) {
         if recordTombstone { trackDeletion(id) }
         competitorSources.removeAll { $0.id == id }
+        if competitorHistory.removeValue(forKey: id) != nil {
+            persistCompetitorHistory()
+        }
         persistCompetitorSources()
     }
 
@@ -755,11 +778,40 @@ final class PromotionStore: ObservableObject {
         competitorSources.first { $0.id == id }
     }
 
+    func history(for sourceID: UUID) -> [CompetitorHistoryCore.ChangeRecord] {
+        competitorHistory[sourceID] ?? []
+    }
+
     func recordCompetitorCheck(_ id: UUID, snapshot: String, changed: Bool,
-                               summary: String, at date: Date = Date()) {
+                               summary: String, added: [String] = [],
+                               removed: [String] = [], usedView: Bool = false,
+                               at date: Date = Date()) {
         guard let idx = competitorSources.firstIndex(where: { $0.id == id }) else { return }
+        let sourceURL = competitorSources[idx].url
+        let previous = competitorSources[idx].lastSnapshot
+        let normalized = PromotionCompetitorDiff.normalize(snapshot)
+        let kind: CompetitorHistoryCore.Kind
+        if previous == nil || (previous ?? "").isEmpty {
+            kind = .baseline
+        } else if changed {
+            kind = .changed
+        } else {
+            kind = .unchanged
+        }
+        let lines = normalized.split(separator: "\n").count
+        let record = CompetitorHistoryCore.record(
+            kind: kind, url: sourceURL,
+            contentHash: CompetitorHistoryCore.sha256Hex(normalized),
+            totalLines: lines, summary: kind == .unchanged ? "" : summary,
+            added: kind == .changed ? added : [],
+            removed: kind == .changed ? removed : [],
+            usedView: usedView, checkedAt: date)
+        competitorHistory[id] = CompetitorHistoryCore.append(
+            record, to: competitorHistory[id] ?? [])
+        persistCompetitorHistory()
+
         competitorSources[idx].lastCheckedAt = date
-        competitorSources[idx].lastSnapshot = snapshot
+        competitorSources[idx].lastSnapshot = normalized
         if changed {
             competitorSources[idx].lastChangeAt = date
             competitorSources[idx].lastChangeSummary = summary
@@ -894,6 +946,9 @@ final class PromotionStore: ObservableObject {
     private func persistExperiments() { DiskStore.save(experiments, key: Self.experimentsKey) }
     private func persistCompetitorSources() {
         DiskStore.save(competitorSources, key: Self.competitorSourcesKey)
+    }
+    private func persistCompetitorHistory() {
+        _ = CompetitorHistoryStorage.save(competitorHistory)
     }
     private func persistMentionSources() {
         DiskStore.save(mentionSources, key: Self.mentionSourcesKey)

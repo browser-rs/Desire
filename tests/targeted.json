@@ -2986,6 +2986,18 @@
           "timeout": 180
         }
       ]
+    },
+    "promotion-receipt-revocation": {
+      "what": "延迟回执期间停用/解绑/删除账号：禁止旧上下文完成verified、保留unknown账本且不重发",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-receipt-revocation-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

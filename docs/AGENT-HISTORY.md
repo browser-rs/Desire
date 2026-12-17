@@ -1362,3 +1362,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 配置Sheet改为独立SetupStore＋瞬时Draft，三步配置/登录/核验；草稿未保存、账号版本或绑定摘要变化时禁用打开/核验并隐藏旧观测。原生登录按钮选中专用标签并关闭配置/管理面板；桥测试保持后台。
 - bind支持可选账号revision和bindingHash围栏，规范化等价保存复用原绑定，不再无故撤销审阅；显式停用invalidateEvidence保持原撤销语义。setup桥与表单离屏快照接线，不扩模型改绑定权限。
 - Debug增量构建通过（原actor警告，未clean/Release）；promotion-setup **24/24（2秒）**，会话回归 **33/33（5秒）**、管理回归 **32/32（3秒）**。初次偏好指纹变化与测试退出后安装版独立启动相符，未记文件不变通过；安装版运行中独立复测两次均24/24，活动模型档案与真实plist mtime/hash均未变，未回写用户偏好。详见OPERATIONS-ACCOUNT-SETUP.md；真实平台与原生前台点击不外推。
+
+
+### v0.9.30回执等待撤销竞态增补（2026-12-17，未发版）
+
+- 根因：共享发布readback仅依赖入口上下文，网络await期间停用/解绑/删除后仍可能把旧结果记verified并反映到草稿。修复为回读前后复核snapshotIsCurrent，失效则outcomeUnknown/receipt-context-changed，保留对象引用和unknown账本，不标published、不重发。历史已完成证据不被抹去，已发请求不能撤回。
+- Debug构建通过（原actor警告，未clean/Release）；新定向 **18/18（2秒）**，发布回归 **40/40（7秒）**。初次真实plist指纹变化伴随安装版退出，活动档案未变，原次文件不变不算通过；两次独立18/18复测分别核字节＋退出后12秒、mtime/hash，均未变。未回写用户偏好。细节见OPERATIONS-PUBLICATION-PIPELINE.md新增撤销围栏段；真实平台不外推。

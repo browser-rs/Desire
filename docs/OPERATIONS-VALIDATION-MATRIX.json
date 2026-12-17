@@ -194,5 +194,31 @@
     "nativeForegroundClickVerified": false,
     "livePlatformVerified": false,
     "realPublicActionsPerformed": false
+  },
+  "receiptRevocationFixture": {
+    "date": "2026-12-17",
+    "suite": "promotion-receipt-revocation",
+    "passed": 18,
+    "total": 18,
+    "durationSeconds": 2,
+    "environment": "loopback Discourse-shaped fixture with deterministic delayed object GET and POST response",
+    "proves": [
+      "pause-during-reconciliation-does-not-verify",
+      "unbind-during-submit-readback-does-not-verify",
+      "delete-before-readback-skips-object-get",
+      "unknown-ledger-and-draft-preserved",
+      "server-object-references-retained",
+      "no-automatic-repost"
+    ],
+    "publicationRegression": "40/40",
+    "isolationRetests": {
+      "runs": 2,
+      "passedEach": 18,
+      "first": "real plist bytes and active profile unchanged through 12 seconds after test exit",
+      "second": "real plist mtime/hash and active profile unchanged",
+      "originalCheck": "file changed alongside installed-app exit; active profile unchanged; original file invariance not passed"
+    },
+    "livePlatformVerified": false,
+    "realPublicActionsPerformed": false
   }
 }

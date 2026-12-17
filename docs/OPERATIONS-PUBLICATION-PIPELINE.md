@@ -101,3 +101,22 @@ Core覆盖hash字段边界、分类/长度、审阅过期/倒退时钟、已用�
 - 启动和重启均核对独立dataDir、prefs=isolated、secrets=file、windowFrames=blocked；用户活动档案及真实偏好mtime/hash前后未变。收尾实例退出、8799无占用、无fake_/eval-fixture遗留。
 - 三语覆盖、约定、定向登记、路由与CHANGELOG结构检查通过；`bash tests/run.sh` **7876/0**、process contract **8/8**，日志 `/tmp/desire-ops2-harness.log`。
 - 没有访问真实账号执行公开动作；本机协议夹具通过只计L2，不是完整Discourse服务器集成、平台L3/L4或Agent规划能力评估。
+
+
+## 回执等待中的账号撤销围栏（2026-12-17）
+
+### 根因与修复
+
+原流程在提交前和只读协调入口检查账号/绑定，但共享readback在等待对象和匿名主题GET返回后未再次核对。此时若用户停用、解绑或删除账号，页面Cookie仍可能完成网络请求；旧回执便可能变成verified，随后自动把同版本草稿标为published。
+
+共享readback现在在网络调用前后都调用snapshotIsCurrent（账号存在且启用、用户名/平台、容器与bindingHash一致）。不符时返回outcomeUnknown与receipt-context-changed、清除verifiedURL，保留已有对象引用；账本保持unknown，不反映为已发布，不重发。提交后的立即回读和unknown/pendingModeration只读协调同时受保护。
+
+这不是撤回请求：平台可能已经接收内容，远端事实仍待核对。它也不清除撤销前已完成的历史verified证据；历史状态与当前绑定是否有效仍需分别展示。围栏覆盖回读观察完成时的账号上下文；后续用户操作不抹去已完成的历史事实。
+
+### 实测与限制
+
+- Debug增量构建通过：`/tmp/desire-receipt-revoke-build.log`；原PrivacySettingsSection actor警告照常记录，未跑clean/Release。
+- `promotion-receipt-revocation` **18/18（2秒）**：丢回执协调GET等待时停用、提交后GET等待时解绑、已接收POST但响应等待时删除；未知态/账本/草稿保持、对象引用保留、恢复后旧attempt不能绕过新绑定、三次显式loopback测试提交均先写started，零盲重发。
+- 必要发布回归 `promotion-publication` **40/40（7秒）**；合并日志 `/tmp/desire-receipt-revoke-targeted.log`。仅Discourse形态loopback夹具，无真实公开操作。
+- 原始收尾活动档案未变，但真实plist mtime/hash更新，故没有将该次文件不变记为通过。日志记录安装版42970于14:52:36退出，plist于14:52:38更新；未回写真实偏好。独立复测两次均18/18：第一次持续观测至测试退出后12秒，文件字节及活动档案未变；第二次前后mtime/hash与活动档案均未变（`/tmp/desire-receipt-revoke-isolation.log`、`-isolation-2.log`）。保留这个核查经过，不将原始差异隐去。
+- 封闭startup/重启四项随40项回归通过；结束后8799无监听、无假端点遗留。约定、实例寻址、Python语法与定向登记检查通过；没有修改Foundation核心，不重复无关全量harness。

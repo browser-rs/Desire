@@ -232,8 +232,18 @@ final class PromotionPublicationStore: ObservableObject {
 
     private func readback(_ initial: PromotionPublicationAttempt, webView: WKWebView) async -> PromotionPublicationAttempt {
         var a = initial
+        // A request already sent cannot be recalled, but a revoked account
+        // context must not authorize a new verified receipt after an await.
+        guard snapshotIsCurrent(a, requireDraft: false) else {
+            a.state = .outcomeUnknown; a.code = "receipt-context-changed"; a.verifiedURL = nil
+            return a
+        }
         guard let postID = a.remotePostID else { return a }
         let reply = await DiscourseSessionConnector.readback(webView, attempt: a, postID: postID)
+        guard snapshotIsCurrent(a, requireDraft: false) else {
+            a.state = .outcomeUnknown; a.code = "receipt-context-changed"; a.verifiedURL = nil
+            return a
+        }
         guard reply["ok"] as? Bool == true, let post = reply["post"] as? [String: Any],
               let topic = reply["topic"] as? [String: Any] else {
             a.state = .outcomeUnknown; a.code = "object-or-public-readback-unavailable"; return a

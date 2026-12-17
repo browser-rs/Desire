@@ -146,6 +146,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageGeometryTransformCore.swift
   apps/macos/Desire/Features/ImagePro/LayerEffectCore.swift
   apps/macos/Desire/Features/ImagePro/LayerSourceCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageProjectAuditCore.swift
   apps/macos/Desire/Features/ImagePro/PSDLinkCore.swift
   apps/macos/Desire/Features/ImagePro/ImageMaskRefinement.swift
   apps/macos/Desire/Features/ImagePro/PSDLayerParser.swift

@@ -133,8 +133,17 @@ enum ImageEditorCommands {
                 case "open":
                     let ok = session.openProject(from: url)
                     return ["ok": ok, "path": url.path]
+                case "audit":
+                    return ImageProjectAuditService.audit(path: url.path)
+                case "collect":
+                    guard let output = body["output"] as? String, !output.isEmpty else {
+                        return ["error": "project collect needs output"]
+                    }
+                    return ImageProjectAuditService.collect(
+                        path: url.path, output: output,
+                        acceptChanged: body["acceptChanged"] as? Bool ?? false)
                 default:
-                    return ["error": "project op must be save|open"]
+                    return ["error": "project op must be save|open|audit|collect"]
                 }
             case "settool", "tool":
                 guard let name = body["tool"] as? String,

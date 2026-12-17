@@ -37540,6 +37540,118 @@ do {
           VideoChannelExportCore.decode(badSchema).failureCode == "invalid-input")
 }
 
+// ---------- .desimage 工程预检/收集（v0.9.36 I-07） ----------
+
+do {
+    let id1 = UUID()
+    let id2 = UUID()
+    let baseFiles: Set<String> = ["layers/\(id1.uuidString).png", "layers/\(id2.uuidString).png"]
+    let baseMasks: Set<String> = ["masks/\(id1.uuidString).png"]
+    let embedded = ImageProjectAuditCore.LayerInput(
+        id: id1, name: "Hero", hasBitmap: true, hasMask: true,
+        sourceKind: "embedded", sourceStatus: "embedded",
+        sourceFileName: "hero.png", sourceBytes: 120_000)
+    let linkedOK = ImageProjectAuditCore.LayerInput(
+        id: id2, name: "Tex", hasBitmap: true, hasMask: false,
+        sourceKind: "linked", sourceStatus: "unchanged",
+        sourceFileName: "tex.png", sourceBytes: 2_000, hasLinkedPath: true)
+    let healthy = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: id1, layers: [embedded, linkedOK],
+        files: baseFiles, masks: baseMasks))
+    check("I-07 core：健康工程审计通过且统计链接/嵌入源",
+          healthy.ok && healthy.errors == 0 && healthy.warnings == 0
+            && healthy.layerCount == 2 && healthy.linkedSourceCount == 1
+            && healthy.embeddedSourceCount == 1 && healthy.canCollect
+            && !healthy.requiresAcceptChanged && healthy.totalEmbeddedBytes == 120_000
+            && healthy.bridgeJSON["ok"] as? Bool == true)
+    let missingFiles = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: UUID(), layers: [embedded, linkedOK],
+        files: [], masks: []))
+    let missingCodes = Set(missingFiles.diagnostics.map(\.code))
+    check("I-07 core：缺失层/蒙版/活动层报告稳定错误码",
+          !missingFiles.ok && missingCodes.contains("missing-layer-file")
+            && missingCodes.contains("missing-mask-file")
+            && missingCodes.contains("active-layer-missing"))
+    let noLayers = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 2, canvasWidth: 1, canvasHeight: 1,
+        activeLayerID: nil, layers: [], files: [], masks: []))
+    check("I-07 core：无图层与不支持版本报错",
+          Set(noLayers.diagnostics.map(\.code)).isSuperset(of: [
+            "manifest-version-unsupported", "no-layers"])
+            && !noLayers.canCollect)
+    let changed = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: id1, layers: [
+            embedded,
+            .init(id: id2, name: "Tex", hasBitmap: true, hasMask: false,
+                  sourceKind: "linked", sourceStatus: "changed",
+                  sourceFileName: "tex.png", sourceBytes: 2_000, hasLinkedPath: true),
+        ], files: baseFiles, masks: baseMasks))
+    check("I-07 core：变更链接源需确认且可收集，未确认返回 source-changed",
+          !changed.ok && changed.requiresAcceptChanged && changed.canCollect
+            && changed.changedLinkedCount == 1
+            && ImageProjectAuditCore.collectDecision(changed, acceptChanged: false).code == "source-changed"
+            && ImageProjectAuditCore.collectDecision(changed, acceptChanged: true).ok)
+    let changedWithMissingLayer = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: id1, layers: [
+            embedded,
+            .init(id: id2, name: "Tex", hasBitmap: true, hasMask: false,
+                  sourceKind: "linked", sourceStatus: "changed",
+                  sourceFileName: "tex.png", sourceBytes: 2_000, hasLinkedPath: true),
+        ], files: [], masks: baseMasks))
+    check("I-07 core：有其它阻塞错误时确认变更也不能收集",
+          !ImageProjectAuditCore.collectDecision(
+            changedWithMissingLayer, acceptChanged: true).ok
+            && ImageProjectAuditCore.collectDecision(
+                changedWithMissingLayer, acceptChanged: true).code == "missing-layer-file")
+    let missing = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: id1, layers: [
+            embedded,
+            .init(id: id2, name: "Tex", hasBitmap: true, hasMask: false,
+                  sourceKind: "linked", sourceStatus: "missing",
+                  sourceFileName: "tex.png", sourceBytes: nil, hasLinkedPath: false),
+        ], files: baseFiles, masks: baseMasks))
+    let missingSet = Set(missing.diagnostics.map(\.code))
+    check("I-07 core：缺失/不可读/legacy 链接源与大小限制",
+          missingSet.contains("missing-linked-source")
+            && missingSet.contains("legacy-linked-source")
+            && !ImageProjectAuditCore.collectDecision(missing, acceptChanged: true).ok
+            && ImageProjectAuditCore.collectDecision(missing, acceptChanged: true).code == "missing-linked-source")
+    let unreadable = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: id1, layers: [
+            .init(id: id1, name: "U", hasBitmap: false, hasMask: false,
+                  sourceKind: "linked", sourceStatus: "unreadable",
+                  sourceFileName: "u.png", sourceBytes: nil, hasLinkedPath: true),
+        ], files: baseFiles, masks: baseMasks))
+    check("I-07 core：不可读链接源报 unreadable-linked-source",
+          Set(unreadable.diagnostics.map(\.code)).contains("unreadable-linked-source")
+            && unreadable.unreadableLinkedCount == 1)
+    let tooLarge = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: id1, layers: [
+            .init(id: id1, name: "Big", hasBitmap: false, hasMask: false,
+                  sourceKind: "embedded", sourceStatus: "embedded",
+                  sourceFileName: "big.png", sourceBytes: ImageProjectAuditCore.maxObjectBytes + 1),
+        ], files: baseFiles, masks: baseMasks))
+    let projectLarge = ImageProjectAuditCore.audit(.init(
+        manifestVersion: 1, canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: id1, layers: (0..<11).map { idx in
+            .init(id: UUID(), name: "L\(idx)", hasBitmap: false, hasMask: false,
+                  sourceKind: "embedded", sourceStatus: "embedded",
+                  sourceFileName: "l.png", sourceBytes: 49 * 1024 * 1024)
+        }, files: [], masks: []))
+    check("I-07 core：单源与整包大小超限分别报错",
+          Set(tooLarge.diagnostics.map(\.code)).contains("source-too-large")
+            && Set(projectLarge.diagnostics.map(\.code)).contains("project-too-large")
+            && !ImageProjectAuditCore.collectDecision(tooLarge, acceptChanged: true).ok
+            && ImageProjectAuditCore.collectDecision(tooLarge, acceptChanged: true).code == "source-too-large")
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

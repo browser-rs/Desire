@@ -574,6 +574,8 @@ final class AutomationServer {
         ep("POST", "/diag/office-batch/hold", "DEBUG-only: hold an office batch after one finished item before the next (release:true / 10s auto-release / next:true arms next job / clear:true resets; E2E cancel/cleanup)", params: ["jobID?:uuid", "release?:bool", "next?:bool", "clear?:bool"], example: #"-d '{"jobID":"<uuid>","release":false}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/memory-estimate", "Read-only image memory budget range and assumptions (8/16-bit, layers, masks, selection, history); thresholds unchanged, no pixels decoded", params: ["width:int", "height:int", "layers?:int", "bitsPerComponent?:8|16", "masks?:int", "hasSelection?:bool", "historySteps?:int", "exportBuffer?:bool"], example: #"-d '{"width":8000,"height":6000,"layers":3,"bitsPerComponent":16,"masks":1,"hasSelection":true}'"#)
+        ep("POST", "/image/project/audit", "Read-only .desimage project health audit: manifest/page files, embedded/linked smart sources, missing/changed/unreadable/over-limit diagnostics; zero writes", params: ["path:string"], example: #"-d '{"path":"/tmp/demo.desimage"}'"#)
+        ep("POST", "/image/project/collect", "Collect linked smart sources into a NEW .desimage package (source untouched); blocks missing/unreadable/over-limit, requires acceptChanged=true for changed linked sources, readback verifies", params: ["path:string", "output:string", "acceptChanged?:bool"], example: #"-d '{"path":"/tmp/demo.desimage","output":"/tmp/demo-packed.desimage"}'"#)
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
         ep("GET", "/videopro/transcribe/pack", "Speech language pack status (installed/supported/unsupported) for a language (v0.8.95)", params: ["language?:string"], example: "…/videopro/transcribe/pack?language=zh-CN")
@@ -1499,6 +1501,21 @@ case ("GET", "/state"):
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
                 return try Self.json(await ImageEditorCommands.apply(
                     body, session: ImageEditorSession.resolve(body)))
+            case ("POST", "/image/project/audit"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: missing path"])
+                }
+                return try Self.json(ImageProjectAuditService.audit(path: path))
+            case ("POST", "/image/project/collect"):
+                guard let path = Self.string(body, "path"), !path.isEmpty,
+                      let output = Self.string(body, "output"), !output.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: missing path or output"])
+                }
+                return try Self.json(ImageProjectAuditService.collect(
+                    path: path, output: output,
+                    acceptChanged: body["acceptChanged"] as? Bool ?? false))
             case ("POST", "/image/memory-estimate"):
                 return try Self.json(Self.imageMemoryEstimate(body))
             case ("GET", "/image/large/pending"):
@@ -13691,6 +13708,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_dppstudioexecution_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imageprojecthealth" {
+            // v0.9.36 imageprojecthealth：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(ImageProjectAuditFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageprojecthealth_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

@@ -1,0 +1,196 @@
+import AppKit
+import SwiftUI
+
+/// ImagePro 工程健康 Sheet（v0.9.36 I-07）：只读审计 + 显式收集为新工程包。
+struct ImageProjectAuditSheet: View {
+    let initialPath: String
+    var onClose: () -> Void = {}
+    @Environment(\.appAccent) private var appAccent
+    @State private var path: String
+    @State private var report: [String: Any]?
+    @State private var message: String?
+    @State private var acceptChanged = false
+
+    init(initialPath: String, onClose: @escaping () -> Void = {}) {
+        self.initialPath = initialPath
+        self.onClose = onClose
+        _path = State(initialValue: initialPath)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "cross.case")
+                    .foregroundStyle(appAccent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(localized: "Project Health"))
+                        .font(.headline)
+                    Text(String(localized: "Audit missing layers, linked sources and package limits without modifying the project"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(String(localized: "Close")) { onClose() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+            HStack(spacing: 6) {
+                TextField(String(localized: "Project path"), text: $path)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 10.5, design: .monospaced))
+                Button(String(localized: "Audit")) { runAudit() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+            if let report {
+                let errors = report["errors"] as? Int ?? 0
+                let warnings = report["warnings"] as? Int ?? 0
+                let canCollect = report["canCollect"] as? Bool ?? false
+                let requiresAccept = report["requiresAcceptChanged"] as? Bool ?? false
+                Text(String(localized: "Errors: \(errors) · Warnings: \(warnings)"))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(errors > 0 ? .orange : .secondary)
+                if requiresAccept {
+                    Toggle(String(localized: "I reviewed changed linked sources and accept embedding the current files"),
+                           isOn: $acceptChanged)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 10.5))
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array((report["diagnostics"] as? [[String: Any]] ?? []).enumerated()),
+                                id: \.offset) { _, item in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text((item["severity"] as? String ?? "").uppercased())
+                                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle((item["severity"] as? String) == "error" ? .red : .orange)
+                                    .frame(width: 44, alignment: .leading)
+                                Text((item["code"] as? String) ?? "")
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 150, alignment: .leading)
+                                Text((item["message"] as? String) ?? "")
+                                    .font(.system(size: 10.5))
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 220)
+                if canCollect {
+                    let output = path + "-packed.desimage"
+                    Button(String(localized: "Collect Linked Sources…")) {
+                        collect(to: output)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(requiresAccept && !acceptChanged)
+                    .accessibilityIdentifier("image.project.collect")
+                }
+            }
+            if let message {
+                Text(message)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("image.project.message")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(width: 680, height: 520)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear { if !path.isEmpty { runAudit() } }
+        .accessibilityIdentifier("image.projectAudit.sheet")
+    }
+
+    private func runAudit() {
+        message = nil
+        report = ImageProjectAuditService.audit(path: path)
+    }
+
+    private func collect(to output: String) {
+        let result = ImageProjectAuditService.collect(
+            path: path, output: output, acceptChanged: acceptChanged)
+        if (result["ok"] as? Bool) == true {
+            message = String(localized: "Collected into \(output)")
+        } else {
+            message = String(localized: "Collect blocked: \((result["code"] as? String) ?? "failed")")
+        }
+        runAudit()
+    }
+}
+
+/// 离屏快照夹具（`imageprojecthealth`）：固定 audit 报告。
+struct ImageProjectAuditFixtureView: View {
+    let report: ImageProjectAuditCore.Report
+
+    init() {
+        let id1 = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+        let id2 = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+        let input = ImageProjectAuditCore.Input(
+            manifestVersion: 1, canvasWidth: 1920, canvasHeight: 1080,
+            activeLayerID: id1,
+            layers: [
+                .init(id: id1, name: "Hero", hasBitmap: true, hasMask: true,
+                      sourceKind: "embedded", sourceStatus: "embedded",
+                      sourceFileName: "hero.png", sourceBytes: 120_000, hasLinkedPath: false),
+                .init(id: id2, name: "Linked texture", hasBitmap: true, hasMask: false,
+                      sourceKind: "linked", sourceStatus: "changed",
+                      sourceFileName: "texture.png", sourceBytes: 64_000, hasLinkedPath: true),
+            ],
+            files: ["layers/\(id1.uuidString).png", "layers/\(id2.uuidString).png"],
+            masks: ["masks/\(id1.uuidString).png"])
+        report = ImageProjectAuditCore.audit(input)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "cross.case")
+                    .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(localized: "Project Health"))
+                        .font(.headline)
+                    Text("demo.desimage")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(report.summary)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            Text("Layers \(report.layerCount) · linked \(report.linkedSourceCount) · embedded \(report.embeddedSourceCount) · missing \(report.missingLinkedCount) · changed \(report.changedLinkedCount)")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+            ForEach(Array(report.diagnostics.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .top, spacing: 6) {
+                    Text(item.severity.uppercased())
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(item.severity == "error" ? .red : .orange)
+                        .frame(width: 44, alignment: .leading)
+                    Text(item.code)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 160, alignment: .leading)
+                    Text(item.message)
+                        .font(.system(size: 10.5))
+                    Spacer(minLength: 0)
+                }
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+            }
+            Text(report.requiresAcceptChanged
+                 ? String(localized: "Collect requires accepting changed linked sources")
+                 : String(localized: "Ready to collect"))
+                .font(.system(size: 10))
+                .foregroundStyle(report.requiresAcceptChanged ? .orange : .secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityIdentifier("image.projectAudit.fixture")
+    }
+}

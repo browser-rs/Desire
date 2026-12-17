@@ -3555,6 +3555,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-project-collect": {
+      "what": ".desimage 工程预检/链接源收集：缺失/变更/不可读诊断、确认后嵌入新工程、回读与源不变",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-project-collect-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

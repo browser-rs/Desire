@@ -3651,6 +3651,18 @@
           "timeout": 180
         }
       ]
+    },
+    "video-delivery-verify": {
+      "what": "渠道交付包校验：完整/deep、同字节篡改、缺失、sidecar/越界/非 done、deep=false、错误码、只读/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-delivery-verify-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

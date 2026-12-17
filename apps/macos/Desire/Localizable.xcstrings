@@ -188992,6 +188992,94 @@
         }
       }
     },
+    "Choose a folder that directly contains manifest.json (the ChannelExports/<project>-<timestamp>/ folder).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder that directly contains manifest.json (the ChannelExports/<project>-<timestamp>/ folder)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个直接包含 manifest.json 的文件夹（ChannelExports/<project>-<timestamp>/）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個直接包含 manifest.json 的資料夾（ChannelExports/<project>-<timestamp>/）。"
+          }
+        }
+      }
+    },
+    "No issues found. Manifest hashes, byte counts and statuses match disk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No issues found. Manifest hashes, byte counts and statuses match disk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未发现问题：manifest 哈希、字节数与状态均与磁盘一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未發現問題：manifest 雜湊、位元組數與狀態均與磁碟一致。"
+          }
+        }
+      }
+    },
+    "Pack folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交付包文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交付包資料夾"
+          }
+        }
+      }
+    },
+    "Read-only check of manifest status, file existence, byte counts and SHA-256. Never modifies or repairs files.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only check of manifest status, file existence, byte counts and SHA-256. Never modifies or repairs files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读检查 manifest 状态、文件存在性、字节数与 SHA-256，不修改或修复文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀檢查 manifest 狀態、檔案存在性、位元組數與 SHA-256，不修改或修復檔案。"
+          }
+        }
+      }
+    },
     "Verify": {
       "localizations": {
         "en": {
@@ -189010,6 +189098,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "校驗"
+          }
+        }
+      }
+    },
+    "Verify Delivery Pack": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify Delivery Pack"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验交付包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校驗交付包"
+          }
+        }
+      }
+    },
+    "Verify Existing Pack…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify Existing Pack…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验已有交付包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校驗已有交付包…"
+          }
+        }
+      }
+    },
+    "Verify SHA-256 (deep)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify SHA-256 (deep)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验 SHA-256（深度）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校驗 SHA-256（深度）"
+          }
+        }
+      }
+    },
+    "Verification failed: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verification failed: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校驗失敗：%@"
           }
         }
       }

@@ -379,6 +379,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPStudioReceiptHistoryCore.swift
   apps/macos/Desire/Features/Jobs/OperationsRunCore.swift
   apps/macos/Desire/Features/VideoPro/VideoChannelExportCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoDeliveryVerifyCore.swift
   apps/macos/Desire/Features/ImagePro/ImageMemoryBudgetCore.swift
   apps/macos/Desire/Features/Office/PrintPaginationCore.swift
   apps/macos/Desire/Features/Promotion/CampaignAssetCatalogCore.swift

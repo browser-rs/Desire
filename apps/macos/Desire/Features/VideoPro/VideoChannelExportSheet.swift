@@ -18,6 +18,7 @@ struct VideoChannelExportSheet: View {
     @State private var result: [String: Any]?
     @State private var message: String?
     @State private var task: Task<Void, Never>?
+    @State private var showVerify = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -32,6 +33,11 @@ struct VideoChannelExportSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button(String(localized: "Verify Existing Pack…")) { showVerify = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(running)
+                    .accessibilityIdentifier("video.channelExport.verify")
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -137,6 +143,9 @@ struct VideoChannelExportSheet: View {
         .frame(width: 620, height: 520)
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityIdentifier("video.channelExport.sheet")
+        .sheet(isPresented: $showVerify) {
+            VideoChannelExportVerifySheet()
+        }
     }
 
     private func chooseDirectory() {

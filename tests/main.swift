@@ -38141,6 +38141,87 @@ do {
           unclaimed.allowed && unclaimed == .allowed(clearStaleClaim: false))
 }
 
+// ---------- 渠道交付包校验（v0.9.37 V-09） ----------
+
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let shaA = String(repeating: "a", count: 64)
+    let shaB = String(repeating: "b", count: 64)
+    let record = VideoChannelExportCore.ManifestRecord(
+        channelSlug: "x", displayName: "X", width: 640, height: 360, duration: 2,
+        file: "x/video.mp4", sha256: shaA, byteCount: 100,
+        coverFiles: [.init(label: "50%", time: 1, path: "x/cover.png", sha256: shaB)],
+        status: "done", errorCode: nil)
+    let manifest = VideoChannelExportCore.Manifest(
+        projectName: "demo", projectFingerprint: "fp", sourcePath: nil,
+        canvasWidth: 640, canvasHeight: 360, frameRate: 30, duration: 2,
+        presetName: nil, startedAt: now, finishedAt: now, status: "done",
+        records: [record], estimatedOutputs: 2, projectChangedDuringRun: false,
+        cancelled: false, sidecars: [
+            .init(kind: "subtitles", format: "srt", file: "sidecars/subtitles.srt",
+                  status: "done", cueCount: 2, markerCount: nil, byteCount: 10,
+                  sha256: shaA, errorCode: nil),
+        ])
+    let okFacts: [String: VideoDeliveryVerifyCore.FileFact] = [
+        "x/video.mp4": .init(exists: true, bytes: 100, isSymlink: false, sha256: shaA),
+        "x/cover.png": .init(exists: true, bytes: 10, isSymlink: false, sha256: shaB),
+        "sidecars/subtitles.srt": .init(exists: true, bytes: 10, isSymlink: false, sha256: shaA),
+    ]
+    let okReport = VideoDeliveryVerifyCore.verify(manifest: manifest, files: okFacts, deep: true)
+    check("V-09 core：完整包 deep 校验通过并统计 3 文件",
+          okReport.ok && okReport.checkedFiles == 3 && okReport.missingCount == 0
+            && okReport.errorCount == 0 && okReport.bridgeJSON["ok"] as? Bool == true)
+    var badFacts = okFacts
+    badFacts["x/video.mp4"] = .init(exists: true, bytes: 100, isSymlink: false, sha256: shaB)
+    badFacts["x/cover.png"] = .init(exists: false, bytes: 0, isSymlink: false, sha256: nil)
+    let tampered = VideoDeliveryVerifyCore.verify(manifest: manifest, files: badFacts, deep: true)
+    check("V-09 core：同字节哈希不一致与缺文件分别报告",
+          !tampered.ok && tampered.hashMismatchCount == 1 && tampered.missingCount == 1
+            && Set(tampered.issues.map(\.code)).isSuperset(of: ["hash-mismatch", "missing-file"]))
+    var shallow = manifest
+    shallow.records[0].status = "failed"
+    let notDone = VideoDeliveryVerifyCore.verify(manifest: shallow, files: okFacts, deep: true)
+    check("V-09 core：非 done 记录 → record-not-done/manifest 失败",
+          !notDone.ok && notDone.statusIssueCount >= 1
+            && notDone.issues.contains { $0.code == "record-not-done" })
+    var unsafeManifest = manifest
+    unsafeManifest.records[0].coverFiles[0].path = "../escape.png"
+    let unsafe = VideoDeliveryVerifyCore.verify(manifest: unsafeManifest, files: okFacts, deep: true)
+    check("V-09 core：越界路径 → unsafe-path",
+          !unsafe.ok && unsafe.unsafePathCount == 1
+            && unsafe.issues.contains { $0.code == "unsafe-path" })
+    var legacy = manifest
+    legacy.sidecars = nil
+    legacy.status = "done"
+    legacy.records = [VideoChannelExportCore.ManifestRecord(
+        channelSlug: "x", displayName: "X", width: 640, height: 360, duration: 2,
+        file: "x/video.mp4", sha256: shaA, byteCount: 100,
+        coverFiles: [], status: "done", errorCode: nil)]
+    let legacyReport = VideoDeliveryVerifyCore.verify(manifest: legacy, files: okFacts, deep: false)
+    check("V-09 core：旧 manifest 无 sidecars 兼容且 deep=false 不校验 hash",
+          legacyReport.ok && legacyReport.deep == false
+            && badFacts["x/video.mp4"]?.sha256 != shaA)
+    var skipped = manifest
+    skipped.sidecars = [.init(kind: "chapters", format: "txt", file: "sidecars/chapters.txt",
+                              status: "skipped", cueCount: nil, markerCount: nil,
+                              byteCount: nil, sha256: nil, errorCode: "no-markers")]
+    let skippedReport = VideoDeliveryVerifyCore.verify(manifest: skipped, files: okFacts, deep: true)
+    check("V-09 core：skipped sidecar 不算失败",
+          skippedReport.ok && skippedReport.errorCount == 0)
+    var badSchema = manifest
+    badSchema.schema = "video-channel-export/2"
+    let schemaReport = VideoDeliveryVerifyCore.verify(manifest: badSchema, files: okFacts, deep: true)
+    check("V-09 core：未知 schema → manifest-schema-unsupported",
+          !schemaReport.ok && schemaReport.statusIssueCount >= 1
+            && schemaReport.issues.contains { $0.code == "manifest-schema-unsupported" })
+    check("V-09 core：safeRelativePath 规则",
+          VideoDeliveryVerifyCore.safeRelativePath("x/a.mp4")
+            && !VideoDeliveryVerifyCore.safeRelativePath("/abs")
+            && !VideoDeliveryVerifyCore.safeRelativePath("../a")
+            && !VideoDeliveryVerifyCore.safeRelativePath("x\\a")
+            && !VideoDeliveryVerifyCore.safeRelativePath(""))
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

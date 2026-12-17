@@ -128,11 +128,16 @@ enum ImageEditorCommands {
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
                 switch op {
                 case "save":
-                    let ok = session.saveProject(to: url)
-                    return ["ok": ok, "path": url.path]
+                    let outcome = session.saveProjectOutcome(to: url)
+                    var out = outcome.bridgeJSON
+                    out["path"] = url.path
+                    return out
                 case "open":
                     let ok = session.openProject(from: url)
                     return ["ok": ok, "path": url.path]
+                case "recover":
+                    return ImageProjectPackageService.recover(
+                        path: url.path, confirm: body["confirm"] as? Bool ?? false)
                 case "audit":
                     return ImageProjectAuditService.audit(path: url.path)
                 case "collect":
@@ -143,7 +148,7 @@ enum ImageEditorCommands {
                         path: url.path, output: output,
                         acceptChanged: body["acceptChanged"] as? Bool ?? false)
                 default:
-                    return ["error": "project op must be save|open|audit|collect"]
+                    return ["error": "project op must be save|open|audit|collect|recover"]
                 }
             case "settool", "tool":
                 guard let name = body["tool"] as? String,

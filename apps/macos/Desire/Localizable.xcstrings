@@ -188288,6 +188288,28 @@
         }
       }
     },
+    "A failed save leaves the old project untouched; recovery requires explicit confirmation and keeps a .corrupt-* copy of a damaged target.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A failed save leaves the old project untouched; recovery requires explicit confirmation and keeps a .corrupt-* copy of a damaged target."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存失败时旧工程保持不变；恢复需要明确确认，并会把损坏目标保留为 .corrupt-* 副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存失敗時舊工程保持不變；恢復需要明確確認，並會把損壞目標保留為 .corrupt-* 副本。"
+          }
+        }
+      }
+    },
     "A previous import backup exists and can be restored later.": {
       "localizations": {
         "en": {
@@ -188328,6 +188350,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "已有同名技能，替換前會先備份目前版本。"
+          }
+        }
+      }
+    },
+    "Backup available and valid (.bak)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup available and valid (.bak)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份可用且有效（.bak）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份可用且有效（.bak）"
+          }
+        }
+      }
+    },
+    "Backup exists but is invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup exists but is invalid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份存在但无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份存在但無效"
           }
         }
       }
@@ -189186,6 +189252,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "校驗失敗：%@"
+          }
+        }
+      }
+    },
+    "Backup: demo.desimage.bak · valid (2.1 MB)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup: demo.desimage.bak · valid (2.1 MB)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份：demo.desimage.bak · 有效（2.1 MB）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份：demo.desimage.bak · 有效（2.1 MB）"
+          }
+        }
+      }
+    },
+    "Project is already valid; no restore needed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project is already valid; no restore needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程当前有效，无需恢复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程目前有效，無需恢復"
+          }
+        }
+      }
+    },
+    "Project restored from backup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project restored from backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程已从备份恢复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程已從備份恢復"
+          }
+        }
+      }
+    },
+    "Restore Backup…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Backup…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复备份…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復備份…"
+          }
+        }
+      }
+    },
+    "Restore project from backup?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore project from backup?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从备份恢复工程？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從備份恢復工程？"
+          }
+        }
+      }
+    },
+    "Save: verified 7 files · 12.4 MB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save: verified 7 files · 12.4 MB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存：已验证 7 个文件 · 12.4 MB"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存：已驗證 7 個檔案 · 12.4 MB"
+          }
+        }
+      }
+    },
+    "Staging .demo.desimage.tmp-* removed after verification": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staging .demo.desimage.tmp-* removed after verification"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验通过后已移除临时目录 .demo.desimage.tmp-*"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校驗通過後已移除暫存目錄 .demo.desimage.tmp-*"
+          }
+        }
+      }
+    },
+    "The current project (if present) is kept as a .corrupt-* copy; the backup becomes the project.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current project (if present) is kept as a .corrupt-* copy; the backup becomes the project."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前工程（如存在）会保留为 .corrupt-* 副本；备份成为当前工程。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前工程（如存在）會保留為 .corrupt-* 副本；備份成為目前工程。"
           }
         }
       }

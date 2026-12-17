@@ -10,6 +10,7 @@ struct ImageProjectAuditSheet: View {
     @State private var report: [String: Any]?
     @State private var message: String?
     @State private var acceptChanged = false
+    @State private var confirmRestore = false
 
     init(initialPath: String, onClose: @escaping () -> Void = {}) {
         self.initialPath = initialPath
@@ -87,6 +88,23 @@ struct ImageProjectAuditSheet: View {
                     .disabled(requiresAccept && !acceptChanged)
                     .accessibilityIdentifier("image.project.collect")
                 }
+                let backupAvailable = report["backupAvailable"] as? Bool ?? false
+                let backupValid = report["backupValid"] as? Bool ?? false
+                if backupAvailable {
+                    HStack(spacing: 8) {
+                        Text(backupValid
+                             ? String(localized: "Backup available and valid (.bak)")
+                             : String(localized: "Backup exists but is invalid"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(backupValid ? Color.secondary : Color.orange)
+                        if backupValid {
+                            Button(String(localized: "Restore Backup…")) { confirmRestore = true }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .accessibilityIdentifier("image.project.restore")
+                        }
+                    }
+                }
             }
             if let message {
                 Text(message)
@@ -100,12 +118,33 @@ struct ImageProjectAuditSheet: View {
         .frame(width: 680, height: 520)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { if !path.isEmpty { runAudit() } }
+        .alert(String(localized: "Restore project from backup?"), isPresented: $confirmRestore) {
+            Button(String(localized: "Restore"), role: .destructive) { restoreBackup() }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "The current project (if present) is kept as a .corrupt-* copy; the backup becomes the project."))
+        }
         .accessibilityIdentifier("image.projectAudit.sheet")
     }
 
     private func runAudit() {
         message = nil
         report = ImageProjectAuditService.audit(path: path)
+    }
+
+    private func restoreBackup() {
+        let result = ImageProjectPackageService.recover(path: path, confirm: true)
+        if result["ok"] as? Bool == true {
+            if result["recovered"] as? Bool == true {
+                message = String(localized: "Project restored from backup")
+            } else {
+                message = String(localized: "Project is already valid; no restore needed")
+            }
+        } else {
+            message = (result["message"] as? String)
+                ?? String(localized: "Restore failed: \((result["code"] as? String) ?? "failed")")
+        }
+        runAudit()
     }
 
     private func collect(to output: String) {

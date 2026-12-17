@@ -3663,6 +3663,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-project-save": {
+      "what": "工程原子保存：临时包验证、.bak 备份无陈旧层、失败不变、符号链接拒绝、confirm 恢复/中断态/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-project-save-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

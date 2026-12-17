@@ -70,15 +70,20 @@ enum ImageProjectAuditService {
 
     static func audit(path: String) -> [String: Any] {
         let root = resolve(path)
+        let backup = ImageProjectPackageService.backupStatus(path: root.path)
+        let backupAvailable = backup["available"] as? Bool ?? false
+        let backupValid = backup["valid"] as? Bool ?? false
+        func failure(_ code: String) -> [String: Any] {
+            ["ok": false, "code": code, "error": "Error: \(code)",
+             "backupAvailable": backupAvailable, "backupValid": backupValid]
+        }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDir),
               isDir.boolValue else {
-            return ["ok": false, "code": "project-not-found",
-                    "error": "Error: project-not-found"]
+            return failure("project-not-found")
         }
         guard let manifest = loadManifest(root) else {
-            return ["ok": false, "code": "invalid-package",
-                    "error": "Error: invalid-package"]
+            return failure("invalid-package")
         }
         let files = relativeFiles(in: root)
         let masks = Set(files.filter { $0.hasPrefix("masks/") })
@@ -93,6 +98,8 @@ enum ImageProjectAuditService {
         out["readOnly"] = true
         out["path"] = root.path
         out["summary"] = report.summary
+        out["backupAvailable"] = backupAvailable
+        out["backupValid"] = backupValid
         return out
     }
 

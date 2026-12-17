@@ -582,12 +582,21 @@ final class ImageEditorSession: ObservableObject {
     /// 保存工程包并跟踪为当前工程（⌘S 之后存工程）。
     @discardableResult
     func saveProject(to url: URL) -> Bool {
-        guard writeProjectPackage(to: url) else { return false }
-        projectURL = url
-        document.markSaved()
-        ImageEditorDraft.remove(for: draftSourceKey)
-        flash(String(localized: "Project saved"))
-        return true
+        saveProjectOutcome(to: url).ok
+    }
+
+    /// v0.9.37 I-08：原子保存并返回结构化结果（供桥/UI 回执）。
+    func saveProjectOutcome(to url: URL) -> ImageProjectPackageService.SaveOutcome {
+        let outcome = saveProjectPackage(to: url)
+        if outcome.ok {
+            projectURL = url
+            document.markSaved()
+            ImageEditorDraft.remove(for: draftSourceKey)
+            flash(String(localized: "Project saved"))
+        } else {
+            flash(String(localized: "Project save failed: \(outcome.code ?? "save-failed")"))
+        }
+        return outcome
     }
 
     /// 打开工程包（整体替换文档，历史清空）。
@@ -648,89 +657,79 @@ final class ImageEditorSession: ObservableObject {
     /// 写工程包（不跟踪 projectURL、不 flash——侧车保存复用）。
     @discardableResult
     private func writeProjectPackage(to url: URL) -> Bool {
-        let fm = FileManager.default
-        do {
-            try fm.createDirectory(at: url.appendingPathComponent("layers"),
-                                   withIntermediateDirectories: true)
-            try fm.createDirectory(at: url.appendingPathComponent("masks"),
-                                   withIntermediateDirectories: true)
-            let records = document.layers.map { layer
-                -> ImageEditorProjectManifest.LayerRecord in
-                var record = ImageEditorProjectManifest.LayerRecord(
-                    id: layer.id, name: layer.name)
-                record.visible = layer.isVisible
-                record.opacity = layer.opacity
-                record.fillOpacity = layer.fillOpacity
-                record.blend = layer.blend.rawValue
-                record.offsetX = Double(layer.offset.width)
-                record.offsetY = Double(layer.offset.height)
-                record.scale = layer.scale
-                record.rotation = layer.rotation
-                record.skewX = layer.skewX
-                record.skewY = layer.skewY
-                record.locked = layer.isLocked
-                record.isAdjustment = layer.isAdjustment
-                record.hasMask = layer.hasMask
-                record.maskInverted = layer.maskInverted
-                record.vectorMask = layer.vectorMask
-                record.groupID = layer.groupID
-                record.textSpec = layer.textSpec
-                record.shapeSpec = layer.shapeSpec
-                record.adjust = layer.adjust
-                record.filter = layer.filter?.rawValue
-                record.proFilters = layer.proFilters
-                record.style = layer.style
-                record.clipsToLayerBelow = layer.isClipped ? true : nil
-                record.source = layer.source
-                record.psdAdjustment = layer.psdAdjustment
-                record.hasBitmap = !layer.isAdjustment
-                    && document.bitmap(for: layer.id) != nil
-                return record
-            }
-            let groups = document.groups.values.map {
-                ImageEditorProjectManifest.GroupRecord(
-                    id: $0.id, name: $0.name,
-                    collapsed: $0.isCollapsed, visible: $0.isVisible)
-            }
-            let manifest = ImageEditorProjectManifest(
-                canvasWidth: document.canvasSize.width,
-                canvasHeight: document.canvasSize.height,
-                cropX: document.cropRect.map { Double($0.minX) },
-                cropY: document.cropRect.map { Double($0.minY) },
-                cropWidth: document.cropRect.map { Double($0.width) },
-                cropHeight: document.cropRect.map { Double($0.height) },
-                workingSpace: document.pixelFormat.space.rawValue,
-                bitDepth: document.pixelFormat.bitDepth,
-                sourceProfileName: document.pixelFormat.sourceProfileName,
-                activeLayerID: document.activeLayerID,
-                layers: records,
-                groups: groups)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(manifest).write(
-                to: url.appendingPathComponent(
-                    ImageEditorProjectManifest.FileLayout.manifest))
-            for layer in document.layers where !layer.isAdjustment {
-                guard let bitmap = document.bitmap(for: layer.id) else { continue }
-                try ImageTransforms.save(
-                    bitmap,
-                    to: url.appendingPathComponent(
-                        ImageEditorProjectManifest.FileLayout.layer(layer.id)),
-                    options: .default, sourceProperties: nil)
-            }
-            for layer in document.layers where layer.hasMask {
-                guard let mask = document.mask(for: layer.id) else { continue }
-                try ImageTransforms.save(
-                    mask,
-                    to: url.appendingPathComponent(
-                        ImageEditorProjectManifest.FileLayout.mask(layer.id)),
-                    options: .default, sourceProperties: nil)
-            }
-            return true
-        } catch {
-            flash(String(localized: "Project save failed: \(error.localizedDescription)"))
-            return false
+        let outcome = saveProjectPackage(to: url)
+        if !outcome.ok {
+            flash(String(localized: "Project save failed: \(outcome.code ?? "save-failed")"))
         }
+        return outcome.ok
+    }
+
+    private func saveProjectPackage(to url: URL) -> ImageProjectPackageService.SaveOutcome {
+        let manifest = currentProjectManifest()
+        var bitmaps: [UUID: CGImage] = [:]
+        var masks: [UUID: CGImage] = [:]
+        for layer in document.layers {
+            if !layer.isAdjustment, let bitmap = document.bitmap(for: layer.id) {
+                bitmaps[layer.id] = bitmap
+            }
+            if layer.hasMask, let mask = document.mask(for: layer.id) {
+                masks[layer.id] = mask
+            }
+        }
+        return ImageProjectPackageService.save(
+            manifest: manifest, bitmaps: bitmaps, masks: masks, to: url)
+    }
+
+    private func currentProjectManifest() -> ImageEditorProjectManifest {
+        let records = document.layers.map { layer -> ImageEditorProjectManifest.LayerRecord in
+            var record = ImageEditorProjectManifest.LayerRecord(
+                id: layer.id, name: layer.name)
+            record.visible = layer.isVisible
+            record.opacity = layer.opacity
+            record.fillOpacity = layer.fillOpacity
+            record.blend = layer.blend.rawValue
+            record.offsetX = Double(layer.offset.width)
+            record.offsetY = Double(layer.offset.height)
+            record.scale = layer.scale
+            record.rotation = layer.rotation
+            record.skewX = layer.skewX
+            record.skewY = layer.skewY
+            record.locked = layer.isLocked
+            record.isAdjustment = layer.isAdjustment
+            record.hasMask = layer.hasMask
+            record.maskInverted = layer.maskInverted
+            record.vectorMask = layer.vectorMask
+            record.groupID = layer.groupID
+            record.textSpec = layer.textSpec
+            record.shapeSpec = layer.shapeSpec
+            record.adjust = layer.adjust
+            record.filter = layer.filter?.rawValue
+            record.proFilters = layer.proFilters
+            record.style = layer.style
+            record.clipsToLayerBelow = layer.isClipped ? true : nil
+            record.source = layer.source
+            record.psdAdjustment = layer.psdAdjustment
+            record.hasBitmap = !layer.isAdjustment && document.bitmap(for: layer.id) != nil
+            return record
+        }
+        let groups = document.groups.values.map {
+            ImageEditorProjectManifest.GroupRecord(
+                id: $0.id, name: $0.name,
+                collapsed: $0.isCollapsed, visible: $0.isVisible)
+        }
+        return ImageEditorProjectManifest(
+            canvasWidth: document.canvasSize.width,
+            canvasHeight: document.canvasSize.height,
+            cropX: document.cropRect.map { Double($0.minX) },
+            cropY: document.cropRect.map { Double($0.minY) },
+            cropWidth: document.cropRect.map { Double($0.width) },
+            cropHeight: document.cropRect.map { Double($0.height) },
+            workingSpace: document.pixelFormat.space.rawValue,
+            bitDepth: document.pixelFormat.bitDepth,
+            sourceProfileName: document.pixelFormat.sourceProfileName,
+            activeLayerID: document.activeLayerID,
+            layers: records,
+            groups: groups)
     }
 
     // MARK: - 选区精修（v0.8.88 批 1）

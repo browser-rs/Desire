@@ -38222,6 +38222,62 @@ do {
             && !VideoDeliveryVerifyCore.safeRelativePath(""))
 }
 
+// ---------- 工程原子保存/恢复核心（v0.9.37 I-08） ----------
+
+do {
+    let id1 = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let id2 = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+    let id3 = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+    var layer1 = ImageEditorProjectManifest.LayerRecord(id: id1, name: "Hero")
+    layer1.hasBitmap = true
+    layer1.hasMask = true
+    var layer2 = ImageEditorProjectManifest.LayerRecord(id: id2, name: "Adjust")
+    layer2.hasBitmap = false
+    layer2.isAdjustment = true
+    var layer3 = ImageEditorProjectManifest.LayerRecord(id: id3, name: "Text")
+    layer3.hasBitmap = false
+    let manifest = ImageEditorProjectManifest(
+        canvasWidth: 100, canvasHeight: 80, activeLayerID: id1,
+        layers: [layer1, layer2, layer3], groups: [])
+    let expected = ImageProjectSaveCore.expectedSet(for: manifest)
+    check("I-08 core：期望文件集合只含 manifest/有图层的 bitmap/mask",
+          expected.files == Set([
+            "manifest.json",
+            "layers/\(id1.uuidString).png",
+            "masks/\(id1.uuidString).png",
+          ])
+            && ImageProjectSaveCore.missingFiles(
+                expected: expected,
+                present: ["manifest.json", "layers/\(id1.uuidString).png"])
+                == ["masks/\(id1.uuidString).png"]
+            && ImageProjectSaveCore.extraFiles(
+                expected: expected,
+                present: expected.files.union(["layers/\(id3.uuidString).png"]))
+                == ["layers/\(id3.uuidString).png"])
+    check("I-08 core：合法 manifest 通过；重复 layer id 拒绝",
+          ImageProjectSaveCore.validateManifest(manifest) == nil
+            && {
+                var dup = manifest
+                dup.layers = [layer1, layer1]
+                return ImageProjectSaveCore.validateManifest(dup) != nil
+            }())
+    let clean = ImageProjectSaveCore.recoveryState(
+        targetValid: true, backupValid: true, tempNames: [".x.tmp-b", ".x.tmp-a"])
+    let restore = ImageProjectSaveCore.recoveryState(
+        targetValid: false, backupValid: true, tempNames: [])
+    let dead = ImageProjectSaveCore.recoveryState(
+        targetValid: false, backupValid: false, tempNames: [".x.tmp-c"])
+    check("I-08 core：恢复真值表（target 有效优先/可恢复/不可恢复）",
+          clean.action == .clean && clean.orphanTemps == [".x.tmp-a", ".x.tmp-b"]
+            && restore.action == .restoreBackupAvailable
+            && dead.action == .unrecoverable)
+    let target = URL(fileURLWithPath: "/tmp/demo.desimage", isDirectory: true)
+    check("I-08 core：备份/临时/损坏路径命名",
+          ImageProjectSaveCore.backupURL(for: target).lastPathComponent == "demo.desimage.bak"
+            && ImageProjectSaveCore.tempURL(for: target).lastPathComponent.hasPrefix(".demo.desimage.tmp-")
+            && ImageProjectSaveCore.corruptURL(for: target).lastPathComponent.contains(".corrupt-"))
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

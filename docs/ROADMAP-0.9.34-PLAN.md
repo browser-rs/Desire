@@ -1,6 +1,6 @@
 # v0.9.34 规划稿（2026-12-17）—— 查得准 · 接得稳 · 保得真
 
-> **状态**：**规划中**（尚未开工；分支 `feat/v0.9.34` 待建）。本稿只做设计、取项与源码事实复核，不代表已实现，也不预占发版结果。
+> **状态**：**实施完成待发版（未发版）**（2026-12-17；分支 `feat/v0.9.34`，实现提交 `ed03907d` 随后，收口文档见 §14）。七主题八项（B-05 / A-03 + A-04 / F-04 / W-05 / V-01 / I-03 / O-06）已落地并完成构建与定向验证；**未发版、未合并 main**，等用户明确说「发」。
 > **主题（七大主题全覆盖）**：① 浏览器基础 **B-05**；② Agent 基础 **A-03**（主线）＋ **A-04**（随附小项）；③ 浏览器 + Agent 融合 **F-04**；④ 替人干活与后台自动化 **W-05**；⑤ VideoPro **V-01**；⑥ ImagePro **I-03**；⑦ 办公能力 **O-06**（附 O-05 矩阵维护）。
 > **参考文档的定位**：`docs/ANALYSIS-*.md`、`docs/IMPROVEMENT-ANALYSIS-2026-12-16.md`、`docs/ROADMAP-BACKLOG.md` 只作为**取项与方向辅助参考**，不是事实结论、不是固定范围、也不是交付承诺；其中“MISSING/候选”均可能已过时或已实现。进入本稿的每一项都以当前源码、桥/工具面与可自动验证的产物为准；分析报告原文不改写，实施/收口后仅追加链接。**合理但本版未取的候选不丢弃**：全部保留在候补池并按真实样本/证据逐步排入后续迭代，见 §13。
 > **基线**：v0.9.33 已发版（2026-12-17，tag `v0.9.33` → `35672d0f` / 构建 **674**；闸门回执 `d5b9880e`；本地双架构稳定签名发布；`main` 发版回填 `8971c43f`）。本稿源码事实复核基线为 `main` / `8971c43f`；行号会随实现漂移，进入实施前按类型/API/字符串重新查仓。
@@ -641,3 +641,33 @@
 - 本稿只新增规划文档（并按流程更新 ROADMAP/BACKLOG），**未改实现代码、未建分支、未构建/跑测试、未发版**；后续若用户说「按默认开始」再按 §11/§12 执行。
 
 > **实施记录**：待实施后在此追加（按 v0.9.33 风格记录每项提交、验收数字、偏差/旧环境观察与收口信息；本版规划稿状态仍在规划中）。
+
+## 14. 实施记录（2026-12-17）
+
+**实现提交**：`ed03907d feat(v0.9.34): implement seven-theme follow-up (B-05/F-04/A-03/A-04/W-05/V-01/I-03/O-06)`（分支 `feat/v0.9.34`；收口文档另提交）。A-04 与 A-03 同轮实现但独立逻辑与桥字段。
+
+**逐项交付与验收数字**：
+
+| 条目 | 交付摘要 | 验证 |
+|---|---|---|
+| ① B-05 | `SyncFailureCore`（分类/下一步/逐域重试纯规则）、`SyncFailureRecord` 内存态、API 结构化错误、逐域 `retry(domain:)`、`/sync/status.failure`/`/sync/retry`、设置失败摘要/逐域按钮/快照 `syncfailures`、失败健康输入与冲突失败保留 | harness 分类/真值测试通过；`sync-failure-nextstep-e2e.py` **19/19**；定向回归未跑（本轮仅新增面） |
+| ② A-03 | `CompactionContinuityCore`、`Conversation.lastCompaction`（Optional 手写 Codable）、压缩记录（tier1 机械/块压语义）、按预算 `RestorePlanner`/fit/partial/over 保护、归档 `preview`、`/agent/context`、`/agent/archive/restore` 扩展、Archive Sheet 预览/勾选/超预算确认、Context 弹层摘要/View Archive、快照 `contextcompaction`/`archiverestore` | harness 通过；`context-continuity-e2e.py` **22/22** |
+| ② A-04 | `UsageLedgerCore` + `Conversation.compactedUsage`（按日+模型）、压缩/恢复/清空账本移动、`AgentUsage` 已知/部分/未知字段、`AgentCostPresentationCore` 三态/来源/预算态、头部/面板/设置预算快照/价格来源、`/agent/context`/`/agent/messages`/`/agent/stats`/`/agent/cost-budget` 字段、预算未启用警告 | same E2E 内成本/账本检查通过；harness 通过 |
+| ③ F-04 | `DPPStudioValidationCore`（结构化诊断/ops 映射/选择器提取/目标状态/指纹）、`DPPStudioPreviewService`（只读 JS/活动标签/上限/host+path）、`/dpp/studio/validate`、`/dpp/studio/preview`、draft `verifiedAt` 改为显式、Studio 诊断/预览/拾取/Highlight、快照 `dppstudiovalidation`/`dppstudiopreview` | harness 通过；`dpp-studio-preview-e2e.py` **21/21**（默认零写/事件/滚动哨兵、显式 highlight、错误码、verifiedAt、快照） |
+| ④ W-05 | `ResearchEvidenceCore`（claim 状态真值/失败归因/时间解析/机械证据附录/URL 归一化）、模型可选字段、Fetcher 实际抓取时间与 published/updated 分离/请求 URL、Composer/Service 失败候选与去重/回读、Store 写后回读（失配置 failed/readback-failed）、UI Evidence/时间/状态、桥 state/list 字段 | harness 通过；`research-evidence-e2e.py` **12/12** |
+| ⑤ V-01 | `VideoParityCore`（阈值/帧差/音频差/采样/声明差异/报告）、`VideoParityService`（导出等价参考合成、AVAssetImageGenerator 逐帧 RGBA 比较、AudioLoudness 对照）、`runParityCheck`（默认最近导出 + stale-export、显式 destination）、`noteExportSuccess` 上下文、`POST /video/edit action=parity`、导出状态按钮/`VideoParitySheet`、快照 `videoparity`、`exportReport.lastParity/canParity` | harness 通过；`video-parity-e2e.py` **17/17**（真实 H.264 导出通过、错色文件失败、stale、错误码、快照） |
+| ⑥ I-03 | `ImageGeometryTransformCore`（几何/矩阵/缩放导出尺寸）、`crop(to:)` 裁栅格蒙版+平移文字/形状/路径/重映射归一化矢量蒙版+路径轮廓、`straightenAndCrop` 同步、`ImageEditorSession.export` 缩放基于 cropped source、`LayerRecord` 补解 `vectorMask`/`psdAdjustment`、桥 state `cropRect`/`textAnchor`/`shapeGeometry`/`vectorMask.pointData`/`psdAdjustmentPresent` | harness 通过；`image-object-preservation-e2e.py` **19/19**（非破坏/缩放导出/蒙版/规格/矢量蒙版/重开） |
+| ⑦ O-06（附 O-05） | `MarkdownTableCore`（共享表格解析/序列化/转义/空单元/对齐）、`MarkdownExportCore`（显式源类型/本地相对图 data URI/缺失·越界·超限 warnings/纯文本 HTML）、`MarkdownHTMLCore`（表格对齐属性/行内代码保护/围栏 info+闭合规则/带 <p> 不误判 HTML/打印 CSS）、`DocumentText` HTML 直接写 prepared HTML、`DocumentConvert`/MarkdownDocumentView 传源类型与 baseURL、白板 Agent `insert` 真插入、`.board` 导入保留评论/追加合并、HTML 共享表格/note Markdown/可见标题/评论附录、PPTX 共享表格/去重标题、PDF `pdfResult` 渲染错误+12k 截断告警+缓存键含 height / 面板提示、桥调试与 docx/PDF 导出读回；`docs/OFFICE-SUPPORT.md` 更新 Markdown/白板行与边界 | harness 通过；`office-preservation-e2e.py` **9/9** |
+
+**总体验证**：harness **8240/0**（本地化覆盖 8662 键三语齐全、What's New 39 条结构正常、routes/工具名/约定巡检零违规；`video-pro-actions` 61/61/61）；Debug 构建 `xcodebuild ... build CODE_SIGNING_ALLOWED=NO` **BUILD SUCCEEDED，0 条代码警告**；定向七套 E2E 全部通过（19/21→21/21、22/12/17/19/9）。本轮全部 7 项为新增面；既有相关大型套件未全量重跑（按 v0.9.34 测试规则只跑改动面；已知旧环境观察沿用 v0.9.33 记录）。未发版、未合并 main、未更新版本号/CHANGELOG 冻结/What's New（等「发」）。
+
+**偏差与已知边界（诚实记录）**：
+- **F-04**：Studio 以 JSON 编辑器为主体，拾取器采用“Pick Selector → 只读选择器栏 + Copy”轻量接线而非逐字段按钮；E2E 未对 `about:blank`/不支持页做前端预览断言（Service 保留 `unsupported` 分支，活动页为普通 HTTP 页面夹具）。
+- **A-04**：成本 UI 更新集中在头部/面板成本条/预算设置快照/价格来源；成本分解 popover 与轨迹视图未全部改接归档账本（统计、预算、`/agent/context`/`/agent/messages`/`/agent/stats` 已含账本）；归档账本旧会话懒补记在加载/播种时为内存+保存路径，未做全库回溯迁移。
+- **W-05**：E2E 用 DEBUG 夹具种入含可读/门控/失败来源的简报验证 state/list/回读/toexcerpts；生产 Composer/Fetcher/Service 改动经编译与 Core/harness 验证，未在 E2E 跑真实网络抓取或假模型全文流水线；未增加 `researchbriefevidence` 离屏快照 fixture（Evidence UI 已实现）。
+- **V-01**：未新增独立 `VideoExportPreparationCore` 文件；参考路径使用 `VideoEditorStore.composed(for:)`（导出等价响度/预设尺寸），但未重构 `exportRaw`/导出管线为共享同一 plan；若直接导出旁路与参考配置不同（如设了响度目标但走 raw），parity 会如实报告差异。`video-parity-e2e.py` 的无预设夹具通过 17/17；alpha/响度专项对照留给既有 video 回归/后续统一。
+- **I-03**：UI 仅桥 state 暴露矩阵/几何字段，未新增对象保持检查面板或旋转烘焙确认弹窗；`psdAdjustment` 重开保持由工程解码/harness 覆盖，E2E 未额外创建 PSD 调整层。
+- **O-06**：`textutil` DOCX/RTF 实测仍会扁平化表格/不保留本地图片（E2E 日志 `w:tbl=False/media=False`），已在 `docs/OFFICE-SUPPORT.md` 写明边界并给出 warning；本轮未实现块边界 PDF 分页规划（PDF 保留 A4 几何切片 + 打印 CSS/字体图片等待）；未扩展 `/whiteboard/export` 全格式/导入桥，`.board` 评论导入/追加在 UI 路径修复并由静态/编译校验，E2E 以 HTML/Agent insert/PPTX/PDF 告警为主；`whiteboard HTML` includeComments 默认 false 以保持旧输出兼容。
+- **提交粒度**：因多主题共享 `AutomationServer` / `Localizable.xcstrings` / `tests/main.swift` / `tests/run.sh` / `targeted.json`，本轮实现合并为一个功能提交 `ed03907d`（设计规划 `c8b66d92` 独立），与 v0.9.33 的逐项提交不同；后续修复建议按项补提交，不混改。
+
+> **发版记录**：尚未发版（等用户明确说「发」后按 `docs/VERSION-PLANNING.md` 走闸门/发布/回填）。

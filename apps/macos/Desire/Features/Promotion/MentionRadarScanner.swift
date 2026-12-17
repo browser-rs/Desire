@@ -20,7 +20,8 @@ enum MentionRadarScanner {
 
     static func scan(query: String, sources: [MentionSource],
                      accountID: UUID? = nil,
-                     maxHitsPerSource: Int = 15) async -> Result {
+                     maxHitsPerSource: Int = 15,
+                     recordJob: Bool = true) async -> Result {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return Result(scannedSources: 0, added: 0, errors: [], jobID: nil,
@@ -31,11 +32,11 @@ enum MentionRadarScanner {
             return Result(scannedSources: 0, added: 0, errors: [], jobID: nil,
                           contextMode: "ephemeralPublic", ephemeralSources: 0, accountSources: 0)
         }
-        let jobID = JobStore.shared.start(
+        let jobID: UUID? = recordJob ? JobStore.shared.start(
             title: "Mention scan: \(trimmed)",
             kind: .mentionScan,
             detail: "\(enabled.count) source(s)",
-            source: "operations")
+            source: "operations") : nil
         var added = 0
         var scanned = 0
         var errors: [String] = []
@@ -83,24 +84,31 @@ enum MentionRadarScanner {
             let hits = parseHits(raw)
             let drafts = MentionRadar.drafts(hits: hits, query: trimmed,
                                              limit: maxHitsPerSource)
+            let observedAt = Date()
             let interactions = drafts.map { draft in
                 PromotionInteraction(
                     kind: .mention,
                     platform: source.platform,
                     postURL: source.searchURL,
-                    author: source.name,
+                    author: "",
                     text: draft.snippet.isEmpty ? draft.title : draft.snippet,
-                    url: draft.url)
+                    url: draft.url,
+                    accountID: boundAccountID,
+                    sourceLabel: source.name,
+                    observedAt: observedAt,
+                    evidenceKind: InteractionEvidenceCore.EvidenceKind.searchSnippet.rawValue)
             }
             added += PromotionStore.shared.logInteractions(interactions)
         }
         PromotionStore.shared.markMentionScan()
         let receipt = "Scanned \(scanned) source(s), added \(added) new mention(s)."
             + (errors.isEmpty ? "" : " Errors: " + errors.prefix(3).joined(separator: "; "))
-        if scanned == 0, !errors.isEmpty {
-            JobStore.shared.finish(jobID, state: .failed, error: receipt)
-        } else {
-            JobStore.shared.finish(jobID, state: .done, receipt: receipt)
+        if let jobID {
+            if scanned == 0, !errors.isEmpty {
+                JobStore.shared.finish(jobID, state: .failed, error: receipt)
+            } else {
+                JobStore.shared.finish(jobID, state: .done, receipt: receipt)
+            }
         }
         let contextMode: String
         if accountCount > 0 && ephemeralCount > 0 { contextMode = "mixed" }

@@ -50,8 +50,13 @@ nonisolated enum PromotionReplyDesk {
         let ageHours: Double
         let bucket: AgeBucket
         let priority: Priority
+        /// v0.9.35 P-03：上下文评估（搜索片段不冒充完整线程；缺账号/错平台阻塞）。
+        let context: InteractionEvidenceCore.ContextAssessment
 
         var id: UUID { interaction.id }
+        var blockers: [String] { context.blockers }
+        var warnings: [String] { context.warnings }
+        var evidence: InteractionEvidenceCore.ReplyEvidence? { interaction.replyEvidence }
     }
 
     static let warnHours: Double = 24
@@ -62,7 +67,8 @@ nonisolated enum PromotionReplyDesk {
     static func rows(interactions: [PromotionInteraction],
                      now: Date = Date(),
                      warnAfterHours: Double = 24,
-                     overdueAfterHours: Double = 72) -> [Row] {
+                     overdueAfterHours: Double = 72,
+                     accountLookup: (UUID?) -> InteractionEvidenceCore.AccountSnapshot? = { _ in nil }) -> [Row] {
         interactions.map { item -> Row in
             let age = max(0, now.timeIntervalSince(item.createdAt)) / 3600
             let bucket: AgeBucket
@@ -74,7 +80,10 @@ nonisolated enum PromotionReplyDesk {
             case .mention, .dm: priority = .high
             case .comment, .review: priority = .normal
             }
-            return Row(interaction: item, ageHours: age, bucket: bucket, priority: priority)
+            let account = item.accountID == nil ? nil : accountLookup(item.accountID)
+            let context = InteractionEvidenceCore.assess(item.contextInput(account: account))
+            return Row(interaction: item, ageHours: age, bucket: bucket,
+                       priority: priority, context: context)
         }
         .sorted { lhs, rhs in
             let lhsPending = lhs.interaction.status == .pending

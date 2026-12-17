@@ -2653,12 +2653,20 @@ extension BrowserToolProvider {
                         "postTitle": AgentJSONSchemaValue(type: "string", description: "Which post/listing it appeared under"),
                         "postURL": AgentJSONSchemaValue(type: "string", description: "URL of that post"),
                         "accountHandle": AgentJSONSchemaValue(type: "string", description: "Which of your accounts it belongs to"),
+                        "accountID": AgentJSONSchemaValue(type: "string", description: "Optional operations account UUID (explicit account context)"),
+                        "threadURL": AgentJSONSchemaValue(type: "string", description: "Optional thread/page URL the interaction belongs to"),
+                        "parentURL": AgentJSONSchemaValue(type: "string", description: "Optional parent comment/post URL"),
+                        "platformObjectID": AgentJSONSchemaValue(type: "string", description: "Optional stable platform object/comment id"),
+                        "parentObjectID": AgentJSONSchemaValue(type: "string", description: "Optional parent object id"),
+                        "authorHandle": AgentJSONSchemaValue(type: "string", description: "Optional visible author handle"),
+                        "sourceLabel": AgentJSONSchemaValue(type: "string", description: "Optional source label (e.g. search source)"),
+                        "evidenceKind": AgentJSONSchemaValue(type: "string", description: "Optional: search-snippet | thread-bound | manual-import | legacy"),
                     ]))),
                 ], required: ["items"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "promotionInteractionReply",
-                description: "Close the loop on ONE logged interaction: store the reply you drafted (and/or set status). Status: replied (only AFTER the user approves and you actually posted it), ignored (drop it), pending (undo). Ids come from promotionBrief or promotionInteractions.",
+                description: "Close the loop on ONE logged interaction: store the reply you drafted (and/or set status). Status: replied (only AFTER the user approves and you actually posted it), ignored (drop it), pending (undo). A replied status is an agent-manual mark with no platform receipt (never platform-verified). Ids come from promotionBrief or promotionInteractions.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "id": AgentJSONSchemaValue(type: "string", description: "Interaction id"),
                     "reply": AgentJSONSchemaValue(type: "string", description: "The reply text (draft or as posted)"),

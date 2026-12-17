@@ -404,11 +404,10 @@ final class PromotionStore: ObservableObject {
         guard !drafts.isEmpty else { return 0 }
         var existing = Set(interactions.map(\.dedupeKey))
         var added = 0
-        for var item in drafts {
+        for item in drafts {
             let key = item.dedupeKey
             guard !existing.contains(key) else { continue }
             existing.insert(key)
-            if item.author.isEmpty { item.author = "?" }
             interactions.append(item)
             added += 1
         }
@@ -416,19 +415,73 @@ final class PromotionStore: ObservableObject {
         return added
     }
 
-    /// 回复闭环：存拟稿 / 定状态。status=replied 记 repliedAt；status=pending 可回退。
+    /// 回复闭环：存拟稿 / 定状态。status=replied 记 repliedAt + 手动/Agent 标记证据
+    /// （永不写入平台核验）；status=pending 可回退。v0.9.35 P-03。
     @discardableResult
-    func replyInteraction(id: UUID, reply: String?, status: PromotionInteraction.Status?) -> PromotionInteraction? {
+    func replyInteraction(id: UUID, reply: String?, status: PromotionInteraction.Status?,
+                          evidenceKind: InteractionEvidenceCore.ReplyEvidence.Kind? = nil,
+                          accountID: UUID? = nil, selector: String? = nil,
+                          uniqueTarget: Bool? = nil, source: String? = nil) -> PromotionInteraction? {
         guard let idx = interactions.firstIndex(where: { $0.id == id }) else { return nil }
         let now = Date()
         if let reply { interactions[idx].reply = reply }
         if let status {
             interactions[idx].status = status
             interactions[idx].repliedAt = status == .replied ? now : nil
+            if status == .replied {
+                let kind = evidenceKind ?? .manualMark
+                interactions[idx].replyEvidence = InteractionEvidenceCore.ReplyEvidence(
+                    kind: kind, at: now,
+                    accountID: accountID ?? interactions[idx].accountID,
+                    selector: selector, uniqueTarget: uniqueTarget,
+                    source: source ?? (kind == .agentMark ? "agent" : "user"))
+            } else if status == .ignored {
+                interactions[idx].replyEvidence = InteractionEvidenceCore.ReplyEvidence(
+                    kind: .ignored, at: now,
+                    accountID: accountID ?? interactions[idx].accountID,
+                    source: source ?? "user")
+            }
         }
         interactions[idx].updatedAt = now
         persistInteractions()
         return interactions[idx]
+    }
+
+    /// 回复助手填充成功后的证据（不改变 pending/replied 状态，不自动回复）。
+    @discardableResult
+    func recordReplyEvidence(id: UUID, kind: InteractionEvidenceCore.ReplyEvidence.Kind,
+                             accountID: UUID?, selector: String?, uniqueTarget: Bool,
+                             source: String, at: Date = Date()) -> PromotionInteraction? {
+        guard let idx = interactions.firstIndex(where: { $0.id == id }),
+              interactions[idx].status == .pending else { return nil }
+        interactions[idx].replyEvidence = InteractionEvidenceCore.ReplyEvidence(
+            kind: kind, at: at, accountID: accountID ?? interactions[idx].accountID,
+            selector: selector, uniqueTarget: uniqueTarget, source: source)
+        interactions[idx].updatedAt = at
+        persistInteractions()
+        return interactions[idx]
+    }
+
+    /// 当前账号绑定快照（供上下文评估；不自动绑定默认账号）。
+    func accountSnapshot(for accountID: UUID?) -> InteractionEvidenceCore.AccountSnapshot? {
+        guard let accountID else { return nil }
+        guard let account = accounts.first(where: { $0.id == accountID }) else {
+            return InteractionEvidenceCore.AccountSnapshot(
+                accountID: accountID, exists: false, active: false, bound: false,
+                platform: nil, contextStale: false)
+        }
+        let session = PromotionAccountSessionStore.shared.session(for: accountID)
+        let containerReady = session.flatMap {
+            ContainerStore.shared.container(for: $0.containerID)
+        } != nil
+        return InteractionEvidenceCore.AccountSnapshot(
+            accountID: accountID, exists: true, active: account.isActive,
+            bound: session != nil && containerReady, platform: account.platform,
+            contextStale: false)
+    }
+
+    func contextAssessment(for item: PromotionInteraction) -> InteractionEvidenceCore.ContextAssessment {
+        InteractionEvidenceCore.assess(item.contextInput(account: accountSnapshot(for: item.accountID)))
     }
 
     func removeInteraction(_ id: UUID, recordTombstone: Bool = true) {

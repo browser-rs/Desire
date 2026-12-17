@@ -42,6 +42,12 @@ enum PromotionReplyHelper {
                           tabURL: rawURL, filled: false, selector: nil, source: "none",
                           code: "invalid-target-url")
         }
+        if let boundAccount = interaction.accountID, boundAccount != accountID {
+            return Result(ok: false,
+                          message: String(localized: "This interaction belongs to a different operations account."),
+                          tabURL: rawURL, filled: false, selector: nil, source: "none",
+                          code: "account-mismatch")
+        }
         let opened = AccountExecutionContextService.openScopedTab(
             accountID: accountID, url: url.absoluteString, reason: "reply-fill", makeActive: true)
         let scoped: AccountExecutionContextService.ScopedTab

@@ -3411,6 +3411,18 @@
           "timeout": 240
         }
       ]
+    },
+    "promotion-interaction-evidence": {
+      "what": "互动上下文与回复证据：搜索片段/线程/账号归属、唯一目标填充、DPP opsReply、manual/dpp 证据与零提交",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-interaction-evidence-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

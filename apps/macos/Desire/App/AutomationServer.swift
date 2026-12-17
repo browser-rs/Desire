@@ -463,7 +463,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|campaignassets|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|campaignassets|promotionreply|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1269,7 +1269,7 @@ final class AutomationServer {
         ep("POST", "/promotion/review", "Schedule (idempotent) or remove an operations automation task", params: ["kind?:dailyCollect|weeklyReview|dailyTopics|mentionScan", "action?:schedule|remove"], example: #"-d '{"kind":"dailyTopics"}'"#)
         ep("GET", "/promotion/report", "Operations weekly report as Markdown (shared with the promotionReport tool and the panel's copy button)", params: ["periodDays?:int"], example: "…/promotion/report?periodDays=7")
         ep("POST", "/promotion/interaction", "Log interaction(s) (comments/DMs/reviews) into the ledger — single object or {items:[…]}, duplicates skipped", params: ["platform?:string", "author?:string", "text?:string", "kind?:comment|dm|mention|review", "url?:string", "postTitle?:string", "items?:array"], example: #"-d '{"platform":"掘金","author":"u1","text":"好文！","url":"https://…"}'"#)
-        ep("POST", "/promotion/interaction/reply", "Draft/close one interaction: store reply text and/or set status", params: ["id:string", "reply?:string", "status?:replied|ignored|pending"], example: #"-d '{"id":"<uuid>","reply":"谢谢支持！","status":"replied"}'"#)
+        ep("POST", "/promotion/interaction/reply", "Draft/close one interaction, mark replied/ignored with local evidence (never platform-verified), or fill a page via explicit account context (fill:true)", params: ["id:string", "reply?:string", "status?:replied|ignored|pending", "evidenceKind?:manual|agent (dpp/fallback rejected)", "accountID?:uuid", "fill?:bool"], example: #"-d '{"id":"<uuid>","reply":"谢谢支持！","status":"replied"}'"#)
         ep("POST", "/promotion/interaction/remove", "Remove an interaction by id", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/page/extract", "Run the agent's pageExtract tool against the selected tab (same implementation, read-only)", params: ["view:string", "all?:bool"], example: "…/page/extract?view=stories")
         ep("POST", "/page/dpp-action", "Run a declared DPP action via the agent toolchain — local-effect actions only (persist/outbound go through the agent approval loop)", params: ["name:string", "args?:object"], example: #"-d '{"name":"fill-article-title","args":{"title":"hi"}}'"#)
@@ -2760,7 +2760,7 @@ case ("GET", "/state"):
             case ("POST", "/promotion/interaction"):
                 return try Self.json(Self.promotionInteractionLog(body))
             case ("POST", "/promotion/interaction/reply"):
-                return try Self.json(Self.promotionInteractionReply(body))
+                return try Self.json(await Self.promotionInteractionReply(body))
             case ("POST", "/promotion/interaction/remove"):
                 return try Self.json(Self.promotionInteractionRemove(body))
 
@@ -13472,6 +13472,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_promotionreadiness_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "promotionreply" {
+            // 互动上下文与回复证据（v0.9.35 P-03）：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 660), height: max(360, height ?? 500))
+            let host = NSHostingView(
+                rootView: AnyView(PromotionReplyFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_promotionreply_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

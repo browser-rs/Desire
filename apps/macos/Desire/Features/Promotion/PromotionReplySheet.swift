@@ -20,6 +20,11 @@ struct PromotionReplySheet: View {
         _text = State(initialValue: interaction.reply ?? "")
     }
 
+    private var contextAssessment: InteractionEvidenceCore.ContextAssessment {
+        let account = selectedAccountID.flatMap { store.accountSnapshot(for: $0) }
+        return InteractionEvidenceCore.assess(interaction.contextInput(account: account))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
@@ -37,6 +42,64 @@ struct PromotionReplySheet: View {
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(String(localized: "Context"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(contextAssessment.level.rawValue)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(contextAssessment.level == .threadBound ? Color.secondary : Color.orange)
+                    if let source = interaction.sourceLabel, !source.isEmpty {
+                        Text(String(localized: "Source: \(source)"))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                if interaction.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(String(localized: "Author unknown (search snippet) — do not pretend the source name is the author."))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
+                }
+                if let thread = interaction.threadURL, !thread.isEmpty {
+                    Text(String(localized: "Thread: \(thread)"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if let postURL = interaction.postURL, !postURL.isEmpty {
+                    Text(String(localized: "Thread: \(postURL)"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let evidence = interaction.replyEvidence {
+                    Text(String(localized: "Reply evidence: \(evidence.kind.rawValue) · not platform-verified"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("ops.reply.evidence")
+                }
+                if !contextAssessment.blockers.isEmpty {
+                    Text(String(localized: "Blocked: ") + contextAssessment.blockers.joined(separator: " · "))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("ops.reply.blockers")
+                }
+                if !contextAssessment.warnings.isEmpty {
+                    Text(String(localized: "Warnings: ") + contextAssessment.warnings.joined(separator: " · "))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.orange)
+                }
+                Text(String(localized: "Replied means marked by user/agent; there is no platform verification receipt."))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 7)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
+            .accessibilityIdentifier("ops.reply.context")
             HStack(spacing: 6) {
                 Text(String(localized: "Operations Account"))
                     .font(.system(size: 10.5, weight: .medium))
@@ -86,7 +149,8 @@ struct PromotionReplySheet: View {
             HStack(spacing: 8) {
                 Spacer()
                 Button(String(localized: "Ignore")) {
-                    _ = store.replyInteraction(id: interaction.id, reply: nil, status: .ignored)
+                    _ = store.replyInteraction(id: interaction.id, reply: nil, status: .ignored,
+                                               source: "user")
                     dismiss()
                 }
                 .buttonStyle(.bordered)
@@ -95,11 +159,17 @@ struct PromotionReplySheet: View {
                     Button(String(localized: "Mark Replied")) {
                         _ = store.replyInteraction(id: interaction.id,
                                                    reply: text.isEmpty ? nil : text,
-                                                   status: .replied)
+                                                   status: .replied,
+                                                   evidenceKind: .manualMark,
+                                                   accountID: selectedAccountID ?? interaction.accountID,
+                                                   source: "user")
                         dismiss()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .disabled(working || !contextAssessment.canMarkReplied)
+                    .help(String(localized: "Marks replied locally; this is never a platform verification receipt."))
+                    .accessibilityIdentifier("ops.reply.markReplied")
                 }
                 Button {
                     runFill()
@@ -113,7 +183,9 @@ struct PromotionReplySheet: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(working || selectedAccountID == nil
+                          || !contextAssessment.canPrepare
                           || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("ops.reply.fill")
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -130,9 +202,12 @@ struct PromotionReplySheet: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(appAccent)
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(interaction.platform) · \(interaction.author)")
+                let authorName = interaction.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? String(localized: "Author unknown (search snippet)")
+                    : interaction.author
+                Text("\(interaction.platform) · \(authorName)")
                     .font(.system(size: 12.5, weight: .semibold))
-                Text(interaction.kind.rawValue)
+                Text(interaction.kind.rawValue + (interaction.evidenceKind.map { " · \($0)" } ?? ""))
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
             }
@@ -166,10 +241,17 @@ struct PromotionReplySheet: View {
             let outcome = await PromotionReplyHelper.prepare(
                 interaction: interaction, accountID: accountID, text: reply)
             working = false
-            result = outcome
             if outcome.ok {
+                let kind: InteractionEvidenceCore.ReplyEvidence.Kind =
+                    outcome.source == "dpp" ? .dppFill : .fallbackFill
+                _ = store.recordReplyEvidence(
+                    id: interaction.id, kind: kind, accountID: accountID,
+                    selector: outcome.selector, uniqueTarget: true, source: outcome.source)
+                result = outcome
                 // sheet 会挡住页面：填入成功后立即收起，让用户检查并自己按发送。
                 dismiss()
+            } else {
+                result = outcome
             }
         }
     }

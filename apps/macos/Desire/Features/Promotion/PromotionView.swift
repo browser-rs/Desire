@@ -974,7 +974,9 @@ struct PromotionView: View {
 
     @ViewBuilder
     private var interactionsSection: some View {
-        let rows = PromotionReplyDesk.rows(interactions: store.interactions)
+        let rows = PromotionReplyDesk.rows(interactions: store.interactions, accountLookup: {
+            store.accountSnapshot(for: $0)
+        })
         let summary = PromotionReplyDesk.summary(interactions: store.interactions)
         HStack(spacing: 6) {
             sectionHeader(String(localized: "Inbox"),
@@ -1004,6 +1006,9 @@ struct PromotionView: View {
 
     private func interactionRow(_ row: PromotionReplyDesk.Row) -> some View {
         let item = row.interaction
+        let authorName = item.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? String(localized: "Author unknown (search snippet)")
+            : item.author
         return HStack(alignment: .top, spacing: 6) {
             Image(systemName: interactionIcon(item.kind))
                 .font(.system(size: 10))
@@ -1014,7 +1019,7 @@ struct PromotionView: View {
                     Text(item.platform)
                         .font(.system(size: 10))
                         .foregroundStyle(appAccent)
-                    Text(item.author)
+                    Text(authorName)
                         .font(.system(size: 10.5, weight: .medium))
                         .lineLimit(1)
                     statusChip(item.status)
@@ -1040,14 +1045,50 @@ struct PromotionView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                if let evidence = item.replyEvidence {
+                    Text(String(localized: "Reply evidence: \(evidence.kind.rawValue) · not platform-verified"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("ops.reply.row.evidence")
+                }
+                if item.status == .pending && (!row.blockers.isEmpty || !row.warnings.isEmpty) {
+                    HStack(spacing: 4) {
+                        ForEach(Array(row.blockers.enumerated()), id: \.offset) { _, code in
+                            Text(code)
+                                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Color.red.opacity(0.10)))
+                        }
+                        ForEach(Array(row.warnings.enumerated()), id: \.offset) { _, code in
+                            Text(code)
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Color.orange.opacity(0.10)))
+                        }
+                    }
+                    .accessibilityIdentifier("ops.reply.row.blockers")
+                }
             }
             Spacer(minLength: 4)
             if item.status == .pending {
+                if row.blockers.contains(InteractionEvidenceCore.accountUnbound),
+                   let accountID = item.accountID,
+                   let account = store.accounts.first(where: { $0.id == accountID }) {
+                    Button(String(localized: "Bind Account…")) { sessionAccount = account }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("ops.reply.bindAccount")
+                }
                 HoverIcon(systemName: "bubble.left.and.bubble.right", action: {
                     replyInteraction = item
                 }, help: String(localized: "Open reply desk"))
                 HoverIcon(systemName: "xmark.circle", action: {
-                    _ = store.replyInteraction(id: item.id, reply: nil, status: .ignored)
+                    _ = store.replyInteraction(id: item.id, reply: nil, status: .ignored,
+                                               source: "user")
                 }, help: String(localized: "Mark ignored"))
             }
             HoverIcon(systemName: "trash", action: { store.removeInteraction(item.id) },

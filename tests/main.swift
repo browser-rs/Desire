@@ -36312,6 +36312,189 @@ do {
     } else { check("B-07 manifest：缺可选字段记录应可解码", false) }
 }
 
+
+// v0.9.35 新 Core 的 Result 测试辅助。
+protocol TestFailureCodeProviding { var code: String { get } }
+extension VideoChannelExportCore.ExportError: TestFailureCodeProviding {}
+extension ImageMemoryBudgetCore.BudgetError: TestFailureCodeProviding {}
+extension PrintPaginationCore.PaginationError: TestFailureCodeProviding {}
+extension Result where Failure: TestFailureCodeProviding {
+    var failureCode: String? {
+        if case .failure(let error) = self { return error.code }
+        return nil
+    }
+}
+extension Result {
+    var value: Success? {
+        if case .success(let value) = self { return value }
+        return nil
+    }
+}
+
+// ---------- 互动上下文与回复证据（v0.9.35 P-03） ----------
+
+do {
+    let accountID = UUID()
+    let activeAccount = InteractionEvidenceCore.AccountSnapshot(
+        accountID: accountID, exists: true, active: true, bound: true, platform: "X")
+    let threadInput = InteractionEvidenceCore.Input(
+        url: "https://example.com/thread/1#comment-2", threadURL: "https://example.com/thread/1",
+        platformObjectID: "comment-2", platform: "X", author: "Mia",
+        authorHandle: "mia", evidenceKind: .threadBound, status: "pending", account: activeAccount)
+    let thread = InteractionEvidenceCore.assess(threadInput)
+    check("P-03 context：thread-bound 干净上下文可准备可标记",
+          thread.level == .threadBound && thread.blockers.isEmpty
+            && thread.canPrepare && thread.canMarkReplied && !thread.platformVerified,
+          String(describing: thread))
+    let snippet = InteractionEvidenceCore.assess(.init(
+        url: "https://example.com/hit/1", platform: "X", author: "",
+        sourceLabel: "Search", evidenceKind: .searchSnippet, status: "pending",
+        account: activeAccount))
+    check("P-03 context：搜索片段永不标 thread-bound，缺作者/线程阻断准备",
+          snippet.level == .searchSnippet && !snippet.canPrepare && !snippet.canMarkReplied
+            && snippet.blockers.contains(InteractionEvidenceCore.missingAuthor)
+            && snippet.blockers.contains(InteractionEvidenceCore.missingThread)
+            && snippet.warnings.contains(InteractionEvidenceCore.authorFromSearchSource)
+            && snippet.warnings.contains(InteractionEvidenceCore.unverifiedContext),
+          String(describing: snippet))
+    let snippetWithAuthor = InteractionEvidenceCore.assess(.init(
+        url: "https://example.com/hit/2", platform: "X", author: "Someone",
+        evidenceKind: .searchSnippet, status: "pending", account: activeAccount))
+    check("P-03 context：有作者的搜索片段仍因缺线程不能准备",
+          snippetWithAuthor.level == .searchSnippet && !snippetWithAuthor.canPrepare
+            && snippetWithAuthor.blockers == [InteractionEvidenceCore.missingThread],
+          String(describing: snippetWithAuthor))
+    var missingAuthor = threadInput
+    missingAuthor.author = "  "
+    check("P-03 context：缺作者 → missing-author",
+          InteractionEvidenceCore.assess(missingAuthor).blockers.contains(InteractionEvidenceCore.missingAuthor))
+    var badURL = threadInput
+    badURL.url = "javascript:alert(1)"
+    check("P-03 context：非法目标 URL → invalid-target-url",
+          InteractionEvidenceCore.assess(badURL).blockers.contains(InteractionEvidenceCore.invalidTargetURL))
+    var noURL = threadInput
+    noURL.url = nil; noURL.threadURL = nil; noURL.postURL = nil
+    check("P-03 context：缺目标 URL → missing-target-url",
+          InteractionEvidenceCore.assess(noURL).blockers.contains(InteractionEvidenceCore.missingTargetURL))
+    var noAccount = threadInput
+    noAccount.account = nil
+    check("P-03 context：无账号 → account-unbound",
+          InteractionEvidenceCore.assess(noAccount).blockers.contains(InteractionEvidenceCore.accountUnbound))
+    var inactive = activeAccount
+    inactive.active = false
+    var inactiveInput = threadInput
+    inactiveInput.account = inactive
+    check("P-03 context：账号停用 → account-unbound",
+          InteractionEvidenceCore.assess(inactiveInput).blockers.contains(InteractionEvidenceCore.accountUnbound))
+    var wrongPlatform = activeAccount
+    wrongPlatform.platform = "V2EX"
+    var wrongInput = threadInput
+    wrongInput.account = wrongPlatform
+    check("P-03 context：账号平台不匹配 → account-mismatch",
+          InteractionEvidenceCore.assess(wrongInput).blockers.contains(InteractionEvidenceCore.accountMismatch))
+    var expectedOther = threadInput
+    expectedOther.expectedAccountID = UUID()
+    check("P-03 context：绑定账号与互动归属不一致 → account-mismatch",
+          InteractionEvidenceCore.assess(expectedOther).blockers.contains(InteractionEvidenceCore.accountMismatch))
+    var stale = activeAccount
+    stale.contextStale = true
+    var staleInput = threadInput
+    staleInput.account = stale
+    check("P-03 context：上下文过期 → context-stale",
+          InteractionEvidenceCore.assess(staleInput).blockers.contains(InteractionEvidenceCore.contextStale))
+    var repliedInput = threadInput
+    repliedInput.status = "replied"
+    let repliedAssessment = InteractionEvidenceCore.assess(repliedInput)
+    check("P-03 context：已回复 → already-replied 且不可再准备/标记",
+          repliedAssessment.blockers.contains(InteractionEvidenceCore.alreadyReplied)
+            && !repliedAssessment.canPrepare && !repliedAssessment.canMarkReplied)
+
+    let evidence = InteractionEvidenceCore.ReplyEvidence(
+        kind: .dppFill, at: Date(timeIntervalSince1970: 1_800_000_000),
+        accountID: accountID, selector: "#reply", uniqueTarget: true, source: "dpp")
+    let evidenceText = String(describing: evidence.bridgeJSON)
+    check("P-03 evidence：bridgeJSON 永不含平台核验 true",
+          (evidence.bridgeJSON["platformVerified"] as? Bool) == false
+            && evidence.platformVerified == false
+            && evidence.bridgeJSON["kind"] as? String == "dpp-fill"
+            && evidenceText.contains("uniqueTarget"))
+    if let data = try? JSONEncoder().encode(evidence),
+       let back = try? JSONDecoder().decode(InteractionEvidenceCore.ReplyEvidence.self, from: data) {
+        check("P-03 evidence：往返保持字段且仍非平台核验",
+              back == evidence && !back.platformVerified)
+    } else { check("P-03 evidence：往返应成功", false) }
+    if let legacyEvidence = try? JSONDecoder().decode(
+        InteractionEvidenceCore.ReplyEvidence.self,
+        from: Data(#"{"kind":"manual-mark","at":0}"#.utf8)) {
+        check("P-03 evidence：缺可选字段可解码", legacyEvidence.kind == .manualMark
+              && legacyEvidence.accountID == nil && !legacyEvidence.platformVerified)
+    } else { check("P-03 evidence：缺可选字段应可解码", false) }
+    check("P-03 evidence：桥仅接受 manual/agent，不信任 dpp/fallback",
+          InteractionEvidenceCore.bridgeEvidenceKind("manual") == .some(.manualMark)
+            && InteractionEvidenceCore.bridgeEvidenceKind("agent-mark") == .some(.agentMark)
+            && InteractionEvidenceCore.bridgeEvidenceKind("dpp-fill") == nil
+            && InteractionEvidenceCore.bridgeEvidenceKind("fallback-fill") == nil
+            && InteractionEvidenceCore.bridgeEvidenceKind("") == .some(nil))
+
+    let objKey1 = InteractionEvidenceCore.dedupeKey(
+        platformObjectID: "42", url: "https://a/1", threadURL: nil,
+        platform: "X", postURL: nil, author: "a", text: "one")
+    let objKey2 = InteractionEvidenceCore.dedupeKey(
+        platformObjectID: "42", url: "https://b/2", threadURL: nil,
+        platform: "x", postURL: nil, author: "b", text: "different")
+    let objKey3 = InteractionEvidenceCore.dedupeKey(
+        platformObjectID: "43", url: "https://a/1", threadURL: nil,
+        platform: "X", postURL: nil, author: "a", text: "one")
+    check("P-03 dedupe：platformObjectID 优先于链接/文本，同对象不同文本同键",
+          objKey1 == objKey2 && objKey1 != objKey3 && objKey1.hasPrefix("o:"))
+
+    let legacyInteraction = #"{"id":"77777777-7777-4777-8777-777777777777","kind":"comment","platform":"X","author":"Old","text":"legacy","status":"pending","createdAt":0,"updatedAt":0}"#
+    if let old = try? JSONDecoder().decode(PromotionInteraction.self, from: Data(legacyInteraction.utf8)) {
+        check("P-03 interaction：旧 JSON 无新字段仍可解码",
+              old.accountID == nil && old.threadURL == nil && old.replyEvidence == nil
+                && old.status == .pending && old.author == "Old")
+    } else { check("P-03 interaction：旧 JSON 应可解码", false) }
+    var rich = PromotionInteraction(
+        kind: .mention, platform: "X", postURL: "https://example.com/post",
+        author: "Mia", text: "hello", url: "https://example.com/comment/1",
+        accountID: accountID, threadURL: "https://example.com/thread/1",
+        parentURL: "https://example.com/comment/0", platformObjectID: "c1",
+        parentObjectID: "c0", authorHandle: "mia", sourceLabel: "manual",
+        observedAt: Date(timeIntervalSince1970: 1_800_000_000),
+        evidenceKind: "thread-bound", replyEvidence: evidence)
+    if let data = try? JSONEncoder().encode(rich),
+       let back = try? JSONDecoder().decode(PromotionInteraction.self, from: data) {
+        check("P-03 interaction：新字段与回复证据往返保持",
+              back.accountID == accountID && back.threadURL == rich.threadURL
+                && back.platformObjectID == "c1" && back.replyEvidence == evidence)
+    } else { check("P-03 interaction：新字段往返应成功", false) }
+    rich.status = .replied
+    rich.repliedAt = Date(timeIntervalSince1970: 1_800_000_100)
+    check("P-03 interaction：状态与证据不宣称平台核验",
+          rich.replyEvidence != nil && !rich.replyEvidence!.platformVerified)
+
+    let rows = PromotionReplyDesk.rows(
+        interactions: [
+            PromotionInteraction(platform: "X", author: "", text: "snippet",
+                                 url: "https://example.com/hit", accountID: accountID,
+                                 evidenceKind: "search-snippet"),
+            PromotionInteraction(platform: "X", author: "Mia", text: "thread",
+                                 url: "https://example.com/t/1#c", accountID: accountID,
+                                 threadURL: "https://example.com/t/1", evidenceKind: "thread-bound"),
+        ],
+        accountLookup: { _ in activeAccount })
+    let snippetRow = rows.first { $0.interaction.text == "snippet" }
+    let threadRow = rows.first { $0.interaction.text == "thread" }
+    let snippetBlocked = snippetRow?.context.level == .searchSnippet
+        && snippetRow?.blockers.contains(InteractionEvidenceCore.missingAuthor) == true
+        && snippetRow?.context.canPrepare == false
+    let threadReady = threadRow?.context.level == .threadBound
+        && threadRow?.context.canPrepare == true
+    check("P-03 desk：行携带上下文评估与阻塞", snippetBlocked && threadReady,
+          "\(String(describing: snippetRow?.context)) | \(String(describing: threadRow?.context))")
+}
+
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

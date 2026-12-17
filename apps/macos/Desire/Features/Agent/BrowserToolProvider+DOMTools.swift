@@ -6039,9 +6039,18 @@ extension BrowserToolProvider {
                     accountHandle: item["accountHandle"] as? String,
                     postTitle: item["postTitle"] as? String,
                     postURL: item["postURL"] as? String,
-                    author: (item["author"] as? String) ?? "?",
+                    author: (item["author"] as? String) ?? "",
                     text: text,
-                    url: item["url"] as? String))
+                    url: item["url"] as? String,
+                    accountID: (item["accountID"] as? String).flatMap(UUID.init(uuidString:)),
+                    threadURL: item["threadURL"] as? String,
+                    parentURL: item["parentURL"] as? String,
+                    platformObjectID: item["platformObjectID"] as? String,
+                    parentObjectID: item["parentObjectID"] as? String,
+                    authorHandle: item["authorHandle"] as? String,
+                    sourceLabel: item["sourceLabel"] as? String,
+                    evidenceKind: InteractionEvidenceCore.parseEvidenceKind(
+                        item["evidenceKind"] as? String)?.rawValue))
             }
             let addedCount = PromotionStore.shared.logInteractions(drafts)
             let pending = PromotionStore.shared.pendingInteractionCount
@@ -6059,13 +6068,19 @@ extension BrowserToolProvider {
                 }
                 replyStatus = parsed
             }
+            let evidenceKind: InteractionEvidenceCore.ReplyEvidence.Kind? =
+                replyStatus == .replied ? .agentMark : (replyStatus == .ignored ? .ignored : nil)
             guard let updated = PromotionStore.shared.replyInteraction(
-                id: interactionUUID, reply: args["reply"] as? String, status: replyStatus) else {
+                id: interactionUUID, reply: args["reply"] as? String, status: replyStatus,
+                evidenceKind: evidenceKind, source: "agent") else {
                 return "No interaction matches id \(interactionID) — get ids from promotionBrief"
             }
             var replyLine = "interaction updated: [\(updated.platform)] \(updated.author) → \(updated.status.rawValue)"
             if let text = updated.reply, !text.isEmpty {
                 replyLine += " · reply: \(text.prefix(80))"
+            }
+            if updated.status == .replied {
+                replyLine += " · marked replied by agent/model; no platform receipt (platformVerified=false)"
             }
             return replyLine
 

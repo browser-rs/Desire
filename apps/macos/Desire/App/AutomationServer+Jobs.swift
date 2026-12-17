@@ -992,32 +992,95 @@ extension AutomationServer {
     static func promotionInteractionDraft(_ item: [String: Any], platform: String,
                                                   text: String) -> PromotionInteraction {
         let kind = (string(item, "kind")).flatMap { PromotionInteraction.Kind(rawValue: $0.lowercased()) } ?? .comment
+        let parsedKind = InteractionEvidenceCore.parseEvidenceKind(string(item, "evidenceKind"))
         return PromotionInteraction(
             kind: kind, platform: platform,
             accountHandle: string(item, "accountHandle"),
             postTitle: string(item, "postTitle"),
             postURL: string(item, "postURL"),
-            author: string(item, "author") ?? "?",
+            author: string(item, "author") ?? "",
             text: text,
-            url: string(item, "url"))
+            url: string(item, "url"),
+            accountID: string(item, "accountID").flatMap(UUID.init(uuidString:)),
+            threadURL: string(item, "threadURL"),
+            parentURL: string(item, "parentURL"),
+            platformObjectID: string(item, "platformObjectID"),
+            parentObjectID: string(item, "parentObjectID"),
+            authorHandle: string(item, "authorHandle"),
+            sourceLabel: string(item, "sourceLabel"),
+            observedAt: promotionInteractionDate(item["observedAt"]),
+            evidenceKind: parsedKind?.rawValue)
     }
 
-    static func promotionInteractionReply(_ body: [String: Any]) -> [String: Any] {
+    static func promotionInteractionDate(_ raw: Any?) -> Date? {
+        if let number = raw as? NSNumber { return Date(timeIntervalSince1970: number.doubleValue) }
+        guard let text = raw as? String, !text.isEmpty else { return nil }
+        if let number = Double(text) { return Date(timeIntervalSince1970: number) }
+        return ISO8601DateFormatter().date(from: text)
+    }
+
+    static func promotionInteractionReply(_ body: [String: Any]) async -> [String: Any] {
         guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
+            return ["ok": false, "error": "Error: missing or invalid id", "code": "invalid-interaction"]
+        }
+        var evidenceKind: InteractionEvidenceCore.ReplyEvidence.Kind?
+        if let rawKind = string(body, "evidenceKind"), !rawKind.isEmpty {
+            guard let parsed = InteractionEvidenceCore.bridgeEvidenceKind(rawKind) else {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            evidenceKind = parsed
+        }
+        let accountID = string(body, "accountID").flatMap(UUID.init(uuidString:))
+        if (body["fill"] as? Bool) == true {
+            guard let item = PromotionStore.shared.interactions.first(where: { $0.id == uuid }) else {
+                return ["ok": false, "error": "Error: invalid-interaction", "code": "invalid-interaction"]
+            }
+            guard let accountID else {
+                return ["ok": false, "error": "Error: account-context-required", "code": "account-context-required"]
+            }
+            let text = string(body, "reply") ?? item.reply ?? ""
+            let outcome = await PromotionReplyHelper.prepare(
+                interaction: item, accountID: accountID, text: text)
+            var out: [String: Any] = [
+                "ok": outcome.ok,
+                "filled": outcome.filled,
+                "source": outcome.source,
+                "selector": outcome.selector ?? "",
+                "message": outcome.message,
+                "code": outcome.code ?? "",
+                "platformVerified": false,
+            ]
+            if let mode = outcome.contextMode { out["contextMode"] = mode }
+            if let receipt = outcome.contextReceipt { out["contextReceipt"] = receipt.bridgeJSON }
+            if outcome.ok {
+                let kind: InteractionEvidenceCore.ReplyEvidence.Kind =
+                    outcome.source == "dpp" ? .dppFill : .fallbackFill
+                if let updated = PromotionStore.shared.recordReplyEvidence(
+                    id: item.id, kind: kind, accountID: accountID,
+                    selector: outcome.selector, uniqueTarget: true, source: outcome.source) {
+                    out["interaction"] = promotionInteractionJSON(updated)
+                }
+            }
+            if !outcome.ok, let code = outcome.code, !code.isEmpty { out["code"] = code }
+            return out
         }
         var status: PromotionInteraction.Status?
         if let statusRaw = string(body, "status") {
             guard let parsed = PromotionInteraction.Status(rawValue: statusRaw.lowercased()) else {
-                return ["error": "status must be replied, ignored or pending"]
+                return ["ok": false, "error": "Error: status must be replied, ignored or pending",
+                        "code": "invalid-input"]
             }
             status = parsed
         }
+        let effectiveKind: InteractionEvidenceCore.ReplyEvidence.Kind? =
+            status == .replied ? (evidenceKind ?? .manualMark)
+                : (status == .ignored ? .ignored : nil)
         guard let updated = PromotionStore.shared.replyInteraction(
-            id: uuid, reply: string(body, "reply"), status: status) else {
-            return ["error": "no interaction matches \(id)"]
+            id: uuid, reply: string(body, "reply"), status: status,
+            evidenceKind: effectiveKind, accountID: accountID, source: "user") else {
+            return ["ok": false, "error": "Error: no interaction matches \(id)", "code": "invalid-interaction"]
         }
-        return ["ok": true, "interaction": promotionInteractionJSON(updated)]
+        return ["ok": true, "platformVerified": false, "interaction": promotionInteractionJSON(updated)]
     }
 
     static func promotionInteractionRemove(_ body: [String: Any]) -> [String: Any] {
@@ -1035,6 +1098,7 @@ extension AutomationServer {
             "platform": item.platform, "author": item.author, "text": item.text,
             "status": item.status.rawValue,
             "createdAt": item.createdAt.timeIntervalSince1970,
+            "platformVerified": false,
         ]
         if let v = item.accountHandle { out["accountHandle"] = v }
         if let v = item.postTitle { out["postTitle"] = v }
@@ -1042,6 +1106,17 @@ extension AutomationServer {
         if let v = item.url { out["url"] = v }
         if let v = item.reply { out["reply"] = v }
         if let v = item.repliedAt { out["repliedAt"] = v.timeIntervalSince1970 }
+        if let v = item.accountID { out["accountID"] = v.uuidString }
+        if let v = item.threadURL { out["threadURL"] = v }
+        if let v = item.parentURL { out["parentURL"] = v }
+        if let v = item.platformObjectID { out["platformObjectID"] = v }
+        if let v = item.parentObjectID { out["parentObjectID"] = v }
+        if let v = item.authorHandle { out["authorHandle"] = v }
+        if let v = item.sourceLabel { out["sourceLabel"] = v }
+        if let v = item.observedAt { out["observedAt"] = v.timeIntervalSince1970 }
+        if let v = item.evidenceKind { out["evidenceKind"] = v }
+        if let v = item.replyEvidence { out["replyEvidence"] = v.bridgeJSON }
+        out["contextAssessment"] = PromotionStore.shared.contextAssessment(for: item).bridgeJSON
         return out
     }
 

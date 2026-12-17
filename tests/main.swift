@@ -38278,6 +38278,73 @@ do {
             && ImageProjectSaveCore.corruptURL(for: target).lastPathComponent.contains(".corrupt-"))
 }
 
+// ---------- PDF 只读兼容预检（v0.9.37 O-10） ----------
+
+do {
+    let normal = PDFPreflightCore.assess(.init(
+        pageCount: 3, scannedPages: 3, textPages: 3,
+        annotationCounts: ["Highlight": 2], fieldCounts: ["text": 1, "signature": 0],
+        attachmentCount: 0))
+    check("O-10 core：普通 PDF full-editor、表单/批注/文本层特征",
+          normal.canOpen && normal.editLevel == "full-editor"
+            && normal.errors == 0
+            && normal.features.contains { $0.code == "text-layer" && $0.status == .supported }
+            && normal.features.contains { $0.code == "form-fields" }
+            && normal.features.contains { $0.code == "annotations" }
+            && normal.features.first { $0.code == "annotations" }?.status == .limited)
+    let locked = PDFPreflightCore.assess(.init(
+        encrypted: true, locked: true, pageCount: 2, scannedPages: 2, textPages: 2,
+        attachmentCount: 1))
+    check("O-10 core：加密/锁定 → read-only、encrypted/locked 特性与动作阻断",
+          locked.editLevel == "read-only" && locked.canOpen
+            && locked.features.contains { $0.code == "encrypted" && $0.status == .limited }
+            && locked.features.contains { $0.code == "locked" && $0.status == .readonly }
+            && locked.features.contains { $0.code == "attachments" && $0.status == .preserved }
+            && locked.actionRisks.first { $0.action == "flatten-forms" }?.allowed == false
+            && locked.actionRisks.first { $0.action == "create-forms" }?.allowed == false
+            && locked.actionRisks.first { $0.action == "ocr-searchable" }?.allowed == false
+            && locked.actionRisks.first { $0.action == "redact" }?.allowed == false
+            && locked.actionRisks.first { $0.action == "view" }?.allowed == true)
+    let signed = PDFPreflightCore.assess(.init(
+        pageCount: 4, scannedPages: 4, textPages: 4,
+        fieldCounts: ["signature": 1, "text": 1], hasSignatureFields: true,
+        attachmentCount: 0))
+    check("O-10 core：签名域 → limited-edit，表单创建/flatten/OCR/redact 阻断",
+          signed.editLevel == "limited-edit"
+            && signed.features.contains { $0.code == "signature-fields" && $0.status == .limited }
+            && signed.actionRisks.first { $0.action == "create-forms" }?.code == "pdf-signed"
+            && signed.actionRisks.first { $0.action == "flatten-forms" }?.code == "pdf-signed"
+            && signed.actionRisks.first { $0.action == "ocr-searchable" }?.allowed == false
+            && signed.actionRisks.first { $0.action == "redact" }?.allowed == false
+            && signed.actionRisks.first { $0.action == "fill-forms" }?.allowed == true
+            && signed.actionRisks.first { $0.action == "fill-forms" }?.code == "signature-risk")
+    let scanned = PDFPreflightCore.assess(.init(
+        pageCount: 5, scannedPages: 5, textPages: 0, attachmentCount: nil))
+    check("O-10 core：无文本层提示 OCR；附件未知为 nil 不伪造 0",
+          scanned.features.contains { $0.code == "no-text-layer" && $0.status == .limited }
+            && scanned.features.contains { $0.code == "attachments" && $0.status == .info }
+            && scanned.diagnostics.contains { $0.code == "attachment-status-unknown" }
+            && scanned.canOpen)
+    let partial = PDFPreflightCore.assess(.init(
+        pageCount: 10, scannedPages: 10, textPages: 4, attachmentCount: 0))
+    check("O-10 core：部分文本层 → partial-text-layer info",
+          partial.features.contains { $0.code == "partial-text-layer" && $0.status == .info })
+    let limited = PDFPreflightCore.assess(.init(
+        pageCount: 500, scannedPages: 300, textPages: 300,
+        attachmentCount: 0, scanLimited: true))
+    check("O-10 core：扫描超限 warning 且 editLevel limited-edit",
+          limited.scanLimited && limited.editLevel == "limited-edit"
+            && limited.diagnostics.contains { $0.code == "scan-limit-exceeded" && $0.severity == "warning" })
+    let invalid = PDFPreflightCore.assess(.init(pageCount: 0))
+    check("O-10 core：零页 PDF → canOpen=false invalid-pdf",
+          !invalid.canOpen && invalid.errors == 1
+            && invalid.diagnostics.first?.code == "invalid-pdf")
+    check("O-10 core：bridgeJSON 不包含文本/表单值键",
+          !normal.bridgeJSON.keys.contains("text")
+            && !normal.bridgeJSON.keys.contains("fields")
+            && normal.bridgeJSON["kind"] as? String == "pdf")
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

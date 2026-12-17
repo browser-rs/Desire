@@ -3675,6 +3675,18 @@
           "timeout": 240
         }
       ]
+    },
+    "pdf-preflight": {
+      "what": "PDF 只读预检：文本/批注/表单/签名/无文本/加密锁定特性与动作风险、源不变、错误码/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-preflight-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

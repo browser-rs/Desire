@@ -43,6 +43,7 @@ struct PDFViewerView: View {
     @State var redactionReport: PDFRedactionReportContext?
     /// PDF 对比审阅（v0.9.25 ⑦-1）：选另一份 PDF 作为 B。
     @State private var compareRequest: PDFCompareRequest?
+    @State private var showPreflight = false
 
     struct PDFCompareRequest: Identifiable {
         let id = UUID()
@@ -100,6 +101,9 @@ struct PDFViewerView: View {
         }
         .sheet(item: $compareRequest) { request in
             PDFCompareSheet(aURL: URL(fileURLWithPath: fileURL.path), bURL: request.url)
+        }
+        .sheet(isPresented: $showPreflight) {
+            PDFPreflightSheet(path: fileURL.path)
         }
         .sheet(item: $redactionReport) { context in
             PDFRedactionReportSheet(context: context, onReveal: {
@@ -445,6 +449,18 @@ struct PDFViewerView: View {
                 sidebarTabButton("checklist", tab: .forms,
                                  help: String(localized: "Form fields"))
             }
+            Button {
+                showPreflight = true
+            } label: {
+                Image(systemName: "checkmark.shield")
+                    .font(.system(size: 11))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "Compatibility…"))
+            .accessibilityIdentifier("pdf.preflight.button")
             Divider().frame(height: 14)
             Button {
                 isTwoUp.toggle()

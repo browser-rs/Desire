@@ -1013,3 +1013,6 @@ Actions: create-forms ✖ pdf-signed · flatten-forms ✖ pdf-signed · ocr ✓
 
 
 - **更新后每次输入一次钥匙串密码**：`securityd` 日志证实每次应用内替换后出现 `ACL partition mismatch`（client cdhash 每次构建变化），用户点“始终允许”只记录当次 cdhash。根因是自签 `Desire Local Signing` 无 Team ID，macOS 26 的 keychain partition 绑定 cdhash；新增 `UpdateSigningPolicyCore`（同叶子/同 Team/自签→Apple Team `F8JZTX6J52` 过渡/旧自签回滚）供 v0.9.37 自签桥梁版接受后续 Apple 签名更新；需用新生成的 Apple Development 证书签 v0.9.38 起版本。详见 `docs/SIGNING.md` 与 harness **8559/0**。
+
+
+- **标签很多时新开标签不在可见范围**：顶部标签栏水平滚动视图加 `ScrollViewReader` + pill 位置/视口宽度偏好，仅在选中 pill 越出可视区时滚动到居中（避免点可见标签时无故跳动），新标签/切换/恢复均跟随；垂直标签栏完整列表与窄窗图标列同样滚动到选中项。Debug 构建通过。

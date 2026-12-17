@@ -1617,3 +1617,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 用户反馈每次更新后需输入一次密码（两台设备）。`securityd` 日志：每次 `replaceItemAt` 后出现 `ACL partition mismatch: client cdhash:<new> ACL ("cdhash:…", "teamid:F8JZTX6J52", …)`，用户已多次点“始终允许”但下一次更新仍弹。根因是自签 `Desire Local Signing` 无 Apple Team ID，macOS 26 的 Keychain partition 对无 Team ID 应用按每次构建变化的 cdhash 授权；固定证书根只稳定 designated requirement，挡不住 partition 校验（`docs/SIGNING.md` 旧结论已更正）。
 - 行动：新增 `UpdateSigningPolicyCore`/接入 `UpdateChecker`，v0.9.37 保持旧自签作为桥梁以兼容 v0.9.36 自动升级，同时允许旧自签叶子升级到绑定 Team `F8JZTX6J52` 的 Apple 签名包、同 Team 证书续期、回滚旧自签备份；Xcode 已生成新 Apple Development 证书（Team F8JZTX6J52，有效期至 2027-12-05），v0.9.38 起用它签名后 keychain partition 命中 `teamid:F8JZTX6J52`，不再每次更新弹授权。harness **8559/0**。
+
+
+### v0.9.37 补充修复：标签栏滚动到选中项（2026-12-18）
+
+- 顶部标签栏大量标签时新开标签/切换标签不会滚入视野：`TabBar` 水平 `ScrollView` 加 `ScrollViewReader`，用 `TabPillFramesPreferenceKey`/`TabScrollViewportWidthKey` 判断选中 pill 是否越出可视区，只在必要时居中滚动（避免点击可见标签时抖动）；`VerticalTabBarView` 完整 `List` 与窄窗 `compactList` 同样按选中项滚动。Debug 构建通过；临时实例 AX 实测 16 个标签新开末项后末 pill 进入可视区、切回首个标签后首 pill 进入可视区。

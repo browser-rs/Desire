@@ -87,9 +87,35 @@ struct TabBar: View {
     
     // Preview state - preview shown via separate NSPanel
     @State private var previewTabId: UUID?
+    @State private var tabPillFrames: [UUID: CGRect] = [:]
+    @State private var tabScrollWidth: CGFloat = 0
+
+    private var selectedTabID: UUID? {
+        guard tabs.indices.contains(selectedIndex) else { return nil }
+        let tab = tabs[selectedIndex]
+        let collapsed = Set(groupStore.groups.filter(\.isCollapsed).flatMap(\.tabIds))
+        guard !collapsed.contains(tab.id) else { return nil }
+        return tab.id
+    }
+
+    private func revealSelectedTab(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard let id = selectedTabID else { return }
+        if tabScrollWidth > 0, let frame = tabPillFrames[id] {
+            let margin: CGFloat = 6
+            if frame.minX >= margin && frame.maxX <= tabScrollWidth - margin { return }
+        }
+        if animated {
+            withAnimation(.easeOut(duration: 0.2)) {
+                proxy.scrollTo(id, anchor: .center)
+            }
+        } else {
+            proxy.scrollTo(id, anchor: .center)
+        }
+    }
 
     var body: some View {
         HStack(spacing: 6) {
+            ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     let pinned = tabs.filter(\.isPinned)
@@ -245,6 +271,14 @@ struct TabBar: View {
                                 // 底下（"不 Pin 正常、一 Pin 第一个胶囊就被遮住"）。
                                 // 下限保持 50 = 常规固定标签仍是等宽小胶囊。
                                 .frame(minWidth: 50)
+                                .id(tab.id)
+                                .background(
+                                    GeometryReader { geo in
+                                        Color.clear.preference(
+                                            key: TabPillFramesPreferenceKey.self,
+                                            value: [tab.id: geo.frame(in: .named("tabBarScroll"))])
+                                    }
+                                )
                         }
                     }
                     if !pinned.isEmpty && !regular.isEmpty {
@@ -315,9 +349,33 @@ struct TabBar: View {
                                     TabPreviewPanel.shared.hide()
                                 }
                             )
+                            .id(tab.id)
+                            .background(
+                                GeometryReader { geo in
+                                    Color.clear.preference(
+                                        key: TabPillFramesPreferenceKey.self,
+                                        value: [tab.id: geo.frame(in: .named("tabBarScroll"))])
+                                }
+                            )
                         }
                     }
                 }
+            }
+            .coordinateSpace(name: "tabBarScroll")
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(key: TabScrollViewportWidthKey.self, value: geo.size.width)
+                }
+            )
+            .onPreferenceChange(TabScrollViewportWidthKey.self) { tabScrollWidth = $0 }
+            .onPreferenceChange(TabPillFramesPreferenceKey.self) { tabPillFrames = $0 }
+            .onAppear {
+                DispatchQueue.main.async { revealSelectedTab(proxy, animated: false) }
+            }
+            .onChange(of: selectedTabID) { _, _ in
+                // 新标签插入后等一轮布局再滚，确保 ScrollViewReader 能找到新 pill。
+                DispatchQueue.main.async { revealSelectedTab(proxy, animated: true) }
+            }
             }
 
             Button {
@@ -950,6 +1008,20 @@ private struct TabPopoverView: View {
                 return event
             }
         }
+    }
+}
+
+private struct TabPillFramesPreferenceKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct TabScrollViewportWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 

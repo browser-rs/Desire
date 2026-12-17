@@ -51,6 +51,22 @@ struct VerticalTabBarView: View {
 
     private let compactThreshold: CGFloat = 120
 
+    private var selectedTabID: UUID? {
+        guard tabManager.tabs.indices.contains(selectedIndex) else { return nil }
+        let collapsed = Set(tabGroups.filter(\.isCollapsed).flatMap(\.tabIds))
+        let tab = tabManager.tabs[selectedIndex]
+        return collapsed.contains(tab.id) ? nil : tab.id
+    }
+
+    private func revealSelectedTab(_ proxy: ScrollViewProxy) {
+        guard let id = selectedTabID else { return }
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.2)) {
+                proxy.scrollTo(id, anchor: .center)
+            }
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             let isCompact = geo.size.width < compactThreshold
@@ -72,6 +88,7 @@ struct VerticalTabBarView: View {
     // MARK: - 完整列表
 
     private var fullList: some View {
+        ScrollViewReader { proxy in
         List {
             // 折叠组与顶部栏一致：组内标签收起、渲染成一行"组名 + 数量"
             // （点击展开；右键 = 展开/重命名/删组）。
@@ -83,6 +100,7 @@ struct VerticalTabBarView: View {
                 Section("固定") {
                     ForEach(pinned, id: \.element.id) { pair in
                         row(index: pair.offset, tab: pair.element)
+                            .id(pair.element.id)
                     }
                     .onMove { source, target in
                         onMoveTab(source.first ?? 0, target)
@@ -97,6 +115,7 @@ struct VerticalTabBarView: View {
                     !$0.element.isPinned && !collapsedTabIDs.contains($0.element.id)
                 }), id: \.element.id) { pair in
                     row(index: pair.offset, tab: pair.element)
+                        .id(pair.element.id)
                 }
                 .onMove { source, target in
                     onMoveTab(source.first ?? 0, target)
@@ -105,6 +124,9 @@ struct VerticalTabBarView: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
+        .onAppear { revealSelectedTab(proxy) }
+        .onChange(of: selectedTabID) { _, _ in revealSelectedTab(proxy) }
+        }
     }
 
     /// 折叠组一行（点击展开——与顶部栏胶囊同语义）。
@@ -145,6 +167,7 @@ struct VerticalTabBarView: View {
     // MARK: - 图标列（小窗）
 
     private var compactList: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: 4) {
                 // 折叠组：一个小按钮（色点 + 堆叠图标），点击展开——与完整
@@ -198,10 +221,14 @@ struct VerticalTabBarView: View {
                         }
                         .buttonStyle(.plain)
                         .help(tab.displayTitle)
+                        .id(tab.id)
                     }
                 }
             }
             .padding(.vertical, 6)
+        }
+        .onAppear { revealSelectedTab(proxy) }
+        .onChange(of: selectedTabID) { _, _ in revealSelectedTab(proxy) }
         }
     }
 

@@ -6,6 +6,8 @@
 ### Fixed
 
 - **WebKit 下载进行中误显示“已暂停”（v0.9.37 修复）**：`DownloadRecoveryCore` 未把只有 `resumeAction` 的活动 WebKit 下载（不进入 URLSession `activeTasks`/Rust 字典）视为在跑，导致文件正常下载时面板显示“已暂停 — 无续传断点；恢复将从头开始”且进度条误用强调色；现只要存在活动 `resumeAction` 或 `hasActiveTask` 即归为 `transferring`，暂停/恢复真实断点判定不变。新增 harness 用例与 `download-tab-switch` E2E 断言；下载相关定向回归全过。
+- **标签很多时新开的标签不在可见范围（v0.9.37 修复）**：顶部标签栏水平 `ScrollView` 此前不会跟随选中项滚动；新增选中标签可见性跟踪（pill 位置/视口宽度偏好），仅当选中 pill 越出可视区时滚到空白边距内的居中位置，新开标签、切换标签及恢复标签都会自动进入视野；垂直标签栏（完整 `List` 与窄窗图标列）同样跟随选中项滚动。Debug 构建通过。
+
 
 ### Added
 

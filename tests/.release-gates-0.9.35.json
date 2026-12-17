@@ -1,5 +1,5 @@
 {
-  "commit": "c39b0359a7977d973b832660dea93352cab289b6",
+  "commit": "82c3adf71f98a947d6ac934c32f57436b942cc75",
   "gates": {
     "190": {
       "detail": "",
@@ -26,8 +26,8 @@
       "status": "passed"
     }
   },
-  "generatedAt": "2026-12-17T22:56:00+0800",
-  "logDir": "/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.35-20261217-224103",
+  "generatedAt": "2026-12-17T23:08:25+0800",
+  "logDir": "/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.35-20261217-225901",
   "scope": "默认闸门 = releaseBuild + smoke（全自动）；harness 由 release.sh 跑；190/agentEval/perf 按需 --only 点名",
   "signing": "Release: CODE_SIGNING_ALLOWED=NO（正式签名在云端）；Debug（按需闸门）: adhoc（calendars、apple-events、disable-library-validation）",
   "version": "0.9.35"

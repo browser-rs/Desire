@@ -36316,6 +36316,7 @@ do {
 // v0.9.35 新 Core 的 Result 测试辅助。
 protocol TestFailureCodeProviding { var code: String { get } }
 extension VideoChannelExportCore.ExportError: TestFailureCodeProviding {}
+extension ImageMemoryBudgetCore.BudgetError: TestFailureCodeProviding {}
 extension Result where Failure: TestFailureCodeProviding {
     var failureCode: String? {
         if case .failure(let error) = self { return error.code }
@@ -36840,6 +36841,58 @@ do {
     } else {
         check("V-07 core：makePlan 应成功", false)
     }
+}
+
+// ---------- 大图内存预算（v0.9.35 I-04） ----------
+
+do {
+    let base = ImageMemoryBudgetCore.Input(
+        width: 8000, height: 6000, layers: 3, bitsPerComponent: 8,
+        masks: 2, hasSelection: true, historySteps: 10, exportBuffer: true)
+    let budget8 = try? ImageMemoryBudgetCore.budget(base).get()
+    var input16 = base
+    input16.bitsPerComponent = 16
+    let budget16 = try? ImageMemoryBudgetCore.budget(input16).get()
+    check("I-04 budget：8bit vs 16bit 字节/像素与层/蒙版/选区/导出分量",
+          budget8 != nil && budget16 != nil
+            && budget8!.bytesPerPixel == 4 && budget16!.bytesPerPixel == 8
+            && budget16!.layerBytes == budget8!.layerBytes * 2
+            && budget8!.maskBytes == 48_000_000 * 2
+            && budget8!.selectionScratchBytes == 48_000_000
+            && budget8!.exportScratchBytes == 48_000_000 * 4,
+          "\(String(describing: budget8)) | \(String(describing: budget16))")
+    check("I-04 budget：min ≤ expected ≤ max、确定性区间文本/假设",
+          budget8!.minBytes <= budget8!.expectedBytes && budget8!.expectedBytes <= budget8!.maxBytes
+            && budget8!.maxBytes == budget8!.minBytes + budget8!.exportScratchBytes
+                + budget8!.layerBytes * 10
+            && budget8!.assumptions.contains { $0.contains("8-bit") }
+            && budget8!.assumptions.contains { $0.contains("3 layer") }
+            && budget8!.assumptions.contains { $0.contains("2 mask") }
+            && budget8!.assumptions.contains { $0.lowercased().contains("selection") }
+            && budget8!.confidence == .medium)
+    var unknownInput = base
+    unknownInput.bitsPerComponent = nil
+    let unknown = try? ImageMemoryBudgetCore.budget(unknownInput).get()
+    check("I-04 budget：位深未知按 8bit 兜底且 confidence=low",
+          unknown?.bytesPerPixel == 4 && unknown?.confidence == .low
+            && unknown?.assumptions.contains { $0.contains("unknown") } == true)
+    var badBits = base
+    badBits.bitsPerComponent = 10
+    check("I-04 budget：非法位深 → bits-unknown",
+          ImageMemoryBudgetCore.budget(badBits).failureCode == "bits-unknown")
+    var invalid = base
+    invalid.width = 0
+    check("I-04 budget：非法尺寸/溢出 → invalid-dimensions",
+          ImageMemoryBudgetCore.budget(invalid).failureCode == "invalid-dimensions"
+            && ImageMemoryBudgetCore.budget(.init(width: Int.max, height: 2)).failureCode == "invalid-dimensions")
+    check("I-04 护栏：阈值不变（100MP/250MP）且旧 estimate 文案兼容",
+          LargeImagePolicy.confirmPixels == 100_000_000
+            && LargeImagePolicy.rejectPixels == 250_000_000
+            && LargeImagePolicy.decide(pixels: 100_000_000) == .normal
+            && { if case .confirm = LargeImagePolicy.decide(pixels: 100_000_001) { return true }; return false }()
+            && { if case .reject = LargeImagePolicy.decide(pixels: 250_000_001) { return true }; return false }()
+            && LargeImagePolicy.estimate(pixels: 150_000_000, layers: 1).residentGigabytesText == "6.6"
+            && (try? LargeImagePolicy.budget(width: 8000, height: 6000).get().rangeText)?.contains("GB") == true)
 }
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

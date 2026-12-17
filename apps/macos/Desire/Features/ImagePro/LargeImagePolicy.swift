@@ -48,6 +48,19 @@ nonisolated enum LargeImagePolicy {
         case reject(Estimate)
     }
 
+    /// v0.9.35 I-04：带位深/蒙版/选区/撤销假设的内存区间；阈值仍由 decide 决定。
+    static func budget(width: Int, height: Int, layers: Int = 1,
+                       bitsPerComponent: Int? = 8, masks: Int = 0,
+                       hasSelection: Bool = false, historySteps: Int? = nil,
+                       exportBuffer: Bool = true)
+        -> Result<ImageMemoryBudgetCore.Budget, ImageMemoryBudgetCore.BudgetError> {
+        ImageMemoryBudgetCore.budget(ImageMemoryBudgetCore.Input(
+            width: width, height: height, layers: layers,
+            bitsPerComponent: bitsPerComponent, masks: masks,
+            hasSelection: hasSelection, historySteps: historySteps,
+            exportBuffer: exportBuffer))
+    }
+
     static func estimate(pixels: Int, layers: Int) -> Estimate {
         let copies = max(1, layers)
         return Estimate(pixels: max(0, pixels), layers: copies,

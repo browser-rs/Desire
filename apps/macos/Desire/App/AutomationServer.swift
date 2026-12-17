@@ -572,6 +572,7 @@ final class AutomationServer {
         ep("GET", "/office/batch/manifest", "Read office batch conversion manifest summary/items (v0.9.33 W-06): relative paths, state, errorCode, attempts; never source file contents", params: ["jobID:uuid"], example: "…/office/batch/manifest?jobID=<uuid>")
         ep("POST", "/diag/office-batch/hold", "DEBUG-only: hold an office batch after one finished item before the next (release:true / 10s auto-release / next:true arms next job / clear:true resets; E2E cancel/cleanup)", params: ["jobID?:uuid", "release?:bool", "next?:bool", "clear?:bool"], example: #"-d '{"jobID":"<uuid>","release":false}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
+        ep("POST", "/image/memory-estimate", "Read-only image memory budget range and assumptions (8/16-bit, layers, masks, selection, history); thresholds unchanged, no pixels decoded", params: ["width:int", "height:int", "layers?:int", "bitsPerComponent?:8|16", "masks?:int", "hasSelection?:bool", "historySteps?:int", "exportBuffer?:bool"], example: #"-d '{"width":8000,"height":6000,"layers":3,"bitsPerComponent":16,"masks":1,"hasSelection":true}'"#)
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
         ep("GET", "/videopro/transcribe/pack", "Speech language pack status (installed/supported/unsupported) for a language (v0.8.95)", params: ["language?:string"], example: "…/videopro/transcribe/pack?language=zh-CN")
@@ -1489,11 +1490,16 @@ case ("GET", "/state"):
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
                 return try Self.json(await ImageEditorCommands.apply(
                     body, session: ImageEditorSession.resolve(body)))
+            case ("POST", "/image/memory-estimate"):
+                return try Self.json(Self.imageMemoryEstimate(body))
             case ("GET", "/image/large/pending"):
                 // 大图护栏（v0.8.91 件 14）：确认框正在问什么；没在问回 pending=false。
-                let prompt: [String: Any] = LargeImageGuard.prompt.map {
-                    ["pending": true, "tier": $0.tier, "context": $0.context,
-                     "megapixels": $0.megapixels, "gigabytes": $0.gigabytes]
+                let prompt: [String: Any] = LargeImageGuard.prompt.map { p -> [String: Any] in
+                    return [
+                        "pending": true, "tier": p.tier, "context": p.context,
+                        "megapixels": p.megapixels, "gigabytes": p.gigabytes,
+                        "range": p.range, "assumptions": p.assumptions,
+                    ]
                 } ?? ["pending": false]
                 return try Self.json(prompt)
             case ("POST", "/image/large/answer"):

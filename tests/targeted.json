@@ -3459,6 +3459,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-memory-budget": {
+      "what": "大图内存预算：8/16bit/层/蒙版/选区/撤销/假设、阈值不变、state 预算、零像素分配",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-memory-budget-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

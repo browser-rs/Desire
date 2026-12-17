@@ -2594,6 +2594,21 @@ enum ImageEditorCommands {
                 "bitDepth": document.pixelFormat.clampedBitDepth,
                 "sourceProfile": document.pixelFormat.sourceProfileName ?? "",
             ] as [String: Any],
+            // 大图内存预算（v0.9.35 I-04）：当前文档尺寸/层数/位深/蒙版/选区的区间与假设（不含像素内容）。
+            "memoryBudget": {
+                let maskCount = document.layers.filter { $0.hasMask }.count
+                if case .success(let budget) = LargeImagePolicy.budget(
+                    width: Int(document.canvasSize.width),
+                    height: Int(document.canvasSize.height),
+                    layers: max(1, document.layers.count),
+                    bitsPerComponent: document.pixelFormat.clampedBitDepth,
+                    masks: maskCount,
+                    hasSelection: !document.selection.isEmpty,
+                    historySteps: nil, exportBuffer: true) {
+                    return budget.bridgeJSON
+                }
+                return ["confidence": "low", "assumptions": [String(localized: "Invalid image dimensions.")]] as [String: Any]
+            }() as [String: Any],
             // 有原图锚点且当前已偏离 = restoreall 有事可做
             "originalAvailable": document.originalImage != nil && document.hasEdits,
             "previewing": document.previewAdjust != nil || document.previewFilter != nil,

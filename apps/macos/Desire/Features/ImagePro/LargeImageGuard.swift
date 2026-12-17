@@ -32,6 +32,8 @@ enum LargeImageGuard {
         var context: String
         var megapixels: String
         var gigabytes: String
+        var range: String = ""
+        var assumptions: [String] = []
     }
 
     /// 确认框问的是哪条路——画布没有"打开缩小副本"这一说。
@@ -50,6 +52,21 @@ enum LargeImageGuard {
         return (width, height)
     }
 
+    /// 读文件头（不解码像素）估算内存区间与假设；位深读不到按 8bit 低置信。
+    static func headerBudget(for url: URL) -> ImageMemoryBudgetCore.Budget? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+              width > 0, height > 0 else { return nil }
+        let rawBits = (properties[kCGImagePropertyDepth] as? NSNumber)?.intValue
+        let bits = rawBits.flatMap { $0 == 8 || $0 == 16 ? $0 : nil }
+        return try? LargeImagePolicy.budget(
+            width: width, height: height, layers: 1, bitsPerComponent: bits,
+            masks: 0, hasSelection: false, historySteps: nil,
+            exportBuffer: true).get()
+    }
+
     /// 这个文件会不会先弹确认框（确认档或拒绝档）。
     static func needsPrompt(for url: URL) -> Bool {
         guard let size = pixelSize(of: url) else { return false }
@@ -62,7 +79,8 @@ enum LargeImageGuard {
         let size = pixelSize(of: url) ?? (0, 0)
         let decision = LargeImagePolicy.decide(pixels: size.width * size.height)
         if decision == .normal { return .image(ImageTransforms.load(from: url), downsampledFrom: nil) }
-        switch await ask(decision, context: .image, size: size) {
+        let budget = headerBudget(for: url)
+        switch await ask(decision, context: .image, size: size, budget: budget) {
         case .cancel:
             return .cancelled
         case .openOriginal:
@@ -118,7 +136,8 @@ enum LargeImageGuard {
     }
 
     private static func ask(_ decision: LargeImagePolicy.Decision, context: Context,
-                            size: (width: Int, height: Int)?) async -> Choice {
+                            size: (width: Int, height: Int)?,
+                            budget: ImageMemoryBudgetCore.Budget? = nil) async -> Choice {
         let estimate: LargeImagePolicy.Estimate
         switch decision {
         case .normal: return .openOriginal
@@ -129,8 +148,11 @@ enum LargeImageGuard {
         prompt = Prompt(tier: isReject(decision) ? "reject" : "confirm",
                         context: context == .canvas ? "canvas" : "image",
                         megapixels: estimate.megapixelsText,
-                        gigabytes: estimate.residentGigabytesText)
-        let alert = makeAlert(decision, context: context, estimate: estimate, size: size)
+                        gigabytes: estimate.residentGigabytesText,
+                        range: budget?.rangeText ?? estimate.residentGigabytesText,
+                        assumptions: budget?.assumptions ?? [])
+        let alert = makeAlert(decision, context: context, estimate: estimate,
+                              budget: budget, size: size)
         alertWindow = alert.window
         return await withCheckedContinuation { continuation in
             pending = continuation
@@ -181,11 +203,12 @@ enum LargeImageGuard {
 
     private static func makeAlert(_ decision: LargeImagePolicy.Decision, context: Context,
                                   estimate: LargeImagePolicy.Estimate,
+                                  budget: ImageMemoryBudgetCore.Budget?,
                                   size: (width: Int, height: Int)?) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         let megapixels = estimate.megapixelsText
-        let gigabytes = estimate.residentGigabytesText
+        let gigabytes = budget?.rangeText ?? estimate.residentGigabytesText
         addButton(String(localized: "Cancel"), to: alert)
         switch (context, decision) {
         case (_, .normal):

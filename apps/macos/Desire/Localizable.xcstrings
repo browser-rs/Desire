@@ -184130,6 +184130,116 @@
         }
       }
     },
+    "Invalid image dimensions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid image dimensions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片尺寸无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片尺寸無效。"
+          }
+        }
+      }
+    },
+    "Bit depth must be 8 or 16.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bit depth must be 8 or 16."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位深必须为 8 或 16。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位深必須為 8 或 16。"
+          }
+        }
+      }
+    },
+    "Bit depth unknown — assumed 8-bit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bit depth unknown — assumed 8-bit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位深未知——按 8 位估算。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位深未知——按 8 位估算。"
+          }
+        }
+      }
+    },
+    "Image dimensions are invalid.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image dimensions are invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片尺寸无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片尺寸無效。"
+          }
+        }
+      }
+    },
+    "Selection scratch cache included.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selection scratch cache included."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已计入选区暂存缓存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已計入選區暫存快取。"
+          }
+        }
+      }
+    },
     "Attribution delta": {
       "localizations": {
         "en": {
@@ -185116,6 +185226,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "渠道匯出未完成：%@"
+          }
+        }
+      }
+    },
+    "%@-bit RGBA working format (%@ bytes/pixel).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@-bit RGBA working format (%@ bytes/pixel)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 位 RGBA 工作格式（%@ 字节/像素）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 位 RGBA 工作格式（%@ 位元組/像素）。"
+          }
+        }
+      }
+    },
+    "%@ layer bitmap(s); %@ mask(s).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ layer bitmap(s); %@ mask(s)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 个图层位图；%@ 个蒙版。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 個圖層點陣圖；%@ 個遮色片。"
+          }
+        }
+      }
+    },
+    "Up to %@ undo snapshot(s) estimated by full layer size.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %@ undo snapshot(s) estimated by full layer size."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %@ 个撤销快照，按整层大小估算。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %@ 個復原快照，按整層大小估算。"
+          }
+        }
+      }
+    },
+    "One display composite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One display composite."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一份显示合成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一份顯示合成。"
+          }
+        }
+      }
+    },
+    "One display composite and one export buffer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One display composite and one export buffer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一份显示合成与一份导出缓冲。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一份顯示合成與一份匯出緩衝。"
           }
         }
       }

@@ -759,6 +759,39 @@ extension AutomationServer {
         ]
     }
 
+    static func imageMemoryEstimate(_ body: [String: Any]) -> [String: Any] {
+        guard let width = (body["width"] as? NSNumber)?.intValue,
+              let height = (body["height"] as? NSNumber)?.intValue else {
+            return ["ok": false, "code": "invalid-dimensions",
+                    "error": "Error: invalid-dimensions"]
+        }
+        var bits: Int?
+        if let raw = body["bitsPerComponent"] {
+            if let number = raw as? NSNumber { bits = number.intValue }
+            else if let text = raw as? String, let value = Int(text) { bits = value }
+            else {
+                return ["ok": false, "code": "bits-unknown", "error": "Error: bits-unknown"]
+            }
+        }
+        let layers = max(1, (body["layers"] as? NSNumber)?.intValue ?? 1)
+        let masks = max(0, (body["masks"] as? NSNumber)?.intValue ?? 0)
+        let hasSelection = (body["hasSelection"] as? Bool) ?? false
+        let historySteps = (body["historySteps"] as? NSNumber)?.intValue
+        let exportBuffer = (body["exportBuffer"] as? Bool) ?? true
+        switch LargeImagePolicy.budget(
+            width: width, height: height, layers: layers,
+            bitsPerComponent: bits, masks: masks, hasSelection: hasSelection,
+            historySteps: historySteps, exportBuffer: exportBuffer) {
+        case .failure(let error):
+            return ["ok": false, "code": error.code, "error": "Error: \(error.code)",
+                    "message": error.message]
+        case .success(let budget):
+            return ["ok": true, "budget": budget.bridgeJSON,
+                    "thresholds": ["confirmPixels": LargeImagePolicy.confirmPixels,
+                                   "rejectPixels": LargeImagePolicy.rejectPixels]]
+        }
+    }
+
     static func promotionCompetitorSourceAction(_ body: [String: Any]) -> [String: Any] {
         let store = PromotionStore.shared
         let action = (Self.string(body, "action") ?? "add").lowercased()

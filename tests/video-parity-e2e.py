@@ -96,10 +96,15 @@ def main() -> int:
         vedit({"action": "new"})
         added = vedit({"action": "addclip", "path": str(source), "track": "video",
                        "duration": 2})
+        added_audio = vedit({"action": "addclip", "path": str(source), "track": "audio",
+                             "duration": 2})
         state = vedit({"action": "state"})
         clips = [c for c in state.get("clips") or [] if c.get("kind") == "video"]
-        ok("加入视频片段", added.get("ok") is True and len(clips) == 1, (added, clips))
-        if len(clips) != 1:
+        audio_clips = [c for c in state.get("clips") or [] if c.get("kind") == "audio"]
+        ok("加入视频与音频片段", added.get("ok") is True and len(clips) == 1
+           and added_audio.get("ok") is True and len(audio_clips) == 1,
+           (added, added_audio, clips, audio_clips))
+        if len(clips) != 1 or len(audio_clips) != 1:
             return 1
         dest = folder / "export.mp4"
         exported = vedit({"action": "export", "path": str(dest)}, timeout=240)
@@ -123,9 +128,11 @@ def main() -> int:
            and (result.get("thresholds") or {}).get("maxMeanAbsDiff") == 12.0,
            result)
         audio = result.get("audio") or {}
-        ok("音频对照有结果或明确 skipped/no-audio",
-           ("skipped" in audio and (audio.get("skipped") is True or audio.get("passed") is True)),
-           audio)
+        ok("音频对照实际测量：参考/导出 LUFS 与 Δ 在阈值内并通过",
+           audio.get("skipped") is False and audio.get("passed") is True
+           and audio.get("referenceIntegratedLUFS") is not None
+           and audio.get("exportIntegratedLUFS") is not None
+           and (audio.get("deltaLU") or 9) <= 2.0, audio)
         report1 = vedit({"action": "state"}).get("exportReport") or {}
         ok("exportReport.lastParity 记录最近报告",
            isinstance(report1.get("lastParity"), dict)

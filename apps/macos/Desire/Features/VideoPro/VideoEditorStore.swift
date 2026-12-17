@@ -3656,13 +3656,15 @@ final class VideoEditorStore: ObservableObject {
     }
 
     /// 直接导出到指定临时路径（统一尝试管线内部使用；落盘/校验由调用方负责）。
+    /// v0.9.34 V-01 补：与预设/引擎路径一致走 `composed(for:)`——整轨响度目标
+    /// 不再因走 raw 旁路而被静默跳过（对齐 parity 的导出等价参考）。
     nonisolated static func exportRaw(project: TimelineCore.Project,
                                       destination: URL,
                                       progress: @escaping @Sendable (Double) -> Void,
                                       targetHeight: Double? = nil,
                                       forceAudioOnly: Bool = false,
                                       range: (start: Double, end: Double)? = nil) async throws -> URL {
-        let (composition, audioMix, videoConfig) = await buildComposition(project: project)
+        let (composition, audioMix, videoConfig) = await composed(for: project)
         Logger(subsystem: "me.siwi.Desire", category: "video").info(
             "videopro export: composition duration=\(composition.duration.seconds, format: .fixed(precision: 3), privacy: .public) tracks=\(composition.tracks.map { "\($0.mediaType.rawValue):\($0.timeRange.start.seconds)-\($0.timeRange.end.seconds)" }.joined(separator: ","), privacy: .public)")
         // 空合成 = 素材层没进合成（文字小视频生成失败等）：直接报"渲染失败"，

@@ -82,6 +82,32 @@ final class ResidentJobStore: ObservableObject {
         persistLedgerNow()
     }
 
+    /// 待人工核对的未知副作用（v0.9.31 W-02）。
+    var unknownRecoveryItems: [UnknownRecoveryCore.Item] {
+        UnknownRecoveryCore.items(ledger: ledger, checkpoints: checkpoints, specs: specs)
+    }
+
+    /// 应用用户显式核对动作并立即落盘；未知/非法选择零写。
+    @discardableResult
+    func resolveUnknown(callID: String, jobID: String? = nil,
+                        action: UnknownRecoveryCore.Action,
+                        source: String) -> Result<UnknownRecoveryCore.ResolutionResult,
+                                                 UnknownRecoveryCore.Failure> {
+        let resolved = UnknownRecoveryCore.resolve(
+            callID: callID, jobID: jobID, action: action,
+            ledger: ledger, checkpoints: checkpoints, specs: specs, source: source)
+        guard case .success(let result) = resolved else { return resolved }
+        ledger = result.ledger
+        for key in result.changedJobIDs {
+            if let checkpoint = result.checkpoints[key] {
+                checkpoints[key] = checkpoint
+            }
+        }
+        persistLedgerNow()
+        persistCheckpointsNow()
+        return .success(result)
+    }
+
     func reconciledLedgerAtLaunch() {
         ledger = SideEffectLedgerCore.reconciledAtLaunch(ledger)
         DiskStore.save(ledger, key: Self.ledgerKey)

@@ -40,12 +40,15 @@ nonisolated struct JobChainRun: Codable, Equatable, Identifiable, Sendable {
     /// 起不来的那一步（下标）。它没留 jobID，光看台账只能算"待执行"；停住的链上
     /// 靠这个字段把它显示成失败。续跑时清掉。
     var launchFailedStep: Int?
+    /// 运行 Trace 关联（v0.9.33 W-03；Optional，旧记录缺键 nil）。
+    var traceID: UUID? = nil
 
     init(id: UUID = UUID(), name: String, steps: [JobChainCore.Step],
          startedJobIDs: [UUID?] = [], state: State, conversationID: UUID? = nil,
          templateID: UUID? = nil, stopReason: String? = nil,
          createdAt: Date? = Date(), updatedAt: Date? = Date(),
-         stepArtifacts: [String?]? = nil, launchFailedStep: Int? = nil) {
+         stepArtifacts: [String?]? = nil, launchFailedStep: Int? = nil,
+         traceID: UUID? = nil) {
         self.id = id
         self.name = name
         self.steps = steps
@@ -58,11 +61,13 @@ nonisolated struct JobChainRun: Codable, Equatable, Identifiable, Sendable {
         self.updatedAt = updatedAt
         self.stepArtifacts = stepArtifacts
         self.launchFailedStep = launchFailedStep
+        self.traceID = traceID
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, steps, startedJobIDs, state, conversationID
         case templateID, stopReason, createdAt, updatedAt, stepArtifacts, launchFailedStep
+        case traceID
     }
 
     init(from decoder: Decoder) throws {
@@ -80,6 +85,7 @@ nonisolated struct JobChainRun: Codable, Equatable, Identifiable, Sendable {
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
         stepArtifacts = try container.decodeIfPresent([String?].self, forKey: .stepArtifacts)
         launchFailedStep = try container.decodeIfPresent(Int.self, forKey: .launchFailedStep)
+        traceID = try container.decodeIfPresent(UUID.self, forKey: .traceID)
     }
 
     /// 最近一次变动的时间（老记录没有就当最早）。

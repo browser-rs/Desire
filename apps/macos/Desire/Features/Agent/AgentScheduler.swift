@@ -750,6 +750,8 @@ final class AgentScheduler: ObservableObject {
         var context: String? = nil
         /// 来源标记（v0.9.25 ④-1）：schedule | event | rerun | manual ...；旧记录缺键为 nil。
         var origin: String? = nil
+        /// 运行 Trace 关联（v0.9.33 W-03）：同一次触发共享；旧记录缺键 nil。
+        var traceID: UUID? = nil
     }
 
     @Published private(set) var runs: [RunRecord] = []
@@ -806,6 +808,8 @@ final class AgentScheduler: ObservableObject {
     private static let maxRuns = 100
 
     private func recordRun(_ record: RunRecord) {
+        var record = record
+        if record.traceID == nil { record.traceID = record.id }
         runs.insert(record, at: 0)
         if runs.count > Self.maxRuns {
             runs = Array(runs.prefix(Self.maxRuns))
@@ -1202,7 +1206,7 @@ final class AgentScheduler: ObservableObject {
                 if let i = taskIndex { tasks[i].lastResult = title }
                 Task { @MainActor in
                     let result = await JobChainRunner.shared.start(
-                        template: template, conversationID: nil)
+                        template: template, conversationID: nil, traceID: runID)
                     if case .failure(let error) = result {
                         let failed = RunRecord(
                             id: UUID(), taskName: task.name, firedAt: Date(),
@@ -1251,6 +1255,7 @@ final class AgentScheduler: ObservableObject {
                     conversationID: nil, report: .notify,
                     maxAttempts: template.maxAttempts,
                     retryOn: template.retryOn, priority: template.priority,
+                    traceID: runID,
                     completion: { jobID, state in
                         Task { @MainActor in
                             self.finishTemplateRun(runID: runID, task: task,
@@ -1374,7 +1379,7 @@ final class AgentScheduler: ObservableObject {
         updateRun(id: runID) { $0.prompt = effectivePrompt }
         Task { @MainActor [weak self] in
             let outcome = await BackgroundAgentRunner.shared.run(
-                prompt: effectivePrompt, taskName: task.name)
+                prompt: effectivePrompt, taskName: task.name, traceID: runID)
             self?.finishRun(id: runID, outcome: AgentSessionStore.TurnOutcome(
                 success: outcome.ok, error: outcome.error))
         }
@@ -1556,7 +1561,7 @@ final class AgentScheduler: ObservableObject {
                         }
                         return
                     }
-                    let result = await WorkflowScheduledRunner.run(workflow)
+                    let result = await WorkflowScheduledRunner.run(workflow, traceID: runID)
                     let failed = result.results.first(where: { !$0.ok })
                     self?.updateRun(id: runID) {
                         $0.status = result.ok ? "success" : "failed"

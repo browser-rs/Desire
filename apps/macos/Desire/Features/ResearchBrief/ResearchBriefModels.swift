@@ -40,6 +40,14 @@ nonisolated struct ResearchBriefSource: Codable, Identifiable, Equatable {
     var gated: Bool
     /// 失败归因（gated / timeout / http-404 / empty / budget），成功为 nil。
     var note: String?
+    /// 结构化失败类（v0.9.34 W-05）：旧文档 nil，按 note/gated 映射。
+    var failureKind: String? = nil
+    /// 发生重定向时保留请求前 URL（旧文档 nil）。
+    var requestedURL: String? = nil
+    /// 页面 meta 提供的更新时间原串（与 publishedAt/抓取时间分开）。
+    var updatedAtRaw: String? = nil
+    /// fetchedAt 是否真实抓取完成时间（旧文档 nil = 不冒称实际抓取时间）。
+    var fetchedAtIsActual: Bool? = nil
 }
 
 nonisolated struct ResearchBriefSection: Codable, Equatable {
@@ -88,6 +96,11 @@ nonisolated struct ResearchBriefDocument: Codable, Identifiable, Equatable {
     var error: String?
     /// 交付物（复制到 Downloads/Research 的那份 Markdown）。
     var deliverablePath: String?
+    /// 候选/去重截断数、搜索失败次数（v0.9.34 W-05；旧文档 nil）。
+    var skippedCandidates: Int? = nil
+    var searchFailureCount: Int? = nil
+    /// 写后回读结果（nil = 旧文档/尚未回读，不宣称已回读）。
+    var readback: ResearchReadback? = nil
 
     var isChinese: Bool { language.lowercased().hasPrefix("zh") }
 }

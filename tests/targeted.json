@@ -2908,6 +2908,371 @@
         }
       ]
     },
+    "workflow-input-types": {
+      "what": "工作流 2.5 类型化输入（string/number/boolean/enum/url 声明、choices/min/max、默认值校验、五类型运行规范化、坏输入零页面副作用且错误带 code/inputName 不回显值、可选空值/旧 string 兼容、Webhook typed number 需字符串与 boolean false、运行历史不含输入值）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-input-types-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "workflow-hook-signing": {
+      "what": "工作流 Webhook 签名/防重放/轮换（v0.9.30 ④-1）：默认时间戳签名密钥只回显一次、set/rotate 宽限/retire/零宽限/requireTimestamp 关闭恢复、六类 401 通用体且零执行、错签名不消费重放、重放 401 不执行、429 Retry-After 且重试可用、备份导出剥离 token/secretRef/密钥与导入关闭监听重配密钥后启用、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-hook-signing-e2e.py"
+          ],
+          "timeout": 360
+        }
+      ]
+    },
+    "filter-list-manifest": {
+      "what": "过滤订阅清单迁移（v0.9.30 ①-1）：导出仅 URL 来源含 omittedLocalCount、preview 规范化去重四类计数零写零网络、非法选择整批拒绝、默认 apply 禁用定义零网络并落盘/重复计划幂等、导出再导入幂等、配置变化/摘要不符 stale-plan、enableImported 只启用新增源 enabled=true 并拉取、filtermanifest 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/filter-list-manifest-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "agent-policy-transfer": {
+      "what": "站点工具策略迁移（v0.9.30 ②-1）：导出仅 host 规则无 id/时间/全局、严格 host 与未知工具预览分类、allow 必须显式确认、非法选择/摘要/配置变化整批拒绝、默认 apply 只改 host 规则且全局与 forceConfirm/DPP deny 不变、0600 备份 before/after、restore 差异预览/冲突/新建规则保留/删备份成功与失败回滚、agentpolicytransfer 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-policy-transfer-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-mix-snapshots": {
+      "what": "VideoPro 轨道混音快照（v0.9.30 ⑤-1）：保存/更新/重命名/删除/应用、同名不覆盖、只捕获 audio/video 轨、缺失轨计数/新轨保持/false-0 归 nil、无变化不新增 undo、一步 undo 并保留方案、导出频段验证、工程保存重开与未知版本/坏增益 opaque 原位保留、旧工程兼容、videomixsnapshots 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-mix-snapshots-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-alpha-trim": {
+      "what": "ImagePro 透明边自动裁切（v0.9.30 ⑥-1）：阈值 alpha>threshold/255、8/16bit 源精度、padding/全透明/满幅、已有 crop 默认范围与全画布重算、stale expectedRevision、一步 undo、隐藏图层/位置保留（非破坏 setCrop）、动图拒绝、ORA 导出 cropRect 一致重载、imagetrim 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-alpha-trim-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "sheet-frozen-panes": {
+      "what": "XLSX 冻结窗格实际显示（v0.9.30 ⑦-1）：四区固定/滚动几何、原始 CellRef 命中、隐藏列/行高、跨边界合并只读降级、排序/筛选仅非冻结原始行 ID、无冻结 R=0 与 CSV 旧首行、超视口 50% 降级与放大恢复、命中编辑保存 XML 保真、离屏四区快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sheet-frozen-panes-e2e.py"
+          ],
+          "timeout": 360
+        }
+      ]
+    },
+    "approval-explain": {
+      "what": "权限决定解释（v0.9.31 A-01）：真实 gate 分支写 reasonCodes/effectiveMode/policyScope 到历史与待批快照、旧历史缺省兼容、站点允许+强制确认同时解释、站点 deny 压全局 allow、解释无敏感参数、approvalreasons 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/approval-explain-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "workflow-failure": {
+      "what": "工作流失败分类与业务终态（v0.9.31 F-02）：元素缺失 target-not-found、同名多匹配 ambiguous-target 不点击、点击后断言失败 outcomeKnown=false 且不自动重试、动作脚本异常 outcome-unknown 只派发一次、导航超时 timed-out、坏输入零动作、历史字段持久化、workflowfailure 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/workflow-failure-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "resident-unknown-recovery": {
+      "what": "未知副作用恢复指引（v0.9.31 W-02）：unknown/started ledger+checkpoint 生成脱敏条目、非法动作/未知 call 零写、completed/retry/cancel 人工显式解决并写审计与 checkpoint、重复解决拒绝、retry 不自动启动、away-summary、residentunknown 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-unknown-recovery-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "download-recovery": {
+      "what": "下载恢复状态说明（v0.9.31 B-02）：transferring/queued/等待断点/恢复请求/可续传/仅本会话/需从头等阶段真值表、假 Range 慢分段活动→暂停→立即恢复同 ID 完成 SHA 一致、暂停取消不复活、恢复字段桥与 UI 文案",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/download-recovery-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "xlsx-formula-status": {
+      "what": "XLSX 公式缓存/重算状态诚实（v0.9.31 O-02）：calcPr auto/manual/fullCalcOnLoad/缺失解析、公式普通/共享/数组汇总、cached-only/recalc-manual/recalc-on-open/no-formulas、读取不改源、查看器编辑保存后 fullCalcOnLoad 且不伪造缓存值/保留公式/另一表不变、sheetformulastatus 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/xlsx-formula-status-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-preview-lifecycle": {
+      "what": "VideoPro 预览取消生命周期（v0.9.32 V-02）：票据/代次/计数真值表、DEBUG 门闩在 build/naturalSize 挂起旧任务后被新编辑/新工程取代、旧结果不覆盖最新预览、快速连续编辑/代理清理/关闭后计数守恒与最新票据应用、videopreviewbusy 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-preview-lifecycle-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "office-source-conflict": {
+      "what": "DOCX/PPTX 源文件版本冲突保护（v0.9.32 O-03）：Stamp 摘要/同 mtime 同 size 替换、expectedSha256 非法/错误/过期拒绝且源与旧 .bak 不动、匹配摘要保存成功并回 sourceSha256、.bak/zip/独立回读、DOCX paragraph-ops/PPTX comments 链路、缺失源、officeconflict 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-source-conflict-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "pdf-redaction-verify": {
+      "what": "PDF 涂黑结果自动验证（v0.9.32 O-04）：verify Core 阈值/问题码/页数/边界/文字保留、/pdf/redact 独立回读验证与失败删除、/pdf/redaction/verify 复核、未涂黑伪输出报 redacted-text-extractable/redaction-rect-not-dark、同源/覆盖/越界拒绝、pdfredactionreport 成功失败快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-redaction-verify-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-export-integrity": {
+      "what": "PSD/OpenRaster 导出降级摘要（v0.9.32 I-02）：Notice 归一/去重/排序/Codable、PSD 16-bit/矢量蒙版展平/跳过组、ORA 位深降级/蒙版未导出/blend fallback、旧回执字段保留、普通文档 hasLoss=false、报告不含图层名/路径、imageexportreport 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-export-integrity-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "privacy-scope": {
+      "what": "隐私控件作用域矩阵与 WebApp 接线（v0.9.32 B-03）：5×7=35 行矩阵/限制码、/privacy/scope、普通/无痕新标签 WebRTC 拦截与关闭恢复、WebApp WebRTC 拦截与 Cookie 策略 never→默认切换、扩展/离屏 notApplied、privacyscope 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/privacy-scope-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "tab-lifecycle": {
+      "what": "标签生命周期只读状态（v0.9.33 B-01）：/tabs/lifecycle 顺序/id/计数守恒、挂起 waitingActivation/waitingNewTab、激活 active、读取/快照零意外懒建、受控重启恢复等待激活、tablifecycle 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/tab-lifecycle-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "memory-provenance": {
+      "what": "记忆来源/档案/站点可追溯（v0.9.33 A-02）：/memory 来源字段、add 显式 origin/source/会话 ID、invalid-origin、scope 显式纠正/unchanged/invalid/fact-not-found、站点开关不改事实、summaryRefs、memoryprovenance 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/memory-provenance-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "dpp-adapter-health": {
+      "what": "DPP 适配器健康失败分类与恢复指引（v0.9.33 F-03）：仅 site-layout 计入 3/8 停用、login-required/page-error 只记录原因计数、healthReason/guidance/failureKinds/autoDisabledAt、手动启用/reset 清状态、未知 kind 回落、dppadapterhealth 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-health-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "run-trace": {
+      "what": "运行关联 Trace（v0.9.33 W-03）：定时任务/命令链/工作流经共享 traceID + 显式边串起 run/chain/job/approval/artifact，列表 traceID、/trace 错误码、missing 节点、重试复制 traceID、runtrace 快照与敏感字段收敛",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/run-trace-e2e.py"
+          ],
+          "timeout": 420
+        }
+      ]
+    },
+    "video-export-diagnosis": {
+      "what": "VideoPro 导出诊断/回读校验/失败重试（v0.9.33 V-04）：临时文件→AVURLAsset 校验→原子落盘、output-conflict 不覆盖、队列失败项 retry 新 job/traceID、已完成段不重跑、空时间线/缺失源/取消诊断、exportQueue/exportReport 与快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-export-diagnosis-e2e.py"
+          ],
+          "timeout": 480
+        }
+      ]
+    },
+    "image-batch-retry": {
+      "what": "ImagePro 批量修图 manifest/取消/失败项补跑/回读（v0.9.33 I-05）：Edited/manifest.json 逐项状态与错误码、源只读、输出回读尺寸/格式、done 不重跑、retry 新 job/retryOf/traceID、no-failed-items/坏 manifest/非批量拒绝、DEBUG hold 取消、imagebatchdetail 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-batch-retry-e2e.py"
+          ],
+          "timeout": 480
+        }
+      ]
+    },
+    "office-batch-retry": {
+      "what": "Office 批量转换 manifest/取消/失败项补跑（v0.9.33 W-06）：Converted/manifest.json 逐项状态与转换错误码、源只读、输出可读、done 不重跑、retry 新 job/retryOf/traceID、no-failed-items/坏 manifest/非 office 拒绝、DEBUG hold 取消、officebatchdetail 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-batch-retry-e2e.py"
+          ],
+          "timeout": 480
+        }
+      ]
+    },
+    "sync-failure-nextstep": {
+      "what": "同步失败结构化分类/下一步/逐域重试/截图（B-05）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sync-failure-nextstep-e2e.py"
+          ]
+        }
+      ]
+    },
+    "dpp-studio-preview": {
+      "what": "DPP Studio 只读校验/目标预览/verifiedAt 诚实（F-04）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-studio-preview-e2e.py"
+          ]
+        }
+      ]
+    },
+    "context-continuity": {
+      "what": "压缩/归档连续 + 预算恢复 + 成本/归档用量（A-03/A-04）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/context-continuity-e2e.py"
+          ]
+        }
+      ]
+    },
+    "research-evidence": {
+      "what": "研究简报证据/时间/失败来源/回读（W-05）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/research-evidence-e2e.py"
+          ]
+        }
+      ]
+    },
+    "video-parity": {
+      "what": "VideoPro 预览/导出对齐证据（V-01）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-parity-e2e.py"
+          ]
+        }
+      ]
+    },
+    "image-object-preservation": {
+      "what": "ImagePro 对象保持/裁切蒙版/缩放导出（I-03）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-object-preservation-e2e.py"
+          ]
+        }
+      ]
+    },
+    "office-preservation": {
+      "what": "Markdown/白板产物保持与回读（O-06）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-preservation-e2e.py"
+          ]
+        }
+      ]
+    },
     "promotion-sessions": {
       "what": "运营账号独立容器、身份围栏、DPP composer草稿回读（不公开发布）",
       "checks": [

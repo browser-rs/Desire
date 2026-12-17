@@ -71,13 +71,22 @@ enum DocumentConvert {
                 return Outcome(ok: false, message: "write failed: \(error.localizedDescription)")
             }
         case "docx", "rtf", "html":
-            guard DocumentText.exportDocument(content: text, format: format, to: dest) else {
-                return Outcome(ok: false, message: "md → \(format) conversion failed")
+            let base = src.deletingLastPathComponent()
+            let result = DocumentText.exportDocumentDetailed(
+                content: text, format: format, to: dest,
+                sourceKind: .markdown, baseURL: base)
+            guard result.ok else {
+                return Outcome(ok: false, message: "md → \(format) conversion failed"
+                    + (result.warnings.isEmpty ? "" : " · " + result.warnings.prefix(2).joined(separator: "; ")))
             }
-            return Outcome(ok: true, message: "md → \(format)")
+            let warn = result.warnings.isEmpty ? "" : " · " + result.warnings.prefix(2).joined(separator: "; ")
+            return Outcome(ok: true, message: "md → \(format)" + warn)
         case "pdf":
-            let ok = await renderHTMLToPDF(MarkdownPreviewHTML.document(markdown: text), to: dest)
-            return Outcome(ok: ok, message: ok ? "md → pdf" : "md → pdf rendering failed")
+            let base = src.deletingLastPathComponent()
+            let prepared = MarkdownExportCore.prepare(content: text, kind: .markdown, baseURL: base)
+            let ok = await renderHTMLToPDF(prepared.html, baseURL: base, to: dest)
+            let warn = prepared.warnings.isEmpty ? "" : " · " + prepared.warnings.prefix(2).joined(separator: "; ")
+            return Outcome(ok: ok, message: (ok ? "md → pdf" : "md → pdf rendering failed") + warn)
         default:
             return Outcome(ok: false, message: "md converts to docx/rtf/html/pdf/txt")
         }
@@ -276,15 +285,19 @@ enum DocumentConvert {
     }
 
     /// A4 纵向渲染：加载完成后经打印通道分页写出（v0.9.19 F16）。
-    static func renderHTMLToPDF(_ html: String, to dest: URL) async -> Bool {
+    static func renderHTMLToPDF(_ html: String, baseURL: URL? = nil, to dest: URL) async -> Bool {
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 595, height: 842))
         let loadDelegate = LoadFinishCoordinator()
         webView.navigationDelegate = loadDelegate   // WKWebView 持 weak，局部强引用保活到函数尾
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             loadDelegate.onFinish = { cont.resume() }
-            webView.loadHTMLString(html, baseURL: nil)
+            webView.loadHTMLString(html, baseURL: baseURL)
         }
-        try? await Task.sleep(for: .milliseconds(400))   // 字体/布局稳定
+        // 字体/图片布局稳定：最多等 2s（本地图已嵌 data URI；远程图不无限等）。
+        _ = try? await webView.callAsyncJavaScript(
+            "await Promise.race([new Promise(r => setTimeout(r, 2000)), (async function(){ if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch(e) {} } var imgs = Array.from(document.images || []); await Promise.all(imgs.map(function(img){ return img.complete ? 0 : new Promise(function(r){ img.onload = r; img.onerror = r; setTimeout(r, 2000); }); })); })()]); return true;",
+            arguments: [:], in: nil, contentWorld: .page)
+        try? await Task.sleep(for: .milliseconds(150))
         let height: CGFloat = await withCheckedContinuation { cont in
             webView.evaluateJavaScript("document.body.scrollHeight") { value, _ in
                 cont.resume(returning: (value as? CGFloat) ?? 842)

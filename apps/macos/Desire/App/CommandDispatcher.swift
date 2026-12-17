@@ -57,6 +57,7 @@ struct CommandDispatcher {
         var showCommandPalette: Binding<Bool>
         var showAgentPanel: Binding<Bool>
         var showTabOverview: Binding<Bool>
+        var showTabLifecycle: Binding<Bool>
     }
 
     struct Actions {
@@ -439,6 +440,9 @@ struct CommandDispatcher {
 
         case .toggleTabOverview:
             bindings.showTabOverview.wrappedValue.toggle()
+
+        case .showTabLifecycle:
+            bindings.showTabLifecycle.wrappedValue = true
 
         case .goBack:
             if let tab = tabManager.selectedTab {

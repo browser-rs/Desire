@@ -77,6 +77,41 @@ final class DPPAdapterStore: ObservableObject {
         var successCount: Int = 0
         var failureCount: Int = 0
         var lastError: String?
+        /// v0.9.33 F-03：失败类别与自动停用时刻。Optional + decodeIfPresent 兼容旧偏好。
+        var lastFailureKind: String? = nil
+        var failureKinds: [String: Int]? = nil
+        var autoDisabledAt: Date? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case lastSuccessAt, lastFailureAt, successCount, failureCount, lastError
+            case lastFailureKind, failureKinds, autoDisabledAt
+        }
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            lastSuccessAt = try c.decodeIfPresent(Date.self, forKey: .lastSuccessAt)
+            lastFailureAt = try c.decodeIfPresent(Date.self, forKey: .lastFailureAt)
+            successCount = try c.decodeIfPresent(Int.self, forKey: .successCount) ?? 0
+            failureCount = try c.decodeIfPresent(Int.self, forKey: .failureCount) ?? 0
+            lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
+            lastFailureKind = try c.decodeIfPresent(String.self, forKey: .lastFailureKind)
+            failureKinds = try c.decodeIfPresent([String: Int].self, forKey: .failureKinds)
+            autoDisabledAt = try c.decodeIfPresent(Date.self, forKey: .autoDisabledAt)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(lastSuccessAt, forKey: .lastSuccessAt)
+            try c.encodeIfPresent(lastFailureAt, forKey: .lastFailureAt)
+            try c.encode(successCount, forKey: .successCount)
+            try c.encode(failureCount, forKey: .failureCount)
+            try c.encodeIfPresent(lastError, forKey: .lastError)
+            try c.encodeIfPresent(lastFailureKind, forKey: .lastFailureKind)
+            try c.encodeIfPresent(failureKinds, forKey: .failureKinds)
+            try c.encodeIfPresent(autoDisabledAt, forKey: .autoDisabledAt)
+        }
     }
 
     @Published private(set) var health: [String: Health] = [:]
@@ -90,19 +125,33 @@ final class DPPAdapterStore: ObservableObject {
     private(set) var autoDisabled: Set<String> = []
 
     /// 适配包参与的抽取/动作失败时上报（名字来自 warnings 戳）。
-    func reportFailure(adapterName: String, error: String? = nil) {
+    /// 默认保持旧行为（site-layout）；v0.9.33 F-03 起非结构失败只记录原因/计数，
+    /// 不计入连续失败和自动停用。
+    func reportFailure(adapterName: String, error: String? = nil,
+                       kind: DPPAdapterHealthCore.FailureKind = .siteLayout) {
         var record = health[adapterName] ?? Health()
-        record.failureCount += 1
+        var kinds = record.failureKinds ?? [:]
+        kinds[kind.rawValue, default: 0] += 1
+        record.failureKinds = kinds
+        record.lastFailureKind = kind.rawValue
         record.lastFailureAt = Date()
         if let error, !error.isEmpty { record.lastError = error }
-        health[adapterName] = record
-        persistHealth()
-        failureCounts[adapterName, default: 0] += 1
-        if failureCounts[adapterName] == hardThreshold {
+        let next = DPPAdapterHealthCore.nextConsecutive(record.failureCount, kind: kind)
+        record.failureCount = next
+        failureCounts[adapterName] = next
+        if next >= hardThreshold,
+           DPPAdapterHealthCore.shouldCountTowardAutoDisable(kind),
+           !autoDisabled.contains(adapterName) {
+            var updated = record
+            let now = Date()
+            updated.autoDisabledAt = now
+            record = updated
             autoDisabled.insert(adapterName)
             AppPrefs.defaults.set(Array(autoDisabled), forKey: Self.autoDisabledKey)
             Log.agent.warning("adapter '\(adapterName, privacy: .public)' auto-disabled after \(self.hardThreshold) consecutive failures")
         }
+        health[adapterName] = record
+        persistHealth()
     }
 
     func reportSuccess(adapterName: String) {
@@ -111,6 +160,8 @@ final class DPPAdapterStore: ObservableObject {
         record.lastSuccessAt = Date()
         record.failureCount = 0
         record.lastError = nil
+        record.lastFailureKind = nil
+        record.autoDisabledAt = nil
         health[adapterName] = record
         persistHealth()
         clearAutoDisabled(adapterName)
@@ -122,6 +173,8 @@ final class DPPAdapterStore: ObservableObject {
         if var record = health[adapterName] {
             record.failureCount = 0
             record.lastError = nil
+            record.lastFailureKind = nil
+            record.autoDisabledAt = nil
             health[adapterName] = record
             persistHealth()
         }
@@ -140,6 +193,36 @@ final class DPPAdapterStore: ObservableObject {
     }
 
     func healthRecord(for name: String) -> Health? { health[name] }
+
+    /// 健康详情（v0.9.33 F-03）：状态之外给出原因/恢复指引/分类计数，
+    /// 旧记录没有 kind 时显示 legacy-unknown，不追溯改写。
+    func healthDetail(of name: String) -> DPPAdapterHealthCore.Detail {
+        let status = health(of: name)
+        let record = health[name]
+        let kinds = record?.failureKinds ?? [:]
+        let reason: String
+        if let raw = record?.lastFailureKind, !raw.isEmpty {
+            reason = raw
+        } else if status != "ok" {
+            reason = DPPAdapterHealthCore.FailureKind.legacyUnknown.rawValue
+        } else {
+            reason = ""
+        }
+        let guidance: String
+        if let kind = DPPAdapterHealthCore.FailureKind(rawValue: reason) {
+            guidance = DPPAdapterHealthCore.guidance(for: kind, status: status).rawValue
+        } else {
+            guidance = ""
+        }
+        return DPPAdapterHealthCore.Detail(
+            status: status, reason: reason, guidance: guidance,
+            consecutiveFailures: record?.failureCount ?? failureCounts[name] ?? 0,
+            autoDisabled: autoDisabled.contains(name),
+            autoDisabledAt: record?.autoDisabledAt,
+            failureKinds: kinds,
+            totalFailures: kinds.values.reduce(0, +),
+            totalSuccess: record?.successCount ?? 0)
+    }
 
     private func persistHealth() {
         guard let data = try? JSONEncoder().encode(health) else { return }

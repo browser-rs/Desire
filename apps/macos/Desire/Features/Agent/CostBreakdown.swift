@@ -7,7 +7,7 @@ import Foundation
 nonisolated enum CostBreakdown {
     struct Group: Equatable, Identifiable {
         var id: String
-        /// main | subagent | bypass
+        /// main | subagent | bypass | archived
         var category: String
         /// 旁路种类（title/facts/summary/critique/guard/selectionAssist…）
         var kind: String?
@@ -26,7 +26,10 @@ nonisolated enum CostBreakdown {
         var usage: AgentUsage
     }
 
-    static func derive(_ messages: [AgentMessage], price: (String?) -> ModelPrice?) -> Result {
+    /// v0.9.34 A-04：`ledger` 为已归档/已压缩消息的用量账本（不混在 live 消息里）；
+    /// 拆组时单独归 `archived`，合计仍由 `AgentUsage.of(_:ledger:price:)` 单一口径汇总。
+    static func derive(_ messages: [AgentMessage], ledger: UsageLedger? = nil,
+                       price: (String?) -> ModelPrice?) -> Result {
         struct Acc { var prompt = 0; var completion = 0; var usd: Double? = 0; var unpriced = false }
         var accs: [String: Acc] = [:]
         var meta: [String: (category: String, kind: String?, model: String?)] = [:]
@@ -63,7 +66,15 @@ nonisolated enum CostBreakdown {
             }
         }
 
-        let order = ["main": 0, "subagent": 1, "bypass": 2]
+        if let ledger {
+            for entry in ledger.entries {
+                let model = entry.model == UsageLedgerCore.unattributedModelKey ? nil : entry.model
+                add(category: "archived", kind: nil, model: model,
+                    prompt: entry.promptTokens, completion: entry.completionTokens)
+            }
+        }
+
+        let order = ["main": 0, "subagent": 1, "bypass": 2, "archived": 3]
         let groups = accs.map { key, acc -> Group in
             let m = meta[key]!
             return Group(id: key, category: m.category, kind: m.kind, model: m.model,
@@ -75,6 +86,6 @@ nonisolated enum CostBreakdown {
             if oa != ob { return oa < ob }
             return a.totalTokens > b.totalTokens
         }
-        return Result(groups: groups, usage: AgentUsage.of(messages, price: price))
+        return Result(groups: groups, usage: AgentUsage.of(messages, ledger: ledger, price: price))
     }
 }

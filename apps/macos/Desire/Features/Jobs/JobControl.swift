@@ -16,6 +16,22 @@ enum JobControl {
             BackgroundCommandStore.shared.cancel(id)
             return .success(String(localized: "Cancellation requested for \(job.title)."))
         }
+        if job.source == "image-batch-edit" {
+            guard job.state == .running,
+                  ImageBatchEditStore.shared.cancel(jobID: id) else {
+                return .failure(CommandLaunchError(
+                    String(localized: "That batch is not running (state: \(job.state.label))")))
+            }
+            return .success(String(localized: "Cancellation requested for the batch edit."))
+        }
+        if job.source == "office-batch" {
+            guard job.state == .running,
+                  OfficeBatchStore.shared.cancel(jobID: id) else {
+                return .failure(CommandLaunchError(
+                    String(localized: "That batch is not running (state: \(job.state.label))")))
+            }
+            return .success(String(localized: "Cancellation requested for the office batch."))
+        }
         let external = job.externalID ?? ""
         if job.source == "batchTool" {
             guard BatchToolStore.shared.jobID == id else {

@@ -27,18 +27,117 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
     /// Webhook 触发配置（v0.9.29 ③-1）；旧文件缺键解码为 nil。
     var webhook: Webhook? = nil
 
-    /// 工作流输入参数声明（v0.9.28 ③-1）。值只在本次运行内存里，绝不落盘。
+    /// 工作流输入参数声明（v0.9.28 ③-1；v0.9.30 ③-1 类型化）。
+    /// 类型/约束全部 Optional + decodeIfPresent：旧文件缺键 = string/无约束。
     nonisolated struct Input: Codable, Equatable, Sendable {
         var name: String
         var description: String? = nil
         var defaultValue: String? = nil
         var required: Bool = false
         var sensitive: Bool = false
+        /// 磁盘保留 raw string（string/number/boolean/enum/url）；nil/空 = string。
+        var type: String? = nil
+        /// 仅 enum 适用。
+        var choices: [String]? = nil
+        /// 仅 number 适用。
+        var minimum: Double? = nil
+        var maximum: Double? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case name, description, defaultValue, required, sensitive
+            case type, choices, minimum, maximum
+        }
+
+        init(name: String, description: String? = nil, defaultValue: String? = nil,
+             required: Bool = false, sensitive: Bool = false,
+             type: String? = nil, choices: [String]? = nil,
+             minimum: Double? = nil, maximum: Double? = nil) {
+            self.name = name
+            self.description = description
+            self.defaultValue = defaultValue
+            self.required = required
+            self.sensitive = sensitive
+            self.type = type
+            self.choices = choices
+            self.minimum = minimum
+            self.maximum = maximum
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decode(String.self, forKey: .name)
+            description = try c.decodeIfPresent(String.self, forKey: .description)
+            defaultValue = try c.decodeIfPresent(String.self, forKey: .defaultValue)
+            required = try c.decodeIfPresent(Bool.self, forKey: .required) ?? false
+            sensitive = try c.decodeIfPresent(Bool.self, forKey: .sensitive) ?? false
+            type = try c.decodeIfPresent(String.self, forKey: .type)
+            choices = try c.decodeIfPresent([String].self, forKey: .choices)
+            minimum = try c.decodeIfPresent(Double.self, forKey: .minimum)
+            maximum = try c.decodeIfPresent(Double.self, forKey: .maximum)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encodeIfPresent(description, forKey: .description)
+            try c.encodeIfPresent(defaultValue, forKey: .defaultValue)
+            try c.encode(required, forKey: .required)
+            try c.encode(sensitive, forKey: .sensitive)
+            try c.encodeIfPresent(type, forKey: .type)
+            try c.encodeIfPresent(choices, forKey: .choices)
+            try c.encodeIfPresent(minimum, forKey: .minimum)
+            try c.encodeIfPresent(maximum, forKey: .maximum)
+        }
     }
 
+    /// Webhook 触发与发送凭据配置（v0.9.29 ③-1；v0.9.30 ④-1 签名/轮换）。
+    /// v0.9.30 新字段全部 Optional + 手写 decodeIfPresent：旧文件缺键 = token-only。
     nonisolated struct Webhook: Codable, Equatable, Sendable {
         var token: String
         var enabled: Bool
+        /// 是否要求 HMAC 签名（false/nil = 旧 token-only 兼容）。
+        var signingEnabled: Bool? = nil
+        /// 签名时是否要求 X-Desire-Timestamp（签名开启且缺省 = true）。
+        var requireTimestamp: Bool? = nil
+        /// AppSecretsVault.workflowWebhookKeys 的引用；明文密钥绝不进工作流 JSON。
+        var secretRef: String? = nil
+        /// 上一代密钥宽限到期；retire 或关闭签名后清空。
+        var previousSecretExpiresAt: Date? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case token, enabled, signingEnabled, requireTimestamp, secretRef, previousSecretExpiresAt
+        }
+
+        init(token: String, enabled: Bool, signingEnabled: Bool? = nil,
+             requireTimestamp: Bool? = nil, secretRef: String? = nil,
+             previousSecretExpiresAt: Date? = nil) {
+            self.token = token
+            self.enabled = enabled
+            self.signingEnabled = signingEnabled
+            self.requireTimestamp = requireTimestamp
+            self.secretRef = secretRef
+            self.previousSecretExpiresAt = previousSecretExpiresAt
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            token = try c.decodeIfPresent(String.self, forKey: .token) ?? ""
+            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+            signingEnabled = try c.decodeIfPresent(Bool.self, forKey: .signingEnabled)
+            requireTimestamp = try c.decodeIfPresent(Bool.self, forKey: .requireTimestamp)
+            secretRef = try c.decodeIfPresent(String.self, forKey: .secretRef)
+            previousSecretExpiresAt = try c.decodeIfPresent(Date.self, forKey: .previousSecretExpiresAt)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(token, forKey: .token)
+            try c.encode(enabled, forKey: .enabled)
+            try c.encodeIfPresent(signingEnabled, forKey: .signingEnabled)
+            try c.encodeIfPresent(requireTimestamp, forKey: .requireTimestamp)
+            try c.encodeIfPresent(secretRef, forKey: .secretRef)
+            try c.encodeIfPresent(previousSecretExpiresAt, forKey: .previousSecretExpiresAt)
+        }
     }
 
     struct Step: Codable, Identifiable, Equatable {
@@ -151,6 +250,8 @@ nonisolated struct WorkflowRunRecord: Codable, Identifiable, Equatable, Sendable
     var results: [WorkflowRunStep]
     var screenshotPath: String?
     var trigger: String  // manual | scheduled | offscreen | tool | webhook
+    /// 运行 Trace 关联（v0.9.33 W-03）：旧记录缺键 nil。
+    var traceID: UUID? = nil
 }
 
 nonisolated struct WorkflowRunStep: Codable, Equatable, Sendable {
@@ -161,6 +262,27 @@ nonisolated struct WorkflowRunStep: Codable, Equatable, Sendable {
     var assertionType: String? = nil
     /// 本步实际尝试次数（v0.9.28 ③-1）：仅 retryCount > 0 时可能出现 >1；旧记录缺键 nil。
     var attempts: Int? = nil
+    /// 失败分类（v0.9.31 F-02）；Optional 让旧运行历史缺键仍可读。
+    var failureCode: String? = nil
+    var pageActionAttempted: Bool? = nil
+    var outcomeKnown: Bool? = nil
+    var retryable: Bool? = nil
+
+    init(index: Int, kind: String, ok: Bool, message: String,
+         assertionType: String? = nil, attempts: Int? = nil,
+         failureCode: String? = nil, pageActionAttempted: Bool? = nil,
+         outcomeKnown: Bool? = nil, retryable: Bool? = nil) {
+        self.index = index
+        self.kind = kind
+        self.ok = ok
+        self.message = message
+        self.assertionType = assertionType
+        self.attempts = attempts
+        self.failureCode = failureCode
+        self.pageActionAttempted = pageActionAttempted
+        self.outcomeKnown = outcomeKnown
+        self.retryable = retryable
+    }
 }
 
 /// 站点触发的工作流提示（v0.8.0）：页面加载后显示非模态条，用户点 Run 才执行。

@@ -18,14 +18,23 @@ nonisolated struct SideEffectLedgerEntry: Codable, Equatable, Sendable {
     var argsHash: String
     var status: Status
     var updatedAt: Date
+    /// 人工核对记录（v0.9.31 W-02）；旧账本缺键 = nil。
+    var resolvedAction: String? = nil
+    var resolvedBy: String? = nil
+    var resolvedAt: Date? = nil
 
     init(callID: String, tool: String, argsHash: String,
-         status: Status, updatedAt: Date = Date()) {
+         status: Status, updatedAt: Date = Date(),
+         resolvedAction: String? = nil, resolvedBy: String? = nil,
+         resolvedAt: Date? = nil) {
         self.callID = callID
         self.tool = tool
         self.argsHash = argsHash
         self.status = status
         self.updatedAt = updatedAt
+        self.resolvedAction = resolvedAction
+        self.resolvedBy = resolvedBy
+        self.resolvedAt = resolvedAt
     }
 }
 
@@ -48,6 +57,14 @@ nonisolated enum SideEffectLedgerCore {
                         entries: [SideEffectLedgerEntry]) -> Verdict {
         guard let entry = entries.last(where: { $0.callID == callID }) else {
             return .run
+        }
+        if let resolved = entry.resolvedAction {
+            switch resolved {
+            case UnknownRecoveryCore.Action.completed.rawValue: return .skipCompleted
+            case UnknownRecoveryCore.Action.retry.rawValue: return .run
+            case UnknownRecoveryCore.Action.cancel.rawValue: return .needsConfirmation
+            default: break
+            }
         }
         switch entry.status {
         case .completed: return .skipCompleted

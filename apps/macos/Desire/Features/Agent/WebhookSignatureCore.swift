@@ -230,6 +230,24 @@ nonisolated struct ReplayGuard: Equatable, Sendable {
         return true
     }
 
+    /// 不变异查询：窗口内是否已有同一 task/timestamp/签名（v0.9.30 ④-1：工作流
+    /// 路由在忙/参数/资格校验前查重放，只有真正 202 接受时才 accept）。
+    func contains(taskID: UUID, timestamp: Int, signature: String, now: Int,
+                  window: Int = WebhookSignatureCore.replayWindowSeconds) -> Bool {
+        let digest = WebhookSignatureCore.signatureDigest(signature)
+        return entries.contains { entry in
+            entry.taskID == taskID && entry.timestamp == timestamp
+                && entry.signatureDigest == digest
+                && now >= entry.seenAt && now - entry.seenAt < window
+        }
+    }
+
+    /// 删除某个身份的全部重放条目（工作流删除时清理；不用于轮换/停用以免
+    /// 让窗口内旧签名重放复活）。
+    mutating func removeEntries(taskID: UUID) {
+        entries.removeAll { $0.taskID == taskID }
+    }
+
     /// 无状态调用入口（计划约定）：直接读写调用方持有 entries。
     static func checkAndRecord(entries: inout [Entry], taskID: UUID, timestamp: Int,
                                header: String, now: Int,

@@ -206,15 +206,29 @@ nonisolated enum ResearchBriefCore {
         for source in document.sources.sorted(by: { $0.id < $1.id }) {
             var entry = "\(source.id). [\(source.title.isEmpty ? source.url : source.title)](\(source.url)) — \(source.domain)"
             if let publishedAt = source.publishedAt, !publishedAt.isEmpty {
-                entry += " · \(publishedAt)"
+                entry += " · " + (zh ? "发布：\(publishedAt)" : "Published: \(publishedAt)")
+            }
+            if let updated = source.updatedAtRaw, !updated.isEmpty {
+                entry += " · " + (zh ? "更新：\(updated)" : "Updated: \(updated)")
+            }
+            let fetchedFmt = DateFormatter()
+            fetchedFmt.dateFormat = "yyyy-MM-dd HH:mm"
+            let fetchedLabel = source.fetchedAtIsActual == true ? (zh ? "抓取：" : "Fetched: ")
+                : (zh ? "记录：" : "Recorded: ")
+            entry += " · " + fetchedLabel + fetchedFmt.string(from: source.fetchedAt)
+            if let requested = source.requestedURL, !requested.isEmpty {
+                entry += " · " + (zh ? "原请求：" : "Requested: ") + requested
             }
             if source.gated {
                 entry += zh ? " ·（登录/付费墙，未取正文）" : " · (gated)"
             } else if let note = source.note {
-                entry += zh ? " ·（抓取失败：\(note)）" : " · (failed: \(note))"
+                let kind = ResearchEvidenceCore.failureKindLabel(source.failureKind ?? ResearchEvidenceCore.failureKind(note: note, gated: false))
+                entry += zh ? " ·（抓取失败：\(kind ?? note)）" : " · (failed: \(kind ?? note))"
             }
             lines.append(entry)
         }
+        lines.append("")
+        lines.append(contentsOf: ResearchEvidenceCore.renderEvidenceAppendix(document))
         lines.append("")
 
         var notes: [String] = []

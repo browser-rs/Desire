@@ -1,0 +1,283 @@
+import SwiftUI
+
+/// DPP Studio 目标预览区与校验展示（v0.9.34 F-04）。
+/// 纯渲染：数据由 Studio / 桥的只读预览提供，按钮只回调。
+struct DPPStudioPreviewSection: View {
+    let result: DPPStudioPreviewService.PreviewResult?
+    let busy: Bool
+    let message: String?
+    let pickedSelector: String?
+    let onRefresh: () -> Void
+    let onHighlight: () -> Void
+    let onPick: () -> Void
+    let onCopyPicked: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(String(localized: "Target preview (read-only)"))
+                    .font(.system(size: 10.5, weight: .medium))
+                Spacer()
+                Button(String(localized: "Pick Selector")) { onPick() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("dppstudio.pick")
+                Button(String(localized: "Refresh Preview")) { onRefresh() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy)
+                    .accessibilityIdentifier("dppstudio.preview.refresh")
+                Button(String(localized: "Highlight")) { onHighlight() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy || result == nil)
+                    .accessibilityIdentifier("dppstudio.preview.highlight")
+            }
+            Text(String(localized: "Read-only preview — does not fill, click, submit, or change page data."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+                .accessibilityIdentifier("dppstudio.preview.readonly")
+            if let pickedSelector, !pickedSelector.isEmpty {
+                HStack(spacing: 6) {
+                    Text(pickedSelector)
+                        .font(.system(size: 10, design: .monospaced))
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                    Spacer()
+                    Button(String(localized: "Copy")) { onCopyPicked() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("dppstudio.pick.copy")
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color(nsColor: .textBackgroundColor).opacity(0.45))
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+            }
+            if let message, !message.isEmpty {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("dppstudio.preview.message")
+            }
+            if let result {
+                statusBar(result)
+                if result.targets.isEmpty {
+                    Text(result.pageState == "unsupported"
+                         ? String(localized: "Open a regular web page to preview targets.")
+                         : String(localized: "No selectors to preview yet."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                } else {
+                    ScrollView {
+                        VStack(spacing: 2) {
+                            ForEach(Array(result.targets.enumerated()), id: \.offset) { _, target in
+                                targetRow(target)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 120)
+                    .padding(4)
+                    .background(Color(nsColor: .textBackgroundColor).opacity(0.35))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+            } else if busy {
+                Text(String(localized: "Checking targets…"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dppstudio.preview")
+    }
+
+    private func statusBar(_ result: DPPStudioPreviewService.PreviewResult) -> some View {
+        let hostText: String = result.urlHost.isEmpty
+            ? String(localized: "No active page host")
+            : result.urlHost
+        var matchText = String(localized: "Host does not match this adapter")
+        if result.pageState == "unsupported" {
+            matchText = String(localized: "Page not supported for preview")
+        } else if result.hostMatched && result.pathMatched {
+            matchText = String(localized: "Host and path match this adapter")
+        } else if result.hostMatched {
+            matchText = String(localized: "Host matches; path is outside this adapter's prefixes")
+        }
+        let loading = result.pageState == "loading"
+            ? String(localized: " · page is still loading") : ""
+        let valid = result.protocolValid
+            ? "" : String(localized: " · protocol has errors")
+        return Text("\(matchText) · \(hostText)\(loading)\(valid)")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(result.hostMatched && result.pathMatched && result.protocolValid
+                             ? Color.secondary : Color.orange)
+            .lineLimit(2)
+            .accessibilityIdentifier("dppstudio.preview.status")
+    }
+
+    @ViewBuilder
+    private func targetRow(_ target: DPPStudioValidationCore.TargetResult) -> some View {
+        HStack(spacing: 6) {
+            Text(target.path)
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(width: 170, alignment: .leading)
+            Text(target.selector)
+                .font(.system(size: 9.5, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(stateLabel(target))
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(stateColor(target))
+                .frame(width: 74, alignment: .trailing)
+            if let rect = target.rect, target.count == 1 {
+                Text("\(Int(rect.x)),\(Int(rect.y)) \(Int(rect.width))×\(Int(rect.height))")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 110, alignment: .trailing)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dppstudio.target.\(target.path)")
+    }
+
+    private func stateLabel(_ target: DPPStudioValidationCore.TargetResult) -> String {
+        switch target.displayState {
+        case .invalid: String(localized: "Invalid")
+        case .missing: String(localized: "Missing")
+        case .ambiguous: String(localized: "Multiple ×\(target.count)")
+        case .visible: String(localized: "Visible ×\(target.count)")
+        case .hidden: String(localized: "Hidden ×\(target.count)")
+        }
+    }
+
+    private func stateColor(_ target: DPPStudioValidationCore.TargetResult) -> Color {
+        switch target.displayState {
+        case .visible: .green
+        case .ambiguous, .hidden: .orange
+        case .missing, .invalid: .red
+        }
+    }
+}
+
+/// 校验诊断 + 只读动作计划的渲染（Studio 与快照共用）。
+struct DPPStudioDiagnosticsView: View {
+    let diagnostics: [DPPStudioValidationCore.Diagnostic]
+    let actionPlans: [DPPStudioValidationCore.ActionPlan]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if !diagnostics.isEmpty {
+                Text(String(localized: "Validation: \(errors) error(s) · \(warnings) warning(s)"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(errors > 0 ? .red : .secondary)
+                    .accessibilityIdentifier("dppstudio.diagnostics.summary")
+                ForEach(Array(diagnostics.enumerated()), id: \.offset) { index, diagnostic in
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Image(systemName: icon(diagnostic.severity))
+                            .font(.system(size: 9))
+                            .foregroundStyle(color(diagnostic.severity))
+                        Text(diagnostic.path)
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Text(diagnostic.message)
+                            .font(.system(size: 10))
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        Text(diagnostic.code)
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("dppstudio.diagnostic.\(index)")
+                }
+            }
+            if !actionPlans.isEmpty {
+                Text(String(localized: "Declared actions (preview only, never executed here)"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                ForEach(Array(actionPlans.prefix(4).enumerated()), id: \.offset) { _, plan in
+                    let risk = plan.danger ? String(localized: "danger") : (plan.effects ?? "local")
+                    Text("\(plan.name) · \(risk) · \(plan.steps.count) step(s)")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private var errors: Int { diagnostics.filter { $0.severity == .error }.count }
+    private var warnings: Int { diagnostics.filter { $0.severity == .warning }.count }
+
+    private func icon(_ severity: DPPStudioValidationCore.Severity) -> String {
+        switch severity {
+        case .error: "xmark.octagon"
+        case .warning: "exclamationmark.triangle"
+        case .info: "info.circle"
+        }
+    }
+
+    private func color(_ severity: DPPStudioValidationCore.Severity) -> Color {
+        switch severity {
+        case .error: .red
+        case .warning: .orange
+        case .info: .secondary
+        }
+    }
+}
+
+/// 离屏快照 fixture：固定诊断/目标行，数据在 init 备好，不访问页面/Store。
+struct DPPStudioValidationFixtureView: View {
+    private let diagnostics: [DPPStudioValidationCore.Diagnostic]
+    private let plans: [DPPStudioValidationCore.ActionPlan]
+    private let result: DPPStudioPreviewService.PreviewResult
+
+    init() {
+        diagnostics = [
+            .init(severity: .error, code: "field-selector-empty",
+                  path: "views.detail.salary", message: "Field selector is empty."),
+            .init(severity: .warning, code: "decode-warning",
+                  path: "protocol.warnings[0]", message: "Unknown field ignored."),
+        ]
+        plans = [.init(name: "opsRefresh", effects: "local", danger: false,
+                       steps: [.init(index: 1, action: "click", target: ".refresh",
+                                     value: nil, note: nil)])]
+        let refs: [(String, DPPStudioValidationCore.TargetRole, String, Int, Int, DPPStudioValidationCore.Rect?)] = [
+            ("views.list.item", .viewItem, ".job-card", 4, 4,
+             .init(x: 12, y: 40, width: 320, height: 84)),
+            ("views.list.title", .field, ".job-title", 4, 4,
+             .init(x: 20, y: 48, width: 200, height: 18)),
+            ("views.detail.salary", .field, ".salary", 0, 0, nil),
+            ("views.detail.bad", .field, "[[bad", 0, 0, nil),
+            ("signals.loading", .signal, ".spinner", 2, 0, nil),
+        ]
+        var targets: [DPPStudioValidationCore.TargetResult] = []
+        for (index, item) in refs.enumerated() {
+            let ref = DPPStudioValidationCore.SelectorRef(path: item.0, role: item.1, selector: item.2)
+            let error: String? = index == 3 ? "invalid-selector" : nil
+            targets.append(DPPStudioValidationCore.targetResult(
+                ref: ref, count: item.3, visibleCount: item.4, rect: item.5, error: error))
+        }
+        result = DPPStudioPreviewService.PreviewResult(
+            urlHost: "acme.example", hostMatched: true, pathMatched: true,
+            pageState: "ready", protocolValid: false, targets: targets, truncated: false)
+    }
+
+    var body: some View {
+        SettingsContainer {
+            VStack(alignment: .leading, spacing: 12) {
+                DPPStudioDiagnosticsView(diagnostics: diagnostics, actionPlans: plans)
+                DPPStudioPreviewSection(
+                    result: result, busy: false, message: nil, pickedSelector: ".job-title",
+                    onRefresh: {}, onHighlight: {}, onPick: {}, onCopyPicked: {})
+            }
+            .padding(14)
+        }
+        .frame(width: 660, height: 480)
+    }
+}

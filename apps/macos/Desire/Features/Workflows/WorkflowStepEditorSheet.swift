@@ -48,7 +48,7 @@ struct WorkflowStepEditorSheet: View {
             Divider()
             footer
         }
-        .frame(width: 560, height: 640)
+        .frame(width: 640, height: 660)
         .accessibilityIdentifier("workflow.edit.sheet")
     }
 
@@ -130,7 +130,7 @@ struct WorkflowStepEditorSheet: View {
                         }
                     }
                 }
-                .frame(maxHeight: 104)
+                .frame(maxHeight: 168)
             }
         }
         .padding(.horizontal, 12)
@@ -153,63 +153,151 @@ struct WorkflowStepEditorSheet: View {
 
     private func inputRow(_ index: Int) -> some View {
         let input = inputs[index]
-        return HStack(spacing: 4) {
-            TextField("Name", text: Binding(
-                get: { inputs.indices.contains(index) ? inputs[index].name : "" },
-                set: { value in
-                    guard inputs.indices.contains(index) else { return }
-                    inputs[index].name = value
-                    errorMessage = nil
-                }))
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 10.5, design: .monospaced))
-                .frame(width: 92)
-                .accessibilityIdentifier("workflow.edit.input.\(index).name")
-            TextField("Default", text: Binding(
-                get: { inputs.indices.contains(index) ? (inputs[index].defaultValue ?? "") : "" },
-                set: { value in
-                    guard inputs.indices.contains(index) else { return }
-                    inputs[index].defaultValue = value.isEmpty ? nil : value
-                    errorMessage = nil
-                }))
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 10.5))
-                .disabled(input.sensitive)
-                .accessibilityIdentifier("workflow.edit.input.\(index).default")
-            Toggle("Req", isOn: Binding(
-                get: { inputs.indices.contains(index) ? inputs[index].required : false },
-                set: { value in
-                    guard inputs.indices.contains(index) else { return }
-                    inputs[index].required = value
-                    errorMessage = nil
-                }))
-                .toggleStyle(.checkbox)
+        let type = WorkflowInputsCore.effectiveType(of: input)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                TextField("Name", text: Binding(
+                    get: { inputs.indices.contains(index) ? inputs[index].name : "" },
+                    set: { value in
+                        guard inputs.indices.contains(index) else { return }
+                        inputs[index].name = value
+                        errorMessage = nil
+                    }))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .frame(width: 84)
+                    .accessibilityIdentifier("workflow.edit.input.\(index).name")
+                Picker("", selection: Binding(
+                    get: { inputs.indices.contains(index)
+                        ? WorkflowInputsCore.effectiveType(of: inputs[index]) : "string" },
+                    set: { newType in
+                        guard inputs.indices.contains(index) else { return }
+                        inputs[index].type = newType == "string" ? nil : newType
+                        if newType != "enum" { inputs[index].choices = nil }
+                        if newType != "number" {
+                            inputs[index].minimum = nil
+                            inputs[index].maximum = nil
+                        }
+                        if newType == "enum", inputs[index].choices == nil { inputs[index].choices = [] }
+                        errorMessage = nil
+                    })) {
+                    ForEach(WorkflowInputsCore.inputTypes, id: \.self) { raw in
+                        Text(typeLabel(raw)).tag(raw)
+                    }
+                }
+                .pickerStyle(.menu)
                 .controlSize(.mini)
-                .font(.system(size: 9.5))
-                .help("Required before replay")
-            Toggle("Secret", isOn: Binding(
-                get: { inputs.indices.contains(index) ? inputs[index].sensitive : false },
-                set: { value in
+                .labelsHidden()
+                .frame(width: 78)
+                .accessibilityIdentifier("workflow.edit.input.\(index).type")
+                TextField("Default", text: Binding(
+                    get: { inputs.indices.contains(index) ? (inputs[index].defaultValue ?? "") : "" },
+                    set: { value in
+                        guard inputs.indices.contains(index) else { return }
+                        inputs[index].defaultValue = value.isEmpty ? nil : value
+                        errorMessage = nil
+                    }))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 10.5))
+                    .disabled(input.sensitive)
+                    .accessibilityIdentifier("workflow.edit.input.\(index).default")
+                Toggle("Req", isOn: Binding(
+                    get: { inputs.indices.contains(index) ? inputs[index].required : false },
+                    set: { value in
+                        guard inputs.indices.contains(index) else { return }
+                        inputs[index].required = value
+                        errorMessage = nil
+                    }))
+                    .toggleStyle(.checkbox)
+                    .controlSize(.mini)
+                    .font(.system(size: 9.5))
+                    .help("Required before replay")
+                Toggle("Secret", isOn: Binding(
+                    get: { inputs.indices.contains(index) ? inputs[index].sensitive : false },
+                    set: { value in
+                        guard inputs.indices.contains(index) else { return }
+                        inputs[index].sensitive = value
+                        if value { inputs[index].defaultValue = nil }
+                        errorMessage = nil
+                    }))
+                    .toggleStyle(.checkbox)
+                    .controlSize(.mini)
+                    .font(.system(size: 9.5))
+                    .help("Sensitive inputs never store a default value and are not passable through tools")
+                Button {
                     guard inputs.indices.contains(index) else { return }
-                    inputs[index].sensitive = value
-                    if value { inputs[index].defaultValue = nil }
+                    inputs.remove(at: index)
                     errorMessage = nil
-                }))
-                .toggleStyle(.checkbox)
-                .controlSize(.mini)
-                .font(.system(size: 9.5))
-                .help("Sensitive inputs never store a default value and are not passable through tools")
-            Button {
-                guard inputs.indices.contains(index) else { return }
-                inputs.remove(at: index)
-                errorMessage = nil
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 10))
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Remove input")
             }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .help("Remove input")
+            if type == "enum" {
+                TextField(String(localized: "Choices (comma-separated)"), text: Binding(
+                    get: {
+                        inputs.indices.contains(index)
+                            ? (inputs[index].choices ?? []).joined(separator: ", ") : ""
+                    },
+                    set: { value in
+                        guard inputs.indices.contains(index) else { return }
+                        let items = value.split(separator: ",").map {
+                            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                        }.filter { !$0.isEmpty }
+                        inputs[index].choices = items
+                        errorMessage = nil
+                    }))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 10))
+                    .accessibilityIdentifier("workflow.edit.input.\(index).choices")
+            } else if type == "number" {
+                HStack(spacing: 4) {
+                    TextField(String(localized: "Minimum"), text: Binding(
+                        get: {
+                            inputs.indices.contains(index)
+                                ? (inputs[index].minimum.map { String($0) } ?? "") : ""
+                        },
+                        set: { value in
+                            guard inputs.indices.contains(index) else { return }
+                            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            inputs[index].minimum = trimmed.isEmpty ? nil : Double(trimmed)
+                            errorMessage = nil
+                        }))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 10))
+                        .frame(width: 84)
+                        .accessibilityIdentifier("workflow.edit.input.\(index).min")
+                    TextField(String(localized: "Maximum"), text: Binding(
+                        get: {
+                            inputs.indices.contains(index)
+                                ? (inputs[index].maximum.map { String($0) } ?? "") : ""
+                        },
+                        set: { value in
+                            guard inputs.indices.contains(index) else { return }
+                            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            inputs[index].maximum = trimmed.isEmpty ? nil : Double(trimmed)
+                            errorMessage = nil
+                        }))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 10))
+                        .frame(width: 84)
+                        .accessibilityIdentifier("workflow.edit.input.\(index).max")
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private func typeLabel(_ raw: String) -> String {
+        switch raw {
+        case "number": String(localized: "Number")
+        case "boolean": String(localized: "Boolean")
+        case "enum": String(localized: "Enum")
+        case "url": String(localized: "URL")
+        default: String(localized: "String")
         }
     }
 
@@ -819,6 +907,10 @@ struct WorkflowStepEditorSheet: View {
         case .sensitiveInputDefault: String(localized: "Sensitive inputs cannot store a default value.")
         case .invalidInputValue: String(localized: "An input value is too long.")
         case .invalidInputDescription: String(localized: "An input description is too long.")
+        case .unsupportedInputType: String(localized: "Unsupported input type.")
+        case .invalidInputDefault: String(localized: "The default value does not match the input type.")
+        case .invalidInputChoices: String(localized: "Enum inputs need 1–32 unique non-empty choices.")
+        case .invalidInputRange: String(localized: "Number inputs need a valid minimum/maximum range.")
         case .inputVariableConflict: String(localized: "Input names cannot reuse a step variable name.")
         case .invalidRetryCount: String(localized: "Retry count must be between 0 and 3.")
         case .invalidTimeout: String(localized: "Timeout must be between 1 and 60 seconds.")

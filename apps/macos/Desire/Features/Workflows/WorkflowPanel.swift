@@ -384,19 +384,7 @@ private struct WorkflowRunSheet: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            if input.sensitive {
-                                SecureField(input.name, text: Binding(
-                                    get: { inputValues[input.name] ?? "" },
-                                    set: { inputValues[input.name] = $0 }))
-                                    .textFieldStyle(.roundedBorder)
-                                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
-                            } else {
-                                TextField(input.name, text: Binding(
-                                    get: { inputValues[input.name] ?? "" },
-                                    set: { inputValues[input.name] = $0 }))
-                                    .textFieldStyle(.roundedBorder)
-                                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
-                            }
+                            inputControl(input)
                         }
                     }
                 }
@@ -460,6 +448,14 @@ private struct WorkflowRunSheet: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if let failure = step.failure {
+                                WorkflowFailureNote(
+                                    code: failure.code,
+                                    pageActionAttempted: failure.pageActionAttempted,
+                                    outcomeKnown: failure.outcomeKnown,
+                                    retryable: failure.retryable)
+                                    .padding(.top, 2)
+                            }
                         }
                     }
                 }
@@ -480,6 +476,48 @@ private struct WorkflowRunSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: 360)
+    }
+
+    @ViewBuilder
+    private func inputControl(_ input: Workflow.Input) -> some View {
+        let binding = Binding(
+            get: { inputValues[input.name] ?? "" },
+            set: { inputValues[input.name] = $0 })
+        if input.sensitive {
+            SecureField(input.name, text: binding)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("workflow.run.input.\(input.name)")
+        } else {
+            let type = WorkflowInputsCore.effectiveType(of: input)
+            switch type {
+            case "boolean":
+                Picker("", selection: binding) {
+                    Text(String(localized: "Not provided")).tag("")
+                    Text(String(localized: "True")).tag("true")
+                    Text(String(localized: "False")).tag("false")
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .accessibilityLabel(input.name)
+                .accessibilityIdentifier("workflow.run.input.\(input.name)")
+            case "enum":
+                Picker("", selection: binding) {
+                    Text(String(localized: "Choose…")).tag("")
+                    ForEach(input.choices ?? [], id: \.self) { choice in
+                        Text(choice).tag(choice)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .accessibilityLabel(input.name)
+                .accessibilityIdentifier("workflow.run.input.\(input.name)")
+            default:
+                TextField(input.name, text: binding)
+                    .textFieldStyle(.roundedBorder)
+                    .font(type == "number" ? .system(size: 12, design: .monospaced) : .system(size: 12))
+                    .accessibilityIdentifier("workflow.run.input.\(input.name)")
+            }
+        }
     }
 
     private func run() {
@@ -518,6 +556,7 @@ private struct WorkflowHistorySheet: View {
     let workflow: Workflow
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = WorkflowStore.shared
+    @State private var tracePresentation: RunTraceSheet.Presentation?
 
     private var runs: [WorkflowRunRecord] {
         store.runs(for: workflow.id)
@@ -551,6 +590,9 @@ private struct WorkflowHistorySheet: View {
                 }
             }
         }
+        .sheet(item: $tracePresentation) { presentation in
+            RunTraceSheet(presentation: presentation)
+        }
         .padding(16)
         .frame(width: 540, height: 480)
         .accessibilityIdentifier("workflow.history.sheet")
@@ -574,6 +616,13 @@ private struct WorkflowHistorySheet: View {
                         .foregroundStyle(.red)
                 }
                 Spacer()
+                Button(String(localized: "Trace")) {
+                    tracePresentation = RunTraceSheet.presentation(
+                        title: String(localized: "Run Trace"),
+                        result: RunTraceService.shared.trace(workflowRunID: run.id))
+                }
+                .controlSize(.mini)
+                .accessibilityIdentifier("workflow.run.trace.\(run.id.uuidString)")
                 Text(Self.format(run.startedAt))
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
@@ -586,6 +635,14 @@ private struct WorkflowHistorySheet: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
+                if let classification = WorkflowFailureCore.classification(for: failed) {
+                    WorkflowFailureNote(
+                        code: classification.code,
+                        pageActionAttempted: classification.pageActionAttempted,
+                        outcomeKnown: classification.outcomeKnown,
+                        retryable: classification.retryable)
+                        .accessibilityIdentifier("workflow.history.failure.code")
+                }
             }
             if let path = run.screenshotPath, let image = NSImage(contentsOfFile: path) {
                 Image(nsImage: image)

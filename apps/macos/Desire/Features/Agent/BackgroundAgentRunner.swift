@@ -133,7 +133,8 @@ final class BackgroundAgentRunner: ObservableObject {
 
     func run(prompt: String, taskName: String,
              origin: ResidentJobSpec.Origin = .scheduled,
-             priority: Int = 0, enqueuedAt: Date = Date()) async -> Outcome {
+             priority: Int = 0, enqueuedAt: Date = Date(),
+             traceID: UUID? = nil) async -> Outcome {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return Outcome(ok: false, error: "empty prompt", jobID: nil)
@@ -161,7 +162,8 @@ final class BackgroundAgentRunner: ObservableObject {
             title: "Background: \(taskName)",
             kind: .scheduled,
             detail: String(trimmed.prefix(140)),
-            source: "background")
+            source: "background",
+            traceID: traceID)
         isBusy = true
 
         let spec = ResidentJobSpec(id: jobID, kind: .agent, origin: origin,

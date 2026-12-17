@@ -361,6 +361,22 @@ class AgentPreferenceStore: ObservableObject {
         price(forModel: model ?? self.model)
     }
 
+    /// 价格来源（v0.9.34 A-04）：自定义 > 内置估算 > 未定价（与 usagePrice 同一查找）。
+    func priceSource(for model: String?) -> AgentCostPresentationCore.PriceSource {
+        guard let lookup = ModelPriceCatalogCore.lookup(model: model, custom: modelPrices) else {
+            return .unknown
+        }
+        switch lookup.source {
+        case .custom: return .custom
+        case .builtIn: return .builtIn
+        case .unknown: return .unknown
+        }
+    }
+
+    func usagePriceSource(for model: String?) -> AgentCostPresentationCore.PriceSource {
+        priceSource(for: model ?? self.model)
+    }
+
     /// 设置页里要展示的模型清单：**当前档案的模型** + 已填过单价的（后者保证换了档案、
     /// 或从别处加过的模型不会丢）。只列"现在用的"而不是所有档案的全部模型——十几个
     /// 服务叠起来会变成几十行没人看得完的表；别的模型用下面的"添加模型"补。

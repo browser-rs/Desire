@@ -6,25 +6,53 @@ import SwiftUI
 /// 数据与恢复动作由调用方注入（预览快照用夹具，不读真实磁盘）。
 struct AgentArchiveSheet: View {
     let conversationTitle: String
-    let onRestore: () -> Result<Int, ArchiveRestoreError>
+    let liveMessages: [AgentMessage]
+    let budgetChars: Int
+    let onRestore: ([UUID], Bool) -> Result<AgentSessionStore.ArchiveRestoreOutcome, ArchiveRestoreError>
     let onClear: () -> Result<Int, ArchiveRestoreError>
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appAccent) private var appAccent
     @State private var messages: [AgentMessage]
     @State private var query = ""
     @State private var errorText: String?
     @State private var noticeText: String?
     @State private var confirmRestore = false
     @State private var confirmClear = false
+    @State private var selection: Set<UUID>
 
     init(conversationTitle: String = "",
          initialMessages: [AgentMessage],
-         onRestore: @escaping () -> Result<Int, ArchiveRestoreError> = { .failure(.noArchive) },
+         liveMessages: [AgentMessage] = [],
+         budgetChars: Int = 160_000,
+         onRestore: @escaping ([UUID], Bool) -> Result<AgentSessionStore.ArchiveRestoreOutcome, ArchiveRestoreError> = { _, _ in .failure(.noArchive) },
          onClear: @escaping () -> Result<Int, ArchiveRestoreError> = { .failure(.noArchive) }) {
         self.conversationTitle = conversationTitle
+        self.liveMessages = liveMessages
+        self.budgetChars = budgetChars
         self.onRestore = onRestore
         self.onClear = onClear
         _messages = State(initialValue: initialMessages)
+        let ids: Set<UUID> = {
+            if case .success(let p) = CompactionContinuityCore.makeRestorePlan(
+                archived: initialMessages, live: liveMessages, budgetChars: budgetChars,
+                selectedIDs: nil, mode: .fit) {
+                return Set(p.selectedIDs)
+            }
+            return []
+        }()
+        _selection = State(initialValue: ids)
+    }
+
+    /// 当前勾选的恢复预览（纯计算，不写盘）。
+    private var plan: CompactionContinuityCore.RestorePlan? {
+        guard !messages.isEmpty, !selection.isEmpty else { return nil }
+        if case .success(let p) = CompactionContinuityCore.makeRestorePlan(
+            archived: messages, live: liveMessages, budgetChars: budgetChars,
+            selectedIDs: Array(selection), mode: .fit) {
+            return p
+        }
+        return nil
     }
 
     private var stats: AgentArchiveCore.Stats {
@@ -40,6 +68,12 @@ struct AgentArchiveSheet: View {
             header
             Divider()
             searchBar
+            if let plan = plan {
+                previewBanner(plan)
+            } else if !messages.isEmpty && selection.isEmpty {
+                banner(String(localized: "Select at least one archived turn to restore."),
+                       icon: "checklist", color: .gray)
+            }
             if let noticeText {
                 banner(noticeText, icon: "checkmark.circle", color: .green)
             }
@@ -56,9 +90,19 @@ struct AgentArchiveSheet: View {
         .accessibilityIdentifier("agent.archive.sheet")
         .alert(String(localized: "Restore archived turns?"), isPresented: $confirmRestore) {
             Button(String(localized: "Cancel"), role: .cancel) {}
-            Button(String(localized: "Restore")) { restore() }
+            if let plan, !plan.fitsBudget {
+                Button(String(localized: "Restore Anyway"), role: .destructive) {
+                    restore(allowOverBudget: true)
+                }
+            } else {
+                Button(String(localized: "Restore")) { restore(allowOverBudget: false) }
+            }
         } message: {
-            Text(String(localized: "A backup of the archive file (.archive.json.bak) is written first, then archived turns move into the current conversation and the archive is removed."))
+            if let plan, !plan.fitsBudget {
+                Text(String(localized: "Selected turns need about \(plan.estimatedAddedChars) chars but the current context budget does not fit them. Restoring anyway may be compacted again on the next request or turn."))
+            } else {
+                Text(String(localized: "A backup of the archive file (.archive.json.bak) is written first, then selected archived turns move into the current conversation."))
+            }
         }
         .alert(String(localized: "Clear archived turns?"), isPresented: $confirmClear) {
             Button(String(localized: "Cancel"), role: .cancel) {}
@@ -142,6 +186,32 @@ struct AgentArchiveSheet: View {
         .padding(.vertical, 8)
     }
 
+    private func previewBanner(_ plan: CompactionContinuityCore.RestorePlan) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: plan.fitsBudget ? "checkmark.circle" : "exclamationmark.triangle.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(plan.fitsBudget ? Color.green : Color.orange)
+            Text(String(localized: "Restore preview: \(plan.restoredCount) turn(s) · +\(plan.estimatedAddedChars) chars · \(plan.fitsBudget ? "fits budget" : "over budget")"))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            if plan.omittedForBudget > 0 {
+                Text(String(localized: "\(plan.omittedForBudget) omitted for budget"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+            }
+            if plan.summaryNoteWillBeRemoved {
+                Text(String(localized: "Compaction note will be removed"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background((plan.fitsBudget ? Color.green : Color.orange).opacity(0.08))
+        .accessibilityIdentifier("agent.archive.preview.summary")
+    }
+
     private func banner(_ text: String, icon: String, color: Color) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
@@ -196,6 +266,19 @@ struct AgentArchiveSheet: View {
 
     private func row(_ message: AgentMessage, offset: Int) -> some View {
         HStack(alignment: .top, spacing: 9) {
+            Button {
+                if selection.contains(message.id) { selection.remove(message.id) }
+                else { selection.insert(message.id) }
+            } label: {
+                Image(systemName: selection.contains(message.id)
+                      ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 13))
+                    .foregroundStyle(selection.contains(message.id) ? appAccent : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(selection.contains(message.id)
+                                ? String(localized: "Deselect turn") : String(localized: "Select turn"))
+            .accessibilityIdentifier("agent.archive.select.\(message.id.uuidString)")
             Text(roleLabel(message.role))
                 .font(.system(size: 9.5, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -281,9 +364,9 @@ struct AgentArchiveSheet: View {
             Button(String(localized: "Clear Archive…")) { confirmClear = true }
                 .disabled(messages.isEmpty)
                 .accessibilityIdentifier("agent.archive.clear")
-            Button(String(localized: "Restore to Conversation…")) { confirmRestore = true }
+            Button(String(localized: "Restore Selected (\(selection.count))")) { confirmRestore = true }
                 .buttonStyle(.borderedProminent)
-                .disabled(messages.isEmpty)
+                .disabled(messages.isEmpty || selection.isEmpty)
                 .accessibilityIdentifier("agent.archive.restore")
         }
         .padding(12)
@@ -298,12 +381,26 @@ struct AgentArchiveSheet: View {
         noticeText = String(localized: "Copied archived turns to the clipboard.")
     }
 
-    private func restore() {
-        switch onRestore() {
-        case .success(let count):
-            messages = []
+    private func restore(allowOverBudget: Bool) {
+        let ids = Array(selection)
+        let hadRoom = plan?.fitsBudget ?? false
+        switch onRestore(ids, allowOverBudget) {
+        case .success(let outcome):
+            let restored = Set(outcome.selectedIDs)
+            messages.removeAll { restored.contains($0.id) }
             errorText = nil
-            noticeText = String(localized: "Restored \(count) archived entries to the conversation.")
+            noticeText = String(localized: "Restored \(outcome.restoredCount) archived entries to the conversation.")
+                + (outcome.remainingCount > 0
+                   ? " " + String(localized: "\(outcome.remainingCount) remain in the archive.") : "")
+                + (!hadRoom && outcome.fitsBudget == false
+                   ? " " + String(localized: "The next request or turn may compact them again.") : "")
+            if case .success(let next) = CompactionContinuityCore.makeRestorePlan(
+                archived: messages, live: liveMessages, budgetChars: budgetChars,
+                selectedIDs: nil, mode: .fit) {
+                selection = Set(next.selectedIDs)
+            } else {
+                selection = []
+            }
         case .failure(let error):
             errorText = error.errorDescription ?? String(localized: "Restore failed")
             noticeText = nil

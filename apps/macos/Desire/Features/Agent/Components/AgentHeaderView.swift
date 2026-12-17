@@ -356,11 +356,21 @@ struct AgentHeaderView: View {
         }
     }
 
-    /// 本对话成本（nil = 没有可用的单价，或还没有任何 token 记录）。
+    /// 本对话成本（nil = 还没有任何 token 记录）。已知/部分/未知三态都显式展示，
+    /// 不把未定价隐藏成“没有成本”（v0.9.34 A-04）。
     private var costText: String? {
         let usage = store.conversationUsage
         guard !usage.isEmpty else { return nil }
-        return usage.formattedUSD
+        let summary = AgentCostPresentationCore.summary(for: usage)
+        switch summary.state {
+        case .known:
+            return summary.formattedTotal
+        case .partial:
+            if let known = summary.formattedKnown { return "Partial \(known)" }
+            return String(localized: "Partial pricing")
+        case .unknown:
+            return String(localized: "Price not set")
+        }
     }
 
     /// 会话预算 chip（nil = 未启用预算，或还在当前档位的 80% 以下）。
@@ -390,6 +400,12 @@ struct AgentHeaderView: View {
         }
         if usage.hasUnpriced {
             text += " · " + String(localized: "Some calls have no price set — the amount would be incomplete")
+            if let known = usage.knownUSD {
+                text += " · " + String(localized: "known part \(AgentUsage.formatUSD(known))")
+            }
+            if !usage.unpricedModels.isEmpty {
+                text += " · " + usage.unpricedModels.joined(separator: ", ")
+            }
         }
         return text
     }

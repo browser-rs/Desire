@@ -13,6 +13,8 @@ enum OpenRasterIO {
         var skipped: Int
         var warnings: [String]
         var downgradedTo8Bit: Bool
+        /// 结构化降级摘要（v0.9.32 I-02）。
+        var notices: [ImageExportIntegrityCore.Notice] = []
     }
 
     struct Loaded {
@@ -50,8 +52,13 @@ enum OpenRasterIO {
                        to url: URL) throws -> ExportResult {
         let fm = FileManager.default
         let canvas = document.canvasSize
-        let width = max(1, Int(canvas.width.rounded()))
-        let height = max(1, Int(canvas.height.rounded()))
+        let fullWidth = max(1, Int(canvas.width.rounded()))
+        let fullHeight = max(1, Int(canvas.height.rounded()))
+        // 非破坏裁剪一致性（v0.9.30 ⑥-1）：ORA 的 stack 画布、图层位图/偏移与
+        // mergedimage 全部按同一 cropRect 输出，不再出现“合成图裁了、图层没裁”。
+        let cropRect = document.cropRect.map { $0.integral }
+        let width = cropRect.map { max(1, Int($0.width.rounded())) } ?? fullWidth
+        let height = cropRect.map { max(1, Int($0.height.rounded())) } ?? fullHeight
         guard width > 0, height > 0 else { throw IOError.noImage }
         let tmpRoot = fm.temporaryDirectory
             .appendingPathComponent("desire-ora-\(UUID().uuidString)")
@@ -64,9 +71,11 @@ enum OpenRasterIO {
             .write(to: work.appendingPathComponent("mimetype"))
 
         var warnings: [String] = []
-        var downgraded = document.pixelFormat.clampedBitDepth >= 16
+        var noticeCodes: [ImageExportIntegrityCore.NoticeCode] = []
+        let downgraded = document.pixelFormat.clampedBitDepth >= 16
         if downgraded {
             warnings.append("16-bit document downgraded to 8-bit PNG layers")
+            noticeCodes.append(.bitDepthDowngraded)
         }
         var nodes: [OpenRasterCore.Node] = []
         var layerIndex = 0
@@ -89,8 +98,9 @@ enum OpenRasterIO {
                     for memberIndex in memberIndices {
                         if let node = appendNode(
                             for: all[memberIndex], document: document, namePrefix: nil,
+                            cropRect: cropRect,
                             work: work, layerIndex: &layerIndex, skipped: &skipped,
-                            warnings: &warnings) {
+                            warnings: &warnings, noticeCodes: &noticeCodes) {
                             children.append(node)
                         }
                     }
@@ -114,8 +124,10 @@ enum OpenRasterIO {
                 flattenedGroupIDs.contains(id) ? document.groups[id]?.name : nil
             }
             if let node = appendNode(for: layer, document: document, namePrefix: prefix,
+                                     cropRect: cropRect,
                                      work: work, layerIndex: &layerIndex,
-                                     skipped: &skipped, warnings: &warnings) {
+                                     skipped: &skipped, warnings: &warnings,
+                                     noticeCodes: &noticeCodes) {
                 nodes.append(node)
             }
             index += 1
@@ -148,52 +160,91 @@ enum OpenRasterIO {
         try fm.moveItem(at: outZip, to: url)
         return ExportResult(layers: layerIndex, groups: groups,
                             flattenedGroups: flattenedGroups, skipped: skipped,
-                            warnings: warnings, downgradedTo8Bit: downgraded)
+                            warnings: warnings, downgradedTo8Bit: downgraded,
+                            notices: ImageExportIntegrityCore.aggregate(noticeCodes))
     }
 
     private static func appendNode(for layer: ImageEditorLayer,
                                    document: ImageEditorDocument,
                                    namePrefix: String?,
+                                   cropRect: CGRect?,
                                    work: URL,
                                    layerIndex: inout Int,
                                    skipped: inout Int,
-                                   warnings: inout [String]) -> OpenRasterCore.Node? {
+                                   warnings: inout [String],
+                                   noticeCodes: inout [ImageExportIntegrityCore.NoticeCode])
+        -> OpenRasterCore.Node? {
         if layer.isAdjustment {
             skipped += 1
             warnings.append("Adjustment layer \"\(layer.name)\" was skipped")
+            noticeCodes.append(.adjustmentSkipped)
             return nil
         }
         guard let bitmap = document.bitmap(for: layer.id) else {
             skipped += 1
             warnings.append("Layer \"\(layer.name)\" has no pixels and was skipped")
+            noticeCodes.append(.layerSkipped)
             return nil
+        }
+        var exportBitmap = bitmap
+        var exportX = layer.offset.width
+        var exportY = layer.offset.height
+        if let cropRect {
+            let layerRect = CGRect(x: layer.offset.width, y: layer.offset.height,
+                                   width: CGFloat(bitmap.width), height: CGFloat(bitmap.height))
+            let visible = layerRect.intersection(cropRect)
+            guard visible.width >= 1, visible.height >= 1 else {
+                skipped += 1
+                warnings.append("Layer \"\(layer.name)\" is outside the crop area and was skipped")
+                noticeCodes.append(.cropLayerSkipped)
+                return nil
+            }
+            let local = CGRect(x: visible.minX - layerRect.minX,
+                               y: visible.minY - layerRect.minY,
+                               width: visible.width, height: visible.height).integral
+            let bounded = local.intersection(CGRect(x: 0, y: 0,
+                                                    width: CGFloat(bitmap.width),
+                                                    height: CGFloat(bitmap.height)))
+            guard bounded.width >= 1, bounded.height >= 1,
+                  let cropped = bitmap.cropping(to: bounded) else {
+                skipped += 1
+                warnings.append("Layer \"\(layer.name)\" could not be cropped and was skipped")
+                noticeCodes.append(.cropLayerSkipped)
+                return nil
+            }
+            exportBitmap = cropped
+            exportX = layer.offset.width + bounded.minX - cropRect.minX
+            exportY = layer.offset.height + bounded.minY - cropRect.minY
         }
         let fileName = "layer-\(layerIndex + 1).png"
         let src = OpenRasterCore.dataPrefix + fileName
         let dest = work.appendingPathComponent(OpenRasterCore.dataPrefix + fileName)
         do {
-            try ImageTransforms.save(bitmap, to: dest, options: .default,
+            try ImageTransforms.save(exportBitmap, to: dest, options: .default,
                                      sourceProperties: nil)
         } catch {
             skipped += 1
             warnings.append("Layer \"\(layer.name)\" PNG encoding failed: \(error.localizedDescription)")
+            noticeCodes.append(.layerSkipped)
             return nil
         }
         layerIndex += 1
         let op = OpenRasterCore.compositeOp(for: layer.blend)
         if layer.blend != .normal, op == "svg:normal" {
             warnings.append("Blend mode \(layer.blend.rawValue) has no OpenRaster equivalent — using normal")
+            noticeCodes.append(.blendModeFallback)
         }
         if layer.hasMask || layer.vectorMask != nil {
             warnings.append("Layer \"\(layer.name)\" mask is not exported to OpenRaster")
+            noticeCodes.append(.maskOmitted)
         }
         let displayName = namePrefix.map { "\($0) / \(layer.name)" } ?? layer.name
         return OpenRasterCore.Node(
             kind: .layer,
             name: displayName,
             src: src,
-            x: Double(layer.offset.width),
-            y: Double(layer.offset.height),
+            x: Double(exportX),
+            y: Double(exportY),
             opacity: min(1, max(0, layer.opacity)),
             visible: layer.isVisible,
             compositeOp: op)

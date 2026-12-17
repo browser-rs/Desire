@@ -51,6 +51,9 @@ extension ContentView {
                 // a private/container tab must not leak into the default store.
                 tabManager.addTab(url: url.absoluteString, incognito: tab.isIncognito, javaScriptEnabled: settings.isJavaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: settings.autoPlayPolicy, newTabPosition: settings.newTabPosition, containerID: tab.containerID, makeActive: !settings.openLinksInBackground)
             },
+            onOpenInternalURL: { destination in
+                InternalPages.open(destination, in: tab)
+            },
             onOpenFilesInNewTabs: { urls in
                 // 继承来源标签的隐私/容器身份；首个激活，其余后台。
                 for (index, fileURL) in urls.enumerated() {

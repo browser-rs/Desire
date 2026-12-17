@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreFoundation
 import Foundation
 import os
 
@@ -433,6 +434,8 @@ enum VideoProCommands {
                         "type": (store.project.tracks.flatMap(\.clips).first { $0.id == right }?.incomingTransition ?? .dissolve).rawValue]
             case "track":
                 return try trackOp(body, store: store)
+            case "mixsnapshot":
+                return try mixSnapshotOp(body, store: store)
             case "play":
                 if let seek = Self.number(body["seek"]) {
                     store.setPlayhead(max(0, seek))
@@ -452,6 +455,8 @@ enum VideoProCommands {
                 return ["ok": true, "canUndo": store.canUndo]
             case "export":
                 return try await export(body, store: store)
+            case "parity":
+                return try await parityOp(body, store: store)
             case "exportanimation":
                 return try await exportAnimationOp(body, store: store)
             case "exportframes":
@@ -709,6 +714,7 @@ enum VideoProCommands {
                             "proxy": proxy?.path ?? "", "proxyState": stateName]
                 },
                 "previewSources": store.lastPreviewSources,
+                "previewLifecycle": store.previewDiagnostics(),
                 "recipes": TimelineCore.Recipe.builtins.map { ["id": $0.id.uuidString, "name": $0.name] },
                 "exportPresets": VideoExportPresetStore.shared.presets.map {
                     ["id": $0.id.uuidString, "name": $0.name, "codec": $0.codec.rawValue,
@@ -717,10 +723,6 @@ enum VideoProCommands {
                      "audioBitrateKbps": $0.audioBitrateKbps]
                 },
                 "selectedExportPreset": store.selectedExportPresetName,
-                "exportQueue": VideoExportQueue.shared.entries.map {
-                    ["job": $0.id.uuidString, "name": $0.title, "state": $0.state,
-                     "path": $0.destination.path]
-                },
                 "proxyUsageBytes": ProxyMediaStore.shared.diskUsage,
                 "autoProxy": ProxyMediaStore.autoEnabled,
                 "selected": store.multiSelection.map(\.uuidString),
@@ -732,6 +734,9 @@ enum VideoProCommands {
                 "loudnessTarget": project.loudnessTarget ?? NSNull(),
                 "pps": store.pixelsPerSecond,
                 "export": export,
+                "exportReport": store.exportReport(),
+                "queue": VideoExportQueue.shared.entries.map { $0.state },
+                "exportQueue": VideoExportQueue.shared.entries.map { $0.bridgeJSON },
                 // 命令表（Agent/桥自发现）：与 `apply` 的 case 一一对应，套件断言零差异。
                 "capabilities": actionNames,
                 "keyframeProperties": TimelineCore.Keyframe.Property.allCases.map(\.rawValue),
@@ -745,10 +750,10 @@ enum VideoProCommands {
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple", "smartcut", "scopes",
         "autoreframe",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
-        "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
+        "track", "mixsnapshot", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "subtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
-        "recipe", "exportsegments", "exportanimation", "exportframes",
+        "recipe", "exportsegments", "exportanimation", "exportframes", "parity",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -2095,6 +2100,16 @@ enum VideoProCommands {
     }
 
     /// 区间导出参数（v0.8.90）：in/out（秒）；缺省 nil = 整条。
+    private static func attemptFailureResponse(_ failure: VideoExportDiagnosisCore.Failure,
+                                               error: Error) -> [String: Any] {
+        var out = failure.bridgeJSON
+        out["ok"] = false
+        if out["error"] == nil {
+            out["error"] = failure.detail ?? error.localizedDescription
+        }
+        return out
+    }
+
     private static func exportRange(_ body: [String: Any], duration: Double) -> (start: Double, end: Double)? {
         let start = max(0, Self.number(body["in"]) ?? 0)
         let end = Self.number(body["out"]) ?? duration
@@ -2314,33 +2329,48 @@ enum VideoProCommands {
         for (index, window) in zip(bounds, bounds.dropFirst()).enumerated() {
             let destination = directory.appendingPathComponent(
                 "\(baseName)-\(String(format: "%02d", index + 1)).\(preset.fileExtension)")
-            try await VideoExportEngine.export(
+            let result = try await VideoExportAttempt.run(
                 project: store.project, preset: preset, destination: destination,
-                range: (window.0, window.1), precomposed: composed, progress: { _ in })
-            segments.append(["index": index + 1, "start": window.0, "end": window.1, "path": destination.path])
+                targetHeight: nil, forceAudioOnly: false,
+                range: (window.0, window.1), precomposed: composed,
+                jobID: UUID(), hold: false, progress: { _ in })
+            segments.append(["index": index + 1, "start": window.0, "end": window.1,
+                             "path": destination.path, "verified": true])
+            _ = result
         }
         JobStore.shared.finish(job, state: .done, detail: "\(segments.count) segments",
                                artifactURL: segments.first?["path"] as? String)
         return ["ok": true, "segments": segments]
     }
 
-    /// 导出队列（v0.8.89）：op list（默认）| cancel。cancel 需 job（入队返回的 id）。
+    /// 导出队列（v0.8.89；v0.9.33 V-04 增 retry）：op list（默认）| cancel | retry。
     private static func exportQueueOp(_ body: [String: Any]) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? "list"
         switch op {
         case "list":
-            return ["ok": true, "queue": VideoExportQueue.shared.entries.map {
-                ["job": $0.id.uuidString, "name": $0.title, "state": $0.state,
-                 "path": $0.destination.path]
-            }]
+            return ["ok": true, "queue": VideoExportQueue.shared.entries.map { $0.bridgeJSON }]
         case "cancel":
             guard let job = Self.uuid(body["job"]) else {
                 throw VideoProError(message: "exportqueue cancel needs job")
             }
             VideoExportQueue.shared.cancel(job)
             return ["ok": true]
+        case "retry":
+            guard let job = Self.uuid(body["job"]) else {
+                return ["ok": false, "code": "invalid-job",
+                        "error": VideoExportQueue.RetryError.invalidJob.message]
+            }
+            switch VideoExportQueue.shared.retry(jobID: job) {
+            case .success(let newJob):
+                let entry = VideoExportQueue.shared.entries.first { $0.id == newJob }
+                return ["ok": true, "job": newJob.uuidString,
+                        "retryOf": job.uuidString,
+                        "destination": entry?.destination.path ?? ""]
+            case .failure(let error):
+                return ["ok": false, "code": error.rawValue, "error": error.message]
+            }
         default:
-            throw VideoProError(message: "exportqueue op must be list|cancel")
+            throw VideoProError(message: "exportqueue op must be list|cancel|retry")
         }
     }
 
@@ -2542,6 +2572,97 @@ enum VideoProCommands {
         }
     }
 
+    // MARK: - 轨道混音方案（v0.9.30 ⑤-1）
+
+    private static func mixSnapshotDict(_ snapshot: VideoMixSnapshot) -> [String: Any] {
+        ["id": snapshot.id.uuidString,
+         "name": snapshot.name,
+         "createdAt": ISO.string(from: snapshot.createdAt),
+         "schemaVersion": snapshot.schemaVersion,
+         "tracks": snapshot.tracks.map { state -> [String: Any] in
+             ["trackID": state.trackID.uuidString,
+              "muted": state.muted,
+              "solo": state.solo,
+              "gainDB": state.gainDB]
+         }]
+    }
+
+    private static func mixSnapshotOp(_ body: [String: Any],
+                                      store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        let rawID = body["id"] ?? body["snapshotID"]
+        func parseID() throws -> UUID {
+            guard let text = rawID as? String, let id = UUID(uuidString: text) else {
+                throw VideoProError(message: "mixsnapshot needs id (UUID)")
+            }
+            return id
+        }
+        switch op {
+        case "list":
+            return ["ok": true,
+                    "snapshots": store.mixSnapshots.map(mixSnapshotDict),
+                    "ignoredCount": store.ignoredMixSnapshotCount]
+        case "save":
+            guard let name = body["name"] as? String else {
+                throw VideoProError(message: "mixsnapshot save needs name")
+            }
+            var replacing: UUID?
+            if rawID != nil, !(rawID is NSNull) {
+                replacing = try parseID()
+            }
+            switch store.saveMixSnapshot(named: name, replacingID: replacing) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success(let snapshot):
+                return ["ok": true,
+                        "snapshot": mixSnapshotDict(snapshot),
+                        "count": store.mixSnapshots.count,
+                        "ignoredCount": store.ignoredMixSnapshotCount]
+            }
+        case "apply":
+            let id = try parseID()
+            switch store.applyMixSnapshot(id: id) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success(let result):
+                return ["ok": true,
+                        "applied": result.appliedTrackIDs.count,
+                        "appliedTrackIDs": result.appliedTrackIDs.map(\.uuidString),
+                        "missingTrackIDs": result.missingTrackIDs.map(\.uuidString),
+                        "ignoredTrackIDs": result.ignoredTrackIDs.map(\.uuidString),
+                        "unchangedCount": result.unchangedCount,
+                        "count": store.mixSnapshots.count,
+                        "ignoredCount": store.ignoredMixSnapshotCount]
+            }
+        case "rename":
+            let id = try parseID()
+            guard let name = body["name"] as? String else {
+                throw VideoProError(message: "mixsnapshot rename needs name")
+            }
+            switch store.renameMixSnapshot(id: id, name: name) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success:
+                let snapshot = store.mixSnapshots.first(where: { $0.id == id })
+                var row: [String: Any] = ["ok": true, "count": store.mixSnapshots.count]
+                if let snapshot { row["snapshot"] = mixSnapshotDict(snapshot) }
+                return row
+            }
+        case "remove":
+            let id = try parseID()
+            switch store.removeMixSnapshot(id: id) {
+            case .failure(let failure):
+                throw VideoProError(message: "\(failure.code): \(failure.message)")
+            case .success:
+                return ["ok": true, "removed": true,
+                        "count": store.mixSnapshots.count,
+                        "ignoredCount": store.ignoredMixSnapshotCount]
+            }
+        default:
+            throw VideoProError(message: "mixsnapshot op must be list|save|apply|rename|remove")
+        }
+    }
+
     private static func trackOp(_ body: [String: Any], store: VideoEditorStore) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? ""
         switch op {
@@ -2583,10 +2704,20 @@ enum VideoProCommands {
             }
             var gain: Double?
             if let raw = body["gainDB"], !(raw is NSNull) {
-                guard !(raw is Bool), let value = raw as? Double, value.isFinite else {
+                if let number = raw as? NSNumber {
+                    guard CFGetTypeID(number) != CFBooleanGetTypeID() else {
+                        throw VideoProError(message: "gainDB must be a finite number or null")
+                    }
+                    let value = number.doubleValue
+                    guard value.isFinite else {
+                        throw VideoProError(message: "gainDB must be a finite number or null")
+                    }
+                    gain = value
+                } else if let value = raw as? Double, value.isFinite {
+                    gain = value
+                } else {
                     throw VideoProError(message: "gainDB must be a finite number or null")
                 }
-                gain = value
             }
             store.setTrackGain(id, gainDB: gain)
             return ["ok": true]
@@ -2701,23 +2832,36 @@ enum VideoProCommands {
                 title: String(localized: "Timeline export"), kind: .media,
                 detail: "\(store.project.title) · \(preset.name)", source: "videopro")
             do {
-                try await VideoExportEngine.export(
+                let result = try await VideoExportAttempt.run(
                     project: store.project, preset: preset, destination: destination,
-                    range: range,
+                    targetHeight: nil, forceAudioOnly: false, range: range,
+                    precomposed: nil, jobID: exportJob,
                     progress: { fraction in
                         log.info("videopro export: progress \(fraction, format: .fixed(precision: 2))")
                     })
+                JobStore.shared.finish(exportJob, state: .done,
+                                       detail: destination.lastPathComponent,
+                                       artifactURL: destination.path)
+                store.noteExportSuccess(destination: destination,
+                                        observation: result.observation)
+                var payload: [String: Any] = ["ok": true, "path": destination.path,
+                                              "preset": preset.name,
+                                              "duration": TimelineCore.projectDuration(store.project),
+                                              "verified": true]
+                if let size = result.observation.videoSize {
+                    payload["width"] = size.width
+                    payload["height"] = size.height
+                }
+                return payload
             } catch {
-                let cancelled = error is CancellationError
+                let failure = VideoExportDiagnosis.classify(error)
+                let cancelled = failure.code == .cancelled
                 JobStore.shared.finish(exportJob, state: cancelled ? .cancelled : .failed,
                                        error: cancelled ? nil : error.localizedDescription)
-                throw error
+                store.noteExportFailure(destination: destination, failure: failure)
+                log.fault("videopro export FAILED: code=\(failure.code.rawValue, privacy: .public) stage=\(failure.stage.rawValue, privacy: .public)")
+                return Self.attemptFailureResponse(failure, error: error)
             }
-            JobStore.shared.finish(exportJob, state: .done,
-                                   detail: destination.lastPathComponent,
-                                   artifactURL: destination.path)
-            return ["ok": true, "path": destination.path, "preset": preset.name,
-                    "duration": TimelineCore.projectDuration(store.project)]
         }
         let ext = (path as NSString).pathExtension.lowercased()
         guard ["mp4", "m4a"].contains(ext) else {
@@ -2727,47 +2871,79 @@ enum VideoProCommands {
             store.exportTargetHeight = height
         }
         store.exportAudioOnly = ext == "m4a"
-        guard TimelineCore.projectDuration(store.project) > 0 else {
-            throw VideoProError(message: "Timeline is empty")
-        }
-        // 直接 await：static export 是 **nonisolated**（纯后台协作线程执行，
-        // 不回主 actor——进度回调由命令层传空），await 它不占主 actor。
-        // （曾包 Task.detached——非必要；.value 的 await 反而成了取消传播
-        // 通道，导出中途被外围取消传染抛"操作已停止"。2026-11-10 实测。）
-        // 导出进 Jobs 台账（桥/Agent 与 UI 同一条可见出口）。
+        let destination = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let range = Self.exportRange(body, duration: TimelineCore.projectDuration(store.project))
         let exportJob = JobStore.shared.start(
             title: String(localized: "Timeline export"),
             kind: .media, detail: store.project.title, source: "videopro")
-        let rendered: URL
         do {
-            rendered = try await withTaskCancellationHandler {
-                try await VideoEditorStore.export(
-                    project: store.project,
-                    progress: { fraction in
-                        log.info("videopro export: progress \(fraction, format: .fixed(precision: 2))")
-                    },
-                    range: Self.exportRange(body, duration: TimelineCore.projectDuration(store.project)))
-            } onCancel: {
-                log.fault("videopro export: CANCELLED while running")
-            }
+            let result = try await VideoExportAttempt.run(
+                project: store.project, preset: nil, destination: destination,
+                targetHeight: store.exportTargetHeight,
+                forceAudioOnly: store.exportAudioOnly, range: range,
+                precomposed: nil, jobID: exportJob,
+                progress: { fraction in
+                    log.info("videopro export: progress \(fraction, format: .fixed(precision: 2))")
+                })
+            JobStore.shared.finish(exportJob, state: .done,
+                                   detail: destination.lastPathComponent,
+                                   artifactURL: destination.path)
+            store.noteExportSuccess(destination: destination,
+                                    observation: result.observation)
+            return ["ok": true, "path": destination.path,
+                    "duration": TimelineCore.projectDuration(store.project),
+                    "verified": true]
         } catch {
-            let ns = error as NSError
-            JobStore.shared.finish(exportJob, state: error is CancellationError ? .cancelled : .failed,
-                                   error: ns.localizedDescription)
-            log.fault("videopro export FAILED: domain=\(ns.domain, privacy: .public) code=\(ns.code) desc=\(ns.localizedDescription, privacy: .public) userInfo=\(String(describing: ns.userInfo).prefix(600), privacy: .public)")
-            throw error
+            let failure = VideoExportDiagnosis.classify(error)
+            let cancelled = failure.code == .cancelled
+            JobStore.shared.finish(exportJob, state: cancelled ? .cancelled : .failed,
+                                   error: cancelled ? nil : error.localizedDescription)
+            store.noteExportFailure(destination: destination, failure: failure)
+            log.fault("videopro export FAILED: code=\(failure.code.rawValue, privacy: .public) stage=\(failure.stage.rawValue, privacy: .public)")
+            return Self.attemptFailureResponse(failure, error: error)
         }
-        let destination = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-        if rendered.path != destination.path {
-            // moveItem 不覆盖已存在文件——不先删会把旧导出留在原地（E2E 里
-            // 表现为"导出了但时长还是上一次的"）。
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: rendered, to: destination)
-        }
-        JobStore.shared.finish(exportJob, state: .done,
-                               detail: destination.lastPathComponent,
-                               artifactURL: destination.path)
-        return ["ok": true, "path": destination.path,
-                "duration": TimelineCore.projectDuration(store.project)]
     }
+
+    // MARK: - 导出对齐证据（v0.9.34 V-01）
+
+    static func parityOp(_ body: [String: Any], store: VideoEditorStore) async throws -> [String: Any] {
+        var destination: URL? = nil
+        if let raw = (body["destination"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            destination = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        }
+        var times: [Double]? = nil
+        if let rawTimes = body["times"] {
+            guard let array = rawTimes as? [Any] else {
+                return ["ok": false, "code": "invalid-time", "error": "times must be an array of seconds"]
+            }
+            var parsed: [Double] = []
+            for item in array {
+                guard let value = Self.number(item) else {
+                    return ["ok": false, "code": "invalid-time", "error": "times must contain numbers"]
+                }
+                parsed.append(value)
+            }
+            times = parsed
+        }
+        let maxMean = Self.number(body["maxMeanAbsDiff"])
+        let maxAudio = Self.number(body["maxAudioDeltaDB"])
+        let includeAudio = body["includeAudio"] as? Bool ?? true
+        do {
+            let report = try await store.runParityCheck(
+                destination: destination, times: times,
+                maxMeanAbsDiff: maxMean, maxAudioDeltaDB: maxAudio,
+                includeAudio: includeAudio)
+            var payload = VideoParityCore.bridgeJSON(report)
+            payload["ok"] = true
+            payload["report"] = VideoParityCore.bridgeJSON(report)
+            return payload
+        } catch let error as VideoParityCore.VideoParityError {
+            return ["ok": false, "code": error.code, "error": error.message]
+        } catch {
+            return ["ok": false, "code": "reference-failed",
+                    "error": error.localizedDescription]
+        }
+    }
+
 }

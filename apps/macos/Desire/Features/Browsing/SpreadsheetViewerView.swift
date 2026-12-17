@@ -4,6 +4,24 @@ import UniformTypeIdentifiers
 import SwiftUI
 import WebKit
 
+private typealias PaneCore = SpreadsheetPaneLayoutCore
+
+/// 触发 Viewer 重算四区布局的输入签名（不含单元格内容；内容由渲染直接读 buffer）。
+private struct PaneLayoutKey: Equatable {
+    let path: String
+    let sheetIndex: Int
+    let rowCount: Int
+    let columnCount: Int
+    let isXLSX: Bool
+    let structure: SpreadsheetStructureCore.Structure?
+    let sortColumn: Int?
+    let sortAscending: Bool
+    let filterText: String
+    let columnWidths: [Int: CGFloat]
+    let rowNumbers: [Int]
+    let revision: Int
+}
+
 /// 表格直开查看/编辑器（v0.8.12 旗舰 A）：CSV/TSV/XLSX 拖入即网格视图。
 /// 读取复用 SpreadsheetReader；编辑/排序/筛选/保存走 SpreadsheetBuffer。
 /// 大表首屏只物化可视区附近行（窗口截取），⌘S 保存（.bak 快照 + 原子写）。
@@ -49,6 +67,8 @@ struct SpreadsheetViewerView: View {
     @State private var sheetDisplayRows: [Int: [[String]]] = [:]
     /// 每表结构（v0.9.19 ⑦-1）：合并/列宽/行高/冻结/超链接。
     @State private var sheetStructures: [Int: SpreadsheetStructureCore.Structure?] = [:]
+    /// 每表 workbook calcPr/公式缓存状态（v0.9.31 O-02）。
+    @State private var sheetCalcSettings: [Int: SpreadsheetFormulaCore.CalcSettings] = [:]
     /// 条件格式（v0.9.22 ⑦-1）：规则 + 整表数值（min/max/前 N 项求值用）。
     @State private var sheetConditional: [Int: [XlsxConditionalCore.Rule]] = [:]
     /// 条件格式编辑 sheet（v0.9.23 ⑦-1 写回）。
@@ -70,22 +90,10 @@ struct SpreadsheetViewerView: View {
     @State private var columnWidths: [Int: CGFloat] = [:]
     @State private var dragColumn: Int?
     @State private var dragBaseWidth: CGFloat = 0
-    /// 冻结首列（v0.8.18）：行号文字按横向滚动偏移反向平移，视觉钉在左缘。
-    @State private var scrollOffsetX: CGFloat = 0
-
-    private var displayRows: [[Int]] {
-        guard let buffer else { return [] }
-        var indices: [Int]
-        if !filterText.trimmingCharacters(in: .whitespaces).isEmpty {
-            indices = SpreadsheetBuffer.filteredIndices(rows: buffer.rows, keyword: filterText)
-        } else if let col = sortColumn {
-            indices = SpreadsheetBuffer.sortedIndices(
-                rowCount: buffer.rowCount, by: col, ascending: sortAscending, rows: buffer.rows)
-        } else {
-            indices = Array(buffer.rows.indices.dropFirst())
-        }
-        return indices.map { [$0] + Array(buffer.rows[$0].indices) }
-    }
+    /// 四区冻结窗格布局（v0.9.30 ⑦-1）：缓存 Prepared/Frame，诊断口读同一份。
+    @StateObject private var paneModel = SpreadsheetPaneModel()
+    @State private var paneRevision = 0
+    @State private var paneHasBodyRows = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -126,26 +134,42 @@ struct SpreadsheetViewerView: View {
                 selection: selectedStructureRange,
                 onApply: { edit in applyStructureEdit(edit) })
         }
-        .onAppear(perform: load)
+        .onAppear {
+            configurePaneDiagnostics()
+            load()
+            rebuildPaneLayout()
+        }
         .onChange(of: fileURL) { _, _ in
             sheetBuffers = [:]
             dirtySheets = []
             originalBuffers = [:]
             sheetFormulas = [:]
             sheetDisplayRows = [:]
+            sheetCalcSettings = [:]
             showFormulas = false
             rowCapHit = false
             columnCapHit = false
             activeSheetIndex = 1
             hasUnsavedChanges = false
+            sortColumn = nil
+            sortAscending = true
+            filterText = ""
+            selectedRow = nil
+            selectionAnchor = nil
+            selectionEnd = nil
+            editingCell = nil
+            paneRevision += 1
             load()
+            rebuildPaneLayout()
         }
+        .onChange(of: paneLayoutKey) { _, _ in rebuildPaneLayout() }
     }
 
     // MARK: - 加载
 
     private func load() {
         loadError = nil
+        paneRevision += 1
         let ext = fileURL.pathExtension.lowercased()
         isXLSX = ext == "xlsx"
         if isXLSX {
@@ -173,7 +197,8 @@ struct SpreadsheetViewerView: View {
             canRedo = !cached.redoStack.isEmpty
             selectionAnchor = nil
             selectionEnd = nil
-            loadColumnWidths()
+            loadColumnWidths(structureOverride: sheetStructures[activeSheetIndex] ?? nil)
+            paneRevision += 1
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -198,6 +223,7 @@ struct SpreadsheetViewerView: View {
                 sheetFormulas[activeSheetIndex] = sheet.formulas
                 sheetRowNumbers[activeSheetIndex] = sheet.rowNumbers
                 sheetStructures[activeSheetIndex] = sheet.structure
+                sheetCalcSettings[activeSheetIndex] = sheet.calcSettings
                 sheetConditional[activeSheetIndex] = sheet.conditional
                 let numericValues = sheet.rows.flatMap { row in
                     row.compactMap { XlsxConditionalCore.number($0) }
@@ -217,7 +243,8 @@ struct SpreadsheetViewerView: View {
                 canRedo = false
                 selectionAnchor = nil
                 selectionEnd = nil
-                loadColumnWidths()
+                loadColumnWidths(structureOverride: sheet.structure)
+                paneRevision += 1
             }
         }
     }
@@ -280,6 +307,10 @@ struct SpreadsheetViewerView: View {
                     flash(String(localized: "Save failed: this workbook could not be updated in place. Use Export as xlsx (values only)."))
                     return
                 }
+                var calc = sheetCalcSettings[activeSheetIndex] ?? .init()
+                calc.hasCalcPr = true
+                calc.fullCalcOnLoad = true
+                sheetCalcSettings[activeSheetIndex] = calc
             case "tsv":
                 try SpreadsheetBuffer.tsvText(rows: buffer.rows)
                     .write(to: fileURL, atomically: true, encoding: .utf8)
@@ -607,6 +638,15 @@ struct SpreadsheetViewerView: View {
         }
     }
 
+    private var xlsxFreezeStatusText: String {
+        let rows = activeStructure?.frozenRows ?? 0
+        let cols = activeStructure?.frozenColumns ?? 0
+        if rows == 0 && cols == 0 {
+            return String(localized: "No frozen panes — row 1 scrolls with the data")
+        }
+        return String(format: String(localized: "Frozen %lld rows · %lld cols"), rows, cols)
+    }
+
     private var toolbar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 4) {
@@ -642,6 +682,13 @@ struct SpreadsheetViewerView: View {
                     .font(.system(size: 9.5))
                     .foregroundStyle(.orange)
                     .lineLimit(1)
+            }
+            if isXLSX {
+                Text(xlsxFreezeStatusText)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("spreadsheet.freeze.status")
             }
             Spacer(minLength: 8)
             Button {
@@ -685,6 +732,27 @@ struct SpreadsheetViewerView: View {
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Merge cells, set column widths/row heights, freeze panes, or add a hyperlink"))
+                Menu {
+                    Button(String(localized: "No sort")) { sortColumn = nil }
+                    Divider()
+                    ForEach(0..<min(max(buffer?.columnCount ?? 0, 0), 80), id: \.self) { col in
+                        Button(String(format: String(localized: "Column %lld ↑"), col + 1)) {
+                            sortColumn = col
+                            sortAscending = true
+                        }
+                        Button(String(format: String(localized: "Column %lld ↓"), col + 1)) {
+                            sortColumn = col
+                            sortAscending = false
+                        }
+                    }
+                } label: {
+                    Label(String(localized: "Sort"), systemImage: "arrow.up.arrow.down")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(String(localized: "Sort data rows by a column; frozen rows stay fixed"))
+                .accessibilityIdentifier("spreadsheet.sort.menu")
             }
             if let sortColumn {
                 Button {
@@ -734,161 +802,346 @@ struct SpreadsheetViewerView: View {
         .padding(.vertical, 4)
     }
 
+    private var paneLayoutKey: PaneLayoutKey {
+        let rows = buffer?.rows ?? []
+        let columns = max(buffer?.columnCount ?? 0, rows.map(\.count).max() ?? 0)
+        return PaneLayoutKey(
+            path: fileURL.standardizedFileURL.path,
+            sheetIndex: activeSheetIndex,
+            rowCount: rows.count,
+            columnCount: columns,
+            isXLSX: isXLSX,
+            structure: isXLSX ? activeStructure : nil,
+            sortColumn: sortColumn,
+            sortAscending: sortAscending,
+            filterText: filterText,
+            columnWidths: columnWidths,
+            rowNumbers: sheetRowNumbers[activeSheetIndex] ?? [],
+            revision: paneRevision)
+    }
+
+    /// 自动化诊断动作作用于真实 Viewer 状态：排序/筛选/编辑/保存走同一路径。
+    private func configurePaneDiagnostics() {
+        paneModel.onDiagnosticSort = { column, ascending in
+            if let column {
+                sortColumn = column
+                sortAscending = ascending
+            } else {
+                sortColumn = nil
+            }
+        }
+        paneModel.onDiagnosticFilter = { text in
+            filterText = text
+        }
+        paneModel.onDiagnosticCommitEdit = { row, col, value in
+            commitEditValue(row: row, col: col, value: value)
+        }
+        paneModel.onDiagnosticSave = {
+            save()
+        }
+    }
+
+    /// 组装 Core.Input（原始行下标顺序、隐藏行列、行高/列宽、合并与冻结边界）。
+    private func rebuildPaneLayout() {
+        // fileURL 切换后闭包必须捕获新 self（否则诊断保存仍指向旧文件/旧视图值）。
+        configurePaneDiagnostics()
+        paneModel.attach(path: fileURL.standardizedFileURL.path, sheetIndex: activeSheetIndex)
+        guard let buffer else {
+            paneModel.setInput(nil)
+            return
+        }
+        let rows = buffer.rows
+        let rowCount = rows.count
+        let columnCount = max(buffer.columnCount, rows.map(\.count).max() ?? 0)
+        let structure = isXLSX ? activeStructure : nil
+        let requestedRows = isXLSX ? (structure?.frozenRows ?? 0) : (rowCount > 0 ? 1 : 0)
+        let requestedCols = isXLSX ? (structure?.frozenColumns ?? 0) : 0
+        let frozenRows = min(max(0, requestedRows), rowCount)
+        let frozenColumns = min(max(0, requestedCols), columnCount)
+        let dataStart = max(frozenRows, 1)
+        let filter = filterText.trimmingCharacters(in: .whitespaces)
+        let range: [Int] = dataStart < rowCount ? Array(dataStart..<rowCount) : []
+        var bodyRows: [Int]
+        var hasMatchedBody: Bool
+        if !filter.isEmpty {
+            bodyRows = range.filter { index in
+                rows[index].contains { $0.localizedCaseInsensitiveContains(filter) }
+            }
+            hasMatchedBody = !bodyRows.isEmpty
+        } else if let sortColumn {
+            bodyRows = SpreadsheetBuffer.sortedIndices(
+                rowCount: rowCount, by: sortColumn, ascending: sortAscending, rows: rows
+            ).filter { $0 >= dataStart }
+            hasMatchedBody = !bodyRows.isEmpty
+        } else {
+            bodyRows = range
+            hasMatchedBody = !range.isEmpty
+        }
+        var topRows: [Int] = []
+        if isXLSX {
+            topRows = Array(0..<frozenRows)
+            // R=0：原首行随内容滚动但仍不参与排序/筛选，排在主体最前。
+            if frozenRows == 0, rowCount > 0 {
+                bodyRows.insert(0, at: 0)
+            }
+        } else if rowCount > 0 {
+            topRows = [0]
+        }
+        var hiddenColumns: Set<Int> = []
+        if let structure {
+            for column in structure.columns where column.hidden {
+                let index = column.index - 1
+                if index >= 0 && index < columnCount { hiddenColumns.insert(index) }
+            }
+        }
+        var rowHeights: [Int: Double] = [:]
+        if let structure, !structure.rowHeights.isEmpty, rowCount > 0 {
+            let numbers = sheetRowNumbers[activeSheetIndex] ?? []
+            var physicalToIndex: [Int: Int] = [:]
+            if numbers.count == rowCount {
+                for (index, number) in numbers.enumerated() {
+                    physicalToIndex[number] = index
+                }
+            } else {
+                for index in 0..<rowCount {
+                    physicalToIndex[index + 1] = index
+                }
+            }
+            for (physical, height) in structure.rowHeights where height.isFinite {
+                if let index = physicalToIndex[physical] {
+                    rowHeights[index] = max(18, Double(height) * 4 / 3)
+                }
+            }
+        }
+        var columnWidthMap: [Int: Double] = [:]
+        for (index, width) in columnWidths where width.isFinite {
+            columnWidthMap[index] = Double(width)
+        }
+        var merges: [PaneCore.MergeRange] = []
+        if let structure, rowCount > 0, columnCount > 0 {
+            for merge in structure.merges {
+                let firstRow = max(0, merge.firstRow - 1)
+                let lastRow = min(rowCount - 1, merge.lastRow - 1)
+                let firstCol = max(0, merge.firstCol - 1)
+                let lastCol = min(columnCount - 1, merge.lastCol - 1)
+                if firstRow <= lastRow, firstCol <= lastCol {
+                    merges.append(PaneCore.MergeRange(
+                        firstRow: firstRow, lastRow: lastRow,
+                        firstCol: firstCol, lastCol: lastCol))
+                }
+            }
+        }
+        let input = PaneCore.Input(
+            rowCount: rowCount, columnCount: columnCount,
+            frozenRows: frozenRows, frozenColumns: frozenColumns,
+            topRowIndices: topRows, bodyRowIndices: bodyRows,
+            columnIndices: Array(0..<columnCount),
+            hiddenRows: [], hiddenColumns: hiddenColumns,
+            rowHeights: rowHeights, columnWidths: columnWidthMap,
+            defaultRowHeight: 24, defaultColumnWidth: 96,
+            rowHeaderWidth: 34, merges: merges)
+        if paneHasBodyRows != hasMatchedBody { paneHasBodyRows = hasMatchedBody }
+        paneModel.setInput(input)
+    }
+
+    private var activeFormulaSummary: SpreadsheetFormulaCore.Summary? {
+        guard let buffer, buffer.rows.count > 0 || sheetFormulas[activeSheetIndex] != nil else {
+            return nil
+        }
+        let formulas = sheetFormulas[activeSheetIndex] ?? [:]
+        let shared = formulas.values.filter(\.shared).count
+        let array = formulas.values.filter(\.array).count
+        return SpreadsheetFormulaCore.summarize(
+            formulaCount: formulas.count, sharedCount: shared, arrayCount: array,
+            calc: sheetCalcSettings[activeSheetIndex] ?? .init())
+    }
+
     private func grid(_ buffer: SpreadsheetBuffer) -> some View {
-        let rows = displayRows
-        return ScrollView([.horizontal, .vertical]) {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                // 表头（首行冻结）
-                Section(header: headerRow(buffer)) {
-                    ForEach(rows, id: \.self) { rowPath in
-                        if rowPath.count >= 2 {
-                            dataRow(buffer, rowIndex: rowPath[0], cells: buffer.rows[rowPath[0]])
+        GeometryReader { geo in
+            let viewport = PaneCore.Size(width: Double(geo.size.width),
+                                         height: Double(geo.size.height))
+            let frame = paneModel.frame
+            let rawX = paneModel.scrollX
+            let rawY = paneModel.scrollY
+            let contentW = max(CGFloat(frame?.contentWidth ?? 0), max(1, geo.size.width))
+            let contentH = max(CGFloat(frame?.contentHeight ?? 0), max(1, geo.size.height))
+            ZStack(alignment: .topLeading) {
+                ScrollView([.horizontal, .vertical]) {
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                            .frame(width: contentW, height: contentH)
+                        if let frame {
+                            paneOverlay(frame, buffer: buffer, rawX: rawX, rawY: rawY,
+                                        contentSize: CGSize(width: contentW, height: contentH))
                         }
                     }
+                    .frame(width: contentW, height: contentH, alignment: .topLeading)
                 }
-                if rows.isEmpty, !filterText.isEmpty {
-                    Text(String(localized: "No rows match the filter"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .padding(14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onScrollGeometryChange(for: CGPoint.self) { geometry in
+                    CGPoint(x: geometry.contentOffset.x + geometry.contentInsets.leading,
+                            y: geometry.contentOffset.y + geometry.contentInsets.top)
+                } action: { _, newValue in
+                    paneModel.setScrollFromUI(x: Double(newValue.x), y: Double(newValue.y))
                 }
+                if let frame, frame.fallbackReason != nil {
+                    fallbackBanner(frame)
+                }
+            }
+            .frame(width: max(1, geo.size.width), height: max(1, geo.size.height),
+                   alignment: .topLeading)
+            .onAppear { paneModel.setViewport(viewport) }
+            .onChange(of: geo.size) { _, newSize in
+                paneModel.setViewport(.init(width: Double(newSize.width),
+                                            height: Double(newSize.height)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onScrollGeometryChange(for: CGFloat.self) { geo in
-            geo.contentOffset.x + geo.contentInsets.leading
-        } action: { _, new in
-            scrollOffsetX = new
-        }
     }
 
-    private func headerRow(_ buffer: SpreadsheetBuffer) -> some View {
-        HStack(spacing: 0) {
-            // 行号栏占位：与数据行的行号列同宽，表头列才能对齐各自的数据列。
-            Color.clear
-                .frame(width: 34, alignment: .trailing)
-                .padding(.trailing, 4)
-            ForEach(Array(buffer.headers.enumerated()), id: \.offset) { col, header in
-                Button {
-                    if sortColumn == col {
-                        sortAscending.toggle()
-                    } else {
-                        sortColumn = col
-                        sortAscending = true
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(header.isEmpty ? " " : header)
-                            .font(.system(size: 11, weight: .semibold))
-                            .lineLimit(1)
-                        Image(systemName: sortColumn == col
-                              ? (sortAscending ? "chevron.up" : "chevron.down") : "arrow.up.arrow.down")
-                            .font(.system(size: 7.5))
-                            .foregroundStyle(sortColumn == col ? AnyShapeStyle(appAccent) : AnyShapeStyle(.tertiary))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .frame(width: columnWidth(col), alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .trailing) { resizeHandle(col) }
-                Divider()
+    private func paneOverlay(_ frame: PaneCore.Frame, buffer: SpreadsheetBuffer,
+                             rawX: Double, rawY: Double,
+                             contentSize: CGSize) -> some View {
+        let cells = frame.cells
+        let headers = frame.rowHeaders
+        return ZStack(alignment: .topLeading) {
+            paneCellsRegion(frame.regions.topLeft, zone: .topLeft,
+                            cells: cells.filter { $0.zone == .topLeft },
+                            buffer: buffer, rawX: rawX, rawY: rawY)
+            paneCellsRegion(frame.regions.top, zone: .top,
+                            cells: cells.filter { $0.zone == .top },
+                            buffer: buffer, rawX: rawX, rawY: rawY)
+            paneCellsRegion(frame.regions.left, zone: .left,
+                            cells: cells.filter { $0.zone == .left },
+                            buffer: buffer, rawX: rawX, rawY: rawY)
+            paneCellsRegion(frame.regions.main, zone: .main,
+                            cells: cells.filter { $0.zone == .main },
+                            buffer: buffer, rawX: rawX, rawY: rawY)
+            paneHeaderRegion(frame.regions.rowHeaderTop, zone: .top,
+                             headers: headers.filter { $0.zone == .top },
+                             rawX: rawX, rawY: rawY)
+            paneHeaderRegion(frame.regions.rowHeaderBody, zone: .body,
+                             headers: headers.filter { $0.zone == .body },
+                             rawX: rawX, rawY: rawY)
+            if frame.fallbackReason == nil, !paneHasBodyRows,
+               !filterText.trimmingCharacters(in: .whitespaces).isEmpty {
+                Text(String(localized: "No rows match the filter"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .offset(x: rawX + frame.regions.main.x + 12,
+                            y: rawY + frame.regions.main.y + 12)
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor))
-    }
-
-    private func dataRow(_ buffer: SpreadsheetBuffer, rowIndex: Int, cells: [String]) -> some View {
-        HStack(spacing: 0) {
-            // 行号（冻结首列）：文字按滚动偏移反向平移、裁剪在槽位内——
-            // 横向滚动时视觉钉在左缘（各行同步偏移，纵向对齐自动保持）。
-            Color.clear
-                .frame(width: 34)
-                .overlay(alignment: .trailing) {
-                    Text("\(physicalRow(rowIndex))")
-                        .font(.system(size: 9, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .offset(x: scrollOffsetX)
-                }
-                .padding(.trailing, 4)
-                .clipped()
-            ForEach(Array(visibleSlots(row: rowIndex, cellCount: cells.count).enumerated()),
-                    id: \.offset) { _, slot in
-                cellView(buffer, row: rowIndex, col: slot.col, value: cells[slot.col],
-                         width: mergedWidth(from: slot.col, cols: slot.cols))
-                Divider().opacity(0.3)
-            }
-        }
-        .frame(minHeight: rowMinimumHeight(rowIndex))
-        .background(selectedRow == rowIndex ? appAccent.opacity(0.06) : Color.clear)
-        .overlay(alignment: .bottom) { Divider().opacity(0.3) }
-    }
-
-    // MARK: - 表格结构（v0.9.19 ⑦-1）
-
-    private var activeStructure: SpreadsheetStructureCore.Structure? {
-        sheetStructures[activeSheetIndex] ?? nil
-    }
-
-    /// 渲染槽位：合并区只在锚点画一次，被覆盖的格与它的分隔线一起跳过。
-    private func visibleSlots(row: Int, cellCount: Int) -> [(col: Int, cols: Int)] {
-        var out: [(Int, Int)] = []
-        var col = 0
-        while col < cellCount {
-            if isCoveredByMerge(row: row, col: col) {
-                col += 1
-                continue
-            }
-            let span = min(mergeSpan(row: row, col: col)?.cols ?? 1, cellCount - col)
-            out.append((col, max(1, span)))
-            col += max(1, span)
-        }
-        return out
-    }
-
-    private func mergeSpan(row: Int, col: Int) -> (cols: Int, rows: Int)? {
-        guard let structure = activeStructure else { return nil }
-        let physical = physicalRow(row)
-        let target = col + 1
-        guard let merge = structure.merges.first(where: {
-            $0.firstRow == physical && $0.firstCol == target
-                && ($0.lastCol > $0.firstCol || $0.lastRow > $0.firstRow)
-        }) else { return nil }
-        return (max(1, merge.lastCol - merge.firstCol + 1),
-                max(1, merge.lastRow - merge.firstRow + 1))
-    }
-
-    private func isCoveredByMerge(row: Int, col: Int) -> Bool {
-        guard let structure = activeStructure else { return false }
-        let physical = physicalRow(row)
-        let target = col + 1
-        return structure.merges.contains {
-            $0.contains(row: physical, col: target)
-                && !($0.firstRow == physical && $0.firstCol == target)
-        }
-    }
-
-    private func mergedWidth(from col: Int, cols: Int) -> CGFloat {
-        guard cols > 1 else { return columnWidth(col) }
-        return (0..<cols).reduce(0) { $0 + columnWidth(col + $1) } + CGFloat(cols - 1)
-    }
-
-    private func rowMinimumHeight(_ row: Int) -> CGFloat {
-        guard let height = activeStructure?.rowHeights[physicalRow(row)] else { return 0 }
-        return max(18, CGFloat(height) * 4 / 3)
-    }
-
-    private func hyperlink(row: Int, col: Int) -> SpreadsheetStructureCore.Hyperlink? {
-        guard let structure = activeStructure else { return nil }
-        let ref = SpreadsheetXLSXWriter.cellRef(row: physicalRow(row), col: col + 1)
-        return structure.hyperlinks.first { $0.ref.uppercased() == ref.uppercased() }
+        .frame(width: contentSize.width, height: contentSize.height, alignment: .topLeading)
     }
 
     @ViewBuilder
-    private func cellView(_ buffer: SpreadsheetBuffer, row: Int, col: Int, value: String,
-                          width: CGFloat? = nil) -> some View {
+    private func paneCellsRegion(_ region: PaneCore.Rect, zone: PaneCore.Zone,
+                                 cells: [PaneCore.CellLayout], buffer: SpreadsheetBuffer,
+                                 rawX: Double, rawY: Double) -> some View {
+        if region.width > 0.5 && region.height > 0.5 && !cells.isEmpty {
+            ZStack(alignment: .topLeading) {
+                ForEach(cells, id: \.cellKey) { cell in
+                    paneCell(buffer, cell)
+                        .offset(x: cell.rect.x - region.x, y: cell.rect.y - region.y)
+                }
+            }
+            .frame(width: region.width, height: region.height, alignment: .topLeading)
+            .clipped()
+            .offset(x: region.x + rawX, y: region.y + rawY)
+            .accessibilityIdentifier("spreadsheet.pane.\(zone.rawValue)")
+        }
+    }
+
+    @ViewBuilder
+    private func paneHeaderRegion(_ region: PaneCore.Rect, zone: PaneCore.RowHeaderZone,
+                                  headers: [PaneCore.RowHeaderLayout],
+                                  rawX: Double, rawY: Double) -> some View {
+        if region.width > 0.5 && region.height > 0.5 && !headers.isEmpty {
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(headers.enumerated()), id: \.offset) { _, header in
+                    paneRowHeader(header)
+                        .offset(x: header.rect.x - region.x, y: header.rect.y - region.y)
+                }
+            }
+            .frame(width: region.width, height: region.height, alignment: .topLeading)
+            .clipped()
+            .offset(x: region.x + rawX, y: region.y + rawY)
+            .accessibilityIdentifier("spreadsheet.rowheader.\(zone.rawValue)")
+        }
+    }
+
+    private func paneRowHeader(_ header: PaneCore.RowHeaderLayout) -> some View {
+        Text("\(physicalRow(header.row))")
+            .font(.system(size: 9, design: .monospaced))
+            .foregroundStyle(.tertiary)
+            .padding(.trailing, 4)
+            .frame(width: max(1, header.rect.width), height: max(1, header.rect.height),
+                   alignment: .trailing)
+            .background(Color(nsColor: .controlBackgroundColor))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedRow = header.row
+                selectionAnchor = .init(row: header.row, col: 0)
+                selectionEnd = nil
+            }
+    }
+
+    @ViewBuilder
+    private func paneCell(_ buffer: SpreadsheetBuffer, _ cell: PaneCore.CellLayout) -> some View {
+        if cell.coveredByMerge {
+            Color.clear
+                .frame(width: max(1, cell.rect.width), height: max(1, cell.rect.height))
+        } else if !isXLSX && cell.row == 0 && cell.zone == .top {
+            legacyHeaderCell(buffer, cell)
+        } else {
+            normalPaneCell(buffer, cell)
+        }
+    }
+
+    @ViewBuilder
+    private func legacyHeaderCell(_ buffer: SpreadsheetBuffer, _ cell: PaneCore.CellLayout) -> some View {
+        let headers = buffer.headers
+        let label = cell.col < headers.count ? headers[cell.col] : ""
+        Button {
+            if sortColumn == cell.col {
+                sortAscending.toggle()
+            } else {
+                sortColumn = cell.col
+                sortAscending = true
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(label.isEmpty ? " " : label)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                Image(systemName: sortColumn == cell.col
+                      ? (sortAscending ? "chevron.up" : "chevron.down")
+                      : "arrow.up.arrow.down")
+                    .font(.system(size: 7.5))
+                    .foregroundStyle(sortColumn == cell.col
+                                     ? AnyShapeStyle(appAccent) : AnyShapeStyle(.tertiary))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(width: max(1, cell.rect.width), height: max(1, cell.rect.height),
+                   alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .overlay(alignment: .trailing) { resizeHandle(cell.col) }
+        .overlay(alignment: .bottom) { Divider().opacity(0.3) }
+    }
+
+    @ViewBuilder
+    private func normalPaneCell(_ buffer: SpreadsheetBuffer, _ cell: PaneCore.CellLayout) -> some View {
+        let row = cell.row
+        let col = cell.col
+        let value = buffer.rows.indices.contains(row) && buffer.rows[row].indices.contains(col)
+            ? buffer.rows[row][col] : ""
         let isEditing = editingCell == .init(row: row, col: col)
+            && !cell.readOnly && !cell.coveredByMerge
         let formula = formulaAt(row: row, col: col)
         let link = hyperlink(row: row, col: col)
         let conditional = conditionalStyle(row: row, col: col, raw: value)
@@ -902,6 +1155,12 @@ struct SpreadsheetViewerView: View {
                     .font(.system(size: 11, design: .monospaced))
                     .onSubmit { commitEdit(row: row, col: col) }
                     .onExitCommand { editingCell = nil }
+            } else if cell.degradedMerge && !cell.showsValue {
+                HStack(spacing: 4) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 8.5))
+                        .foregroundStyle(.orange.opacity(0.85))
+                }
             } else {
                 HStack(spacing: 4) {
                     Text(display)
@@ -909,11 +1168,17 @@ struct SpreadsheetViewerView: View {
                         .lineLimit(1)
                         .textSelection(.enabled)
                         .underline(link != nil)
-                        .foregroundStyle(link != nil ? AnyShapeStyle(appAccent) : AnyShapeStyle(.primary))
+                        .foregroundStyle(link != nil
+                                         ? AnyShapeStyle(appAccent) : AnyShapeStyle(.primary))
                     if formula != nil {
                         Text("fx")
                             .font(.system(size: 8, weight: .bold, design: .monospaced))
                             .foregroundStyle(appAccent)
+                    }
+                    if cell.degradedMerge {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(.orange)
                     }
                     if let icon = conditional?.icon {
                         Image(systemName: icon)
@@ -925,8 +1190,13 @@ struct SpreadsheetViewerView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .frame(width: width ?? columnWidth(col), alignment: .leading)
-        .help(link?.target ?? "")
+        .frame(width: max(1, cell.rect.width), height: max(1, cell.rect.height),
+               alignment: .leading)
+        .help(cell.degradedMerge
+              ? String(localized: "Read-only: merged range crosses a frozen boundary")
+              : (link?.target ?? (formula != nil
+                  ? String(localized: "Cached value shown; Desire does not calculate formulas.")
+                  : "")))
         .background {
             ZStack {
                 if let fill = conditional?.fill {
@@ -945,8 +1215,28 @@ struct SpreadsheetViewerView: View {
                 }
             }
         }
+        .overlay {
+            if cell.degradedMerge {
+                Rectangle()
+                    .strokeBorder(Color.orange.opacity(0.42),
+                                  style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if row == 0 {
+                resizeHandle(col)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
+            if cell.readOnly || cell.coveredByMerge {
+                if cell.degradedMerge {
+                    flash(String(localized: "Merged cells crossing a frozen boundary are read-only. Adjust or remove the freeze in Structure…"))
+                } else {
+                    flash(String(localized: "Shared/array formulas are read-only"))
+                }
+                return
+            }
             if let link, !link.internalLink, let url = URL(string: link.target) {
                 NSWorkspace.shared.open(url)
                 return
@@ -962,6 +1252,46 @@ struct SpreadsheetViewerView: View {
             selectedRow = row
             handleCellTap(row: row, col: col)
         }
+        .accessibilityIdentifier("spreadsheet.cell.\(physicalRow(row))-\(col + 1)")
+    }
+
+    private func fallbackBanner(_ frame: PaneCore.Frame) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10))
+                .foregroundStyle(.orange)
+            Text(String(format: String(localized: "Frozen panes use too much space — showing normal scrolling (%lld rows, %lld cols frozen)."),
+                        frame.frozenRows, frame.frozenColumns))
+                .font(.system(size: 10.5))
+                .lineLimit(2)
+            Spacer(minLength: 6)
+            Button(String(localized: "Structure…")) {
+                showStructureSheet = true
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(appAccent)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.orange.opacity(0.14)))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.orange.opacity(0.35), lineWidth: 1))
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .accessibilityIdentifier("spreadsheet.freeze.fallback")
+        .accessibilityValue(frame.fallbackReason ?? "")
+    }
+
+    // MARK: - 表格结构（v0.9.19 ⑦-1）
+
+    private var activeStructure: SpreadsheetStructureCore.Structure? {
+        sheetStructures[activeSheetIndex] ?? nil
+    }
+
+    private func hyperlink(row: Int, col: Int) -> SpreadsheetStructureCore.Hyperlink? {
+        guard let structure = activeStructure else { return nil }
+        let ref = SpreadsheetXLSXWriter.cellRef(row: physicalRow(row), col: col + 1)
+        return structure.hyperlinks.first { $0.ref.uppercased() == ref.uppercased() }
     }
 
     /// 条件格式样式（v0.9.22 ⑦-1）：按物理行列求值；无规则/非数值 = nil。
@@ -994,19 +1324,24 @@ struct SpreadsheetViewerView: View {
     }
 
     private func commitEdit(row: Int, col: Int) {
-        guard var b = buffer else { return }
-        if editingDraft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("="),
-           SpreadsheetXLSXWriter.formulaText(editingDraft) == nil {
+        commitEditValue(row: row, col: col, value: editingDraft)
+    }
+
+    private func commitEditValue(row: Int, col: Int, value: String) {
+        guard let current = buffer, row >= 0, col >= 0 else { return }
+        if value.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("="),
+           SpreadsheetXLSXWriter.formulaText(value) == nil {
             flash(String(localized: "Formula cannot be empty"))
             return
         }
-        b.set(row: row, col: col, value: editingDraft)
+        var b = current
+        b.set(row: row, col: col, value: value)
         buffer = b
         sheetBuffers[activeSheetIndex] = b
         // 被编辑的格立即显示用户输入，不保留旧格式化的缓存。
         if var rows = sheetDisplayRows[activeSheetIndex],
            rows.indices.contains(row), rows[row].indices.contains(col) {
-            rows[row][col] = editingDraft
+            rows[row][col] = value
             sheetDisplayRows[activeSheetIndex] = rows
         }
         dirtySheets.insert(activeSheetIndex)
@@ -1014,6 +1349,7 @@ struct SpreadsheetViewerView: View {
         canRedo = !b.redoStack.isEmpty
         hasUnsavedChanges = true
         editingCell = nil
+        paneRevision += 1
     }
 
     private func doUndo() {
@@ -1025,6 +1361,7 @@ struct SpreadsheetViewerView: View {
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty
         hasUnsavedChanges = true
+        paneRevision += 1
     }
 
     private func doRedo() {
@@ -1036,6 +1373,7 @@ struct SpreadsheetViewerView: View {
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty
         hasUnsavedChanges = true
+        paneRevision += 1
     }
 
     private func jump() {
@@ -1223,7 +1561,7 @@ struct SpreadsheetViewerView: View {
         return "viewer.table.layout.\(hex)"
     }
 
-    private func loadColumnWidths() {
+    private func loadColumnWidths(structureOverride: SpreadsheetStructureCore.Structure? = nil) {
         if let data = AppPrefs.defaults.data(forKey: layoutDefaultsKey),
            let all = try? JSONDecoder().decode([String: [Double]].self, from: data),
            let widths = all[String(activeSheetIndex)] {
@@ -1236,9 +1574,11 @@ struct SpreadsheetViewerView: View {
         }
         // 文件里的列宽作初始值（v0.9.19 ⑦-1）；用户拖过表头则以偏好为准。
         var mapped: [Int: CGFloat] = [:]
-        for column in (sheetStructures[activeSheetIndex] ?? nil)?.columns ?? [] {
+        let structure = structureOverride ?? (sheetStructures[activeSheetIndex] ?? nil)
+        for column in structure?.columns ?? [] {
             guard let width = column.width else { continue }
-            mapped[column.index] = min(640, max(56, CGFloat(width) * 7 + 12))
+            // OOXML <col min> 是 1 基；Viewer 列键是 0 基（v0.9.30 ⑦-1 修正错位）。
+            mapped[max(0, column.index - 1)] = min(640, max(56, CGFloat(width) * 7 + 12))
         }
         columnWidths = mapped
     }
@@ -1276,6 +1616,9 @@ struct SpreadsheetViewerView: View {
             if let buffer {
                 Text("\(buffer.rowCount - 1) rows × \(buffer.columnCount) cols")
                     .font(.system(size: 10, design: .monospaced))
+                if let summary = activeFormulaSummary, summary.status != .noFormulas {
+                    SpreadsheetFormulaStatusView(summary: summary)
+                }
                 if rowCapHit || columnCapHit {
                     Text(isXLSX
                          ? String(localized: "Showing the first \(SpreadsheetLimitsCore.viewerMaxRows) rows / \(SpreadsheetLimitsCore.viewerMaxCols) cols; the rest is preserved on save")

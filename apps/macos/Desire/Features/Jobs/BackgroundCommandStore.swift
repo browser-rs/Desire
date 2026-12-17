@@ -82,7 +82,7 @@ final class BackgroundCommandStore: ObservableObject {
                retryOf: UUID? = nil, after: [UUID] = [],
                maxAttempts: Int = 1, retryOn: String = "nonZero",
                priority: String = "normal", attempt: Int = 1,
-               retryRoot: UUID? = nil,
+               retryRoot: UUID? = nil, traceID: UUID? = nil,
                completion: ((UUID, JobRecord.State) -> Void)? = nil) async -> Result<UUID, CommandLaunchError> {
         let name = tool.trimmingCharacters(in: .whitespaces).lowercased()
         guard !name.isEmpty else { return .failure(CommandLaunchError("Missing tool")) }
@@ -104,7 +104,8 @@ final class BackgroundCommandStore: ObservableObject {
             detail: String(localized: "Starting…"),
             source: "agent-command",
             conversationID: conversationID,
-            retryOf: retryOf)
+            retryOf: retryOf,
+            traceID: traceID)
         let logURL = logDirectory.appendingPathComponent("\(jobID.uuidString).log")
         JobStore.shared.setLogFile(jobID, path: logURL.path)
         if let report {
@@ -484,7 +485,8 @@ final class BackgroundCommandStore: ObservableObject {
             retryOn: spec.retryOn ?? "nonZero",
             priority: spec.priority ?? "normal",
             attempt: 1,
-            retryRoot: (spec.retryRoot.flatMap(UUID.init(uuidString:)) ?? id))
+            retryRoot: (spec.retryRoot.flatMap(UUID.init(uuidString:)) ?? id),
+            traceID: JobStore.shared.job(id: id)?.traceID ?? id)
     }
 
     /// 状态工具用的日志尾部（最后 40 行，最多 8KB）。

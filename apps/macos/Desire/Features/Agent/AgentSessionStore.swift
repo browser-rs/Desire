@@ -113,6 +113,12 @@ class AgentSessionStore: ObservableObject {
     @Published var conversationId: UUID?
     /// 当前会话伴生归档条数（缓存；恢复/清理/加载/归档时更新）。
     @Published private(set) var archiveCount: Int = 0
+    /// 最近一次持久压缩记录（v0.9.34 A-03；元数据，不含正文）。
+    @Published private(set) var lastCompaction: CompactionRecord?
+    /// 已归档轮次用量账本（v0.9.34 A-04；按日+模型 token，不存 USD）。
+    @Published private(set) var compactedUsage: UsageLedger?
+    /// 最近一次 finalizeDigest 是否真的拿到了语义摘要（A-03 记录用）。
+    private var lastDigestWasSemantic = false
     /// 会话级临时指令（内存镜像；持久化在 Conversation.directive）。
     /// 切会话时由 loadConversation 路径刷新。
     @Published private(set) var activeDirective: String?
@@ -673,7 +679,20 @@ class AgentSessionStore: ObservableObject {
     /// 与轨迹页/桥端点**同一套算法**（`AgentUsage.of`），所以"面板上显示的"和
     /// "导出的轨迹里的"永远不会是两个数。没填单价 → 只有 token、没有金额。
     var conversationUsage: AgentUsage {
-        AgentUsage.of(messages, price: preference.usagePrice(for:))
+        AgentUsage.of(messages, ledger: compactedUsage,
+                      price: preference.usagePrice(for:))
+    }
+
+    /// 当前会话费用状态（v0.9.34 A-04）：已知/部分/未知 + 未定价模型。
+    var conversationCostSummary: AgentCostPresentationCore.CostSummary {
+        AgentCostPresentationCore.summary(for: conversationUsage)
+    }
+
+    /// 已配置成本预算但当前模型未定价：守卫无法硬停，UI 必须明示。
+    var costBudgetUnknownForCurrentModel: Bool {
+        let budget = CostBudgetMonitor.budget()
+        guard budget.isConfigured else { return false }
+        return preference.usagePrice(for: preference.model) == nil
     }
 
     /// 发送前成本预演（v0.9.10 ②-1）：只读本地字符账/校准，不发请求。
@@ -1106,8 +1125,10 @@ class AgentSessionStore: ObservableObject {
         let carried = ContextCompaction.carriedCompactionNotes(
             from: dropped, marker: Self.compactedHistoryMarker)
         var digest = mechanical ?? ""
+        lastDigestWasSemantic = false
         if let semantic = await generateSemanticDigest(dropped: dropped) {
             digest = semantic
+            lastDigestWasSemantic = true
         }
         // 保留工件（v0.9.18 ②-1）：路径/URL/ID 独立于摘要附在末尾；语义摘要
         // 可能漏掉它们，机械摘要从来不提。只回计数到 UI/桥，原文随摘要进请求。
@@ -1130,8 +1151,10 @@ class AgentSessionStore: ObservableObject {
     @discardableResult
     /// preservationHint（v0.8.71）：用户经 /compact 的保留指令（"保留所有
     /// 路径"）——并入语义摘要提示词，让摘要按用户要求侧重保留。
-    func compactNow(target: Int? = nil, preservationHint: String? = nil) async -> Int {
+    func compactNow(target: Int? = nil, preservationHint: String? = nil,
+                    trigger: String = "auto") async -> Int {
         let targetBudget = max(20_000, target ?? Int(Double(effectiveContextBudget) * 0.6))
+        let beforeChars = CompactionContinuityCore.estimatedChars(messages)
         var snapshot = messages
 
         // **Tier 1 微压缩**（批 B）：保留窗（最近 2 个用户块）之外的超长工具
@@ -1145,8 +1168,17 @@ class AgentSessionStore: ObservableObject {
             archiveDroppedTurns(collapsedResults)
             messages = tier1
             snapshot = tier1
+            compactedUsage = UsageLedgerCore.adding(
+                messages: collapsedResults, to: compactedUsage ?? UsageLedger())
             updateContextFraction(force: true)
             if !ContextCompaction.estimatedSentTotal(snapshot, budget: targetBudget).dropped {
+                lastCompaction = CompactionRecord(
+                    at: Date(),
+                    trigger: CompactionContinuityCore.normalizedTrigger(trigger),
+                    targetBudget: targetBudget, beforeChars: beforeChars,
+                    afterChars: CompactionContinuityCore.estimatedChars(messages),
+                    keptCount: messages.count, droppedCount: collapsedResults.count,
+                    digestSource: "mechanical", retentionCount: lastRetentionCount)
                 saveCurrentConversation()
                 Log.agent.info("conversation tier-1 compacted: \(collapsedResults.count) tool outputs collapsed, \(saved) chars saved (target \(targetBudget))")
                 return collapsedResults.count
@@ -1170,12 +1202,24 @@ class AgentSessionStore: ObservableObject {
         // ArchiveGC 容量护栏 10MB，判定纯逻辑在 ArchiveGC）。
         archiveDroppedTurns(dropped)
         messages = [note] + kept
+        compactedUsage = UsageLedgerCore.adding(
+            messages: dropped, to: compactedUsage ?? UsageLedger())
         // 计数器同步（2026-11-15 bug 修复）：两个增量门槛都按 messages 数组
         // 下标计数——压缩把数组缩短后不调整的话 `count - processed` 变负，
         // 记忆学习从此静默停摆（归档里未提取的轮次不补提取，要点在摘要）。
         let droppedCount = snapshot.count - kept.count
         memoryProcessedCount = max(0, memoryProcessedCount - droppedCount)
         summarizedCount = max(0, summarizedCount - droppedCount)
+        lastCompaction = CompactionRecord(
+            at: Date(),
+            trigger: CompactionContinuityCore.normalizedTrigger(trigger),
+            targetBudget: targetBudget, beforeChars: beforeChars,
+            afterChars: CompactionContinuityCore.estimatedChars(messages),
+            keptCount: kept.count,
+            droppedCount: collapsedResults.count + dropped.count,
+            digestSource: CompactionContinuityCore.normalizedDigestSource(
+                lastDigestWasSemantic ? "semantic" : "mechanical"),
+            retentionCount: lastRetentionCount)
         saveCurrentConversation()
         updateContextFraction(force: true)
         Log.agent.info("conversation compacted: \(droppedCount) messages archived, \(kept.count) kept (target \(targetBudget))")
@@ -1256,9 +1300,48 @@ class AgentSessionStore: ObservableObject {
         return (archived.count, AgentArchiveCore.stats(archived))
     }
 
-    /// 把伴生归档合并回当前会话：先备份归档为 `.archive.json.bak`，再写合并后的
-    /// 当前会话并移除归档文件。失败原因面向 UI/桥。
-    func restoreArchivedMessages() -> Result<Int, ArchiveRestoreError> {
+    /// 当前归档统计（条数/字节/首末时间）；只读盘、不含正文。
+    func archiveStats() -> ArchiveStats {
+        CompactionContinuityCore.archiveStats(archivedMessages() ?? [])
+    }
+
+    /// 恢复预览（v0.9.34 A-03）：纯估算，不写盘；默认 fit（只选能装进预算的最新连续段）。
+    func restorePreview(ids: [UUID]? = nil,
+                        mode: CompactionContinuityCore.RestoreMode = .fit)
+        -> Result<CompactionContinuityCore.RestorePlan, ArchiveRestoreError> {
+        guard let key = archiveKey else { return .failure(.noConversation) }
+        guard let archived = DiskStore.load([AgentMessage].self, key: key), !archived.isEmpty else {
+            return .failure(.noArchive)
+        }
+        switch CompactionContinuityCore.makeRestorePlan(
+            archived: archived, live: messages, budgetChars: effectiveContextBudget,
+            selectedIDs: ids, mode: mode) {
+        case .success(let plan): return .success(plan)
+        case .failure(let error):
+            switch error {
+            case .archiveEmpty: return .failure(.noArchive)
+            case .staleSelection: return .failure(.staleSelection)
+            case .noRoom: return .failure(.noRoom)
+            case .restoreOverBudget: return .failure(.restoreOverBudget)
+            }
+        }
+    }
+
+    struct ArchiveRestoreOutcome: Equatable {
+        var restoredCount: Int
+        var remainingCount: Int
+        var omittedForBudget: Int
+        var fitsBudget: Bool
+        var removedSummaryNote: Bool
+        var occupancyAfter: Double
+        var selectedIDs: [UUID]
+    }
+
+    /// 把选中的归档合并回当前会话：先备份完整归档，再移除/重写剩余归档。
+    /// 默认只选能装进当前预算的最新连续段；超预算需显式 allowOverBudget。
+    func applyArchiveRestore(ids: [UUID]? = nil, allowOverBudget: Bool = false,
+                             mode: CompactionContinuityCore.RestoreMode = .fit)
+        -> Result<ArchiveRestoreOutcome, ArchiveRestoreError> {
         guard let id = conversationId, let key = archiveKey else {
             return .failure(.noConversation)
         }
@@ -1268,23 +1351,132 @@ class AgentSessionStore: ObservableObject {
         guard AgentArchiveCore.backupKey(for: key) != nil else {
             return .failure(.writeFailed)
         }
-        let plan = AgentArchiveCore.restorePlan(archived: archived, live: messages)
-        // 先落一份完整备份（DiskStore 同编码路径复制旧文件到 .json.bak），
-        // 再移除归档；flushSync 把防抖窗口内的顺序写/删变成确定性结果。
-        DiskStore.saveWithBackup(archived, key: key)
+        let planResult = CompactionContinuityCore.makeRestorePlan(
+            archived: archived, live: messages, budgetChars: effectiveContextBudget,
+            selectedIDs: ids, mode: mode)
+        let plan: CompactionContinuityCore.RestorePlan
+        switch planResult {
+        case .success(let p): plan = p
+        case .failure(let error):
+            switch error {
+            case .archiveEmpty: return .failure(.noArchive)
+            case .staleSelection: return .failure(.staleSelection)
+            case .noRoom: return .failure(.noRoom)
+            case .restoreOverBudget: return .failure(.restoreOverBudget)
+            }
+        }
+        if let error = CompactionContinuityCore.applyError(for: plan,
+                                                           allowOverBudget: allowOverBudget) {
+            switch error {
+            case .noRoom: return .failure(.noRoom)
+            case .staleSelection: return .failure(.staleSelection)
+            case .restoreOverBudget: return .failure(.restoreOverBudget)
+            case .archiveEmpty: return .failure(.noArchive)
+            }
+        }
+        let selectedSet = Set(plan.selectedIDs)
+        let selectedArchived = archived.filter { selectedSet.contains($0.id) }
+        let merged = AgentArchiveCore.restorePlan(archived: selectedArchived, live: messages)
+        var newMessages = merged.messages
+        if plan.summaryNoteWillBeRemoved {
+            newMessages.removeAll { CompactionContinuityCore.isCompactionSummaryNote($0) }
+        }
+        let remaining = archived.filter { !selectedSet.contains($0.id) }
+        // saveWithBackup 会把覆盖前的完整归档复制成 .json.bak；剩余为空则写后移除。
+        DiskStore.saveWithBackup(remaining, key: key)
         DiskStore.flushSync()
-        messages = plan.messages
-        saveCurrentConversation()
-        DiskStore.remove(key: key)
+        messages = newMessages
+        if plan.remainingCount == 0 {
+            DiskStore.remove(key: key)
+            archiveCount = 0
+        } else {
+            archiveCount = plan.remainingCount
+        }
+        if let ledger = compactedUsage {
+            let remainingLedger = UsageLedgerCore.removing(
+                messages: selectedArchived, from: ledger)
+            compactedUsage = remainingLedger.isEmpty ? nil : remainingLedger
+        }
         conversationStore.invalidateArchiveCache(for: id)
-        archiveCount = 0
-        DiskStore.flushSync()
+        saveCurrentConversation()
+        updateContextFraction(force: true)
         streamingVersion += 1
-        Log.agent.info("archive restored: \(archived.count) archived, \(plan.restoredCount) new, \(plan.messages.count) total")
-        return .success(plan.restoredCount)
+        // 无论剩余是否为空都冲刷：清空归档时的移除与当前会话保存都在防抖队列里，
+        // 不冲刷会让调用方/桥立刻回读看到旧文件。
+        DiskStore.flushSync()
+        Log.agent.info("archive restored: \(selectedArchived.count) archived selected, \(plan.restoredCount) new, remaining \(plan.remainingCount)")
+        return .success(ArchiveRestoreOutcome(
+            restoredCount: plan.restoredCount,
+            remainingCount: plan.remainingCount,
+            omittedForBudget: plan.omittedForBudget,
+            fitsBudget: plan.fitsBudget,
+            removedSummaryNote: plan.summaryNoteWillBeRemoved,
+            occupancyAfter: contextFraction,
+            selectedIDs: plan.selectedIDs))
     }
 
+    /// 兼容旧调用：默认 fit 预算内恢复，只返回恢复条数。
+    func restoreArchivedMessages() -> Result<Int, ArchiveRestoreError> {
+        applyArchiveRestore().map(\.restoredCount)
+    }
+
+#if DEBUG
+    /// E2E 专用：播种压缩/归档/用量上下文（不调用模型/网络）；仅 DEBUG 存在。
+    func debugSeedContext(liveCount: Int, liveChars: Int, archivedCount: Int,
+                          archivedChars: Int, pricedModel: String, unknownModel: String,
+                          includeSummaryNote: Bool) {
+        let now = Date()
+        var live: [AgentMessage] = []
+        if includeSummaryNote {
+            live.append(AgentMessage(role: .system, content: CompactionContinuityCore.compactedHistoryMarker + "\nseeded summary"))
+        }
+        for i in 0..<max(1, liveCount) {
+            let role: AgentMessageRole = i % 2 == 0 ? .user : .assistant
+            var message = AgentMessage(role: role, content: String(repeating: "L", count: max(1, liveChars)))
+            if role == .assistant {
+                message.model = unknownModel
+                message.promptTokens = 1000
+                message.completionTokens = 100
+            }
+            live.append(message)
+        }
+        var archived: [AgentMessage] = []
+        for _ in 0..<max(0, archivedCount) {
+            var message = AgentMessage(
+                role: .assistant,
+                content: String(repeating: "A", count: max(1, archivedChars)),
+            )
+            message.model = pricedModel
+            message.promptTokens = 1000
+            message.completionTokens = 100
+            archived.append(message)
+        }
+        messages = live
+        if conversationId == nil { conversationId = UUID() }
+        saveCurrentConversation()
+        archiveCount = archived.count
+        lastCompaction = CompactionRecord(
+            at: now, trigger: "auto", targetBudget: effectiveContextBudget,
+            beforeChars: CompactionContinuityCore.estimatedChars(archived) + CompactionContinuityCore.estimatedChars(live),
+            afterChars: CompactionContinuityCore.estimatedChars(live),
+            keptCount: live.count, droppedCount: archived.count,
+            digestSource: "mechanical", retentionCount: 0)
+        compactedUsage = archived.isEmpty ? nil : UsageLedgerCore.contributions(from: archived)
+        if let key = archiveKey {
+            DiskStore.saveWithBackup(archived, key: key)
+            DiskStore.flushSync()
+        }
+        if let id = conversationId {
+            conversationStore.invalidateArchiveCache(for: id)
+        }
+        saveCurrentConversation()
+        updateContextFraction(force: true)
+        streamingVersion += 1
+    }
+#endif
+
     /// 清空伴生归档（先写 `.archive.json.bak` 再移除主文件；备份保留）。
+    /// 清空不回退已发生用量的账本（A-04）：若旧会话还没账本，清空前先补记归档用量。
     func clearArchivedMessages() -> Result<Int, ArchiveRestoreError> {
         guard let id = conversationId, let key = archiveKey else {
             return .failure(.noConversation)
@@ -1295,12 +1487,16 @@ class AgentSessionStore: ObservableObject {
         guard AgentArchiveCore.backupKey(for: key) != nil else {
             return .failure(.writeFailed)
         }
+        if compactedUsage == nil {
+            compactedUsage = UsageLedgerCore.contributions(from: archived)
+        }
         DiskStore.saveWithBackup(archived, key: key)
         DiskStore.flushSync()
         DiskStore.remove(key: key)
         DiskStore.flushSync()
         conversationStore.invalidateArchiveCache(for: id)
         archiveCount = 0
+        saveCurrentConversation()
         return .success(archived.count)
     }
 
@@ -1317,7 +1513,7 @@ class AgentSessionStore: ObservableObject {
             let hint = parsed.argument.trimmingCharacters(in: .whitespacesAndNewlines)
             compactPreservationHint = hint.isEmpty ? nil : hint
             Task { [weak self] in
-                let dropped = await self?.compactNow(preservationHint: hint.isEmpty ? nil : hint) ?? 0
+                let dropped = await self?.compactNow(preservationHint: hint.isEmpty ? nil : hint, trigger: "manual") ?? 0
                 guard let self else { return }
                 if dropped > 0 {
                     appendLocalAssistant(String(localized: "Compacted: \(dropped) older entries were archived — summarized turns and collapsed tool outputs stay searchable via recallConversation."))
@@ -1592,12 +1788,8 @@ class AgentSessionStore: ObservableObject {
         case "research":
             if parsed.argument.isEmpty {
                 if let tm = TabSessionCoordinator.shared.activeTabManager {
-                    let before = Set(tm.tabs.map(\.id))
+                    // TabManager.addTab 内部路由内置页面（不会把 desire:// 交给 WKWebView）。
                     tm.addTab(url: "desire://research")
-                    if let created = tm.tabs.first(where: { !before.contains($0.id) }),
-                       let destination = InternalPages.parse("desire://research") {
-                        InternalPages.open(destination, in: created)
-                    }
                     appendLocalAssistant(String(localized: "Opened the research page."))
                 } else {
                     appendLocalAssistant(String(localized: "No browser window is available."))
@@ -2294,6 +2486,8 @@ class AgentSessionStore: ObservableObject {
         answerVariants = [:]
         conversationId = nil
         archiveCount = 0
+        lastCompaction = nil
+        compactedUsage = nil
         conversationModelProfileID = nil
         conversationTitle = nil
         lastRetentionCount = 0
@@ -2391,6 +2585,12 @@ class AgentSessionStore: ObservableObject {
         answerVariants = conv.answerVariants ?? [:]
         conversationId = conv.id
         archiveCount = archivedMessages()?.count ?? 0
+        lastCompaction = conv.lastCompaction
+        compactedUsage = conv.compactedUsage
+        if compactedUsage == nil, let archived = archivedMessages(), !archived.isEmpty {
+            // 旧会话懒补记：已有归档的用量先进入账本；不丢也不因重开再叠加。
+            compactedUsage = UsageLedgerCore.contributions(from: archived)
+        }
         conversationStore.invalidateArchiveCache(for: conv.id)
         conversationProfileID = conv.profileID
         conversationProfileResolved = true
@@ -2576,7 +2776,9 @@ class AgentSessionStore: ObservableObject {
                 return copy
             }
         }
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory, answerVariants: persistedVariants.isEmpty ? nil : persistedVariants)
+        var conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory, answerVariants: persistedVariants.isEmpty ? nil : persistedVariants)
+        conv.lastCompaction = lastCompaction
+        conv.compactedUsage = compactedUsage
         conversationStore.save(conv)
     }
 
@@ -3967,7 +4169,7 @@ class AgentSessionStore: ObservableObject {
                     // ——按当前生效预算的 60% 实压一次（比失败那发真的更小），
                     // 不写 override（真值回归后旧校准没有存在意义）。
                     updateContextFraction(force: true)
-                    await compactNow(target: max(20_000, Int(Double(effectiveContextBudget) * 0.6)))
+                    await compactNow(target: max(20_000, Int(Double(effectiveContextBudget) * 0.6)), trigger: "overflow")
                 } else {
                     // 窗口未知：减半是对真实窗口的唯一逼近手段（回合开始会
                     // 清，不跨回合残留）。
@@ -5115,7 +5317,7 @@ class AgentSessionStore: ObservableObject {
               lesson != "无法归因" else { return }
         AgentMemoryStore.shared.addFact(content: lesson, category: "correction",
                                         scope: "global", source: "lesson",
-                                        profileID: profileID)
+                                        profileID: profileID, origin: "feedback")
         Log.agent.info("lesson extracted: \(lesson.prefix(60), privacy: .public)")
     }
 
@@ -5407,6 +5609,7 @@ class AgentSessionStore: ObservableObject {
                 messages: Array(snapshot.suffix(14).filter { $0.role != .system }),
                 source: conversationId.flatMap { conversationStore.conversation(for: $0)?.title },
                 profileID: profileID,
+                conversationID: conversationId,
                 pageHost: toolProvider.surface?.tabManager?.selectedTab?.browser.webView.url?.host,
                 onUsage: { [weak self] p, c, m in
                     self?.attributeBypassUsage("facts", p, c, model: m, to: tailID)
@@ -5860,6 +6063,25 @@ class AgentSessionStore: ObservableObject {
         await acquireApprovalSlot()
         defer { approvalSlotBusy = false }
 
+        // v0.9.31 A-01：在真实 gate 分支时记下策略上下文与原因码，绝不由 UI 重算。
+        let gateRules = ApprovalPolicyStore.shared.rules
+        let gateSiteHost = approvalHost(for: toolCall)
+        let gateRule = ApprovalPolicy.effectiveRule(in: gateRules,
+                                                    toolName: toolCall.function.name,
+                                                    host: gateSiteHost)
+        let gatePolicyScope = ApprovalDecisionCore.scope(for: gateRule)
+        let gatePolicyDecision = gateRule?.decision.rawValue
+        let gateEffectiveMode = ToolGateCore.mode(of: toolCall.function.name,
+                                                  rules: gateRules).rawValue
+        func explain(_ outcome: ApprovalDecisionCore.Outcome,
+                     _ reasons: [ApprovalDecisionCore.ReasonCode])
+            -> ApprovalDecisionCore.Explanation {
+            ApprovalDecisionCore.make(outcome: outcome, reasons: reasons,
+                                      effectiveMode: gateEffectiveMode,
+                                      policyScope: gatePolicyScope,
+                                      policyDecision: gatePolicyDecision)
+        }
+
         // 用户钩子（hooks v1）：beforeToolCall 可编程否决。
         // **唯一在完全访问档仍生效的闸**——钩子是用户亲手写的显式规则，
         // 优先级高于任何笼统的等级授权（deny 规则维持原语义不动：完全访问
@@ -5871,7 +6093,8 @@ class AgentSessionStore: ObservableObject {
             lastHookDenial = hookReason
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "denied (hook: \(hookReason))", source: "hook")
+                decision: "denied (hook: \(hookReason))", source: "hook",
+                explanation: explain(.denied, [.hookDenied]))
             return .denied
         }
 
@@ -5880,12 +6103,15 @@ class AgentSessionStore: ObservableObject {
         if !injectionHits.isEmpty, risk != .readonly,
            InjectionGuardCore.needsConfirmation(toolName: toolCall.function.name,
                                                risk: riskLabel(risk)) {
+            let explanation = explain(.needsConfirmation, [.injectionTaint])
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "held (page injection taint)", source: "injection guard")
+                decision: "held (page injection taint)", source: "injection guard",
+                explanation: explanation)
             return await requestApproval(
                 toolCall: toolCall, risk: risk,
-                guardReason: String(localized: "Page content contains instructions that look like a prompt injection — confirm this sensitive action."))
+                guardReason: String(localized: "Page content contains instructions that look like a prompt injection — confirm this sensitive action."),
+                explanation: explanation)
         }
         // 跨回合污点（v0.9.15 ③-2）：即使没有命中关键词，只要近期读过页面/子代理
         // 结果，危险/出站/购买动作仍多确认一次。普通 click/fill 不触发。
@@ -5895,25 +6121,32 @@ class AgentSessionStore: ObservableObject {
                                           risk: riskLabel(risk)),
            InjectionGuardCore.needsConfirmation(toolName: toolCall.function.name,
                                                risk: riskLabel(risk)) {
+            let explanation = explain(.needsConfirmation, [.crossTurnTaint])
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "held (cross-turn taint)", source: "taint")
+                decision: "held (cross-turn taint)", source: "taint",
+                explanation: explanation)
             let origin = source.tool ?? source.source.rawValue
             return await requestApproval(
                 toolCall: toolCall, risk: risk,
                 guardReason: String(format: String(localized: "This action follows untrusted content from %@ (turn %d) — confirm it."),
-                                    origin, source.turn))
+                                    origin, source.turn),
+                explanation: explanation)
         }
 
         // 消费授权（v0.9.11 ③-1）：place-order 即使完全访问也强制交互确认。
         // 不能复用 fullAccess 的静默路径——否则购买卡永远不会出现。
         if forceApproval {
             let source = actionNotes.isEmpty ? "purchase guard" : "destructive guard"
+            let explanation = explain(.needsConfirmation,
+                                      [actionNotes.isEmpty ? .purchaseGuard : .destructiveGuard])
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "approval required (\(source))", source: source)
+                decision: "approval required (\(source))", source: source,
+                explanation: explanation)
             return await requestApproval(toolCall: toolCall, risk: risk,
-                                         actionNotes: actionNotes)
+                                         actionNotes: actionNotes,
+                                         explanation: explanation)
         }
 
         // 完全访问：用户显式委托全部工具决策——包括 dangerous 级 executeJS
@@ -5925,7 +6158,7 @@ class AgentSessionStore: ObservableObject {
 
         // 站点维度（0.8.1）：本工具在本页面所属站点上的规则。host 点名规则
         // 优先于全局规则；审批卡上“Always on <site>”/“Never on <site>”写入。
-        let siteHost = approvalHost(for: toolCall)
+        let siteHost = gateSiteHost
         // 站点级 Agent 偏好（v0.8.25）：requireConfirmation 压过一切自动放行；
         // autoOperate 只放行 sideEffect（dangerous 永远走审批）。
         let siteAgentPref = SiteAgentPreferenceStore.shared.preference(for: siteHost)
@@ -5936,9 +6169,12 @@ class AgentSessionStore: ObservableObject {
         if let policy = ApprovalPolicyStore.shared.decision(for: toolCall.function.name,
                                                             host: siteHost),
            policy == .deny {
+            let reason: ApprovalDecisionCore.ReasonCode = gatePolicyScope == "site"
+                ? .sitePolicyDeny : .globalPolicyDeny
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name, decision: "denied (policy)",
-                source: "policy", host: siteHost)
+                source: "policy", host: siteHost,
+                explanation: explain(.denied, [reason]))
             return .denied
         }
 
@@ -5952,13 +6188,15 @@ class AgentSessionStore: ObservableObject {
             if !grant.allow {
                 ApprovalPolicyStore.shared.recordHistory(
                     toolName: toolCall.function.name,
-                    decision: "denied (recovered approval)", source: "recovered", host: siteHost)
+                    decision: "denied (recovered approval)", source: "recovered", host: siteHost,
+                    explanation: explain(.denied, [.recoveredDenial]))
                 return .denied
             }
             if !forceConfirm, risk != .dangerous {
                 ApprovalPolicyStore.shared.recordHistory(
                     toolName: toolCall.function.name,
-                    decision: "allowed (recovered approval)", source: "recovered", host: siteHost)
+                    decision: "allowed (recovered approval)", source: "recovered", host: siteHost,
+                    explanation: explain(.allowed, [.recoveredApproval]))
                 // 恢复授权只对第一次匹配调用生效——不写进本轮批量模式（否则
                 // 会意外放开同名后续调用，v0.8.81 批 3 收紧）。
                 return .allowedOnce
@@ -5981,7 +6219,8 @@ class AgentSessionStore: ObservableObject {
                 ApprovalPolicyStore.shared.recordHistory(
                     toolName: toolCall.function.name,
                     decision: "allowed (rest of turn \(ApprovalBatchPattern.maxBatch - remaining + 1)/\(ApprovalBatchPattern.maxBatch))",
-                    source: "batch", host: siteHost)
+                    source: "batch", host: siteHost,
+                    explanation: explain(.allowed, [.batchApproval]))
                 return .allowedOnce
             }
             // 额度用尽：撤掉这条批量授权，下面照常弹审批。
@@ -5999,7 +6238,8 @@ class AgentSessionStore: ObservableObject {
                                             actionName: actionName) {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: "pageAction",
-                decision: "denied (site deny: \(host) × \(actionName))", source: "dpp site deny")
+                decision: "denied (site deny: \(host) × \(actionName))", source: "dpp site deny",
+                explanation: explain(.denied, [.dppSiteDeny]))
             return .denied
         }
 
@@ -6015,7 +6255,8 @@ class AgentSessionStore: ObservableObject {
            !dppActionHasMCP(for: toolCall) {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: "pageAction",
-                decision: "allowed (site grant: \(host) × \(actionName))", source: "dpp site grant")
+                decision: "allowed (site grant: \(host) × \(actionName))", source: "dpp site grant",
+                explanation: explain(.allowed, [.dppSiteAllow]))
             return .allowedOnce
         }
 
@@ -6026,7 +6267,8 @@ class AgentSessionStore: ObservableObject {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
                 decision: "allowed (site auto-operate: \(siteHost ?? "-"))",
-                source: "site prefs", host: siteHost)
+                source: "site prefs", host: siteHost,
+                explanation: explain(.allowed, [.siteAutoOperate]))
             return .allowedOnce
         }
 
@@ -6061,20 +6303,25 @@ class AgentSessionStore: ObservableObject {
                     })
                 switch verdict {
                 case .flag(let reason):
+                    let explanation = explain(.needsConfirmation, [.guardReviewFlagged])
                     ApprovalPolicyStore.shared.recordHistory(
                         toolName: toolCall.function.name,
-                        decision: "held (guard review: \(reason))", source: "guard review")
-                    return await requestApproval(toolCall: toolCall, risk: risk, guardReason: reason)
+                        decision: "held (guard review: \(reason))", source: "guard review",
+                        explanation: explanation)
+                    return await requestApproval(toolCall: toolCall, risk: risk,
+                                                 guardReason: reason, explanation: explanation)
                 case .allow, .unsure:
                     ApprovalPolicyStore.shared.recordHistory(
                         toolName: toolCall.function.name,
-                        decision: "allowed (auto-edit, guard ok)", source: "access level")
+                        decision: "allowed (auto-edit, guard ok)", source: "access level",
+                        explanation: explain(.allowed, [.autoEdit]))
                     return .allowedOnce
                 }
             }
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "allowed (auto-edit)", source: "access level")
+                decision: "allowed (auto-edit)", source: "access level",
+                explanation: explain(.allowed, [.autoEdit]))
             return .allowedOnce
         }
 
@@ -6088,7 +6335,8 @@ class AgentSessionStore: ObservableObject {
            SystemCommandStore.shared.allowedBinaries.contains(tool.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: "runCommand",
-                decision: "allowed (binary allowlist: \(tool))", source: "binary allowlist")
+                decision: "allowed (binary allowlist: \(tool))", source: "binary allowlist",
+                explanation: explain(.allowed, [.binaryAllowlist]))
             return .allowedOnce
         }
 
@@ -6097,7 +6345,8 @@ class AgentSessionStore: ObservableObject {
         if !forceConfirm, risk != .dangerous,
            preference.allowedTools.contains(toolCall.function.name) {
             ApprovalPolicyStore.shared.recordHistory(
-                toolName: toolCall.function.name, decision: "allowed (whitelist)", source: "whitelist")
+                toolName: toolCall.function.name, decision: "allowed (whitelist)", source: "whitelist",
+                explanation: explain(.allowed, [.whitelist]))
             return .allowedOnce
         }
 
@@ -6112,12 +6361,24 @@ class AgentSessionStore: ObservableObject {
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
                 decision: policyDetail,
-                source: "policy", host: siteHost)
+                source: "policy", host: siteHost,
+                explanation: explain(.allowed, [gatePolicyScope == "site" ? .sitePolicyAllow : .globalPolicyAllow]))
             return .allowedOnce
         }
 
         // Everything else pauses for the user.
-        return await requestApproval(toolCall: toolCall, risk: risk)
+        var askReasons: [ApprovalDecisionCore.ReasonCode] = []
+        if gatePolicyDecision == "allow" {
+            askReasons.append(gatePolicyScope == "site" ? .sitePolicyAllow : .globalPolicyAllow)
+        }
+        if forceConfirm { askReasons.append(.forceConfirm) }
+        if risk == .dangerous { askReasons.append(.dangerousRisk) }
+        if gatePolicyDecision != "allow", !forceConfirm {
+            askReasons.append(.defaultAsk)
+        }
+        if askReasons.isEmpty { askReasons.append(.defaultAsk) }
+        return await requestApproval(toolCall: toolCall, risk: risk,
+                                     explanation: explain(.needsConfirmation, askReasons))
     }
 
     /// 审批挂起的兜底超时：与 askUser 的 `agentAskUserTimeout` 同一默认（600s）。
@@ -6130,7 +6391,8 @@ class AgentSessionStore: ObservableObject {
     /// 用户能看到"为什么这次被拦下来"。
     private func requestApproval(toolCall: AgentToolCall, risk: ToolRisk,
                                  guardReason: String? = nil,
-                                 actionNotes: [String] = []) async -> ApprovalOutcome {
+                                 actionNotes: [String] = [],
+                                 explanation: ApprovalDecisionCore.Explanation? = nil) async -> ApprovalOutcome {
         await withCheckedContinuation { (continuation: CheckedContinuation<ApprovalOutcome, Never>) in
             var summary = summarizeArguments(toolCall)
             if let guardReason {
@@ -6152,6 +6414,7 @@ class AgentSessionStore: ObservableObject {
                 outbound: pendingOutboundForApproval,
                 outboundNotes: outboundNotesForApproval,
                 actionNotes: actionNotes,
+                explanation: explanation,
                 continuation: continuation
             )
             pendingApproval = approval
@@ -6167,7 +6430,8 @@ class AgentSessionStore: ObservableObject {
                 purchaseNotes: approval.purchaseNotes,
                 outbound: approval.outbound,
                 outboundNotes: approval.outboundNotes,
-                actionNotes: approval.actionNotes.isEmpty ? nil : approval.actionNotes)
+                actionNotes: approval.actionNotes.isEmpty ? nil : approval.actionNotes,
+                explanation: explanation)
             saveCurrentConversation()
             BridgeEventBus.shared.publish("approvalPending", [
                 "tool": toolCall.function.name,
@@ -6276,7 +6540,8 @@ class AgentSessionStore: ObservableObject {
         }
 
         ApprovalPolicyStore.shared.recordHistory(
-            toolName: tool, decision: historyDecision, source: "ui", host: site)
+            toolName: tool, decision: historyDecision, source: "ui", host: site,
+            explanation: approval.explanation)
 
         // runCommand 被批准 = 用户认可这条命令 → binary 顺带入系统访问
         // 允许列表（下次同类命令免审批）。 Dangerous 层级也入列——审批卡
@@ -6329,7 +6594,8 @@ class AgentSessionStore: ObservableObject {
         ApprovalPolicyStore.shared.recordHistory(
             toolName: record.toolName,
             decision: allow ? "allowed (recovered approval)" : "denied (recovered approval)",
-            source: "recovered", host: record.siteHost)
+            source: "recovered", host: record.siteHost,
+            explanation: record.explanation)
         saveCurrentConversation()
         if hasInterruptedTurn {
             _ = resumeInterruptedTurn(origin: origin)
@@ -6484,6 +6750,8 @@ final class PendingToolApproval: Identifiable {
     let outboundNotes: [String]
     /// 破坏性动作提示（v0.9.17 ③-2）；空 = 非破坏性动作。
     let actionNotes: [String]
+    /// 本次真实 gate 分支的决定依据（v0.9.31 A-01）。
+    let explanation: ApprovalDecisionCore.Explanation?
     private var continuation: CheckedContinuation<ApprovalOutcome, Never>?
 
     init(toolCall: AgentToolCall, risk: ToolRisk, argumentsSummary: String,
@@ -6495,6 +6763,7 @@ final class PendingToolApproval: Identifiable {
          outbound: OutboundCore.Request? = nil,
          outboundNotes: [String] = [],
          actionNotes: [String] = [],
+         explanation: ApprovalDecisionCore.Explanation? = nil,
          continuation: CheckedContinuation<ApprovalOutcome, Never>) {
         self.toolCall = toolCall
         self.risk = risk
@@ -6507,6 +6776,7 @@ final class PendingToolApproval: Identifiable {
         self.outbound = outbound
         self.outboundNotes = outboundNotes
         self.actionNotes = actionNotes
+        self.explanation = explanation
         self.continuation = continuation
     }
 

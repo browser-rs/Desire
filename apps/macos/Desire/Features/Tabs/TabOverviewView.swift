@@ -20,6 +20,7 @@ struct TabOverviewView: View {
     let onCloseTab: (Int) -> Void
     let onAddTab: () -> Void
     let onClose: () -> Void
+    var onShowLifecycle: () -> Void = {}
     /// 挂起管理（v0.8.19）：默认直连 tabManager（概览已持有）。
     var onSuspendTab: ((Int) -> Void)? = nil
     var onResumeTab: ((Int) -> Void)? = nil
@@ -142,6 +143,7 @@ struct TabOverviewView: View {
                 }
             }
             Spacer(minLength: 0)
+            lifecycleButton
         }
         .padding(.horizontal, 56)
         .padding(.vertical, 12)
@@ -200,6 +202,28 @@ struct TabOverviewView: View {
     private func groupColor(_ index: Int) -> Color {
         let colors: [Color] = [.blue, .purple, .orange, .green, .pink, .teal, .indigo, .red]
         return colors[abs(index) % colors.count]
+    }
+
+    private var lifecycleButton: some View {
+        let report = tabManager.lifecycleReport()
+        return Button {
+            onShowLifecycle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "rectangle.stack.badge.person.crop")
+                    .font(.system(size: 10))
+                Text(String(format: String(localized: "%lld open · %lld waiting"),
+                            report.summary.loaded, report.summary.waiting))
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Color.white.opacity(0.08)))
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tabs.lifecycle.open")
+        .help(String(localized: "Tab Lifecycle…"))
     }
 
     private func resolve(_ action: ((Int) -> Void)?, fallback: (TabManager, Int) -> Void, index: Int) {

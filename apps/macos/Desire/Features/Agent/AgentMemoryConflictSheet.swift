@@ -149,7 +149,8 @@ struct AgentMemoryConflictSheet: View {
             memory.resolveConflict(newText: text, category: category, scope: scope,
                                    resolution: resolution,
                                    relatedIDs: relatedFacts.map(\.id),
-                                   mergedText: resolution == .merge ? mergeText : nil)
+                                   mergedText: resolution == .merge ? mergeText : nil,
+                                   origin: "user")
         case .review(let pending):
             memory.resolveReview(factID: pending.factID,
                                  relatedIDs: relatedFacts.map(\.id),

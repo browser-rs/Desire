@@ -30,6 +30,10 @@ nonisolated enum WorkflowEditCore {
         case sensitiveInputDefault = "sensitive input cannot store a default value"
         case invalidInputValue = "input value is too long"
         case invalidInputDescription = "input description is too long"
+        case unsupportedInputType = "unsupported input type"
+        case invalidInputDefault = "invalid input default value"
+        case invalidInputChoices = "invalid input choices"
+        case invalidInputRange = "invalid input range"
         case inputVariableConflict = "input name conflicts with a step variable"
         case invalidRetryCount = "retry count must be between 0 and 3"
         case invalidTimeout = "timeout must be between 1 and 60 seconds"
@@ -226,11 +230,17 @@ nonisolated enum WorkflowEditCore {
         case .sensitiveDefaultForbidden: return .sensitiveInputDefault
         case .inputValueTooLong, .unknownInput, .missingRequiredInput: return .invalidInputValue
         case .inputDescriptionTooLong: return .invalidInputDescription
+        case .unsupportedInputType: return .unsupportedInputType
+        case .invalidDefaultValue: return .invalidInputDefault
+        case .invalidChoices: return .invalidInputChoices
+        case .invalidRange: return .invalidInputRange
         case .inputNameConflict: return .inputVariableConflict
         case .invalidRetryCount: return .invalidRetryCount
         case .invalidTimeout: return .invalidTimeout
         case .timeoutNotAllowed: return .timeoutNotAllowed
         case .controlFlowTiming: return .controlFlowTiming
+        case .invalidNumber, .outOfRange, .invalidBoolean, .invalidEnum, .invalidURL:
+            return .invalidInputValue
         }
     }
 

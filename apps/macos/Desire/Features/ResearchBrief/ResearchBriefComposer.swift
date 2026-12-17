@@ -22,6 +22,9 @@ nonisolated enum ResearchBriefComposer {
         var gated: Bool = false
         /// 失败归因（gated / timeout / http-404 / empty / budget）。
         var note: String?
+        var requestedURL: String? = nil
+        var updatedAtRaw: String? = nil
+        var fetchedAt: Date? = nil
     }
 
     /// 一次补全：prompt → 原始文本。生产实现走旁路模型档案；测试用假闭包。
@@ -55,16 +58,24 @@ nonisolated enum ResearchBriefComposer {
         for (index, page) in usable.enumerated() {
             let text = String(page.text.prefix(Self.maxCharsPerPage))
             if text.count < page.text.count { document.truncatedByBudget = true }
+            let requested = page.requestedURL.flatMap { raw -> String? in
+                ResearchEvidenceCore.normalizeURL(raw) == ResearchEvidenceCore.normalizeURL(page.url)
+                    ? nil : raw
+            }
             sources.append(ResearchBriefSource(
                 id: index + 1,
                 title: page.title.isEmpty ? page.url : page.title,
                 url: page.url,
                 domain: domain(of: page.url),
                 publishedAt: page.publishedAt,
-                fetchedAt: Date(),
+                fetchedAt: page.fetchedAt ?? Date(),
                 excerpt: page.gated || page.note != nil ? "" : text,
                 gated: page.gated,
-                note: page.note))
+                note: page.note,
+                failureKind: ResearchEvidenceCore.failureKind(note: page.note, gated: page.gated),
+                requestedURL: requested,
+                updatedAtRaw: page.updatedAtRaw,
+                fetchedAtIsActual: page.fetchedAt != nil))
         }
         document.sources = sources
 

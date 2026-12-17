@@ -684,6 +684,115 @@ do {
           Set([SyncHealth.signedOut, .syncing, .error, .ok].map(\.title)).count == 4)
 }
 
+// ---------- 同步失败分类与逐域重试规则（v0.9.34 B-05） ----------
+
+do {
+    func cls(_ input: SyncFailureCore.Input) -> SyncFailureCore.Classification {
+        SyncFailureCore.classify(input)
+    }
+    let offline = cls(.init(urlErrorCode: URLError.notConnectedToInternet.rawValue))
+    check("失败分类：离线→check-connection 可自动/手动重试",
+          offline.kind == .offline && offline.action == .checkConnection
+            && offline.autoRetry && offline.canRetryNow)
+    let timeout = cls(.init(urlErrorCode: URLError.timedOut.rawValue))
+    check("失败分类：超时→retry", timeout.kind == .timeout && timeout.action == .retry
+            && timeout.canRetryNow)
+    let auth = cls(.init(stage: .auth, httpStatus: 401, isSessionExpired: true))
+    check("失败分类：401/会话过期→auth/sign-in 不可盲重试",
+          auth.kind == .auth && auth.action == .signIn
+            && !auth.autoRetry && !auth.canRetryNow)
+    let decrypt = cls(.init(stage: .decrypt, isVaultUnreadable: true))
+    check("失败分类：密钥不可读→decrypt/reauthorize",
+          decrypt.kind == .decrypt && decrypt.action == .reauthorize && !decrypt.canRetryNow)
+    let rate = cls(.init(httpStatus: 429))
+    check("失败分类：429→rate-limited/wait 可自动重试",
+          rate.kind == .rateLimited && rate.action == .wait && rate.autoRetry)
+    let transient = cls(.init(httpStatus: 503))
+    check("失败分类：5xx→server-transient/retry",
+          transient.kind == .serverTransient && transient.action == .retry && transient.canRetryNow)
+    let rejected = cls(.init(httpStatus: 422))
+    check("失败分类：4xx→rejected 手动可重试但不自动风暴",
+          rejected.kind == .rejected && rejected.action == .retry
+            && !rejected.autoRetry && rejected.canRetryNow)
+    let schema = cls(.init(isDecodingFailure: true))
+    check("失败分类：解码失败→schema/update-server",
+          schema.kind == .schema && schema.action == .updateServer && !schema.canRetryNow)
+    let update = cls(.init(isServerUpdateRequired: true))
+    check("失败分类：服务端需更新→server-update-required",
+          update.kind == .serverUpdateRequired && update.action == .updateServer)
+    let conflict = cls(.init(isConflict: true))
+    check("失败分类：冲突→resolve-conflict",
+          conflict.kind == .conflict && conflict.action == .resolveConflict
+            && !conflict.canRetryNow)
+    let unknown = cls(.init())
+    check("失败分类：未知→legacy-unknown/retry",
+          unknown.kind == .legacyUnknown && unknown.action == .retry && unknown.canRetryNow)
+    // 优先级：密钥不可读压过 401；401 压过解码/服务端更新
+    check("失败分类：decrypt 优先于 auth",
+          cls(.init(httpStatus: 401, isVaultUnreadable: true)).kind == .decrypt)
+    check("失败分类：auth 优先于 schema",
+          cls(.init(httpStatus: 401, isDecodingFailure: true)).kind == .auth)
+    check("失败分类：408/504 视为 timeout",
+          cls(.init(httpStatus: 408)).kind == .timeout
+            && cls(.init(httpStatus: 504)).kind == .timeout)
+    check("失败分类：旧文案保守映射",
+          SyncFailureCore.legacyKind(from: "Server update required") == .serverUpdateRequired
+            && SyncFailureCore.legacyKind(from: "Request timed out") == .timeout
+            && SyncFailureCore.legacyKind(from: "something new") == .legacyUnknown)
+
+    let retryRecord = SyncFailureRecord(
+        kind: .offline, rawMessage: "offline", at: Date(), retryable: true,
+        canRetryNow: true, action: .checkConnection, attempts: 2,
+        nextRetryAt: nil, pendingDirty: true, pendingDeletes: 1)
+    check("逐域重试拒绝：未登录", SyncFailureCore.retryRejection(
+        signedIn: false, enabled: true, syncing: false, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == .notSignedIn)
+    check("逐域重试拒绝：域禁用", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: false, syncing: false, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == .domainDisabled)
+    check("逐域重试拒绝：同步中", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: true, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == .syncBusy)
+    check("逐域重试拒绝：需专属动作不可盲重试", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false,
+        failure: SyncFailureRecord(
+            kind: .auth, rawMessage: "expired", at: Date(), retryable: false,
+            canRetryNow: false, action: .signIn, attempts: 1,
+            nextRetryAt: nil, pendingDirty: false, pendingDeletes: 0),
+        isDirty: false, pendingDeletes: 0) == .retryNotApplicable)
+    check("逐域重试允许：可重试记录", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false, failure: retryRecord,
+        isDirty: true, pendingDeletes: 0) == nil)
+    check("逐域重试允许：无记录但 dirty/待删", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false, failure: nil,
+        isDirty: true, pendingDeletes: 0) == nil
+        && SyncFailureCore.retryRejection(
+            signedIn: true, enabled: true, syncing: false, failure: nil,
+            isDirty: false, pendingDeletes: 2) == nil)
+    check("逐域重试拒绝：无记录且干净", SyncFailureCore.retryRejection(
+        signedIn: true, enabled: true, syncing: false, failure: nil,
+        isDirty: false, pendingDeletes: 0) == .retryNotApplicable)
+
+    let updated = retryRecord.withPending(dirty: false, deletes: 3)
+        .withNextRetry( Date(timeIntervalSince1970: 1234))
+    check("失败记录：派生 pending/nextRetry 不改原值",
+          updated.pendingDirty == false && updated.pendingDeletes == 3
+            && updated.nextRetryAt?.timeIntervalSince1970 == 1234
+            && retryRecord.pendingDirty == true)
+    let json = updated.bridgeJSON()
+    check("失败记录桥 JSON：kind/action/attempts/pending 字段稳定",
+          json["kind"] as? String == "offline"
+            && json["action"] as? String == "check-connection"
+            && json["attempts"] as? Int == 2
+            && json["pendingDeletes"] as? Int == 3)
+    check("同步健康：后台逐域失败也为 error",
+          SyncHealth.derive(signedIn: true, syncing: false, hasError: false,
+                            failedDomains: 1) == .error)
+    check("同步健康：无逐域失败保持 ok",
+          SyncHealth.derive(signedIn: true, syncing: false, hasError: false,
+                            failedDomains: 0) == .ok)
+}
+
 // ---------- 归档历史检索（v0.7.25）----------
 
 do {
@@ -2569,7 +2678,9 @@ func testWhiteboardSpec() {
     check("白板：HTML 表格行", html.contains("<th>列</th>") && html.contains("<td>a</td>"))
     check("白板：HTML image 内联", html.contains("data:image/png;base64,AAAA"))
     check("白板：HTML 空板占位", WhiteboardHTMLExport.document(for: WhiteboardSpec()).contains("白板为空"))
-    check("白板：HTML 表格解析", WhiteboardHTMLExport.markdownTableHTML("| a | b |").contains("<th>a</th><th>b</th>"))
+    check("白板：HTML 表格解析（合法分隔行）",
+          WhiteboardHTMLExport.markdownTableHTML("| a | b |\n| --- | --- |").contains("<th>a</th><th>b</th>"))
+    // （v0.9.34 O-06：无分隔行的管道文本不再误判为表格）
     // flow / mindmap 分支（v0.9.3 件 7-2）：此前都落到 note 段落里显示原始 JSON/文本。
     let flowHTML = WhiteboardHTMLExport.flowHTML(
         #"{"direction":"TB","nodes":[{"id":"a","label":"开始","shape":"start"},{"id":"b","label":"审批"}],"edges":[{"from":"a","to":"b","label":"提交"}]}"#)
@@ -4518,6 +4629,141 @@ func testPageActionPreviewCore() {
     eq("动作预览：未知动作降级", unknown.first?.action, "teleport")
 }
 testPageActionPreviewCore()
+
+// ---------- DPP Studio 只读校验/目标预览 Core（v0.9.34 F-04） ----------
+
+do {
+    func proto(_ json: String) -> DesireProtocol {
+        try! JSONDecoder().decode(DesireProtocol.self, from: Data(json.utf8))
+    }
+    // 非 ops 协议也要拿到结构化诊断（旧实现只校验 name/hosts/pathPrefixes）。
+    let basic = proto("""
+    {"views":{"list":{"item":"", "fields":{},"paging":{}}},
+     "signals":{"ready":""},
+     "actions":[{"name":"go","run":"not-json"},
+                {"name":"go","run":"[]"},
+                {"name":"bad","run":"[{\\\"mystery\\\":1}]"}]}
+    """)
+    let baseReport = DPPStudioValidationCore.validate(
+        protocol: basic, name: "", hosts: [], pathPrefixes: ["no-slash"],
+        downloadErrors: ["bad download"], downloadWarnings: ["warn download"])
+    let codes = Set(baseReport.diagnostics.map(\.code))
+    check("Studio 校验：非 ops 也有视图/字段/信号/动作诊断",
+          !baseReport.valid && codes.contains("view-item-empty")
+            && codes.contains("view-fields-empty") && codes.contains("signal-selector-empty")
+            && codes.contains("action-run-not-array") && codes.contains("action-name-duplicate")
+            && baseReport.warningsCount >= 1,
+          baseReport.diagnostics.map { "\($0.code)@\($0.path)" }.joined(separator: ","))
+    check("Studio 校验：结构/下载规则诊断带路径与 code",
+          codes.contains("adapter-name-empty") && codes.contains("adapter-host-invalid")
+            && codes.contains("path-prefix-invalid") && codes.contains("download-rule-invalid")
+            && codes.contains("download-rule-warning"),
+          baseReport.diagnostics.map(\.code).joined(separator: ","))
+    check("Studio 校验：诊断稳定排序（error 先于 warning，path 字典序）",
+          baseReport.diagnostics.first?.severity == .error
+            && baseReport.diagnostics.last?.severity == .warning
+            && baseReport.errorsCount == baseReport.diagnostics.filter { $0.severity == .error }.count)
+    check("Studio 校验：同 path+code 去重",
+          Set(baseReport.diagnostics.map { "\($0.path)|\($0.code)" }).count == baseReport.diagnostics.count)
+    check("Studio 校验：非法 JSON → protocol-unreadable error",
+          DPPStudioValidationCore.validate(protocol: nil, rawJSONError: "boom", name: "a",
+                                           hosts: ["a.com"], pathPrefixes: []).diagnostics
+            .contains { $0.code == "protocol-unreadable" && $0.path == "protocol" })
+    let good = proto("""
+    {"views":{"list":{"item":".card","fields":{"title":".title","price":".price@data-x","note":"@title"}}},
+     "signals":{"ready":".ready"},
+     "actions":[{"name":"refresh","effects":"local","run":"[{\\\"click\\\":\\\".refresh\\\"}]"}]}
+    """)
+    let goodReport = DPPStudioValidationCore.validate(
+        protocol: good, name: "demo", hosts: ["example.com"], pathPrefixes: ["/jobs"])
+    check("Studio 校验：合法非 ops 协议 valid 且 actionPlan 有脱敏步骤",
+          goodReport.valid && goodReport.actionPlans.count == 1
+            && goodReport.actionPlans[0].name == "refresh"
+            && goodReport.actionPlans[0].steps.first?.action == "click"
+            && goodReport.actionPlans[0].steps.first?.target == ".refresh",
+          goodReport.diagnostics.map { "\($0.code)@\($0.path)" }.joined(separator: ","))
+    check("Studio 校验：字段 @attr 只取属性不算空选择器",
+          goodReport.diagnostics.allSatisfy { $0.code != "field-selector-empty" },
+          goodReport.diagnostics.map(\.code).joined(separator: ","))
+    let ops = proto("""
+    {"profile":"ops","views":{"opsComposer":{"item":".form","fields":{"title":".t"}}},
+     "actions":[{"name":"opsCompose","effects":"outbound","danger":true,"run":"[{\\\"fill\\\":{\\\".t\\\":\\\"x\\\"}}]"},
+                {"name":"opsPublish","effects":"local","run":"[{\\\"click\\\":\\\".publish\\\"}]"}]}
+    """)
+    let opsReport = DPPStudioValidationCore.validate(
+        protocol: ops, name: "ops", hosts: ["example.com"], pathPrefixes: [])
+    let opsCodes = Set(opsReport.diagnostics.map(\.code))
+    check("Studio 校验：ops 安全契约映射稳定 code/path",
+          opsCodes.contains("ops-compose-effect") && opsCodes.contains("ops-compose-danger")
+            && opsCodes.contains("ops-publish-effect")
+            && !opsReport.valid,
+          opsReport.diagnostics.map { "\($0.code)@\($0.path)" }.joined(separator: ","))
+    let decoded = proto("""
+    {"views":{"list":{"item":".card","fields":{"title":".title"}}}, "signals":{"ready":".ready"}}
+    """)
+    let refs = DPPStudioValidationCore.selectors(in: decoded)
+    check("目标选择器：按 path 稳定提取 views/signals",
+          refs.map(\.path) == ["views.list.item", "views.list.fields.title", "signals.ready"],
+          refs.map(\.path).joined(separator: ","))
+    let ref = DPPStudioValidationCore.SelectorRef(path: "views.list.item", role: .viewItem,
+                                                   selector: ".card")
+    let visible = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 1, visibleCount: 1, rect: .init(x: 1, y: 2, width: 3, height: 4), error: nil)
+    let multi = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 3, visibleCount: 2, rect: nil, error: nil)
+    let hidden = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 1, visibleCount: 0, rect: nil, error: nil)
+    let missing = DPPStudioValidationCore.targetResult(
+        ref: ref, count: 0, visibleCount: 0, rect: nil, error: nil)
+    let invalid = DPPStudioValidationCore.targetResult(
+        ref: ref, count: nil, visibleCount: nil, rect: nil, error: "invalid-selector")
+    check("目标状态真值：visible/ambiguous/hidden/missing/invalid",
+          visible.displayState == .visible && multi.displayState == .ambiguous
+            && hidden.displayState == .hidden && missing.displayState == .missing
+            && invalid.displayState == .invalid && visible.status == .found
+            && missing.status == .missing && invalid.status == .invalid)
+    check("目标 JSON 不含页面正文/HTML",
+          !visible.bridgeJSON.values.contains { ($0 as? String)?.contains("<") == true })
+    let explicitBad = DPPStudioValidationCore.normalizeExplicitSelectors(["ok", "   "])
+    check("显式 selectors 校验：空串拒绝", explicitBad.refs.isEmpty && explicitBad.error != nil)
+    let explicitLong = DPPStudioValidationCore.normalizeExplicitSelectors([String(repeating: "a", count: 513)])
+    check("显式 selectors 校验：超长拒绝", explicitLong.refs.isEmpty && explicitLong.error != nil)
+    let explicitControl = DPPStudioValidationCore.normalizeExplicitSelectors(["a\u{01}b"])
+    check("显式 selectors 校验：控制字符拒绝", explicitControl.refs.isEmpty && explicitControl.error != nil)
+    let explicitTooMany = DPPStudioValidationCore.normalizeExplicitSelectors(
+        (0..<65).map { ".x\($0)" })
+    check("显式 selectors 校验：超过 64 条拒绝", explicitTooMany.refs.isEmpty && explicitTooMany.error != nil)
+    let explicitOK = DPPStudioValidationCore.normalizeExplicitSelectors([".a", " .b "])
+    check("显式 selectors 校验：合法通过并 trim",
+          explicitOK.error == nil && explicitOK.refs.map(\.selector) == [".a", ".b"])
+    let fp1 = DPPStudioValidationCore.fingerprint(protocol: good, name: "demo",
+                                                  hosts: ["example.com"], pathPrefixes: ["/jobs"])
+    let fp2 = DPPStudioValidationCore.fingerprint(protocol: good, name: "demo",
+                                                  hosts: ["example.com"], pathPrefixes: ["/other"])
+    check("验证指纹：host/path/协议任一变化即不同", fp1 != fp2)
+    check("预览通过条件：需协议有效+host/path 匹配+view 命中且无 invalid/missing",
+          DPPStudioValidationCore.previewPassed(
+            report: goodReport, hostMatched: true, pathMatched: true,
+            targets: [visible]) == true
+            && DPPStudioValidationCore.previewPassed(
+                report: goodReport, hostMatched: false, pathMatched: true,
+                targets: [visible]) == false)
+    let viewRef = DPPStudioValidationCore.SelectorRef(path: "views.list.item", role: .viewItem,
+                                                      selector: ".card")
+    let viewTarget = DPPStudioValidationCore.targetResult(
+        ref: viewRef, count: 1, visibleCount: 1, rect: nil, error: nil)
+    check("预览通过条件：合法目标集通过",
+          DPPStudioValidationCore.previewPassed(
+            report: goodReport, hostMatched: true, pathMatched: true,
+            targets: [viewTarget]))
+    check("预览通过条件：含 invalid/missing 不通过",
+          !DPPStudioValidationCore.previewPassed(
+            report: goodReport, hostMatched: true, pathMatched: true,
+            targets: [viewTarget, invalid])
+            && !DPPStudioValidationCore.previewPassed(
+                report: goodReport, hostMatched: true, pathMatched: true,
+                targets: [viewTarget, missing]))
+}
 
 func testEventFenceCore() {
     let clean = EventFenceCore.fence(
@@ -14070,8 +14316,8 @@ func testToolboxBatch2Cores() {
     check("MD：链接", linked.contains("<a href=\"https://a.com\">x</a>"))
     // 表格 + 图片（v0.9.3 件 7-3，Markdown 工作台）
     let table = MarkdownHTMLCore.html("| 名称 | 值 |\n| --- | :---: |\n| a | **1** |")
-    check("MD：表格结构", table.contains("<table><thead><tr><th>名称</th><th>值</th></tr></thead>"))
-    check("MD：表格单元格行内样式", table.contains("<td>a</td><td><strong>1</strong></td>"))
+    check("MD：表格结构", table.contains("<table><thead><tr><th>名称</th><th style=\"text-align:center\">值</th></tr></thead>"))
+    check("MD：表格单元格行内样式", table.contains("<td>a</td><td style=\"text-align:center\"><strong>1</strong></td>"))
     check("MD：无表体也合法",
           MarkdownHTMLCore.html("| 只有 | 表头 |\n| --- | --- |")
             .contains("<table><thead>") == true
@@ -32435,6 +32681,3296 @@ func testPromotionPublication() {
     }
 }
 testPromotionPublication()
+// ---------- WorkflowInputsCore 类型化参数（v0.9.30 ③-1）----------
+
+func testWorkflowInputTypedCore() {
+    let number = Workflow.Input(name: "limit", type: "number", minimum: 1, maximum: 100)
+    let boolean = Workflow.Input(name: "enabled", type: "boolean")
+    let choice = Workflow.Input(name: "category", type: "enum", choices: ["news", "research"])
+    let url = Workflow.Input(name: "target", type: "url")
+    let plain = Workflow.Input(name: "q")
+    check("类型输入：五类型声明校验通过",
+          WorkflowInputsCore.validationFailure(inputs: [number, boolean, choice, url, plain], steps: []) == nil
+              && WorkflowInputsCore.effectiveType(of: plain) == "string"
+              && WorkflowInputsCore.effectiveType(of: number) == "number")
+    check("类型输入：未知类型/缺枚举选项/重复选项/空选项/超长选项拒绝",
+          WorkflowInputsCore.validationFailure(inputs: [Workflow.Input(name: "a", type: "json")], steps: [])
+              == .unsupportedInputType("a")
+              && WorkflowInputsCore.validationFailure(inputs: [Workflow.Input(name: "a", type: "enum")], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum", choices: ["x", "x"])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum", choices: ["x", " "])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum",
+                                            choices: [String(repeating: "x", count: 101)])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "string", choices: ["x"])], steps: [])
+              == .invalidChoices("a")
+              && WorkflowInputsCore.validationFailure(
+                    inputs: [Workflow.Input(name: "a", type: "enum",
+                                            choices: (0..<33).map { "c\($0)" })], steps: [])
+              == .invalidChoices("a"))
+    check("类型输入：范围只适用 number，非法范围拒绝",
+          WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", type: "number", minimum: 5, maximum: 3)], steps: [])
+            == .invalidRange("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", type: "number", minimum: .nan)], steps: [])
+            == .invalidRange("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", type: "string", minimum: 1)], steps: [])
+            == .invalidRange("a"))
+    check("类型输入：默认值必须匹配类型（number/bool/enum/url；string 空串允许）",
+          WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "abc", type: "number")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "", type: "number")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "101", type: "number",
+                                    maximum: 100)], steps: []) == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "yes", type: "boolean")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "y", type: "enum", choices: ["x"])], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "ftp://x", type: "url")], steps: [])
+            == .invalidDefaultValue("a")
+          && WorkflowInputsCore.validationFailure(
+            inputs: [Workflow.Input(name: "a", defaultValue: "", type: "string")], steps: []) == nil)
+
+    let resolved = WorkflowInputsCore.resolveInputs(
+        inputs: [Workflow.Input(name: "n", type: "number", minimum: 1, maximum: 100),
+                 Workflow.Input(name: "b", type: "boolean"),
+                 Workflow.Input(name: "e", type: "enum", choices: ["news", "research"]),
+                 Workflow.Input(name: "u", type: "url"),
+                 Workflow.Input(name: "s")],
+        provided: ["n": " 42 ", "b": " TRUE ", "e": "news",
+                   "u": " https://example.com/a?x=1 ", "s": "  keep  "])
+    if case .success(let values) = resolved {
+        check("类型输入：五类型解析/规范化/string 原样",
+              values == ["n": "42", "b": "true", "e": "news",
+                         "u": "https://example.com/a?x=1", "s": "  keep  "])
+    } else { check("类型输入：五类型解析/规范化/string 原样", false) }
+    let badNumberValues = ["01", "+1", ".5", "1.", "1e3", "NaN", "Infinity", "1,000", "--1", "- 1"]
+    check("类型输入：非法数字文法全部拒绝",
+          badNumberValues.allSatisfy {
+              WorkflowInputsCore.validateValue($0, input: number) == .failure(.invalidNumber("limit"))
+          })
+    check("类型输入：数字边界/范围（1 与 100 通过，0/101 拒绝，大整数按十进制比较）",
+          WorkflowInputsCore.validateValue("1", input: number) == .success("1")
+          && WorkflowInputsCore.validateValue("100", input: number) == .success("100")
+          && WorkflowInputsCore.validateValue("0", input: number) == .failure(.outOfRange("limit"))
+          && WorkflowInputsCore.validateValue("101", input: number) == .failure(.outOfRange("limit"))
+          && WorkflowInputsCore.validateValue("-0", input: Workflow.Input(name: "z", type: "number")) == .success("-0")
+          && WorkflowInputsCore.validateValue(
+                "123456789012345678901234567890",
+                input: Workflow.Input(name: "big", type: "number", minimum: 1)) == .success("123456789012345678901234567890"))
+    check("类型输入：boolean 只接受 true/false（大小写/空白归一）",
+          WorkflowInputsCore.validateValue(" false ", input: boolean) == .success("false")
+          && WorkflowInputsCore.validateValue("1", input: boolean) == .failure(.invalidBoolean("enabled"))
+          && WorkflowInputsCore.validateValue("yes", input: boolean) == .failure(.invalidBoolean("enabled")))
+    check("类型输入：enum 精确匹配不裁空白",
+          WorkflowInputsCore.validateValue("news", input: choice) == .success("news")
+          && WorkflowInputsCore.validateValue(" News ", input: choice) == .failure(.invalidEnum("category")))
+    check("类型输入：URL 绝对 http/https、无 userinfo、不补 scheme",
+          WorkflowInputsCore.validateValue(" http://localhost:8080/a ", input: url)
+              == .success("http://localhost:8080/a")
+          && WorkflowInputsCore.validateValue("ftp://example.com", input: url) == .failure(.invalidURL("target"))
+          && WorkflowInputsCore.validateValue("https://u:p@example.com", input: url)
+              == .failure(.invalidURL("target"))
+          && WorkflowInputsCore.validateValue("example.com", input: url) == .failure(.invalidURL("target")))
+    check("类型输入：false/0 有效，可选空值保留空串，必填空值拒绝",
+          WorkflowInputsCore.resolveInputs(
+            inputs: [Workflow.Input(name: "b", required: true, type: "boolean"),
+                     Workflow.Input(name: "z", required: true, type: "number")],
+            provided: ["b": "false", "z": "0"])
+            == .success(["b": "false", "z": "0"])
+          && WorkflowInputsCore.resolveInputs(
+                inputs: [Workflow.Input(name: "b", type: "boolean"),
+                         Workflow.Input(name: "z", type: "number")],
+                provided: [:]) == .success(["b": "", "z": ""])
+          && WorkflowInputsCore.resolveInputs(
+                inputs: [Workflow.Input(name: "u", required: true, type: "url")], provided: [:])
+                == .failure(.missingRequiredInput("u")))
+
+    // Webhook typed 规则 + 旧 string 标量兼容。
+    let hookWorkflow = Workflow(name: "typed", host: "example.com", startURL: "https://example.com",
+                                steps: [Workflow.Step(kind: .waitFor, selectors: ["body"])],
+                                inputs: [Workflow.Input(name: "limit", type: "number"),
+                                         Workflow.Input(name: "enabled", type: "boolean"),
+                                         Workflow.Input(name: "legacy")])
+    func payload(_ raw: String) -> Result<[String: String], WorkflowWebhookCore.PayloadFailure> {
+        WorkflowWebhookCore.decodePayload(Data(raw.utf8), workflow: hookWorkflow)
+    }
+    check("类型输入 Webhook：typed number/boolean 接受字符串与 JSON bool",
+          payload(#"{"limit":"30","enabled":false}"#) == .success(["limit": "30", "enabled": "false", "legacy": ""])
+          && payload(#"{"limit":" 7 ","enabled":"true","legacy":5}"#)
+              == .success(["limit": "7", "enabled": "true", "legacy": "5"]))
+    if case .failure(let failure) = payload(#"{"limit":30}"#) {
+        check("类型输入 Webhook：typed number 收到 JSON number 明确拒绝",
+              failure.message.contains("numeric-input-requires-string")
+                  && failure.message.contains("limit"), failure.message)
+    } else { check("类型输入 Webhook：typed number 收到 JSON number 明确拒绝", false) }
+    if case .failure(let failure) = payload(#"{"limit":"abc"}"#) {
+        check("类型输入 Webhook：非法 typed 值错误带错误码/字段名不回显值",
+              failure.message.contains("invalid-number") && failure.message.contains("limit")
+                  && !failure.message.contains("abc"), failure.message)
+    } else { check("类型输入 Webhook：非法 typed 值错误带错误码/字段名不回显值", false) }
+
+    // 旧 JSON 兼容 + 新字段往返。
+    let oldInput = #"{"name":"order","defaultValue":"A","required":true}"#
+    if let data = oldInput.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(Workflow.Input.self, from: data) {
+        check("类型输入：旧 Input 缺类型字段解码为 nil=string",
+              decoded.type == nil && decoded.choices == nil
+                  && decoded.minimum == nil && decoded.maximum == nil)
+    } else { check("类型输入：旧 Input 缺类型字段解码为 nil=string", false) }
+    if let data = try? JSONEncoder().encode(number),
+       let back = try? JSONDecoder().decode(Workflow.Input.self, from: data) {
+        check("类型输入：新声明字段编解码往返",
+              back.type == "number" && back.minimum == 1 && back.maximum == 100)
+    } else { check("类型输入：新声明字段编解码往返", false) }
+}
+// ---------- WorkflowWebhookSigningCore / 凭据模型（v0.9.30 ④-1）----------
+
+func testWorkflowWebhookSigningCore() {
+    let oldWebhookJSON = #"{"token":"0123456789abcdef0123456789abcdef","enabled":true}"#
+    if let data = oldWebhookJSON.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(Workflow.Webhook.self, from: data) {
+        check("签名模型：旧 Webhook JSON 缺签名键解码为 nil（token-only）",
+              decoded.token == "0123456789abcdef0123456789abcdef" && decoded.enabled
+                  && decoded.signingEnabled == nil && decoded.requireTimestamp == nil
+                  && decoded.secretRef == nil && decoded.previousSecretExpiresAt == nil)
+    } else { check("签名模型：旧 Webhook JSON 缺签名键解码为 nil（token-only）", false) }
+    let expiry = Date(timeIntervalSince1970: 1_700_090_000)
+    let newWebhook = Workflow.Webhook(token: "0123456789abcdef0123456789abcdef",
+                                      enabled: true, signingEnabled: true,
+                                      requireTimestamp: true, secretRef: "abcdef0123456789abcdef0123456789",
+                                      previousSecretExpiresAt: expiry)
+    if let data = try? JSONEncoder().encode(newWebhook),
+       let back = try? JSONDecoder().decode(Workflow.Webhook.self, from: data) {
+        check("签名模型：Webhook 新字段编解码往返",
+              back == newWebhook && back.secretRef == newWebhook.secretRef
+                  && back.previousSecretExpiresAt == expiry)
+    } else { check("签名模型：Webhook 新字段编解码往返", false) }
+
+    if let data = #"{"current":"aa"}"#.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(WorkflowWebhookSecret.self, from: data) {
+        check("签名模型：vault 密钥记录缺 optional 字段可解码", decoded.current == "aa"
+              && decoded.previous == nil && decoded.previousExpiresAt == nil)
+    } else { check("签名模型：vault 密钥记录缺 optional 字段可解码", false) }
+    let secretRecord = WorkflowWebhookSecret(current: "aa", previous: "bb", previousExpiresAt: expiry)
+    if let data = try? JSONEncoder().encode(secretRecord),
+       let back = try? JSONDecoder().decode(WorkflowWebhookSecret.self, from: data) {
+        check("签名模型：vault 密钥记录往返", back == secretRecord)
+    } else { check("签名模型：vault 密钥记录往返", false) }
+
+    if let data = #"{"aiKeys":{"a":"k"},"aiChecked":["a"]}"#.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(AppSecrets.self, from: data) {
+        check("签名模型：旧 AppSecrets 缺 workflowWebhookKeys 无损",
+              decoded.aiKeys["a"] == "k" && decoded.aiChecked.contains("a")
+                  && decoded.workflowWebhookKeys == nil && decoded.sync.isEmpty && !decoded.isEmpty)
+    } else { check("签名模型：旧 AppSecrets 缺 workflowWebhookKeys 无损", false) }
+    var secrets = AppSecrets()
+    secrets.workflowWebhookKeys = ["ref": WorkflowWebhookSecret(current: "aa")]
+    if let data = try? JSONEncoder().encode(secrets),
+       let back = try? JSONDecoder().decode(AppSecrets.self, from: data) {
+        check("签名模型：AppSecrets 仅工作流密钥也非空且往返保留",
+              !secrets.isEmpty && back.aiKeys == secrets.aiKeys
+                  && back.workflowWebhookKeys?["ref"] == secrets.workflowWebhookKeys?["ref"])
+    } else { check("签名模型：AppSecrets 仅工作流密钥也非空且往返保留", false) }
+    if let data = try? JSONEncoder().encode(AppSecrets()),
+       let text = String(data: data, encoding: .utf8) {
+        check("签名模型：空 AppSecrets 不写 workflowWebhookKeys 键",
+              !text.contains("workflowWebhookKeys"))
+    } else { check("签名模型：空 AppSecrets 不写 workflowWebhookKeys 键", false) }
+
+    let ref = WorkflowWebhookSigningCore.newSecretRef()
+    check("签名核心：生成 ref 为 32 位 hex 且可规范化",
+          ref.count == 32 && WorkflowWebhookSigningCore.normalizedSecretRef(ref) == ref
+              && WorkflowWebhookSigningCore.normalizedSecretRef("  " + ref.uppercased() + " ") == ref
+              && WorkflowWebhookSigningCore.normalizedSecretRef("short") == nil
+              && WorkflowWebhookSigningCore.normalizedSecretRef(String(repeating: "g", count: 32)) == nil)
+    check("签名核心：宽限小时默认 24、限制 0…168",
+          WorkflowWebhookSigningCore.clampedGraceHours(nil) == 24
+              && WorkflowWebhookSigningCore.clampedGraceHours(-5) == 0
+              && WorkflowWebhookSigningCore.clampedGraceHours(200) == 168
+              && WorkflowWebhookSigningCore.clampedGraceHours(12) == 12)
+
+    let secretA = WebhookSignatureCore.newSecret()
+    let secretB = WebhookSignatureCore.newSecret()
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let nowInt = Int(now.timeIntervalSince1970)
+    let body = Data(#"{"order":"WEB-1"}"#.utf8)
+    let keys = [ref: WorkflowWebhookSecret(current: secretA, previous: secretB,
+                                           previousExpiresAt: now.addingTimeInterval(3600))]
+    let signedWebhook = Workflow.Webhook(token: "0123456789abcdef0123456789abcdef",
+                                         enabled: true, signingEnabled: true,
+                                         requireTimestamp: nil, secretRef: ref,
+                                         previousSecretExpiresAt: now.addingTimeInterval(3600))
+    let unsignedSnapshot = WorkflowWebhookSigningCore.status(for: nil, keys: nil, now: now)
+    check("签名状态：未签名 = token 模式且无密钥",
+          unsignedSnapshot.signingEnabled == false && unsignedSnapshot.authMode == "token"
+              && unsignedSnapshot.secretState == "none" && unsignedSnapshot.secretHint == nil
+              && unsignedSnapshot.previousActive == false)
+    let signedSnapshot = WorkflowWebhookSigningCore.status(for: signedWebhook, keys: keys, now: now)
+    check("签名状态：开启签名有当前+宽限旧密钥（默认要求时间戳）",
+          signedSnapshot.signingEnabled && signedSnapshot.authMode == "signature"
+              && signedSnapshot.requireTimestamp && signedSnapshot.secretState == "current"
+              && signedSnapshot.secretHint == secretA.suffix(4).description
+              && signedSnapshot.previousSecretHint == secretB.suffix(4).description
+              && signedSnapshot.previousActive && signedSnapshot.previousSecretExpiresAt != nil)
+    let expiredStatus = WorkflowWebhookSigningCore.status(
+        for: signedWebhook, keys: keys, now: now.addingTimeInterval(7200))
+    check("签名状态：旧密钥过期后不再显示宽限",
+          expiredStatus.previousActive == false && expiredStatus.previousSecretHint == nil
+              && expiredStatus.secretState == "current")
+    var missingRefWebhook = signedWebhook
+    missingRefWebhook.secretRef = nil
+    let missingRefStatus = WorkflowWebhookSigningCore.status(for: missingRefWebhook, keys: keys, now: now)
+    let missingKeyStatus = WorkflowWebhookSigningCore.status(
+        for: signedWebhook, keys: ["other": WorkflowWebhookSecret(current: secretA)], now: now)
+    check("签名状态：开启签名但缺引用/缺记录 = credentialsUnavailable，不降级 token",
+          missingRefStatus.authMode == "credentialsUnavailable"
+              && missingRefStatus.secretState == "unavailable" && missingKeyStatus.authMode == "credentialsUnavailable"
+              && missingKeyStatus.secretState == "unavailable")
+    var corruptKeys = keys
+    corruptKeys[ref] = WorkflowWebhookSecret(current: "not-hex")
+    check("签名状态：vault 记录损坏按凭据不可用处理",
+          WorkflowWebhookSigningCore.status(for: signedWebhook, keys: corruptKeys, now: now).authMode
+              == "credentialsUnavailable")
+
+    // 验签真值表。
+    let sigA = WebhookSignatureCore.signature(timestamp: nowInt, body: body, secret: secretA)
+    let sigB = WebhookSignatureCore.signature(timestamp: nowInt, body: body, secret: secretB)
+    check("签名验签：未开启签名 = unsigned（带任意头也不验签）",
+          WorkflowWebhookSigningCore.verify(webhook: nil, keys: keys, rawBody: body,
+                                            signatureHeader: "bad", timestampHeader: "bad", now: now) == .unsigned
+              && WorkflowWebhookSigningCore.verify(
+                    webhook: Workflow.Webhook(token: "0123456789abcdef0123456789abcdef", enabled: true),
+                    keys: keys, rawBody: body, signatureHeader: nil, timestampHeader: nil,
+                    now: now) == .unsigned)
+    check("签名验签：开启签名但引用缺失/记录缺失/记录损坏 = credentialsUnavailable",
+          WorkflowWebhookSigningCore.verify(webhook: missingRefWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigA, timestampHeader: String(nowInt), now: now)
+              == .credentialsUnavailable
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: [:], rawBody: body,
+                                                   signatureHeader: sigA, timestampHeader: String(nowInt),
+                                                   now: now) == .credentialsUnavailable
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: corruptKeys, rawBody: body,
+                                                   signatureHeader: sigA, timestampHeader: String(nowInt),
+                                                   now: now) == .credentialsUnavailable)
+    check("签名验签：当前密钥+时间戳通过，标记非旧密钥",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigA, timestampHeader: String(nowInt),
+                                            now: now)
+              == .valid(.init(timestamp: nowInt, signature: sigA, previousUsed: false)))
+    check("签名验签：缺/非法/过期/未来时间戳分别给原因码",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigA, timestampHeader: nil, now: now)
+              == .rejected(reason: "missing-timestamp")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: sigA, timestampHeader: "abc", now: now)
+              == .rejected(reason: "invalid-timestamp")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: WebhookSignatureCore.signature(timestamp: nowInt - 301, body: body, secret: secretA),
+                                                   timestampHeader: String(nowInt - 301), now: now)
+              == .rejected(reason: "stale-timestamp")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: WebhookSignatureCore.signature(timestamp: nowInt + 301, body: body, secret: secretA),
+                                                   timestampHeader: String(nowInt + 301), now: now)
+              == .rejected(reason: "stale-timestamp"))
+    check("签名验签：缺签名/错签名/错 body 分别拒绝",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: nil, timestampHeader: String(nowInt), now: now)
+              == .rejected(reason: "missing-signature")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: "sha256=" + String(repeating: "0", count: 64),
+                                                   timestampHeader: String(nowInt), now: now)
+              == .rejected(reason: "invalid-signature")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys,
+                                                   rawBody: Data("{}".utf8),
+                                                   signatureHeader: sigA, timestampHeader: String(nowInt),
+                                                   now: now) == .rejected(reason: "invalid-signature"))
+    check("签名验签：宽限内上一代密钥可用并标记 previousUsed",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigB, timestampHeader: String(nowInt),
+                                            now: now)
+              == .valid(.init(timestamp: nowInt, signature: sigB, previousUsed: true)))
+    let afterGraceInt = nowInt + 3601
+    let sigBFresh = WebhookSignatureCore.signature(timestamp: afterGraceInt, body: body, secret: secretB)
+    check("签名验签：宽限过期/retire 后上一代密钥立即拒绝",
+          WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigBFresh,
+                                            timestampHeader: String(afterGraceInt),
+                                            now: Date(timeIntervalSince1970: Double(afterGraceInt)))
+              == .rejected(reason: "invalid-signature")
+              && WorkflowWebhookSigningCore.verify(webhook: signedWebhook, keys: keys, rawBody: body,
+                                                   signatureHeader: sigBFresh,
+                                                   timestampHeader: String(afterGraceInt),
+                                                   now: Date(timeIntervalSince1970: Double(afterGraceInt) + 10))
+              == .rejected(reason: "invalid-signature"))
+    var retiredWebhook = signedWebhook
+    retiredWebhook.previousSecretExpiresAt = nil
+    check("签名验签：retire 清到期后即使 vault 仍有 previous 也不接受",
+          WorkflowWebhookSigningCore.verify(webhook: retiredWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: sigB, timestampHeader: String(nowInt),
+                                            now: now) == .rejected(reason: "invalid-signature"))
+    var noTimestampWebhook = signedWebhook
+    noTimestampWebhook.requireTimestamp = false
+    let bodyOnlySig = WebhookSignatureCore.signature(body: body, secret: secretA)
+    check("签名验签：requireTimestamp=false 接受 body-only 且不产生时间戳重放键",
+          WorkflowWebhookSigningCore.verify(webhook: noTimestampWebhook, keys: keys, rawBody: body,
+                                            signatureHeader: bodyOnlySig, timestampHeader: nil, now: now)
+              == .valid(.init(timestamp: nil, signature: bodyOnlySig, previousUsed: false)))
+
+    // 重放缓存 contains / 身份隔离 / 清理。
+    var replayGuard = ReplayGuard()
+    let workflowID = UUID()
+    let otherWorkflowID = UUID()
+    check("重放缓存：accept 前 contains=false，接受后窗口内=true",
+          !replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.accept(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && !replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA,
+                                       now: nowInt + WebhookSignatureCore.replayWindowSeconds))
+    check("重放缓存：按身份隔离（另一工作流/任务 ID 不受影响）",
+          replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && !replayGuard.contains(taskID: otherWorkflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.accept(taskID: otherWorkflowID, timestamp: nowInt, signature: sigA, now: nowInt))
+    replayGuard.removeEntries(taskID: workflowID)
+    check("重放缓存：删除工作流只清该身份条目",
+          !replayGuard.contains(taskID: workflowID, timestamp: nowInt, signature: sigA, now: nowInt)
+              && replayGuard.contains(taskID: otherWorkflowID, timestamp: nowInt, signature: sigA, now: nowInt))
+
+    // 导出/导入/复制清洗。
+    let originalToken = signedWebhook.token
+    let exported = WorkflowWebhookSigningCore.sanitizedForExport(
+        Workflow(name: "signed", host: "example.com", startURL: "https://example.com", steps: [],
+                 webhook: signedWebhook))
+    let importable = WorkflowWebhookSigningCore.sanitizedForImport(exported)
+    check("签名清洗：导出剥离 token/secretRef/旧密钥到期并关闭监听",
+          exported.webhook?.token == "" && exported.webhook?.enabled == false
+              && exported.webhook?.secretRef == nil && exported.webhook?.previousSecretExpiresAt == nil
+              && exported.webhook?.signingEnabled == true && exported.webhook?.requireTimestamp == nil)
+    check("签名清洗：导入重生成 token、关闭监听、保留非秘密签名标记且无悬空引用",
+          importable.webhook?.token != "" && importable.webhook?.token != originalToken
+              && WorkflowWebhookCore.normalizedToken(importable.webhook?.token) != nil
+              && importable.webhook?.enabled == false && importable.webhook?.secretRef == nil
+              && importable.webhook?.previousSecretExpiresAt == nil
+              && importable.webhook?.signingEnabled == true)
+    let copied = WorkflowWebhookSigningCore.duplicateCopy(of: importable, name: "copy")
+    check("签名清洗：复制工作流不共享 secretRef/token 且新 ID",
+          copied.id != importable.id && copied.webhook?.secretRef == nil
+              && copied.webhook?.enabled == false && copied.webhook?.token != importable.webhook?.token)
+    let unsignedExport = WorkflowWebhookSigningCore.sanitizedForExport(
+        Workflow(name: "old", host: "example.com", startURL: "https://example.com", steps: [],
+                 webhook: Workflow.Webhook(token: originalToken, enabled: true)))
+    check("签名清洗：旧未签名 hook 导出关闭监听、token 剥离且无签名标记",
+          unsignedExport.webhook?.enabled == false && unsignedExport.webhook?.token == ""
+              && unsignedExport.webhook?.signingEnabled == nil
+              && unsignedExport.webhook?.requireTimestamp == nil)
+    let sampleSigned = WorkflowWebhookSigningCore.sampleScript(signingEnabled: true, requireTimestamp: true)
+    let sampleNoTs = WorkflowWebhookSigningCore.sampleScript(signingEnabled: true, requireTimestamp: false)
+    let sampleUnsigned = WorkflowWebhookSigningCore.sampleScript(signingEnabled: false, requireTimestamp: false)
+    check("签名示例：只含环境变量占位符与签名头，绝不含真实 token/密钥/签名",
+          sampleSigned.contains("$DESIRE_WORKFLOW_URL")
+              && sampleSigned.contains("$DESIRE_WORKFLOW_SECRET")
+              && sampleSigned.contains("X-Desire-Timestamp")
+              && sampleSigned.contains("X-Desire-Signature-256")
+              && sampleSigned.contains("openssl dgst -sha256 -hmac")
+              && sampleNoTs.contains("X-Desire-Signature-256")
+              && !sampleNoTs.contains("X-Desire-Timestamp")
+              && !sampleUnsigned.contains("$DESIRE_WORKFLOW_SECRET")
+              && ![sampleSigned, sampleNoTs, sampleUnsigned].contains(where: {
+                  $0.contains(originalToken) || $0.contains(secretA) || $0.contains(sigA)
+              }))
+}
+testWorkflowWebhookSigningCore()
+
+// ---------- FilterListManifestCore（v0.9.30 ①-1）----------
+
+func testFilterListManifestCore() {
+    // 编解码/版本/结构/上限
+    let manifest = FilterListManifestCore.Manifest(
+        schemaVersion: 1,
+        subscriptions: [
+            .init(name: "A", url: "https://example.com/a.txt", enabled: true),
+            .init(name: "B", url: "https://example.com/b.txt", enabled: false),
+        ])
+    if let data = FilterListManifestCore.encode(manifest) {
+        check("清单核心：schemaVersion=1 编解码往返", FilterListManifestCore.parse(data) == .success(manifest))
+        if let text = String(data: data, encoding: .utf8) {
+            check("清单核心：JSON 只有版本与订阅字段（无本机 id/缓存/时间）",
+                  text.contains("schemaVersion") && text.contains("subscriptions")
+                      && !text.contains("lastUpdated") && !text.contains("ruleCount")
+                      && !text.contains("custom-"))
+        }
+    } else { check("清单核心：schemaVersion=1 编解码往返", false) }
+    check("清单核心：畸形 JSON/错误版本/结构错误整份拒绝",
+          FilterListManifestCore.parse(Data("not-json".utf8)) == .failure(.invalidJSON)
+              && FilterListManifestCore.parse(Data(#"{"schemaVersion":2,"subscriptions":[]}"#.utf8))
+                  == .failure(.unsupportedVersion(2))
+              && FilterListManifestCore.parse(Data(#"{"schemaVersion":1}"#.utf8))
+                  == .failure(.invalidStructure)
+              && FilterListManifestCore.parse(Data(#"{"schemaVersion":1,"subscriptions":{}}"#.utf8))
+                  == .failure(.invalidStructure))
+    let tooMany = [String](repeating: #"{"name":"A","url":"https://e.com/a","enabled":true}"#, count: 101)
+        .joined(separator: ",")
+    check("清单核心：超过 100 条整份拒绝",
+          FilterListManifestCore.parse(Data("{\"schemaVersion\":1,\"subscriptions\":[\(tooMany)]}".utf8))
+              == .failure(.tooManySubscriptions(101)))
+    check("清单核心：超过 256KB 整份拒绝",
+          FilterListManifestCore.parse(Data(repeating: 65, count: 256 * 1024 + 1))
+              == .failure(.tooManyBytes))
+
+    // URL 规范化去重语义
+    let upper = FilterListManifestCore.normalizedURLKey(
+        "  HTTPS://Example.COM:443/Path/File.txt?b=2&a=1#frag  ")
+    check("清单核心：规范化统一 scheme/host 小写、去默认端口与 fragment，保留 path/query 原样",
+          upper == "https://example.com/Path/File.txt?b=2&a=1")
+    check("清单核心：非默认端口保留、path 大小写/尾斜线/query 顺序不合并",
+          FilterListManifestCore.normalizedURLKey("http://example.com:8080/a") == "http://example.com:8080/a"
+              && FilterListManifestCore.normalizedURLKey("https://example.com/Path/")
+                  != FilterListManifestCore.normalizedURLKey("https://example.com/path")
+              && FilterListManifestCore.normalizedURLKey("https://example.com/a?b=2&a=1")
+                  != FilterListManifestCore.normalizedURLKey("https://example.com/a?a=1&b=2"))
+    check("清单核心：ftp/相对地址/userinfo 拒绝",
+          FilterListManifestCore.normalizedURLKey("ftp://example.com/a") == nil
+              && FilterListManifestCore.normalizedURLKey("example.com/a") == nil
+              && FilterListManifestCore.normalizedURLKey("https://u:p@example.com/a") == nil)
+
+    // 预览分类
+    let entries: [FilterListManifestCore.Entry] = [
+        .init(name: "New A", url: "https://example.com/new.txt", enabled: true),
+        .init(name: "Same Name", url: "https://example.com/other.txt", enabled: false),
+        .init(name: "Duplicate of existing", url: "HTTPS://EXISTING.COM:443/rules.txt#x", enabled: true),
+        .init(name: "New B", url: "https://example.com/new.txt#again", enabled: true),
+        .init(name: "Bad Name", url: "https://example.com/x", enabled: true),
+        .init(name: "Bad URL", url: "ftp://example.com/x", enabled: true),
+        .init(name: "Creds URL", url: "https://u:p@example.com/x", enabled: true),
+    ]
+    var badNameEntries = entries
+    badNameEntries[4].name = "   "
+    let plan = FilterListManifestCore.plan(entries: badNameEntries,
+                                           existing: [.init(name: "Existing",
+                                                            normalizedURL: "https://existing.com/rules.txt")])
+    check("清单核心：分类 new/已有/文件内重复/无效（含重名不同 URL 可新增）",
+          plan.entries.count == 7
+              && plan.entries[0].classification == .new && plan.entries[0].selectable
+              && plan.entries[0].entryID == "0"
+              && plan.entries[1].classification == .new
+              && plan.entries[2].classification == .duplicateExisting
+              && plan.entries[2].existingName == "Existing"
+              && !plan.entries[2].selectable
+              && plan.entries[3].classification == .duplicateInFile
+              && plan.entries[3].code == "duplicate-in-file"
+              && plan.entries[4].classification == .invalid
+              && plan.entries[4].code == "invalid-name"
+              && plan.entries[5].code == "invalid-url"
+              && plan.entries[6].code == "credentials-forbidden"
+              && plan.newCount == 2 && plan.duplicateExistingCount == 1
+              && plan.duplicateInFileCount == 1 && plan.invalidCount == 3
+              && plan.selectableIDs == ["0", "1"])
+    let selectedAll = FilterListManifestCore.selectedNewEntries(
+        plan: plan, selectedIDs: ["1", "0"])
+    if case .success(let chosen) = selectedAll {
+        check("清单核心：选择校验按原计划顺序产出且只接受 new",
+              chosen.map(\.entryID) == ["0", "1"]
+                  && chosen.map(\.name) == ["New A", "Same Name"]
+                  && chosen[0].sourceEnabled && !chosen[1].sourceEnabled)
+    } else { check("清单核心：选择校验按原计划顺序产出且只接受 new", false) }
+    check("清单核心：空选择/未知项/非可选/混合非法整批拒绝",
+          FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: []) == .failure(.noSelection)
+              && FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: ["99"])
+                  == .failure(.unknownEntry("99"))
+              && FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: ["2"])
+                  == .failure(.notSelectable("2"))
+              && FilterListManifestCore.selectedNewEntries(plan: plan, selectedIDs: ["0", "4"])
+                  == .failure(.notSelectable("4")))
+    let digest1 = FilterListManifestCore.digest(entries: entries)
+    var changedEntries = entries
+    changedEntries[0].name = "Changed"
+    check("清单核心：内容摘要稳定且随名称/URL/开关变化",
+          digest1 == FilterListManifestCore.digest(entries: entries)
+              && digest1 != FilterListManifestCore.digest(entries: changedEntries)
+              && digest1.count == 16)
+
+    // 事务恢复：只补齐本次记录的 ID 集合
+    func makeDef(_ id: String, name: String = "Imported") -> FilterListCore.CustomDefinition {
+        FilterListCore.CustomDefinition(id: id, name: name, kind: .url,
+                                        url: "https://example.com/\(id).txt")
+    }
+    let idA = "custom-" + String(repeating: "a", count: 32)
+    let idB = "custom-" + String(repeating: "b", count: 32)
+    let existingDef = makeDef("custom-" + String(repeating: "c", count: 32), name: "Existing")
+    let tx = FilterListManifestCore.TransactionRecord(
+        ids: [idA, idB, "bad-id"], definitions: [makeDef(idA), makeDef(idB)],
+        enabled: [idA: true, idB: false],
+        backupDefinitions: [existingDef], backupEnabled: [existingDef.id: false])
+    let recovery = FilterListManifestCore.recover(
+        record: tx, existingDefinitions: [existingDef],
+        existingMetaIDs: [existingDef.id, idB])
+    check("清单核心：恢复只补齐记录内缺失的定义并按已存 meta 不覆盖",
+          recovery.changed
+              && recovery.definitions.map(\.id) == [existingDef.id, idA, idB]
+              && recovery.restoreEnabled == [idA: true]
+              && !recovery.restoreEnabled.keys.contains(idB)
+              && !recovery.definitions.contains(where: { $0.id == "bad-id" }))
+    let recoveryNoop = FilterListManifestCore.recover(
+        record: tx, existingDefinitions: [existingDef, makeDef(idA), makeDef(idB)],
+        existingMetaIDs: [existingDef.id, idA, idB])
+    check("清单核心：定义与 meta 都已落盘时恢复不改写不动其它条目",
+          !recoveryNoop.changed && recoveryNoop.restoreEnabled.isEmpty
+              && recoveryNoop.definitions.map(\.id) == [existingDef.id, idA, idB])
+}
+testFilterListManifestCore()
+
+// ---------- ApprovalPolicyTransferCore（v0.9.30 ②-1）----------
+
+func testApprovalPolicyTransferCore() {
+    check("策略迁移：严格 host 校验接受裸域名/IP，拒绝 scheme/port/path/通配符/空点/userinfo",
+          ApprovalPolicyTransferCore.normalizedTransferHost("Example.COM.") == "example.com"
+              && ApprovalPolicyTransferCore.normalizedTransferHost("127.0.0.1") == "127.0.0.1"
+              && ApprovalPolicyTransferCore.normalizedTransferHost("localhost") == "localhost"
+              && ApprovalPolicyTransferCore.normalizedTransferHost(".") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("...") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost(".example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("a..b.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("https://example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("example.com:443") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("example.com/path") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("*.example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("u@example.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("999.1.1.1") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("bad_host.com") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost("") == nil
+              && ApprovalPolicyTransferCore.normalizedTransferHost(nil) == nil)
+
+    let exportRules = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "B.example.", decision: .deny),
+        ApprovalPolicy(toolName: "executeJS", host: "a.example", decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "bad host/path", decision: .deny),
+    ]
+    let exported = ApprovalPolicyTransferCore.exportManifest(from: exportRules)
+    if let data = ApprovalPolicyTransferCore.encode(exported),
+       let text = String(data: data, encoding: .utf8) {
+        check("策略迁移：导出仅 host 规则排序稳定且不含 id/时间/全局字段",
+              exported.rules.map(\.host) == ["a.example", "b.example"]
+                  && exported.rules.map(\.toolName) == ["executeJS", "click"]
+                  && exported.rules.map(\.decision) == ["allow", "deny"]
+                  && !text.contains("createdAt") && !text.contains("suspendedDecision")
+                  && !text.contains("\"id\"") && text.contains("schemaVersion"))
+        check("策略迁移：导出清单解析往返", ApprovalPolicyTransferCore.parse(data) == .success(exported))
+    } else { check("策略迁移：导出清单解析往返", false) }
+    let manyRules = [String](repeating: #"{"toolName":"click","host":"a.example","decision":"deny"}"#,
+                             count: 501).joined(separator: ",")
+    check("策略迁移：版本/结构/畸形/超过 500 条/超过 512KB 整份拒绝",
+          ApprovalPolicyTransferCore.parse(Data("not-json".utf8)) == .failure(.invalidJSON)
+              && ApprovalPolicyTransferCore.parse(Data(#"{"schemaVersion":2,"rules":[]}"#.utf8))
+                  == .failure(.unsupportedVersion(2))
+              && ApprovalPolicyTransferCore.parse(Data(#"{"schemaVersion":1}"#.utf8))
+                  == .failure(.invalidStructure)
+              && ApprovalPolicyTransferCore.parse(
+                    Data("{\"schemaVersion\":1,\"rules\":[\(manyRules)]}".utf8))
+                  == .failure(.tooManyRules(501))
+              && ApprovalPolicyTransferCore.parse(Data(repeating: 32, count: 512 * 1024 + 1))
+                  == .failure(.tooManyBytes))
+
+    let existing: [ApprovalPolicy] = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "executeJS", host: "shop.example", decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "mail.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "same.example", decision: .allow),
+    ]
+    let manifest = ApprovalPolicyTransferCore.Manifest(schemaVersion: 1, rules: [
+        .init(toolName: "executeJS", host: "shop.example", decision: "deny"),
+        .init(toolName: "click", host: "mail.example", decision: "allow"),
+        .init(toolName: "executeJS", host: "bank.example", decision: "deny"),
+        .init(toolName: "click", host: "docs.example", decision: "allow"),
+        .init(toolName: "click", host: "docs.example", decision: "deny"),
+        .init(toolName: "madeUpTool", host: "x.example", decision: "deny"),
+        .init(toolName: "executeJS", host: "https://bad.example/path", decision: "deny"),
+        .init(toolName: "click", host: "same.example", decision: "allow"),
+        .init(toolName: "executeJS", host: "bank.example", decision: "allow"),
+        .init(toolName: "scroll", host: "new.example", decision: "block"),
+    ])
+    let knownTools: Set<String> = ["executeJS", "click", "scroll", "askUser", "useTools"]
+    let plan = ApprovalPolicyTransferCore.transferPlan(
+        manifest: manifest, existing: existing, knownTools: knownTools)
+    let e = plan.entries
+    check("策略迁移：预览分类新增拒绝/新增允许/冲突收紧/冲突放宽/不变/无效/未知工具/重复",
+          e[0].classification == .conflict && e[0].currentDecision == .allow
+              && e[0].resultDecision == .deny && e[0].relaxesAllow == false
+              && e[1].classification == .conflict && e[1].currentDecision == .deny
+              && e[1].resultDecision == .allow && e[1].relaxesAllow == true
+              && e[2].classification == .new && e[2].defaultSelected == true
+              && e[2].selectable && !e[2].relaxesAllow
+              && e[3].classification == .new && e[3].defaultSelected == false
+              && e[3].relaxesAllow == true
+              && e[4].classification == .duplicateRule && e[4].code == "duplicate-rule"
+              && !e[4].selectable
+              && e[5].classification == .unknownTool && e[5].code == "unknown-tool"
+              && e[6].classification == .invalidHost && e[6].code == "invalid-host"
+              && e[7].classification == .unchanged && !e[7].selectable
+              && e[8].classification == .duplicateRule
+              && e[9].classification == .invalidDecision && e[9].code == "invalid-decision",
+          e.map(\.classification.rawValue).description)
+    let preview = ApprovalPolicyTransferCore.Preview(
+        planID: "plan", digest: plan.digest, baseRevision: 0,
+        createdAt: Date(), expiresAt: Date().addingTimeInterval(600),
+        kind: .transfer, entries: plan.entries)
+    check("策略迁移：默认只选新增拒绝，冲突/允许不默认选",
+          preview.newCount == 2 && preview.conflictCount == 2 && preview.unchangedCount == 1
+              && preview.unknownToolCount == 1 && preview.invalidHostCount == 1
+              && preview.invalidOtherCount == 3
+              && preview.defaultSelectedIDs == ["2"]
+              && preview.selectableCount == 4)
+    check("策略迁移：选择校验空选择/非可选/未知拒绝",
+          ApprovalPolicyTransferCore.selectedChanges(
+            plan: plan, selectedEntryIDs: [], selectedAllowEntryIDs: []) == .failure(.noSelection)
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["4"], selectedAllowEntryIDs: [])
+                == .failure(.notSelectable("4"))
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["99"], selectedAllowEntryIDs: [])
+                == .failure(.unknownEntry("99")))
+    check("策略迁移：未显式确认的 allow 一律拒绝（含新 allow/冲突放宽）",
+          ApprovalPolicyTransferCore.selectedChanges(
+            plan: plan, selectedEntryIDs: ["3"], selectedAllowEntryIDs: [])
+            == .failure(.allowNotConfirmed("3"))
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["1"], selectedAllowEntryIDs: [])
+                == .failure(.allowNotConfirmed("1")))
+    if case .success(let chosen) = ApprovalPolicyTransferCore.selectedChanges(
+        plan: plan, selectedEntryIDs: ["3", "2"], selectedAllowEntryIDs: ["3"]) {
+        check("策略迁移：确认 allow 后按计划顺序产出选中变更",
+              chosen.map(\.entryID) == ["2", "3"]
+                  && chosen.map(\.resultDecision) == [.deny, .allow])
+    } else { check("策略迁移：确认 allow 后按计划顺序产出选中变更", false) }
+    check("策略迁移：selectedAllowEntryIDs 不得包含未选中/非 allow 项",
+          ApprovalPolicyTransferCore.selectedChanges(
+            plan: plan, selectedEntryIDs: ["2"], selectedAllowEntryIDs: ["3"])
+            == .failure(.invalidAllowSelection("3"))
+              && ApprovalPolicyTransferCore.selectedChanges(
+                plan: plan, selectedEntryIDs: ["2"], selectedAllowEntryIDs: ["2"])
+                == .failure(.invalidAllowSelection("2")))
+
+    let baseRules = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "click", host: nil, decision: .deny),
+        ApprovalPolicy(toolName: "executeJS", host: "shop.example", decision: .allow),
+        ApprovalPolicy(toolName: "click", host: "mail.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "keep.example", decision: .allow),
+    ]
+    if case .success(let selected) = ApprovalPolicyTransferCore.selectedChanges(
+        plan: plan, selectedEntryIDs: ["0", "1", "2", "3"],
+        selectedAllowEntryIDs: ["1", "3"]) {
+        let next = ApprovalPolicyTransferCore.applying(changes: selected, to: baseRules)
+        let global = next.filter { $0.host == nil }
+        func d(_ tool: String, _ host: String) -> ApprovalPolicy.Decision? {
+            next.last(where: { $0.toolName == tool && $0.host == host })?.decision
+        }
+        check("策略迁移：应用只改相应 host allow/deny，全局规则与既有站内规则不动",
+              global == baseRules.filter { $0.host == nil }
+                  && d("executeJS", "shop.example") == .deny
+                  && d("click", "mail.example") == .allow
+                  && d("executeJS", "bank.example") == .deny
+                  && d("click", "docs.example") == .allow
+                  && d("click", "keep.example") == .allow
+                  && ToolGateCore.disabledNames(rules: next)
+                      == ToolGateCore.disabledNames(rules: baseRules))
+    } else { check("策略迁移：应用只改相应 host allow/deny，全局规则与既有站内规则不动", false) }
+
+    let before: [ApprovalPolicyTransferCore.Rule] = [
+        .init(toolName: "executeJS", host: "shop.example", decision: "allow"),
+        .init(toolName: "click", host: "mail.example", decision: "deny"),
+        .init(toolName: "executeJS", host: "old.example", decision: "deny"),
+        .init(toolName: "click", host: "conflict.example", decision: "deny"),
+    ]
+    let after: [ApprovalPolicyTransferCore.Rule] = [
+        .init(toolName: "executeJS", host: "shop.example", decision: "deny"),
+        .init(toolName: "click", host: "mail.example", decision: "deny"),
+        .init(toolName: "click", host: "added.example", decision: "deny"),
+        .init(toolName: "click", host: "conflict.example", decision: "allow"),
+    ]
+    let currentRules = [
+        ApprovalPolicy(toolName: "executeJS", host: nil, decision: .allow),
+        ApprovalPolicy(toolName: "executeJS", host: "shop.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "mail.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "added.example", decision: .deny),
+        ApprovalPolicy(toolName: "click", host: "later.example", decision: .allow),
+    ]
+    let restorePlan = ApprovalPolicyTransferCore.restorePlan(
+        before: before, after: after, current: currentRules, knownTools: knownTools)
+    func restoreEntry(_ tool: String, _ host: String) -> ApprovalPolicyTransferCore.PlanEntry? {
+        restorePlan.entries.first { $0.toolName == tool && $0.host == host }
+    }
+    check("策略迁移：恢复计划只覆盖备份/迁移结果 key，迁移后新建规则不出现",
+          restorePlan.entries.count == 5
+              && restoreEntry("click", "later.example") == nil)
+    check("策略迁移：恢复分类一致 key 默认选中、冲突默认不选、不变不可选",
+          restoreEntry("executeJS", "shop.example")?.classification == .restore
+              && restoreEntry("executeJS", "shop.example")?.defaultSelected == true
+              && restoreEntry("executeJS", "shop.example")?.resultDecision == .allow
+              && restoreEntry("executeJS", "shop.example")?.relaxesAllow == true
+              && restoreEntry("click", "mail.example")?.classification == .unchanged
+              && restoreEntry("click", "mail.example")?.selectable == false
+              && restoreEntry("executeJS", "old.example")?.classification == .restore
+              && restoreEntry("executeJS", "old.example")?.resultDecision == .deny
+              && restoreEntry("click", "added.example")?.classification == .restore
+              && restoreEntry("click", "added.example")?.resultDecision == nil
+              && restoreEntry("click", "conflict.example")?.classification == .restoreConflict
+              && restoreEntry("click", "conflict.example")?.defaultSelected == false
+              && restoreEntry("click", "conflict.example")?.selectable == true
+              && restoreEntry("click", "conflict.example")?.resultDecision == .deny,
+          restorePlan.entries.map(\.classification.rawValue).description)
+    if let shop = restoreEntry("executeJS", "shop.example"),
+       let added = restoreEntry("click", "added.example"),
+       let conflict = restoreEntry("click", "conflict.example") {
+        let ids = [shop.entryID, added.entryID, conflict.entryID]
+        let restoreSelection = ApprovalPolicyTransferCore.selectedChanges(
+            plan: restorePlan, selectedEntryIDs: ids, selectedAllowEntryIDs: [shop.entryID])
+        if case .success(let changes) = restoreSelection {
+            let restored = ApprovalPolicyTransferCore.applying(changes: changes, to: currentRules)
+            func dd(_ tool: String, _ host: String) -> ApprovalPolicy.Decision? {
+                restored.last(where: { $0.toolName == tool && $0.host == host })?.decision
+            }
+            check("策略迁移：恢复应用后保留迁移后新建规则、撤销新增、恢复变更",
+                  restored.filter({ $0.host == nil }) == currentRules.filter { $0.host == nil }
+                      && dd("click", "later.example") == .allow
+                      && dd("executeJS", "shop.example") == .allow
+                      && dd("click", "added.example") == nil
+                      && dd("click", "conflict.example") == .deny
+                      && dd("click", "mail.example") == .deny)
+        } else { check("策略迁移：恢复应用后保留迁移后新建规则、撤销新增、恢复变更", false) }
+    } else { check("策略迁移：恢复应用后保留迁移后新建规则、撤销新增、恢复变更", false) }
+
+    let record = ApprovalPolicyTransferCore.BackupRecord(
+        createdAt: Date(timeIntervalSince1970: 1_700_000_000), before: before, after: after)
+    if let data = try? JSONEncoder().encode(record),
+       let back = try? JSONDecoder().decode(ApprovalPolicyTransferCore.BackupRecord.self, from: data) {
+        check("策略迁移：备份记录编解码往返", back == record && back.schemaVersion == 1)
+    } else { check("策略迁移：备份记录编解码往返", false) }
+    let digestA = ApprovalPolicyTransferCore.digest(rules: before)
+    var changedBefore = before
+    changedBefore[0].decision = "deny"
+    check("策略迁移：规则内容摘要稳定且随变更变化",
+          digestA == ApprovalPolicyTransferCore.digest(rules: before)
+              && digestA != ApprovalPolicyTransferCore.digest(rules: changedBefore)
+              && digestA.count == 16)
+}
+testApprovalPolicyTransferCore()
+
+// ---------- VideoMixSnapshotCore / Project 混音方案（v0.9.30 ⑤-1）----------
+
+func testVideoMixSnapshotCore() {
+    // 名称/捕获校验。
+    check("混音方案：名称清洗/空/超长拒绝",
+          VideoMixSnapshotCore.validatedName("  Dialogue   Focus  ") == .success("Dialogue Focus")
+              && VideoMixSnapshotCore.validatedName("   ") == .failure(.nameRequired)
+              && VideoMixSnapshotCore.validatedName(String(repeating: "x", count: 61))
+                  == .failure(.nameTooLong)
+              && VideoMixSnapshotCore.validatedName("A\u{0}B") == .success("A B"))
+    let voiceID = UUID(), musicID = UUID(), textID = UUID(), videoID = UUID()
+    var project = TimelineCore.Project(tracks: [
+        TimelineCore.Track(id: textID, kind: .text, name: "文字"),
+        TimelineCore.Track(id: voiceID, kind: .audio, name: "对白", muted: true,
+                           solo: true, gainDB: -3),
+        TimelineCore.Track(id: musicID, kind: .audio, name: "音乐", muted: false,
+                           solo: nil, gainDB: 0),
+        TimelineCore.Track(id: videoID, kind: .video, name: "画面", muted: false,
+                           solo: false, gainDB: 6),
+    ])
+    let captured = VideoMixSnapshotCore.captureTrackStates(project: project)
+    check("混音方案：只捕获 audio/video 轨并归一 solo/gain（忽略 text）",
+          captured.count == 3
+              && captured.first(where: { $0.trackID == voiceID })
+                  == VideoMixTrackState(trackID: voiceID, muted: true, solo: true, gainDB: -3)
+              && captured.first(where: { $0.trackID == musicID })
+                  == VideoMixTrackState(trackID: musicID, muted: false, solo: false, gainDB: 0)
+              && captured.first(where: { $0.trackID == videoID })
+                  == VideoMixTrackState(trackID: videoID, muted: false, solo: false, gainDB: 6)
+              && !captured.contains(where: { $0.trackID == textID }))
+
+    // 保存/同名/上限/更新/重命名/删除。
+    let saved = VideoMixSnapshotCore.saveSnapshot(
+        project: project, name: "Mix A", now: Date(timeIntervalSince1970: 100))
+    var collection = VideoMixSnapshotCollection()
+    var snapA = VideoMixSnapshot(name: "placeholder", createdAt: Date(), tracks: [])
+    if case .success(let result) = saved {
+        snapA = result.snapshot
+        project = result.project
+        collection = result.project.mixSnapshots ?? collection
+        check("混音方案：保存方案进入 Project.mixSnapshots 并保持轨道设置",
+              result.snapshot.name == "Mix A" && result.snapshot.tracks.count == 3
+                  && project.mixSnapshots?.snapshots.count == 1
+                  && result.snapshot.createdAt == Date(timeIntervalSince1970: 100))
+    } else { check("混音方案：保存方案进入 Project.mixSnapshots 并保持轨道设置", false) }
+    var duplicateRejected = false
+    if case .failure(.duplicateName) = VideoMixSnapshotCore.saveSnapshot(
+        project: project, name: "Mix A") { duplicateRejected = true }
+    check("混音方案：同名不自动覆盖", duplicateRejected)
+    var manyProject = project
+    for index in 2...12 {
+        guard case .success(let result) = VideoMixSnapshotCore.saveSnapshot(
+            project: manyProject, name: "Mix \(index)") else { break }
+        manyProject = result.project
+    }
+    var tooManyRejected = false
+    if case .failure(.tooManySnapshots) = VideoMixSnapshotCore.saveSnapshot(
+        project: manyProject, name: "Mix 13") { tooManyRejected = true }
+    check("混音方案：最多 12 个，超限拒绝",
+          manyProject.mixSnapshots?.snapshots.count == 12 && tooManyRejected)
+    var updatedProject = project
+    updatedProject.tracks[1].gainDB = 0
+    updatedProject.tracks[1].solo = nil
+    updatedProject.tracks[1].muted = false
+    if case .success(let updated) = VideoMixSnapshotCore.saveSnapshot(
+        project: updatedProject, name: "Mix A Renamed", replacingID: snapA.id) {
+        let snapshot = updated.project.mixSnapshots?.snapshots.first(where: { $0.id == snapA.id })
+        check("混音方案：显式 replacingID 更新同名方案且保留 id/createdAt",
+              snapshot?.name == "Mix A Renamed"
+                  && snapshot?.createdAt == snapA.createdAt
+                  && snapshot?.tracks.first(where: { $0.trackID == voiceID })?.muted == false)
+    } else { check("混音方案：显式 replacingID 更新同名方案且保留 id/createdAt", false) }
+    if case .success(let renamed) = VideoMixSnapshotCore.renameSnapshot(
+        project: project, snapshotID: snapA.id, name: "Mix B") {
+        check("混音方案：重命名更新名字且同名校验",
+              renamed.mixSnapshots?.snapshots.first?.name == "Mix B"
+                  && VideoMixSnapshotCore.renameSnapshot(project: renamed, snapshotID: snapA.id,
+                                                         name: "Mix B") == .success(renamed))
+    } else { check("混音方案：重命名更新名字且同名校验", false) }
+    check("混音方案：未知 ID 删除/重命名拒绝",
+          VideoMixSnapshotCore.removeSnapshot(project: project, snapshotID: UUID())
+              == .failure(.snapshotNotFound)
+              && VideoMixSnapshotCore.renameSnapshot(project: project, snapshotID: UUID(),
+                                                     name: "X") == .failure(.snapshotNotFound))
+    if case .success(let removed) = VideoMixSnapshotCore.removeSnapshot(
+        project: project, snapshotID: snapA.id) {
+        check("混音方案：删除最后一个方案后 mixSnapshots 归一为 nil", removed.mixSnapshots == nil)
+    } else { check("混音方案：删除最后一个方案后 mixSnapshots 归一为 nil", false) }
+
+    // 应用：匹配 UUID、缺失/新轨/text 忽略、false/0 归一、无变化/坏增益。
+    var applyProject = project
+    applyProject.tracks[1].muted = true
+    applyProject.tracks[1].solo = true
+    applyProject.tracks[1].gainDB = -3
+    applyProject.tracks[3].solo = true
+    applyProject.tracks[3].gainDB = 6
+    let missingID = UUID()
+    let mixed = VideoMixSnapshot(name: "Apply Mix", tracks: [
+        VideoMixTrackState(trackID: voiceID, muted: false, solo: false, gainDB: 0),
+        VideoMixTrackState(trackID: textID, muted: true, solo: true, gainDB: -12),
+        VideoMixTrackState(trackID: musicID, muted: true, solo: false, gainDB: 12),
+        VideoMixTrackState(trackID: missingID, muted: false, solo: true, gainDB: 0),
+        VideoMixTrackState(trackID: videoID, muted: false, solo: false, gainDB: 0),
+    ])
+    applyProject.mixSnapshots = VideoMixSnapshotCollection(snapshots: [mixed])
+    if case .success(let applied) = VideoMixSnapshotCore.applySnapshot(
+        project: applyProject, snapshotID: mixed.id) {
+        let p = applied.project
+        let voice = p.tracks.first(where: { $0.id == voiceID })
+        let music = p.tracks.first(where: { $0.id == musicID })
+        let video = p.tracks.first(where: { $0.id == videoID })
+        let text = p.tracks.first(where: { $0.id == textID })
+        check("混音方案：应用按 UUID 改 muted/solo/gain，false/0 规范回 nil",
+              applied.appliedTrackIDs == [voiceID, musicID, videoID]
+                  && applied.missingTrackIDs == [missingID]
+                  && applied.ignoredTrackIDs == [textID]
+                  && applied.unchangedCount == 0
+                  && voice?.muted == false && voice?.solo == nil && voice?.gainDB == nil
+                  && music?.muted == true && music?.solo == nil && music?.gainDB == 12
+                  && video?.muted == false && video?.solo == nil && video?.gainDB == nil
+                  && text?.muted == false && text?.solo == nil && p.tracks.count == 4
+                  && !p.tracks.contains(where: { $0.id == missingID }))
+        let again = VideoMixSnapshotCore.applySnapshot(project: p, snapshotID: mixed.id)
+        if case .success(let noop) = again {
+            check("混音方案：再次应用无变化不修改 Project（Store 不新增 undo）",
+                  noop.appliedTrackIDs.isEmpty && noop.project == p
+                      && noop.unchangedCount == 3 && noop.missingTrackIDs == [missingID]
+                      && noop.ignoredTrackIDs == [textID])
+        } else { check("混音方案：再次应用无变化不修改 Project（Store 不新增 undo）", false) }
+        // 缺失 solo 轨后由剩余轨重算 anySolo/audible（不残留幽灵 solo）。
+        let remainingSoloProject = TimelineCore.Project(tracks: [
+            TimelineCore.Track(kind: .audio, name: "A", muted: false, solo: nil, gainDB: nil),
+            TimelineCore.Track(kind: .audio, name: "B", muted: true, solo: nil, gainDB: nil),
+        ])
+        let soloState = VideoMixSnapshot(name: "Solo Missing", tracks: [
+            VideoMixTrackState(trackID: remainingSoloProject.tracks[0].id,
+                               muted: false, solo: false, gainDB: 0),
+            VideoMixTrackState(trackID: remainingSoloProject.tracks[1].id,
+                               muted: true, solo: false, gainDB: 0),
+            VideoMixTrackState(trackID: UUID(), muted: false, solo: true, gainDB: 0),
+        ])
+        var soloProject = remainingSoloProject
+        soloProject.mixSnapshots = VideoMixSnapshotCollection(snapshots: [soloState])
+        if case .success(let result) = VideoMixSnapshotCore.applySnapshot(
+            project: soloProject, snapshotID: soloState.id) {
+            let anySolo = AudioMixCore.anySolo(in: result.project)
+            check("混音方案：缺失 solo 轨后按剩余轨重算 anySolo/audible",
+                  !anySolo
+                      && AudioMixCore.isAudible(track: result.project.tracks[0], anySolo: anySolo)
+                      && !AudioMixCore.isAudible(track: result.project.tracks[1], anySolo: anySolo)
+                      && result.missingTrackIDs.count == 1)
+        } else { check("混音方案：缺失 solo 轨后按剩余轨重算 anySolo/audible", false) }
+    } else { check("混音方案：应用按 UUID 改 muted/solo/gain，false/0 规范回 nil", false) }
+
+    let badSnapshot = VideoMixSnapshot(name: "Bad Gain", tracks: [
+        VideoMixTrackState(trackID: voiceID, muted: false, solo: false, gainDB: 99),
+    ])
+    var badProject = project
+    badProject.mixSnapshots = VideoMixSnapshotCollection(snapshots: [badSnapshot])
+    let badApply = VideoMixSnapshotCore.applySnapshot(project: badProject, snapshotID: badSnapshot.id)
+    check("混音方案：坏增益整次拒绝不部分写",
+          badApply == .failure(.invalidGain(voiceID))
+              && badProject.tracks.first(where: { $0.id == voiceID })?.gainDB == -3)
+
+    // Project Codable 兼容：旧文件缺 mixSnapshots；未知版本/坏项 opaque 原位保留。
+    if let oldData = #"{"title":"Old","tracks":[]}"#.data(using: .utf8),
+       let old = try? JSONDecoder().decode(TimelineCore.Project.self, from: oldData) {
+        check("混音方案：旧工程缺 mixSnapshots 解码为 nil", old.mixSnapshots == nil
+              && old.title == "Old" && old.tracks.isEmpty)
+    } else { check("混音方案：旧工程缺 mixSnapshots 解码为 nil", false) }
+    let goodSnapshot = VideoMixSnapshot(
+        id: UUID(), name: "v1 Good", createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+        tracks: [VideoMixTrackState(trackID: voiceID, muted: true, solo: false, gainDB: -6)])
+    let futureRaw = JSONValue.object([
+        "schemaVersion": .number(2),
+        "id": .string("future-id"),
+        "name": .string("Future"),
+    ])
+    let badRaw = JSONValue.object([
+        "schemaVersion": .number(1),
+        "id": .string(UUID().uuidString),
+        "name": .string("Bad Gain Snapshot"),
+        "createdAt": .number(0),
+        "tracks": .array([.object([
+            "trackID": .string(voiceID.uuidString),
+            "gainDB": .number(99),
+        ])]),
+    ])
+    var mixedProject = project
+    mixedProject.mixSnapshots = VideoMixSnapshotCollection(entries: [
+        .snapshot(goodSnapshot), .opaque(futureRaw), .opaque(badRaw),
+    ])
+    if let data = try? JSONEncoder().encode(mixedProject),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data),
+       let collection = back.mixSnapshots {
+        var opaqueMatches = false
+        if case .opaque(let firstOpaque) = collection.entries[1], firstOpaque == futureRaw {
+            opaqueMatches = true
+        }
+        check("混音方案：Project 往返保留合法方案与未知/坏 opaque 项（不丢顺序/不失败）",
+              collection.snapshots.map(\.id) == [goodSnapshot.id]
+                  && collection.opaqueCount == 2
+                  && collection.entries.count == 3 && opaqueMatches)
+        if let encoded = try? JSONEncoder().encode(back),
+           let text = String(data: encoded, encoding: .utf8) {
+            check("混音方案：未知版本 opaque 在重新编码中保留原字段",
+                  text.contains("future-id") && text.contains("\"schemaVersion\":2")
+                      && text.contains("\"mixSnapshots\""))
+        } else { check("混音方案：未知版本 opaque 在重新编码中保留原字段", false) }
+    } else { check("混音方案：Project 往返保留合法方案与未知/坏 opaque 项（不丢顺序/不失败）", false) }
+}
+testVideoMixSnapshotCore()
+
+// ---------- ImageAlphaBoundsCore（v0.9.30 ⑥-1）----------
+
+func testImageAlphaBoundsCore() {
+    check("透明裁边：阈值/边距边界校验",
+          ImageAlphaBoundsCore.validate(threshold: 0, padding: 0) == nil
+              && ImageAlphaBoundsCore.validate(threshold: 254, padding: 1024) == nil
+              && ImageAlphaBoundsCore.validate(threshold: -1, padding: 0) == .invalidThreshold
+              && ImageAlphaBoundsCore.validate(threshold: 255, padding: 0) == .invalidThreshold
+              && ImageAlphaBoundsCore.validate(threshold: 0, padding: -1) == .invalidPadding
+              && ImageAlphaBoundsCore.validate(threshold: 0, padding: 1025) == .invalidPadding)
+    check("透明裁边：alpha > threshold/255 严格判定（8bit/16bit 交叉相乘）",
+          !ImageAlphaBoundsCore.isContent(alpha: 0, maxAlpha: 255, threshold: 0)
+              && ImageAlphaBoundsCore.isContent(alpha: 1, maxAlpha: 255, threshold: 0)
+              && ImageAlphaBoundsCore.isContent(alpha: 10, maxAlpha: 255, threshold: 9)
+              && !ImageAlphaBoundsCore.isContent(alpha: 10, maxAlpha: 255, threshold: 10)
+              && !ImageAlphaBoundsCore.isContent(alpha: 65_278, maxAlpha: 65_535, threshold: 254)
+              && ImageAlphaBoundsCore.isContent(alpha: 65_279, maxAlpha: 65_535, threshold: 254))
+
+    // RGBA8 4×3：内容在 (1,1)-(3,3) 左闭右开。
+    var rgba8 = [UInt8](repeating: 0, count: 4 * 3 * 4)
+    for (x, y, alpha) in [(1, 1, 255), (2, 1, 128), (2, 2, 1)] {
+        rgba8[(y * 4 + x) * 4 + 3] = UInt8(alpha)
+    }
+    let bounds8 = ImageAlphaBoundsCore.scanRGBA8(rgba8, width: 4, height: 3, threshold: 0)
+    check("透明裁边：RGBA8 边界扫描与阈值/角点",
+          bounds8 == .init(minX: 1, minY: 1, maxX: 3, maxY: 3)
+              && ImageAlphaBoundsCore.scanRGBA8(rgba8, width: 4, height: 3, threshold: 10)
+                  == .init(minX: 1, minY: 1, maxX: 3, maxY: 2)
+              && ImageAlphaBoundsCore.scanRGBA8([UInt8](repeating: 0, count: 16),
+                                                width: 2, height: 2, threshold: 0) == nil)
+    // 16bit 极淡边缘（alpha 太小会在转 8bit 时抹掉）：阈值 0 必须保留内容。
+    var rgba16 = [UInt8](repeating: 0, count: 2 * 2 * 8)
+    func writeAlpha16(x: Int, y: Int, alpha: UInt16) {
+        let offset = (y * 2 + x) * 8 + 6
+        rgba16[offset] = UInt8(alpha >> 8)
+        rgba16[offset + 1] = UInt8(alpha & 0xFF)
+    }
+    writeAlpha16(x: 0, y: 1, alpha: 1)
+    writeAlpha16(x: 1, y: 1, alpha: 65_279)
+    let bounds16 = ImageAlphaBoundsCore.scanRGBA16BE(rgba16, width: 2, height: 2, threshold: 0)
+    let bounds16High = ImageAlphaBoundsCore.scanRGBA16BE(rgba16, width: 2, height: 2, threshold: 254)
+    check("透明裁边：RGBA16 源精度扫描（极淡 alpha 不丢，阈值 254 只留极高值）",
+          bounds16 == .init(minX: 0, minY: 1, maxX: 2, maxY: 2)
+              && bounds16High == .init(minX: 1, minY: 1, maxX: 2, maxY: 2))
+
+    // evaluate：无裁切改变 / padding 夹取 / 满幅与全透明无变化。
+    let content = ImageAlphaBoundsCore.ContentBounds(minX: 2, minY: 1, maxX: 8, maxY: 6)
+    let changed = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: content)
+    check("透明裁边：无裁切内容产生像素半开裁切",
+          changed.status == .changed
+              && changed.contentRect == ImageAlphaBoundsCore.PixelRect(x: 2, y: 1, width: 6, height: 5)
+              && changed.suggestedCrop == ImageAlphaBoundsCore.PixelRect(x: 2, y: 1, width: 6, height: 5)
+              && changed.outputWidth == 6 && changed.outputHeight == 5
+              && changed.scanRect == ImageAlphaBoundsCore.PixelRect(x: 0, y: 0, width: 10, height: 8))
+    let padded = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 2, contentBounds: content)
+    check("透明裁边：padding 扩展并夹在画布内（满画布归一 nil）",
+          padded.suggestedCrop == nil && padded.status == .unchanged
+              && padded.outputWidth == 10 && padded.outputHeight == 8)
+    let paddedFullChanged = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 1, contentBounds: content)
+    check("透明裁边：不触边的 padding 产生更大裁切并保留原图坐标",
+          paddedFullChanged.suggestedCrop
+              == ImageAlphaBoundsCore.PixelRect(x: 1, y: 0, width: 8, height: 7))
+    let fullContent = ImageAlphaBoundsCore.ContentBounds(minX: 0, minY: 0, maxX: 10, maxY: 8)
+    let opaque = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: fullContent)
+    check("透明裁边：不透明满幅 = unchanged 无操作",
+          opaque.status == .unchanged && opaque.suggestedCrop == nil
+              && opaque.outputWidth == 10 && opaque.outputHeight == 8)
+    let empty = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: nil, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: nil)
+    check("透明裁边：全透明 = no-content 保持原画布",
+          empty.status == .noContent && empty.suggestedCrop == nil
+              && empty.outputWidth == 10 && empty.outputHeight == 8)
+
+    // 已有 crop：默认在 crop 内扫描；全画布重算可替换旧 crop。
+    let oldCrop = ImageAlphaBoundsCore.PixelRect(x: 2, y: 1, width: 4, height: 3)
+    let insideContent = ImageAlphaBoundsCore.ContentBounds(minX: 2, minY: 1, maxX: 6, maxY: 4)
+    let sameCrop = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: insideContent)
+    check("透明裁边：已有裁切内内容满幅 = unchanged",
+          sameCrop.status == .unchanged && sameCrop.scanRect == oldCrop
+              && sameCrop.suggestedCrop == oldCrop && sameCrop.outputWidth == 4)
+    let smaller = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0,
+        contentBounds: .init(minX: 3, minY: 1, maxX: 5, maxY: 3))
+    check("透明裁边：已有裁切可进一步收紧到更小 rect",
+          smaller.status == .changed
+              && smaller.suggestedCrop == ImageAlphaBoundsCore.PixelRect(x: 3, y: 1, width: 2, height: 2))
+    let fullRecompute = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: true,
+        threshold: 0, padding: 0, contentBounds: fullContent)
+    check("透明裁边：全画布重算可清除旧裁切",
+          fullRecompute.status == .changed && fullRecompute.suggestedCrop == nil
+              && fullRecompute.scanRect == ImageAlphaBoundsCore.PixelRect(x: 0, y: 0, width: 10, height: 8))
+    let outsideOnly = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0,
+        contentBounds: .init(minX: 7, minY: 5, maxX: 9, maxY: 7))
+    check("透明裁边：默认只考虑当前裁切内内容（裁切外内容不算）",
+          outsideOnly.status == .noContent && outsideOnly.suggestedCrop == oldCrop
+              && outsideOnly.outputWidth == 4)
+    let transparentWithCrop = ImageAlphaBoundsCore.evaluate(
+        canvasWidth: 10, canvasHeight: 8, currentCrop: oldCrop, scanFullCanvas: false,
+        threshold: 0, padding: 0, contentBounds: nil)
+    check("透明裁边：已有裁切全透明 = no-content 维持现裁切",
+          transparentWithCrop.status == .noContent
+              && transparentWithCrop.suggestedCrop == oldCrop
+              && transparentWithCrop.outputWidth == 4)
+}
+testImageAlphaBoundsCore()
+
+// ---------- SpreadsheetPaneLayoutCore（v0.9.30 ⑦-1）----------
+
+func testSpreadsheetPaneLayoutCore() {
+    func spec(rows: Int = 8, cols: Int = 4, r: Int = 1, c: Int = 1,
+              top: [Int]? = nil, body: [Int]? = nil,
+              hiddenRows: Set<Int> = [], hiddenCols: Set<Int> = [],
+              rowHeights: [Int: Double] = [:], colWidths: [Int: Double] = [:],
+              merges: [SpreadsheetPaneLayoutCore.MergeRange] = []) -> SpreadsheetPaneLayoutCore.Input {
+        SpreadsheetPaneLayoutCore.Input(
+            rowCount: rows, columnCount: cols, frozenRows: r, frozenColumns: c,
+            topRowIndices: top ?? Array(0..<min(max(0, r), rows)),
+            bodyRowIndices: body ?? Array(min(max(0, r), rows)..<rows),
+            columnIndices: Array(0..<cols), hiddenRows: hiddenRows,
+            hiddenColumns: hiddenCols, rowHeights: rowHeights,
+            columnWidths: colWidths, defaultRowHeight: 20, defaultColumnWidth: 50,
+            rowHeaderWidth: 34, merges: merges)
+    }
+    let viewport = SpreadsheetPaneLayoutCore.Size(width: 220, height: 100)
+    let prepared = SpreadsheetPaneLayoutCore.prepare(spec())
+    let f0 = SpreadsheetPaneLayoutCore.frame(prepared: prepared, viewport: viewport,
+                                              scrollX: 0, scrollY: 0)
+    func cell(_ frame: SpreadsheetPaneLayoutCore.Frame, _ r: Int, _ c: Int)
+        -> SpreadsheetPaneLayoutCore.CellLayout? {
+        SpreadsheetPaneLayoutCore.cell(in: frame, row: r, col: c)
+    }
+    check("冻结窗格：R=1/C=1 四区几何与行号栏独立",
+          f0.fallbackReason == nil && f0.frozenRows == 1 && f0.frozenColumns == 1
+              && f0.topHeight == 20 && f0.frozenWidth == 50
+              && f0.regions.topLeft == .init(x: 34, y: 0, width: 50, height: 20)
+              && f0.regions.top == .init(x: 84, y: 0, width: 136, height: 20)
+              && f0.regions.left == .init(x: 34, y: 20, width: 50, height: 80)
+              && f0.regions.main == .init(x: 84, y: 20, width: 136, height: 80)
+              && f0.regions.rowHeaderTop == .init(x: 0, y: 0, width: 34, height: 20)
+              && f0.regions.rowHeaderBody == .init(x: 0, y: 20, width: 34, height: 80)
+              && cell(f0, 0, 0)?.zone == .topLeft
+              && cell(f0, 0, 1)?.zone == .top
+              && cell(f0, 1, 0)?.zone == .left
+              && cell(f0, 1, 1)?.zone == .main
+              && cell(f0, 0, 0)?.rect == .init(x: 34, y: 0, width: 50, height: 20)
+              && cell(f0, 0, 1)?.rect == .init(x: 84, y: 0, width: 50, height: 20)
+              && cell(f0, 1, 0)?.rect == .init(x: 34, y: 20, width: 50, height: 20)
+              && cell(f0, 1, 1)?.rect == .init(x: 84, y: 20, width: 50, height: 20)
+              && f0.rowHeaders.contains(where: {
+                  $0.row == 0 && $0.zone == .top
+                      && $0.rect == .init(x: 0, y: 0, width: 34, height: 20)
+              })
+              && f0.rowHeaders.contains(where: {
+                  $0.row == 1 && $0.zone == .body
+                      && $0.rect == .init(x: 0, y: 20, width: 34, height: 20)
+              }), "\(f0)")
+    let fs = SpreadsheetPaneLayoutCore.frame(prepared: prepared, viewport: viewport,
+                                              scrollX: 12, scrollY: 30)
+    check("冻结窗格：滚动时固定格 rect 不变，顶部只横移、左侧只纵移、主体双移",
+          cell(fs, 0, 0)?.rect == cell(f0, 0, 0)?.rect
+              && cell(fs, 0, 1)?.rect == .init(x: 72, y: 0, width: 50, height: 20)
+              && cell(fs, 2, 0)?.rect == .init(x: 34, y: 10, width: 50, height: 20)
+              && cell(fs, 2, 1)?.rect == .init(x: 72, y: 10, width: 50, height: 20)
+              && cell(fs, 4, 1)?.rect == .init(x: 72, y: 50, width: 50, height: 20),
+          "\(cell(fs, 0, 1)?.rect ?? .zero) \(cell(fs, 1, 0)?.rect ?? .zero) \(cell(fs, 1, 1)?.rect ?? .zero)")
+    check("冻结窗格：hitTest 返回原始 CellRef，固定/滚动位置命中正确",
+          SpreadsheetPaneLayoutCore.hitTest(
+            frame: fs, point: .init(x: 40, y: 5))?.row == 0
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 40, y: 5))?.col == 0
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 5))?.row == 0
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 5))?.col == 1
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 40, y: 25))?.row == 2
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 60))?.row == 4
+              && SpreadsheetPaneLayoutCore.hitTest(
+                frame: fs, point: .init(x: 110, y: 60))?.col == 1)
+
+    // R=0（XLSX 首行随内容滚动但排除排序）/ CSV 旧首行固定。
+    let zero = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 4, cols: 3, r: 0, c: 0, top: [], body: [0, 2, 1, 3]))
+    let zf = SpreadsheetPaneLayoutCore.frame(prepared: zero,
+                                              viewport: .init(width: 300, height: 200),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：R=0/C=0 无顶/左固定区，首行在主体且保持原始行序映射",
+          zf.topHeight == 0 && zf.frozenWidth == 0
+              && zf.regions.top.isEmpty && zf.regions.left.isEmpty
+              && zf.visibleRowIndices == [0, 1, 2, 3]
+              && cell(zf, 0, 0)?.zone == .main
+              && cell(zf, 2, 0)?.rect.y == 20
+              && cell(zf, 1, 0)?.rect.y == 40,
+          "\(zf.visibleRowIndices)")
+    let csv = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 4, cols: 3, r: 1, c: 0, top: [0], body: [2, 1, 3]))
+    let cf = SpreadsheetPaneLayoutCore.frame(prepared: csv,
+                                              viewport: .init(width: 300, height: 200),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：CSV 旧首行固定表头、主体按排序原始下标映射",
+          cf.topHeight == 20 && cell(cf, 0, 0)?.zone == .top
+              && cell(cf, 2, 0)?.row == 2
+              && cell(cf, 2, 0)?.rect.y == 20
+              && cell(cf, 1, 0)?.rect.y == 40
+              && cell(cf, 3, 0)?.rect.y == 60,
+          "\(cf.visibleRowIndices)")
+
+    // 隐藏行列按原索引过滤尺寸，冻结边界仍按原索引。
+    let hidden = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 6, cols: 5, r: 1, c: 2, hiddenRows: [1], hiddenCols: [0],
+        rowHeights: [0: 30], colWidths: [1: 80]))
+    let hf = SpreadsheetPaneLayoutCore.frame(prepared: hidden,
+                                              viewport: .init(width: 400, height: 300),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：隐藏列/隐藏行过滤显示与尺寸，冻结边界按原始列索引仍为 2",
+          hf.topHeight == 30 && hf.frozenWidth == 80
+              && cell(hf, 0, 0) == nil && cell(hf, 1, 0) == nil
+              && cell(hf, 0, 1)?.zone == .topLeft
+              && cell(hf, 0, 1)?.rect == .init(x: 34, y: 0, width: 80, height: 30)
+              && cell(hf, 0, 2)?.zone == .top
+              && cell(hf, 0, 2)?.rect.x == 114
+              && cell(hf, 2, 1)?.zone == .left
+              && cell(hf, 2, 2)?.zone == .main
+              && hf.visibleRowIndices == [0, 2, 3, 4, 5]
+              && !hf.visibleColumnIndices.contains(0),
+          "\(hf.visibleColumnIndices) \(hf.visibleRowIndices)")
+
+    // 合并：跨冻结边界降级只读；边界内保留 anchor 跨列 + covered。
+    let merges = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 5, cols: 5, r: 1, c: 1, merges: [
+            .init(firstRow: 0, lastRow: 1, firstCol: 0, lastCol: 0),
+            .init(firstRow: 2, lastRow: 2, firstCol: 0, lastCol: 2),
+            .init(firstRow: 2, lastRow: 2, firstCol: 1, lastCol: 2),
+            .init(firstRow: 1, lastRow: 1, firstCol: 2, lastCol: 3),
+        ]))
+    let mf = SpreadsheetPaneLayoutCore.frame(prepared: merges,
+                                              viewport: .init(width: 400, height: 300),
+                                              scrollX: 0, scrollY: 0)
+    check("冻结窗格：跨冻结边界合并降级为只读，仅 anchor 显示值、其余格保留",
+          mf.degradedMerges.count == 2
+              && cell(mf, 0, 0)?.degradedMerge == true
+              && cell(mf, 0, 0)?.showsValue == true
+              && cell(mf, 0, 0)?.readOnly == true
+              && cell(mf, 0, 0)?.coveredByMerge == false
+              && cell(mf, 1, 0)?.degradedMerge == true
+              && cell(mf, 1, 0)?.showsValue == false
+              && cell(mf, 1, 0)?.readOnly == true
+              && cell(mf, 2, 0)?.degradedMerge == true
+              && cell(mf, 2, 1)?.degradedMerge == true
+              && cell(mf, 2, 1)?.showsValue == false
+              && cell(mf, 2, 2)?.degradedMerge == true
+              && cell(mf, 1, 2)?.degradedMerge == false
+              && cell(mf, 1, 2)?.mergeSpanColumns == 2
+              && cell(mf, 1, 2)?.rect.width == 100
+              && cell(mf, 1, 3)?.coveredByMerge == true
+              && cell(mf, 1, 3)?.showsValue == false,
+          "\(mf.degradedMerges)")
+
+    // 冻结区 >50% / 单行超视口 fallback，放大窗口恢复。
+    let tall = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 8, cols: 4, r: 3, c: 1))
+    let tallFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: tall, viewport: .init(width: 220, height: 100), scrollX: 0, scrollY: 0)
+    let wide = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 8, cols: 6, r: 1, c: 3))
+    let wideFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: wide, viewport: .init(width: 180, height: 100), scrollX: 0, scrollY: 0)
+    let bigRow = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 4, cols: 3, r: 1, c: 0, rowHeights: [0: 140]))
+    let bigRowFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: bigRow, viewport: .init(width: 300, height: 100), scrollX: 0, scrollY: 0)
+    check("冻结窗格：冻结区超 50% 或单行/列超视口 → frozen-layout-fallback 普通滚动",
+          tallFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode
+              && wideFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode
+              && bigRowFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode
+              && tallFrame.regions.top.isEmpty && tallFrame.regions.left.isEmpty
+              && tallFrame.regions.main == .init(x: 34, y: 0, width: 186, height: 100)
+              && tallFrame.visibleRowIndices.contains(0)
+              && tallFrame.visibleRowIndices.contains(4)
+              && !tallFrame.visibleRowIndices.contains(5)
+              && cell(tallFrame, 0, 0)?.zone == .main,
+          "\(tallFrame.fallbackReason ?? "") \(tallFrame.visibleRowIndices)")
+    let restored = SpreadsheetPaneLayoutCore.frame(
+        prepared: tall, viewport: .init(width: 220, height: 300), scrollX: 0, scrollY: 0)
+    check("冻结窗格：窗口放大后重新评估自动恢复四区",
+          restored.fallbackReason == nil && restored.topHeight == 60
+              && restored.regions.topLeft == .init(x: 34, y: 0, width: 50, height: 60)
+              && cell(restored, 0, 0)?.zone == .topLeft
+              && cell(restored, 3, 1)?.zone == .main,
+          "\(restored.fallbackReason ?? "")")
+
+    // 20k 行：前缀和 + 二分只产出可见窗口，滚动偏移夹取。
+    let rows20k = Array(1..<20_000)
+    let big = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 20_000, cols: 8, r: 1, c: 1, body: rows20k))
+    let bf = SpreadsheetPaneLayoutCore.frame(
+        prepared: big, viewport: .init(width: 400, height: 400), scrollX: 0, scrollY: 100_000)
+    check("冻结窗格：20k 行可见区用二分/前缀和，固定区仍渲染且无整表节点",
+          bf.fallbackReason == nil && bf.visibleRowIndices.contains(5001)
+              && !bf.visibleRowIndices.contains(5000)
+              && bf.visibleRowIndices.count <= 22
+              && bf.cells.count <= 8 * 22
+              && cell(bf, 0, 0)?.zone == .topLeft,
+          "\(bf.visibleRowIndices.first ?? -1) \(bf.visibleRowIndices.count) \(bf.cells.count)")
+    let endFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: big, viewport: .init(width: 400, height: 400),
+        scrollX: 10_000, scrollY: 10_000_000)
+    check("冻结窗格：滚动偏移超出范围时夹到最后一行/列",
+          endFrame.visibleRowIndices.last == 19_999
+              && endFrame.visibleColumnIndices.last == 7
+              && cell(endFrame, 19_999, 7)?.zone == .main,
+          "\(endFrame.visibleRowIndices.last ?? -1) \(endFrame.visibleColumnIndices.last ?? -1)")
+    let clamped = SpreadsheetPaneLayoutCore.prepare(spec(
+        rows: 3, cols: 3, r: 99, c: 99))
+    let clampFrame = SpreadsheetPaneLayoutCore.frame(
+        prepared: clamped, viewport: .init(width: 300, height: 300), scrollX: 0, scrollY: 0)
+    check("冻结窗格：R/C 超行列数时钳制，不崩溃",
+          clampFrame.frozenRows == 3 && clampFrame.frozenColumns == 3
+              && clampFrame.fallbackReason == SpreadsheetPaneLayoutCore.fallbackCode,
+          "\(clampFrame.frozenRows) \(clampFrame.frozenColumns) \(clampFrame.fallbackReason ?? "")")
+}
+testSpreadsheetPaneLayoutCore()
+
+
+// ---------- ApprovalDecisionCore（v0.9.31 A-01） ----------
+
+func testApprovalDecisionCore() {
+    let exp = ApprovalDecisionCore.make(
+        outcome: .needsConfirmation,
+        reasons: [.forceConfirm, .sitePolicyAllow, .defaultAsk, .forceConfirm],
+        effectiveMode: "ask", policyScope: "site", policyDecision: "allow")
+    check("审批解释：去重并按站点允许→强制确认顺序排列",
+          exp.reasonCodes == [.sitePolicyAllow, .forceConfirm, .defaultAsk]
+              && exp.outcome == .needsConfirmation
+              && exp.effectiveMode == "ask" && exp.policyScope == "site"
+              && exp.policyDecision == "allow",
+          "\(exp.reasonCodes)")
+    let data = try! JSONEncoder().encode(exp)
+    let decoded = try! JSONDecoder().decode(ApprovalDecisionCore.Explanation.self, from: data)
+    eq("审批解释：Codable 往返一致", decoded, exp)
+    let unknownJSON = #"{"outcome":"denied","reasonCodes":["future-code","site-policy-deny"],"effectiveMode":"allow"}"#
+    let unknown = try! JSONDecoder().decode(ApprovalDecisionCore.Explanation.self,
+                                            from: Data(unknownJSON.utf8))
+    check("审批解释：未知原因码忽略且保留已知码/结果",
+          unknown.outcome == .denied && unknown.reasonCodes == [.sitePolicyDeny]
+              && unknown.effectiveMode == "allow", "\(unknown.reasonCodes)")
+    let oldHistory = #"{"id":"00000000-0000-0000-0000-000000000001","toolName":"executeJS","host":"example.com","decision":"allowed (site policy)","source":"policy","createdAt":0}"#
+    let oldEntry = try! JSONDecoder().decode(ApprovalHistoryEntry.self,
+                                             from: Data(oldHistory.utf8))
+    check("审批历史：旧记录缺 explanation 解码为 nil",
+          oldEntry.toolName == "executeJS" && oldEntry.host == "example.com"
+              && oldEntry.explanation == nil)
+    let newEntry = ApprovalHistoryEntry(toolName: "executeJS", host: "example.com",
+                                        decision: "allowed", source: "policy",
+                                        explanation: exp)
+    let newData = try! JSONEncoder().encode(newEntry)
+    let newDecoded = try! JSONDecoder().decode(ApprovalHistoryEntry.self, from: newData)
+    check("审批历史：explanation 持久化往返/无秘密参数",
+          newDecoded.explanation == exp
+              && String(decoding: newData, as: UTF8.self).contains("sitePolicyAllow") == false
+              && String(decoding: newData, as: UTF8.self).contains("site-policy-allow"))
+    check("审批原因码：站点拒绝/全局允许/恢复/DPP/危险码稳定",
+          ApprovalDecisionCore.ReasonCode.sitePolicyDeny.rawValue == "site-policy-deny"
+              && ApprovalDecisionCore.ReasonCode.globalPolicyAllow.rawValue == "global-policy-allow"
+              && ApprovalDecisionCore.ReasonCode.recoveredApproval.rawValue == "recovered-approval"
+              && ApprovalDecisionCore.ReasonCode.dppSiteDeny.rawValue == "dpp-site-deny"
+              && ApprovalDecisionCore.ReasonCode.dangerousRisk.rawValue == "dangerous-risk")
+}
+
+// ---------- WorkflowFailureCore（v0.9.31 F-02） ----------
+
+func testWorkflowFailureCore() {
+    let invalid = WorkflowFailureCore.classify(kind: "navigate", message: "input error: missing required input: x")
+    check("工作流失败：坏输入 invalid-input 且未发生页面动作/可重试",
+          invalid.code == .invalidInput && !invalid.pageActionAttempted
+              && invalid.outcomeKnown && invalid.retryable, "\(invalid)")
+    let missing = WorkflowFailureCore.classify(kind: "click", message: "not found")
+    check("工作流失败：目标缺失 target-not-found 未点击可重试",
+          missing.code == .targetNotFound && !missing.pageActionAttempted
+              && missing.outcomeKnown && missing.retryable, "\(missing)")
+    let ambiguous = WorkflowFailureCore.classify(kind: "click", message: "ambiguous: 2 visible matches for .dup")
+    check("工作流失败：多匹配 ambiguous-target 不猜点",
+          ambiguous.code == .ambiguousTarget && !ambiguous.pageActionAttempted
+              && ambiguous.outcomeKnown, "\(ambiguous)")
+    let unknown = WorkflowFailureCore.classify(kind: "click", message: "click failed: boom")
+    check("工作流失败：动作失败 outcome-unknown 禁止自动重试",
+          unknown.code == .outcomeUnknown && unknown.pageActionAttempted
+              && !unknown.outcomeKnown && !unknown.retryable, "\(unknown)")
+    let afterAction = WorkflowFailureCore.classify(kind: "assert", message: "assert: text-present “Done” — not found",
+                                                   assertionType: "text-present", priorPageAction: true)
+    check("工作流失败：页面动作后断言失败结果未知且不可自动重试",
+          afterAction.code == .assertionFailed && afterAction.pageActionAttempted
+              && !afterAction.outcomeKnown && !afterAction.retryable, "\(afterAction)")
+    let navigateTimeout = WorkflowFailureCore.classify(kind: "navigate", message: "navigation timed out")
+    check("工作流失败：导航超时 timed-out",
+          navigateTimeout.code == .timedOut && !navigateTimeout.pageActionAttempted
+              && navigateTimeout.outcomeKnown, "\(navigateTimeout)")
+    let navFail = WorkflowFailureCore.classify(kind: "openTab", message: "could not open a new tab")
+    check("工作流失败：导航失败 navigation-failed",
+          navFail.code == .navigationFailed && navFail.retryable, "\(navFail)")
+    let cancelled = WorkflowFailureCore.classify(kind: "click", message: "run cancelled")
+    check("工作流失败：取消不可重试", cancelled.code == .cancelled && !cancelled.retryable)
+    let precondition = WorkflowFailureCore.classify(kind: "assert", message: "assertion is incomplete")
+    check("工作流失败：断言不完整 precondition-unmet",
+          precondition.code == .preconditionUnmet && precondition.outcomeKnown)
+    let oldJSON = #"{"index":1,"kind":"click","ok":false,"message":"not found"}"#
+    let oldStep = try! JSONDecoder().decode(WorkflowRunStep.self, from: Data(oldJSON.utf8))
+    let oldClassified = WorkflowFailureCore.classification(for: oldStep)
+    check("工作流历史：旧记录缺新字段可解码并回退分类",
+          oldStep.failureCode == nil && oldStep.outcomeKnown == nil
+              && oldClassified?.code == .targetNotFound, "\(String(describing: oldClassified))")
+    let newStep = WorkflowRunStep(index: 1, kind: "click", ok: false, message: "click failed: x",
+                                   failureCode: "outcome-unknown", pageActionAttempted: true,
+                                   outcomeKnown: false, retryable: false)
+    let round = try! JSONDecoder().decode(WorkflowRunStep.self, from: try! JSONEncoder().encode(newStep))
+    check("工作流历史：新分类字段往返且旧结果字段仍在",
+          round.failureCode == "outcome-unknown" && round.pageActionAttempted == true
+              && round.outcomeKnown == false && round.retryable == false
+              && round.message == "click failed: x")
+}
+
+// ---------- UnknownRecoveryCore（v0.9.31 W-02） ----------
+
+func testUnknownRecoveryCore() {
+    let jobID = UUID()
+    let callID = "call-unknown-1"
+    let digest = String(repeating: "a", count: 64)
+    let spec = ResidentJobSpec(id: jobID, kind: .agent, origin: .scheduled,
+                               title: "Nightly report", prompt: "hidden prompt")
+    let checkpoint = JobCheckpoint(
+        jobID: jobID, kind: .agent, phase: .unknown, completedSteps: 1,
+        pendingCall: JobCheckpoint.PendingCall(id: callID, name: "sendOutbound",
+                                               argsDigest: digest),
+        updatedAt: Date(timeIntervalSince1970: 100),
+        failureReason: "a tool call was in flight when Desire quit")
+    let ledger = [SideEffectLedgerEntry(callID: callID, tool: "sendOutbound",
+                                        argsHash: digest, status: .unknown,
+                                        updatedAt: Date(timeIntervalSince1970: 100))]
+    let items = UnknownRecoveryCore.items(ledger: ledger,
+                                          checkpoints: [jobID.uuidString: checkpoint],
+                                          specs: [spec])
+    check("未知副作用：生成脱敏条目含 job/title/tool/guidance",
+          items.count == 1 && items[0].callID == callID
+              && items[0].jobID == jobID.uuidString && items[0].jobTitle == "Nightly report"
+              && items[0].tool == "sendOutbound" && items[0].reason == .inFlightAtQuit
+              && items[0].guidance == "verify-external-result"
+              && !String(describing: items[0]).contains("hidden prompt"), "\(items)")
+    let synthetic = UnknownRecoveryCore.items(
+        ledger: [], checkpoints: [jobID.uuidString: checkpoint], specs: [spec])
+    check("未知副作用：checkpoint 在飞调用缺 ledger 也合成条目",
+          synthetic.count == 1 && synthetic[0].callID == callID
+              && synthetic[0].tool == "sendOutbound", "\(synthetic)")
+    let completed = [SideEffectLedgerEntry(callID: "done", tool: "readPage", argsHash: digest,
+                                           status: .completed)]
+    check("未知副作用：已完成/已解决条目不再提示",
+          UnknownRecoveryCore.items(ledger: completed, checkpoints: [:], specs: []).isEmpty)
+
+    let badCall = UnknownRecoveryCore.resolve(
+        callID: "nope", action: .completed, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec], source: "bridge")
+    var badCallFailed = false
+    if case .failure(.invalidCall) = badCall { badCallFailed = true }
+    check("未知副作用：未知/非法 callID 拒绝零写", badCallFailed)
+    let good = UnknownRecoveryCore.resolve(
+        callID: callID, action: .completed, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec],
+        source: "bridge", now: Date(timeIntervalSince1970: 200))
+    if case .success(let result) = good {
+        let cp = result.checkpoints[jobID.uuidString]
+        check("未知副作用：completed 完成账本/解决标记/checkpoint 中断待续",
+              result.ledger.first?.status == .completed
+                  && result.ledger.first?.resolvedAction == "completed"
+                  && result.ledger.first?.resolvedBy == "bridge"
+                  && cp?.phase == .interrupted && cp?.pendingCall == nil
+                  && cp?.sideEffectCallIDs.contains(callID) == true
+                  && cp?.completedSteps == 2 && result.remaining.isEmpty
+                  && result.changedJobIDs == [jobID.uuidString],
+              "\(result.ledger) \(String(describing: cp))")
+    } else { check("未知副作用：completed 成功", false, "\(good)") }
+    let retried = UnknownRecoveryCore.resolve(
+        callID: callID, action: .retry, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec], source: "ui")
+    if case .success(let result) = retried {
+        check("未知副作用：retry 显式允许重试（账本 failed/checkpoint interrupted）",
+              result.ledger.first?.status == .failed
+                  && result.ledger.first?.resolvedAction == "retry"
+                  && result.checkpoints[jobID.uuidString]?.phase == .interrupted
+                  && result.checkpoints[jobID.uuidString]?.pendingCall == nil,
+              "\(result.ledger)")
+    } else { check("未知副作用：retry 成功", false, "\(retried)") }
+    let cancelled = UnknownRecoveryCore.resolve(
+        callID: callID, action: .cancel, ledger: ledger,
+        checkpoints: [jobID.uuidString: checkpoint], specs: [spec], source: "ui")
+    if case .success(let result) = cancelled {
+        check("未知副作用：cancel 终止 checkpoint 且不被自动恢复",
+              result.ledger.first?.status == .failed
+                  && result.ledger.first?.resolvedAction == "cancel"
+                  && result.checkpoints[jobID.uuidString]?.phase == .failed
+                  && result.remaining.isEmpty
+                  && SideEffectLedgerCore.verdict(callID: callID, entries: result.ledger)
+                      == .needsConfirmation,
+              "\(String(describing: result.checkpoints[jobID.uuidString]))")
+    } else { check("未知副作用：cancel 成功", false, "\(cancelled)") }
+    let resolvedVerdicts = [
+        SideEffectLedgerEntry(callID: "c1", tool: "t", argsHash: digest,
+                              status: .completed, resolvedAction: "completed"),
+        SideEffectLedgerEntry(callID: "c2", tool: "t", argsHash: digest,
+                              status: .failed, resolvedAction: "retry"),
+    ]
+    check("未知副作用：账本 verdict 遵守人工解决标记",
+          SideEffectLedgerCore.verdict(callID: "c1", entries: resolvedVerdicts) == .skipCompleted
+              && SideEffectLedgerCore.verdict(callID: "c2", entries: resolvedVerdicts) == .run)
+    let legacyJSON = #"{"callID":"old","tool":"t","argsHash":"h","status":"unknown","updatedAt":0}"#
+    let legacy = try! JSONDecoder().decode(SideEffectLedgerEntry.self,
+                                            from: Data(legacyJSON.utf8))
+    let newEntry = SideEffectLedgerEntry(callID: "n", tool: "t", argsHash: "h",
+                                         status: .completed, resolvedAction: "completed",
+                                         resolvedBy: "ui", resolvedAt: Date(timeIntervalSince1970: 1))
+    let round = try! JSONDecoder().decode(SideEffectLedgerEntry.self,
+                                           from: try! JSONEncoder().encode(newEntry))
+    check("未知副作用：旧账本缺解决字段兼容 + 新字段往返",
+          legacy.resolvedAction == nil && legacy.resolvedAt == nil
+              && round.resolvedAction == "completed" && round.resolvedBy == "ui",
+          "\(legacy) \(round)")
+}
+
+// ---------- DownloadRecoveryCore（v0.9.31 B-02） ----------
+
+func testDownloadRecoveryCore() {
+    func facts(state: String = "inProgress", paused: Bool = false, queued: Bool = false,
+               waiting: Bool = false, data: Bool = false, unavailable: Bool = false,
+               rust: Bool = false, portable: Bool = false, pending: Bool = false,
+               action: Bool = false, active: Bool = false, bytes: Int64 = 0) -> DownloadRecoveryCore.Facts {
+        DownloadRecoveryCore.Facts(
+            state: state, isPaused: paused, isQueued: queued, waitingForWindow: waiting,
+            hasResumeData: data, resumeUnavailable: unavailable, hasRustCheckpoint: rust,
+            portableResume: portable, engine: nil,
+            downloadedBytes: bytes, totalBytes: 1000,
+            hasPendingResumeRequest: pending, hasResumeAction: action,
+            hasActiveTask: active)
+    }
+    func eval(_ f: DownloadRecoveryCore.Facts) -> DownloadRecoveryCore.RecoveryState {
+        DownloadRecoveryCore.evaluate(f)
+    }
+    let active = eval(facts(active: true, bytes: 100))
+    check("下载恢复：活动传输 transferring、保已下字节、不可重复恢复",
+          active.phase == .transferring && active.keepsPartialBytes
+              && !active.canResume && !active.resumableAfterRestart, "\(active)")
+    let queued = eval(facts(queued: true))
+    let window = eval(facts(queued: true, waiting: true))
+    check("下载恢复：排队/等时段窗口优先，不冒充传输",
+          queued.phase == .queued && !queued.canResume
+              && window.phase == .waitingWindow, "\(queued) \(window)")
+    let checkpoint = eval(facts(paused: true, action: true, bytes: 100))
+    check("下载恢复：暂停后断点未到 checkpoint-pending 且可显示而非 downloading",
+          checkpoint.phase == .checkpointPending && checkpoint.canResume
+              && !checkpoint.resumableAfterRestart, "\(checkpoint)")
+    let pending = eval(facts(paused: true, pending: true, bytes: 100))
+    check("下载恢复：已登记恢复意图 resume-requested（等断点）",
+          pending.phase == .resumeRequested && pending.canResume
+              && pending.keepsPartialBytes, "\(pending)")
+    let rust = eval(facts(state: "paused", paused: true, rust: true, bytes: 100))
+    check("下载恢复：Rust 检查点暂停可跨重启续传",
+          rust.phase == .pausedResumable && rust.keepsPartialBytes
+              && rust.resumableAfterRestart && rust.canResume, "\(rust)")
+    let portable = eval(facts(state: "paused", paused: true, data: true,
+                              portable: true, bytes: 100))
+    check("下载恢复：URLSession portable resumeData 可跨重启续传",
+          portable.phase == .pausedResumable && portable.resumableAfterRestart,
+          "\(portable)")
+    let sessionOnly = eval(facts(state: "paused", paused: true, data: true,
+                                 portable: false, bytes: 100))
+    check("下载恢复：WebKit/非 portable 断点仅本会话可续传",
+          sessionOnly.phase == .pausedSessionOnly && sessionOnly.keepsPartialBytes
+              && !sessionOnly.resumableAfterRestart && sessionOnly.canResume,
+          "\(sessionOnly)")
+    let unavailable = eval(facts(state: "paused", paused: true, unavailable: true, bytes: 100))
+    check("下载恢复：服务器无可用断点 -> paused-restart-required 且说明不保字节",
+          unavailable.phase == .pausedRestartRequired
+              && !unavailable.keepsPartialBytes && !unavailable.resumableAfterRestart
+              && unavailable.canResume, "\(unavailable)")
+    let metadataOnlyPaused = eval(facts(state: "paused", paused: true))
+    let metadataOnlyActive = eval(facts(state: "inProgress", paused: false, active: false))
+    check("下载恢复：仅元数据/无活动传输不冒充 transferring，标 restart-required",
+          metadataOnlyPaused.phase == .pausedRestartRequired
+              && metadataOnlyActive.phase == .pausedRestartRequired
+              && metadataOnlyActive.canResume, "\(metadataOnlyPaused) \(metadataOnlyActive)")
+    let suspended = eval(facts(paused: true, active: true, bytes: 100))
+    check("下载恢复：暂停但进程内任务仍挂起 -> session-only",
+          suspended.phase == .pausedSessionOnly && !suspended.resumableAfterRestart,
+          "\(suspended)")
+    let completed = eval(facts(state: "completed", bytes: 1000))
+    let failed = eval(facts(state: "failed", bytes: 100))
+    check("下载恢复：完成/失败终态不提供恢复",
+          completed.phase == .completed && !completed.canResume
+              && failed.phase == .failed && !failed.canResume
+              && failed.keepsPartialBytes, "\(completed) \(failed)")
+    let row = eval(facts(paused: true, rust: true)).bridgeRow
+    check("下载恢复：桥字段一致且无非预期键",
+          row["phase"] as? String == "paused-resumable"
+              && row["keepsPartialBytes"] as? Bool == true
+              && row["resumableAfterRestart"] as? Bool == true
+              && row["canResume"] as? Bool == true,
+          "\(row)")
+}
+
+// ---------- SpreadsheetFormulaCore（v0.9.31 O-02） ----------
+
+func testSpreadsheetFormulaCore() {
+    let auto = SpreadsheetFormulaCore.parseCalcSettings(
+        #"<workbook><calcPr calcId="123" calcMode="auto" fullCalcOnLoad="1"/></workbook>"#)
+    check("公式状态：解析 calcPr 属性乱序/自闭合",
+          auto.hasCalcPr && auto.fullCalcOnLoad && auto.calcMode == "auto"
+              && auto.calcId == "123", "\(auto)")
+    let manual = SpreadsheetFormulaCore.parseCalcSettings(
+        "<workbook><calcPr calcMode='manual' fullCalcOnLoad='false'></calcPr></workbook>")
+    check("公式状态：单引号/开闭标签/false 解析",
+          manual.hasCalcPr && !manual.fullCalcOnLoad && manual.calcMode == "manual",
+          "\(manual)")
+    let missing = SpreadsheetFormulaCore.parseCalcSettings("<workbook><sheets/></workbook>")
+    let nilXML = SpreadsheetFormulaCore.parseCalcSettings(nil)
+    check("公式状态：缺 calcPr/workbook 容错为空设置",
+          !missing.hasCalcPr && !missing.fullCalcOnLoad && missing.calcMode == nil
+              && nilXML == SpreadsheetFormulaCore.CalcSettings(), "\(missing) \(nilXML)")
+    let none = SpreadsheetFormulaCore.summarize(formulaCount: 0, sharedCount: 0,
+                                                arrayCount: 0, calc: auto)
+    check("公式状态：无公式 -> noFormulas",
+          none.status == .noFormulas && none.cachedDisplayCount == 0, "\(none)")
+    let cached = SpreadsheetFormulaCore.summarize(
+        formulaCount: 3, sharedCount: 1, arrayCount: 1,
+        calc: .init(hasCalcPr: true, fullCalcOnLoad: false, calcMode: "auto"))
+    check("公式状态：仅缓存值 -> cachedOnly 且缓存展示数=公式数",
+          cached.status == .cachedOnly && !cached.recalcOnOpen
+              && cached.cachedDisplayCount == 3 && cached.sharedCount == 1
+              && cached.arrayCount == 1, "\(cached)")
+    let recalc = SpreadsheetFormulaCore.summarize(
+        formulaCount: 3, sharedCount: 1, arrayCount: 1,
+        calc: .init(hasCalcPr: true, fullCalcOnLoad: true, calcMode: "auto"))
+    check("公式状态：fullCalcOnLoad -> recalcOnOpen",
+          recalc.status == .recalcOnOpen && recalc.recalcOnOpen, "\(recalc)")
+    let manualSummary = SpreadsheetFormulaCore.summarize(
+        formulaCount: 2, sharedCount: 0, arrayCount: 0,
+        calc: .init(hasCalcPr: true, fullCalcOnLoad: false, calcMode: "manual"))
+    check("公式状态：manual 模式优先标 recalcManual",
+          manualSummary.status == .recalcManual && !manualSummary.recalcOnOpen,
+          "\(manualSummary)")
+    let clamped = SpreadsheetFormulaCore.summarize(
+        formulaCount: 1, sharedCount: 5, arrayCount: 5, calc: auto)
+    check("公式状态：共享/数组计数不超过公式总数",
+          clamped.sharedCount == 1 && clamped.arrayCount == 1, "\(clamped)")
+    let roundSettings = try! JSONDecoder().decode(
+        SpreadsheetFormulaCore.CalcSettings.self, from: try! JSONEncoder().encode(auto))
+    let roundSummary = try! JSONDecoder().decode(
+        SpreadsheetFormulaCore.Summary.self, from: try! JSONEncoder().encode(recalc))
+    check("公式状态：CalcSettings/Summary Codable 往返",
+          roundSettings == auto && roundSummary == recalc)
+}
+// ---------- OfficeSourceVersionCore（v0.9.32 O-03） ----------
+
+func testOfficeSourceVersionCore() {
+    let old = OfficeSourceVersionCore.Stamp(size: 100, modifiedMillis: 1000, sha256: String(repeating: "a", count: 64))
+    let sameDigestNewMT = OfficeSourceVersionCore.Stamp(size: 100, modifiedMillis: 2000, sha256: String(repeating: "a", count: 64))
+    let changed = OfficeSourceVersionCore.Stamp(size: 120, modifiedMillis: 2000, sha256: String(repeating: "b", count: 64))
+    check("源版本：同摘要即使 mtime 变化也判 match 并返回当前 stamp",
+          OfficeSourceVersionCore.classify(expected: old, current: .present(sameDigestNewMT))
+              == .match(stamp: sameDigestNewMT))
+    check("源版本：摘要变化报 changed 且原因顺序 size/modified/digest",
+          OfficeSourceVersionCore.classify(expected: old, current: .present(changed))
+              == .changed(reasons: [.size, .modified, .digest], current: changed))
+    let sameSizeNewMT = OfficeSourceVersionCore.Stamp(size: 100, modifiedMillis: 1000, sha256: String(repeating: "c", count: 64))
+    check("源版本：同 size 同 mtime 不同摘要仍判 changed（digest）",
+          OfficeSourceVersionCore.classify(expected: old, current: .present(sameSizeNewMT))
+              == .changed(reasons: [.digest], current: sameSizeNewMT))
+    check("源版本：missing/unreadable 不被 legacy 放行",
+          OfficeSourceVersionCore.classify(expected: nil, current: .missing) == .missing
+              && OfficeSourceVersionCore.classify(expected: old, current: .unreadable) == .unreadable)
+    check("源版本：legacy expected=nil 对 present 放行并回传当前 stamp",
+          OfficeSourceVersionCore.classify(expected: nil, current: .present(changed))
+              == .match(stamp: changed))
+    check("源版本：摘要格式归一化 64 hex 小写、非法拒绝",
+          OfficeSourceVersionCore.normalizedDigest(String(repeating: "A", count: 64))
+              == String(repeating: "a", count: 64)
+              && OfficeSourceVersionCore.normalizedDigest("abc") == nil
+              && OfficeSourceVersionCore.normalizedDigest(String(repeating: "g", count: 64)) == nil
+              && OfficeSourceVersionCore.normalizedDigest(" " + String(repeating: "0", count: 64) + "\n")
+                  == String(repeating: "0", count: 64))
+    check("源版本：便捷 check(current: nil) 判 unreadable",
+          OfficeSourceVersionCore.check(expected: old, current: nil) == .unreadable)
+    let currentCheck = OfficeSourceVersionCore.classify(expected: old, current: .present(changed))
+    check("源版本：Check 暴露当前摘要与 match 判定",
+          !currentCheck.isMatch && currentCheck.currentStamp == changed)
+}
+
+// ---------- PrivacyScopeCore（v0.9.32 B-03） ----------
+
+func testPrivacyScopeCore() {
+    let matrix = PrivacyScopeCore.matrix
+    check("隐私作用域：5 控件 × 7 目标 = 35 行且组合唯一",
+          matrix.rows.count == 35
+              && PrivacyScopeCore.Control.allCases.count == 5
+              && PrivacyScopeCore.Target.allCases.count == 7
+              && Set(matrix.rows.map { "\($0.control.rawValue)|\($0.target.rawValue)" }).count == 35)
+    check("隐私作用域：浏览器/无痕/访客/容器 Cookie 为 currentAndNew",
+          [PrivacyScopeCore.Target.browserTab, .incognitoTab, .guestWindow, .containerTab]
+            .allSatisfy { matrix.row(.cookiePolicy, $0)?.timing == .currentAndNew }
+              && matrix.row(.cookiePolicy, .browserTab)?.note == "registered-pages")
+    check("隐私作用域：WebApp Cookie currentAndNew、WebRTC newPages",
+          matrix.row(.cookiePolicy, .webApp)?.timing == .currentAndNew
+              && matrix.row(.cookiePolicy, .webApp)?.note == "webapp-window-registered"
+              && matrix.row(.webRTCBlock, .webApp)?.timing == .newPages
+              && matrix.row(.webRTCBlock, .webApp)?.note == "js-script-at-creation")
+    check("隐私作用域：WebRTC 仅新页面/重载（浏览器与 WebApp）",
+          [PrivacyScopeCore.Target.browserTab, .incognitoTab, .guestWindow,
+           .containerTab, .webApp].allSatisfy {
+            matrix.row(.webRTCBlock, $0)?.timing == .newPages
+        })
+    check("隐私作用域：扩展宿主与离屏助手明确不应用",
+          [PrivacyScopeCore.Control.cookiePolicy, .webRTCBlock,
+           .trackingProtection, .httpsUpgrade].allSatisfy { control in
+            matrix.row(control, .extensionHost)?.timing == .notApplied
+                && matrix.row(control, .extensionHost)?.note == "extension-host-isolated"
+                && matrix.row(control, .offscreenHelper)?.timing == .notApplied
+                && matrix.row(control, .offscreenHelper)?.note == "offscreen-helper-isolated"
+        })
+    check("隐私作用域：HTTPS 仅浏览器导航、WebApp 不覆盖",
+          matrix.row(.httpsUpgrade, .browserTab)?.timing == .newPages
+              && matrix.row(.httpsUpgrade, .browserTab)?.note == "browser-navigation-only"
+              && matrix.row(.httpsUpgrade, .webApp)?.timing == .notApplied
+              && matrix.row(.httpsUpgrade, .webApp)?.note == "webapp-not-covered")
+    check("隐私作用域：WebApp 清理数据 currentAndNew 隔离库；扩展/离屏独立",
+          matrix.row(.clearData, .webApp)?.timing == .currentAndNew
+              && matrix.row(.clearData, .webApp)?.note == "isolated-webapp-store"
+              && matrix.row(.clearData, .extensionHost)?.timing == .notApplied
+              && matrix.row(.clearData, .offscreenHelper)?.timing == .notApplied)
+    let json = matrix.bridgeJSON
+    check("隐私作用域：桥 JSON 字段/行数/限制码齐全",
+          json["ok"] as? Bool == true
+              && json["version"] as? Int == 1
+              && (json["controls"] as? [String])?.count == 5
+              && (json["targets"] as? [String])?.count == 7
+              && (json["rows"] as? [[String: Any]])?.count == 35
+              && json["limitations"] as? [String] == PrivacyScopeCore.limitations,
+          "\(json.keys)")
+    check("隐私作用域：限制码固定两项",
+          matrix.limitations == ["third-party-cookies-webkit-default",
+                                 "webrtc-js-level-not-network-kill-switch"])
+    let round = try! JSONDecoder().decode(
+        PrivacyScopeCore.Matrix.self, from: try! JSONEncoder().encode(matrix))
+    check("隐私作用域：Matrix Codable 往返一致", round == matrix)
+}
+
+// ---------- ImageExportIntegrityCore（v0.9.32 I-02） ----------
+
+func testImageExportIntegrityCore() {
+    let none = ImageExportIntegrityCore.psdReport(
+        layers: 3, skipped: 0, downgradedTo8Bit: false,
+        groups: 1, flattenedGroups: 0, flattenedVectorMasks: 0)
+    check("导出摘要：PSD 无降级 -> notices 空/hasLoss=false/桥字段齐全",
+          none.notices.isEmpty && !none.hasLoss
+              && none.bridgeJSON["format"] as? String == "psd"
+              && none.bridgeJSON["layers"] as? Int == 3
+              && (none.bridgeJSON["notices"] as? [Any])?.isEmpty == true,
+          "\(none)")
+    let psd = ImageExportIntegrityCore.psdReport(
+        layers: 12, skipped: 2, downgradedTo8Bit: true,
+        groups: 3, flattenedGroups: 1, flattenedVectorMasks: 1)
+    check("导出摘要：PSD 通知码按固定顺序归并计数",
+          psd.hasLoss && psd.notices == [
+            .init(code: .bitDepthDowngraded, count: 1),
+            .init(code: .layerSkipped, count: 2),
+            .init(code: .groupFlattened, count: 1),
+            .init(code: .vectorMaskFlattened, count: 1),
+          ], "\(psd.notices)")
+    let codes: [ImageExportIntegrityCore.NoticeCode] = [
+        .maskOmitted, .blendModeFallback, .layerSkipped, .adjustmentSkipped,
+        .cropLayerSkipped, .blendModeFallback, .layerSkipped,
+    ]
+    let ora = ImageExportIntegrityCore.oraReport(
+        layers: 4, groups: 0, skipped: 4, flattenedGroups: 0,
+        downgradedTo8Bit: true, noticeCodes: codes)
+    check("导出摘要：ORA 去重排序并自动补 bit-depth 通知",
+          ora.notices == [
+            .init(code: .bitDepthDowngraded, count: 1),
+            .init(code: .layerSkipped, count: 2),
+            .init(code: .adjustmentSkipped, count: 1),
+            .init(code: .blendModeFallback, count: 2),
+            .init(code: .maskOmitted, count: 1),
+            .init(code: .cropLayerSkipped, count: 1),
+          ] && ora.format == .ora && ora.hasLoss, "\(ora.notices)")
+    let round = try! JSONDecoder().decode(
+        ImageExportIntegrityCore.Report.self,
+        from: try! JSONEncoder().encode(ora))
+    check("导出摘要：Report Codable 往返一致",
+          round == ora && round.format == .ora && round.hasLoss)
+    let normalized = ImageExportIntegrityCore.normalized([
+        .init(code: .layerSkipped, count: 2),
+        .init(code: .layerSkipped, count: 1),
+        .init(code: .maskOmitted, count: 0),
+        .init(code: .maskOmitted, count: -3),
+    ])
+    check("导出摘要：normalized 合并正计数并过滤 0/负",
+          normalized == [.init(code: .layerSkipped, count: 3)], "\(normalized)")
+    let json = ora.bridgeJSON
+    check("导出摘要：桥 notices 结构为 code/count 且不含图层名",
+          (json["notices"] as? [[String: Any]])?.first?["code"] as? String
+              == "bit-depth-downgraded"
+              && json["hasLoss"] as? Bool == true
+              && json["downgradedTo8Bit"] as? Bool == true,
+          "\(json)")
+    check("导出摘要：通知码顺序常量覆盖全部枚举",
+          ImageExportIntegrityCore.noticeOrder.count
+              == ImageExportIntegrityCore.NoticeCode.allCases.count
+              && Set(ImageExportIntegrityCore.noticeOrder)
+                  == Set(ImageExportIntegrityCore.NoticeCode.allCases))
+}
+
+// ---------- PDFRedactionVerifyCore（v0.9.32 O-04） ----------
+
+func testPDFRedactionVerifyCore() {
+    let okObs = [
+        PDFRedactionVerifyCore.PageObservation(
+            pageIndex: 0, isRedacted: true, sourceTextLength: 12, outputTextLength: 0,
+            sourceAnnotations: 1, outputAnnotations: 0, boundsMatch: true,
+            darkFractions: [1.0], averageLumas: [0.05]),
+        PDFRedactionVerifyCore.PageObservation(
+            pageIndex: 1, isRedacted: false, sourceTextLength: 8, outputTextLength: 8,
+            sourceAnnotations: 2, outputAnnotations: 2, boundsMatch: true),
+        PDFRedactionVerifyCore.PageObservation(
+            pageIndex: 2, isRedacted: false, sourceTextLength: 6, outputTextLength: 6,
+            sourceAnnotations: 0, outputAnnotations: 0, boundsMatch: true),
+    ]
+    let verified = PDFRedactionVerifyCore.evaluate(sourcePages: 3, pages: okObs)
+    check("PDF 验证：全部达标 -> verified 且摘要计数正确",
+          verified.status == .verified && verified.issues.isEmpty
+              && verified.sourcePages == 3 && verified.outputPages == 3
+              && verified.redactedPages == [1] && verified.checkedRects == 1
+              && verified.textRemovedPages == [1], "\(verified)")
+    check("PDF 验证：无像素采样时仅做文本/页检查",
+          PDFRedactionVerifyCore.evaluate(sourcePages: 1, pages: [
+            .init(pageIndex: 0, isRedacted: true, sourceTextLength: 4,
+                  outputTextLength: 0, darkFractions: [], averageLumas: []),
+          ]).status == .verified)
+    let badText = PDFRedactionVerifyCore.evaluate(sourcePages: 1, pages: [
+        .init(pageIndex: 0, isRedacted: true, sourceTextLength: 4,
+              outputTextLength: 2, darkFractions: [0.99], averageLumas: [0.05]),
+    ])
+    check("PDF 验证：被涂页仍可提取文字 -> redacted-text-extractable",
+          badText.status == .failed
+              && badText.issues.contains(.init(code: .redactedTextExtractable, page: 1))
+              && badText.textRemovedPages.isEmpty, "\(badText)")
+    let badRect = PDFRedactionVerifyCore.evaluate(sourcePages: 3, pages: [
+        .init(pageIndex: 0, isRedacted: true, sourceTextLength: 4, outputTextLength: 0,
+              darkFractions: [0.90], averageLumas: [0.05]),
+        .init(pageIndex: 1, isRedacted: true, sourceTextLength: 4, outputTextLength: 0,
+              darkFractions: [0.99], averageLumas: [0.30]),
+        .init(pageIndex: 2, isRedacted: true, sourceTextLength: 4, outputTextLength: 0,
+              darkFractions: [0.99], averageLumas: [0.05]),
+    ])
+    check("PDF 验证：阈值边界 0.90/0.98、亮度 0.30/0.18 判定正确",
+          badRect.status == .failed
+              && badRect.issues.filter { $0.code == .redactionRectNotDark }.count == 2
+              && badRect.issues.allSatisfy { $0.page == 1 || $0.page == 2 }
+              && badRect.textRemovedPages == [1, 2, 3], "\(badRect)")
+    let boundary = PDFRedactionVerifyCore.evaluate(sourcePages: 2, pages: [
+        .init(pageIndex: 0, isRedacted: true, sourceTextLength: 1, outputTextLength: 0,
+              darkFractions: [PDFRedactionVerifyCore.minDarkFraction],
+              averageLumas: [PDFRedactionVerifyCore.maxAverageLuma]),
+        .init(pageIndex: 1, isRedacted: false, sourceTextLength: 1, outputTextLength: 1),
+    ])
+    check("PDF 验证：恰好等于阈值 0.98/0.18 通过", boundary.status == .verified, "\(boundary)")
+    let badUnredacted = PDFRedactionVerifyCore.evaluate(sourcePages: 2, pages: [
+        .init(pageIndex: 0, isRedacted: false, sourceTextLength: 5, outputTextLength: 3,
+              sourceAnnotations: 2, outputAnnotations: 1, boundsMatch: false),
+        .init(pageIndex: 1, isRedacted: false, sourceTextLength: 2, outputTextLength: 2,
+              boundsMatch: true),
+    ])
+    let codes = Set(badUnredacted.issues.map(\.code))
+    check("PDF 验证：未涂页丢文字/批注/页面尺寸变化逐项报错",
+          codes.contains(.unredactedTextLost) && codes.contains(.unredactedAnnotationLost)
+              && codes.contains(.pageBoundsChanged)
+              && badUnredacted.issues.first?.page == 1, "\(badUnredacted)")
+    let pageBad = PDFRedactionVerifyCore.evaluate(sourcePages: 3, pages: [okObs[1]])
+    check("PDF 验证：页数不匹配 -> page-count-mismatch",
+          pageBad.status == .failed
+              && pageBad.issues.contains(.init(code: .pageCountMismatch, page: nil)),
+          "\(pageBad)")
+    let same = PDFRedactionVerifyCore.preflightFailure(.outputSameAsSource)
+    check("PDF 验证：同源/不可读前置失败报告可编码且无原文",
+          same.status == .failed && same.issues.map(\.code) == [.outputSameAsSource]
+              && same.bridgeJSON["status"] as? String == "failed",
+          "\(same)")
+    let json = verified.bridgeJSON
+    check("PDF 验证：桥字段含 status/计数/空 issues 且不含文本键",
+          json["status"] as? String == "verified"
+              && json["sourcePages"] as? Int == 3
+              && json["redactedPages"] as? [Int] == [1]
+              && json["checkedRects"] as? Int == 1
+              && (json["issues"] as? [Any])?.isEmpty == true, "\(json)")
+}
+
+// ---------- VideoPreviewLifecycleCore（v0.9.32 V-02） ----------
+
+func testVideoPreviewLifecycleCore() {
+    var st = VideoPreviewLifecycleCore.State()
+    let t1 = st.issue()
+    check("预览票据：首个票据可提交且仅一次",
+          st.evaluate(ticket: t1, cancelled: false,
+                      capturedRevision: 1, liveRevision: 1) == .commit
+              && st.markApplied(t1)
+              && !st.markApplied(t1), "\(st.currentReport)")
+    let r1 = st.currentReport
+    check("预览票据：应用后计数守恒且 busy=false",
+          r1.issued == 1 && r1.applied == 1 && !r1.busy && r1.isConsistent
+              && r1.appliedTicket == t1 && r1.latestTicket == t1, "\(r1)")
+
+    let t2 = st.issue()
+    let t3 = st.issue()
+    check("预览票据：被取代旧票据判 superseded（不应用）",
+          st.evaluate(ticket: t2, cancelled: false,
+                      capturedRevision: 2, liveRevision: 3) == .discard(.superseded)
+              && st.currentReport.discardedSuperseded == 1
+              && st.currentReport.latestTicket == t3, "\(st.currentReport)")
+    check("预览票据：当前票据 commit 后可应用",
+          st.evaluate(ticket: t3, cancelled: false,
+                      capturedRevision: 3, liveRevision: 3) == .commit
+              && st.markApplied(t3), "\(st.currentReport)")
+
+    let t4 = st.issue()
+    check("预览票据：取消优先于取代/stale",
+          st.evaluate(ticket: t4, cancelled: true,
+                      capturedRevision: 1, liveRevision: 2) == .discard(.cancelled)
+              && st.currentReport.discardedCancelled == 1,
+          "\(st.currentReport)")
+    let t5 = st.issue()
+    check("预览票据：旧快照判 staleSnapshot",
+          st.evaluate(ticket: t5, cancelled: false,
+                      capturedRevision: 4, liveRevision: 5) == .discard(.staleSnapshot)
+              && st.currentReport.discardedStale == 1, "\(st.currentReport)")
+    let t6 = st.issue()
+    st.releaseAll()
+    check("预览票据：释放未完成票据计 released 且 busy=false",
+          st.currentReport.discardedReleased == 1
+              && !st.currentReport.busy && st.currentReport.isConsistent,
+          "\(st.currentReport) t6=\(t6)")
+
+    var repeated = VideoPreviewLifecycleCore.State()
+    let a = repeated.issue()
+    _ = repeated.evaluate(ticket: a, cancelled: true, capturedRevision: 0, liveRevision: 0)
+    _ = repeated.evaluate(ticket: a, cancelled: true, capturedRevision: 0, liveRevision: 0)
+    check("预览票据：重复判定不重复计数",
+          repeated.currentReport.discardedCancelled == 1
+              && repeated.currentReport.isConsistent, "\(repeated.currentReport)")
+    let json = repeated.currentReport.bridgeJSON
+    check("预览票据：桥字段齐全且含一致标记",
+          json["issued"] as? Int == 1
+              && json["discardedCancelled"] as? Int == 1
+              && json["busy"] as? Bool == false
+              && json["consistent"] as? Bool == true
+              && json["discardedReleased"] as? Int == 0, "\(json)")
+}
+// ---------- TabLifecycleCore（v0.9.33 B-01） ----------
+
+// ---------- MemoryProvenanceCore（v0.9.33 A-02） ----------
+
+// ---------- DPPAdapterHealthCore（v0.9.33 F-03） ----------
+
+func testDPPAdapterHealthCore() {
+    check("DPP 健康：成功/空态标记为成功",
+          DPPAdapterHealthCore.classify(itemsCount: 2, explicitEmpty: false,
+                                        loginWall: false, executionFailed: false) == .success
+              && DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: true,
+                                               loginWall: true, executionFailed: true) == .success)
+    check("DPP 健康：登录墙/执行错误/结构失配分类",
+          DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: false,
+                                        loginWall: true, executionFailed: true) == .failure(.loginRequired)
+              && DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: false,
+                                               loginWall: false, executionFailed: true) == .failure(.pageError)
+              && DPPAdapterHealthCore.classify(itemsCount: 0, explicitEmpty: false,
+                                               loginWall: false, executionFailed: false) == .failure(.siteLayout))
+    check("DPP 健康：仅 site-layout 增连续失败/可自动停用",
+          DPPAdapterHealthCore.shouldCountTowardAutoDisable(.siteLayout)
+              && !DPPAdapterHealthCore.shouldCountTowardAutoDisable(.loginRequired)
+              && !DPPAdapterHealthCore.shouldCountTowardAutoDisable(.pageError)
+              && DPPAdapterHealthCore.nextConsecutive(2, kind: .siteLayout) == 3
+              && DPPAdapterHealthCore.nextConsecutive(7, kind: .loginRequired) == 7
+              && DPPAdapterHealthCore.nextConsecutive(7, kind: .pageError) == 7)
+    check("DPP 健康：阈值保持 2→suspect、8 状态函数",
+          DPPAdapterHealthCore.status(consecutiveFailures: 2, autoDisabled: false) == "ok"
+              && DPPAdapterHealthCore.status(consecutiveFailures: 3, autoDisabled: false) == "suspect"
+              && DPPAdapterHealthCore.status(consecutiveFailures: 8, autoDisabled: true) == "autoDisabled"
+              && DPPAdapterHealthCore.softThreshold == 3
+              && DPPAdapterHealthCore.hardThreshold == 8)
+    check("DPP 健康：恢复指引映射",
+          DPPAdapterHealthCore.guidance(for: .siteLayout, status: "suspect") == .checkSiteChanges
+              && DPPAdapterHealthCore.guidance(for: .siteLayout, status: "autoDisabled") == .verifyThenReenable
+              && DPPAdapterHealthCore.guidance(for: .loginRequired, status: "ok") == .signInThenRetry
+              && DPPAdapterHealthCore.guidance(for: .pageError, status: "ok") == .reloadOrCheckConnection
+              && DPPAdapterHealthCore.guidance(for: .legacyUnknown, status: "suspect") == .reenableToRetry)
+
+}
+
+func testMemoryProvenanceCore() {
+    check("记忆来源：显式 user 优先",
+          MemoryProvenanceCore.deriveOrigin(explicit: "user", source: "lesson") == .user)
+    check("记忆来源：旧 lesson/agent-tool 映射",
+          MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "lesson") == .feedback
+              && MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "agent-tool") == .agentTool)
+    check("记忆来源：旧标题映射会话、无来源不冒认手动",
+          MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "周报整理") == .conversation
+              && MemoryProvenanceCore.deriveOrigin(explicit: nil, source: nil) == .unknown
+              && MemoryProvenanceCore.deriveOrigin(explicit: nil, source: "  ") == .unknown)
+    check("记忆来源：非法显式码不生效",
+          MemoryProvenanceCore.parseOrigin("made-up") == nil
+              && MemoryProvenanceCore.deriveOrigin(explicit: "made-up", source: nil) == .unknown)
+    check("记忆范围纠正：global ↔ host 合法",
+          MemoryProvenanceCore.normalizedMove(current: "global", target: "Example.COM")
+              == .success("example.com")
+              && MemoryProvenanceCore.normalizedMove(current: "example.com", target: "global")
+              == .success("global"))
+    check("记忆范围纠正：非法 host/空白/unchanged 拒绝",
+          MemoryProvenanceCore.normalizedMove(current: "global", target: "bad host")
+              == .failure(.invalidScope)
+              && MemoryProvenanceCore.normalizedMove(current: "global", target: "")
+              == .failure(.invalidScope)
+              && MemoryProvenanceCore.normalizedMove(current: "example.com", target: "https://example.com/x")
+              == .failure(.unchanged)
+              && MemoryProvenanceCore.normalizedMove(current: "global", target: "global")
+              == .failure(.unchanged))
+    let p1 = UUID(), p2 = UUID()
+    check("记忆激活：待复核/别的档案优先",
+          MemoryProvenanceCore.activation(scope: "global", recordProfileID: p1,
+                                          currentProfileID: p2, currentHost: "example.com",
+                                          siteDisabled: true, pending: true) == .pendingReview
+              && MemoryProvenanceCore.activation(scope: "global", recordProfileID: p1,
+                                                currentProfileID: p2, currentHost: "example.com",
+                                                siteDisabled: false, pending: false) == .otherProfile)
+    check("记忆激活：站点不匹配/站点禁用/active",
+          MemoryProvenanceCore.activation(scope: "github.com", recordProfileID: p1,
+                                          currentProfileID: p1, currentHost: "example.com",
+                                          siteDisabled: false, pending: false) == .otherSite
+              && MemoryProvenanceCore.activation(scope: "github.com", recordProfileID: p1,
+                                                currentProfileID: p1, currentHost: "docs.github.com",
+                                                siteDisabled: true, pending: false) == .siteDisabled
+              && MemoryProvenanceCore.activation(scope: "github.com", recordProfileID: p1,
+                                                currentProfileID: p1, currentHost: "docs.github.com",
+                                                siteDisabled: false, pending: false) == .active
+              && MemoryProvenanceCore.activation(scope: "global", recordProfileID: nil,
+                                                currentProfileID: nil, currentHost: nil,
+                                                siteDisabled: false, pending: false) == .active)
+    let legacyJSON = #"{"id":"00000000-0000-4000-8000-000000000001","content":"old fact","category":"fact","createdAt":0,"updatedAt":0,"pinned":false,"scope":"global"}"#
+    let legacy = try? JSONDecoder().decode(MemoryFact.self, from: Data(legacyJSON.utf8))
+    check("记忆字段：旧 JSON 缺 origin/sourceConversationID 可解码",
+          legacy != nil && legacy?.origin == nil && legacy?.sourceConversationID == nil)
+    let cid = UUID()
+    let fact = MemoryFact(content: "new fact", category: "fact", source: "标题",
+                          origin: "conversation", sourceConversationID: cid)
+    let round = try? JSONDecoder().decode(MemoryFact.self, from: try! JSONEncoder().encode(fact))
+    check("记忆字段：origin/sourceConversationID 编码往返",
+          round?.origin == "conversation" && round?.sourceConversationID == cid
+              && round?.source == "标题")
+}
+
+func testTabLifecycleCore() {
+    let unselected = TabLifecycleCore.Input(isSelected: false, isSuspended: false,
+                                           hasLiveWebView: true, isLoading: false,
+                                           isOnNewTabPage: false, urlString: "https://example.com")
+    check("标签生命周期：后台存活 -> backgroundLoaded",
+          TabLifecycleCore.decide(unselected) == .backgroundLoaded)
+    var loading = unselected
+    loading.isLoading = true
+    check("标签生命周期：后台加载 -> backgroundLoading",
+          TabLifecycleCore.decide(loading) == .backgroundLoading)
+    let selected = TabLifecycleCore.Input(isSelected: true, isSuspended: false,
+                                          hasLiveWebView: true, isLoading: false,
+                                          isOnNewTabPage: false, urlString: "https://example.com")
+    check("标签生命周期：选中存活 -> active", TabLifecycleCore.decide(selected) == .active)
+    var selectedLoading = selected
+    selectedLoading.isLoading = true
+    check("标签生命周期：选中加载 -> activeLoading",
+          TabLifecycleCore.decide(selectedLoading) == .activeLoading)
+    let waiting = TabLifecycleCore.Input(isSelected: false, isSuspended: true,
+                                         hasLiveWebView: false, isLoading: false,
+                                         isOnNewTabPage: false, hasSavedState: true,
+                                         savedURL: "https://docs.example.com", urlString: "")
+    check("标签生命周期：挂起有保存状态 -> waitingActivation",
+          TabLifecycleCore.decide(waiting) == .waitingActivation)
+    let blank = TabLifecycleCore.Input(isSelected: false, isSuspended: true,
+                                       hasLiveWebView: false, isLoading: false,
+                                       isOnNewTabPage: true)
+    check("标签生命周期：挂起空白新标签 -> waitingNewTab",
+          TabLifecycleCore.decide(blank) == .waitingNewTab)
+    var crashed = selected
+    crashed.crashed = true
+    check("标签生命周期：crashed 优先于其它状态",
+          TabLifecycleCore.decide(crashed) == .crashed)
+    let idA = UUID(), idB = UUID()
+    let report = TabLifecycleCore.report(inputs: [
+        .init(.init(id: idA, isSelected: true, hasLiveWebView: true,
+                    isOnNewTabPage: false, urlString: "https://example.com/a"),
+              title: "A", url: "https://example.com/a"),
+        .init(.init(id: idB, isSuspended: true, hasLiveWebView: false,
+                    isOnNewTabPage: false, hasSavedState: true,
+                    savedURL: "https://example.com/b", urlString: ""),
+              title: "B", url: "https://example.com/b"),
+        .init(.init(id: idB, isSelected: false, hasLiveWebView: true,
+                    isOnNewTabPage: false, urlString: "https://example.com/dup"),
+              title: "dup", url: "https://example.com/dup"),
+    ], selectedIndex: 0, now: Date(timeIntervalSince1970: 10))
+    check("标签生命周期：计数恒等 + 重复 id 去重 + host 派生",
+          report.summary.total == 2 && report.summary.loaded == 1
+              && report.summary.active == 1 && report.summary.waiting == 1
+              && report.summary.waitingActivation == 1
+              && report.tabs.first?.host == "example.com"
+              && report.tabs.count == 2
+              && report.summary.total == report.summary.loaded + report.summary.waiting + report.summary.crashed,
+          "\(report.summary)")
+    let empty = TabLifecycleCore.report(inputs: [], selectedIndex: 0)
+    check("标签生命周期：空报告安全",
+          empty.tabs.isEmpty && empty.summary.total == 0 && empty.summary.loaded == 0)
+    let json = TabLifecycleCore.bridgeJSON(report)
+    let raw = (try? JSONSerialization.data(withJSONObject: json))
+        .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    check("标签生命周期：桥 JSON 有 summary/tabs 且无 sessionState 字节",
+          raw.contains("\"waitingActivation\"") && raw.contains("\"summary\"")
+              && !raw.contains("sessionState") && !raw.contains("interactionState"))
+}
+
+func testRunTraceCore() {
+    check("Trace 状态：delivered 且 success=nil 是 accepted 不是成功",
+          RunTraceCore.scheduledStatus(status: "delivered", success: nil) == .accepted
+              && RunTraceCore.scheduledStatus(status: "delivered (background)", success: nil) == .accepted)
+    check("Trace 状态：success true/false 与 queued/missed/skipped",
+          RunTraceCore.scheduledStatus(status: "delivered", success: true) == .succeeded
+              && RunTraceCore.scheduledStatus(status: "delivered", success: false) == .failed
+              && RunTraceCore.scheduledStatus(status: "queued", success: nil) == .queued
+              && RunTraceCore.scheduledStatus(status: "missed", success: nil) == .missed
+              && RunTraceCore.scheduledStatus(status: "skipped", success: nil) == .skipped
+              && RunTraceCore.scheduledStatus(status: "failed", success: nil) == .failed)
+    check("Trace 状态：job interrupted 不混普通 failed / 审批与复核独立",
+          RunTraceCore.jobStatus(state: "failed", interrupted: true) == .interrupted
+              && RunTraceCore.jobStatus(state: "failed", interrupted: false) == .failed
+              && RunTraceCore.jobStatus(state: "needsApproval", interrupted: nil) == .waitingApproval
+              && RunTraceCore.jobStatus(state: "needsReview", interrupted: nil) == .needsReview
+              && RunTraceCore.jobStatus(state: "done", interrupted: nil) == .succeeded
+              && RunTraceCore.jobStatus(state: "cancelled", interrupted: nil) == .cancelled
+              && RunTraceCore.jobStatus(state: "paused", interrupted: nil) == .paused)
+    check("Trace 状态：chain / workflow / checkpoint 映射",
+          RunTraceCore.chainStatus(state: "running") == .running
+              && RunTraceCore.chainStatus(state: "finished") == .succeeded
+              && RunTraceCore.chainStatus(state: "stopped") == .stopped
+              && RunTraceCore.workflowStatus(ok: true) == .succeeded
+              && RunTraceCore.workflowStatus(ok: false) == .failed
+              && RunTraceCore.checkpointStatus(phase: "needsApproval") == .waitingApproval
+              && RunTraceCore.checkpointStatus(phase: "unknown") == .waitingConfirmation
+              && RunTraceCore.checkpointStatus(phase: "running") == nil)
+    let runID = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let chainID = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+    let jobID = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+    let retryID = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
+    let otherID = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let records: [RunTraceCore.Record] = [
+        .init(id: "run:\(runID.uuidString)", kind: .scheduledRun,
+              title: "nightly\n  report  ", status: .accepted, traceID: runID, startedAt: base),
+        .init(id: "chain:\(chainID.uuidString)", kind: .chain, title: "chain nightly",
+              status: .succeeded, traceID: runID, startedAt: base.addingTimeInterval(1)),
+        .init(id: "job:\(jobID.uuidString)", kind: .job, title: "step one",
+              status: .failed, traceID: runID, startedAt: base.addingTimeInterval(2)),
+        .init(id: "approval:\(jobID.uuidString)", kind: .approval, title: "Approval",
+              status: .waitingApproval, traceID: runID),
+        .init(id: "artifact:/tmp/report.md", kind: .artifact, title: "report.md",
+              status: .succeeded, traceID: runID,
+              refs: ["artifactPath": "/tmp/report.md", "prompt": "SECRET_PROMPT"]),
+        .init(id: "job:\(retryID.uuidString)", kind: .job, title: "retry job",
+              status: .succeeded, traceID: runID, startedAt: base.addingTimeInterval(3)),
+        .init(id: "job:\(otherID.uuidString)", kind: .job, title: "unrelated",
+              status: .succeeded, traceID: otherID, startedAt: base),
+    ]
+    let edges: [RunTraceCore.Edge] = [
+        .init(from: "run:\(runID.uuidString)", to: "chain:\(chainID.uuidString)", relation: "started"),
+        .init(from: "chain:\(chainID.uuidString)", to: "job:\(jobID.uuidString)", relation: "step-1"),
+        .init(from: "job:\(jobID.uuidString)", to: "approval:\(jobID.uuidString)", relation: "awaiting-approval"),
+        .init(from: "job:\(jobID.uuidString)", to: "artifact:/tmp/report.md", relation: "produced"),
+        .init(from: "run:\(runID.uuidString)", to: "job:\(retryID.uuidString)", relation: "started"),
+        .init(from: "job:\(retryID.uuidString)", to: "job:\(jobID.uuidString)", relation: "retry-of"),
+    ]
+    if let trace = RunTraceCore.resolve(query: .run(runID), records: records, edges: edges) {
+        check("Trace：共享 traceID 分组不串入无关 job，根为触发记录",
+              trace.traceID == runID && trace.nodes.count == 6
+                  && trace.roots == ["run:\(runID.uuidString)"]
+                  && !trace.nodes.contains { $0.id == "job:\(otherID.uuidString)" })
+        check("Trace：显式边 step/awaiting-approval/produced/retry-of 全在",
+              trace.edges.contains { $0.relation == "step-1" }
+                  && trace.edges.contains { $0.relation == "awaiting-approval" }
+                  && trace.edges.contains { $0.relation == "produced" }
+                  && trace.edges.contains { $0.relation == "retry-of" })
+        check("Trace：标题清洗且敏感 refs 被过滤（不泄露 prompt）",
+              trace.nodes.first { $0.id == "run:\(runID.uuidString)" }?.title == "nightly report"
+                  && trace.nodes.first { $0.kind == .artifact }?.refs["prompt"] == nil
+                  && trace.nodes.first { $0.kind == .artifact }?.refs["artifactPath"] == "/tmp/report.md")
+        let json = trace.bridgeJSON
+        let raw = (try? JSONSerialization.data(withJSONObject: json))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        check("Trace：bridgeJSON 含标准字段且无敏感内容",
+              (json["ok"] as? Bool) == true && raw.contains("\"traceID\"")
+                  && raw.contains("\"query\"") && raw.contains("\"roots\"")
+                  && raw.contains("\"nodes\"") && raw.contains("\"edges\"")
+                  && raw.contains("\"missing\"") && raw.contains("\"truncated\"")
+                  && !raw.contains("SECRET_PROMPT") && !raw.contains("prompt"))
+        if let byJob = RunTraceCore.resolve(query: .job(retryID), records: records, edges: edges) {
+            check("Trace：从 job 反查同一 trace 的上游触发",
+                  byJob.traceID == runID && byJob.roots == ["run:\(runID.uuidString)"]
+                      && byJob.nodes.contains { $0.id == "chain:\(chainID.uuidString)" })
+        } else {
+            check("Trace：从 job 可解析", false)
+        }
+    } else {
+        check("Trace：可解析共享 traceID", false)
+    }
+
+    // 旧记录 traceID = nil：以查询对象自身为根，仍沿显式边回退产物/重试。
+    let oldChain = UUID(uuidString: "66666666-6666-4666-8666-666666666666")!
+    let oldJob = UUID(uuidString: "77777777-7777-4777-8777-777777777777")!
+    let oldRecords: [RunTraceCore.Record] = [
+        .init(id: "chain:\(oldChain.uuidString)", kind: .chain, title: "old chain",
+              status: .stopped),
+        .init(id: "job:\(oldJob.uuidString)", kind: .job, title: "old job",
+              status: .succeeded, startedAt: base),
+        .init(id: "artifact:/tmp/old.md", kind: .artifact, title: "old.md",
+              status: .succeeded),
+    ]
+    let oldEdges: [RunTraceCore.Edge] = [
+        .init(from: "chain:\(oldChain.uuidString)", to: "job:\(oldJob.uuidString)", relation: "step-1"),
+        .init(from: "job:\(oldJob.uuidString)", to: "artifact:/tmp/old.md", relation: "produced"),
+    ]
+    if let oldTrace = RunTraceCore.resolve(query: .chain(oldChain), records: oldRecords, edges: oldEdges) {
+        check("Trace：旧链 nil traceID 以自身为根，沿 startedJobIDs 连到旧 job/产物",
+              oldTrace.traceID == oldChain && oldTrace.roots == ["chain:\(oldChain.uuidString)"]
+                  && oldTrace.nodes.count == 3)
+    } else {
+        check("Trace：旧链可解析", false)
+    }
+    if let oldJobTrace = RunTraceCore.resolve(query: .job(oldJob), records: oldRecords, edges: oldEdges) {
+        check("Trace：旧 job nil traceID 以自身为根，不反向拉入父链，产物仍连接",
+              oldJobTrace.traceID == oldJob && oldJobTrace.roots == ["job:\(oldJob.uuidString)"]
+                  && oldJobTrace.nodes.count == 2
+                  && oldJobTrace.edges.contains { $0.relation == "produced" })
+    } else {
+        check("Trace：旧 job 可解析", false)
+    }
+
+    // 缺引用 → missing 节点；节点上限 64 + truncated。
+    let missingJob = UUID(uuidString: "88888888-8888-4888-8888-888888888888")!
+    let missingID = "job:\(missingJob.uuidString)"
+    let missingRecords: [RunTraceCore.Record] = [
+        .init(id: "job:\(oldJob.uuidString)", kind: .job, title: "has missing ref",
+              status: .failed, traceID: oldJob),
+    ]
+    let missingEdges: [RunTraceCore.Edge] = [
+        .init(from: "job:\(oldJob.uuidString)", to: missingID, relation: "retry-of"),
+    ]
+    if let miss = RunTraceCore.resolve(query: .job(oldJob), records: missingRecords, edges: missingEdges) {
+        check("Trace：缺引用生成 missing 节点并标 missing",
+              miss.missing == [missingID]
+                  && miss.nodes.contains { $0.id == missingID && $0.isMissing && $0.status == .missing }
+                  && miss.nodes.first { $0.id == missingID }?.title == String(localized: "Missing reference"))
+    } else {
+        check("Trace：缺引用可解析", false)
+    }
+    let capTraceID = UUID(uuidString: "99999999-9999-4999-8999-999999999999")!
+    var many: [RunTraceCore.Record] = []
+    var manyEdges: [RunTraceCore.Edge] = []
+    for index in 0..<70 {
+        let key = String(format: "job:00000000-0000-4000-8000-%012d", index)
+        many.append(.init(id: key, kind: .job, title: "job \(index)",
+                          status: .succeeded, traceID: capTraceID,
+                          startedAt: base.addingTimeInterval(Double(index))))
+        if index > 0 {
+            manyEdges.append(.init(from: "job:00000000-0000-4000-8000-000000000000",
+                                   to: key, relation: "retry-of"))
+        }
+    }
+    if let capped = RunTraceCore.resolve(query: .job(UUID(uuidString: "00000000-0000-4000-8000-000000000000")!),
+                                         records: many, edges: manyEdges, limit: 64) {
+        check("Trace：节点上限 64 且标 truncated，边只保留节点内",
+              capped.nodes.count == 64 && capped.truncated
+                  && capped.edges.allSatisfy { edge in
+                      capped.nodes.contains { $0.id == edge.from } && capped.nodes.contains { $0.id == edge.to }
+                  })
+    } else {
+        check("Trace：截断可解析", false)
+    }
+    check("Trace：查询参数必须且只能一个有效 UUID",
+          RunTraceCore.Query.parse(["runID": runID.uuidString]) == .success(.run(runID))
+              && RunTraceCore.Query.parse(["runID": runID.uuidString, "jobID": jobID.uuidString])
+                    == .failure(.invalidQuery)
+              && RunTraceCore.Query.parse(["jobID": "not-a-uuid"]) == .failure(.invalidQuery)
+              && RunTraceCore.Query.parse([:]) == .failure(.invalidQuery))
+    check("Trace：无匹配记录返回 nil",
+          RunTraceCore.resolve(query: .run(UUID()), records: records, edges: edges) == nil)
+    check("Trace：标题超 120 字截断",
+          RunTraceCore.sanitizeTitle(String(repeating: "a", count: 200), maxLength: 120).count == 120)
+}
+
+testDPPAdapterHealthCore()
+testMemoryProvenanceCore()
+testTabLifecycleCore()
+func testVideoExportDiagnosisCore() {
+    let empty = VideoExportDiagnosisCore.failure(for: .compositionEmpty)
+    check("导出诊断：compose 空合成 → composition-empty/add-media 可重试",
+          empty.code == .compositionEmpty && empty.stage == .compose
+              && empty.guidance == .addMedia && empty.retryable)
+    let conflict = VideoExportDiagnosisCore.failure(for: .outputConflict)
+    check("导出诊断：目标冲突 → output-conflict/prepare/choose-new-path",
+          conflict.code == .outputConflict && conflict.stage == .prepare
+              && conflict.guidance == .chooseNewPath && conflict.retryable)
+    let cancelled = VideoExportDiagnosisCore.failure(for: .cancelled, stage: .encode)
+    check("导出诊断：取消单独状态且不可重试、阶段沿传入",
+          cancelled.code == .cancelled && cancelled.stage == .encode
+              && cancelled.guidance == .retryExport && !cancelled.retryable)
+    let write = VideoExportDiagnosisCore.failure(for: .writeFailed)
+    let source = VideoExportDiagnosisCore.failure(for: .sourceUnreadable)
+    let encoder = VideoExportDiagnosisCore.failure(for: .encoderUnavailable)
+    let verification = VideoExportDiagnosisCore.failure(
+        for: .verificationFailed, issues: [.durationMismatch])
+    check("导出诊断：写盘/源/编码器/校验原因映射与指引",
+          write.code == .writeFailed && write.stage == .write
+              && write.guidance == .checkDiskSpace
+              && source.code == .sourceUnreadable && source.guidance == .fixSource
+              && encoder.code == .encoderUnavailable && encoder.guidance == .freeEncoder
+              && verification.code == .verificationFailed && verification.stage == .verify
+              && verification.guidance == .inspectOutput
+              && verification.issues == [.durationMismatch])
+    let unreadable = VideoExportDiagnosisCore.Verification.Observation(
+        readable: false, fileSize: 0, durationSeconds: nil,
+        hasVideo: false, hasAudio: false)
+    let expected = VideoExportDiagnosisCore.Verification.Expectation(
+        durationSeconds: 3, hasVideo: true, hasAudio: true,
+        renderSize: .init(width: 1920, height: 1080))
+    check("导出校验：不可读立即报 output-unreadable",
+          VideoExportDiagnosisCore.Verification.verify(
+            expected: expected, observed: unreadable) == [.outputUnreadable])
+    let good = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3.2,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：时长在默认容差内、轨与尺寸齐全 → 无问题",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: good).isEmpty)
+    let tooLong = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3.36,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：超出时长容差 → duration-mismatch",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: tooLong)
+              == [.durationMismatch])
+    let near = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 4.0,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    let beyond = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 4.01,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：显式容差边界内通过、越界失败",
+          VideoExportDiagnosisCore.Verification.verify(
+            expected: expected, observed: near, toleranceSeconds: 1.0).isEmpty
+              && VideoExportDiagnosisCore.Verification.verify(
+                expected: expected, observed: beyond, toleranceSeconds: 1.0)
+                    == [.durationMismatch])
+    let emptyFile = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 0, durationSeconds: 3,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1920, height: 1080))
+    check("导出校验：0 字节输出 → empty-output",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: emptyFile)
+              .contains(.emptyOutput))
+    let videoOnly = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3,
+        hasVideo: false, hasAudio: false, videoSize: nil)
+    let issues = VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: videoOnly)
+    check("导出校验：缺视频轨/音轨分别报 missing-video-track / missing-audio-track",
+          issues.contains(.missingVideoTrack) && issues.contains(.missingAudioTrack))
+    let small = VideoExportDiagnosisCore.Verification.Observation(
+        readable: true, fileSize: 1024, durationSeconds: 3,
+        hasVideo: true, hasAudio: true,
+        videoSize: .init(width: 1280, height: 720))
+    check("导出校验：尺寸不一致 → dimensions-mismatch；差 ≤2px 通过",
+          VideoExportDiagnosisCore.Verification.verify(expected: expected, observed: small)
+              == [.dimensionsMismatch]
+              && VideoExportDiagnosisCore.Verification.verify(
+                expected: VideoExportDiagnosisCore.Verification.Expectation(
+                    durationSeconds: 3, hasVideo: true, hasAudio: true,
+                    renderSize: .init(width: 1920, height: 1080)),
+                observed: VideoExportDiagnosisCore.Verification.Observation(
+                    readable: true, fileSize: 1024, durationSeconds: 3,
+                    hasVideo: true, hasAudio: true,
+                    videoSize: .init(width: 1922, height: 1078))).isEmpty)
+    let noAudioExpected = VideoExportDiagnosisCore.Verification.Expectation(
+        durationSeconds: 3, hasVideo: true, hasAudio: false)
+    check("导出校验：不要求音轨时不因缺音轨失败",
+          !VideoExportDiagnosisCore.Verification.verify(
+            expected: noAudioExpected, observed: videoOnly).contains(.missingAudioTrack))
+    check("导出校验：默认容差 = max(0.35, 2 帧)",
+          VideoExportDiagnosisCore.Verification.defaultTolerance(frameRate: 30) == 0.35
+              && VideoExportDiagnosisCore.Verification.defaultTolerance(frameRate: 1) == 2.0
+              && VideoExportDiagnosisCore.Verification.defaultTolerance(frameRate: nil) == 0.35)
+    check("导出诊断：bridgeJSON 只含稳定码/阶段/指引/可重试/问题",
+          Set(conflict.bridgeJSON.keys) == Set(["code", "stage", "guidance", "retryable"])
+              && (verification.bridgeJSON["issues"] as? [String]) == ["duration-mismatch"])
+}
+
+testRunTraceCore()
+func testImageBatchEditManifestCore() {
+    typealias Core = ImageBatchEditManifestCore
+    check("批量修图 manifest：相对路径校验拒绝绝对/../. 与空段",
+          Core.isValidRelativePath("a/b.png")
+              && !Core.isValidRelativePath("/a/b.png")
+              && !Core.isValidRelativePath("../x.png")
+              && !Core.isValidRelativePath("a//b.png")
+              && !Core.isValidRelativePath("a/./b.png"))
+    let base = URL(fileURLWithPath: "/tmp/photos")
+    let inside = Core.resolveInside(base, relative: "sub/a.png")
+    check("批量修图 manifest：resolveInside 拒绝越界路径",
+          inside?.path == "/tmp/photos/sub/a.png"
+              && Core.resolveInside(base, relative: "../outside.png") == nil
+              && Core.resolveInside(base, relative: "/etc/passwd") == nil)
+    let files = [URL(fileURLWithPath: "/tmp/photos/b.png"),
+                 URL(fileURLWithPath: "/tmp/photos/a.jpg"),
+                 URL(fileURLWithPath: "/tmp/photos/a.jpg"),
+                 URL(fileURLWithPath: "/tmp/elsewhere/c.png")]
+    let op = Core.Operation(format: "jpeg", quality: 0.9, longEdge: 1200,
+                            presetName: nil, filterRaw: nil, cutout: false)
+    let manifest = Core.makeManifest(batchID: UUID(), folder: base,
+                                     outputDirName: "Edited", operation: op,
+                                     files: files, now: Date(timeIntervalSince1970: 10))
+    check("批量修图 manifest：plan 稳定排序/去重/只收 folder 内文件",
+          manifest.items.map(\.sourceRelativePath) == ["a.jpg", "b.png"]
+              && manifest.items.allSatisfy { $0.state == .pending && $0.attempts == 0 }
+              && Core.validate(manifest) == nil)
+    var mutable = manifest
+    let doneOK = Core.mark(&mutable, index: 0, state: .done,
+                           outputRelativePath: "a.jpeg", now: Date(timeIntervalSince1970: 20))
+    let failOK = Core.mark(&mutable, index: 1, state: .failed,
+                           errorCode: .loadFailed, now: Date(timeIntervalSince1970: 21))
+    check("批量修图 manifest：mark done/failed 记输出/错误码/attempts=1",
+          doneOK && failOK
+              && mutable.items[0].state == .done && mutable.items[0].outputRelativePath == "a.jpeg"
+              && mutable.items[0].attempts == 1 && mutable.items[0].errorCode == nil
+              && mutable.items[1].state == .failed && mutable.items[1].errorCode == .loadFailed
+              && mutable.items[1].outputRelativePath == nil && mutable.items[1].attempts == 1)
+    check("批量修图 manifest：retryIndices 只选 failed",
+          Core.retryIndices(mutable) == [1]
+              && { () -> Bool in
+                  var m = mutable
+                  Core.mark(&m, index: 1, state: .done, outputRelativePath: "b.jpeg")
+                  Core.mark(&m, index: 0, state: .cancelled)
+                  return Core.retryIndices(m).isEmpty
+              }())
+    var retryable = mutable
+    Core.mark(&retryable, index: 1, state: .done, outputRelativePath: "b.jpeg",
+              now: Date(timeIntervalSince1970: 30))
+    check("批量修图 manifest：重试 failed 后 attempts 单调递增、done 保持 1",
+          retryable.items[1].state == .done && retryable.items[1].attempts == 2
+              && retryable.items[0].attempts == 1)
+    var cancelling = manifest
+    Core.mark(&cancelling, index: 0, state: .done, outputRelativePath: "a.jpeg")
+    let cancelled = Core.cancelPending(&cancelling, now: Date(timeIntervalSince1970: 40))
+    let summary = Core.summary(cancelling)
+    check("批量修图 manifest：cancelPending 只取消 pending、done 保留、summary 守恒",
+          cancelled == 1 && cancelling.items[1].state == .cancelled
+              && cancelling.items[1].errorCode == .cancelled
+              && cancelling.items[0].state == .done
+              && summary.total == 2 && summary.done == 1 && summary.cancelled == 1
+              && summary.total == summary.done + summary.failed + summary.pending
+                    + summary.cancelled + summary.skipped)
+    var badPath = manifest
+    badPath.items[0].sourceRelativePath = "../escape.png"
+    var duplicate = manifest
+    duplicate.items[1].id = duplicate.items[0].id
+    var wrongVersion = manifest
+    wrongVersion.version = 99
+    var doneNoOutput = manifest
+    doneNoOutput.items[0].state = .done
+    check("批量修图 manifest：坏路径/重复 ID/版本/done 无输出均校验失败",
+          Core.validate(badPath) == .invalidPath
+              && Core.validate(duplicate) == .duplicateID
+              && Core.validate(wrongVersion) == .invalidVersion
+              && Core.validate(doneNoOutput) == .manifestInvalid)
+    let dims1 = Core.expectedDimensions(sourceWidth: 4000, sourceHeight: 3000, longEdge: 1200)
+    let dims2 = Core.expectedDimensions(sourceWidth: 800, sourceHeight: 600, longEdge: 1200)
+    let dims3 = Core.expectedDimensions(sourceWidth: 300, sourceHeight: 900, longEdge: 300)
+    check("批量修图 manifest：缩放规则（长边不放大、短边取整一致）",
+          dims1.width == 1200 && dims1.height == 900
+              && dims2.width == 800 && dims2.height == 600
+              && dims3.width == 100 && dims3.height == 300)
+    let expect = Core.ReadbackExpectation(sourceWidth: 4000, sourceHeight: 3000,
+                                          format: "jpeg", longEdge: 1200, cutout: false)
+    let good = Core.Readback(readable: true, width: 1200, height: 900,
+                             format: "jpeg", hasAlpha: false)
+    let wrongSize = Core.Readback(readable: true, width: 1200, height: 901,
+                                  format: "jpeg", hasAlpha: false)
+    let wrongFormat = Core.Readback(readable: true, width: 1200, height: 900,
+                                    format: "png", hasAlpha: false)
+    let unreadable = Core.Readback(readable: false, width: 0, height: 0,
+                                   format: "jpeg", hasAlpha: false)
+    check("批量修图 manifest：回读校验尺寸/格式/不可读 → verify-failed",
+          Core.verifyReadback(expectation: expect, actual: good) == nil
+              && Core.verifyReadback(expectation: expect, actual: wrongSize) == .verifyFailed
+              && Core.verifyReadback(expectation: expect, actual: wrongFormat) == .verifyFailed
+              && Core.verifyReadback(expectation: expect, actual: unreadable) == .verifyFailed)
+    let cutExpect = Core.ReadbackExpectation(sourceWidth: 600, sourceHeight: 800,
+                                             format: "png", longEdge: nil, cutout: true)
+    let cutNoAlpha = Core.Readback(readable: true, width: 600, height: 800,
+                                   format: "png", hasAlpha: false)
+    let cutAlpha = Core.Readback(readable: true, width: 600, height: 800,
+                                 format: "png", hasAlpha: true)
+    check("批量修图 manifest：抠图要求 PNG 且含 alpha",
+          Core.verifyReadback(expectation: cutExpect, actual: cutNoAlpha) == .verifyFailed
+              && Core.verifyReadback(expectation: cutExpect, actual: cutAlpha) == nil)
+    check("批量修图 manifest：错误码稳定且 Codable 往返",
+          Core.ErrorCode.largeImageLimit.rawValue == "large-image-limit"
+              && Core.ErrorCode.cutoutNoSubject.rawValue == "cutout-no-subject"
+              && Core.ErrorCode.verifyFailed.rawValue == "verify-failed"
+              && Core.ErrorCode.cancelled.rawValue == "cancelled"
+              && (try? JSONDecoder().decode(Core.Manifest.self,
+                                            from: try! JSONEncoder().encode(mutable))) == mutable)
+}
+
+testVideoExportDiagnosisCore()
+func testOfficeBatchManifestCore() {
+    typealias Core = OfficeBatchManifestCore
+    check("Office manifest：相对路径校验拒绝绝对/.././空段",
+          Core.isValidRelativePath("a/b.docx")
+              && !Core.isValidRelativePath("/abs/a.docx")
+              && !Core.isValidRelativePath("../up.csv")
+              && !Core.isValidRelativePath("a//b.csv")
+              && !Core.isValidRelativePath("./a.csv"))
+    let base = URL(fileURLWithPath: "/tmp/docs")
+    check("Office manifest：resolveInside 拒绝越界路径",
+          Core.resolveInside(base, relative: "sub/a.csv")?.path == "/tmp/docs/sub/a.csv"
+              && Core.resolveInside(base, relative: "../a.csv") == nil
+              && Core.resolveInside(base, relative: "/etc/passwd") == nil)
+    let files = [URL(fileURLWithPath: "/tmp/docs/z.csv"),
+                 URL(fileURLWithPath: "/tmp/docs/a.json"),
+                 URL(fileURLWithPath: "/tmp/docs/a.json"),
+                 URL(fileURLWithPath: "/tmp/other/b.csv")]
+    let manifest = Core.makeManifest(batchID: UUID(), folder: base,
+                                     outputDirName: "Converted", format: "md",
+                                     recursive: true, files: files,
+                                     now: Date(timeIntervalSince1970: 10))
+    check("Office manifest：plan 稳定排序/去重/只收 folder 内文件",
+          manifest.items.map(\.sourceRelativePath) == ["a.json", "z.csv"]
+              && manifest.format == "md" && manifest.recursive
+              && manifest.items.allSatisfy { $0.state == .pending && $0.attempts == 0 }
+              && Core.validate(manifest) == nil)
+    var m = manifest
+    let doneOK = Core.mark(&m, index: 0, state: .done,
+                           outputRelativePath: "a.md", now: Date(timeIntervalSince1970: 20))
+    let failOK = Core.mark(&m, index: 1, state: .failed,
+                           errorCode: .conversionFailed, now: Date(timeIntervalSince1970: 21))
+    check("Office manifest：mark done/failed 记录状态/错误码/attempts=1",
+          doneOK && failOK
+              && m.items[0].state == .done && m.items[0].outputRelativePath == "a.md"
+              && m.items[0].attempts == 1 && m.items[0].errorCode == nil
+              && m.items[1].state == .failed && m.items[1].errorCode == .conversionFailed
+              && m.items[1].outputRelativePath == nil && m.items[1].attempts == 1)
+    check("Office manifest：retryIndices 只选 failed",
+          Core.retryIndices(m) == [1]
+              && Core.mark(&m, index: 1, state: .done, outputRelativePath: "z.md")
+              && Core.retryIndices(m).isEmpty
+              && m.items[1].attempts == 2)
+    var cancelling = manifest
+    Core.mark(&cancelling, index: 0, state: .done, outputRelativePath: "a.md")
+    let cancelled = Core.cancelPending(&cancelling, now: Date(timeIntervalSince1970: 30))
+    let summary = Core.summary(cancelling)
+    check("Office manifest：cancelPending 只取消 pending、done 保留、summary 守恒",
+          cancelled == 1 && cancelling.items[1].state == .cancelled
+              && cancelling.items[1].errorCode == .cancelled
+              && cancelling.items[0].state == .done
+              && summary.total == 2 && summary.done == 1 && summary.cancelled == 1
+              && summary.total == summary.done + summary.failed + summary.pending
+                    + summary.cancelled + summary.skipped)
+    var badPath = manifest
+    badPath.items[0].sourceRelativePath = "../escape.csv"
+    var duplicate = manifest
+    duplicate.items[1].id = duplicate.items[0].id
+    var wrongVersion = manifest
+    wrongVersion.version = 9
+    var doneNoOutput = manifest
+    doneNoOutput.items[0].state = .done
+    var emptyFormat = manifest
+    emptyFormat.format = ""
+    check("Office manifest：坏路径/重复 ID/版本/done 无输出/空格式校验失败",
+          Core.validate(badPath) == .invalidPath
+              && Core.validate(duplicate) == .duplicateID
+              && Core.validate(wrongVersion) == .invalidVersion
+              && Core.validate(doneNoOutput) == .manifestInvalid
+              && Core.validate(emptyFormat) == .manifestInvalid)
+    check("Office manifest：错误码稳定且 Codable 往返",
+          Core.ErrorCode.sourceMissing.rawValue == "source-missing"
+              && Core.ErrorCode.conversionFailed.rawValue == "conversion-failed"
+              && Core.ErrorCode.writeFailed.rawValue == "write-failed"
+              && Core.ErrorCode.cancelled.rawValue == "cancelled"
+              && (try? JSONDecoder().decode(Core.Manifest.self,
+                                            from: try! JSONEncoder().encode(cancelling))) == cancelling)
+}
+
+testImageBatchEditManifestCore()
+testOfficeBatchManifestCore()
+testPrivacyScopeCore()
+testImageExportIntegrityCore()
+testPDFRedactionVerifyCore()
+testOfficeSourceVersionCore()
+testVideoPreviewLifecycleCore()
+testSpreadsheetFormulaCore()
+testDownloadRecoveryCore()
+testUnknownRecoveryCore()
+testWorkflowFailureCore()
+testApprovalDecisionCore()
+testWorkflowInputTypedCore()
+
+// ---------- 压缩连续性/用量账本/成本呈现（v0.9.34 A-03/A-04） ----------
+
+do {
+    func tAt(_ minutes: Int) -> Date { Date(timeIntervalSince1970: 1_700_000_000 + Double(minutes * 60)) }
+
+    let record = CompactionRecord(at: tAt(10), trigger: "manual", targetBudget: 60_000,
+                                  beforeChars: 34_000, afterChars: 12_000,
+                                  keptCount: 18, droppedCount: 42,
+                                  digestSource: "semantic", retentionCount: 3)
+    let encoded = try! JSONEncoder().encode(record)
+    let decoded = try! JSONDecoder().decode(CompactionRecord.self, from: encoded)
+    eq("压缩记录：往返保持", decoded, record)
+    eq("压缩记录：非法 trigger 归一 auto", CompactionContinuityCore.normalizedTrigger("weird"), "auto")
+    eq("压缩记录：digest 非法归一 semantic",
+       CompactionContinuityCore.normalizedDigestSource("nonsense"), "semantic")
+
+    let a1 = msg(.user, String(repeating: "a", count: 100), at: tAt(0))
+    let a2 = msg(.assistant, String(repeating: "b", count: 200), model: "m", p: 100, c: 50, at: tAt(1))
+    let a3 = msg(.user, String(repeating: "c", count: 300), at: tAt(2))
+    let a4 = msg(.assistant, String(repeating: "d", count: 400), model: "m", p: 200, c: 80, at: tAt(3))
+    let archived = [a4, a1, a3, a2]
+    let summaryNote = msg(.system, "[compacted history]\nold summary", at: tAt(4))
+    let liveMessage = msg(.assistant, String(repeating: "e", count: 500), at: tAt(5))
+    let live = [summaryNote, liveMessage]
+    let stats = CompactionContinuityCore.archiveStats(archived)
+    check("归档统计：条数/字节/首末时间",
+          stats.count == 4 && stats.totalBytes > 0
+            && stats.oldestAt == a1.createdAt && stats.newestAt == a4.createdAt)
+    if case .success(let allFit) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: [liveMessage], budgetChars: 6_000,
+        selectedIDs: nil, mode: .fit) {
+        check("恢复规划 fit：装得下时全选并保持时间顺序",
+              !allFit.noRoom && allFit.fitsBudget && allFit.selectedIDs.count == 4
+                && allFit.selectedIDs == [a1.id, a2.id, a3.id, a4.id]
+                && allFit.remainingCount == 0,
+              "selected=\(allFit.selectedIDs.count) added=\(allFit.estimatedAddedChars)")
+    } else { check("恢复规划 fit：应成功", false) }
+    if case .success(let tight) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 1_000, selectedIDs: nil, mode: .fit) {
+        check("恢复规划：无余量 → noRoom 且不选任何消息",
+              tight.noRoom && tight.selectedIDs.isEmpty
+                && CompactionContinuityCore.applyError(for: tight, allowOverBudget: false) == .noRoom)
+    } else { check("恢复规划：无余量应返回空计划而非失败", false) }
+    if case .success(let all) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 1_000, selectedIDs: nil, mode: .all) {
+        check("恢复规划 all：全选且超出预算如实标记",
+              all.selectedIDs.count == 4 && !all.fitsBudget && !all.noRoom
+                && CompactionContinuityCore.applyError(for: all, allowOverBudget: false) == .restoreOverBudget
+                && CompactionContinuityCore.applyError(for: all, allowOverBudget: true) == nil)
+        check("恢复规划：全恢复清空归档时标记移除压缩备注",
+              all.summaryNoteWillBeRemoved && all.summaryNoteCount == 1 && all.remainingCount == 0)
+    } else { check("恢复规划 all：应成功", false) }
+    if case .success(let partial) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 6_000,
+        selectedIDs: [a4.id], mode: .fit) {
+        check("恢复规划：显式选择单条、部分恢复保留备注",
+              partial.selectedIDs == [a4.id] && partial.remainingCount == 3
+                && !partial.summaryNoteWillBeRemoved)
+    } else { check("恢复规划：显式选择应返回规划", false) }
+    if case .success(let limited) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: [msg(.assistant, String(repeating: "e", count: 2_500), at: tAt(6))],
+        budgetChars: 4_200, selectedIDs: nil, mode: .fit) {
+        check("恢复规划 fit：从最新连续段选择到预算边界（超出则整条略过不切开）",
+              !limited.noRoom && limited.fitsBudget
+                && limited.selectedIDs == [a3.id, a4.id]
+                && limited.omittedForBudget == 2,
+              "selected=\(limited.selectedIDs.count) omitted=\(limited.omittedForBudget)")
+    } else { check("恢复规划 fit：边界测试应成功", false) }
+    if case .success(let explicit) = CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: [], budgetChars: 10_000,
+        selectedIDs: [a4.id, a2.id], mode: .fit) {
+        check("恢复规划：显式 IDs 按归档时间排序",
+              explicit.selectedIDs == [a2.id, a4.id] && explicit.remainingCount == 2
+                && !explicit.summaryNoteWillBeRemoved)
+    } else { check("恢复规划：显式 IDs 应成功", false) }
+    switch CompactionContinuityCore.makeRestorePlan(
+        archived: archived, live: live, budgetChars: 1_000,
+        selectedIDs: [UUID()], mode: .fit) {
+    case .failure(.staleSelection): check("恢复规划：过期/不存在 ID → staleSelection", true)
+    default: check("恢复规划：过期/不存在 ID → staleSelection", false)
+    }
+    switch CompactionContinuityCore.makeRestorePlan(
+        archived: [], live: live, budgetChars: 1_000) {
+    case .failure(.archiveEmpty): check("恢复规划：空归档 → archiveEmpty", true)
+    default: check("恢复规划：空归档 → archiveEmpty", false)
+    }
+
+    let userM = msg(.user, "u", at: tAt(0))
+    let before = UsageLedgerCore.contributions(from: [userM, a2])
+    check("用量账本：按日/模型记录 token 与轮数",
+          before.entries.count == 1 && before.entries[0].model == "m"
+            && before.entries[0].promptTokens == 100
+            && before.entries[0].completionTokens == 50
+            && before.turnsByDay.values.reduce(0, +) == 1)
+    let addedLedger = UsageLedgerCore.adding(messages: [userM, a2], to: UsageLedger())
+    let removedLedger = UsageLedgerCore.removing(messages: [userM, a2], from: addedLedger)
+    eq("用量账本：加后再减回空账本", removedLedger, UsageLedger())
+    let twice = UsageLedgerCore.adding(messages: [a2], to: addedLedger)
+    check("用量账本：重复加会累加（由调用方保证只加一次）",
+          twice.entries.first?.promptTokens == 200)
+    let restored = UsageLedgerCore.removing(messages: [a2], from: twice)
+    check("用量账本：扣除一份不丢另一份",
+          restored.entries.first?.promptTokens == 100
+            && restored.entries.first?.completionTokens == 50)
+    var ledgerConv = conv("账本", [a2])
+    ledgerConv.compactedUsage = UsageLedgerCore.contributions(from: [userM, a3, a4])
+    let statsLedger = UsageStats.derive(from: [ledgerConv]) { _ in
+        ModelPrice(inputPerMTok: 1, outputPerMTok: 2)
+    }
+    eq("用量统计：live + 归档账本 token 合计", statsLedger.totalTokens, 150 + 280)
+    eq("用量统计：live + 归档账本轮数", statsLedger.turns, 2)
+    check("用量统计：live + 归档费用都计入（含已知模型）", statsLedger.cost != nil)
+
+    let pricedOnly = AgentUsage.of([priced]) { prices[$0 ?? ""] }
+    let mixed = AgentUsage.of([priced, unpriced]) { prices[$0 ?? ""] }
+    let unknownOnly = AgentUsage.of([unpriced]) { prices[$0 ?? ""] }
+    let sPriced = AgentCostPresentationCore.summary(for: pricedOnly)
+    let sMixed = AgentCostPresentationCore.summary(for: mixed)
+    let sUnknown = AgentCostPresentationCore.summary(for: unknownOnly)
+    check("成本三态：known/knownUSD/totalUSD",
+          sPriced.state == .known && sPriced.totalUSD != nil && sPriced.knownUSD == sPriced.totalUSD)
+    check("成本三态：partial 不冒充总额，unpriced 计数/模型可见",
+          sMixed.state == .partial && sMixed.totalUSD == nil && sMixed.knownUSD != nil
+            && sMixed.unpricedTokens == 5_100 && sMixed.unpricedCalls == 1
+            && sMixed.unpricedModels == ["unknown-model"], "\(sMixed)")
+    check("成本三态：unknown 不显 $0",
+          sUnknown.state == .unknown && sUnknown.totalUSD == nil && sUnknown.knownUSD == nil)
+    check("价格来源：自定义 > 内置 > 未知",
+          AgentCostPresentationCore.priceSource(
+            custom: ModelPrice(inputPerMTok: 1, outputPerMTok: 2),
+            builtIn: ModelPrice(inputPerMTok: 3, outputPerMTok: 4)) == .custom
+            && AgentCostPresentationCore.priceSource(
+                custom: ModelPrice(), builtIn: ModelPrice(inputPerMTok: 3, outputPerMTok: 4)) == .builtIn
+            && AgentCostPresentationCore.priceSource(custom: nil, builtIn: nil) == .unknown)
+    check("预算状态：not-configured / normal / near-limit / blocked / unknown-unenforced",
+          AgentCostPresentationCore.budgetState(dailyLimit: 0, monthlyLimit: 0, day: nil,
+                                                month: nil, hasToday: false, hasMonth: false,
+                                                currentModelUnpriced: false) == .notConfigured
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 2,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .normal
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 9,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .nearLimit
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 10,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .blocked
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: 3,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: true) == .unknownUnenforced
+            && AgentCostPresentationCore.budgetState(dailyLimit: 10, monthlyLimit: 0, day: nil,
+                                                     month: nil, hasToday: true, hasMonth: false,
+                                                     currentModelUnpriced: false) == .unknownUnenforced)
+    let summaryJSON = sMixed.bridgeJSON
+    check("成本桥字段：costState/knownUSD/unpricedModels 稳定",
+          summaryJSON["costState"] as? String == "partial"
+            && summaryJSON["totalUSD"] is NSNull
+            && (summaryJSON["unpricedModels"] as? [String]) == ["unknown-model"])
+}
+
+// ---------- 研究简报证据/时间/回读（v0.9.34 W-05） ----------
+
+do {
+    // 旧文档（缺新字段）解码安全
+    let oldJSON = """
+    {"id":"11111111-1111-4111-8111-111111111111","topic":"Old","language":"en","template":"summary","depth":6,"state":"done","createdAt":0,"updatedAt":0,"sources":[{"id":1,"title":"A","url":"https://a.test/x","domain":"a.test","publishedAt":"2025-01-02","fetchedAt":0,"excerpt":"hello world","gated":false}],"sections":[{"heading":"H","markdown":"Claim [1]."}],"points":[],"unverifiedQuotes":0,"droppedRefs":0,"uncitedBullets":0,"truncatedByBudget":false,"tokensUsed":0}
+    """
+    let oldDoc = try! JSONDecoder().decode(ResearchBriefDocument.self, from: Data(oldJSON.utf8))
+    check("简报旧模型：缺新字段解码为 nil 且不伪造实际抓取时间",
+          oldDoc.sources[0].failureKind == nil && oldDoc.sources[0].fetchedAtIsActual == nil
+            && oldDoc.skippedCandidates == nil && oldDoc.readback == nil)
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var okSource = ResearchBriefSource(
+        id: 1, title: "Readable", url: "https://a.test/post/", domain: "a.test",
+        publishedAt: "2025-03-02T10:00:00Z", fetchedAt: now, excerpt: "The sky is blue and water is wet.",
+        gated: false, note: nil, failureKind: nil, requestedURL: nil,
+        updatedAtRaw: "2025-03-03 12:30 +0800", fetchedAtIsActual: true)
+    let gatedSource = ResearchBriefSource(
+        id: 2, title: "Members", url: "https://b.test/members", domain: "b.test",
+        publishedAt: "2025-02-01", fetchedAt: now, excerpt: "", gated: true,
+        note: "login", failureKind: nil, requestedURL: "https://b.test/old",
+        updatedAtRaw: nil, fetchedAtIsActual: true)
+    let failedSource = ResearchBriefSource(
+        id: 3, title: "Gone", url: "https://c.test/x", domain: "c.test",
+        publishedAt: "not a date", fetchedAt: now, excerpt: "", gated: false,
+        note: "timeout", failureKind: nil, requestedURL: nil,
+        updatedAtRaw: nil, fetchedAtIsActual: nil)
+    var doc = ResearchBriefDocument(topic: "Topic", language: "en")
+    doc.sources = [okSource, gatedSource, failedSource]
+    doc.sections = [
+        ResearchBriefSection(heading: "S1", markdown: "A readable cited claim [1].\nA gated claim [2].\nUncited paragraph.\nBad ref only [9].\nMixed refs [1] and [8].\n```\nuncited code [1]\n```"),
+        ResearchBriefSection(heading: "S2", markdown: "- bullet with unavailable [3]"),
+    ]
+    doc.points = [
+        ResearchBriefPoint(sourceID: 1, point: "p1", quote: "The sky is blue", verified: true),
+        ResearchBriefPoint(sourceID: 1, point: "p2", quote: "made up quote", verified: false),
+    ]
+    doc.unverifiedQuotes = 1
+    doc.skippedCandidates = 4
+    doc.searchFailureCount = 2
+    let report = ResearchEvidenceCore.report(for: doc)
+    let statuses = report.claims.map(\.status)
+    check("证据报告：论断状态真值（可读/不可用来源/无引用/非法引用/混合）",
+          statuses == [.citedReadable, .citedUnavailableSource, .uncited,
+                       .invalidRef, .partialInvalidRef, .citedUnavailableSource],
+          "\(statuses)")
+    check("证据报告：代码块不算论断", !report.claims.contains { $0.text.contains("uncited code") })
+    check("证据报告：coverage 计数（来源/可读/门控/失败/跳过/搜索失败/域名/未引用/引文）",
+          report.coverage.total == 3 && report.coverage.readable == 1
+            && report.coverage.gated == 1 && report.coverage.failed == 1
+            && report.coverage.skippedCandidates == 4 && report.coverage.searchFailureCount == 2
+            && report.coverage.uniqueDomains == 3
+            && report.coverage.uncitedClaims == 1 && report.coverage.unverifiedQuotes == 1
+            && report.coverage.citedSourceIDs == [1, 2, 3]
+            && report.coverage.uncitedSourceIDs.isEmpty,
+          "\(report.coverage)")
+    check("证据报告：未核验引文逐条列出（不只计数）",
+          report.quoteFindings.count == 1
+            && report.quoteFindings[0].sourceID == 1
+            && report.quoteFindings[0].quote == "made up quote")
+    check("证据报告：明确未做语义蕴含判断", report.semanticEntailmentChecked == false)
+    check("失败归因：旧 note/gated 映射稳定",
+          ResearchEvidenceCore.failureKind(note: "login", gated: false) == "fetch-login"
+            && ResearchEvidenceCore.failureKind(note: nil, gated: true) == "fetch-login"
+            && ResearchEvidenceCore.failureKind(note: "timeout", gated: false) == "fetch-timeout"
+            && ResearchEvidenceCore.failureKind(note: "http-404", gated: false) == "fetch-http"
+            && ResearchEvidenceCore.failureKind(note: "empty", gated: false) == "fetch-empty"
+            && ResearchEvidenceCore.failureKind(note: "budget", gated: false) == "fetch-budget"
+            && ResearchEvidenceCore.failureKind(note: "http", gated: false) == "fetch-invalid-url"
+            && ResearchEvidenceCore.failureKind(note: nil, gated: false) == nil)
+    let tISO = ResearchEvidenceCore.parseTime("2025-03-02T10:00:00Z")
+    let tRFC = ResearchEvidenceCore.parseTime("Sun, 02 Mar 2025 10:00:00 +0000")
+    let tDay = ResearchEvidenceCore.parseTime("2025-03-02")
+    let tNoZone = ResearchEvidenceCore.parseTime("2025-03-02 10:00:00")
+    let tBad = ResearchEvidenceCore.parseTime("not a date")
+    check("时间解析：ISO/RFC 带时区、纯日期 precision=day、无时区/非法保留 raw",
+          tISO.date != nil && tISO.precision == "instant"
+            && tRFC.date != nil && tRFC.precision == "instant"
+            && tDay.date != nil && tDay.precision == "day"
+            && tNoZone.date == nil && tNoZone.precision == "raw"
+            && tBad.date == nil && tBad.precision == "raw")
+    let rendered = ResearchBriefCore.render(doc)
+    check("简报渲染：包含时间标注/失败来源/未核验引文/无引用论断/机械证据声明",
+          rendered.contains("Published:") && rendered.contains("Updated:")
+            && rendered.contains("login wall") && rendered.contains("made up quote")
+            && rendered.contains("Uncited paragraph.") && rendered.contains("Mechanical evidence")
+            && rendered.contains("Fetched:") && rendered.contains("Recorded:"))
+    check("URL 归一化：去 fragment/host 小写/尾斜杠",
+          ResearchEvidenceCore.normalizeURL("HTTPS://Example.COM/a/#x")
+            == "https://example.com/a")
+    check("URL 归一化：不同路径不等", ResearchEvidenceCore.normalizeURL("https://a.test/a")
+          != ResearchEvidenceCore.normalizeURL("https://a.test/b"))
+    let rb = ResearchReadback(at: now, ok: false, issues: ["brief-readback-mismatch"])
+    let rbData = try! JSONEncoder().encode(rb)
+    check("回读记录：往返保持", (try? JSONDecoder().decode(ResearchReadback.self, from: rbData)) == rb)
+}
+
+// ---------- VideoPro 导出对齐证据 Core（v0.9.34 V-01） ----------
+
+do {
+    let thresholds = VideoParityCore.Thresholds()
+    check("Parity 阈值：默认值合法且越界拒绝",
+          (try? thresholds.validated()) == thresholds
+            && (try? VideoParityCore.Thresholds(maxMeanAbsDiff: 0.1, maxAudioDeltaDB: 1).validated()) == nil
+            && (try? VideoParityCore.Thresholds(maxMeanAbsDiff: 6, maxAudioDeltaDB: 9).validated()) == nil)
+    let ref = [UInt8](repeating: 100, count: 4 * 4)
+    var same = ref
+    var shifted = ref
+    for i in stride(from: 0, to: shifted.count, by: 4) { shifted[i] = 104 }
+    let d0 = VideoParityCore.frameDiff(reference: ref, export: same, channels: 4)!
+    check("帧比较：identity mean/max/p99 = 0",
+          d0.mean == 0 && d0.max == 0 && d0.p99 == 0)
+    let d1 = VideoParityCore.frameDiff(reference: ref, export: shifted, channels: 4)!
+    check("帧比较：每像素最大通道差（4 级）→ mean=4 max=4",
+          abs(d1.mean - 4.0) < 1e-9 && d1.max == 4 && d1.p99 == 4)
+    check("帧比较：尺寸不等 → size-mismatch 失败",
+          VideoParityCore.compareFrame(
+            reference: ref, export: shifted,
+            referenceWidth: 2, referenceHeight: 2,
+            exportWidth: 3, exportHeight: 2, channels: 4,
+            timestamp: 1, thresholds: thresholds).failureCode == "size-mismatch")
+    check("帧比较：空/长度不匹配字节 → frame-decode-failed",
+          VideoParityCore.frameDiff(reference: [], export: [], channels: 4) == nil
+            && VideoParityCore.frameDiff(reference: [1,2], export: [1], channels: 4) == nil)
+    let passFrame = VideoParityCore.compareFrame(
+        reference: ref, export: shifted,
+        referenceWidth: 2, referenceHeight: 2,
+        exportWidth: 2, exportHeight: 2, channels: 4,
+        timestamp: 0.5, thresholds: thresholds)
+    check("帧比较：mean=4 ≤ 6 → passed",
+          passFrame.passed && passFrame.failureCode == nil && passFrame.meanAbsDiff == 4)
+    var strict = thresholds
+    strict.maxMeanAbsDiff = 2
+    let failFrame = VideoParityCore.compareFrame(
+        reference: ref, export: shifted,
+        referenceWidth: 2, referenceHeight: 2,
+        exportWidth: 2, exportHeight: 2, channels: 4,
+        timestamp: 0.5, thresholds: strict)
+    check("帧比较：mean 超阈值 → frame-diff-exceeds-threshold",
+          !failFrame.passed && failFrame.failureCode == "frame-diff-exceeds-threshold")
+    let failedDecode = VideoParityCore.failedFrame(timestamp: 2, code: .frameDecodeFailed)
+    check("帧比较：解码失败样本", !failedDecode.passed
+          && failedDecode.failureCode == "frame-decode-failed")
+    func loud(_ integrated: Double, _ peak: Double) -> LoudnessCore.Result {
+        LoudnessCore.Result(integrated: integrated, truePeak: peak, samplePeak: peak - 0.1,
+                            blockMax: integrated + 1, gatedBlocks: 3)
+    }
+    let audioPass = VideoParityCore.compareAudio(
+        reference: loud(-14.2, -1.0), export: loud(-14.1, -1.1), thresholds: thresholds)
+    check("音频比较：ΔLU 0.1 ≤ 1.0 → passed",
+          audioPass.passed && (audioPass.deltaLU ?? 9) < 0.11 && audioPass.failureCode == nil)
+    let audioFail = VideoParityCore.compareAudio(
+        reference: loud(-14.2, -1.0), export: loud(-10.0, -1.0), thresholds: thresholds)
+    check("音频比较：ΔLU 超阈值 → audio-diff-exceeds-threshold",
+          !audioFail.passed && audioFail.failureCode == "audio-diff-exceeds-threshold")
+    let audioBothNil = VideoParityCore.compareAudio(reference: nil, export: nil, thresholds: thresholds)
+    let audioOneNil = VideoParityCore.compareAudio(reference: loud(-14, -1), export: nil, thresholds: thresholds)
+    check("音频比较：双侧无音轨 skipped/passed；单侧缺失 audio-track-mismatch",
+          audioBothNil.skipped && audioBothNil.passed && audioBothNil.skipReason == "no-audio"
+            && audioOneNil.skipped && !audioOneNil.passed
+            && audioOneNil.failureCode == "audio-track-mismatch")
+    let times = VideoParityCore.defaultTimes(duration: 10)
+    check("采样时刻：默认 3 个在时长内且有序",
+          times.count == 3 && times[0] > 0 && times[0] < 5 && times[1] == 5
+            && times[2] > 5 && times[2] < 10)
+    check("采样时刻：自定义验证（顺序/范围/最多 8 个）",
+          (try? VideoParityCore.validatedTimes([1, 2], duration: 10)) == [1, 2]
+            && (try? VideoParityCore.validatedTimes([10], duration: 10)) == nil
+            && (try? VideoParityCore.validatedTimes([-1], duration: 10)) == nil
+            && (try? VideoParityCore.validatedTimes([], duration: 10)) == nil
+            && (try? VideoParityCore.validatedTimes(Array(repeating: 1.0, count: 9), duration: 10)) == nil)
+    let diffs = VideoParityCore.declaredPreviewDifferences(
+        previewUsedProxy: true, previewWidth: 960, previewHeight: 540,
+        exportWidth: 1920, exportHeight: 1080, previewFrameRate: 30,
+        exportFrameRate: 24, hasLoudnessTarget: true,
+        transparentCanvas: true, preservesAlpha: false)
+    check("声明差异：proxy/分辨率/帧率/响度/alpha 全部显式列出",
+          diffs == ["proxy", "preview-resolution-cap", "preview-frame-rate",
+                    "preview-skips-loudness", "preview-alpha-flatten"]
+            && diffs.allSatisfy { VideoParityCore.differenceDescription($0) != $0 })
+    let report = VideoParityCore.makeReport(
+        destination: URL(fileURLWithPath: "/tmp/out.mp4"), context: "last-export",
+        stale: false, thresholds: thresholds, frames: [passFrame], audio: audioPass,
+        declaredDifferences: [])
+    let json = VideoParityCore.bridgeJSON(report)
+    check("Parity 报告：passed/failureCodes/音频帧字段与桥 JSON",
+          report.passed && report.failureCodes.isEmpty && json["passed"] as? Bool == true
+            && (json["frames"] as? [[String: Any]])?.first?["meanAbsDiff"] as? Double == 4)
+    var failedFrames = [failFrame]
+    failedFrames.append(failedDecode)
+    let failedReport = VideoParityCore.makeReport(
+        destination: URL(fileURLWithPath: "/tmp/out.mp4"), context: "last-export",
+        stale: false, thresholds: strict, frames: failedFrames, audio: audioFail,
+        declaredDifferences: diffs)
+    check("Parity 报告：失败码去重且顺序稳定",
+          !failedReport.passed
+            && failedReport.failureCodes == ["frame-diff-exceeds-threshold",
+                                             "frame-decode-failed",
+                                             "audio-diff-exceeds-threshold"])
+}
+
+// ---------- ImagePro 几何保持 Core（v0.9.34 I-03） ----------
+
+do {
+    let crop = CGRect(x: 100, y: 60, width: 400, height: 300)
+    let oldCanvas = CGSize(width: 1000, height: 800)
+    let newCanvas = CGSize(width: 400, height: 300)
+    check("裁切校验：合法/越界/太小",
+          ImageGeometryTransformCore.isValidCrop(crop, canvas: oldCanvas)
+            && !ImageGeometryTransformCore.isValidCrop(CGRect(x: 900, y: 0, width: 200, height: 100), canvas: oldCanvas)
+            && ImageGeometryTransformCore.clampedCrop(crop, canvas: oldCanvas) == crop
+            && ImageGeometryTransformCore.clampedCrop(CGRect(x: 0, y: 0, width: 1000, height: 800), canvas: oldCanvas) == nil)
+    var text = ImageTextSpec(text: "标题", anchorX: 150, anchorY: 100)
+    text.inkBoxX = 140; text.inkBoxY = 80
+    text.pathGeometry = ImagePathGeometry(kind: "rectangle", x: 120, y: 70, width: 200, height: 100)
+    ImageGeometryTransformCore.remapTextSpec(&text, crop: crop, oldCanvas: oldCanvas,
+                                             newSize: newCanvas, oldBitmap: oldCanvas)
+    check("文字规格裁切平移：anchor/ink/pathGeometry 减去 crop 原点",
+          text.anchorX == 50 && text.anchorY == 40 && text.inkBoxX == 40 && text.inkBoxY == 20
+            && text.pathGeometry?.x == 20 && text.pathGeometry?.y == 10
+            && text.pathGeometry?.width == 200 && text.pathGeometry?.height == 100)
+    var shape = ImageShapeSpec(fromX: 150, fromY: 100, toX: 350, toY: 200)
+    shape.pathContours = [[ShapeBooleanCore.Point(x: 0.1, y: 0.2),
+                           ShapeBooleanCore.Point(x: 0.5, y: 0.2),
+                           ShapeBooleanCore.Point(x: 0.5, y: 0.8)]]
+    ImageGeometryTransformCore.remapShapeSpec(&shape, crop: crop, oldCanvas: oldCanvas,
+                                              newSize: newCanvas)
+    check("形状裁切：from/to 平移；归一化路径按旧/新画布重映射",
+          shape.fromX == 50 && shape.fromY == 40 && shape.toX == 250 && shape.toY == 140
+            && abs((shape.pathContours?[0][1].x ?? 0) - ((0.5 * 1000 - 100) / 400)) < 1e-9
+            && abs((shape.pathContours?[0][1].y ?? 0) - ((0.2 * 800 - 60) / 300)) < 1e-9)
+    var mask = VectorMaskCore.Mask(points: [CGPoint(x: 0.1, y: 0.1),
+                                            CGPoint(x: 0.9, y: 0.1),
+                                            CGPoint(x: 0.9, y: 0.9),
+                                            CGPoint(x: 0.1, y: 0.9)])
+    ImageGeometryTransformCore.remapVectorMask(&mask, crop: crop,
+                                               oldBitmap: CGSize(width: 800, height: 600),
+                                               newBitmap: CGSize(width: 400, height: 300))
+    check("矢量蒙版裁切：按层位图旧尺寸重映射归一化点",
+          abs(mask.points[0].x - ((0.1 * 800 - 100) / 400)) < 1e-9
+            && abs(mask.points[3].y - ((0.9 * 600 - 60) / 300)) < 1e-9)
+    let outside = ImageGeometryTransformCore.remapNormalized(
+        [CGPoint(x: 0.05, y: 0.05)], oldSize: CGSize(width: 100, height: 100),
+        crop: CGRect(x: 10, y: 10, width: 90, height: 90), newSize: CGSize(width: 90, height: 90))
+    check("归一化重映射：部分出界不 clamp（保留负坐标避免形状失真）",
+          outside[0].x < 0 && outside[0].y < 0)
+    check("缩放导出尺寸：先裁切再乘 scale",
+          ImageGeometryTransformCore.scaledExportDimensions(
+            sourceWidth: 2400, sourceHeight: 1600, cropWidth: 1600, cropHeight: 1000, scale: 0.5)
+            == (800, 500)
+            && ImageGeometryTransformCore.scaledExportDimensions(
+                sourceWidth: 2400, sourceHeight: 1600, cropWidth: 1600, cropHeight: 1000, scale: 1)
+                == (1600, 1000))
+    check("对象保持矩阵：setCrop preserved / flattenCrop remapped / 旋转烘焙 declaredBaked",
+          ImageGeometryTransformCore.outcome(operation: "setCrop", object: "text") == .preserved
+            && ImageGeometryTransformCore.outcome(operation: "flattenCrop", object: "text") == .remapped
+            && ImageGeometryTransformCore.outcome(operation: "flattenCrop", object: "vectorMask") == .remapped
+            && ImageGeometryTransformCore.outcome(operation: "bakeRotatedOrScaled", object: "text") == .declaredBaked
+            && ImageGeometryTransformCore.outcome(operation: "unknown", object: "text") == .unsupported)
+    // 工程解码：vectorMask 与 psdAdjustment 不再漏读
+    let layerJSON = """
+    {"id":"11111111-1111-4111-8111-111111111111","name":"L","vectorMask":{"points":[[0.1,0.1],[0.9,0.1],[0.5,0.9]],"feather":0,"inverted":false},"psdAdjustment":{"kind":"curves"},"offsetX":0,"offsetY":0}
+    """
+    let layer = try! JSONDecoder().decode(ImageEditorProjectManifest.LayerRecord.self,
+                                          from: Data(layerJSON.utf8))
+    check("工程解码：vectorMask 与 psdAdjustment 保留（此前漏解）",
+          layer.vectorMask?.points.count == 3 && layer.psdAdjustment?.kind == .curves)
+}
+
+// ---------- Markdown/白板产物保持 Core（v0.9.34 O-06） ----------
+
+do {
+    let table = MarkdownTableCore.parse(lines: [
+        "| Name | Value | Empty |",
+        "| :--- | :---: | ---: |",
+        "| a \\| b | `x|y` | |",
+        "| only |",
+    ])!
+    check("表格解析：转义竖线/行内代码竖线/空单元/对齐保留",
+          table.header == ["Name", "Value", "Empty"]
+            && table.alignments == ["left", "center", "right"]
+            && table.rows[0][0] == "a | b" && table.rows[0][1] == "`x|y`"
+            && table.rows[0][2] == ""
+            && table.rows[1].count == 3 && table.rows[1][1] == "" && table.rows[1][2] == "",
+          String(describing: table))
+    check("表格解析：无分隔行不算表", MarkdownTableCore.parse(lines: ["| a | b |", "| c | d |"]) == nil)
+    check("表格解析：分隔线列数不足按最大列补空并保留对齐默认 none",
+          MarkdownTableCore.parse(lines: ["| a | b | c |", "| --- | --- |", "| 1 |"])?.alignments
+            == ["none", "none", "none"])
+    let serialized = MarkdownTableCore.serialize(table)
+    let reparsed = MarkdownTableCore.parse(lines: serialized.components(separatedBy: "\n"))
+    check("表格序列化：往返保持单元格与对齐",
+          reparsed?.header == table.header && reparsed?.rows == table.rows
+            && reparsed?.alignments == table.alignments, serialized)
+    let rendered = MarkdownHTMLCore.html("""
+    | A | B |
+    | --- | ---: |
+    | a \\| b | `**x**` |
+    """)
+    check("Markdown 渲染表格：正确列/对齐/转义/行内代码不被加粗",
+          rendered.contains("<th style=\"text-align:right\">B</th>")
+            && rendered.contains("<td>a | b</td>")
+            && rendered.contains("<code>**x**</code>")
+            && !rendered.contains("<code><strong>x</strong></code>"), rendered)
+    let inline = MarkdownHTMLCore.inline("Run `**not bold**` and **bold** [x](https://a.test)")
+    check("行内渲染：代码 span 内强调不替换，外部粗体/链接生效",
+          inline.contains("<code>**not bold**</code>")
+            && inline.contains("<strong>bold</strong>")
+            && inline.contains("<a href=\"https://a.test\">x</a>"), inline)
+    check("行内渲染：危险 scheme 仍拒绝",
+          MarkdownHTMLCore.inline("[x](javascript:alert(1))").contains("href=\"#\""))
+    let fenced = MarkdownHTMLCore.html("""
+    ````swift
+    let x = "```"
+    ```
+    ````
+    """)
+    check("围栏代码：info string 保留 class、短围栏不提前闭合",
+          fenced.contains("<code class=\"language-swift\">") && fenced.contains("```"), fenced)
+    check("源类型：扩展名/内容判定（含 <p> 之外文本不误判 HTML）",
+          MarkdownExportCore.sourceKind(fileExtension: "md", content: "<p>still md</p>") == .markdown
+            && MarkdownExportCore.sourceKind(fileExtension: nil, content: "  <!DOCTYPE html><html>") == .html
+            && MarkdownExportCore.sourceKind(fileExtension: nil, content: "Write <p> in code fence\n```\n<p>\n```") == .markdown
+            && MarkdownExportCore.sourceKind(fileExtension: "txt", content: "plain <p> text") == .plainText)
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("o06-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
+    try! png.write(to: tmp.appendingPathComponent("a.png"))
+    let prepared = MarkdownExportCore.prepare(
+        content: "![ok](a.png)\n![missing](missing.png)\n![remote](https://e.test/x.png)",
+        kind: .markdown, baseURL: tmp)
+    check("资源嵌入：本地相对图片转 data URI，缺失 warning，远程保留",
+          prepared.embeddedImages == 1 && prepared.skippedImages == 1
+            && prepared.html.contains("data:image/png;base64,")
+            && prepared.html.contains("https://e.test/x.png")
+            && prepared.warningsKeys == ["missing-image"], "\(prepared.warnings) \(prepared.warningsKeys)")
+    let escape = MarkdownExportCore.prepare(
+        content: "![out](../outside.png)", kind: .markdown, baseURL: tmp)
+    check("资源嵌入：目录外相对路径拒绝并 warning",
+          escape.embeddedImages == 0 && escape.skippedImages == 1
+            && !escape.warnings.isEmpty
+            && (escape.warningsKeys == ["unsafe-image"] || escape.warningsKeys == ["missing-image"]),
+          escape.warnings.joined(separator: "; "))
+    let withComments = WhiteboardSpec(
+        title: "Board", blocks: [WhiteboardBlock(type: "note", content: "**hi**")],
+        comments: [WhiteboardComment(blockID: nil, text: "note", author: "A")])
+    let htmlWith = WhiteboardHTMLExport.document(for: withComments, includeComments: true)
+    let htmlWithout = WhiteboardHTMLExport.document(for: withComments)
+    check("白板 HTML：可见标题、note Markdown 渲染、评论可选附录",
+          htmlWith.contains("<h1>Board</h1>") && htmlWith.contains("<strong>hi</strong>")
+            && htmlWith.contains("Comments") && htmlWith.contains("note")
+            && !htmlWithout.contains("Comments"), htmlWith)
+    let tb = WhiteboardBlock(type: "table",
+                             content: "| A | B | C |\n| --- | --- | --- |\n| 1 |  | 3 |")
+    check("白板表格 HTML/PPTX：共享解析保留空单元与转义",
+          WhiteboardHTMLExport.markdownTableHTML(tb.content).contains("<td></td>")
+            && WhiteboardHTMLExport.markdownTableHTML("| A | B |\n| --- | --- |\n| x \\| y | 2 |")
+                .contains("x | y"))
+}
+
+// ---------- 成本明细含归档账本（v0.9.34 A-04 补） ----------
+
+do {
+    func price(_ model: String?) -> ModelPrice? {
+        model == "model-a" ? ModelPrice(inputPerMTok: 1, outputPerMTok: 2) : nil
+    }
+    var live = AgentMessage(role: .assistant, content: "live")
+    live.model = "model-a"
+    live.promptTokens = 100
+    live.completionTokens = 20
+    let ledger = UsageLedger(entries: [
+        UsageLedgerEntry(dayKey: "2026-12-17", model: "model-a",
+                         promptTokens: 1000, completionTokens: 200, calls: 2),
+        UsageLedgerEntry(dayKey: "2026-12-17", model: "model-b",
+                         promptTokens: 300, completionTokens: 30, calls: 1),
+        UsageLedgerEntry(dayKey: "2026-12-17",
+                         model: UsageLedgerCore.unattributedModelKey,
+                         promptTokens: 50, completionTokens: 5, calls: 1),
+    ])
+    let result = CostBreakdown.derive([live], ledger: ledger, price: price)
+    let archived = result.groups.filter { $0.category == "archived" }
+    let pricedGroup = archived.first { $0.model == "model-a" }
+    let unpricedGroup = archived.first { $0.model == "model-b" }
+    let orphanGroup = archived.first { $0.model == nil }
+    check("成本明细：归档账本独立成组且按模型拆分",
+          archived.count == 3 && pricedGroup?.promptTokens == 1000
+            && pricedGroup?.completionTokens == 200 && pricedGroup?.usd != nil
+            && unpricedGroup?.promptTokens == 300 && unpricedGroup?.usd == nil
+            && orphanGroup?.promptTokens == 50 && orphanGroup?.usd == nil,
+          "\(archived)")
+    check("成本明细：live + 归档顺序（main 在 archived 前）",
+          result.groups.map(\.category) == ["main", "archived", "archived", "archived"])
+    check("成本明细：合计含归档账本、knownUSD 与未定价模型",
+          result.usage.totalTokens == 1705 && result.usage.hasUnpriced
+            && result.usage.usd == nil && result.usage.knownUSD != nil
+            && result.usage.unpricedTokens == 385
+            && result.usage.unpricedModels == ["model-b", UsageLedgerCore.unattributedModelKey],
+          "\(result.usage)")
+}
+
+// ---------- 图像对象保持矩阵（v0.9.34 I-03 补） ----------
+
+do {
+    let m = ImageGeometryTransformCore.matrix()
+    check("保持矩阵：setCrop 对所有对象 preserved、flattenCrop 平移类 remapped、bake 声明烘焙",
+          m["setCrop"]?["text"] == "preserved" && m["setCrop"]?["vectorMask"] == "preserved"
+            && m["flattenCrop"]?["text"] == "remapped" && m["flattenCrop"]?["shape"] == "remapped"
+            && m["flattenCrop"]?["vectorMask"] == "remapped" && m["flattenCrop"]?["rasterMask"] == "remapped"
+            && m["bakeRotatedOrScaled"]?["text"] == "declared-baked"
+            && m["bakeRotatedOrScaled"]?["vectorMask"] == "preserved"
+            && m["projectSaveReload"]?["psdAdjustment"] == "preserved"
+            && m["exportCrop"]?["vectorMask"] == "preserved"
+            && m["flattenCrop"]?["psdAdjustment"] == "unsupported", "\(m)")
+}
+
+// ---------- 白板 .board 导入/合并（v0.9.34 O-06 补） ----------
+
+do {
+    let blockA = WhiteboardBlock(type: "note", content: "A")
+    let blockB = WhiteboardBlock(type: "note", content: "B")
+    let blockC = WhiteboardBlock(type: "note", content: "C")
+    let badBlock = WhiteboardBlock(type: "note", content: "   ")
+    let commentWhole = WhiteboardComment(text: "whole", author: "A")
+    let commentBound = WhiteboardComment(blockID: blockC.id, text: "bound", author: "B")
+    let commentOrphan = WhiteboardComment(blockID: UUID(), text: "orphan", author: "C")
+    let current = WhiteboardSpec(title: "Current", blocks: [blockA],
+                                 schemaVersion: nil, comments: [commentWhole])
+    var incoming = WhiteboardSpec(title: "Incoming", blocks: [blockB, blockC, badBlock],
+                                  schemaVersion: WhiteboardSpec.boardSchemaVersion,
+                                  comments: [commentWhole, commentBound, commentOrphan])
+    let append = WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .append,
+                                            maxBlocks: WhiteboardSpec.maxBlocks)
+    if case .success(let out) = append {
+        check("导入 append：保留现有块/标题，追加有效块，评论只带整板/新块并去重",
+              out.mode == .append && out.board.title == "Current"
+                && out.board.blocks.map(\.id) == [blockA.id, blockB.id, blockC.id]
+                && out.commentsPreserved == 1 && out.commentsSkipped == 2
+                && out.board.comments?.map(\.id) == [commentWhole.id, commentBound.id]
+                && out.skippedReasons.count == 2, "\(out)")
+    } else { check("导入 append：应成功", false) }
+    let blocked = WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .append,
+                                             maxBlocks: 2)
+    check("导入 append：超 maxBlocks 拒绝",
+          blocked == .failure(.tooManyBlocks(2)))
+    let emptyNew = WhiteboardImportCore.apply(current: WhiteboardSpec(), incoming: incoming,
+                                              mode: .new)
+    if case .success(let out) = emptyNew {
+        check("导入 new：空板整板导入保留标题/块/评论/schema",
+              out.board.title == "Incoming" && out.board.blocks.count == 3
+                && out.commentsPreserved == 3 && out.board.schemaVersion == WhiteboardSpec.boardSchemaVersion)
+    } else { check("导入 new：应成功", false) }
+    check("导入 new：非空当前板拒绝",
+          WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .new)
+            == .failure(.boardNotEmpty))
+    let replace = WhiteboardImportCore.apply(current: current, incoming: incoming, mode: .replace)
+    if case .success(let out) = replace {
+        check("导入 replace：整板替换",
+              out.board.title == "Incoming" && out.board.blocks.count == 3
+                && out.commentsPreserved == 3)
+    } else { check("导入 replace：应成功", false) }
+    let decoded = WhiteboardImportCore.decode(Data(#"{"title":"x","blocks":[],"schemaVersion":"desire-board/99"}"#.utf8))
+    check("导入 decode：未知 schema 拒绝",
+          decoded == .failure(.unsupportedSchema("desire-board/99")))
+    let invalid = WhiteboardImportCore.decode(Data("not json".utf8))
+    check("导入 decode：坏 JSON → invalidFile", invalid == .failure(.invalidFile))
+    let mdComments = WhiteboardSpec(title: "T", blocks: [blockA],
+                                    comments: [commentWhole]).markdownExport(includeComments: true)
+    check("白板 Markdown 导出：includeComments 追加 Comments 节、默认不含",
+          mdComments.contains("## Comments") && mdComments.contains("whole")
+            && !WhiteboardSpec(title: "T", blocks: [blockA], comments: [commentWhole]).markdownExport()
+                .contains("## Comments"), mdComments)
+}
+
+// ---------- 内置 URL 不得交给 WKWebView（v0.9.34 修复） ----------
+
+do {
+    check("内置 URL：desire:// 识别且禁止 WebView 加载",
+          InternalURLPolicy.isInternal("desire://tools/videoEditor")
+            && !InternalURLPolicy.shouldLoadInWebView("desire://tools/videoEditor")
+            && !InternalURLPolicy.shouldLoadInWebView("DESIRE://research")
+            && !InternalURLPolicy.shouldLoadInWebView(" desire://whiteboard?text=hi "))
+    check("内置 URL：普通网页仍允许 WebView 加载",
+          !InternalURLPolicy.isInternal("https://example.com")
+            && InternalURLPolicy.shouldLoadInWebView("https://example.com")
+            && InternalURLPolicy.shouldLoadInWebView("about:blank")
+            && InternalURLPolicy.shouldLoadInWebView(nil))
+}
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

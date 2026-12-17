@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// 应用级密钥单条目（2026-10-22，v0.8.0）。
 ///
@@ -10,7 +11,9 @@ import Foundation
 /// - `aiChecked`：已迁移/显式删除过的账号。用于区分"没迁移过"和"迁移后
 ///   确认没有 Key"——否则同步条目先建好 app vault 后，旧 AI Key 会被误判为
 ///   已删除；
-/// - `sync`：同步的主密钥/access/refresh（沿用 `SyncSecretBundle` 结构）。
+/// - `sync`：同步的主密钥/access/refresh（沿用 `SyncSecretBundle` 结构）；
+/// - `workflowWebhookKeys`：工作流 Webhook 签名密钥（v0.9.30 ④-1，按 ref 索引，
+///   引用在 Workflow.Webhook.secretRef；密钥永不进工作流 JSON/备份/导出）。
 ///
 /// `ensureLoaded()` 会读一条 Keychain（可能触发一次授权）；启动路径只在
 /// 同步/Agent 真正需要密钥时调用。若 app vault 不存在但上一版的
@@ -50,10 +53,18 @@ final class AppSecretsVault {
 
     /// 启动/同步前调用：Keychain 读取在后台任务里，主线程只 await，不阻塞。
     func preload() async {
-        if loaded { return }
+        _ = await ensureLoadedForUse()
+    }
+
+    /// 等待后台预读完成（或自行发起一次后台读），返回是否可读写。
+    /// 并发调用共享同一个后台任务；绝不把 Keychain 读取搬到主线程。
+    @discardableResult
+    func ensureLoadedForUse() async -> Bool {
+        if loaded { return !loadFailed && !isLoading }
         if let loadTask {
-            _ = await loadTask.value
-            return
+            let result = await loadTask.value
+            if !loaded { apply(result) }
+            return loaded && !loadFailed && !isLoading
         }
         let task = Task.detached(priority: .userInitiated) {
             Self.loadFromKeychain()
@@ -62,6 +73,7 @@ final class AppSecretsVault {
         let result = await task.value
         loadTask = nil
         apply(result)
+        return loaded && !loadFailed && !isLoading
     }
 
     /// 显式加载（用户在场路径，如设置页保存 Key）。若后台 preload 正在进行，
@@ -125,8 +137,7 @@ final class AppSecretsVault {
         guard isWritable else { return false }
         secrets.aiKeys[account] = key
         secrets.aiChecked.insert(account)
-        commit(secrets)
-        return true
+        return commit(secrets)
     }
 
     @discardableResult
@@ -135,8 +146,7 @@ final class AppSecretsVault {
         guard isWritable else { return false }
         secrets.aiKeys.removeValue(forKey: account)
         secrets.aiChecked.insert(account)
-        commit(secrets)
-        return true
+        return commit(secrets)
     }
 
     /// 旧条目不存在时也应记录"查过了"，避免每次回合都去读一条不存在的 item。
@@ -167,16 +177,61 @@ final class AppSecretsVault {
         commit(secrets)
     }
 
-    // MARK: - Persistence
+    // MARK: - Workflow webhook signing keys（v0.9.30 ④-1）
 
-    private func commit(_ secrets: AppSecrets) {
-        cache = secrets
-        save(secrets)
+    /// 只读内存快照（不读 Keychain）。vault 未加载/读取失败时返回空字典，
+    /// 调用方会据此把「有 secretRef 但无记录」判为 credentialsUnavailable。
+    func workflowWebhookKeysSnapshot() -> [String: WorkflowWebhookSecret] {
+        guard isLoaded, !loadFailed, !isLoading else { return [:] }
+        return cache?.workflowWebhookKeys ?? [:]
     }
 
-    private func save(_ secrets: AppSecrets) {
-        guard let data = try? JSONEncoder().encode(secrets) else { return }
-        KeychainService.write(data, account: Self.account, service: service)
+    func workflowWebhookSecret(ref: String) -> WorkflowWebhookSecret? {
+        guard isLoaded, !loadFailed, !isLoading else { return nil }
+        return cache?.workflowWebhookKeys?[ref]
+    }
+
+    /// 写入/删除一条工作流签名密钥。与 AI Key 共用同一个 app-secrets 条目；
+    /// 写盘失败时保持内存缓存不变并返回 false（调用方据此不启用/不切快照）。
+    @discardableResult
+    func saveWorkflowWebhookSecret(ref: String, record: WorkflowWebhookSecret?) -> Bool {
+        guard isLoaded, isWritable else { return false }
+        var secrets = cache ?? AppSecrets()
+        var keys = secrets.workflowWebhookKeys ?? [:]
+        if let record { keys[ref] = record } else { keys.removeValue(forKey: ref) }
+        secrets.workflowWebhookKeys = keys.isEmpty ? nil : keys
+        return commit(secrets)
+    }
+
+    /// 清掉某条记录的 previous 明文；记录不存在视为已清理，写盘失败返回 false。
+    @discardableResult
+    func clearWorkflowWebhookPrevious(ref: String) -> Bool {
+        guard isLoaded, isWritable else { return false }
+        var secrets = cache ?? AppSecrets()
+        guard var keys = secrets.workflowWebhookKeys, var record = keys[ref] else { return true }
+        if record.previous == nil && record.previousExpiresAt == nil { return true }
+        record.previous = nil
+        record.previousExpiresAt = nil
+        keys[ref] = record
+        secrets.workflowWebhookKeys = keys
+        return commit(secrets)
+    }
+
+    // MARK: - Persistence
+
+    @discardableResult
+    private func commit(_ secrets: AppSecrets) -> Bool {
+        guard save(secrets) else { return false }
+        cache = secrets
+        return true
+    }
+
+    private func save(_ secrets: AppSecrets) -> Bool {
+        guard let data = try? JSONEncoder().encode(secrets) else { return false }
+        guard KeychainService.write(data, account: Self.account, service: service) == errSecSuccess else {
+            return false
+        }
         vaultExists = true
+        return true
     }
 }

@@ -122,104 +122,20 @@ struct ResearchBriefsPage: View {
     }
 
     private func briefDetail(_ document: ResearchBriefDocument) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(document.topic)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(2)
-                Spacer()
-                if ResearchBriefService.shared.isRunning(document.id) {
-                    ProgressView().controlSize(.small)
-                    Button(String(localized: "Cancel run")) {
-                        ResearchBriefService.shared.cancel(id: document.id)
-                    }
-                    .controlSize(.small)
-                } else {
-                    Button(String(localized: "Export to Downloads")) {
-                        _ = ResearchBriefStore.shared.exportToDownloads(document)
-                    }
-                    .controlSize(.small)
-                    Button(String(localized: "Reveal in Finder")) {
-                        NSWorkspace.shared.activateFileViewerSelecting(
-                            [ResearchBriefStore.shared.markdownURL(id: document.id)])
-                    }
-                    .controlSize(.small)
-                    Button(String(localized: "Delete brief"), role: .destructive) {
-                        ResearchBriefStore.shared.delete(id: document.id)
-                        selectedID = store.briefs.first?.id
-                    }
-                    .controlSize(.small)
-                }
-            }
-            HStack(spacing: 12) {
-                Text("\(document.sources.count) \(String(localized: "sources"))")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                if document.unverifiedQuotes > 0 {
-                    Text("⚠️ \(document.unverifiedQuotes)")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                }
-                if let error = document.error {
-                    Text(error)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.red)
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(document.sections.enumerated()), id: \.offset) { _, section in
-                        VStack(alignment: .leading, spacing: 4) {
-                            if !section.heading.isEmpty {
-                                Text(section.heading)
-                                    .font(.system(size: 13, weight: .semibold))
-                            }
-                            Text(section.markdown)
-                                .font(.system(size: 12))
-                                .textSelection(.enabled)
-                        }
-                    }
-                    if !document.sources.isEmpty {
-                        Divider()
-                        Text(String(localized: "Sources"))
-                            .font(.system(size: 13, weight: .semibold))
-                        ForEach(document.sources) { source in
-                            HStack(alignment: .top, spacing: 6) {
-                                Text("\(source.id).")
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Button {
-                                        if let url = URL(string: source.url) {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                    } label: {
-                                        Text(source.title.isEmpty ? source.url : source.title)
-                                            .font(.system(size: 11))
-                                            .lineLimit(1)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(.tint)
-                                    HStack(spacing: 6) {
-                                        Text(source.domain)
-                                        if source.gated { Text(String(localized: "gated")) }
-                                        if let note = source.note { Text(note) }
-                                    }
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(.tertiary)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                        }
-                    }
-                }
-                .padding(.trailing, 12)
-            }
-        }
-        .padding(14)
+        ResearchBriefDetailView(
+            document: document,
+            isRunning: ResearchBriefService.shared.isRunning(document.id),
+            actions: .init(
+                onCancel: { ResearchBriefService.shared.cancel(id: document.id) },
+                onExport: { _ = ResearchBriefStore.shared.exportToDownloads(document) },
+                onReveal: {
+                    NSWorkspace.shared.activateFileViewerSelecting(
+                        [ResearchBriefStore.shared.markdownURL(id: document.id)])
+                },
+                onDelete: {
+                    ResearchBriefStore.shared.delete(id: document.id)
+                    selectedID = store.briefs.first?.id
+                }))
     }
 
     private func start() {

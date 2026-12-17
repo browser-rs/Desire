@@ -73,6 +73,103 @@ curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","ou
 curl -s -X POST $B/documents/presentation/image-slide -d '{"path":"/tmp/a.pptx","imagePath":"/tmp/photo.png","output":"/tmp/a-plus.pptx"}'
 ```
 
+## v0.9.32 新端点速查
+
+```bash
+# V-02 预览票据诊断（/video/state 或 /videopro/diag 的 previewLifecycle）；DEBUG 自动化门闩
+curl -s "$B/video/state"
+curl -s -X POST $B/video/preview/hold -d '{"stage":"naturalSize","release":false}'
+curl -s -X POST $B/video/preview/hold -d '{"release":true}'
+curl -s "$B/panel/snapshot?name=videopreviewbusy&w=320&h=96"
+
+# O-03 DOCX/PPTX 源版本冲突：可选 expectedSha256（64 hex）；成功回 sourceSha256；冲突 code=source-changed
+curl -s -X POST $B/documents/docx/edit -d '{"path":"/tmp/a.docx","expectedSha256":"<64 hex>","edits":[{"paragraph":1,"value":"new"}]}'
+curl -s -X POST $B/documents/docx/paragraph-ops -d '{"path":"/tmp/a.docx","expectedSha256":"<64 hex>","ops":[{"op":"insertAfter","paragraph":1,"text":"new"}]}'
+curl -s -X POST $B/presentation/tables/edit -d '{"path":"/tmp/a.pptx","expectedSha256":"<64 hex>","slide":1,"table":1,"row":1,"col":1,"value":"42"}'
+curl -s -X POST $B/documents/pptx/comments -d '{"path":"/tmp/a.pptx","slide":1,"op":"add","text":"note","expectedSha256":"<64 hex>"}'
+curl -s "$B/panel/snapshot?name=officeconflict&w=480&h=340"
+
+# O-04 PDF 涂黑自动验证：/pdf/redact 返回 verification（失败删除输出 code=redaction-unverified）；只读复核
+curl -s -X POST $B/pdf/redact -d '{"page":1,"rects":[[40,300,320,140]],"output":"/tmp/redacted.pdf"}'
+curl -s -X POST $B/pdf/redaction/verify -d '{"source":"/tmp/a.pdf","output":"/tmp/redacted.pdf","redactedPages":[1],"rectsByPage":{"1":[[40,300,320,140]]}}'
+curl -s "$B/panel/snapshot?name=pdfredactionreport&w=500&h=340"
+curl -s "$B/panel/snapshot?name=pdfredactionreportfailed&w=500&h=340"
+
+# I-02 PSD/OpenRaster 导出：统一 exportReport（notices/hasLoss），旧字段保留
+curl -s -X POST $B/image/edit -d '{"action":"export","path":"/tmp/out.psd","format":"psd"}'
+curl -s -X POST $B/image/edit -d '{"action":"export","path":"/tmp/out.ora","format":"ora"}'
+curl -s "$B/panel/snapshot?name=imageexportreport&w=500&h=460"
+
+# B-03 隐私作用域矩阵（与 Settings 同源；5 控件 × 7 目标 + limitations）
+curl -s "$B/privacy/scope"
+curl -s "$B/panel/snapshot?name=privacyscope&w=900&h=560"
+```
+
+## v0.9.31 新端点速查
+
+```bash
+# A-01 权限决定解释：历史/待批记录带执行时 gate 快照 explanation（旧记录 null）；离屏快照 approvalreasons
+curl -s "$B/approvals/history?limit=5"
+curl -s "$B/agent/approvals"
+curl -s "$B/panel/snapshot?name=approvalreasons&w=420&h=220"
+
+# F-02 工作流失败分类：results/历史含 failureCode/pageActionAttempted/outcomeKnown/retryable；快照 workflowfailure
+curl -s -X POST $B/workflow/run -d '{"name":"login flow"}'
+curl -s "$B/workflow/runs?name=login%20flow"
+curl -s "$B/panel/snapshot?name=workflowfailure&w=420&h=180"
+
+# W-02 未知副作用恢复：脱敏 unknownSideEffects；显式 completed|retry|cancel 写审计；DEBUG 种子
+curl -s "$B/resident/status"
+curl -s "$B/resident/away-summary"
+curl -s -X POST $B/resident/unknown/resolve -d '{"callID":"call-1","action":"completed"}'
+curl -s -X POST $B/resident/unknown/simulate -d '{"callID":"call-demo-1","title":"Send email","tool":"sendEmail","argsDigest":"dddd…"}'
+curl -s "$B/panel/snapshot?name=residentunknown&w=660&h=580"
+
+# B-02 下载恢复状态：recoveryPhase/keepsPartialBytes/resumableAfterRestart/canResume/pendingResume/hasResumeData/resumeUnavailable
+curl -s "$B/downloads"
+
+# O-02 表格公式缓存/重算状态：calcSettings + formulaSummary（旧字段保留）；快照 sheetformulastatus
+curl -s "$B/spreadsheet?path=/tmp/report.xlsx&sheet=1"
+curl -s "$B/panel/snapshot?name=sheetformulastatus&w=520&h=120"
+```
+
+## v0.9.30 新端点速查
+
+```bash
+# 工作流 2.5：类型化输入（type/choices/minimum/maximum；/workflow/run inputs；非法返回 error+errors）
+curl -s -X POST $B/workflow/edit -d '{"name":"flow","op":"inputs","inputs":[{"name":"limit","type":"number","required":true,"minimum":1,"maximum":100},{"name":"mode","type":"enum","choices":["news","research"],"defaultValue":"news"}]}'
+curl -s -X POST $B/workflow/run -d '{"name":"flow","inputs":{"limit":"20","mode":"news"}}'
+
+# 工作流 Webhook 签名/防重放/轮换（X-Desire-Timestamp ±300s + X-Desire-Signature-256）
+curl -s "$B/workflow/webhook?name=flow"
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","action":"enable","requireTimestamp":true}'
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","action":"rotate","graceHours":24}'
+curl -s -X POST $B/workflow/webhook -d '{"name":"flow","action":"retire"}'
+
+# 过滤订阅清单迁移：仅 URL 来源、预览/应用计划、过期/摘要/配置变化 stale-plan
+curl -s "$B/filters/manifest"
+curl -s -X POST $B/filters/manifest -d '{"op":"preview","manifest":{"schemaVersion":1,"subscriptions":[{"name":"Rules","url":"https://example.com/rules.txt","enabled":true}]}}'
+curl -s -X POST $B/filters/manifest -d '{"op":"apply","planID":"<id>","selectedEntryIDs":["entry-..."],"enableImported":false}'
+
+# 站点工具策略迁移：host 规则导出/冲突预览/显式 allow 选择/差异恢复（0600 备份）
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"export"}'
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"preview","manifest":{"schemaVersion":1,"rules":[{"toolName":"executeJS","host":"bank.example","decision":"deny"}]}}'
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"apply","planID":"<id>","selectedEntryIDs":["entry-..."],"selectedAllowEntryIDs":[]}'
+curl -s -X POST $B/approvals/policy/transfer -d '{"op":"restore"}'
+
+# VideoPro：项目内混音快照（按 track UUID 应用，缺失/新轨报告，一步 undo）
+curl -s -X POST $B/video/edit -d '{"action":"mixsnapshot","op":"save","name":"Dialogue"}'
+curl -s -X POST $B/video/edit -d '{"action":"mixsnapshot","op":"apply","id":"<snapshot>"}'
+
+# ImagePro：透明边自动裁切（源精度分块扫描；preview/apply；setCrop 一次 undo）
+curl -s -X POST $B/image/edit -d '{"action":"trimAlpha","mode":"preview","threshold":0,"padding":0}'
+curl -s -X POST $B/image/edit -d '{"action":"trimAlpha","mode":"apply","expectedRevision":12,"generation":1}'
+
+# XLSX 冻结窗格实际显示诊断（活动 Viewer 同一布局帧；合成视口/滚动注入与 hitTest；automation-only）
+curl -s "$B/spreadsheet/panes?path=/tmp/report.xlsx&sheet=1&viewportWidth=700&viewportHeight=420&scrollX=70&scrollY=90&hitX=80&hitY=76"
+curl -s -X POST $B/spreadsheet/panes/action -d '{"path":"/tmp/report.xlsx","sheet":1,"action":"edit","row":5,"col":3,"value":"42"}'
+```
+
 ## v0.9.29 新端点速查
 
 ```bash
@@ -236,6 +333,104 @@ curl -s -X POST $B/jobs/chains/cancel -d '{"chainID":"…"}'                    
 - 链记录落在本地（DiskStore `ops.jobs.chains`，不是同步域），留最近 20 条 / 7 天。退出时
   还在跑的链下次启动标成「应用重启导致中断」，同样可续。
 
+## 运行关联 Trace（v0.9.33 W-03）
+
+```bash
+curl -s "$B/trace?runID=<uuid>"            # 定时触发记录 → 链/工作流/后台 job → 审批/产物
+curl -s "$B/trace?jobID=<uuid>"            # 从作业反查同一 traceID 的上游触发与 retry-of
+curl -s "$B/trace?chainID=<uuid>"          # 链 → step-N 作业 → 产物
+curl -s "$B/trace?workflowRunID=<uuid>"    # 工作流运行（无上游时以自身为根）
+```
+
+- 四个查询参数**恰好给一个合法 UUID**；返回 `ok/traceID/query/roots/nodes/edges/missing/truncated`。
+  非法组合或坏 UUID → `code:"invalid-query"`；合法 UUID 无记录 → `code:"not-found"`。
+- 只按显式共享 `traceID` 分组及显式边（`started`/`step-N`/`awaiting-approval`/
+  `needs-confirmation`/`produced`/`retry-of`）连接；旧记录缺 `traceID` 时以查询对象自身为根，
+  沿既有 `startedJobIDs`/`retryOf`/产物/checkpoint/未知恢复回退。缺引用进 `missing` 并生成
+  `status:"missing"` 节点；节点上限 64，超出标 `truncated:true`。
+- `/jobs`、`/jobs/chains`、`/agent/tasks/runs`、`/workflow/runs` 每行新增可选 `traceID`，
+  既有字段不变。Trace 只给安全标题与白名单 refs（`artifactPath`/`source`/`origin`/`trigger`），
+  不返回 prompt/context/output/receipt/log/工具参数；实时会话里的工具临时 job 不在关联范围。
+
+## Office 批量转换 manifest / 取消 / 失败项补跑（v0.9.33 W-06）
+
+```bash
+# 启动仍走既有 POST /office/batch（返回 jobID）；输出写入 Converted*/manifest.json
+curl -s -X POST $B/office/batch/retry -d '{"jobID":"<old uuid>"}'
+curl -s "$B/office/batch/manifest?jobID=<uuid>"
+curl -s -X POST $B/diag/office-batch/hold -d '{"next":true}'   # DEBUG-only E2E
+```
+
+- 每项写入 `Converted*/manifest.json`（`version:1`；覆盖前留 `manifest.json.bak`）：
+  `items[{id,sourceRelativePath,outputRelativePath,state,errorCode,attempts,lastAttemptAt}]`；
+  `state` = `pending|done|failed|cancelled|skipped`，错误码 `source-missing|read-failed|
+  unsupported-format|conversion-failed|write-failed|cancelled|unknown`；源文件只读/不改名，
+  失败项删除本次新建目标、成功输出保留。
+- `POST /office/batch/retry` 只补 `.failed` 项（`retryOf` 原 job、复制 `traceID`、复用
+  manifest `format/recursive`），done 项不重读/不覆盖，新输出走既有 `uniqueFile` 后缀；
+  返回 `{ok,jobID,retryOf,retried,kept}`。错误码 `invalid-job` / `not-office-batch` /
+  `job-active` / `manifest-missing` / `manifest-invalid` / `no-failed-items`。
+- `GET /office/batch/manifest?jobID=` 返回计数 `summary` 与 items（相对路径/状态/错误码/
+  尝试数；不返回文件正文）。取消走 `POST /jobs/cancel {"id":"<uuid>"}`（`source ==
+  "office-batch"` 分派）：当前项可完成，剩余 pending 标 `cancelled`、保留已完成输出。
+- `POST /diag/office-batch/hold` 为 DEBUG-only 门闩（`jobID/release`、`next:true` 预挂下一个
+  批量任务、`clear:true` 清空；10s 自动释放）。
+
+## ImagePro 批量修图 manifest / 取消 / 失败项补跑（v0.9.33 I-05）
+
+```bash
+# 启动仍走既有 batchEditImages 工具（返回 job id）；输出写入 <folder>/Edited/
+curl -s -X POST $B/image/batch-edit/retry -d '{"jobID":"<old uuid>"}'
+curl -s "$B/image/batch-edit/manifest?jobID=<uuid>"
+curl -s -X POST $B/diag/image-batch-edit/hold -d '{"next":true}'   # DEBUG-only E2E
+```
+
+- 每项状态写入 `Edited/manifest.json`（`version:1`；覆盖前留 `manifest.json.bak`）：
+  `items[{id,sourceRelativePath,outputRelativePath,state,errorCode,attempts,lastAttemptAt}]`；
+  `state` = `pending|done|failed|cancelled|skipped`，错误码 `source-missing|large-image-limit|
+  load-failed|cutout-no-subject|cutout-failed|render-failed|write-failed|verify-failed|cancelled|
+  unknown`。源文件只读；输出按长边规则回读尺寸/格式，抠图还要求 PNG + alpha；校验失败删除
+  本次输出并记 `verify-failed`，已完成输出保留。
+- `POST /image/batch-edit/retry` 只重试 `.failed` 项（`retryOf` 原 job、复制 `traceID`、
+  复用 manifest 操作），done 项不重读/不覆盖，新输出按唯一命名写入；返回
+  `{ok,jobID,retryOf,retried,kept}`。无失败项 `no-failed-items`；活动任务 `job-active`；
+  非批量任务 `not-image-batch`；未知/非法 id `invalid-job`；坏/缺 manifest
+  `manifest-invalid` / `manifest-missing`。
+- `GET /image/batch-edit/manifest?jobID=` 返回计数 `summary` 与 items（相对路径、状态、错误码、
+  尝试数；不返回像素/源内容）。取消走 `POST /jobs/cancel {"id":"<uuid>"}`（`source ==
+  "image-batch-edit"` 分派）：当前项可完成，剩余 pending 标 `cancelled`、保留已完成输出。
+- `POST /diag/image-batch-edit/hold` 为 DEBUG-only 门闩：`{"jobID","release"}` 挂起/释放，
+  `{"next":true}` 预挂下一个到达检查点的批量任务，`{"clear":true}` 清空（10s 自动释放）。
+
+## VideoPro 导出诊断与局部重试（v0.9.33 V-04）
+
+```bash
+curl -s -X POST $B/video/edit -d '{"action":"export","path":"/tmp/a.mp4","preset":"H.264 1080p"}'
+curl -s -X POST $B/video/edit -d '{"action":"export","path":"/tmp/b.mp4","preset":"H.264 1080p","queue":true}'
+curl -s -X POST $B/video/edit -d '{"action":"exportqueue","op":"list"}'
+curl -s -X POST $B/video/edit -d '{"action":"exportqueue","op":"retry","job":"<old job uuid>"}'
+curl -s -X POST $B/video/edit -d '{"action":"exportqueue","op":"cancel","job":"<uuid>"}'
+curl -s "$B/video/state"        # exportReport + exportQueue（也保留旧 queue 字符串数组）
+curl -s "$B/videopro/diag"     # 同步 exportReport/exportQueue
+```
+
+- 统一尝试管线：先在目标目录写隐藏临时文件 `.<dest>.<job>.partial.<ext>` →
+  `AVURLAsset` 回读校验（可读/时长/轨道/已知尺寸）→ 目标不存在时原子移入；
+  失败/取消只清理本次临时文件，**不覆盖已有目标**。
+- 直接导出失败返回 `ok:false` + `code` / `stage` / `guidance` / `retryable` / `error`
+  （`output-conflict`/`composition-empty`/`source-unreadable`/`verification-failed`/
+  `write-failed`/`setup-failed`/`encoder-unavailable`/`cancelled`/…）。`exportReport`
+  记录最近一次直接导出 `state/code/stage/guidance/retryable/verified/destination` 与
+  回读 `durationSeconds/hasVideo/hasAudio/videoWidth/videoHeight/fileSize`，不含工程正文。
+- 队列项（`exportQueue`/`exportqueue list`）除旧 `job/name/state/path` 外含
+  `errorCode/stage/guidance/retryable/attempts/verified/progress/retryOf/retriedBy/issues`。
+  `exportqueue op=retry` 只对 failed 且仍有参数负载的项创建**新 job**（`retryOf` 原
+  job、复制 `traceID`），同目标/区间串行重跑；已完成/运行中/取消/已重试/无负载返回
+  `retry-unavailable`（未知 job `job-not-found`，非法 id `invalid-job`）。队列与重试
+  负载只在内存，重启不保留；已成功的段不重跑。
+- `POST /diag/video-export/hold {"job":"<uuid>","release":false|true}`（DEBUG-only）：
+  在临时文件写完、校验/落盘前挂起该导出（10s 自动释放），用于确定性取消/清理测试。
+
 ## 数据存储（书签/阅读列表/搜索历史/快拨/站点设置/元素屏蔽）
 
 ```bash
@@ -301,6 +496,41 @@ curl -s "$B/panel/snapshot?name=sitecontrols&popupBlocks=3"   # 锁弹层的站�
 curl -s "$B/panel/snapshot?name=sitecontrols&pageEditCount=2"  # v0.9.22：pageEditCount > 0 时带「本页编辑 N 步 · 撤销 · 重做」一行
 curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板（工具栏的 sheet；只能开，关闭在界面里）
 ```
+
+## v0.9.34 新增/扩展
+
+```bash
+# B-05 同步失败分类与逐域重试（/sync/status 逐域新增 failure 对象；lastConflictResolutionError）
+curl -s $B/sync/status
+curl -s -X POST $B/sync/retry -d '{"domain":"bookmarks"}'
+
+# F-04 DPP Studio 只读校验与目标预览（零页面写；highlight 默认 false）
+curl -s -X POST $B/dpp/studio/validate -d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'
+curl -s -X POST $B/dpp/studio/preview  -d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'
+
+# A-03/A-04 上下文/压缩/归档/成本实时状态 + 预算内恢复
+curl -s $B/agent/context
+curl -s $B/agent/archive
+curl -s -X POST $B/agent/archive/restore -d '{}'
+curl -s -X POST $B/agent/archive/restore -d '{"mode":"all","allowOverBudget":true}'
+
+# W-05 研究简报证据/时间/回读（/research/briefs/state 新增 evidence；列表含 coverage/readback）
+curl -s "$B/research/briefs/state?id=<uuid>"
+
+# V-01 VideoPro 导出等价抽帧+响度对照（默认对比最近成功导出；显式 destination 可对旧文件）
+curl -s -X POST $B/video/edit -d '{"action":"parity","maxMeanAbsDiff":6,"maxAudioDeltaDB":1}'
+curl -s -X POST $B/video/edit -d '{"action":"parity","destination":"/tmp/old.mp4","times":[0.5,1.0]}'
+
+# O-06 白板 .board 导入（new|replace|append）+ 多格式导出（html/markdown/pdf/board；comments=1）
+curl -s -X POST $B/whiteboard -d '{"action":"import","mode":"append","spec":{"title":"t","blocks":[]}}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"html","comments":true,"dir":"/tmp/out"}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"markdown","comments":true,"dir":"/tmp/out"}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"pdf","comments":true,"dir":"/tmp/out"}'
+curl -s -X POST $B/whiteboard/export -d '{"format":"board","dir":"/tmp/out"}'
+```
+
+快照：`syncfailures`、`dppstudiovalidation`、`dppstudiopreview`、`researchbriefevidence`、
+`contextcompaction`、`archiverestore`、`imageobjectmatrix`、`videoparity`。
 
 ## 注意事项
 

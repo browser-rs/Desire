@@ -127,13 +127,15 @@ final class JobStore: ObservableObject {
     func start(title: String, kind: JobRecord.Kind, detail: String = "",
                source: String? = nil, externalID: String? = nil,
                conversationID: UUID? = nil, logFile: String? = nil,
-               retryOf: UUID? = nil) -> UUID {
+               retryOf: UUID? = nil, traceID: UUID? = nil) -> UUID {
         let now = Date()
-        let job = JobRecord(title: title, kind: kind, state: .running,
+        let jobID = UUID()
+        let job = JobRecord(id: jobID, title: title, kind: kind, state: .running,
                             detail: detail, source: source, externalID: externalID,
                             conversationID: conversationID, logFile: logFile,
                             retryOf: retryOf,
-                            createdAt: now, updatedAt: now)
+                            createdAt: now, updatedAt: now,
+                            traceID: traceID ?? jobID)
         jobs.insert(job, at: 0)
         trim()
         save()

@@ -10,6 +10,8 @@ struct CostBreakdownPopover: View {
         case "main": return String(localized: "Main turns")
         case "subagent":
             return String(localized: "Subagent") + (group.kind.map { " · \($0)" } ?? "")
+        case "archived":
+            return String(localized: "Archived")
         default:
             return String(localized: "Bypass") + (group.kind.map { " · \($0)" } ?? "")
         }

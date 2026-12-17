@@ -379,7 +379,10 @@ def main() -> int:
             listing = pathlib.Path(os.path.join(work_a, "listing.txt")).read_text()
         except OSError:
             listing = ""
-        ok("第 3 步的占位符换成了第 2 步的产物目录", listing == "hello.pdf"
+        listed = [line for line in listing.splitlines() if line]
+        ok("第 3 步的占位符换成了第 2 步的产物目录",
+           "hello.pdf" in listed
+           and set(listed) <= {"hello.pdf", "manifest.json", "manifest.json.bak"}
            and str(((row or {}).get("stepArtifacts") or [None, None])[1]).endswith("/Converted"),
            f"listing={listing!r}")
         ok("参数里留着占位符（每次启动时才解析）",

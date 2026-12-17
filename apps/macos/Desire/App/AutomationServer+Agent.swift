@@ -36,7 +36,8 @@ extension AutomationServer {
         }
         ApprovalPolicyStore.shared.recordHistory(
             toolName: pending.toolCall.function.name,
-            decision: decision, source: "bridge", host: pending.siteHost)
+            decision: decision, source: "bridge", host: pending.siteHost,
+            explanation: pending.explanation)
         // siteGrant 必须**传下去**：站点级「始终允许/拒绝」由 store 的
         // resolveApproval(siteGrant:) 落成规则——此前这里收了参数却没转发，
         // 桥的显式站点授权静默退化成普通放行（2026-10-17 修，gate_e2e D 轮照出）。
@@ -259,9 +260,14 @@ extension AutomationServer {
         var statsDict: [String: Any] = [
             "total": stats.total, "user": stats.user,
             "assistant": stats.assistant, "tool": stats.tool,
+            "totalBytes": (try? JSONEncoder().encode(archived))?.count ?? 0,
         ]
         if let oldest = stats.oldest { statsDict["oldest"] = oldest.timeIntervalSince1970 }
         if let newest = stats.newest { statsDict["newest"] = newest.timeIntervalSince1970 }
+        var previewValue: Any = NSNull()
+        if case .success(let plan) = session.restorePreview() {
+            previewValue = plan.bridgeJSON
+        }
         return [
             "ok": true,
             "conversationId": conversationID.uuidString,
@@ -270,19 +276,50 @@ extension AutomationServer {
             "matched": filtered.count,
             "truncated": filtered.count > AgentArchiveCore.maxBridgeMessages,
             "stats": statsDict,
+            "preview": previewValue,
             "messages": rows,
         ]
     }
 
-    static func agentArchiveRestore(window: String? = nil) -> [String: Any] {
+    /// 会话上下文/压缩/归档/费用实时状态（v0.9.34 A-03/A-04）：只读、无正文。
+    static func agentContext(window: String? = nil) -> [String: Any] {
+        guard let session = resolveSession(window) else {
+            return ["ok": false, "code": "no-session", "error": "no live agent session"]
+        }
+        guard let conversationID = session.conversationId else {
+            return ["ok": false, "code": "no-conversation",
+                    "error": ArchiveRestoreError.noConversation.errorDescription ?? "no active conversation"]
+        }
+        let stats = session.archiveStats()
+        let summary = session.conversationCostSummary
+        return [
+            "ok": true,
+            "conversationId": conversationID.uuidString,
+            "contextFraction": session.contextFraction,
+            "contextCompacted": session.contextCompacted,
+            "contextOverStuck": session.contextOverStuck,
+            "lastRetentionCount": session.lastRetentionCount,
+            "effectiveContextBudget": session.effectiveContextBudget,
+            "resolvedWindowTokens": session.resolvedWindowTokens.map { $0 as Any } ?? NSNull(),
+            "lastCompaction": session.lastCompaction?.bridgeJSON ?? NSNull(),
+            "archive": stats.bridgeJSON,
+            "cost": summary.bridgeJSON,
+            "compactedUsageEntries": session.compactedUsage?.entries.count ?? 0,
+        ]
+    }
+
+    static func agentArchiveRestore(window: String? = nil, ids: [UUID]? = nil,
+                                    allowOverBudget: Bool = false,
+                                    mode: CompactionContinuityCore.RestoreMode = .fit) -> [String: Any] {
         guard let session = resolveSession(window) else {
             return ["ok": false, "error": "no live agent session"]
         }
         guard let conversationID = session.conversationId else {
-            return ["ok": false, "error": ArchiveRestoreError.noConversation.errorDescription ?? "no active conversation"]
+            return ["ok": false, "code": "no-conversation",
+                    "error": ArchiveRestoreError.noConversation.errorDescription ?? "no active conversation"]
         }
-        switch session.restoreArchivedMessages() {
-        case .success(let count):
+        switch session.applyArchiveRestore(ids: ids, allowOverBudget: allowOverBudget, mode: mode) {
+        case .success(let outcome):
             let archiveKey = AgentArchiveCore.archiveKey(for: conversationID)
             let backupPath = AgentArchiveCore.backupKey(for: archiveKey)
                 .map { DiskStore.directory.appendingPathComponent($0).path } ?? ""
@@ -290,14 +327,21 @@ extension AutomationServer {
             return [
                 "ok": true,
                 "conversationId": conversationID.uuidString,
-                "restoredCount": count,
+                "restoredCount": outcome.restoredCount,
+                "remaining": outcome.remainingCount,
+                "omittedForBudget": outcome.omittedForBudget,
+                "fitsBudget": outcome.fitsBudget,
+                "removedSummaryNote": outcome.removedSummaryNote,
+                "occupancyAfter": outcome.occupancyAfter,
+                "selectedIDs": outcome.selectedIDs.map(\.uuidString),
                 "backupPath": backupPath,
                 "archiveRemoved": !FileManager.default.fileExists(atPath: archivePath),
                 "messages": session.messages.count,
                 "archiveCount": session.archiveCount,
             ]
         case .failure(let error):
-            return ["ok": false, "error": error.errorDescription ?? "restore failed"]
+            return ["ok": false, "code": error.code,
+                    "error": error.errorDescription ?? "restore failed"]
         }
     }
 
@@ -323,7 +367,8 @@ extension AutomationServer {
                 "archiveCount": session.archiveCount,
             ]
         case .failure(let error):
-            return ["ok": false, "error": error.errorDescription ?? "clear failed"]
+            return ["ok": false, "code": error.code,
+                    "error": error.errorDescription ?? "clear failed"]
         }
     }
 
@@ -384,6 +429,8 @@ extension AutomationServer {
             "directive": session.activeDirective ?? "",
             "injectionTainted": session.injectionTainted,
             "injectionWarning": session.injectionWarning ?? "",
+            "cost": session.conversationCostSummary.bridgeJSON,
+            "costBudgetUnenforced": session.costBudgetUnknownForCurrentModel,
             // 输入历史（按对话保存，面板 ↑/↓ 翻阅的那份）
             "inputHistory": Array(session.inputHistory.suffix(20)),
         ]

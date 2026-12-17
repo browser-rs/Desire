@@ -970,30 +970,86 @@ extension AutomationServer {
 
     static func memorySnapshot() -> [String: Any] {
         let store = AgentMemoryStore.shared
+        let profiles = ProfileStore.shared
+        let conversations = AppState.live?.conversationStore
         return [
             "profile": [
                 "name": store.profileSnapshot.name, "language": store.profileSnapshot.language,
                 "style": store.profileSnapshot.style, "customInstructions": store.profileSnapshot.customInstructions,
             ],
             "facts": store.factsSnapshot.map { f -> [String: Any] in
-                ["id": f.id.uuidString, "content": f.content, "category": f.category,
-                 "pinned": f.pinned, "scope": f.scope,
-                 "profileID": f.profileID?.uuidString ?? "",
-                 "updatedAt": ISO.string(from: f.updatedAt)]
+                let origin = MemoryProvenanceCore.deriveOrigin(explicit: f.origin, source: f.source)
+                let profileName = profiles.profile(for: f.profileID)?.name ?? "Default"
+                var row: [String: Any] = [
+                    "id": f.id.uuidString, "content": f.content, "category": f.category,
+                    "pinned": f.pinned, "scope": f.scope,
+                    "profileID": f.profileID?.uuidString ?? "",
+                    "profileName": profileName,
+                    "source": f.source ?? "",
+                    "origin": origin.rawValue,
+                    "sourceConversationID": f.sourceConversationID?.uuidString ?? "",
+                    "updatedAt": ISO.string(from: f.updatedAt),
+                ]
+                if let cid = f.sourceConversationID,
+                   let conversation = conversations?.conversation(for: cid) {
+                    row["sourceConversationTitle"] = conversation.title
+                }
+                return row
+            },
+            "summaryRefs": store.archive.summaries.map { summary -> [String: Any] in
+                let profileName = profiles.profile(for: summary.profileID)?.name ?? "Default"
+                let title = conversations?.conversation(for: summary.conversationId)?.title ?? ""
+                return [
+                    "id": summary.id.uuidString,
+                    "conversationID": summary.conversationId.uuidString,
+                    "profileID": summary.profileID?.uuidString ?? "",
+                    "profileName": profileName,
+                    "title": title,
+                    "createdAt": ISO.string(from: summary.createdAt),
+                ]
             },
             "summaries": store.summariesCount,
         ]
     }
 
     static func addMemoryFact(content: String, category: String, scope: String,
-                              profileID: UUID? = nil) throws -> [String: Any] {
+                              profileID: UUID? = nil, origin: String? = nil,
+                              source: String? = nil,
+                              sourceConversationID: UUID? = nil) throws -> [String: Any] {
         guard !content.isEmpty else { return ["error": "missing content"] }
+        let resolvedOrigin = origin ?? "user"
+        guard MemoryProvenanceCore.parseOrigin(resolvedOrigin) != nil else {
+            return ["ok": false, "code": "invalid-origin", "error": "invalid origin"]
+        }
         let resolved = MemoryWriteCore.resolveProfileID(
             requested: profileID, session: nil,
             active: AppState.live?.aiPreference.activeProfile?.id)
-        AgentMemoryStore.shared.addFact(content: content, category: category,
-                                        scope: scope, profileID: resolved)
-        return ["ok": true, "profileID": resolved?.uuidString ?? ""]
+        let normalizedScope = MemoryProvenanceCore.normalizedScope(scope) ?? "global"
+        AgentMemoryStore.shared.addFact(
+            content: content, category: category, scope: normalizedScope,
+            source: source, profileID: resolved, origin: resolvedOrigin,
+            sourceConversationID: sourceConversationID)
+        return ["ok": true, "profileID": resolved?.uuidString ?? "",
+                "origin": MemoryProvenanceCore.deriveOrigin(explicit: resolvedOrigin, source: source).rawValue,
+                "scope": normalizedScope]
+    }
+
+    static func setMemoryFactScope(id: String, scope: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else {
+            return ["ok": false, "code": "fact-not-found", "error": "invalid id"]
+        }
+        switch AgentMemoryStore.shared.setFactScope(uuid, to: scope) {
+        case .failure(let error):
+            let message: String
+            switch error {
+            case .invalidScope: message = "invalid scope"
+            case .unchanged: message = "scope unchanged"
+            case .factMissing: message = "fact not found"
+            }
+            return ["ok": false, "code": error.rawValue, "error": message]
+        case .success(let value):
+            return ["ok": true, "id": uuid.uuidString, "scope": value]
+        }
     }
 
     /// 站点记忆遗忘：先预览计数，confirm=true 才删；global 永不参与。
@@ -1287,6 +1343,12 @@ extension AutomationServer {
                                           "ok": step.ok, "message": step.message]
                 if let type = step.assertionType { row["assertionType"] = type }
                 if step.attempts > 1 { row["attempts"] = step.attempts }
+                if let failure = step.failure {
+                    row["failureCode"] = failure.code.rawValue
+                    row["pageActionAttempted"] = failure.pageActionAttempted
+                    row["outcomeKnown"] = failure.outcomeKnown
+                    row["retryable"] = failure.retryable
+                }
                 return row
             }]
         if let runID = result.runID { payload["runId"] = runID.uuidString }
@@ -1298,8 +1360,8 @@ extension AutomationServer {
         ["ok": true, "workflows": WorkflowStore.shared.workflows.map(workflowSummary)]
     }
 
-    /// 工作流 Webhook 状态/开关/轮换（v0.9.29 ③-1）。不返回 token 本身；
-    /// URL 只在该工作流启用且监听器就绪时给出。
+    /// 工作流 Webhook 状态/开关/URL 轮换/签名管理（v0.9.29 ③-1；v0.9.30 ④-1）。
+    /// 不返回 token 或密钥明文；只给短指纹、宽限到期和最近一次本机认证失败原因。
     static func workflowWebhookStatus(_ workflow: Workflow) -> [String: Any] {
         let blocked = WorkflowWebhookCore.preflightFailure(for: workflow)
         let enabled = workflow.webhook?.enabled == true && blocked == nil
@@ -1317,16 +1379,54 @@ extension AutomationServer {
             row["preparing"] = true
         }
         if let error = WebhookTriggerServer.shared.error { row["listenerError"] = error }
+        let snapshot = WorkflowWebhookSigningCore.status(
+            for: workflow.webhook,
+            keys: AppSecretsVault.shared.workflowWebhookKeysSnapshot(),
+            now: Date())
+        row["signingEnabled"] = snapshot.signingEnabled
+        row["authMode"] = snapshot.authMode
+        row["requireTimestamp"] = snapshot.requireTimestamp
+        row["secretState"] = snapshot.secretState
+        if let hint = snapshot.secretHint { row["secretHint"] = hint }
+        if let previous = snapshot.previousSecretHint {
+            row["previousSecretHint"] = previous
+        }
+        if let expires = snapshot.previousSecretExpiresAt {
+            row["previousSecretExpiresAt"] = expires.timeIntervalSince1970
+        }
+        if let failure = WebhookTriggerServer.shared.lastWorkflowAuthFailure(for: workflow.id) {
+            row["lastAuthFailure"] = [
+                "reason": failure.reason,
+                "at": failure.at.timeIntervalSince1970,
+            ]
+        }
         return row
     }
 
-    static func workflowWebhook(body: [String: Any]) -> [String: Any] {
+    /// 监听开关用 enabled:bool；URL 轮换用 rotate:true（兼容旧调用）；
+    /// 签名管理用 action:enable|disable|rotate|retire|set（v0.9.30 ④-1）。
+    /// 完整密钥只在首次 enable 生成新密钥或 rotate/set 成功后回显一次。
+    static func workflowWebhook(body: [String: Any]) async -> [String: Any] {
         guard let workflow = resolveWorkflow(body) else {
             return ["ok": false, "error": "workflow not found"]
         }
         let store = WorkflowStore.shared
         if (body["rotate"] as? Bool) == true {
             _ = store.rotateWebhookToken(workflowID: workflow.id)
+        }
+        var actionOutcome: WorkflowWebhookSigningResult?
+        if let action = Self.string(body, "action") {
+            let grace = (body["graceHours"] as? Int)
+                ?? (body["graceHours"] as? NSNumber)?.intValue
+            let outcome = await store.webhookSigningAction(
+                workflowID: workflow.id, action: action,
+                secret: Self.string(body, "secret"),
+                requireTimestamp: body["requireTimestamp"] as? Bool,
+                graceHours: grace)
+            guard outcome.ok else {
+                return ["ok": false, "error": outcome.reason ?? "could not update signing"]
+            }
+            actionOutcome = outcome
         }
         if let enabled = body["enabled"] as? Bool {
             let outcome = store.setWebhook(workflowID: workflow.id, enabled: enabled)
@@ -1335,7 +1435,14 @@ extension AutomationServer {
             }
         }
         let updated = store.workflows.first(where: { $0.id == workflow.id }) ?? workflow
-        return workflowWebhookStatus(updated)
+        var status = workflowWebhookStatus(updated)
+        if let actionOutcome {
+            if let secret = actionOutcome.revealSecret { status["secret"] = secret }
+            if let grace = actionOutcome.graceHours { status["graceHours"] = grace }
+            if actionOutcome.generatedSecret { status["generatedSecret"] = true }
+            if actionOutcome.previousSecretCleared { status["previousSecretCleared"] = true }
+        }
+        return status
     }
 
     static func workflowSummary(_ workflow: Workflow) -> [String: Any] {
@@ -1376,6 +1483,7 @@ extension AutomationServer {
         let webhookBlocked = WorkflowWebhookCore.preflightFailure(for: workflow)
         row["webhookEnabled"] = workflow.webhook?.enabled == true && webhookBlocked == nil
         row["webhookEligible"] = webhookBlocked == nil
+        row["webhookSigned"] = workflow.webhook?.signingEnabled == true
         if let webhookBlocked { row["webhookBlockedReason"] = webhookBlocked }
         row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
                                                   containerID: workflow.containerID)) { _, new in new }
@@ -1387,10 +1495,14 @@ extension AutomationServer {
         (inputs ?? []).map { input in
             var row: [String: Any] = ["name": input.name,
                                       "required": input.required,
-                                      "sensitive": input.sensitive]
+                                      "sensitive": input.sensitive,
+                                      "type": WorkflowInputsCore.effectiveType(of: input)]
             if let description = input.description, !description.isEmpty {
                 row["description"] = description
             }
+            if let choices = input.choices { row["choices"] = choices }
+            if let minimum = input.minimum { row["minimum"] = minimum }
+            if let maximum = input.maximum { row["maximum"] = maximum }
             if !input.sensitive, let defaultValue = input.defaultValue {
                 row["defaultValue"] = defaultValue
             }
@@ -1413,12 +1525,47 @@ extension AutomationServer {
             if row["sensitive"] != nil, !(row["sensitive"] is Bool) {
                 return (nil, "input sensitive must be a boolean")
             }
+            var type: String? = nil
+            if let rawType = row["type"], !(rawType is NSNull) {
+                guard let text = rawType as? String else {
+                    return (nil, "input type must be a string")
+                }
+                type = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }
+            var choices: [String]? = nil
+            if let rawChoices = row["choices"], !(rawChoices is NSNull) {
+                guard let list = rawChoices as? [String] else {
+                    return (nil, "input choices must be an array of strings")
+                }
+                choices = list
+            }
+            func optionalNumber(_ key: String) -> (value: Double?, error: String?) {
+                guard let raw = row[key], !(raw is NSNull) else { return (nil, nil) }
+                if let number = raw as? NSNumber {
+                    if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                        return (nil, "input \(key) must be a number")
+                    }
+                    let value = number.doubleValue
+                    guard value.isFinite else { return (nil, "input \(key) must be finite") }
+                    return (value, nil)
+                }
+                if let value = raw as? Double, value.isFinite { return (value, nil) }
+                if let value = raw as? Int { return (Double(value), nil) }
+                return (nil, "input \(key) must be a number")
+            }
+            let minParsed = optionalNumber("minimum")
+            let maxParsed = optionalNumber("maximum")
+            if let error = minParsed.error ?? maxParsed.error { return (nil, error) }
             out.append(Workflow.Input(
                 name: name,
                 description: Self.string(row, "description"),
                 defaultValue: Self.string(row, "defaultValue"),
                 required: row["required"] as? Bool ?? false,
-                sensitive: row["sensitive"] as? Bool ?? false))
+                sensitive: row["sensitive"] as? Bool ?? false,
+                type: type,
+                choices: choices,
+                minimum: minParsed.value,
+                maximum: maxParsed.value))
         }
         return (out, nil)
     }
@@ -1481,7 +1628,7 @@ extension AutomationServer {
         }
         switch WorkflowInputsCore.resolveInputs(inputs: workflow.inputs, provided: inputs) {
         case .failure(let failure):
-            return ["error": failure.message]
+            return ["error": failure.message, "errors": [failure.bridgeRow]]
         case .success:
             break
         }
@@ -1501,6 +1648,12 @@ extension AutomationServer {
                                           "message": step.message]
                 if let type = step.assertionType { row["assertionType"] = type }
                 if step.attempts > 1 { row["attempts"] = step.attempts }
+                if let failure = step.failure {
+                    row["failureCode"] = failure.code.rawValue
+                    row["pageActionAttempted"] = failure.pageActionAttempted
+                    row["outcomeKnown"] = failure.outcomeKnown
+                    row["retryable"] = failure.retryable
+                }
                 return row
             }]
         if let runID = result.runID { payload["runId"] = runID.uuidString }
@@ -1651,10 +1804,15 @@ extension AutomationServer {
                                             "ok": step.ok, "message": step.message]
                     if let type = step.assertionType { s["assertionType"] = type }
                     if let attempts = step.attempts { s["attempts"] = attempts }
+                    if let code = step.failureCode { s["failureCode"] = code }
+                    if let acted = step.pageActionAttempted { s["pageActionAttempted"] = acted }
+                    if let known = step.outcomeKnown { s["outcomeKnown"] = known }
+                    if let retry = step.retryable { s["retryable"] = retry }
                     return s
                 },
             ]
             if let path = run.screenshotPath { row["screenshotPath"] = path }
+            if let traceID = run.traceID { row["traceID"] = traceID.uuidString }
             return row
         }
         return ["ok": true, "runs": rows]
@@ -2645,6 +2803,156 @@ extension AutomationServer {
         return ["ok": true, "tool": toolName, "mode": parsed.rawValue]
     }
 
+    /// 站点工具策略迁移（v0.9.30 ②-1）：export/preview/apply/restore。
+    /// 只迁移 host 非空的 allow/deny；apply 不接受自由拼接的最终规则，按
+    /// planID 从原内容重算，allow 条目必须显式出现在 selectedAllowEntryIDs。
+    private static func approvalTransferPreviewPayload(
+        _ preview: ApprovalPolicyTransferCore.Preview) -> [String: Any] {
+        let formatter = ISO8601DateFormatter()
+        return [
+            "ok": true,
+            "planID": preview.planID,
+            "digest": preview.digest,
+            "baseRevision": preview.baseRevision,
+            "expiresAt": formatter.string(from: preview.expiresAt),
+            "kind": preview.kind.rawValue,
+            "new": preview.newCount,
+            "conflict": preview.conflictCount,
+            "unchanged": preview.unchangedCount,
+            "unknownTool": preview.unknownToolCount,
+            "invalidHost": preview.invalidHostCount,
+            "invalidOther": preview.invalidOtherCount,
+            "restore": preview.restoreCount,
+            "restoreConflict": preview.restoreConflictCount,
+            "selectable": preview.selectableCount,
+            "defaultSelectedIDs": preview.defaultSelectedIDs,
+            "entries": preview.entries.map { entry -> [String: Any] in
+                var row: [String: Any] = [
+                    "entryID": entry.entryID,
+                    "index": entry.index,
+                    "toolName": entry.toolName,
+                    "host": entry.host,
+                    "classification": entry.classification.rawValue,
+                    "selectable": entry.selectable,
+                    "defaultSelected": entry.defaultSelected,
+                    "before": entry.currentDecision?.rawValue ?? "",
+                    "after": entry.resultDecision?.rawValue ?? "",
+                    "fileDecision": entry.incomingDecision?.rawValue ?? "",
+                    "relaxesAllow": entry.relaxesAllow,
+                ]
+                if let code = entry.code { row["code"] = code }
+                return row
+            },
+        ]
+    }
+
+    private static func policyTransferData(from body: [String: Any])
+        -> (data: Data?, error: String?) {
+        if let manifest = body["manifest"] {
+            guard JSONSerialization.isValidJSONObject(manifest),
+                  let data = try? JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
+            else { return (nil, "manifest must be a JSON object") }
+            return (data, nil)
+        }
+        if let content = body["content"] {
+            if let dict = content as? [String: Any], JSONSerialization.isValidJSONObject(dict),
+               let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]) {
+                return (data, nil)
+            }
+            if let text = content as? String { return (Data(text.utf8), nil) }
+            return (nil, "content must be an object or JSON string")
+        }
+        if let text = Self.string(body, "text") ?? Self.string(body, "json") {
+            return (Data(text.utf8), nil)
+        }
+        if body["rules"] != nil {
+            let version = body["schemaVersion"] ?? ApprovalPolicyTransferCore.schemaVersion
+            let wrapped: [String: Any] = ["schemaVersion": version,
+                                          "rules": body["rules"] ?? []]
+            guard JSONSerialization.isValidJSONObject(wrapped),
+                  let data = try? JSONSerialization.data(withJSONObject: wrapped, options: [.sortedKeys])
+            else { return (nil, "rules must be an array") }
+            return (data, nil)
+        }
+        if let path = Self.string(body, "path"), !path.isEmpty {
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+               let size = attrs[.size] as? NSNumber,
+               size.intValue > ApprovalPolicyTransferCore.maxBytes {
+                return (nil, ApprovalPolicyTransferCore.Failure.tooManyBytes.message)
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                return (nil, "could not read rules file")
+            }
+            return (data, nil)
+        }
+        return (nil, "provide manifest, content, text/json, rules or path")
+    }
+
+    static func approvalPolicyTransfer(body: [String: Any]) async -> [String: Any] {
+        let store = ApprovalPolicyStore.shared
+        let op = (Self.string(body, "op") ?? "").lowercased()
+        switch op {
+        case "export":
+            let manifest = store.exportPolicyManifest()
+            return ["ok": true,
+                    "schemaVersion": manifest.schemaVersion,
+                    "rules": manifest.rules.map { rule -> [String: Any] in
+                        ["toolName": rule.toolName, "host": rule.host, "decision": rule.decision]
+                    }]
+        case "preview":
+            let extracted = policyTransferData(from: body)
+            if let error = extracted.error { return ["ok": false, "error": error] }
+            guard let data = extracted.data else { return ["ok": false, "error": "rules file required"] }
+            switch store.previewPolicyTransfer(data: data) {
+            case .failure(let failure):
+                return ["ok": false, "code": failure.code, "error": failure.message]
+            case .success(let preview):
+                return approvalTransferPreviewPayload(preview)
+            }
+        case "apply":
+            guard let planID = Self.string(body, "planID"), !planID.isEmpty else {
+                return ["ok": false, "code": "stale-plan", "error": "planID required"]
+            }
+            func stringList(_ raw: Any?) -> [String]? {
+                if raw == nil { return [] }
+                if let list = raw as? [String] { return list }
+                if let list = raw as? [NSNumber] { return list.map { $0.stringValue } }
+                return nil
+            }
+            guard let selected = stringList(body["selectedEntryIDs"]) else {
+                return ["ok": false, "code": "invalid-selection",
+                        "error": "selectedEntryIDs must be an array of strings"]
+            }
+            guard let selectedAllow = stringList(body["selectedAllowEntryIDs"]) else {
+                return ["ok": false, "code": "invalid-selection",
+                        "error": "selectedAllowEntryIDs must be an array of strings"]
+            }
+            let outcome = await store.applyPolicyTransfer(
+                planID: planID, digest: Self.string(body, "digest"),
+                selectedEntryIDs: selected, selectedAllowEntryIDs: selectedAllow)
+            if !outcome.ok {
+                return ["ok": false, "code": outcome.code ?? "apply-failed",
+                        "error": outcome.error ?? "could not apply rules"]
+            }
+            return ["ok": true,
+                    "applied": outcome.applied,
+                    "changes": outcome.changes.map { change -> [String: Any] in
+                        ["toolName": change.toolName, "host": change.host,
+                         "decision": change.resultDecision?.rawValue ?? ""]
+                    }]
+        case "restore":
+            switch store.previewPolicyRestore() {
+            case .failure(let failure):
+                return ["ok": false, "code": failure.code, "error": failure.message]
+            case .success(let preview):
+                return approvalTransferPreviewPayload(preview)
+            }
+        default:
+            return ["ok": false, "error": "op must be export | preview | apply | restore"]
+        }
+    }
+
     /// 站点 × 工具三态（v0.9.29 ②-1）：ask = 删除 host 覆盖回落全局。
     static func setApprovalSiteMode(toolName: String, host: String,
                                     mode: String) throws -> [String: Any] {
@@ -2683,11 +2991,24 @@ extension AutomationServer {
                 "host": ApprovalPolicy.normalizeHost(host) ?? ""]
     }
 
+    static func approvalExplanationJSON(_ explanation: ApprovalDecisionCore.Explanation?) -> Any {
+        guard let explanation else { return NSNull() }
+        var row: [String: Any] = [
+            "outcome": explanation.outcome.rawValue,
+            "reasonCodes": explanation.reasonCodes.map(\.rawValue),
+        ]
+        if let value = explanation.effectiveMode { row["effectiveMode"] = value }
+        if let value = explanation.policyScope { row["policyScope"] = value }
+        if let value = explanation.policyDecision { row["policyDecision"] = value }
+        return row
+    }
+
     static func approvalHistory(count: Int) throws -> [String: Any] {
         let rows = ApprovalPolicyStore.shared.history.prefix(count).map { h -> [String: Any] in
             ["tool": h.toolName, "host": h.host ?? "",
              "decision": h.decision, "source": h.source,
-             "at": ISO.string(from: h.createdAt)]
+             "at": ISO.string(from: h.createdAt),
+             "explanation": Self.approvalExplanationJSON(h.explanation)]
         }
         return ["history": Array(rows)]
     }

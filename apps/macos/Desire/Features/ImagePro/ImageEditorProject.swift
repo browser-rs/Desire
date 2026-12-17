@@ -191,6 +191,11 @@ nonisolated extension ImageEditorProjectManifest.LayerRecord {
         hasBitmap = bool("hasBitmap", !isAdjustment)
         source = (try? raw.decodeIfPresent(
             LayerSource.self, forKey: AnyCodingKey("source"))) ?? nil
+        // v0.9.34 I-03：这两项早已写出但读取漏解，重开后丢失。
+        vectorMask = (try? raw.decodeIfPresent(
+            VectorMaskCore.Mask.self, forKey: AnyCodingKey("vectorMask"))) ?? nil
+        psdAdjustment = (try? raw.decodeIfPresent(
+            PSDAdjustmentCore.Adjustment.self, forKey: AnyCodingKey("psdAdjustment"))) ?? nil
     }
 }
 

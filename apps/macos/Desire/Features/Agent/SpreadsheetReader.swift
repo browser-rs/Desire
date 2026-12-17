@@ -29,6 +29,8 @@ nonisolated enum SpreadsheetReader {
         var structure: SpreadsheetStructureCore.Structure? = nil
         /// 条件格式（v0.9.22 ⑦-1）：只读渲染用；空 = 无规则。
         var conditional: [XlsxConditionalCore.Rule] = []
+        /// workbook.xml calcPr（v0.9.31 O-02）：只读显示公式缓存/重算设置。
+        var calcSettings: SpreadsheetFormulaCore.CalcSettings = .init()
     }
 
     /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
@@ -74,6 +76,8 @@ nonisolated enum SpreadsheetReader {
         let shared = unzipEntry(url, "xl/sharedStrings.xml").map(parseSharedStrings) ?? []
         guard let sheetXML = unzipEntry(url, "xl/worksheets/sheet\(index).xml") else { return nil }
         let workbookXML = unzipEntry(url, "xl/workbook.xml")
+        let workbookText = workbookXML.map { String(decoding: $0, as: UTF8.self) }
+        let calcSettings = SpreadsheetFormulaCore.parseCalcSettings(workbookText)
         // 上限随调用方的 maxRows 走（v0.9.19 F9）：此前 parseSheet 默认 5,000
         // 静默封顶，20,000/100,000 的请求被挡在半路，xlsx→csv 丢行且无提示。
         // 多解析一行用来判断"后面还有没有"。
@@ -113,7 +117,8 @@ nonisolated enum SpreadsheetReader {
                      formulas: formulas, displayRows: displayRows, date1904: date1904,
                      rowNumbers: Array(parsed.rowNumbers.prefix(maxRows)),
                      structure: structure.isEmpty ? nil : structure,
-                     conditional: conditional)
+                     conditional: conditional,
+                     calcSettings: calcSettings)
     }
 
     /// 结构（v0.9.19 ⑦-1）：只解析、不判断空。

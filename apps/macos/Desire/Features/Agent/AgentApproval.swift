@@ -34,5 +34,7 @@ nonisolated struct PendingApprovalSnapshot: Codable, Equatable {
     var outboundNotes: [String] = []
     /// 破坏性动作提示（v0.9.17 ③-2）；nil/空 = 非破坏性动作。Optional = 旧快照解码安全。
     var actionNotes: [String]? = nil
+    /// 真实 gate 分支的决定依据（v0.9.31 A-01）；旧快照缺键 = nil。
+    var explanation: ApprovalDecisionCore.Explanation? = nil
     var createdAt: Date = Date()
 }

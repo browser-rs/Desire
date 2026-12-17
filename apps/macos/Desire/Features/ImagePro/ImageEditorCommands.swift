@@ -1,5 +1,6 @@
 import AppKit
 import os
+import CoreFoundation
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -597,6 +598,8 @@ enum ImageEditorCommands {
                 document.resizeCanvas(to: CGSize(width: w, height: h))
                 return ["ok": true, "width": Int(document.canvasSize.width),
                         "height": Int(document.canvasSize.height)]
+            case "trimalpha":
+                return await trimAlphaOp(body, session: session)
             case "setcrop":
                 // 非破坏裁剪（v0.9.22 ⑥-1）：文档级 cropRect；传 null 还原。
                 if body.keys.contains("rect") == false {
@@ -606,7 +609,11 @@ enum ImageEditorCommands {
                     document.setCrop(nil)
                     document.recordReplay(action: "setcrop", params: ["rect": NSNull()])
                     return ["ok": true, "crop": NSNull(),
-                            "width": Int(document.canvasSize.width),
+                            "cropRect": document.cropRect.map {
+                ["x": $0.origin.x, "y": $0.origin.y,
+                 "width": $0.size.width, "height": $0.size.height] as [String: Any]
+            } ?? NSNull(),
+            "width": Int(document.canvasSize.width),
                             "height": Int(document.canvasSize.height)]
                 }
                 guard let rect = Self.rect(body["rect"]) else {
@@ -1442,17 +1449,29 @@ enum ImageEditorCommands {
                                         quality: quality, scale: scale,
                                         options: options)
                 if format.lowercased() == "psd" {
-                    return ["ok": ok, "path": path,
-                            "downgradedTo8Bit": session.lastExportDowngradedTo8Bit]
+                    var payload: [String: Any] = [
+                        "ok": ok, "path": path,
+                        "downgradedTo8Bit": session.lastExportDowngradedTo8Bit,
+                    ]
+                    if let report = session.lastExportReport {
+                        payload["exportReport"] = report.bridgeJSON
+                    }
+                    return payload
                 }
                 if format.lowercased() == "ora" {
                     let result = session.lastOpenRasterExport
-                    return ["ok": ok, "path": path,
-                            "layers": result?.layers ?? 0,
-                            "groups": result?.groups ?? 0,
-                            "skipped": result?.skipped ?? 0,
-                            "warnings": result?.warnings ?? [],
-                            "downgradedTo8Bit": result?.downgradedTo8Bit ?? false]
+                    var payload: [String: Any] = [
+                        "ok": ok, "path": path,
+                        "layers": result?.layers ?? 0,
+                        "groups": result?.groups ?? 0,
+                        "skipped": result?.skipped ?? 0,
+                        "warnings": result?.warnings ?? [],
+                        "downgradedTo8Bit": result?.downgradedTo8Bit ?? false,
+                    ]
+                    if let report = session.lastExportReport {
+                        payload["exportReport"] = report.bridgeJSON
+                    }
+                    return payload
                 }
                 return ["ok": ok, "path": path]
             case "zoom", "fit":
@@ -2464,8 +2483,35 @@ enum ImageEditorCommands {
                 "mask": layer.hasMask,
                 "vectorMask": layer.vectorMask.map {
                     ["points": $0.points.count, "feather": $0.feather,
-                     "inverted": $0.inverted] as [String: Any]
+                     "inverted": $0.inverted,
+                     "pointData": $0.points.map { [$0.x, $0.y] }] as [String: Any]
                 } ?? NSNull(),
+                "textAnchor": layer.textSpec.map { spec -> [String: Any] in
+                    var out: [String: Any] = [
+                        "anchorX": spec.anchorX, "anchorY": spec.anchorY,
+                        "inkBoxX": spec.inkBoxX, "inkBoxY": spec.inkBoxY,
+                    ]
+                    if let g = spec.pathGeometry {
+                        out["pathX"] = g.x
+                        out["pathY"] = g.y
+                        out["pathWidth"] = g.width
+                        out["pathHeight"] = g.height
+                    }
+                    return out
+                } ?? NSNull(),
+                "shapeGeometry": layer.shapeSpec.map { spec -> [String: Any] in
+                    var out: [String: Any] = [
+                        "kind": spec.kind, "fromX": spec.fromX, "fromY": spec.fromY,
+                        "toX": spec.toX, "toY": spec.toY,
+                    ]
+                    if let contours = spec.pathContours {
+                        out["pathContours"] = contours.map { contour in
+                            contour.map { [$0.x, $0.y] }
+                        }
+                    }
+                    return out
+                } ?? NSNull(),
+                "psdAdjustmentPresent": layer.psdAdjustment != nil,
                 "clipped": layer.isClipped,
                 "clipBase": layer.isClipped
                     ? (document.clippingBaseID(for: layer.id)?.uuidString ?? "")
@@ -2552,6 +2598,9 @@ enum ImageEditorCommands {
             "originalAvailable": document.originalImage != nil && document.hasEdits,
             "previewing": document.previewAdjust != nil || document.previewFilter != nil,
             "layers": layers,
+            // 对象保持派生矩阵（v0.9.34 I-03 补）：逐层当前对象/操作/outcome + 全量矩阵。
+            "objectPreservation": objectPreservationRows(document),
+            "preservationMatrix": ImageGeometryTransformCore.matrix(),
             "frameSequenceCount": document.frameSequence?.count ?? 0,
             "frameDelayCount": document.frameDelays?.count ?? 0,
             "uniform": document.frameDelays == nil,
@@ -2567,6 +2616,31 @@ enum ImageEditorCommands {
                 ] as [String: Any]
             },
         ]
+    }
+
+    private static func objectPreservationRows(_ document: ImageEditorDocument) -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        for layer in document.layers {
+            let rotated = abs(layer.rotation) > 0.0001 || abs(layer.scale - 1) > 0.0001
+            let op = rotated ? "bakeRotatedOrScaled" : "flattenCrop"
+            func append(_ object: String, _ operation: String) {
+                let outcome = ImageGeometryTransformCore.outcome(operation: operation, object: object)
+                rows.append([
+                    "layerID": layer.id.uuidString,
+                    "layer": layer.name,
+                    "object": object,
+                    "operation": operation,
+                    "outcome": outcome.rawValue,
+                    "editable": outcome == .preserved || outcome == .remapped,
+                ])
+            }
+            if layer.textSpec != nil { append("text", op) }
+            if layer.shapeSpec != nil { append("shape", op) }
+            if layer.vectorMask != nil { append("vectorMask", op) }
+            if layer.hasMask { append("rasterMask", op) }
+            if layer.psdAdjustment != nil { append("psdAdjustment", "projectSaveReload") }
+        }
+        return rows
     }
 
     /// 2× 超分（v0.8.86 批 1）：EdgePreserve 用放大后的自身作尺寸引导、
@@ -2606,8 +2680,122 @@ enum ImageEditorCommands {
         "export", "zoom", "project", "load", "transform", "transformmode",
         "portrait", "enhance", "brushpreset", "actions", "refineselect",
         "preset", "snapshot", "exportpreset", "print", "batchjob",
-        "textstyle",
+        "textstyle", "trimalpha",
     ]
+
+    // MARK: - 透明边自动裁切（v0.9.30 ⑥-1）
+
+    private static func alphaTrimInt(_ raw: Any?) -> Int? {
+        guard let raw, !(raw is NSNull) else { return nil }
+        if let number = raw as? NSNumber {
+            guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+            let value = number.doubleValue
+            guard value.isFinite, value == value.rounded(), abs(value) <= 1_000_000_000
+            else { return nil }
+            return Int(value)
+        }
+        if let value = raw as? Double, value.isFinite, value == value.rounded() {
+            return Int(value)
+        }
+        if let text = raw as? String, let value = Double(text), value.isFinite,
+           value == value.rounded() {
+            return Int(value)
+        }
+        return nil
+    }
+
+    private static func alphaTrimRect(_ rect: ImageAlphaBoundsCore.PixelRect?) -> Any {
+        guard let rect else { return NSNull() }
+        return [rect.x, rect.y, rect.width, rect.height]
+    }
+
+    private static func trimAlphaOp(_ body: [String: Any],
+                                    session: ImageEditorSession) async -> [String: Any] {
+        let mode = (body["mode"] as? String)?.lowercased() ?? "preview"
+        let threshold: Int
+        if let raw = body["threshold"], !(raw is NSNull) {
+            guard let value = alphaTrimInt(raw) else {
+                return ["error": ImageAlphaBoundsCore.Failure.invalidThreshold.message,
+                        "code": "invalid-threshold"]
+            }
+            threshold = value
+        } else {
+            threshold = 0
+        }
+        let padding: Int
+        if let raw = body["padding"], !(raw is NSNull) {
+            guard let value = alphaTrimInt(raw) else {
+                return ["error": ImageAlphaBoundsCore.Failure.invalidPadding.message,
+                        "code": "invalid-padding"]
+            }
+            padding = value
+        } else {
+            padding = 0
+        }
+        if let failure = ImageAlphaBoundsCore.validate(threshold: threshold, padding: padding) {
+            return ["error": failure.message, "code": failure.code]
+        }
+        switch mode {
+        case "preview":
+            let fullCanvas = (body["fullCanvas"] as? Bool)
+                ?? (body["scanFullCanvas"] as? Bool) ?? false
+            let outcome = await session.alphaTrim.previewNow(
+                threshold: threshold, padding: padding, scanFullCanvas: fullCanvas)
+            switch outcome {
+            case .failure(let failure):
+                return ["error": failure.message, "code": failure.code]
+            case .success(let previewValue):
+                let result = previewValue.result
+                let revision = previewValue.revision
+                return ["ok": true,
+                        "status": result.status.rawValue,
+                        "canvasWidth": result.canvasWidth,
+                        "canvasHeight": result.canvasHeight,
+                        "scanRect": alphaTrimRect(result.scanRect),
+                        "contentRect": alphaTrimRect(result.contentRect),
+                        "suggestedCrop": alphaTrimRect(result.suggestedCrop),
+                        "currentCrop": alphaTrimRect(result.currentCrop),
+                        "outputWidth": result.outputWidth,
+                        "outputHeight": result.outputHeight,
+                        "threshold": result.threshold,
+                        "padding": result.padding,
+                        "revision": revision,
+                        "generation": session.alphaTrim.previewGeneration]
+            }
+        case "apply":
+            guard let expected = alphaTrimInt(body["expectedRevision"]) else {
+                return ["error": "trimalpha apply needs expectedRevision (integer)",
+                        "code": "stale"]
+            }
+            var expectedGeneration: Int?
+            if let raw = body["generation"], !(raw is NSNull) {
+                guard let value = alphaTrimInt(raw) else {
+                    return ["error": "trimalpha apply generation must be an integer",
+                            "code": "stale"]
+                }
+                expectedGeneration = value
+            }
+            let outcome = session.alphaTrim.apply(
+                expectedRevision: expected, generation: expectedGeneration)
+            switch outcome {
+            case .failure(let failure):
+                return ["error": failure.message, "code": failure.code]
+            case .success(let applied):
+                return ["ok": true,
+                        "applied": applied.applied,
+                        "status": applied.status.rawValue,
+                        "crop": alphaTrimRect(applied.crop),
+                        "canvasWidth": applied.canvasWidth,
+                        "canvasHeight": applied.canvasHeight,
+                        "outputWidth": applied.outputWidth,
+                        "outputHeight": applied.outputHeight,
+                        "revision": applied.revision,
+                        "generation": session.alphaTrim.previewGeneration]
+            }
+        default:
+            return ["error": "trimalpha mode must be preview | apply"]
+        }
+    }
 
     // MARK: - 解析
 

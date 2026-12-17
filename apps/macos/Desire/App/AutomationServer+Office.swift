@@ -383,6 +383,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -415,7 +416,8 @@ extension AutomationServer {
         try? fm.copyItem(at: url, to: backup)
         switch DocxTextPatcher.editParagraphs(file: url, ops: ops) {
         case .success(let applied):
-            return ["ok": true, "applied": applied, "path": url.path, "backup": backup.path]
+            return OfficeSourceVersionIO.attachSourceSHA(
+                ["ok": true, "applied": applied, "path": url.path, "backup": backup.path], at: url)
         case .failure(let error):
             return ["ok": false, "error": error.localizedDescription]
         }
@@ -426,6 +428,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -465,9 +468,10 @@ extension AutomationServer {
             trackChanges: trackChanges, author: author) else {
             return ["ok": false, "error": "could not update this .docx in place; nothing changed"]
         }
-        return ["ok": true, "applied": applied, "path": url.path,
-                "backup": backup.path, "trackChanges": trackChanges,
-                "skippedCells": skippedCells]
+        return OfficeSourceVersionIO.attachSourceSHA(
+            ["ok": true, "applied": applied, "path": url.path,
+             "backup": backup.path, "trackChanges": trackChanges,
+             "skippedCells": skippedCells], at: url)
     }
 
 
@@ -505,6 +509,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -523,8 +528,9 @@ extension AutomationServer {
             action: action == "accept" ? .accept : .reject,
             ids: ids) {
         case .success(let result):
-            return ["ok": true, "applied": result.applied, "skipped": result.skipped,
-                    "path": url.path, "backup": backup.path]
+            return OfficeSourceVersionIO.attachSourceSHA(
+                ["ok": true, "applied": result.applied, "skipped": result.skipped,
+                 "path": url.path, "backup": backup.path], at: url)
         case .failure(let error):
             return ["ok": false, "error": error.localizedDescription]
         }
@@ -536,6 +542,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -554,8 +561,9 @@ extension AutomationServer {
         switch DocxTextPatcher.addComment(file: url, paragraphIndex: paragraph,
                                           author: author, text: text) {
         case .success(let result):
-            return ["ok": true, "id": result.id, "paragraph": result.paragraphIndex,
-                    "path": url.path, "backup": backup.path]
+            return OfficeSourceVersionIO.attachSourceSHA(
+                ["ok": true, "id": result.id, "paragraph": result.paragraphIndex,
+                 "path": url.path, "backup": backup.path], at: url)
         case .failure(let error):
             return ["ok": false, "error": error.localizedDescription]
         }
@@ -568,6 +576,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -595,9 +604,10 @@ extension AutomationServer {
             return ["ok": false,
                     "error": "passage not found, or the paragraph is read-only (tabs, links, images, fields, tracked changes)"]
         }
-        return ["ok": true, "changedRuns": changed, "paragraph": paragraph,
-                "format": format.rawValue, "on": on, "occurrence": occurrence,
-                "path": url.path, "backup": backup.path]
+        return OfficeSourceVersionIO.attachSourceSHA(
+            ["ok": true, "changedRuns": changed, "paragraph": paragraph,
+             "format": format.rawValue, "on": on, "occurrence": occurrence,
+             "path": url.path, "backup": backup.path], at: url)
     }
 
     /// `POST /documents/docx/comment/reply`：回复已有批注（commentsExtended）。
@@ -606,6 +616,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -624,9 +635,10 @@ extension AutomationServer {
         switch DocxTextPatcher.addReply(file: url, commentID: commentID,
                                          author: author, text: text) {
         case .success(let result):
-            return ["ok": true, "id": result.id, "paraID": result.paraID,
-                    "parentCommentID": result.parentCommentID,
-                    "path": url.path, "backup": backup.path]
+            return OfficeSourceVersionIO.attachSourceSHA(
+                ["ok": true, "id": result.id, "paraID": result.paraID,
+                 "parentCommentID": result.parentCommentID,
+                 "path": url.path, "backup": backup.path], at: url)
         case .failure(let error):
             return ["ok": false, "error": error.localizedDescription]
         }
@@ -638,6 +650,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -651,8 +664,9 @@ extension AutomationServer {
         try? fm.copyItem(at: url, to: backup)
         switch DocxTextPatcher.deleteComment(file: url, id: id) {
         case .success(let removed):
-            return ["ok": true, "removed": removed, "path": url.path,
-                    "backup": backup.path]
+            return OfficeSourceVersionIO.attachSourceSHA(
+                ["ok": true, "removed": removed, "path": url.path,
+                 "backup": backup.path], at: url)
         case .failure(let error):
             return ["ok": false, "error": error.localizedDescription]
         }
@@ -664,6 +678,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "docx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .docx"]
@@ -693,8 +708,9 @@ extension AutomationServer {
         switch DocxTextPatcher.editTables(file: url, tableIndex: table - 1,
                                            operations: [operation]) {
         case .success(let applied):
-            return ["ok": true, "applied": applied, "path": url.path,
-                    "backup": backup.path]
+            return OfficeSourceVersionIO.attachSourceSHA(
+                ["ok": true, "applied": applied, "path": url.path,
+                 "backup": backup.path], at: url)
         case .failure(let error):
             return ["ok": false, "error": error.localizedDescription]
         }
@@ -736,6 +752,7 @@ extension AutomationServer {
             return ["ok": false, "error": "path required"]
         }
         let url = URL(fileURLWithPath: path)
+        if let error = OfficeSourceVersionIO.precheck(body, at: url) { return error }
         guard url.pathExtension.lowercased() == "pptx",
               FileManager.default.fileExists(atPath: url.path) else {
             return ["ok": false, "error": "path must be an existing .pptx"]
@@ -793,8 +810,9 @@ extension AutomationServer {
             return ["ok": false,
                     "error": "could not update this .pptx in place; nothing changed"]
         }
-        return ["ok": true, "applied": applied, "path": url.path,
-                "backup": backup.path]
+        return OfficeSourceVersionIO.attachSourceSHA(
+            ["ok": true, "applied": applied, "path": url.path,
+             "backup": backup.path], at: url)
     }
 
     /// `POST /markdown/save`：Markdown 工作台的保存路径（.bak + 原子写，件 7-3）。
@@ -995,6 +1013,7 @@ extension AutomationServer {
         }
         let inPlace = (body["inPlace"] as? Bool) ?? true
         let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        if let error = OfficeSourceVersionIO.precheck(body, at: source) { return error }
         guard FileManager.default.fileExists(atPath: source.path) else {
             return ["ok": false, "error": "File not found: \(source.path)"]
         }
@@ -1019,7 +1038,7 @@ extension AutomationServer {
                          "r": result.crop.right, "b": result.crop.bottom],
             ]
             if let backup = result.backupPath { payload["backup"] = backup }
-            return payload
+            return OfficeSourceVersionIO.attachSourceSHA(payload, at: source)
         } catch {
             return ["ok": false, "error": error.localizedDescription]
         }
@@ -1039,6 +1058,7 @@ extension AutomationServer {
         let op = (Self.string(body, "op") ?? "").lowercased()
         let inPlace = (body["inPlace"] as? Bool) ?? true
         let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        if let error = OfficeSourceVersionIO.precheck(body, at: source) { return error }
         guard FileManager.default.fileExists(atPath: source.path) else {
             return ["ok": false, "error": "File not found: \(source.path)"]
         }
@@ -1082,7 +1102,7 @@ extension AutomationServer {
                 },
             ]
             if let backup = result.backupPath { payload["backup"] = backup }
-            return payload
+            return OfficeSourceVersionIO.attachSourceSHA(payload, at: source)
         } catch {
             return ["ok": false, "error": error.localizedDescription]
         }

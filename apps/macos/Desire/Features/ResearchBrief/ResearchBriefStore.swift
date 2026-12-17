@@ -48,25 +48,73 @@ final class ResearchBriefStore: ObservableObject {
         briefs.first { $0.id == id }
     }
 
-    /// 写三件套（meta/brief.md/sources.json）。失败静默（磁盘满等极端情况不炸 UI）。
-    func save(_ document: ResearchBriefDocument) {
+    /// 写三件套（meta/brief.md/sources.json）并做写后回读（v0.9.34 W-05）。
+    /// 回读失配不伪报 ready：记录 `readback.ok=false`（调用方把状态置 failed）。
+    @discardableResult
+    func save(_ document: ResearchBriefDocument) -> ResearchReadback {
         let folder = Self.folder(document.id)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(document) {
-            try? data.write(to: folder.appendingPathComponent("meta.json"), options: .atomic)
-        }
         let markdown = ResearchBriefCore.render(document)
-        try? markdown.write(to: folder.appendingPathComponent("brief.md"),
-                            atomically: true, encoding: .utf8)
-        if let sources = try? JSONEncoder().encode(document.sources) {
-            try? sources.write(to: folder.appendingPathComponent("sources.json"), options: .atomic)
+        var issues: [String] = []
+        let metaURL = folder.appendingPathComponent("meta.json")
+        let briefURL = folder.appendingPathComponent("brief.md")
+        let sourcesURL = folder.appendingPathComponent("sources.json")
+        let metaData = try? JSONEncoder().encode(document)
+        let sourceData = try? JSONEncoder().encode(document.sources)
+        do {
+            if let metaData { try metaData.write(to: metaURL, options: .atomic) }
+            else { issues.append("meta-encode-failed") }
+            try markdown.write(to: briefURL, atomically: true, encoding: .utf8)
+            if let sourceData { try sourceData.write(to: sourcesURL, options: .atomic) }
+            else { issues.append("sources-encode-failed") }
+        } catch {
+            issues.append("write-failed")
+        }
+        // 回读比对
+        if let readMeta = try? Data(contentsOf: metaURL),
+           let decoded = try? JSONDecoder().decode(ResearchBriefDocument.self, from: readMeta) {
+            if decoded.id != document.id { issues.append("id-mismatch") }
+            if decoded.sources.count != document.sources.count { issues.append("source-count-mismatch") }
+            if decoded.sections.count != document.sections.count { issues.append("section-count-mismatch") }
+            if decoded.points.count != document.points.count { issues.append("point-count-mismatch") }
+        } else {
+            issues.append("meta-readback-failed")
+        }
+        if (try? String(contentsOf: briefURL, encoding: .utf8)) != markdown {
+            issues.append("brief-readback-mismatch")
+        }
+        if let data = try? Data(contentsOf: sourcesURL),
+           let decoded = try? JSONDecoder().decode([ResearchBriefSource].self, from: data) {
+            if decoded != document.sources { issues.append("sources-readback-mismatch") }
+        } else {
+            issues.append("sources-readback-failed")
+        }
+        var final = document
+        var readback = ResearchReadback(at: Date(), ok: issues.isEmpty, issues: issues)
+        final.readback = readback
+        if let data = try? JSONEncoder().encode(final) {
+            try? data.write(to: metaURL, options: .atomic)
+        }
+        // 回读带 readback 标记的 meta，确认标记落盘。
+        if let data = try? Data(contentsOf: metaURL),
+           let decoded = try? JSONDecoder().decode(ResearchBriefDocument.self, from: data),
+           decoded.readback?.ok == readback.ok {
+            // 一致；保留 readback
+        } else {
+            readback.ok = false
+            readback.issues.append("readback-marker-failed")
+            final.readback = readback
+            if let data = try? JSONEncoder().encode(final) {
+                try? data.write(to: metaURL, options: .atomic)
+            }
         }
         if let index = briefs.firstIndex(where: { $0.id == document.id }) {
-            briefs[index] = document
+            briefs[index] = final
         } else {
-            briefs.insert(document, at: 0)
+            briefs.insert(final, at: 0)
         }
         briefs.sort { $0.createdAt > $1.createdAt }
+        return readback
     }
 
     @discardableResult

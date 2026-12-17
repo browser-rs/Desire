@@ -15,12 +15,19 @@ final class WebhookTriggerServer: ObservableObject {
     @Published private(set) var listening = false
     @Published private(set) var port: UInt16?
     @Published private(set) var error: String?
+    /// 签名认证失败摘要变化计数（Sheet 观察用；不携带秘密/body）。
+    @Published private(set) var workflowAuthRevision = 0
 
     nonisolated(unsafe) private var listener: NWListener?
     nonisolated private static let queue = DispatchQueue(label: "me.siwi.Desire.webhook")
     private static let log = Logger(subsystem: "me.siwi.Desire", category: "webhook")
     /// v0.9.28 ④-1：进程内重放缓存（仅 requireTimestamp 任务记录）。
     private var replayGuard = ReplayGuard()
+    /// v0.9.30 ④-1：工作流签名重放缓存，与任务缓存分开（workspace 隔离，
+    /// 缓存为内存态，重启后 windows 内不保证去重）。
+    private var workflowReplayGuard = ReplayGuard()
+    /// 每工作流只保留最后一条认证失败摘要（原因码 + 时间），有界不存 body/头。
+    private var workflowAuthFailures: [UUID: WorkflowAuthFailureSummary] = [:]
     /// v0.9.29 ③-1：工作流 webhook 单飞/全局并发计数。
     private var webhookRunCounts: [UUID: Int] = [:]
     private var globalWebhookRuns = 0
@@ -126,6 +133,40 @@ final class WebhookTriggerServer: ObservableObject {
         error = message
     }
 
+    // MARK: - Workflow auth diagnostics（v0.9.30 ④-1）
+
+    func lastWorkflowAuthFailure(for id: UUID) -> WorkflowAuthFailureSummary? {
+        workflowAuthFailures[id]
+    }
+
+    /// 工作流删除/恢复备份后清理诊断与重放条目（不用于轮换/停用，避免旧签名
+    /// 重放提前复活）。
+    func forgetWorkflow(_ id: UUID) {
+        workflowAuthFailures.removeValue(forKey: id)
+        workflowReplayGuard.removeEntries(taskID: id)
+        workflowAuthRevision &+= 1
+    }
+
+    func forgetAllWorkflows() {
+        workflowAuthFailures.removeAll()
+        workflowReplayGuard.reset()
+        workflowAuthRevision &+= 1
+    }
+
+    private func noteWorkflowAuthFailure(_ id: UUID, reason: String, now: Date) {
+        workflowAuthFailures[id] = WorkflowAuthFailureSummary(reason: reason, at: now)
+        let limit = WorkflowWebhookSigningCore.maxAuthFailureEntries
+        if workflowAuthFailures.count > limit {
+            let live = Set(WorkflowStore.shared.workflows.map(\.id))
+            workflowAuthFailures = workflowAuthFailures.filter { live.contains($0.key) }
+            while workflowAuthFailures.count > limit,
+                  let oldest = workflowAuthFailures.min(by: { $0.value.at < $1.value.at })?.key {
+                workflowAuthFailures.removeValue(forKey: oldest)
+            }
+        }
+        workflowAuthRevision &+= 1
+    }
+
     // MARK: - HTTP（POSIX 队列）
 
     private nonisolated static func receive(_ connection: NWConnection, accumulated: Data) {
@@ -201,7 +242,8 @@ final class WebhookTriggerServer: ObservableObject {
         let cleanPath = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
         if cleanPath.hasPrefix(WorkflowWebhookCore.pathPrefix) {
             handleWorkflow(connection: connection, method: method, path: path,
-                           contentLength: contentLength, rawBody: rawBody)
+                           contentLength: contentLength, rawBody: rawBody,
+                           signatureHeader: signature, timestampHeader: timestamp)
             return
         }
         var tokens: [String: UUID] = [:]
@@ -285,12 +327,12 @@ final class WebhookTriggerServer: ObservableObject {
 
     @MainActor
     private func handleWorkflow(connection: NWConnection, method: String, path: String,
-                                contentLength: Int, rawBody: Data) {
+                                contentLength: Int, rawBody: Data,
+                                signatureHeader: String, timestampHeader: String) {
         var tokens: [String: UUID] = [:]
         for workflow in WorkflowStore.shared.workflows {
             guard let webhook = workflow.webhook, webhook.enabled,
                   let token = WorkflowWebhookCore.normalizedToken(webhook.token) else { continue }
-            guard WorkflowWebhookCore.preflightFailure(for: workflow) == nil else { continue }
             tokens[token] = workflow.id
         }
         switch WorkflowWebhookCore.match(method: method, path: path,
@@ -307,6 +349,41 @@ final class WebhookTriggerServer: ObservableObject {
             guard let workflow = WorkflowStore.shared.workflows.first(where: { $0.id == id }) else {
                 Self.respond(connection, status: 404, body: #"{"ok":false,"error":"not found"}"#)
                 return
+            }
+            let now = Date()
+            // 先验签（只读 vault 内存快照），再解析/资格/并发；绝不从签名失败降级
+            // 到 token-only，也不在 400/401/422/429/503 上写重放或占并发。
+            var acceptedAuth: WorkflowWebhookSigningCore.ValidAuth?
+            let keys = AppSecretsVault.shared.workflowWebhookKeysSnapshot()
+            switch WorkflowWebhookSigningCore.verify(
+                webhook: workflow.webhook, keys: keys, rawBody: rawBody,
+                signatureHeader: signatureHeader, timestampHeader: timestampHeader, now: now) {
+            case .unsigned:
+                break
+            case .credentialsUnavailable:
+                noteWorkflowAuthFailure(id, reason: "credentials-unavailable", now: now)
+                Self.log.notice("workflow webhook auth workflow=\(id.uuidString, privacy: .public) reason=credentials-unavailable")
+                Self.respond(connection, status: 503,
+                             body: #"{"ok":false,"error":"credentials unavailable"}"#)
+                return
+            case .rejected(let reason):
+                noteWorkflowAuthFailure(id, reason: reason, now: now)
+                Self.log.notice("workflow webhook auth workflow=\(id.uuidString, privacy: .public) reason=\(reason, privacy: .public)")
+                Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
+                return
+            case .valid(let auth):
+                if let usedTimestamp = auth.timestamp {
+                    let nowInt = Int(now.timeIntervalSince1970)
+                    if workflowReplayGuard.contains(taskID: id, timestamp: usedTimestamp,
+                                                    signature: auth.signature, now: nowInt,
+                                                    window: WorkflowWebhookSigningCore.authReplayWindowSeconds) {
+                        noteWorkflowAuthFailure(id, reason: "replay-detected", now: now)
+                        Self.log.notice("workflow webhook auth workflow=\(id.uuidString, privacy: .public) reason=replay-detected")
+                        Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
+                        return
+                    }
+                }
+                acceptedAuth = auth
             }
             guard workflow.webhook?.enabled == true else {
                 Self.respond(connection, status: 422,
@@ -330,8 +407,22 @@ final class WebhookTriggerServer: ObservableObject {
             if (webhookRunCounts[id] ?? 0) >= WorkflowWebhookCore.maxConcurrentPerWorkflow
                 || globalWebhookRuns >= WorkflowWebhookCore.maxGlobalConcurrent {
                 Self.respond(connection, status: 429,
-                             body: #"{"ok":false,"error":"workflow busy"}"#)
+                             body: #"{"ok":false,"error":"workflow busy"}"#,
+                             headers: ["Retry-After": "1"])
                 return
+            }
+            // 只有真正接受（202）时才消费重放 key 与占并发；429 的同一请求
+            // 重签后可在窗口内重试。
+            if let auth = acceptedAuth, let usedTimestamp = auth.timestamp {
+                let nowInt = Int(now.timeIntervalSince1970)
+                guard workflowReplayGuard.accept(taskID: id, timestamp: usedTimestamp,
+                                                 signature: auth.signature, now: nowInt,
+                                                 window: WorkflowWebhookSigningCore.authReplayWindowSeconds,
+                                                 maxEntries: WorkflowWebhookSigningCore.maxAuthReplayEntries) else {
+                    noteWorkflowAuthFailure(id, reason: "replay-detected", now: now)
+                    Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
+                    return
+                }
             }
             webhookRunCounts[id, default: 0] += 1
             globalWebhookRuns += 1
@@ -363,7 +454,8 @@ final class WebhookTriggerServer: ObservableObject {
         return text
     }
 
-    private nonisolated static func respond(_ connection: NWConnection, status: Int, body: String) {
+    private nonisolated static func respond(_ connection: NWConnection, status: Int, body: String,
+                                            headers: [String: String] = [:]) {
         let reason: String
         switch status {
         case 200: reason = "OK"
@@ -374,14 +466,24 @@ final class WebhookTriggerServer: ObservableObject {
         case 413: reason = "Payload Too Large"
         case 422: reason = "Unprocessable Entity"
         case 429: reason = "Too Many Requests"
+        case 503: reason = "Service Unavailable"
         default: reason = "Bad Request"
         }
         let data = Data(body.utf8)
-        let head = "HTTP/1.1 \(status) \(reason)\r\n"
+        var head = "HTTP/1.1 \(status) \(reason)\r\n"
             + "Content-Type: application/json\r\n"
             + "Content-Length: \(data.count)\r\n"
-            + "Connection: close\r\n\r\n"
+        for (key, value) in headers.sorted(by: { $0.key < $1.key }) {
+            head += "\(key): \(value)\r\n"
+        }
+        head += "Connection: close\r\n\r\n"
         connection.send(content: Data(head.utf8) + data,
                         completion: .contentProcessed { _ in connection.cancel() })
     }
+}
+
+/// 工作流 Webhook 最近一次认证失败摘要（仅本机诊断，不给远端响应体）。
+nonisolated struct WorkflowAuthFailureSummary: Equatable, Sendable {
+    let reason: String
+    let at: Date
 }

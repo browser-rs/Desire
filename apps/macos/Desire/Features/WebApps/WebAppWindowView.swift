@@ -194,7 +194,11 @@ private struct WebAppWebView: NSViewRepresentable {
         for script in UserScriptLoader.builtinScripts() {
             config.userContentController.addUserScript(script)
         }
+        // 隐私策略（v0.9.32 B-03）：WebApp 属用户浏览上下文，接同一 Cookie 策略/
+        // WebRTC JS 限制；注册后 Cookie 策略变化也即时到达已打开应用窗。
+        PrivacyModeStore.shared.applyPrivacySettingsStore(to: config)
         let webView = WKWebView(frame: .zero, configuration: config)
+        PrivacyModeStore.shared.registerWebView(webView)
         webView.customUserAgent = BrowserState._desktopSafariUA
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator

@@ -50,6 +50,7 @@ extension AutomationServer {
         if let logFile = job.logFile { out["logFile"] = logFile }
         if let exitCode = job.exitCode { out["exitCode"] = exitCode }
         if let retryOf = job.retryOf { out["retryOf"] = retryOf.uuidString }
+        if let traceID = job.traceID { out["traceID"] = traceID.uuidString }
         if let finished = job.finishedAt { out["finishedAt"] = ISO.string(from: finished) }
         return out
     }
@@ -486,6 +487,7 @@ extension AutomationServer {
             },
             "resumeFrom": snapshot.resumeFrom != nil ? snapshot.resumeFrom! : NSNull(),
         ]
+        if let traceID = run.traceID { json["traceID"] = traceID.uuidString }
         if let reason = run.stopReason {
             json["stopReason"] = reason
         } else {
@@ -1260,6 +1262,129 @@ extension AutomationServer {
             return ["ok": false, "error": "custom filter list not found"]
         }
         return ["ok": true, "removed": true]
+    }
+
+    /// 过滤订阅清单导出（v0.9.30 ①-1）：只含 URL 来源的 name/url/enabled，
+    /// 不导出缓存/更新时间/编译产物/本机 id/路径；本地列表以数量提示另导入。
+    static func filterListManifestExport() -> [String: Any] {
+        let exported = FilterListStore.shared.manifestExportEntries()
+        return [
+            "ok": true,
+            "schemaVersion": FilterListManifestCore.schemaVersion,
+            "subscriptions": exported.entries.map { entry -> [String: Any] in
+                ["name": entry.name, "url": entry.url, "enabled": entry.enabled]
+            },
+            "omittedLocalCount": exported.omittedLocalCount,
+        ]
+    }
+
+    private static func manifestPreviewPayload(_ preview: FilterListManifestCore.ManifestPreview)
+        -> [String: Any] {
+        let formatter = ISO8601DateFormatter()
+        return [
+            "ok": true,
+            "planID": preview.planID,
+            "digest": preview.digest,
+            "baseRevision": preview.baseRevision,
+            "expiresAt": formatter.string(from: preview.expiresAt),
+            "omittedLocalCount": preview.omittedLocalCount,
+            "new": preview.newCount,
+            "duplicateExisting": preview.duplicateExistingCount,
+            "duplicateInFile": preview.duplicateInFileCount,
+            "invalid": preview.invalidCount,
+            "entries": preview.entries.map { entry -> [String: Any] in
+                var row: [String: Any] = [
+                    "entryID": entry.entryID,
+                    "index": entry.index,
+                    "name": entry.name,
+                    "url": entry.url,
+                    "sourceEnabled": entry.sourceEnabled,
+                    "classification": entry.classification.rawValue,
+                    "selectable": entry.selectable,
+                ]
+                if let value = entry.resolvedName { row["resolvedName"] = value }
+                if let value = entry.resolvedURL { row["resolvedURL"] = value }
+                if let value = entry.code { row["code"] = value }
+                if let value = entry.existingName { row["existingName"] = value }
+                return row
+            },
+        ]
+    }
+
+    private static func manifestData(from body: [String: Any]) -> (data: Data?, error: String?) {
+        if let manifest = body["manifest"] {
+            guard JSONSerialization.isValidJSONObject(manifest),
+                  let data = try? JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
+            else { return (nil, "manifest must be a JSON object") }
+            return (data, nil)
+        }
+        if let text = Self.string(body, "text") ?? Self.string(body, "json") {
+            return (Data(text.utf8), nil)
+        }
+        if let path = Self.string(body, "path"), !path.isEmpty {
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+               let size = attrs[.size] as? NSNumber,
+               size.intValue > FilterListManifestCore.maxBytes {
+                return (nil, FilterListManifestCore.Failure.tooManyBytes.message)
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                return (nil, "could not read manifest file")
+            }
+            return (data, nil)
+        }
+        return (nil, "provide manifest, text/json or path")
+    }
+
+    /// 订阅清单预览/应用（v0.9.30 ①-1）。preview 不落盘不联网；apply 只按
+    /// planID+selectedEntryIDs+enableImported 从原计划重算，stale-plan 拒绝。
+    static func filterListManifest(body: [String: Any]) async -> [String: Any] {
+        let op = (Self.string(body, "op") ?? "preview").lowercased()
+        let store = FilterListStore.shared
+        switch op {
+        case "preview":
+            let extracted = manifestData(from: body)
+            if let error = extracted.error { return ["ok": false, "error": error] }
+            guard let data = extracted.data else { return ["ok": false, "error": "manifest required"] }
+            switch store.previewManifest(data: data) {
+            case .failure(let failure):
+                return ["ok": false, "code": failure.code, "error": failure.message]
+            case .success(let preview):
+                return manifestPreviewPayload(preview)
+            }
+        case "apply":
+            guard let planID = Self.string(body, "planID"), !planID.isEmpty else {
+                return ["ok": false, "code": "stale-plan", "error": "planID required"]
+            }
+            let rawSelected = body["selectedEntryIDs"]
+            let selectedIDs: [String]
+            if rawSelected == nil {
+                selectedIDs = []
+            } else if let list = rawSelected as? [String] {
+                selectedIDs = list
+            } else if let list = rawSelected as? [NSNumber] {
+                selectedIDs = list.map { $0.stringValue }
+            } else {
+                return ["ok": false, "code": "invalid-selection",
+                        "error": "selectedEntryIDs must be an array of strings"]
+            }
+            let enableImported = (body["enableImported"] as? Bool) ?? false
+            let outcome = await store.applyManifest(
+                planID: planID, digest: Self.string(body, "digest"),
+                selectedEntryIDs: selectedIDs, enableImported: enableImported)
+            if !outcome.ok {
+                return ["ok": false,
+                        "code": outcome.code ?? "apply-failed",
+                        "error": outcome.error ?? "could not apply manifest"]
+            }
+            return ["ok": true,
+                    "applied": outcome.applied,
+                    "enabled": outcome.enabled,
+                    "newIDs": outcome.newIDs,
+                    "enabledIDs": outcome.enabledIDs]
+        default:
+            return ["ok": false, "error": "op must be preview or apply"]
+        }
     }
 
     static func filterListsToggle(id: String, enabled: Bool) -> [String: Any] {

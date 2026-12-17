@@ -426,6 +426,8 @@ final class ImageEditorSession: ObservableObject {
 
     var canvasSize: CGSize { document.canvasSize }
     var displayImage: CGImage? { document.composite() }
+    /// 透明边裁切扫描状态（v0.9.30 ⑥-1）：首次打开面板/命令时创建。
+    lazy var alphaTrim = ImageAlphaTrimStore(document: document)
 
     /// 画布显示用（超大图降采样；坐标仍按 base 画布计算）。
     func canvasImage(maxSide: CGFloat = 4096) -> CGImage? {
@@ -1112,15 +1114,23 @@ final class ImageEditorSession: ObservableObject {
     private(set) var lastExportDowngradedTo8Bit = false
     /// 最近一次 OpenRaster 导出结果（桥回执用）。
     private(set) var lastOpenRasterExport: OpenRasterIO.ExportResult?
+    /// 最近一次 PSD/ORA 导出降级报告（v0.9.32 I-02；仅内存态）。
+    @Published private(set) var lastExportReport: ImageExportIntegrityCore.Report?
 
     func export(format: String, to url: URL, quality: Double = 0.92,
                 scale: Double = 1, options: ImageSaveOptions = .default) -> Bool {
         lastExportDowngradedTo8Bit = false
         lastOpenRasterExport = nil
+        lastExportReport = nil
         if format.lowercased() == "ora" {
             do {
                 let result = try OpenRasterIO.export(document: document, to: url)
                 lastOpenRasterExport = result
+                lastExportReport = ImageExportIntegrityCore.oraReport(
+                    layers: result.layers, groups: result.groups,
+                    skipped: result.skipped, flattenedGroups: result.flattenedGroups,
+                    downgradedTo8Bit: result.downgradedTo8Bit,
+                    noticeCodes: result.notices.map(\.code))
                 var note = String(localized: "Exported OpenRaster with \(result.layers) layer(s)")
                 if result.skipped > 0 {
                     note += " · " + String(localized: "\(result.skipped) layer(s) skipped")
@@ -1139,6 +1149,11 @@ final class ImageEditorSession: ObservableObject {
             do {
                 let result = try PSDWriter.export(document: document, to: url)
                 lastExportDowngradedTo8Bit = result.downgradedTo8Bit
+                lastExportReport = ImageExportIntegrityCore.psdReport(
+                    layers: result.layers, skipped: result.skipped,
+                    downgradedTo8Bit: result.downgradedTo8Bit,
+                    groups: result.groups, flattenedGroups: result.flattenedGroups,
+                    flattenedVectorMasks: result.flattenedVectorMasks)
                 var note = String(localized: "Exported PSD with \(result.layers) layer(s)")
                 if result.skipped > 0 {
                     note += " · " + String(localized: "\(result.skipped) layer(s) skipped")
@@ -1167,9 +1182,15 @@ final class ImageEditorSession: ObservableObject {
         // 也按 cropRect 裁（见 PSDWriter）。
         var source = document.croppedForExport(composite)
         if scale != 1, scale > 0.05 {
-            let w = max(1, Int((CGFloat(composite.width) * CGFloat(scale)).rounded()))
-            let h = max(1, Int((CGFloat(composite.height) * CGFloat(scale)).rounded()))
-            if let resized = ImageTransforms.resized(composite, width: w, height: h) {
+            // v0.9.34 I-03：缩放必须基于已裁切的 source；此前用未裁切 composite
+            // 计算尺寸并缩放 composite，导致 scale≠1 时丢掉 cropRect。
+            let crop = document.cropRect?.integral
+            let dims = ImageGeometryTransformCore.scaledExportDimensions(
+                sourceWidth: composite.width, sourceHeight: composite.height,
+                cropWidth: Int(crop?.width ?? CGFloat(composite.width)),
+                cropHeight: Int(crop?.height ?? CGFloat(composite.height)),
+                scale: Double(scale))
+            if let resized = ImageTransforms.resized(source, width: dims.width, height: dims.height) {
                 source = resized
             }
         }

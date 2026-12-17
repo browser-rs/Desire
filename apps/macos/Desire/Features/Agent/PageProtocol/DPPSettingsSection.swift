@@ -272,7 +272,17 @@ struct DPPSettingsSection: View {
             }
         }
         let state = adapters.health(of: adapter.name)
-        if state != "ok" { parts.append(state) }
+        let detail = adapters.healthDetail(of: adapter.name)
+        if state != "ok" {
+            let summary = DPPAdapterHealthText.summary(detail)
+            if !summary.isEmpty {
+                parts.append(summary)
+                let guidance = DPPAdapterHealthText.guidance(detail)
+                if !guidance.isEmpty { parts.append(guidance) }
+            } else {
+                parts.append(state)
+            }
+        }
         if let record = adapters.healthRecord(for: adapter.name) {
             if let success = record.lastSuccessAt {
                 parts.append("last ok \(Self.shortDate(success))")

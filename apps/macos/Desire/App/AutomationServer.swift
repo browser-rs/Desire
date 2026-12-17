@@ -397,6 +397,7 @@ final class AutomationServer {
         ep("POST", "/new-tab", "Open a tab (optionally incognito / in a named container)", params: ["url?:string", "incognito?:bool", "container?:string"], example: #"-d '{"url":"https://example.com","incognito":true}'"#)
         ep("POST", "/close-tab", "Close tab (last tab closes its window)", params: ["index?:int"], example: "-d '{\"index\":1}'")
         ep("POST", "/switch-tab", "Select tab", params: ["index:int"], example: "-d '{\"index\":0}'")
+        ep("GET", "/tabs/lifecycle", "Read-only tab lifecycle snapshot (v0.9.33 B-01): loaded/active/background/waitingActivation/waitingNewTab/crashed per tab + counts; never creates a web view", example: "…/tabs/lifecycle")
         ep("GET", "/page/text", "Visible page text (≤20k chars)", params: ["index?:int"], example: "…/page/text?index=0")
         ep("GET", "/page/url", "url/title/isLoading/zoom/error", params: ["index?:int"], example: "…/page/url")
         ep("GET", "/page/timing", "Navigation timing (ttfb/load/protocol)", params: ["index?:int"], example: "…/page/timing")
@@ -453,6 +454,7 @@ final class AutomationServer {
         ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
         ep("GET", "/resident/away-summary", "What ran while you were away: running/needs approval/completed/failed + dead letters; titles and tool digests only", example: "…/resident/away-summary")
         ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
+        ep("POST", "/resident/unknown/resolve", "Resolve one unknown side-effect call after manual verification (v0.9.31 W-02): action completed|retry|cancel; records resolution audit and updates ledger/checkpoint; never executes/replays tools automatically", params: ["callID:string", "action:completed|retry|cancel", "jobID?:string", "source?:string (default bridge)"], example: #"-d '{"callID":"call-1","action":"completed"}'"#)
         ep("GET", "/resident/concurrency", "Background job concurrency (1–3, default 2)", example: "…/resident/concurrency")
         ep("POST", "/resident/concurrency", "Set background job concurrency (clamped 1–3)", params: ["maxConcurrent:int"], example: #"-d '{"maxConcurrent":2}'"#)
         ep("GET", "/app/wake", "Scheduled wake state: enabled/eligible/nextFire/lastWakeAt/lastError/agentLoaded", example: "…/app/wake")
@@ -461,11 +463,11 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
-        ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private", example: "…/downloads")
+        ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private + v0.9.31 recoveryPhase/keepsPartialBytes/resumableAfterRestart/canResume/pendingResume/hasResumeData/resumeUnavailable", example: "…/downloads")
         ep("POST", "/downloads/inspect", "Inspect a downloaded file locally: size/SHA-256, codesign, notarization, quarantine and zip members; never uploads or opens it", params: ["path:string"], example: #"-d '{"path":"/tmp/installer.dmg"}'"#)
         ep("GET", "/downloads/history", "Per-site download history derived from persisted batches (success/failure, bytes, average speed, engines)", example: "…/downloads/history")
         ep("POST", "/downloads/remove", "Remove a row from the list (file on disk untouched)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
@@ -497,6 +499,7 @@ final class AutomationServer {
         ep("POST", "/diag/toolbar", "E2E: set toolbar order/hidden items, or reset to defaults", params: ["order?:array", "hidden?:array", "reset?:bool"], example: #"-d '{"hidden":["agent"]}'"#)
         ep("GET", "/diag/browser", "Browser diagnostics: content-process crash count + recent crashes", example: "…/diag/browser")
         ep("POST", "/diag/screen-lock", "E2E: override the screen-lock flag (locked bool; omit to restore the system value)", params: ["locked?:bool"], example: #"-d '{"locked":true}'"#)
+        ep("POST", "/diag/video-export/hold", "DEBUG-only: hold a video export job after temp write and before verification/move (release:true or 10s auto-release; E2E cancel/cleanup)", params: ["job:uuid", "release?:bool"], example: #"-d '{"job":"<uuid>","release":false}'"#)
         ep("POST", "/diag/memory-pressure", "E2E: simulate a memory-pressure event (same chain as the DispatchSource)", params: ["level:warning|critical"], example: #"-d '{"level":"warning"}'"#)
         ep("GET", "/diag/storage", "Storage health by domain (conversations/archives/sessions/translation caches/batch logs/spills/resume) with retention settings", example: "…/diag/storage")
         ep("POST", "/diag/storage/clean", "Clear one storage domain (conversations/archives require olderThanDays > 0; the open conversation is never deleted)", params: ["domain:string", "olderThanDays?:int"], example: #"-d '{"domain":"translations"}'"#)
@@ -512,20 +515,20 @@ final class AutomationServer {
         ep("POST", "/diag/upload", "Upload a diagnostics archive to the configured HTTPS endpoint; dryRun packages only, confirm:true is required for network", params: ["dryRun?:bool", "confirm?:bool"], example: #"-d '{"dryRun":true}'"#)
         ep("POST", "/workflow/start", "Start recording a web workflow on the active tab", example: "-d '{}'")
         ep("POST", "/workflow/stop", "Stop recording and save the workflow", params: ["name:string"], example: #"-d '{"name":"login flow"}'"#)
-        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions + webhookEnabled/webhookEligible — never runtime input values or webhook tokens)", example: "…/workflow/list")
-        ep("GET", "/workflow/webhook", "Workflow webhook status (v0.9.29 ③-1): eligible/enabled/url when listening; accepts id or name", params: ["id?:string", "name?:string"], example: "…/workflow/webhook?name=Load%20more")
-        ep("POST", "/workflow/webhook", "Enable/disable/rotate a workflow webhook (v0.9.29 ③-1): enabled:true requires no sensitive steps/inputs or cross-tab steps; rotate invalidates the old URL immediately", params: ["id?:string", "name?:string", "enabled?:bool", "rotate?:bool"], example: #"-d '{"name":"Load more","enabled":true}'"#)
-        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected) and step retries/timeouts; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"order":"A-1"},"values":{"<step-uuid>":"…"}}'"#)
+        ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count/inputs definitions with type/choices/min/max + webhookEnabled/webhookEligible — never runtime input values or webhook tokens)", example: "…/workflow/list")
+        ep("GET", "/workflow/webhook", "Workflow webhook status (v0.9.29 ③-1; v0.9.30 ④-1 signing): eligible/enabled/url + signingEnabled/authMode/requireTimestamp/secretState/secretHint/previousSecretHint/previousSecretExpiresAt/lastAuthFailure; never returns token or secret", params: ["id?:string", "name?:string"], example: "…/workflow/webhook?name=Load%20more")
+        ep("POST", "/workflow/webhook", "Manage a workflow webhook: enabled:true/false toggles listener (needs eligible workflow + signing key when signed); rotate:true replaces the URL token immediately; v0.9.30 ④-1 signing action=enable|disable|rotate|retire|set (+secret for set, requireTimestamp?, graceHours 0-168 default 24 for rotate) stores keys in AppSecretsVault by ref; full secret returned once on generated enable/rotate only, rotate keeps previous key during grace, retire revokes immediately, 401 generic/429 Retry-After/503 never downgrades", params: ["id?:string", "name?:string", "enabled?:bool", "rotate?:bool", "action?:enable|disable|rotate|retire|set", "secret?:string (32-128 hex, for set)", "requireTimestamp?:bool", "graceHours?:int (0-168)"], example: #"-d '{"name":"Load more","action":"enable"}'"#)
+        ep("POST", "/workflow/run", "Replay a workflow on the active tab (sensitive step values via values map, workflow inputs via inputs map). Supports cross-tab steps (openTab/switchTab/closeTab), page variables (extract + {{name}} in url/value/assertion.expected), typed inputs (string/number/boolean/enum/url; canonicalized) and step retries/timeouts; failures classify with failureCode/pageActionAttempted/outcomeKnown/retryable; validation failure returns error + errors[code,inputName]; values never appear in results/history", params: ["id?/name?", "values?:{stepId:value}", "inputs?:{name:value}"], example: #"-d '{"name":"login flow","inputs":{"limit":"42","enabled":"true"},"values":{"<step-uuid>":"…"}}'"#)
         ep("POST", "/workflow/delete", "Delete a saved workflow", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
-        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount|retryCount|timeoutSeconds; null clears timing} | move {from,to} | delete {step|index} | insert {index, kind:..., timing?} | replace {steps:[{kind, selectors?, value?, url?, note?, sensitive?, assertion?, repeatCount?, variableName?, extractMode?, extractAttribute?, retryCount?, timeoutSeconds?}]} (whole array must balance; retryCount 0..3; timeoutSeconds 1..60 only navigate/openTab/waitFor) | inputs {inputs:[{name, description?, defaultValue?, required?, sensitive?}]} (max 16; sensitive forbids default; names cannot clash with extract/openTab variables)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"inputs","inputs":[{"name":"order","required":true}]}'"#)
-        ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
+        ep("POST", "/workflow/edit", "Edit a workflow's steps: op=update {step, selectors|value|url|note|sensitive|assertion|repeatCount|retryCount|timeoutSeconds; null clears timing} | move {from,to} | delete {step|index} | insert {index, kind:..., timing?} | replace {steps:[{kind, selectors?, value?, url?, note?, sensitive?, assertion?, repeatCount?, variableName?, extractMode?, extractAttribute?, retryCount?, timeoutSeconds?}]} (whole array must balance; retryCount 0..3; timeoutSeconds 1..60 only navigate/openTab/waitFor) | inputs {inputs:[{name, description?, defaultValue?, required?, sensitive?, type?:string|number|boolean|enum|url, choices?:[string], minimum?:number, maximum?:number}]} (max 16; sensitive forbids default; typed defaults/ranges validated; enum choices 1–32 unique ≤100 chars; names cannot clash with extract/openTab variables)", params: ["id?/name?", "op:string"], example: #"-d '{"name":"login flow","op":"inputs","inputs":[{"name":"order","required":true}]}'"#)
+        ep("GET", "/workflow/runs", "Workflow run history (v0.9.25 ③-1; v0.9.31 F-02 adds failureCode/pageActionAttempted/outcomeKnown/retryable): newest first, up to 20 per workflow; includes step results and failure screenshot path", params: ["id?/name?", "limit?:int"], example: "…/workflow/runs?name=login%20flow")
         ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
         ep("GET", "/workflow/schedules", "Scheduled workflows (off-screen replay, no model)", example: "…/workflow/schedules")
         ep("POST", "/workflow/template", "Create a generic workflow from the template library (url defaults to the active tab)", params: ["template:dismiss-banners|load-more|expand-read-more", "url?:string"], example: #"-d '{"template":"load-more"}'"#)
         ep("POST", "/workflow/schedule", "Schedule a workflow: everyMinutes (>=5) or dailyAt \"HH:MM\"", params: ["id?/name?", "everyMinutes?:string", "dailyAt?:string"], example: #"-d '{"name":"Load more","dailyAt":"09:00"}'"#)
         ep("POST", "/workflow/unschedule", "Remove a workflow's schedule (id or name)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
-        ep("POST", "/workflow/run-offscreen", "Replay a workflow now in an off-screen webview (no tab switch); uses declared input defaults only (explicit inputs rejected; sensitive inputs require a manual run)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
+        ep("POST", "/workflow/run-offscreen", "Replay a workflow now in an off-screen webview (no tab switch); uses declared input defaults only and validates typed defaults (explicit inputs rejected; sensitive inputs require a manual run)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
         ep("POST", "/workflow/suggestion/dismiss", "Dismiss the current page's workflow suggestion", example: "-d '{}'")
         ep("POST", "/backup/export", "Write a full backup JSON (settings/bookmarks/history/reading list/quick dials/Agent memory; no keys)", params: ["path:string (file or directory)"], example: #"-d '{"path":"/tmp/desire-backup.json"}'"#)
         ep("POST", "/backup/import", "Restore a backup: mode=merge (add missing) | replace (overwrite); optional domains filter", params: ["path:string", "mode?:merge|replace", "domains?:[settings|bookmarks|history|readingList|quickDials|agentMemory|readerHighlights|workflows]"], example: #"-d '{"path":"/tmp/desire-backup.json","mode":"merge","domains":["bookmarks"]}'"#)
@@ -562,6 +565,12 @@ final class AutomationServer {
         ep("POST", "/open-url", "Open an internal deep link (desire://tools[/<tool>]) in a new tab — same path external URL opens use", params: ["url:string"], example: #"-d '{"url":"desire://tools/mortgage"}'"#)
         ep("POST", "/open-file", "Open a local file through the viewer routing (PDF/tables/images/zip/JSON/PPTX/documents/media) in a new tab — same mapping as drag-and-drop and \"Open With\"", params: ["path:string"], example: #"-d '{"path":"/tmp/probe.json"}'"#)
         ep("POST", "/image/batch-exif", "Batch EXIF metadata / privacy cleanup (v0.9.28 ⑥-1): writes title/artist/copyright/description/keywords and/or clearGPS/clearAll into a NEW folder (default <folder>/MetadataCleaned; never overwrites sources or existing outputs; jpg/jpeg/png/heic/tiff/tif; gif/webp/psd counted skipped; max 200 files; manifest.json written)", params: ["folder:string", "output?:string", "recursive?:bool", "limit?:int (1-200)", "title?:string", "artist?:string", "copyright?:string", "description?:string", "keywords?:string|[string]", "clearGPS?:bool", "clearAll?:bool"], example: #"-d '{"folder":"/tmp/photos","clearGPS":true,"artist":"Desire"}'"#)
+        ep("POST", "/image/batch-edit/retry", "Retry only failed items of an image batch edit (v0.9.33 I-05): new job retryOf original + same traceID, reuses manifest operation, keeps done outputs; errors invalid-job/not-image-batch/job-active/manifest-missing/manifest-invalid/no-failed-items", params: ["jobID:uuid"], example: #"-d '{"jobID":"<uuid>"}'"#)
+        ep("GET", "/image/batch-edit/manifest", "Read image batch edit manifest summary/items (v0.9.33 I-05): relative source/output paths, state, errorCode, attempts; never image pixels or source contents", params: ["jobID:uuid"], example: "…/image/batch-edit/manifest?jobID=<uuid>")
+        ep("POST", "/diag/image-batch-edit/hold", "DEBUG-only: hold a batch edit after one finished item before the next (release:true / 10s auto-release / next:true arms next job / clear:true resets; E2E cancel/cleanup)", params: ["jobID?:uuid", "release?:bool", "next?:bool", "clear?:bool"], example: #"-d '{"jobID":"<uuid>","release":false}'"#)
+        ep("POST", "/office/batch/retry", "Retry only failed items of an office batch conversion (v0.9.33 W-06): new job retryOf original + same traceID, reuses manifest format/recursive, keeps done outputs; errors invalid-job/not-office-batch/job-active/manifest-missing/manifest-invalid/no-failed-items", params: ["jobID:uuid"], example: #"-d '{"jobID":"<uuid>"}'"#)
+        ep("GET", "/office/batch/manifest", "Read office batch conversion manifest summary/items (v0.9.33 W-06): relative paths, state, errorCode, attempts; never source file contents", params: ["jobID:uuid"], example: "…/office/batch/manifest?jobID=<uuid>")
+        ep("POST", "/diag/office-batch/hold", "DEBUG-only: hold an office batch after one finished item before the next (release:true / 10s auto-release / next:true arms next job / clear:true resets; E2E cancel/cleanup)", params: ["jobID?:uuid", "release?:bool", "next?:bool", "clear?:bool"], example: #"-d '{"jobID":"<uuid>","release":false}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
@@ -573,8 +582,9 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
-        ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes; parity (export-equivalent frame+loudness check) {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; mixsnapshot {op: list|save|apply|rename|remove, id?, name?} (project mix snapshots of audio/video track mute/solo/gain — apply matches by track UUID, reports appliedTrackIDs/missingTrackIDs/unchangedCount, one undo step); play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export + v0.9.32 previewLifecycle ticket counters)", example: "…/video/state")
+        ep("POST", "/video/preview/hold", "DEBUG automation gate for preview race tests (v0.9.32 V-02): hold next preview build at stage build|naturalSize, then release:true (10s timeout auto-release; not an Agent tool)", params: ["stage?:build|naturalSize", "release?:bool"], example: #"-d '{"stage":"naturalSize","release":false}'"#)
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
         ep("POST", "/video/multicam/autosync", "Auto-sync the open multicam group from the first 60 seconds of audio; writes offsets once (one undo)", example: "-d '{}'")
         ep("GET", "/reading-list", "Reading list", example: "…/reading-list")
@@ -644,7 +654,8 @@ final class AutomationServer {
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
         ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
         ep("POST", "/pdf/flatten", "Export a rasterized flattened copy of the open PDF (annotations baked; text no longer searchable; forms/signatures not flattened). output must differ; confirm:true required", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-flattened.pdf","confirm":true}'"#)
-        ep("POST", "/pdf/redact", "TRUE redaction: rasterize the given page(s) with black boxes (text in those regions is gone); output must be a new file; encrypted/locked/signed refused", params: ["page:int (1-based)", "rects:array of [x,y,w,h] in page points", "output:string"], example: #"-d '{"page":1,"rects":[[100,300,200,40]],"output":"out.pdf"}'"#)
+        ep("POST", "/pdf/redact", "TRUE redaction: rasterize the given page(s) with black boxes (text in those regions is gone); output must be a new file; encrypted/locked/signed refused; v0.9.32 O-04 reopens the output to verify page count/bounds, no selectable text on redacted pages, black coverage and unredacted text/annotation preservation — unverified output is deleted and returned as ok:false code:redaction-unverified with verification issues", params: ["page:int (1-based)", "rects:array of [x,y,w,h] in page points", "output:string"], example: #"-d '{"page":1,"rects":[[100,300,200,40]],"output":"out.pdf"}'"#)
+        ep("POST", "/pdf/redaction/verify", "Read-only verification of an existing redacted copy against its source (v0.9.32 O-04): page count/bounds, redacted pages have no extractable text (and black rect samples when rectsByPage given), unredacted text/annotations preserved; returns verification status/issues without modifying files", params: ["source:string", "output:string", "redactedPages?:[int 1-based]", "rectsByPage?:{page:[x,y,w,h]}"], example: #"-d '{"source":"/tmp/a.pdf","output":"/tmp/a-redacted.pdf","redactedPages":[1],"rectsByPage":{"1":[[40,300,500,200]]}}'"#)
         ep("POST", "/pdf/compress", "Compress a PDF to a new file (v0.9.23 ⑦-2): preset raster150|raster96 (JPEG pages; text becomes image and is no longer searchable) or structure (pages copied, text/vector preserved, limited savings); reports input/output bytes, pages and savedPercent; never overwrites the source", params: ["path:string", "output:string", "preset?:raster150|raster96|structure", "password?:string (encrypted input)"], example: #"-d '{"path":"/tmp/scan.pdf","output":"/tmp/scan-small.pdf","preset":"raster96"}'"#)
         ep("POST", "/pdf/watermark", "Text watermark tiled over pages (rasterized copy, output is a new file)", params: ["text:string", "output:string", "opacity?:double 0-1", "angle?:double", "fontSize?:double", "pages?:array (1-based, omit = all)"], example: #"-d '{"text":"CONFIDENTIAL","output":"out.pdf"}'"#)
         ep("POST", "/pdf/encrypt", "Write an open-password copy (PDFKit encryption; never overwrites; password never logged)", params: ["password:string", "output:string", "confirm:true"], example: #"-d '{"password":"secret","output":"out.pdf","confirm":true}'"#)
@@ -673,10 +684,12 @@ final class AutomationServer {
         ep("POST", "/sync/conflicts/clear", "Clear the conflict-details ledger", example: "-d '{}'")
         ep("GET", "/sync/conflicts/audit", "Conflict-resolution audit: time/domain/label/local-vs-remote/result/device (newest 100)", example: "…/sync/conflicts/audit")
         ep("POST", "/sync/conflicts/audit/clear", "Clear the conflict-resolution audit", example: "-d '{}'")
-        ep("GET", "/sync/status", "Cloud sync state (auth / syncing / lastSyncAt / lastError / per-domain cursors + pending tombstones)", example: "…/sync/status")
+        ep("GET", "/sync/status", "Cloud sync state (auth / syncing / lastSyncAt / lastError / per-domain cursors + pending tombstones + structured failure/action)", example: "…/sync/status")
         ep("GET", "/sync/health", "Same-address duplicate detection for URL domains + per-domain local counts/tombstones/cursor presence (sync integrity, v0.8.65)", example: "…/sync/health")
         ep("POST", "/sync/purge-profile", "Mark every remote item of one profile (bookmarks/history/quick dials scoped domains) deleted; dryRun only counts", params: ["profileID:uuid", "dryRun?:bool"], example: #"-d '{"profileID":"…","dryRun":true}'"#)
         ep("POST", "/sync/now", "Run a full sync cycle (all domains), return resulting status", example: "-d '{}'")
+        ep("POST", "/sync/retry", "Retry one domain using existing sync path (no local data cleared, no auto conflict/auth/key resolution)", params: ["domain:string"], example: #"-d '{"domain":"bookmarks"}'"#)
+        ep("POST", "/diag/sync-failure", "DEBUG-only: seed/clear a structured sync failure for bridge/UI checks (no network)", params: ["action?:clear", "domain:string", "kind:string", "action:string", "message?:string"], example: #"-d '{"domain":"bookmarks","kind":"offline","action":"check-connection"}'"#)
         ep("POST", "/sync/cursors/reset", "E2E: clear per-domain pull cursors so the next cycle fetches a full snapshot", example: "-d '{}'")
         ep("POST", "/sync/dirty/mark-all", "E2E: mark every domain dirty (simulate the first sync after launch)", example: "-d '{}'")
         ep("POST", "/sync/login", "Sign in (then auto-sync at launch + every 5 min)", params: ["username:string", "password:string"], example: #"-d '{"username":"u","password":"p"}'"#)
@@ -749,13 +762,18 @@ final class AutomationServer {
         ep("GET", "/agent/rule-draft", "Derive Output-Rule drafts from a trace turn's failure/slow patterns (templated, no model call)", params: ["conversation?:uuid", "turn?:int (default last)"], example: "…/agent/rule-draft")
         ep("GET", "/agent/find", "Find messages in the live conversation (v0.9.25 ②-2: substring or regex, whole-word, case-sensitive, optional field filter; fields: content/reasoning/quoted/toolCall/toolResult; returns ids + hits with field/snippet)", params: ["q:string", "window?:string", "mode?:substring|regex", "wholeWord?:bool", "caseSensitive?:bool", "fields?:comma list"], example: "…/agent/find?q=deploy&mode=regex")
         ep("GET", "/agent/archive", "Browse archived turns of the live/selected conversation (v0.9.27 ②-1): count/stats/messages (latest 200, previews truncated to 200 chars); q filters content/reasoning/tool name+args", params: ["window?:string", "q?:string"], example: "…/agent/archive?q=deploy")
-        ep("POST", "/agent/archive/restore", "Merge archived turns back into the current conversation (backup written to .archive.json.bak first; archive removed)", params: ["window?:string"], example: "-d '{}'")
+        ep("GET", "/agent/context", "Live context/compaction/archive/cost state for the active conversation (metadata only; no message content)", params: ["window?:string"], example: "…/agent/context")
+        ep("POST", "/diag/agent-context", "DEBUG-only: seed/clear live+archived context and usage for bridge checks (no model/network)", params: ["liveCount?:int", "liveChars?:int", "archivedCount?:int", "archivedChars?:int", "pricedModel?:string", "unknownModel?:string"], example: #"-d '{"liveCount":2,"liveChars":300,"archivedCount":4,"archivedChars":500}'"#)
+        ep("POST", "/agent/archive/restore", "Restore archived turns into the current conversation within the context budget by default (fit newest segment; optional ids/mode=all/allowOverBudget; backup written to .archive.json.bak first)", params: ["window?:string", "ids?:[uuid]", "mode?:fit|all", "allowOverBudget?:bool"], example: "-d '{}'")
         ep("POST", "/agent/archive/clear", "Clear the archived turns of the current conversation (keeps .archive.json.bak backup)", params: ["window?:string"], example: "-d '{}'")
         ep("POST", "/memory/checkup", "Run a memory checkup now: merge near-duplicates (0.9 threshold), retire stale facts, report pending conflicts. Removed originals archived", example: "-d '{}'")
         ep("GET", "/memory/conflicts", "Pending memory-conflict reviews (approximate relatedness; queue from auto-extraction)", example: "…/memory/conflicts")
         ep("GET", "/memory/site", "Per-site agent-memory switch (v0.9.7): ?host=example.com", example: "…/memory/site?host=example.com")
         ep("POST", "/memory/site", "Disable/enable agent memory for a host (site-scoped facts are not injected while off)", params: ["host:string", "disabled:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
         ep("POST", "/memory/forget-site", "Preview or delete site-scoped memory for a host (global facts untouched); confirm:true required to delete", params: ["host:string", "confirm?:bool"], example: #"-d '{"host":"example.com","confirm":false}'"#)
+        ep("GET", "/memory", "Memory snapshot (v0.9.33 A-02 facts include source/origin/sourceConversationID/profileName + summaryRefs; still summaries count)", example: "…/memory")
+        ep("POST", "/memory/facts/add", "Add a memory fact; optional origin/source/sourceConversationID (default origin=user; invalid-origin rejected)", params: ["content:string", "category?:string", "scope?:string", "profileID?:uuid", "origin?:user|conversation|agent-tool|feedback|import|unknown", "source?:string", "sourceConversationID?:uuid"], example: #"-d '{"content":"prefers concise replies","category":"preference","origin":"user"}'"#)
+        ep("POST", "/memory/facts/scope", "Explicitly change one fact scope to global or a valid host (v0.9.33 A-02); never auto-promotes global or moves profiles; errors invalid-scope/scope-unchanged/fact-not-found", params: ["id:uuid", "scope:string"], example: #"-d '{"id":"<uuid>","scope":"example.com"}'"#)
         ep("POST", "/memory/conflicts/resolve", "Resolve a conflict: resolution=keepNew|keepOld|keepBoth|merge; factID (review) or newText (manual)", params: ["factID?/newText?", "relatedIDs:[uuid]", "resolution", "mergedText?"], example: #"-d '{"newText":"…","relatedIDs":["…"],"resolution":"merge"}'"#)
         ep("GET", "/skills/candidates", "Skill candidate inbox: kind=draft (distilled from successful long runs) or kind=patch (targeted correction to an existing skill, with find/replace/reason); all waiting for user adoption", example: "…/skills/candidates")
         ep("GET", "/skills/scoped-tools", "Which tool definitions a direct-hit turn of this skill would send: declared/mentioned/history sources, the resulting set, and whether slimming applies", params: ["name:string"], example: "…/skills/scoped-tools?name=my-skill")
@@ -962,6 +980,8 @@ final class AutomationServer {
         ep("GET", "/filters", "Community + custom filter lists state (enabled, lastUpdated, ruleCount, error, custom, kind)", example: "…/filters")
         ep("POST", "/filters/custom", "Add a custom filter list from a URL (http/https), a local .txt/.abp file path, or inline abp text (exactly one of url/path/abp); validation failure returns ok=false, compile failure keeps the definition with ok=true, compiled=false, error", params: ["name?:string", "url?:string", "path?:string", "abp?:string"], example: #"-d '{"name":"Company Rules","url":"http://127.0.0.1:8080/rules.txt"}'"#)
         ep("POST", "/filters/custom/remove", "Remove a custom filter list (only its compiled rules + cached file; built-ins rejected)", params: ["id:string"], example: #"-d '{"id":"custom-…"}'"#)
+        ep("GET", "/filters/manifest", "Export URL subscription manifest (v0.9.30 ①-1): schemaVersion=1 subscriptions [{name,url,enabled}] for built-in + custom URL lists only; omits local lists (omittedLocalCount) and never includes cache/timestamps/compiled rules/ids/paths", example: "…/filters/manifest")
+        ep("POST", "/filters/manifest", "Preview/apply a filter subscription manifest (v0.9.30 ①-1): op=preview (+manifest object, text/json or path; ≤100 entries/256KB) returns planID/digest/expiresAt/baseRevision/entries classifications without writing or fetching; op=apply (+planID, selectedEntryIDs, enableImported?, digest?) imports selected new entries as disabled definitions atomically (stale-plan on config/digest/expiry; invalid/alreadyApplied selections rejected; enableImported only enables newly added entries whose source enabled=true)", params: ["op:preview|apply", "manifest?:object", "text?/json?:string", "path?:string", "planID?:string", "selectedEntryIDs?:[string]", "enableImported?:bool", "digest?:string"], example: #"-d '{"op":"preview","manifest":{"schemaVersion":1,"subscriptions":[{"name":"Rules","url":"https://example.com/rules.txt","enabled":true}]}}'"#)
         ep("POST", "/filters/toggle", "Enable or disable any filter list (built-in or custom)", params: ["id:string", "enabled:bool"], example: #"-d '{"id":"custom-…","enabled":false}'"#)
         ep("GET", "/safebrowsing", "Phishing protection (Safe Browsing): enabled, health (off|notReady|ready|stale), per-source snapshots, whitelist, lastWarning. POST actions: refresh | enable | disable | fixture {domains:[registered domains], ageDays?} | clearFixture | proceed {domain} | clearWarnings | check {url} → verdict | revoke {domain}", example: #"-d '{"action":"fixture","domains":["bad.co.uk"]}'"#)
         ep("POST", "/filters/probe", "Convert ABP lines to content-blocker JSON and compile them, reporting per-line errors", params: ["abp:string (one rule per line)", "includeHiding?:bool"], example: #"-d '{"abp":"/web_ads/*$image"}'"#)
@@ -980,7 +1000,9 @@ final class AutomationServer {
         ep("GET", "/settings/search", "Search the settings catalog (section/title/subtitle/keywords); returns section raw values", params: ["q:string", "limit?:int"], example: "…/settings/search?q=sync")
         ep("GET", "/research", "Ranked local research sources (current page/open tabs/page-text index/history/reading list/bookmarks) with citation numbers", params: ["q:string", "limit?:int", "scope?:all|tabs|history"], example: "…/research?q=quantum%20cookware")
         ep("GET", "/documents/research", "Cited passages across documents in a folder (default: agent workspace); supports docx/pdf/xlsx/csv/txt/html", params: ["q:string", "folder?:string", "limit?:int"], example: "…/documents/research?q=budget")
-        ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
+        ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency) + v0.9.31 calcSettings/formulaSummary (cached vs external recalc)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
+        ep("GET", "/spreadsheet/panes", "Spreadsheet viewer diagnostic: four-pane frozen layout frame for the open viewer (visible original CellRefs, region rects, degraded merges, fallback); optional synthetic scroll/viewport injection and hit test", params: ["path:string", "sheet?:int", "viewportWidth?:number", "viewportHeight?:number", "scrollX?:number", "scrollY?:number", "hitX?:number", "hitY?:number", "liveScroll?:1"], example: "…/spreadsheet/panes?path=/tmp/report.xlsx&sheet=1&viewportWidth=620&viewportHeight=360&scrollX=40&scrollY=80&hitX=40&hitY=60")
+        ep("POST", "/spreadsheet/panes/action", "Spreadsheet viewer diagnostic action on the open viewer: sort/filter/edit/save through the real viewer state (automation only; not an Agent tool)", params: ["path:string", "sheet?:int", "action:sort|filter|edit|save", "column?:int|null", "ascending?:bool (sort)", "text?:string (filter)", "row?:int", "col?:int", "value?:string (edit)"], example: #"-d '{"path":"/tmp/report.xlsx","sheet":1,"action":"edit","row":2,"col":1,"value":"42"}'"#)
         ep("GET", "/documents/spreadsheet/structure", "Read an .xlsx sheet's structure: merged ranges, column widths/hidden, frozen pane, row heights and hyperlinks (external targets resolved from the sheet rels)", params: ["path:string", "sheet?:int"], example: "…/documents/spreadsheet/structure?path=/tmp/report.xlsx&sheet=1")
         ep("POST", "/documents/spreadsheet/structure", "Edit an .xlsx sheet's structure (writes a new output file, or in place with a .bak): merge/unmerge, column width, row height, freeze pane, hyperlink add/remove; the result is re-read to validate", params: ["path:string", "sheet?:int", "edits:[{op:merge|unmerge|columnWidth|rowHeight|freeze|hyperlink|removeHyperlink,…}]", "outPath?:string"], example: #"-d '{"path":"/tmp/report.xlsx","edits":[{"op":"merge","firstRow":1,"firstCol":1,"lastRow":1,"lastCol":3}],"outPath":"/tmp/report-structured.xlsx"}'"#)
         ep("GET", "/spreadsheet/charts", "Native XLSX charts: type/title/sheet and cached series values (read-only; unsupported types skipped)", params: ["path:string"], example: "…/spreadsheet/charts?path=/tmp/report.xlsx")
@@ -1101,6 +1123,7 @@ final class AutomationServer {
         ep("POST", "/approvals/policy/mode", "Set a tool's global approval mode (always allow / ask / disabled); site rules untouched", params: ["tool:string", "mode:allow|ask|deny"], example: #"-d '{"tool":"executeJS","mode":"ask"}'"#)
         ep("POST", "/approvals/policy/remove", "Remove approval rules by tool (host omitted removes only the global rule)", params: ["tool:string", "host?:string"], example: #"-d '{"tool":"executeJS","host":"bank.example"}'"#)
         ep("POST", "/approvals/policy/site-mode", "Set a site × tool approval mode (v0.9.29 ②-1): allow/deny upserts a host rule; ask removes it and falls back to the global mode; global rules untouched", params: ["tool:string", "host:string", "mode:allow|ask|deny"], example: #"-d '{"tool":"executeJS","host":"bank.example","mode":"deny"}'"#)
+        ep("POST", "/approvals/policy/transfer", "Export/preview/apply/restore site tool rules (v0.9.30 ②-1): op=export returns schemaVersion=1 rules [{toolName,host,decision}] host-only (no id/timestamps/suspended/global); op=preview (+manifest/content/text/path/rules; ≤500 rules/512KB) returns planID/digest/expiresAt/baseRevision/kind/entries classifications new|conflict|unchanged|unknown-tool|invalid-host; op=apply (+planID, selectedEntryIDs, selectedAllowEntryIDs? explicit allow IDs, digest?) recalculates from plan, rejects stale-plan/allow-not-confirmed/invalid selections, writes local restricted backup before applying; op=restore returns diff preview from last backup (consistent keys default, conflicts explicit, later-created rules untouched), apply deletes backup after success", params: ["op:export|preview|apply|restore", "manifest?:object", "content?:object|string", "text?/json?:string", "rules?:array", "path?:string", "planID?:string", "selectedEntryIDs?:[string]", "selectedAllowEntryIDs?:[string]", "digest?:string"], example: #"-d '{\"op\":\"preview\",\"manifest\":{\"schemaVersion\":1,\"rules\":[{\"toolName\":\"executeJS\",\"host\":\"bank.example\",\"decision\":\"deny\"}]}}'"#)
         ep("POST", "/agent/revision/undo", "Undo an auto-revision (restore the original answer)", params: ["message:uuid", "window?:uuid"], example: #"-d '{"message":"…"}'"#)
         ep("GET", "/beforeunload", "beforeunload guard state", params: ["index?:int"], example: "…/beforeunload")
         ep("GET", "/auth/pending", "Pending HTTP Basic/Digest authentication prompt (host/realm; no secrets)", params: ["index?:int"], example: "…/auth/pending")
@@ -1134,6 +1157,7 @@ final class AutomationServer {
         ep("POST", "/privacy/cookie-policy", "Set cookie policy: always | never | onlyFromMainDocumentDomain (the latter compiles a real third-party block-cookies rule list)", params: ["policy:string"], example: #"-d '{"policy":"onlyFromMainDocumentDomain"}'"#)
         ep("GET", "/privacy/webrtc", "WebRTC JavaScript block state (peer connections + camera/mic/screen capture; applies to new tabs; not a network kill switch)", example: "…/privacy/webrtc")
         ep("POST", "/privacy/webrtc", "Enable/disable the WebRTC JavaScript block for new tabs", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/privacy/scope", "Privacy control scope matrix (v0.9.32 B-03): 5 controls × 7 WebView targets with timing (atCreation/newPages/currentAndNew/notApplied), note codes and limitations; same source as Settings privacy scope sheet", example: "…/privacy/scope")
         ep("GET", "/mcp/catalog", "MCP prompts & resources catalog for one server (v0.9.28 ②-1): prompt argument declarations + resource uri/name/description/mimeType; unknown server error", params: ["server:string"], example: "…/mcp/catalog?server=local")
         ep("POST", "/mcp/prompt", "Render an MCP prompt through the workbench: validates declared arguments (required/4000 chars, unknown ignored) before calling the server; returns text + truncated flag (20,000 chars cap); Error: prefix on failure", params: ["server:string", "name:string", "arguments?:object"], example: #"-d '{"server":"local","name":"summarize","arguments":{"topic":"MCP"}}'"#)
         ep("POST", "/mcp/resource", "Read an MCP resource via the workbench: URI must belong to that server's cached list; returns text + truncated flag (60,000 chars cap); Error: prefix on failure", params: ["server:string", "uri:string"], example: #"-d '{"server":"local","uri":"file:///tmp/readme.txt"}'"#)
@@ -1185,7 +1209,10 @@ final class AutomationServer {
         ep("POST", "/promotion/share", "Build a ready-to-post Desire caption + UTM link for a channel (no network, no posting)", params: ["channel?:string (X/小红书/V2EX/掘金/即刻/Hacker News)", "version?:string"], example: #"-d '{"channel":"X"}'"#)
         ep("POST", "/research/briefs", "Start a web research brief (background job): search → fetch → read → compose with citations. Returns the brief id", params: ["topic:string", "urls?:array (skip search, research these pages)", "depth?:int(3-12)", "language?:string", "template?:summary|compare|timeline"], example: #"-d '{"topic":"macOS browser architectures","depth":5}'"#)
         ep("GET", "/research/briefs", "List research briefs (id/topic/state/sources/createdAt)", example: "…/research/briefs")
-        ep("GET", "/research/briefs/state", "One brief's full document + rendered markdown", params: ["id:uuid"], example: "…/research/briefs/state?id=<uuid>")
+        ep("GET", "/research/briefs/state", "One brief's full document + rendered markdown + mechanical evidence report", params: ["id:uuid"], example: "…/research/briefs/state?id=<uuid>")
+        ep("POST", "/diag/research-brief", "DEBUG-only: seed/clear an evidence fixture brief (no network/model)", example: "-d '{}'" )
+        ep("POST", "/diag/office-markdown", "DEBUG-only: export a markdown file via the production DOCX/RTF/HTML/PDF path (source-kind + local image embedding + warnings)", params: ["path:string", "output:string", "format:docx|rtf|html|pdf"], example: #"-d '{"path":"/tmp/a.md","output":"/tmp/a.docx","format":"docx"}'"#)
+        ep("POST", "/diag/whiteboard-html", "DEBUG-only: render the current whiteboard HTML (optional includeComments) for read-back checks", params: ["conversationId?:string", "includeComments?:bool"], example: #"-d '{"includeComments":true}'"#)
         ep("POST", "/research/briefs/cancel", "Cancel a running brief", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/research/briefs/delete", "Delete a brief's stored files", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/research/briefs/export", "Copy the rendered brief to Downloads/Research/", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -1206,6 +1233,7 @@ final class AutomationServer {
         ep("GET", "/jobs/chains", "Job chains (v0.9.21 ④-1): per chain — state (running|finished|stopped), stopReason, step states (done|failed|pending|running|cancelled|unknown), jobID per started step, stepArtifacts and resumeFrom (1-based step a stopped chain would continue at; null when it cannot resume)", example: "…/jobs/chains")
         ep("POST", "/jobs/chains/resume", "Continue a stopped chain from its first unfinished step (finished steps are not re-run). chainID or name; patch maps 1-based step numbers to {param: value} for the resume step and later", params: ["chainID?:uuid", "name?:string", "patch?:object"], example: #"-d '{"chainID":"<uuid>","patch":{"2":{"format":"pdf"}}}'"#)
         ep("POST", "/jobs/chains/cancel", "Cancel a running chain: it stops advancing and the step's command job is cancelled too", params: ["chainID:uuid"], example: #"-d '{"chainID":"<uuid>"}'"#)
+        ep("GET", "/trace", "Derived run trace (v0.9.33 W-03): exactly one of runID/jobID/chainID/workflowRunID; groups explicit shared traceID plus ordered edges (started/step-N/awaiting-approval/needs-confirmation/produced/retry-of), legacy nil falls back to the query record as root, missing refs become missing nodes, max 64 nodes; never returns prompt/context/output/receipt/log", params: ["runID?:uuid", "jobID?:uuid", "chainID?:uuid", "workflowRunID?:uuid"], example: "…/trace?runID=<uuid>")
         ep("GET", "/tools/batch", "Current batch-tool run: running/progress/detail/summary and per-file results", example: "…/tools/batch")
         ep("POST", "/tools/batch", "Run a pure file batch in the background: regexReplace | hash | encoding (sources are never modified; returns a job id)", params: ["action:string", "paths?:string[]", "path?:string", "pattern?:string", "template?:string", "algorithm?:string", "fromEncoding?:string", "toEncoding?:string", "textEncoding?:string", "outputDir?:string"], example: #"-d '{"action":"hash","paths":["/tmp/a.txt"],"algorithm":"sha256"}'"#)
         ep("POST", "/tools/batch/cancel", "Cancel the running batch-tool job", example: "-d '{}'")
@@ -1255,8 +1283,8 @@ final class AutomationServer {
         ep("POST", "/dpp/action-approvals/deny", "Deny a DPP page action for a host (v0.9.23 ⑩: persisted; checked before allow/site grants)", params: ["host:string", "action:string"], example: #"-d '{"host":"a.b","action":"submit"}'"#)
         ep("POST", "/dpp/action-approvals/revoke", "Revoke a DPP action approval/deny by id or host+action", params: ["id?:uuid", "host?:string", "action?:string"], example: #"-d '{"host":"a.b","action":"submit"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
-        ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
-        ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files or a minimal PPTX (format=pptx: note/table → text slides, diagrams → one image slide per block): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png|pptx", "perBlock?:bool", "width?:int (default 1280)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
+        ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | import (spec .board object/JSON, mode new|replace|append; v0.9.34 preserves comments and reports skipped) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "spec?:object|string (.board import)", "mode?:string (import: new|replace|append)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
+        ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files, a minimal PPTX, HTML, Markdown, PDF, or .board JSON (format=pptx: note/table → text slides, diagrams → one image slide per block): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png|pptx|html|markdown|pdf|board", "perBlock?:bool", "width?:int (default 1280)", "comments?:bool (include comments for html/markdown/pdf; 1/true)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
         ep("POST", "/creative/handoff", "Creative handoff (v0.8.91 item 10) — the same code path as the Send To menus: send an image file / the clipboard image / the current whiteboard to the image editor, the whiteboard, VideoPro or a pin", params: ["source:file|clipboard|whiteboard", "destination:imagePro|whiteboard|videoPro|pin|phone", "path?:string (source=file)", "url?:string (http(s) address — enables phone)", "title?:string", "mode?:whole|perBlock (whiteboard → VideoPro)", "motion?:bool (default true)", "dir?:string"], example: #"-d '{"source":"file","path":"/tmp/a.png","destination":"pin"}'"#)
         ep("GET", "/dpp/config", "Agent-side DPP config (enabled / promptHints / defaultEventMode / siteModes)", example: "…/dpp/config")
         ep("POST", "/dpp/config", "Set agent-side DPP config (omit fields to keep)", params: ["enabled?:bool", "promptHints?:bool", "defaultEventMode?:string(off|draft|auto)"], example: #"-d '{"enabled":true,"defaultEventMode":"auto"}'"#)
@@ -1272,7 +1300,9 @@ final class AutomationServer {
         ep("POST", "/dpp/adapters/update-monitor", "Enable/disable the daily adapter update monitor or run it now; updates notify but are never auto-installed", params: ["enabled?:bool", "checkNow?:bool"], example: #"-d '{"enabled":true,"checkNow":true}'"#)
         ep("POST", "/dpp/adapters/update", "Install the latest package from an adapter's recorded HTTPS source (same store as /dpp/adapters/install; enable state is preserved)", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
         ep("POST", "/dpp/adapters/import", "Import an adapter JSON file by absolute path (same-name = overwrite; optional sha256; content changes need confirmUpdate=true)", params: ["path:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"path":"/tmp/juejin.json"}'"#)
-        ep("POST", "/dpp/adapters/draft", "Validate and save a DPP adapter as a DISABLED draft (ops/1 safety contract enforced); enabled=true enables it immediately", params: ["name:string", "hosts:[string]", "pathPrefixes?:[string]", "notes?:string", "protocolBody:object", "enabled?:bool"], example: #"-d '{"name":"demo-ops","hosts":["example.com"],"protocolBody":{"profile":"ops","views":{}},"enabled":false}'"#)
+        ep("POST", "/dpp/adapters/draft", "Validate and save a DPP adapter as a DISABLED draft (ops/1 safety contract enforced); enabled=true enables it immediately", params: ["name:string", "hosts:[string]", "pathPrefixes?:[string]", "notes?:string", "protocolBody:object", "enabled?:bool", "verifiedAt?:number (optional epoch; omit unless previewed)"], example: #"-d '{"name":"demo-ops","hosts":["example.com"],"protocolBody":{"profile":"ops","views":{}},"enabled":false}'"#)
+        ep("POST", "/dpp/studio/validate", "Read-only Studio validation: typed diagnostics (severity/code/path/message) and redacted action plans; never writes store/page", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "downloadRules?:object"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'"#)
+        ep("POST", "/dpp/studio/preview", "Read-only target preview on the active tab: host/path match + per-selector count/visibility/rect; no form values, no clicks, no writes by default (highlight=true adds transient outline)", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "selectors?:[string]", "highlight?:bool"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{"list":{"item":".card","fields":{}}}},"hosts":["example.com"]'"#)
         ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution; optional sha256 checksum, same-name changes need confirmUpdate=true, new URL installs start disabled)", params: ["url:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/toggle", "Enable/disable an adapter by name", params: ["name:string", "enabled:bool"], example: #"-d '{"name":"juejin","enabled":false}'"#)
         ep("POST", "/dpp/adapters/remove", "Delete an adapter package", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
@@ -1416,6 +1446,36 @@ case ("GET", "/state"):
                 return try Self.json(Self.appState(window: Self.string(query, "window")))
             case ("POST", "/image/batch-exif"):
                 return try Self.json(await Self.imageBatchEXIFEndpoint(body))
+            case ("POST", "/image/batch-edit/retry"):
+                guard let raw = Self.string(body, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch ImageBatchEditStore.shared.retryFailed(jobID: id) {
+                case .success(let outcome):
+                    return try Self.json(["ok": true,
+                                          "jobID": outcome.jobID.uuidString,
+                                          "retryOf": outcome.retryOf.uuidString,
+                                          "retried": outcome.retried,
+                                          "kept": outcome.kept])
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
+            case ("GET", "/image/batch-edit/manifest"):
+                guard let raw = Self.string(query, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch ImageBatchEditStore.shared.manifestView(jobID: id) {
+                case .success(let view):
+                    return try Self.json(view.bridgeJSON)
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
             case ("POST", "/image/edit"):
                 // ImagePro 命令 API（UI/Agent/桥共用）。坐标 = 图片像素。
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
@@ -1472,6 +1532,17 @@ case ("GET", "/state"):
             case ("POST", "/video/edit"):
                 // VideoPro 命令 API（UI/Agent/桥共用）。时间 = 秒（时间线位置）。
                 return try Self.json(await VideoProCommands.apply(body))
+            case ("POST", "/video/preview/hold"):
+                #if DEBUG
+                guard let store = VideoEditorStore.active else {
+                    return try Self.json(["error": "No video editor is open"])
+                }
+                return try Self.json(store.configurePreviewHold(
+                    stage: Self.string(body, "stage"),
+                    release: body["release"] as? Bool ?? false))
+                #else
+                return try Self.json(["error": "debug builds only"])
+                #endif
             case ("POST", "/video/multicam"):
                 return try Self.json(Self.videoMulticam(body))
             case ("POST", "/video/multicam/autosync"):
@@ -1698,6 +1769,76 @@ case ("GET", "/state"):
                 }
                 return try Self.json(["ok": true,
                                       "screenLocked": SessionGuard.isScreenLocked()])
+            case ("POST", "/diag/video-export/hold"):
+                #if DEBUG
+                guard let raw = Self.string(body, "job"),
+                      let job = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": "job must be a uuid"])
+                }
+                if body["release"] as? Bool == true {
+                    VideoExportHold.shared.release(job)
+                } else {
+                    VideoExportHold.shared.hold(job)
+                }
+                return try Self.json(["ok": true, "job": raw,
+                                      "held": VideoExportHold.shared.isHeld(job)])
+                #else
+                return try Self.json(["ok": false, "code": "debug-only",
+                                      "error": "video-export hold is debug-only"])
+                #endif
+            case ("POST", "/diag/image-batch-edit/hold"):
+                #if DEBUG
+                if body["clear"] as? Bool == true {
+                    ImageBatchEditHold.shared.clear()
+                    return try Self.json(["ok": true, "cleared": true])
+                }
+                if body["next"] as? Bool == true {
+                    ImageBatchEditHold.shared.armNext()
+                    return try Self.json(["ok": true, "next": true])
+                }
+                guard let raw = Self.string(body, "jobID") ?? Self.string(body, "job"),
+                      let job = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": "jobID must be a uuid"])
+                }
+                if body["release"] as? Bool == true {
+                    ImageBatchEditHold.shared.release(job)
+                } else {
+                    ImageBatchEditHold.shared.hold(job)
+                }
+                return try Self.json(["ok": true, "jobID": raw,
+                                      "held": ImageBatchEditHold.shared.isHeld(job)])
+                #else
+                return try Self.json(["ok": false, "code": "debug-only",
+                                      "error": "image batch hold is debug-only"])
+                #endif
+            case ("POST", "/diag/office-batch/hold"):
+                #if DEBUG
+                if body["clear"] as? Bool == true {
+                    OfficeBatchHold.shared.clear()
+                    return try Self.json(["ok": true, "cleared": true])
+                }
+                if body["next"] as? Bool == true {
+                    OfficeBatchHold.shared.armNext()
+                    return try Self.json(["ok": true, "next": true])
+                }
+                guard let raw = Self.string(body, "jobID") ?? Self.string(body, "job"),
+                      let job = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": "jobID must be a uuid"])
+                }
+                if body["release"] as? Bool == true {
+                    OfficeBatchHold.shared.release(job)
+                } else {
+                    OfficeBatchHold.shared.hold(job)
+                }
+                return try Self.json(["ok": true, "jobID": raw,
+                                      "held": OfficeBatchHold.shared.isHeld(job)])
+                #else
+                return try Self.json(["ok": false, "code": "debug-only",
+                                      "error": "office batch hold is debug-only"])
+                #endif
             case ("GET", "/diag/storage"):
                 return try Self.json(Self.storageReport())
             case ("POST", "/diag/storage/clean"):
@@ -1734,9 +1875,9 @@ case ("GET", "/state"):
             case ("GET", "/workflow/list"):
                 return try Self.json(Self.workflowList())
             case ("GET", "/workflow/webhook"):
-                return try Self.json(Self.workflowWebhook(body: query))
+                return try Self.json(await Self.workflowWebhook(body: query))
             case ("POST", "/workflow/webhook"):
-                return try Self.json(Self.workflowWebhook(body: body))
+                return try Self.json(await Self.workflowWebhook(body: body))
             case ("POST", "/workflow/run"):
                 return try Self.json(await Self.workflowRun(body: body))
             case ("GET", "/workflow/runs"):
@@ -2294,6 +2435,98 @@ case ("GET", "/state"):
                 return try Self.json(Self.researchBriefList())
             case ("GET", "/research/briefs/state"):
                 return try Self.json(Self.researchBriefState(query))
+            case ("POST", "/diag/office-markdown"):
+                #if DEBUG
+                guard let path = Self.string(body, "path"),
+                      let output = Self.string(body, "output") else {
+                    return try Self.json(["ok": false, "error": "path/output required"])
+                }
+                let src = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                let dest = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+                guard let text = try? String(contentsOf: src, encoding: .utf8) else {
+                    return try Self.json(["ok": false, "error": "could not read markdown"])
+                }
+                let format = (Self.string(body, "format") ?? "docx").lowercased()
+                let base = src.deletingLastPathComponent()
+                if format == "pdf" {
+                    let prepared = MarkdownExportCore.prepare(content: text, kind: .markdown, baseURL: base)
+                    let ok = await DocumentConvert.renderHTMLToPDF(prepared.html, baseURL: base, to: dest)
+                    return try Self.json(["ok": ok, "warnings": prepared.warnings,
+                                          "embeddedImages": prepared.embeddedImages,
+                                          "skippedImages": prepared.skippedImages,
+                                          "path": dest.path])
+                }
+                let result = DocumentText.exportDocumentDetailed(
+                    content: text, format: format, to: dest,
+                    sourceKind: .markdown, baseURL: base)
+                return try Self.json(["ok": result.ok, "warnings": result.warnings,
+                                      "path": dest.path])
+                #else
+                return try Self.json(["ok": false, "error": "debug-only"])
+                #endif
+            case ("POST", "/diag/whiteboard-html"):
+                #if DEBUG
+                let store = WhiteboardStore.shared
+                let conversationID = Self.string(body, "conversationId")
+                    ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString
+                let board = store.board(for: conversationID)
+                let html = WhiteboardHTMLExport.document(
+                    for: board, includeComments: body["includeComments"] as? Bool ?? false)
+                return try Self.json(["ok": true, "html": html,
+                                      "blocks": board.blocks.count,
+                                      "comments": board.comments?.count ?? 0])
+                #else
+                return try Self.json(["ok": false, "error": "debug-only"])
+                #endif
+            case ("POST", "/diag/research-brief"):
+                #if DEBUG
+                if let id = (body["clearId"] as? String).flatMap(UUID.init(uuidString:)) {
+                    _ = ResearchBriefStore.shared.delete(id: id)
+                    return try Self.json(["ok": true])
+                }
+                let now = Date()
+                var doc = ResearchBriefDocument(topic: "Evidence fixture", language: "en")
+                doc.state = .done
+                doc.skippedCandidates = 4
+                doc.searchFailureCount = 2
+                doc.droppedRefs = 1
+                doc.unverifiedQuotes = 1
+                doc.sources = [
+                    ResearchBriefSource(
+                        id: 1, title: "Readable", url: "https://a.test/post",
+                        domain: "a.test", publishedAt: "2025-03-02",
+                        fetchedAt: now, excerpt: "The sky is blue and water is wet.",
+                        gated: false, note: nil, failureKind: nil,
+                        requestedURL: nil, updatedAtRaw: "2025-03-03 12:30 +0800",
+                        fetchedAtIsActual: true),
+                    ResearchBriefSource(
+                        id: 2, title: "Members", url: "https://b.test/login",
+                        domain: "b.test", publishedAt: nil, fetchedAt: now,
+                        excerpt: "", gated: true, note: "login",
+                        failureKind: "fetch-login",
+                        requestedURL: "https://b.test/members", updatedAtRaw: nil,
+                        fetchedAtIsActual: true),
+                    ResearchBriefSource(
+                        id: 3, title: "Timeout", url: "https://c.test/x",
+                        domain: "c.test", publishedAt: nil, fetchedAt: now,
+                        excerpt: "", gated: false, note: "timeout",
+                        failureKind: "fetch-timeout", requestedURL: nil,
+                        updatedAtRaw: nil, fetchedAtIsActual: true),
+                ]
+                doc.sections = [
+                    .init(heading: "S1", markdown: "Readable claim [1].\nGated claim [2].\nUncited paragraph.\nInvalid ref [9]."),
+                    .init(heading: "S2", markdown: "- Timeout claim [3]"),
+                ]
+                doc.points = [
+                    .init(sourceID: 1, point: "p1", quote: "The sky is blue", verified: true),
+                    .init(sourceID: 1, point: "p2", quote: "made up quote", verified: false),
+                ]
+                let rb = ResearchBriefStore.shared.save(doc)
+                return try Self.json(["ok": true, "id": doc.id.uuidString,
+                                      "readbackOK": rb.ok, "issues": rb.issues])
+                #else
+                return try Self.json(["ok": false, "error": "debug-only"])
+                #endif
             case ("POST", "/research/briefs/cancel"):
                 return try Self.json(Self.researchBriefCancel(body))
             case ("POST", "/research/briefs/delete"):
@@ -2373,6 +2606,14 @@ case ("GET", "/state"):
                 return try Self.json(await Self.jobsRetry(body))
             case ("GET", "/jobs/chains"):
                 return try Self.json(Self.jobChainsList())
+            case ("GET", "/trace"):
+                switch RunTraceService.shared.trace(params: query) {
+                case .success(let trace):
+                    return try Self.json(trace.bridgeJSON)
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.rawValue,
+                                          "error": RunTraceService.message(for: error)])
+                }
             case ("POST", "/jobs/chains/resume"):
                 return try Self.json(await Self.jobChainsResume(body))
             case ("POST", "/jobs/chains/cancel"):
@@ -2390,6 +2631,36 @@ case ("GET", "/state"):
                 return try Self.json(Self.jobsWatches())
             case ("POST", "/office/batch"):
                 return try Self.json(Self.officeBatch(body))
+            case ("POST", "/office/batch/retry"):
+                guard let raw = Self.string(body, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch OfficeBatchStore.shared.retryFailed(jobID: id) {
+                case .success(let outcome):
+                    return try Self.json(["ok": true,
+                                          "jobID": outcome.jobID.uuidString,
+                                          "retryOf": outcome.retryOf.uuidString,
+                                          "retried": outcome.retried,
+                                          "kept": outcome.kept])
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
+            case ("GET", "/office/batch/manifest"):
+                guard let raw = Self.string(query, "jobID"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-job",
+                                          "error": Self.invalidJobIDMessage()])
+                }
+                switch OfficeBatchStore.shared.manifestView(jobID: id) {
+                case .success(let view):
+                    return try Self.json(view.bridgeJSON)
+                case .failure(let error):
+                    return try Self.json(["ok": false, "code": error.code,
+                                          "error": error.message])
+                }
             case ("GET", "/jobs/templates"):
                 return try Self.json(Self.jobsTemplateList())
             case ("POST", "/jobs/templates"):
@@ -2830,6 +3101,51 @@ case ("GET", "/state"):
                                           "commentCount": board.comments?.count ?? 0,
                                           "openCount": board.openCommentCount])
                 }
+                if action == "import" {
+                    let rawSpec = body["spec"]
+                    let data: Data
+                    if let dict = rawSpec as? [String: Any] {
+                        guard JSONSerialization.isValidJSONObject(dict),
+                              let encoded = try? JSONSerialization.data(withJSONObject: dict) else {
+                            return try Self.json(["ok": false, "code": "invalid-board-file",
+                                                  "error": "spec is not valid JSON"])
+                        }
+                        data = encoded
+                    } else if let text = rawSpec as? String {
+                        data = Data(text.utf8)
+                    } else {
+                        return try Self.json(["ok": false, "code": "invalid-board-file",
+                                              "error": "Missing spec object or .board JSON text"])
+                    }
+                    let incoming: WhiteboardSpec
+                    switch WhiteboardImportCore.decode(data) {
+                    case .success(let decoded):
+                        incoming = decoded
+                    case .failure(let failure):
+                        return try Self.json(["ok": false, "code": failure.code,
+                                              "error": failure.message])
+                    }
+                    let rawMode = Self.string(body, "mode") ?? "new"
+                    guard let mode = WhiteboardImportCore.Mode(rawValue: rawMode) else {
+                        return try Self.json(["ok": false, "code": "invalid-mode",
+                                              "error": "mode must be new | replace | append"])
+                    }
+                    let current = store.board(for: conversationID)
+                    switch WhiteboardImportCore.apply(current: current, incoming: incoming,
+                                                      mode: mode,
+                                                      maxBlocks: WhiteboardSpec.maxBlocks) {
+                    case .success(let outcome):
+                        store.set(outcome.board, conversationID: conversationID)
+                        var payload = outcome.bridgeJSON
+                        payload["ok"] = true
+                        payload["action"] = "import"
+                        payload["blockCount"] = outcome.board.blocks.count
+                        return try Self.json(payload)
+                    case .failure(let failure):
+                        return try Self.json(["ok": false, "code": failure.code,
+                                              "error": failure.message])
+                    }
+                }
                 guard var rawBlocks = body["blocks"] as? [[String: Any]], !rawBlocks.isEmpty else {
                     return try Self.json(["error": "Missing blocks array (action=render|append)"])
                 }
@@ -2932,11 +3248,18 @@ case ("GET", "/state"):
                     "adapters": store.adapters.map { a in
                         let ops = DPPOpsContract.report(for: a.protocolBody)
                         let record = store.healthRecord(for: a.name)
+                        let detail = store.healthDetail(of: a.name)
                         return ["name": a.name, "hosts": a.hosts, "pathPrefixes": a.pathPrefixes,
                          "enabled": store.isEnabled(a),
                          "active": store.isEnabled(a) && !store.autoDisabled.contains(a.name),
                          "notes": a.notes,
-                         "health": store.health(of: a.name),
+                         "health": detail.status,
+                         "healthReason": detail.reason,
+                         "lastFailureKind": record?.lastFailureKind ?? "",
+                         "consecutiveFailures": detail.consecutiveFailures,
+                         "guidance": detail.guidance,
+                         "failureKinds": detail.failureKinds,
+                         "autoDisabledAt": detail.autoDisabledAt?.timeIntervalSince1970 ?? 0,
                          "lastSuccessAt": record?.lastSuccessAt?.timeIntervalSince1970 ?? 0,
                          "lastFailureAt": record?.lastFailureAt?.timeIntervalSince1970 ?? 0,
                          "lastError": record?.lastError ?? "",
@@ -2988,6 +3311,10 @@ case ("GET", "/state"):
                     return try Self.json(["error": "action must be trust|revoke|pin|unpin"])
                 }
                 return try Self.json(DPPAdapterTrustStore.shared.bridgeState())
+            case ("POST", "/dpp/studio/validate"):
+                return try Self.json(Self.dppStudioValidate(body))
+            case ("POST", "/dpp/studio/preview"):
+                return try Self.json(await Self.dppStudioPreview(body))
             case ("POST", "/dpp/adapters/import"):
                 guard let path = Self.string(body, "path") else {
                     return try Self.json(["error": "missing path"])
@@ -3029,12 +3356,14 @@ case ("GET", "/state"):
                     return try Self.json(["error": ops.errors.joined(separator: "; "),
                                           "warnings": ops.warnings])
                 }
+                let verifiedAt: Date? = (body["verifiedAt"] as? NSNumber)
+                    .map { Date(timeIntervalSince1970: $0.doubleValue) }
                 let adapter = DPPAdapter(
                     name: name, hosts: hosts, pathPrefixes: paths,
                     protocolBody: proto,
                     notes: (body["notes"] as? String) ?? "",
                     opsVersion: ops.isOps ? DPPOpsContract.version : nil,
-                    verifiedAt: ops.isOps ? Date() : nil)
+                    verifiedAt: verifiedAt)
                 do {
                     try DPPAdapterStore.shared.saveDraft(adapter)
                     let enabled = (body["enabled"] as? Bool) ?? false
@@ -3200,6 +3529,7 @@ case ("GET", "/state"):
                         "arguments": recovered.summary,
                         "risk": recovered.risk,
                         "siteHost": recovered.siteHost ?? "",
+                        "explanation": Self.approvalExplanationJSON(recovered.explanation),
                     ])
                 }
                 guard let pending = session.pendingApproval else {
@@ -3216,6 +3546,7 @@ case ("GET", "/state"):
                     "outbound": pending.outbound.map { Self.outboundRequestDict($0) } ?? NSNull(),
                     "outboundNotes": pending.outboundNotes,
                     "actionNotes": pending.actionNotes,
+                    "explanation": Self.approvalExplanationJSON(pending.explanation),
                 ])
             case ("GET", "/agent/action-ledger"):
                 let iso = ISO8601DateFormatter()
@@ -4056,8 +4387,49 @@ case ("GET", "/state"):
                 return try Self.json(Self.agentArchiveList(
                     window: Self.string(query, "window"),
                     query: Self.string(query, "q")))
+            case ("GET", "/agent/context"):
+                return try Self.json(Self.agentContext(window: Self.string(query, "window")))
+            case ("POST", "/diag/agent-context"):
+                #if DEBUG
+                guard let session = AgentScheduler.shared.deliveryTarget else {
+                    return try Self.json(["ok": false, "code": "no-session"])
+                }
+                if (body["action"] as? String) == "clear" {
+                    session.clear()
+                    return try Self.json(["ok": true])
+                }
+                session.debugSeedContext(
+                    liveCount: body["liveCount"] as? Int ?? 2,
+                    liveChars: body["liveChars"] as? Int ?? 300,
+                    archivedCount: body["archivedCount"] as? Int ?? 4,
+                    archivedChars: body["archivedChars"] as? Int ?? 500,
+                    pricedModel: Self.string(body, "pricedModel") ?? "priced-model",
+                    unknownModel: Self.string(body, "unknownModel") ?? "noprice-model",
+                    includeSummaryNote: body["includeSummaryNote"] as? Bool ?? true)
+                return try Self.json(["ok": true, "context": Self.agentContext()])
+                #else
+                return try Self.json(["ok": false, "error": "debug-only"])
+                #endif
             case ("POST", "/agent/archive/restore"):
-                return try Self.json(Self.agentArchiveRestore(window: Self.string(body, "window")))
+                let rawIDs = body["ids"] as? [String]
+                var ids: [UUID]? = nil
+                if let rawIDs {
+                    let parsed = rawIDs.compactMap(UUID.init(uuidString:))
+                    guard parsed.count == rawIDs.count else {
+                        return try Self.json(["ok": false, "code": "invalid-query",
+                                              "error": "ids must be UUID strings"])
+                    }
+                    ids = parsed
+                }
+                let modeRaw = Self.string(body, "mode") ?? "fit"
+                guard let mode = CompactionContinuityCore.RestoreMode(rawValue: modeRaw) else {
+                    return try Self.json(["ok": false, "code": "invalid-query",
+                                          "error": "mode must be fit or all"])
+                }
+                return try Self.json(Self.agentArchiveRestore(
+                    window: Self.string(body, "window"), ids: ids,
+                    allowOverBudget: body["allowOverBudget"] as? Bool ?? false,
+                    mode: mode))
             case ("POST", "/agent/archive/clear"):
                 return try Self.json(Self.agentArchiveClear(window: Self.string(body, "window")))
             case ("GET", "/bilingual"):
@@ -4182,6 +4554,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.framesState())
             case ("GET", "/tabs/resources"):
                 return try Self.json(Self.tabResources())
+            case ("GET", "/tabs/lifecycle"):
+                guard let manager = TabSessionCoordinator.shared.activeTabManager else {
+                    return try Self.json(["ok": false, "code": "no-window",
+                                          "error": "no active window"])
+                }
+                return try Self.json(TabLifecycleCore.bridgeJSON(manager.lifecycleReport()))
             case ("GET", "/tabs/links"):
                 return try Self.json(Self.tabLinks(format: query["format"]))
             case ("POST", "/windows/focus"):
@@ -4362,6 +4740,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.compressPDF(body))
             case ("POST", "/pdf/redact"):
                 return try Self.json(await Self.pdfRedact(body))
+            case ("POST", "/pdf/redaction/verify"):
+                return try Self.json(Self.pdfRedactionVerify(body))
             case ("POST", "/pdf/watermark"):
                 return try Self.json(Self.pdfWatermark(body))
             case ("POST", "/pdf/encrypt"):
@@ -4543,7 +4923,10 @@ case ("GET", "/state"):
                 }
                 let ok = store.resolveConflict(noteID: id,
                                                useLocal: body["useLocal"] as? Bool ?? false)
-                return try Self.json(ok ? ["ok": true] : ["error": "cannot resolve this conflict locally"])
+                if ok { return try Self.json(["ok": true]) }
+                return try Self.json(["ok": false, "code": "conflict-resolve-failed",
+                                      "error": store.lastConflictResolutionError
+                                          ?? "cannot resolve this conflict locally"])
             case ("POST", "/sync/conflicts/clear"):
                 AppState.live?.syncStore.clearConflictNotes()
                 return try Self.json(Self.syncConflicts())
@@ -4556,6 +4939,48 @@ case ("GET", "/state"):
                 return try Self.json(Self.syncStatus())
             case ("POST", "/sync/now"):
                 return try Self.json(await Self.syncNowBridge())
+            case ("POST", "/diag/sync-failure"):
+                #if DEBUG
+                guard let store = AppState.live?.syncStore else {
+                    return try Self.json(["ok": false, "error": "app state not ready"])
+                }
+                if (body["action"] as? String) == "clear" {
+                    store.debugClearFailures()
+                    return try Self.json(["ok": true])
+                }
+                guard let raw = Self.string(body, "domain"),
+                      let domain = SyncDomain(rawValue: raw),
+                      let kind = SyncFailureCore.FailureKind(rawValue: Self.string(body, "kind") ?? ""),
+                      let action = SyncFailureCore.Action(rawValue: Self.string(body, "action") ?? "") else {
+                    return try Self.json(["ok": false, "code": "invalid-query"])
+                }
+                store.debugSeedFailure(
+                    domain: domain, kind: kind, action: action,
+                    message: Self.string(body, "message") ?? kind.rawValue,
+                    retryable: body["retryable"] as? Bool ?? false,
+                    canRetryNow: body["canRetry"] as? Bool ?? false,
+                    attempts: body["attempts"] as? Int ?? 1,
+                    pendingDirty: body["pendingDirty"] as? Bool ?? false,
+                    pendingDeletes: body["pendingDeletes"] as? Int ?? 0,
+                    nextRetryIn: body["nextRetryIn"] as? Double)
+                return try Self.json(["ok": true, "domain": domain.rawValue])
+                #else
+                return try Self.json(["ok": false, "error": "debug-only"])
+                #endif
+            case ("POST", "/sync/retry"):
+                guard let store = AppState.live?.syncStore else {
+                    return try Self.json(["ok": false, "code": "not-signed-in"])
+                }
+                guard let raw = Self.string(body, "domain"), !raw.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-query"])
+                }
+                guard let domain = SyncDomain(rawValue: raw) else {
+                    return try Self.json(["ok": false, "code": "invalid-domain"])
+                }
+                if let rejection = await store.retry(domain: domain) {
+                    return try Self.json(["ok": false, "code": rejection.rawValue])
+                }
+                return try Self.json(["ok": true, "domain": domain.rawValue, "started": true])
             case ("POST", "/sync/cursors/reset"):
                 AppState.live?.syncStore.resetCursorsForTesting()
                 return try Self.json(["ok": true])
@@ -4866,7 +5291,9 @@ case ("GET", "/state"):
                     return try Self.json(["error": "no live agent session"])
                 }
                 let price = AppState.live?.aiPreference.usagePrice(for:) ?? { _ in nil }
-                let result = CostBreakdown.derive(session.messages, price: price)
+                let result = CostBreakdown.derive(session.messages,
+                                                  ledger: session.compactedUsage,
+                                                  price: price)
                 return try Self.json([
                     "groups": result.groups.map { group -> [String: Any] in
                         ["category": group.category,
@@ -4878,7 +5305,11 @@ case ("GET", "/state"):
                     },
                     "totalTokens": result.usage.totalTokens,
                     "usd": result.usage.usd.map { $0 as Any } ?? NSNull(),
+                    "knownUSD": result.usage.knownUSD.map { $0 as Any } ?? NSNull(),
                     "hasUnpriced": result.usage.hasUnpriced,
+                    "unpricedTokens": result.usage.unpricedTokens,
+                    "unpricedCalls": result.usage.unpricedCalls,
+                    "unpricedModels": result.usage.unpricedModels,
                 ])
             case ("GET", "/ai/routing"):
                 guard let pref = AppState.live?.aiPreference else { return try Self.json(["error": "preference not ready"]) }
@@ -5202,6 +5633,8 @@ case ("GET", "/state"):
                 }
                 PrivacyModeStore.shared.cookieAcceptPolicy = policy
                 return try Self.json(Self.cookiePolicyState())
+            case ("GET", "/privacy/scope"):
+                return try Self.json(PrivacyScopeCore.matrix.bridgeJSON)
             case ("GET", "/privacy/webrtc"):
                 return try Self.json([
                     "ok": true,
@@ -5799,6 +6232,19 @@ case ("GET", "/state"):
                     sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1,
                     maxRows: Int(Self.string(query, "maxRows") ?? "") ?? 200,
                     maxCols: Int(Self.string(query, "maxCols") ?? "") ?? 100))
+            case ("GET", "/spreadsheet/panes"):
+                return try Self.json(Self.spreadsheetPanes(
+                    path: Self.string(query, "path") ?? "",
+                    sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1,
+                    scrollX: Self.string(query, "scrollX").flatMap(Double.init),
+                    scrollY: Self.string(query, "scrollY").flatMap(Double.init),
+                    viewportWidth: Self.string(query, "viewportWidth").flatMap(Double.init),
+                    viewportHeight: Self.string(query, "viewportHeight").flatMap(Double.init),
+                    hitX: Self.string(query, "hitX").flatMap(Double.init),
+                    hitY: Self.string(query, "hitY").flatMap(Double.init),
+                    liveScroll: (Self.string(query, "liveScroll") ?? "") == "1"))
+            case ("POST", "/spreadsheet/panes/action"):
+                return try Self.json(Self.spreadsheetPanesAction(body: body))
             case ("GET", "/documents/spreadsheet/structure"):
                 return try Self.json(Self.spreadsheetStructureRead(
                     path: Self.string(query, "path") ?? "",
@@ -6058,6 +6504,30 @@ case ("GET", "/state"):
             case ("POST", "/resident/handoff"):
                 ResidentJobCoordinator.shared.handoffAtQuit()
                 return try Self.json(ResidentJobCoordinator.shared.bridgeState())
+            case ("POST", "/resident/unknown/resolve"):
+                guard let callID = Self.string(body, "callID"), !callID.isEmpty,
+                      let rawAction = Self.string(body, "action"),
+                      let action = UnknownRecoveryCore.Action(rawValue: rawAction) else {
+                    return try Self.json(["ok": false, "code": "invalid-action",
+                                          "error": "callID and action completed|retry|cancel required"])
+                }
+                let source = Self.string(body, "source") ?? "bridge"
+                let jobID = Self.string(body, "jobID")
+                switch ResidentJobStore.shared.resolveUnknown(
+                    callID: callID, jobID: jobID, action: action, source: source) {
+                case .failure(let failure):
+                    return try Self.json(["ok": false, "code": failure.code,
+                                          "error": failure.message])
+                case .success(let result):
+                    var payload: [String: Any] = [
+                        "ok": true, "callID": callID, "action": action.rawValue,
+                        "changedJobIDs": result.changedJobIDs,
+                        "remaining": result.remaining.count,
+                    ]
+                    payload["unknownSideEffects"] =
+                        ResidentJobCoordinator.shared.bridgeState()["unknownSideEffects"] ?? []
+                    return try Self.json(payload)
+                }
             case ("GET", "/resident/concurrency"):
                 return try Self.json([
                     "ok": true,
@@ -6106,6 +6576,30 @@ case ("GET", "/state"):
                     failureReason: "e2e"))
                 ScheduledWakeController.shared.refresh()
                 return try Self.json(["ok": true, "id": id.uuidString,
+                                      "state": ResidentJobCoordinator.shared.bridgeState()])
+            case ("POST", "/resident/unknown/simulate"):
+                // E2E：可用 id 复用已有作业的 jobID，便于 /trace 看到同一作业的 waitingConfirmation 节点。
+                let id = Self.string(body, "id").flatMap(UUID.init(uuidString:)) ?? UUID()
+                let callID = Self.string(body, "callID") ?? "call-\(id.uuidString.prefix(8))"
+                let tool = Self.string(body, "tool") ?? "sendOutboundMessage"
+                let title = Self.string(body, "title") ?? "E2E unknown side effect"
+                let digest = Self.string(body, "argsDigest")
+                    ?? String(repeating: "a", count: 64)
+                var spec = ResidentJobSpec(id: id, kind: .agent, origin: .scheduled,
+                                           title: title, prompt: "e2e-unknown")
+                spec.conversationID = UUID()
+                _ = ResidentJobStore.shared.upsert(spec)
+                ResidentJobStore.shared.updateCheckpoint(JobCheckpoint(
+                    jobID: id, kind: .agent, phase: .unknown, completedSteps: 1,
+                    pendingCall: JobCheckpoint.PendingCall(id: callID, name: tool,
+                                                           argsDigest: digest),
+                    updatedAt: Date(),
+                    failureReason: "a tool call was in flight when Desire quit"))
+                ResidentJobStore.shared.appendLedger(SideEffectLedgerEntry(
+                    callID: callID, tool: tool, argsHash: digest,
+                    status: .unknown, updatedAt: Date()))
+                return try Self.json(["ok": true, "id": id.uuidString,
+                                      "callID": callID,
                                       "state": ResidentJobCoordinator.shared.bridgeState()])
             case ("POST", "/resident/clear"):
                 if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
@@ -6382,13 +6876,28 @@ case ("GET", "/state"):
                 guard let name = Self.string(body, "name"), !name.isEmpty else {
                     return try Self.json(["error": "missing name"])
                 }
+                if body["reset"] as? Bool == true {
+                    DPPAdapterStore.shared.clearAutoDisabled(name)
+                    let detail = DPPAdapterStore.shared.healthDetail(of: name)
+                    return try Self.json(["ok": true, "health": detail.status,
+                                          "healthReason": detail.reason,
+                                          "guidance": detail.guidance])
+                }
                 let count = max(1, min(20, body["count"] as? Int ?? 8))
+                let kindRaw = Self.string(body, "kind") ?? "site-layout"
+                let kind = DPPAdapterHealthCore.FailureKind(rawValue: kindRaw) ?? .siteLayout
                 for i in 1...count {
                     DPPAdapterStore.shared.reportFailure(
-                        adapterName: name, error: "diag failure \(i)")
+                        adapterName: name, error: "diag failure \(i)", kind: kind)
                 }
+                let detail = DPPAdapterStore.shared.healthDetail(of: name)
                 return try Self.json(["ok": true,
-                                      "health": DPPAdapterStore.shared.health(of: name)])
+                                      "health": detail.status,
+                                      "healthReason": detail.reason,
+                                      "guidance": detail.guidance,
+                                      "consecutiveFailures": detail.consecutiveFailures,
+                                      "failureKinds": detail.failureKinds,
+                                      "autoDisabledAt": detail.autoDisabledAt?.timeIntervalSince1970 ?? 0])
                 #else
                 return try Self.json(["error": "adapter fail is debug-only"])
                 #endif
@@ -6727,6 +7236,10 @@ case ("GET", "/state"):
                 return try Self.json(status)
             case ("GET", "/filters"):
                 return try Self.json(Self.filterLists())
+            case ("GET", "/filters/manifest"):
+                return try Self.json(Self.filterListManifestExport())
+            case ("POST", "/filters/manifest"):
+                return try Self.json(await Self.filterListManifest(body: body))
             case ("POST", "/filters/custom"):
                 return try Self.json(await Self.filterListsCustomAdd(body: body))
             case ("POST", "/filters/custom/remove"):
@@ -7316,6 +7829,7 @@ case ("GET", "/state"):
                         if let output = run.output { row["output"] = output }
                         if let context = run.context { row["context"] = context }
                         if let origin = run.origin { row["origin"] = origin }
+                        if let traceID = run.traceID { row["traceID"] = traceID.uuidString }
                         if let category { row["category"] = category.rawValue }
                         return row
                     }
@@ -7547,7 +8061,15 @@ case ("GET", "/state"):
                     content: Self.string(body, "content") ?? "",
                     category: Self.string(body, "category") ?? "fact",
                     scope: Self.string(body, "scope") ?? "global",
-                    profileID: UUID(uuidString: Self.string(body, "profileID") ?? "")
+                    profileID: UUID(uuidString: Self.string(body, "profileID") ?? ""),
+                    origin: Self.string(body, "origin"),
+                    source: Self.string(body, "source"),
+                    sourceConversationID: UUID(uuidString: Self.string(body, "sourceConversationID") ?? "")
+                ))
+            case ("POST", "/memory/facts/scope"):
+                return try Self.json(Self.setMemoryFactScope(
+                    id: Self.string(body, "id") ?? "",
+                    scope: Self.string(body, "scope") ?? ""
                 ))
             case ("POST", "/memory/facts/update"):
                 return try Self.json(Self.updateMemoryFact(
@@ -7677,6 +8199,8 @@ case ("GET", "/state"):
                     toolName: Self.string(body, "tool") ?? "",
                     mode: Self.string(body, "mode") ?? ""
                 ))
+            case ("POST", "/approvals/policy/transfer"):
+                return try Self.json(await Self.approvalPolicyTransfer(body: body))
             case ("POST", "/approvals/policy/site-mode"):
                 return try Self.json(Self.setApprovalSiteMode(
                     toolName: Self.string(body, "tool") ?? "",
@@ -7855,12 +8379,26 @@ case ("GET", "/state"):
     @MainActor
     static func researchBriefList() -> [String: Any] {
         let items = ResearchBriefStore.shared.briefs.map { document -> [String: Any] in
-            ["id": document.id.uuidString,
-             "topic": document.topic,
-             "state": document.state.rawValue,
-             "sources": document.sources.count,
-             "unverified": document.unverifiedQuotes,
-             "createdAt": ISO8601DateFormatter().string(from: document.createdAt)]
+            let coverage = ResearchEvidenceCore.report(for: document).coverage
+            var item: [String: Any] = [
+                "id": document.id.uuidString,
+                "topic": document.topic,
+                "state": document.state.rawValue,
+                "sources": document.sources.count,
+                "unverified": document.unverifiedQuotes,
+                "readableSources": coverage.readable,
+                "failedSources": coverage.failed,
+                "gatedSources": coverage.gated,
+                "uncitedClaims": coverage.uncitedClaims,
+                "skippedCandidates": coverage.skippedCandidates,
+                "readbackOK": document.readback?.ok as Any,
+                "createdAt": ISO8601DateFormatter().string(from: document.createdAt),
+            ]
+            if let rb = document.readback {
+                item["readback"] = ["ok": rb.ok, "issues": rb.issues,
+                                    "at": rb.at.timeIntervalSince1970]
+            }
+            return item
         }
         return ["ok": true, "briefs": items]
     }
@@ -7878,6 +8416,7 @@ case ("GET", "/state"):
         }
         payload["markdown"] = ResearchBriefCore.render(document)
         payload["running"] = ResearchBriefService.shared.isRunning(id)
+        payload["evidence"] = ResearchEvidenceCore.report(for: document).bridgeJSON
         return payload
     }
 
@@ -8163,6 +8702,100 @@ case ("GET", "/state"):
     /// 桥直驱 agent 工具链的取件：deliveryTarget 会话的 provider 与活 webview。
     /// pageExtract 只读；pageAction 走同一实现（persist/outbound 的授权语义
     /// 仍由 agent 审批链承担——桥只放行 local 效果动作的调用方自查）。
+    /// DPP Studio 桥校验（v0.9.34 F-04）：零 Store 写、零网络、零 WebView。
+    static func dppStudioValidate(_ body: [String: Any]) -> [String: Any] {
+        let decoded = dppStudioDecodeProtocol(body)
+        let name = string(body, "name") ?? ""
+        let hosts = (body["hosts"] as? [String]) ?? []
+        let paths = (body["pathPrefixes"] as? [String]) ?? []
+        var downloadErrors: [String] = []
+        let downloadWarnings: [String] = []
+        if let raw = body["downloadRules"] as? [String: Any] {
+            if JSONSerialization.isValidJSONObject(raw),
+               let data = try? JSONSerialization.data(withJSONObject: raw),
+               let rules = try? JSONDecoder().decode(DPPDownloadRules.self, from: data) {
+                downloadErrors = DPPDownloadRulesEditing.validate(rules)
+            } else {
+                downloadErrors = [String(localized: "Download rules are not valid JSON.")]
+            }
+        } else if let text = string(body, "downloadJSON"), !text.isEmpty {
+            let parsed = DPPDownloadRulesEditing.parse(json: text)
+            if let error = parsed.error { downloadErrors = [error] }
+            else if let rules = parsed.rules {
+                downloadErrors = DPPDownloadRulesEditing.validate(rules)
+            }
+        }
+        let report = DPPStudioValidationCore.validate(
+            protocol: decoded.proto, rawJSONError: decoded.error,
+            name: name, hosts: hosts, pathPrefixes: paths,
+            downloadErrors: downloadErrors, downloadWarnings: downloadWarnings)
+        var payload = report.bridgeJSON
+        payload["ok"] = true
+        if let proto = decoded.proto {
+            payload["fingerprint"] = DPPStudioValidationCore.fingerprint(
+                protocol: proto, name: name, hosts: hosts, pathPrefixes: paths)
+        }
+        return payload
+    }
+
+    static func dppStudioPreview(_ body: [String: Any]) async -> [String: Any] {
+        let decoded = dppStudioDecodeProtocol(body)
+        guard let proto = decoded.proto else {
+            let report = DPPStudioValidationCore.validate(
+                protocol: nil, rawJSONError: decoded.error, name: "", hosts: [], pathPrefixes: [])
+            return ["ok": false, "code": "protocol-unreadable",
+                    "error": decoded.error ?? String(localized: "Protocol JSON is invalid."),
+                    "diagnostics": report.diagnostics.map(\.bridgeJSON)]
+        }
+        let name = string(body, "name") ?? ""
+        let hosts = (body["hosts"] as? [String]) ?? []
+        let paths = (body["pathPrefixes"] as? [String]) ?? []
+        let explicit = body["selectors"] as? [String]
+        let highlight = (body["highlight"] as? Bool) ?? false
+        do {
+            let result = try await DPPStudioPreviewService.preview(
+                proto: proto, name: name, hosts: hosts, pathPrefixes: paths,
+                highlight: highlight, explicitSelectors: explicit)
+            var payload = result.bridgeJSON
+            let report = DPPStudioValidationCore.validate(
+                protocol: proto, name: name, hosts: hosts, pathPrefixes: paths,
+                includeDecodeWarnings: false)
+            payload["errors"] = report.errorsCount
+            payload["warnings"] = report.warningsCount
+            return payload
+        } catch let error as DPPStudioPreviewService.PreviewError {
+            return ["ok": false, "code": error.code, "error": error.message]
+        } catch {
+            return ["ok": false, "code": "preview-failed",
+                    "error": error.localizedDescription]
+        }
+    }
+
+    static func dppStudioDecodeProtocol(_ body: [String: Any]) -> (proto: DesireProtocol?, error: String?) {
+        if let text = string(body, "protocolText") {
+            guard let data = text.data(using: .utf8) else {
+                return (nil, String(localized: "Protocol JSON is invalid."))
+            }
+            do {
+                return (try JSONDecoder().decode(DesireProtocol.self, from: data), nil)
+            } catch {
+                return (nil, String(localized: "Protocol JSON is invalid: \(error.localizedDescription)"))
+            }
+        }
+        guard let raw = body["protocol"] else {
+            return (nil, String(localized: "Missing protocol JSON."))
+        }
+        guard JSONSerialization.isValidJSONObject(raw),
+              let data = try? JSONSerialization.data(withJSONObject: raw) else {
+            return (nil, String(localized: "Protocol JSON is invalid."))
+        }
+        do {
+            return (try JSONDecoder().decode(DesireProtocol.self, from: data), nil)
+        } catch {
+            return (nil, String(localized: "Protocol JSON is invalid: \(error.localizedDescription)"))
+        }
+    }
+
     static func dppToolProvider() -> BrowserToolProvider? {
         AgentScheduler.shared.deliveryTarget?.toolProvider
     }
@@ -8665,7 +9298,6 @@ case ("GET", "/state"):
             }
         }
         let before = tm.tabs.count
-        let existing = Set(tm.tabs.map(\.id))
         // 自动化标签与 UI 标签同配置：此前缺省参数（videoAdBlocker/contentBlocker
         // 全 nil）让桥开的标签没有视频广告 CSS/反拦截脚本，E2E 与真人看到的
         // 页面不是同一个东西。
@@ -8676,10 +9308,6 @@ case ("GET", "/state"):
                   videoAdBlocker: appState?.videoAdBlocker,
                   autoPlayPolicy: appState?.settings.autoPlayPolicy ?? .requireUserAction,
                   containerID: containerID)
-        if let destination = InternalPages.parse(url),
-           let created = tm.tabs.first(where: { !existing.contains($0.id) }) {
-            InternalPages.open(destination, in: created)
-        }
         return ["ok": true, "index": before, "count": tm.tabs.count,
                 "containerCreated": containerCreated]
     }
@@ -9120,6 +9748,74 @@ case ("GET", "/state"):
     static func whiteboardExport(body: [String: Any]) async -> [String: Any] {
         let format = (Self.string(body, "format") ?? "png").lowercased()
         let board = handoffBoard(body)
+        let includeComments = (body["comments"] as? NSNumber)?.boolValue
+            ?? (body["comments"] as? Bool)
+            ?? (body["includeComments"] as? NSNumber)?.boolValue
+            ?? (body["includeComments"] as? Bool)
+            ?? false
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        if ["html", "markdown", "md", "pdf", "board"].contains(format) {
+            let dir = handoffDirectory(body) ?? StorageRoot.requiredDownloadsDirectory
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            switch format {
+            case "html":
+                let url = dir.appendingPathComponent("白板-\(stamp).html")
+                let html = WhiteboardHTMLExport.document(for: board,
+                                                         includeComments: includeComments)
+                guard (try? html.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+                    return ["error": "html write failed"]
+                }
+                return ["ok": true, "format": "html", "folder": dir.path, "count": 1,
+                        "commentsIncluded": includeComments,
+                        "files": [["index": 1, "path": url.path,
+                                   "name": url.lastPathComponent, "block": "board"]]]
+            case "markdown", "md":
+                let url = dir.appendingPathComponent("白板-\(stamp).md")
+                let text = board.markdownExport(includeComments: includeComments)
+                guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+                    return ["error": "markdown write failed"]
+                }
+                return ["ok": true, "format": "markdown", "folder": dir.path, "count": 1,
+                        "commentsIncluded": includeComments,
+                        "files": [["index": 1, "path": url.path,
+                                   "name": url.lastPathComponent, "block": "board"]]]
+            case "board":
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                guard let data = try? encoder.encode(board.shareable) else {
+                    return ["error": "board encode failed"]
+                }
+                let url = dir.appendingPathComponent("白板-\(stamp).board")
+                guard (try? data.write(to: url)) != nil else {
+                    return ["error": "board write failed"]
+                }
+                return ["ok": true, "format": "board", "folder": dir.path, "count": 1,
+                        "comments": board.comments?.count ?? 0,
+                        "schemaVersion": WhiteboardSpec.boardSchemaVersion,
+                        "files": [["index": 1, "path": url.path,
+                                   "name": url.lastPathComponent, "block": "board"]]]
+            default:
+                do {
+                    let result = try await WhiteboardPDFExport.pdfResult(
+                        board: board, includeComments: includeComments)
+                    let url = dir.appendingPathComponent("白板-\(stamp).pdf")
+                    guard (try? result.data.write(to: url)) != nil else {
+                        return ["error": "pdf write failed"]
+                    }
+                    return ["ok": true, "format": "pdf", "folder": dir.path, "count": 1,
+                            "commentsIncluded": includeComments,
+                            "pages": result.pages,
+                            "complete": result.complete,
+                            "truncated": result.truncated,
+                            "warnings": result.warnings,
+                            "files": [["index": 1, "path": url.path,
+                                       "name": url.lastPathComponent, "block": "board"]]]
+                } catch {
+                    return handoffError(error)
+                }
+            }
+        }
         if format == "pptx" {
             // 白板 → 可编辑演示稿（v0.9.3 件 7-2），与面板导出同一 writer。
             guard !board.blocks.isEmpty else { return ["error": "whiteboard is empty"] }
@@ -9136,7 +9832,7 @@ case ("GET", "/state"):
                                "block": "board"]]]
         }
         guard format == "png" else {
-            return ["error": "format must be png | pptx"]
+            return ["error": "format must be png | pptx | html | markdown | pdf | board"]
         }
         let perBlock = (body["perBlock"] as? NSNumber)?.boolValue ?? false
         let width = CGFloat((body["width"] as? NSNumber)?.doubleValue ?? 1280)
@@ -10376,7 +11072,8 @@ case ("GET", "/state"):
     static func downloads() throws -> [String: Any] {
         guard let store = DownloadStore.live else { return ["error": "store not ready"] }
         let items = store.downloads.map { item -> [String: Any] in
-            [
+            let recovery = store.recoveryState(for: item)
+            return [
                 "id": item.id.uuidString,
                 "file": item.filename,
                 "state": item.state.rawValue,
@@ -10397,6 +11094,16 @@ case ("GET", "/state"):
                 "speedLimitSupported": item.usesRustEngine,
                 // 后台扫描缓存（scanFilePresence）——面板徽章同源，E2E/诊断用。
                 "fileMissing": store.missingFiles.contains(item.id),
+                // v0.9.31 B-02：恢复阶段与保字节/重启续传语义（派生、无秘密）。
+                "recoveryPhase": recovery.phase.rawValue,
+                "keepsPartialBytes": recovery.keepsPartialBytes,
+                "resumableAfterRestart": recovery.resumableAfterRestart,
+                "canResume": recovery.canResume,
+                "pendingResume": store.pendingResumeIDs.contains(item.id),
+                "hasResumeData": item.resumeData?.isEmpty == false,
+                "resumeUnavailable": item.resumeUnavailable,
+                "portableResume": item.portableResume,
+                "hasRustCheckpoint": item.rustCheckpoint != nil,
             ]
         }
         return ["downloads": Array(items)]
@@ -10614,10 +11321,660 @@ case ("GET", "/state"):
     /// Renders an open panel's content view to PNG **in-process** via
     /// `dataWithPDF` — unlike `screencapture -l` this works while the
     /// display is occluded, on another Space, or capture-shielded.
+    static func invalidJobIDMessage() -> String {
+        String(localized: "Retry needs a valid job id.")
+    }
+
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if name == "memoryprovenance" {
+            let convID = UUID(uuidString: "00000000-0000-4000-8000-000000000102")!
+            let factID = UUID(uuidString: "00000000-0000-4000-8000-000000000101")!
+            let size = NSSize(width: max(440, width ?? 560), height: max(160, height ?? 220))
+            let host = NSHostingView(
+                rootView: AnyView(VStack(alignment: .leading, spacing: 12) {
+                    MemoryProvenanceSummaryView(
+                        factID: factID, origin: .conversation, sourceTitle: "周报整理",
+                        sourceConversationID: convID, conversationAvailable: true,
+                        profileName: "Work", scope: "github.com",
+                        activation: .siteDisabled, onOpenConversation: {})
+                    Divider()
+                    MemoryProvenanceSummaryView(
+                        factID: UUID(uuidString: "00000000-0000-4000-8000-000000000103")!,
+                        origin: .user, sourceTitle: nil, sourceConversationID: nil,
+                        conversationAvailable: false, profileName: "Default",
+                        scope: "global", activation: .active, onOpenConversation: nil)
+                }
+                .padding(16)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_memoryprovenance_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "origin": MemoryProvenanceCore.Origin.conversation.rawValue,
+                    "activation": MemoryProvenanceCore.Activation.siteDisabled.rawValue]
+        }
+        if name == "dppadapterhealth" {
+            let detail = DPPAdapterHealthCore.Detail(
+                status: "autoDisabled", reason: DPPAdapterHealthCore.FailureKind.siteLayout.rawValue,
+                guidance: DPPAdapterHealthCore.Guidance.verifyThenReenable.rawValue,
+                consecutiveFailures: 8, autoDisabled: true,
+                autoDisabledAt: Date(timeIntervalSince1970: 1_800_000_000),
+                failureKinds: ["site-layout": 8, "login-required": 1],
+                totalFailures: 9, totalSuccess: 3)
+            let size = NSSize(width: max(360, width ?? 420), height: max(80, height ?? 130))
+            let host = NSHostingView(
+                rootView: AnyView(DPPAdapterHealthBadge(detail: detail)
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppadapterhealth_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "status": detail.status, "reason": detail.reason,
+                    "guidance": detail.guidance]
+        }
+        if name == "runtrace" {
+            let runID = UUID(uuidString: "00000000-0000-4000-8000-000000000201")!
+            let jobID = UUID(uuidString: "00000000-0000-4000-8000-000000000202")!
+            let artifactPath = "/tmp/report.md"
+            let base = Date(timeIntervalSince1970: 1_800_000_000)
+            let records: [RunTraceCore.Record] = [
+                .init(id: "run:\(runID.uuidString)", kind: .scheduledRun,
+                      title: "nightly", status: .accepted, traceID: runID,
+                      startedAt: base),
+                .init(id: "job:\(jobID.uuidString)", kind: .job,
+                      title: "Background: nightly", status: .waitingApproval,
+                      traceID: runID, startedAt: base.addingTimeInterval(1)),
+                .init(id: "approval:\(jobID.uuidString)", kind: .approval,
+                      title: String(localized: "Approval"), status: .waitingApproval,
+                      traceID: runID),
+                .init(id: "artifact:\(artifactPath)", kind: .artifact,
+                      title: "report.md", status: .succeeded, traceID: runID,
+                      refs: ["artifactPath": artifactPath]),
+            ]
+            let edges: [RunTraceCore.Edge] = [
+                .init(from: "run:\(runID.uuidString)", to: "job:\(jobID.uuidString)",
+                      relation: "started"),
+                .init(from: "job:\(jobID.uuidString)", to: "approval:\(jobID.uuidString)",
+                      relation: "awaiting-approval"),
+                .init(from: "job:\(jobID.uuidString)", to: "artifact:\(artifactPath)",
+                      relation: "produced"),
+            ]
+            let trace = RunTraceCore.resolve(query: .run(runID), records: records, edges: edges)
+            let size = NSSize(width: max(480, width ?? 640), height: max(260, height ?? 420))
+            let host: NSHostingView<AnyView>
+            if let trace {
+                host = NSHostingView(
+                    rootView: AnyView(RunTraceSheet(
+                        presentation: RunTraceSheet.Presentation(title: "Run Trace", trace: trace))
+                        .background(Color(nsColor: .windowBackgroundColor))
+                        .frame(width: size.width, height: size.height, alignment: .topLeading))
+                )
+            } else {
+                host = NSHostingView(
+                    rootView: AnyView(RunTraceSheet(
+                        presentation: RunTraceSheet.Presentation(
+                            title: "Run Trace",
+                            errorText: String(localized: "No matching run trace was found.")))
+                        .background(Color(nsColor: .windowBackgroundColor))
+                        .frame(width: size.width, height: size.height, alignment: .topLeading))
+                )
+            }
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_runtrace_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "nodeCount": trace?.nodes.count ?? 0,
+                    "root": trace?.roots.first ?? "",
+                    "missing": trace?.missing.count ?? 0,
+                    "truncated": trace?.truncated ?? false]
+        }
+        if name == "tablifecycle" {
+            let a = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+                      isSelected: true, isSuspended: false, hasLiveWebView: true,
+                      isLoading: false, isOnNewTabPage: false,
+                      urlString: "https://example.com/report"),
+                title: "周报 · 阅读", url: "https://example.com/report")
+            let b = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!,
+                      isSelected: false, isSuspended: true, hasLiveWebView: false,
+                      isLoading: false, isOnNewTabPage: false,
+                      hasSavedState: true, savedURL: "https://docs.example.com/guide",
+                      urlString: "https://docs.example.com/guide"),
+                title: "文档指南", url: "https://docs.example.com/guide")
+            let c = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!,
+                      isSelected: false, isSuspended: true, hasLiveWebView: false,
+                      isLoading: false, isOnNewTabPage: true),
+                title: "新标签页", url: "")
+            let d = TabLifecycleCore.RowInput(
+                .init(id: UUID(uuidString: "00000000-0000-4000-8000-000000000004")!,
+                      isSelected: false, isSuspended: false, hasLiveWebView: true,
+                      isLoading: false, isOnNewTabPage: false,
+                      urlString: "https://app.example.com", crashed: true),
+                title: "崩溃页", url: "https://app.example.com")
+            let report = TabLifecycleCore.report(
+                inputs: [a, b, c, d], selectedIndex: 0,
+                now: Date(timeIntervalSince1970: 1_800_000_000))
+            let size = NSSize(width: max(520, width ?? 620), height: max(360, height ?? 430))
+            let host = NSHostingView(
+                rootView: AnyView(TabLifecycleSheet(report: report, onActivate: { _ in })
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_tablifecycle_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "total": report.summary.total, "loaded": report.summary.loaded,
+                    "waitingActivation": report.summary.waitingActivation,
+                    "waitingNewTab": report.summary.waitingNewTab,
+                    "crashed": report.summary.crashed]
+        }
+        if name == "videoexportfailure" {
+            let failure = VideoExportDiagnosisCore.failure(
+                for: .writeFailed, stage: .write,
+                detail: String(localized: "No space left on device"))
+            let size = NSSize(width: max(420, width ?? 560), height: max(110, height ?? 150))
+            let host = NSHostingView(
+                rootView: AnyView(VideoExportStatusView(
+                    failure: failure,
+                    destination: URL(fileURLWithPath: "/tmp/timeline.mp4"),
+                    onRetry: {})
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videoexportfailure_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "failureCode": failure.code.rawValue,
+                    "stage": failure.stage.rawValue,
+                    "guidance": failure.guidance.rawValue,
+                    "retryable": failure.retryable,
+                    "verified": false]
+        }
+        if name == "imagebatchdetail" {
+            let summary = ImageBatchEditManifestCore.Summary(
+                total: 10, done: 8, failed: 2, pending: 0, cancelled: 0, skipped: 0)
+            let size = NSSize(width: max(420, width ?? 560), height: max(110, height ?? 150))
+            let host = NSHostingView(
+                rootView: AnyView(ImageBatchEditSummaryView(
+                    summary: summary, outputDir: "/tmp/photos/Edited",
+                    manifestPath: "/tmp/photos/Edited/manifest.json",
+                    canRetry: true, onRetry: {})
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imagebatchdetail_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "done": summary.done, "total": summary.total,
+                    "failed": summary.failed, "retryable": true]
+        }
+        if name == "officebatchdetail" {
+            let summary = OfficeBatchManifestCore.Summary(
+                total: 5, done: 3, failed: 2, pending: 0, cancelled: 0, skipped: 0)
+            let size = NSSize(width: max(420, width ?? 560), height: max(110, height ?? 150))
+            let host = NSHostingView(
+                rootView: AnyView(OfficeBatchSummaryView(
+                    summary: summary, outputDir: "/tmp/docs/Converted",
+                    manifestPath: "/tmp/docs/Converted/manifest.json",
+                    canRetry: true, onRetry: {})
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_officebatchdetail_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "done": summary.done, "total": summary.total,
+                    "failed": summary.failed, "retryable": true]
+        }
+        if name == "sheetformulastatus" {
+            let summary = SpreadsheetFormulaCore.Summary(
+                formulaCount: 3, sharedCount: 1, arrayCount: 1,
+                cachedDisplayCount: 3, status: .recalcOnOpen, recalcOnOpen: true)
+            let size = NSSize(width: max(360, width ?? 520), height: max(80, height ?? 120))
+            let host = NSHostingView(
+                rootView: AnyView(SpreadsheetFormulaStatusView(summary: summary))
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_sheetformulastatus_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "status": summary.status.rawValue,
+                    "formulaCount": summary.formulaCount,
+                    "recalcOnOpen": summary.recalcOnOpen]
+        }
+        if name == "pdfredactionreport" || name == "pdfredactionreportfailed" {
+            let failed = name == "pdfredactionreportfailed"
+            let report = failed
+                ? PDFRedactionVerifyCore.Report(
+                    status: .failed, sourcePages: 3, outputPages: 3,
+                    redactedPages: [1], checkedRects: 2, textRemovedPages: [],
+                    issues: [.init(code: .redactedTextExtractable, page: 1),
+                             .init(code: .redactionRectNotDark, page: 1)])
+                : PDFRedactionVerifyCore.Report(
+                    status: .verified, sourcePages: 3, outputPages: 3,
+                    redactedPages: [1], checkedRects: 2, textRemovedPages: [1],
+                    issues: [])
+            let context = PDFRedactionReportContext(
+                outputName: "report-redacted.pdf", outputURL: nil, report: report)
+            let size = NSSize(width: max(460, width ?? 500), height: max(260, height ?? 340))
+            let host = NSHostingView(
+                rootView: AnyView(PDFRedactionReportSheet(context: context, onReveal: {})
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_\(name)_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "status": report.status.rawValue,
+                    "issues": report.issues.map { $0.code.rawValue },
+                    "checkedRects": report.checkedRects]
+        }
+        if name == "imageexportreport" {
+            let report = ImageExportIntegrityCore.psdReport(
+                layers: 12, skipped: 1, downgradedTo8Bit: true,
+                groups: 3, flattenedGroups: 1, flattenedVectorMasks: 1)
+            let context = ImageExportReportContext(outputURL: nil, report: report)
+            let size = NSSize(width: max(460, width ?? 500), height: max(320, height ?? 460))
+            let host = NSHostingView(
+                rootView: AnyView(ImageExportReportSheet(context: context, onReveal: {})
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageexportreport_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "hasLoss": report.hasLoss,
+                    "notices": report.notices.map { $0.code.rawValue }]
+        }
+        if name == "privacyscope" {
+            let size = NSSize(width: max(880, width ?? 880), height: max(520, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(PrivacyScopeSheet()
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_privacyscope_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "rows": PrivacyScopeCore.matrix.rows.count,
+                    "limitations": PrivacyScopeCore.matrix.limitations]
+        }
+        if name == "officeconflict" {
+            let opened = OfficeSourceVersionCore.Stamp(
+                size: 42000, modifiedMillis: 1_790_000_000_000,
+                sha256: String(repeating: "a", count: 64))
+            let current = OfficeSourceVersionCore.Stamp(
+                size: 45056, modifiedMillis: 1_790_000_300_000,
+                sha256: String(repeating: "b", count: 64))
+            let size = NSSize(width: max(440, width ?? 480), height: max(260, height ?? 320))
+            let host = NSHostingView(
+                rootView: AnyView(OfficeSourceConflictSheet(
+                    fileName: "report.docx", opened: opened, current: current,
+                    onReload: {}, onSaveCopy: {}, onCancel: {})
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_officeconflict_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "code": "source-changed", "title": "This file changed outside Desire"]
+        }
+        if name == "videopreviewbusy" {
+            let size = NSSize(width: max(220, width ?? 320), height: max(60, height ?? 96))
+            let host = NSHostingView(
+                rootView: AnyView(VideoPreviewStatusBadge()
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videopreviewbusy_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "accessibilityIdentifier": "video.preview.updating"]
+        }
+        if name == "residentunknown" {
+            let size = NSSize(width: max(560, width ?? 660), height: max(420, height ?? 580))
+            let host = NSHostingView(
+                rootView: AnyView(JobsPanel())
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_residentunknown_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "unknownSideEffects": ResidentJobStore.shared.unknownRecoveryItems.count]
+        }
+        if name == "workflowfailure" {
+            let size = NSSize(width: max(320, width ?? 420), height: max(140, height ?? 180))
+            let host = NSHostingView(
+                rootView: AnyView(WorkflowFailureNote(
+                    code: .assertionFailed, pageActionAttempted: true,
+                    outcomeKnown: false, retryable: false))
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_workflowfailure_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "code": WorkflowFailureCore.Code.assertionFailed.rawValue,
+                    "pageActionAttempted": true, "outcomeKnown": false, "retryable": false]
+        }
+        if name == "approvalreasons" {
+            let explanation = ApprovalDecisionCore.Explanation(
+                outcome: .needsConfirmation,
+                reasonCodes: [.sitePolicyAllow, .forceConfirm, .dangerousRisk],
+                effectiveMode: "allow", policyScope: "site", policyDecision: "allow")
+            let size = NSSize(width: max(320, width ?? 420), height: max(160, height ?? 220))
+            let host = NSHostingView(
+                rootView: AnyView(ApprovalDecisionReasonsView(explanation: explanation))
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_approvalreasons_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "outcome": explanation.outcome.rawValue,
+                    "reasonCodes": explanation.reasonCodes.map(\.rawValue)]
+        }
+        if name == "sheetfrozenpanes" {
+            let demo = SpreadsheetFrozenPaneSnapshotView.demo()
+            let size = NSSize(width: max(320, width ?? CGFloat(demo.viewportWidth)),
+                              height: max(220, height ?? CGFloat(demo.viewportHeight)))
+            let host = NSHostingView(
+                rootView: AnyView(SpreadsheetFrozenPaneSnapshotView(demo: demo))
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_sheetfrozenpanes_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "frozenRows": demo.frame.frozenRows,
+                    "frozenColumns": demo.frame.frozenColumns,
+                    "fallbackReason": demo.frame.fallbackReason.map { $0 as Any } ?? NSNull(),
+                    "cells": demo.frame.cells.count,
+                    "degradedMerges": demo.frame.degradedMerges.count,
+                    "regions": [
+                        "topLeft": [demo.frame.regions.topLeft.x, demo.frame.regions.topLeft.y,
+                                    demo.frame.regions.topLeft.width, demo.frame.regions.topLeft.height],
+                        "main": [demo.frame.regions.main.x, demo.frame.regions.main.y,
+                                 demo.frame.regions.main.width, demo.frame.regions.main.height],
+                    ]]
+        }
         // 调试面板：`?name=devtools&tab=console|network|element` —— 用当场渲染的
         // NSHostingView 拍照。面板不在 popover 里（主窗分栏），走 ImageRenderer 路径，
         // 且需要临时切一下 live store 的 activePanel（渲染完立刻还原）。
@@ -11456,7 +12813,34 @@ case ("GET", "/state"):
             return ["path": path, "records": preview.count,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
-        if name == "agentarchive" {
+        if name == "contextcompaction" {
+            let size = NSSize(width: max(360, width ?? 430), height: max(200, height ?? 220))
+            let host = NSHostingView(
+                rootView: AnyView(AgentContextCompactionFixtureView()
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_contextcompaction_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "agentarchive" || name == "archiverestore" {
             // 归档回合面板（v0.9.27 ②-1）：夹具数据在 init 里备好，不读真实磁盘。
             let fixture = [
                 AgentMessage(role: .user,
@@ -11590,9 +12974,19 @@ case ("GET", "/state"):
                 webhook: Workflow.Webhook(
                     token: "0123456789abcdef0123456789abcdef", enabled: true))
             let url = "http://127.0.0.1:8797/workflow-hook/" + (fixture.webhook?.token ?? "")
-            let size = NSSize(width: max(420, width ?? 500), height: max(240, height ?? 340))
+            let previewAuth = WorkflowWebhookSigningCore.StatusSnapshot(
+                signingEnabled: true, authMode: "signature", requireTimestamp: true,
+                secretState: "current", secretHint: "a72f",
+                previousSecretHint: "91bc",
+                previousSecretExpiresAt: Date().addingTimeInterval(24 * 3600),
+                previousActive: true)
+            let previewFailure = WorkflowAuthFailureSummary(
+                reason: "stale-timestamp", at: Date())
+            let size = NSSize(width: max(420, width ?? 580), height: max(300, height ?? 720))
             let hostView = NSHostingView(
-                rootView: AnyView(WorkflowWebhookSheet(workflow: fixture, previewURL: url))
+                rootView: AnyView(WorkflowWebhookSheet(
+                    workflow: fixture, previewURL: url, previewAuthStatus: previewAuth,
+                    previewLastAuthFailure: previewFailure))
                     .appAccent(AppAccent.current)
                     .background(Color(nsColor: .windowBackgroundColor))
                     .frame(width: size.width, height: size.height)
@@ -11615,7 +13009,7 @@ case ("GET", "/state"):
             }
             let path = StorageRoot.directory.appendingPathComponent("workflowwebhook-panel.png").path
             try png.write(to: URL(fileURLWithPath: path))
-            return ["path": path, "enabled": true, "inputs": 2,
+            return ["path": path, "enabled": true, "signed": true, "inputs": 2,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "filterlists" {
@@ -11666,6 +13060,289 @@ case ("GET", "/state"):
             return ["path": path, "lists": lists.count, "custom": 2,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "filtermanifest" {
+            // 过滤订阅清单导入预览（v0.9.30 ①-1）：新增/已有/文件内重复/无效四类统计夹具。
+            let now = Date()
+            let entries: [FilterListManifestCore.PlanEntry] = [
+                .init(entryID: "0", index: 0, name: "Company Rules",
+                      url: "https://rules.example.com/rules.txt",
+                      resolvedName: "Company Rules",
+                      resolvedURL: "https://rules.example.com/rules.txt",
+                      normalizedURL: "https://rules.example.com/rules.txt",
+                      sourceEnabled: true, classification: .new, code: nil, existingName: nil),
+                .init(entryID: "1", index: 1, name: "Team Rules",
+                      url: "https://rules.example.com/team.txt",
+                      resolvedName: "Team Rules",
+                      resolvedURL: "https://rules.example.com/team.txt",
+                      normalizedURL: "https://rules.example.com/team.txt",
+                      sourceEnabled: false, classification: .new, code: nil, existingName: nil),
+                .init(entryID: "2", index: 2, name: "EasyList China",
+                      url: "https://easylist-downloads.adblockplus.org/easylistchina.txt",
+                      resolvedName: "EasyList China",
+                      resolvedURL: "https://easylist-downloads.adblockplus.org/easylistchina.txt",
+                      normalizedURL: "https://easylist-downloads.adblockplus.org/easylistchina.txt",
+                      sourceEnabled: true, classification: .duplicateExisting,
+                      code: "duplicate-existing", existingName: "EasyList China"),
+                .init(entryID: "3", index: 3, name: "Company Rules Copy",
+                      url: "https://rules.example.com/rules.txt",
+                      resolvedName: "Company Rules Copy",
+                      resolvedURL: "https://rules.example.com/rules.txt",
+                      normalizedURL: "https://rules.example.com/rules.txt",
+                      sourceEnabled: true, classification: .duplicateInFile,
+                      code: "duplicate-in-file", existingName: nil),
+                .init(entryID: "4", index: 4, name: "Broken",
+                      url: "ftp://rules.example.com/bad.txt",
+                      resolvedName: "Broken", resolvedURL: nil, normalizedURL: nil,
+                      sourceEnabled: false, classification: .invalid,
+                      code: "invalid-url", existingName: nil),
+            ]
+            let preview = FilterListManifestCore.ManifestPreview(
+                planID: "manifest-preview", digest: "preview", baseRevision: 0,
+                createdAt: now, expiresAt: now.addingTimeInterval(600),
+                entries: entries, omittedLocalCount: 1)
+            let size = NSSize(width: max(420, width ?? 680), height: max(320, height ?? 580))
+            let hostView = NSHostingView(
+                rootView: AnyView(FilterManifestImportSheet(preview: preview) { _, _ in
+                    FilterListManifestCore.ManifestApplyOutcome(
+                        ok: true, applied: 0, enabled: 0, newIDs: [], enabledIDs: [],
+                        code: nil, error: nil)
+                })
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("filtermanifest-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "new": preview.newCount,
+                    "duplicateExisting": preview.duplicateExistingCount,
+                    "duplicateInFile": preview.duplicateInFileCount,
+                    "invalid": preview.invalidCount,
+                    "omittedLocal": preview.omittedLocalCount,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "agentpolicytransfer" {
+            // 站点工具策略迁移预览（v0.9.30 ②-1）：新增/冲突（放宽与收紧）/未知工具/非法 host 夹具。
+            let now = Date()
+            let entries: [ApprovalPolicyTransferCore.PlanEntry] = [
+                .init(entryID: "0", index: 0, toolName: "executeJS", host: "bank.example",
+                      classification: .new, selectable: true, defaultSelected: true,
+                      currentDecision: nil, incomingDecision: .deny, resultDecision: .deny,
+                      relaxesAllow: false, code: nil),
+                .init(entryID: "1", index: 1, toolName: "click", host: "docs.example",
+                      classification: .new, selectable: true, defaultSelected: false,
+                      currentDecision: nil, incomingDecision: .allow, resultDecision: .allow,
+                      relaxesAllow: true, code: nil),
+                .init(entryID: "2", index: 2, toolName: "executeJS", host: "shop.example",
+                      classification: .conflict, selectable: true, defaultSelected: false,
+                      currentDecision: .allow, incomingDecision: .deny, resultDecision: .deny,
+                      relaxesAllow: false, code: nil),
+                .init(entryID: "3", index: 3, toolName: "click", host: "mail.example",
+                      classification: .conflict, selectable: true, defaultSelected: false,
+                      currentDecision: .deny, incomingDecision: .allow, resultDecision: .allow,
+                      relaxesAllow: true, code: nil),
+                .init(entryID: "4", index: 4, toolName: "madeUpTool", host: "x.example",
+                      classification: .unknownTool, selectable: false, defaultSelected: false,
+                      currentDecision: nil, incomingDecision: nil, resultDecision: nil,
+                      relaxesAllow: false, code: "unknown-tool"),
+                .init(entryID: "5", index: 5, toolName: "click",
+                      host: "https://bad.example/path",
+                      classification: .invalidHost, selectable: false, defaultSelected: false,
+                      currentDecision: nil, incomingDecision: nil, resultDecision: nil,
+                      relaxesAllow: false, code: "invalid-host"),
+            ]
+            let preview = ApprovalPolicyTransferCore.Preview(
+                planID: "policy-preview", digest: "preview", baseRevision: 0,
+                createdAt: now, expiresAt: now.addingTimeInterval(600),
+                kind: .transfer, entries: entries)
+            let size = NSSize(width: max(420, width ?? 720), height: max(320, height ?? 600))
+            let hostView = NSHostingView(
+                rootView: AnyView(ApprovalPolicyTransferPreviewSheet(preview: preview) { _, _ in
+                    ApprovalPolicyTransferCore.ApplyOutcome(
+                        ok: true, applied: 0, changes: [], code: nil, error: nil)
+                })
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("agentpolicytransfer-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "new": preview.newCount, "conflict": preview.conflictCount,
+                    "unknownTool": preview.unknownToolCount, "invalidHost": preview.invalidHostCount,
+                    "relaxes": entries.filter(\.relaxesAllow).count,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videomixsnapshots" {
+            // 混音方案面板（v0.9.30 ⑤-1）：两方案 + 一未知版本 opaque 项夹具。
+            let voiceID = UUID()
+            let musicID = UUID()
+            let removedID = UUID()
+            let tracks: [TimelineCore.Track] = [
+                TimelineCore.Track(kind: .text, name: "文字"),
+                TimelineCore.Track(kind: .audio, name: "对白", muted: false,
+                                   solo: nil, gainDB: -3),
+                TimelineCore.Track(kind: .audio, name: "音乐", muted: false,
+                                   solo: nil, gainDB: 0),
+            ]
+            let first = VideoMixSnapshot(
+                name: "Dialogue Focus",
+                createdAt: Date().addingTimeInterval(-3600),
+                tracks: [
+                    VideoMixTrackState(trackID: voiceID, muted: false, solo: true, gainDB: 0),
+                    VideoMixTrackState(trackID: musicID, muted: true, solo: false, gainDB: -6),
+                ])
+            let second = VideoMixSnapshot(
+                name: "Music Focus",
+                createdAt: Date().addingTimeInterval(-120),
+                tracks: [
+                    VideoMixTrackState(trackID: voiceID, muted: true, solo: false, gainDB: -12),
+                    VideoMixTrackState(trackID: musicID, muted: false, solo: true, gainDB: 0),
+                    VideoMixTrackState(trackID: removedID, muted: false, solo: false, gainDB: 0),
+                ])
+            let opaque = JSONValue.object([
+                "schemaVersion": .number(2), "id": .string("future"),
+            ])
+            let collection = VideoMixSnapshotCollection(entries: [
+                .snapshot(first), .opaque(opaque), .snapshot(second),
+            ])
+            let project = TimelineCore.Project(tracks: tracks, mixSnapshots: collection)
+            let store = VideoEditorStore()
+            store.project = project
+            let size = NSSize(width: max(420, width ?? 640), height: max(320, height ?? 560))
+            let hostView = NSHostingView(
+                rootView: AnyView(VideoMixSnapshotsSheet(
+                    store: store,
+                    previewSnapshots: [first, second],
+                    previewIgnoredCount: 1,
+                    previewProject: project))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("videomixsnapshots-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "snapshots": 2, "ignoredCount": 1,
+                    "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imageobjectmatrix" {
+            // 图像对象保持矩阵（v0.9.34 I-03 补）：固定行，离屏直拍。
+            let size = NSSize(width: max(360, width ?? 460), height: max(220, height ?? 240))
+            let host = NSHostingView(
+                rootView: AnyView(ImageObjectMatrixFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageobjectmatrix_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imagetrim" {
+            // 透明边裁切预览面板（v0.9.30 ⑥-1）：注入 changed 预览夹具。
+            let space = CGColorSpace(name: CGColorSpace.sRGB)!
+            let ctx = CGContext(data: nil, width: 120, height: 90, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            let image = ctx?.makeImage() ?? ImageEditorRaster.transparent(
+                size: CGSize(width: 120, height: 90))!
+            let document = ImageEditorDocument(image: image, name: "Trim preview")
+            let crop = ImageAlphaBoundsCore.PixelRect(x: 10, y: 8, width: 100, height: 74)
+            let result = ImageAlphaBoundsCore.Result(
+                status: .changed, canvasWidth: 120, canvasHeight: 90,
+                scanRect: ImageAlphaBoundsCore.PixelRect(x: 0, y: 0, width: 120, height: 90),
+                contentRect: crop, suggestedCrop: crop, currentCrop: nil,
+                outputWidth: 100, outputHeight: 74, threshold: 0, padding: 0)
+            let store = ImageAlphaTrimStore(document: document, injectedPreview: result,
+                                            injectedRevision: document.revision)
+            let size = NSSize(width: max(420, width ?? 580), height: max(320, height ?? 500))
+            let hostView = NSHostingView(
+                rootView: AnyView(ImageAlphaTrimSheet(store: store))
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)
+            )
+            hostView.frame = NSRect(origin: .zero, size: size)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("imagetrim-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "status": "changed", "outputWidth": 100,
+                    "outputHeight": 74, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "downloadhistory" {
             // 下载记录小节（v0.8.79）：数据从 store 派生（body 里算），离屏可拍。
             let size = NSSize(width: max(420, width ?? 720), height: max(240, height ?? 600))
@@ -11697,6 +13374,88 @@ case ("GET", "/state"):
             return ["path": path, "sites": history.sites.count, "batches": history.batches.count,
                     "finished": history.finished, "failed": history.failed,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "researchbriefevidence" {
+            // 研究简报证据区（v0.9.34 W-05）：固定数据，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(420, height ?? 720))
+            let host = NSHostingView(
+                rootView: AnyView(ResearchBriefEvidenceFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_researchbriefevidence_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videoparity" {
+            let size = NSSize(width: max(520, width ?? 660), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(VideoParityFixtureView()
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videoparity_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "dppstudiovalidation" || name == "dppstudiopreview" {
+            // DPP Studio 只读校验/目标预览（v0.9.34 F-04）：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(420, width ?? 660), height: max(320, height ?? 480))
+            let host = NSHostingView(
+                rootView: AnyView(DPPStudioValidationFixtureView()
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_\(name)_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "dppstudio" {
             // DPP Studio 的下载规则表单（v0.8.79 批 3）：sheet 壳子要窗口，
@@ -11743,6 +13502,35 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "adapter": sample.name, "download": sample.download != nil,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "syncfailures" {
+            // 同步失败结构（v0.9.34 B-05）：固定 5 种 kind，数据 init 备好，离屏直拍。
+            let size = NSSize(width: max(360, width ?? 560), height: max(380, height ?? 520))
+            let rootView = AnyView(
+                SyncFailureFixtureView()
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height))
+            let host = NSHostingView(rootView: rootView)
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_syncfailures_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "syncchecklist" {
             // 接入引导 checklist（v0.7.23）：数据全在 syncStore 里、init 即载，
@@ -12008,6 +13796,7 @@ case ("GET", "/state"):
             "batchCandidateCount": approval.batchCandidateCount,
             "batchArgumentKeys": approval.batchArgumentKeys,
             "batchLimit": ApprovalBatchPattern.maxBatch,
+            "explanation": Self.approvalExplanationJSON(approval.explanation),
         ]
     }
 
@@ -13376,6 +15165,8 @@ case ("GET", "/state"):
             "syncing": store.isSyncing,
             "lastSyncAt": store.lastSyncAt.map { $0.timeIntervalSince1970 } ?? NSNull(),
             "lastError": store.lastError ?? "",
+            "failureCount": store.failureCount,
+            "lastConflictResolutionError": store.lastConflictResolutionError ?? "",
             "server": store.serverBaseURL,
             "syncKey": [
                 "has": store.hasSyncKey,
@@ -13405,10 +15196,13 @@ case ("GET", "/state"):
                     case .failed(let message): status = ["error": message]
                     case nil: status = [:]
                     }
+                    let failure = store.currentFailure(domain)
                     return (domain.rawValue, [
                         "enabled": store.isEnabled(domain),
                         "dirty": store.isDirty(domain),
                         "status": status,
+                        "failure": failure?.bridgeJSON() ?? NSNull(),
+                        "pendingDeletes": store.pendingTombstoneCounts[domain] ?? 0,
                     ])
                 }
             ),
@@ -13793,6 +15587,25 @@ case ("GET", "/state"):
         let preference = AppState.live?.aiPreference
         let stats = UsageStats.derive(from: store.conversations,
                                       price: { preference?.usagePrice(for: $0) })
+        // A-04：跨会话聚合已知/未定价拆分（与 AgentUsage 同一口径；含归档账本）。
+        var aggregate = AgentUsage()
+        var unpricedModelSet = Set<String>()
+        var unpricedCalls = 0
+        for conv in store.conversations {
+            let usage = AgentUsage.of(conv.messages, ledger: conv.compactedUsage,
+                                      price: { preference?.usagePrice(for: $0) })
+            aggregate.promptTokens += usage.promptTokens
+            aggregate.completionTokens += usage.completionTokens
+            aggregate.cachedPromptTokens += usage.cachedPromptTokens
+            aggregate.bypassTokens += usage.bypassTokens
+            if let known = usage.knownUSD { aggregate.knownUSD = (aggregate.knownUSD ?? 0) + known }
+            if usage.hasUnpriced {
+                aggregate.hasUnpriced = true
+                unpricedCalls += usage.unpricedCalls
+                unpricedModelSet.formUnion(usage.unpricedModels)
+            }
+        }
+        let aggregateSummary = AgentCostPresentationCore.summary(for: aggregate)
         var payload: [String: Any] = [
             "totalTokens": stats.totalTokens,
             "promptTokens": stats.promptTokens,
@@ -13802,6 +15615,10 @@ case ("GET", "/state"):
             "bypassTokens": stats.bypassTokens,
             "turns": stats.turns,
             "conversations": stats.conversations,
+            "costState": aggregateSummary.state.rawValue,
+            "knownUSD": aggregate.knownUSD as Any,
+            "unpricedCalls": unpricedCalls,
+            "unpricedModels": unpricedModelSet.sorted(),
             "peakDayTokens": stats.peakDayTokens,
             "longestConversationSeconds": (stats.longestConversation * 10).rounded() / 10,
             "currentStreak": stats.currentStreak,
@@ -13846,6 +15663,96 @@ case ("GET", "/state"):
         ]
     }
 
+    /// 冻结窗格诊断动作（v0.9.30 ⑦-1）：通过活动 Viewer 的闭包走真实的排序/
+    /// 筛选/编辑/保存状态路径；仅供自动化取证，不注册为 Agent 工具。
+    static func spreadsheetPanesAction(body: [String: Any]) -> [String: Any] {
+        guard let rawPath = Self.string(body, "path"), !rawPath.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath).standardizedFileURL
+        let sheetIndex = (body["sheet"] as? NSNumber)?.intValue
+            ?? Int((body["sheet"] as? String) ?? "") ?? 1
+        guard let model = SpreadsheetPaneRegistry.shared.model(path: url.path, sheet: sheetIndex) else {
+            return ["ok": false, "error": "viewer not open for this file and sheet"]
+        }
+        guard let action = Self.string(body, "action"), !action.isEmpty else {
+            return ["ok": false, "error": "action required"]
+        }
+        switch action {
+        case "sort":
+            let rawColumn = body["column"]
+            let column: Int?
+            if rawColumn == nil || rawColumn is NSNull {
+                column = nil
+            } else if let number = rawColumn as? NSNumber {
+                column = number.intValue
+            } else if let text = rawColumn as? String {
+                column = text.isEmpty ? nil : Int(text)
+            } else {
+                return ["ok": false, "error": "invalid column"]
+            }
+            let ascending = (body["ascending"] as? NSNumber)?.boolValue ?? true
+            guard model.diagnoseSort(column: column, ascending: ascending) else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action, "column": column.map { $0 as Any } ?? NSNull(),
+                    "ascending": ascending]
+        case "filter":
+            let text = Self.string(body, "text") ?? ""
+            guard model.diagnoseFilter(text) else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action, "text": text]
+        case "edit":
+            guard let row = (body["row"] as? NSNumber)?.intValue,
+                  let col = (body["col"] as? NSNumber)?.intValue else {
+                return ["ok": false, "error": "row and col required"]
+            }
+            let value = Self.string(body, "value") ?? ""
+            guard model.diagnoseCommitEdit(row: row, col: col, value: value) else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action, "row": row, "col": col]
+        case "save":
+            guard model.diagnoseSave() else {
+                return ["ok": false, "error": "viewer diagnostic handler unavailable"]
+            }
+            return ["ok": true, "action": action]
+        default:
+            return ["ok": false, "error": "unknown action: \(action)"]
+        }
+    }
+
+    /// 表格四区冻结窗格诊断（v0.9.30 ⑦-1）：读取活动 Viewer 的同一布局模型；
+    /// 可选注入视口/合成滚动偏移供 E2E 断言固定区几何与可见原始 CellRef。
+    static func spreadsheetPanes(path: String, sheetIndex: Int,
+                                 scrollX: Double?, scrollY: Double?,
+                                 viewportWidth: Double?, viewportHeight: Double?,
+                                 hitX: Double? = nil, hitY: Double? = nil,
+                                 liveScroll: Bool) -> [String: Any] {
+        guard !path.isEmpty else { return ["ok": false, "error": "path required"] }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        guard let model = SpreadsheetPaneRegistry.shared.model(path: url.path, sheet: sheetIndex) else {
+            return ["ok": false, "error": "viewer not open for this file and sheet",
+                    "path": url.path, "sheet": sheetIndex]
+        }
+        if liveScroll { model.clearDiagnosticScrollOverride() }
+        if let w = viewportWidth, let h = viewportHeight, w.isFinite, h.isFinite {
+            model.setViewport(.init(width: max(0, w), height: max(0, h)))
+        }
+        if let x = scrollX ?? scrollY, x.isFinite {
+            let nx = scrollX ?? model.scrollX
+            let ny = scrollY ?? model.scrollY
+            if nx.isFinite, ny.isFinite {
+                model.injectScroll(x: nx, y: ny)
+            }
+        }
+        return model.snapshot(hitX: hitX, hitY: hitY)
+    }
+
     /// 隐私面板权限规则的只读快照（v0.8.6）：读写分离惯例——查询用新实例
     /// 读盘即可；矩阵写路径走 UI。
     static func spreadsheetRead(path: String, sheetIndex: Int,
@@ -13870,11 +15777,31 @@ case ("GET", "/state"):
         }
         guard let sheet else { return ["error": "could not read table"] }
         let formulas = sheet.formulas.mapValues { $0.text }
+        let shared = sheet.formulas.values.filter(\.shared).count
+        let array = sheet.formulas.values.filter(\.array).count
+        let calc = sheet.calcSettings
+        let formulaSummary = SpreadsheetFormulaCore.summarize(
+            formulaCount: sheet.formulas.count, sharedCount: shared,
+            arrayCount: array, calc: calc)
         return ["ok": true, "name": sheet.name, "rows": sheet.rows,
                 "displayRows": sheet.displayRows ?? sheet.rows,
                 "hasDisplay": sheet.displayRows != nil,
                 "date1904": sheet.date1904,
-                "formulas": formulas]
+                "formulas": formulas,
+                "calcSettings": [
+                    "hasCalcPr": calc.hasCalcPr,
+                    "fullCalcOnLoad": calc.fullCalcOnLoad,
+                    "calcMode": calc.calcMode.map { $0 as Any } ?? NSNull(),
+                    "calcId": calc.calcId.map { $0 as Any } ?? NSNull(),
+                ],
+                "formulaSummary": [
+                    "formulaCount": formulaSummary.formulaCount,
+                    "sharedCount": formulaSummary.sharedCount,
+                    "arrayCount": formulaSummary.arrayCount,
+                    "cachedDisplayCount": formulaSummary.cachedDisplayCount,
+                    "status": formulaSummary.status.rawValue,
+                    "recalcOnOpen": formulaSummary.recalcOnOpen,
+                ]]
     }
 
     // MARK: - DOCX 内嵌图片（v0.9.19 ⑦-2）
@@ -14313,10 +16240,58 @@ case ("GET", "/state"):
             return ["error": "page (1-based), rects [[x,y,w,h]…] and output required"]
         }
         let doubles: [[Double]] = rects.map { row in row.compactMap { ($0 as? NSNumber)?.doubleValue } }
-        let count = model.redactRegions(pageIndex: page - 1, rects: doubles,
-                                        to: URL(fileURLWithPath: output))
-        guard let count else { return ["ok": false, "error": "redaction failed or refused"] }
-        return ["ok": true, "pages": count]
+        guard let outcome = model.redactRegionsVerified(
+            pageIndex: page - 1, rects: doubles,
+            to: URL(fileURLWithPath: output)) else {
+            return ["ok": false, "error": "redaction failed or refused"]
+        }
+        var payload: [String: Any] = [
+            "pages": outcome.pages,
+            "verification": outcome.verification.bridgeJSON,
+        ]
+        if outcome.verification.isVerified {
+            payload["ok"] = true
+            return payload
+        }
+        let codes = outcome.verification.issues.map(\.code.rawValue).joined(separator: ",")
+        payload["ok"] = false
+        payload["code"] = "redaction-unverified"
+        payload["error"] = "Redaction verification failed: \(codes)"
+        return payload
+    }
+
+    /// `POST /pdf/redaction/verify`：只读复核已有涂黑副本（v0.9.32 O-04）。
+    static func pdfRedactionVerify(_ body: [String: Any]) -> [String: Any] {
+        guard let sourceRaw = Self.string(body, "source"), !sourceRaw.isEmpty,
+              let outputRaw = Self.string(body, "output"), !outputRaw.isEmpty else {
+            return ["ok": false, "error": "source and output paths required"]
+        }
+        let source = URL(fileURLWithPath: (sourceRaw as NSString).expandingTildeInPath)
+        let output = URL(fileURLWithPath: (outputRaw as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: source.path),
+              FileManager.default.fileExists(atPath: output.path) else {
+            return ["ok": false, "error": "source or output file not found"]
+        }
+        var redacted = Set((body["redactedPages"] as? [Int] ?? []).map { $0 - 1 })
+        var rectsByPage: [Int: [CGRect]] = [:]
+        if let raw = body["rectsByPage"] as? [String: Any] {
+            for (key, value) in raw {
+                guard let page = Int(key), page >= 1, let rows = value as? [[Any]] else { continue }
+                let rects: [CGRect] = rows.compactMap { row in
+                    let numbers = row.compactMap { ($0 as? NSNumber)?.doubleValue }
+                    guard numbers.count >= 4 else { return nil }
+                    return CGRect(x: numbers[0], y: numbers[1],
+                                  width: numbers[2], height: numbers[3])
+                }
+                guard !rects.isEmpty else { continue }
+                rectsByPage[page - 1] = rects
+                if redacted.isEmpty { redacted.insert(page - 1) }
+            }
+        }
+        let report = PDFRedactionVerifier.verify(
+            source: source, output: output, redactedPages: redacted,
+            rectsByPage: rectsByPage)
+        return ["ok": true, "verification": report.bridgeJSON]
     }
 
     static func pdfWatermark(_ body: [String: Any]) throws -> [String: Any] {

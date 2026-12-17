@@ -126,23 +126,37 @@ struct BoardGallerySheet: View {
         alert.messageText = "导入社区模板"
         alert.informativeText = spec.importSummary
             + (current.blocks.isEmpty ? "" : "\n\n当前白板已有 \(current.blocks.count) 块。")
+        let mode: WhiteboardImportCore.Mode?
         if current.blocks.isEmpty {
             alert.addButton(withTitle: "导入")
             alert.addButton(withTitle: "取消")
-            guard alert.runModal() == .alertFirstButtonReturn else { return false }
-            store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: conversationID)
+            mode = alert.runModal() == .alertFirstButtonReturn ? .new : nil
         } else {
             alert.addButton(withTitle: "追加")
             alert.addButton(withTitle: "替换")
             alert.addButton(withTitle: "取消")
             let response = alert.runModal()
-            if response == .alertThirdButtonReturn { return false }
-            if response == .alertSecondButtonReturn {
-                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: conversationID)
+            if response == .alertThirdButtonReturn {
+                mode = nil
+            } else if response == .alertSecondButtonReturn {
+                mode = .replace
             } else {
-                store.append(spec.blocks, title: spec.title, conversationID: conversationID)
+                mode = .append
             }
         }
-        return true
+        guard let mode else { return false }
+        switch WhiteboardImportCore.apply(current: current, incoming: spec, mode: mode) {
+        case .success(let outcome):
+            store.set(outcome.board, conversationID: conversationID)
+            if outcome.commentsSkipped > 0 {
+                statusText = "已导入「\(spec.title)」（\(spec.blocks.count) 块，评论保留 \(outcome.commentsPreserved) 跳过 \(outcome.commentsSkipped)）✓"
+            } else {
+                statusText = "已导入「\(spec.title)」（\(spec.blocks.count) 块）✓"
+            }
+            return true
+        case .failure(let failure):
+            statusText = "导入失败：\(failure.message)"
+            return false
+        }
     }
 }

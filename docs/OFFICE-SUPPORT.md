@@ -1,8 +1,16 @@
-# 办公文件支持矩阵（v0.9.29；2026-12-16 补 DOCX 文本框编辑/域指令、Kindle MOBI/AZW3 与 OpenRaster）
+# 办公文件支持矩阵（v0.9.33；2026-12-17 补 Office 批量转换 manifest/取消/失败项补跑）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.33**：Office 文件夹批量转换（`POST /office/batch`）在 `Converted*/manifest.json` 记录逐项状态/错误码/尝试数（覆盖前留 `.bak`，源文件只读），新增 `POST /office/batch/retry` 仅补 `.failed` 项（新 job `retryOf` 原 job、复制 `traceID`，done 输出不重跑）、`GET /office/batch/manifest` 只读摘要，`POST /jobs/cancel` 支持协作取消保留已完成项；`officebatchdetail` 快照。
+>
+> **v0.9.32**：DOCX 段落/表格编辑器、PPTX 文字/批注编辑器在外部修改源文件后拒绝保存（`OfficeSourceVersionCore` 摘要快照；冲突 Sheet 支持 Reload from Disk / Save Copy / Cancel；桥可选 `expectedSha256`、成功回 `sourceSha256`，冲突不改源与旧 `.bak`）；PDF 涂黑副本导出后自动独立回读验证（页数/边界保持、被涂页无可选择文本、涂黑矩形暗覆盖/亮度、未涂页文字与批注保持；失败删除本次输出且源不变）并提供 `POST /pdf/redaction/verify` 只读复核与报告 Sheet；不宣称 PDF 文档级元数据/附件清除。
+>
+> **v0.9.31**：表格查看器新增公式状态 chip（`spreadsheet.formula.status`）：读取 workbook `<calcPr>`（`fullCalcOnLoad`/`calcMode`/`calcId`，缺失/损坏安全降级），汇总公式/共享公式/数组公式与缓存展示数，明确区分 `cachedOnly` / `recalcOnOpen` / `recalcManual` / `noFormulas`；保存仍只写 `fullCalcOnLoad="1"` 请求外部重算，不计算/不伪造缓存值；`GET /spreadsheet` 新增 `calcSettings`/`formulaSummary`（旧字段保留），离屏快照 `sheetformulastatus`。
+>
+> **v0.9.30**：XLSX 冻结窗格在查看器真正按原始坐标显示四区（固定行/列、独立行号栏、隐藏列过滤、结构行高/列宽、跨冻结边界合并只读降级；滚动/选择/编辑保存仍按原始 CellRef；R=0 首行随内容滚动且不参与排序/筛选，CSV/TSV 保留旧首行固定；冻结区超 50% 或单行/列超视口降级普通滚动并在放大后恢复，不改文件）；新增自动化诊断 `/spreadsheet/panes` 与离屏快照 `sheetfrozenpanes`。ImagePro 画布菜单/命令支持按源精度扫描透明边并预览/应用 `setCrop`（8/16 位、阈值/边距/全画布、保存重开与 OpenRaster 导出遵循同一裁切）。
+>
 > **v0.9.29**：DOCX 段落编辑改轻量 XML 标签扫描器，支持文本框（`w:txbxContent`）内纯文本段落就地编辑（保留首个 run 格式、不可插入/删除；外层 anchor/域/内容控件/修订/表格/图片仍只读），段落新增只读 `fieldInstruction`（`w:instrText` 拼接展示，≤200 字）与 `isTextBox`/`textBoxDepth`，桥 `/documents/docx/parts` 回显、查看器显示 `Text box` 与 `Field: …`，修订模式跳过文本框；`readDocument` 新增 Kindle `.mobi/.azw/.azw3`（Rust 原生 PalmDOC/KF8 未加密取文，回 title/author/format，DRM/HUFF 明确报错）与 ImagePro OpenRaster `.ora` 分层导入/导出（`stack.xml`、`data/*.png`、`mergedimage.png`，覆盖前 `.ora.bak`、zip 校验）。
 >
 > **v0.9.28**：PDF 对比新增**渲染级视觉对比**（UI 默认开启：A/B/并排/覆盖 + 透明度 + 差异框；
@@ -41,18 +49,21 @@
 
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
-| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本/视觉对比** v0.9.25/v0.9.28） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25；v0.9.28 visual）** |
+| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**；**与另一份 PDF 文本/视觉对比** v0.9.25/v0.9.28；**涂黑副本导出后自动回读验证与报告** v0.9.32） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）**；对比报告 → Markdown | readPdf / pdfPageScreenshot / mergePDFs / splitPDF / **comparePDFs（v0.9.25；v0.9.28 visual）** |
 | Word .docx/.doc | 文档查看器（textutil 保结构；**内嵌图片显示**，v0.9.19） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑 + 词句级粗体/斜体/下划线（v0.9.21 ⑦-2）**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域（只读显示 fieldInstruction）/外层 text box anchor/修订/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读；**内嵌图片可替换**（按文档顺序，输出新文件；同扩展名覆盖 media，异扩展名补 rel/Content-Type） | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
 | RTF / ODT / ODP / ODG / FODT / FODP / FODS / HTML / FB2 | 文档查看器（ODP/ODG/FODT/FODP/FODS/FB2 只走 readDocument） | 只读 | → pdf | readDocument（ODP/FODP 回 slideCount、FODS 回 sheets、FB2 回 sectionCount） |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
 | PowerPoint .pptx | 演示文稿查看器（标题/要点/备注/**批注** + **图片页/缩略图**，v0.9.15；v0.9.19 缩略图可点开预览；v0.9.27 批注区 + 新增/删除） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；**legacy 批注读写**（v0.9.27：`p:cmLst` + `commentAuthors.xml` + slide rels/Content_Types 最小补丁，`.pptx.bak`，现代 threaded 只读）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件）；**替换已有图片**（缩略图右键，共用 media 新增一份、只改本页 rel） | → md/txt/html/docx/rtf/pdf（含 Comments）；**.pptx 再导出保留图片** | readPresentation（含 comments/commentCount/commentsUnsupported；`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
 | Visio .vsdx/.vsdm | 不直接开（Agent 取文） | 只读（不碰 media/solutions/validation/vba） | — | readDocument（按 pages.xml 顺序抽 pageN.xml 的 Text；回 pageCount → Pages） |
-| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变；**合并单元格跨列渲染、文件列宽/行高、超链接可点**，v0.9.19） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv；**结构写回**（合并/拆分/列宽/行高/冻结/超链接，桥 `/documents/spreadsheet/structure`，新文件或原地 `.bak`，未编辑表逐字节保留） | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
-| 图片 png/jpg/heic/tiff/gif/psd/ora | 图片编辑器（裁剪/旋转/调色/标注/OCR；PSD 图层 8/16 位导入；OpenRaster `.ora` 分层导入 v0.9.29） | 编辑 + 历史 | → png/jpeg/heic/tiff（16 位文档支持 16-bit PNG/TIFF）；→ PSD（8 位或 16-bit depth，保留图层/蒙版/组）；→ OpenRaster `.ora`（stack.xml + PNG 图层 + mergedimage，`.ora.bak`、跳过调整层）；图片 → pdf | convertImage / ocrImage |
+| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变；**合并单元格跨列渲染、文件列宽/行高、超链接可点**，v0.9.19；**冻结窗格四区显示/原始 CellRef 编辑/隐藏列/跨界合并只读/超视口回退**，v0.9.30；**公式缓存/重算状态 chip：缓存值不冒充计算结果**，v0.9.31） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv；**结构写回**（合并/拆分/列宽/行高/冻结/超链接，桥 `/documents/spreadsheet/structure`，新文件或原地 `.bak`，未编辑表逐字节保留） | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
+| 图片 png/jpg/heic/tiff/gif/psd/ora | 图片编辑器（裁剪/旋转/调色/标注/OCR；PSD 图层 8/16 位导入；OpenRaster `.ora` 分层导入 v0.9.29；**透明边自动裁切 `trimAlpha` 预览/一步应用** v0.9.30） | 编辑 + 历史 | → png/jpeg/heic/tiff（16 位文档支持 16-bit PNG/TIFF）；→ PSD（8 位或 16-bit depth，保留图层/蒙版/组）；→ OpenRaster `.ora`（stack.xml + PNG 图层 + mergedimage，`.ora.bak`、跳过调整层、遵循 cropRect）；图片 → pdf | convertImage / ocrImage |
 | Kindle .mobi/.azw/.azw3 | 不直接开（Agent 取文；书架走 Calibre 路径） | 只读（无 DRM，仅未加密 PalmDOC/KF8 文本；HUFF/CDIC 明确报错） | — | readDocument（Rust 原生取文，回 title/author/format → Book 摘要；`document` 命令同样支持） |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |
 | JSON .json/.jsonl/.ndjson/.geojson | JSON 查看器（语法着色） | 格式化/压缩/键排序后保存（.bak） | → csv/xlsx/md/txt | formatJSON |
-| Markdown .md/.markdown | Markdown 工作台（预览/表格/代码块/大纲侧栏） | 可编辑，原子写 + `.md.bak` | → docx/rtf/html/pdf/txt（A4 分页） | writeFile / editFile（文本级） |
+| Markdown .md/.markdown | Markdown 工作台（预览/表格/代码块/大纲侧栏；v0.9.34 共享表格语义：转义 `\|`、行内代码内竖线、空单元格、对齐；无分隔行不再误判表格；行内代码内强调/链接不替换；围栏语言 class） | 可编辑，原子写 + `.md.bak` | → docx/rtf/html/pdf/txt（v0.9.34 显式源类型，不再用 `<h/<p/<ul` 子串猜 HTML；本地相对图片在文档目录内嵌为 data URI（单图 20MB/总量 64MB 上限，缺失/越界/超限给出 warning）；PDF 打印样式 `pre-wrap`/避切；A4 几何切片且分页边界披露；DOCX/RTF 结构受系统 textutil 能力边界） | writeFile / editFile（文本级）；导出经 `MarkdownExportCore`（显式源类型/资源嵌入/回读） |
+| 白板 `.board` / 面板白板 | 结构化有序块（mermaid/chart/note/table/image/flow/mindmap，≤60 块）、评论（≤200）、`desire-board/1`；v0.9.34 `.board` 导入保留评论/schema/块 UUID（追加保留原块与原评论，带走导入块绑定评论与整板评论；桥 `import` 报告 `commentsPreserved/commentsSkipped`） | 面板/桥编辑、Agent 工具（v0.9.34 `insert` 按 1-based index 插入并保留原块，越界/超限拒绝） | → HTML（可见板标题 + note Markdown + 共享表格解析；评论可选附录）、Markdown（表格规范序列化/图片 data URI；`includeComments` 追加 Comments 节）、PDF（整板栅格 A4 切片；v0.9.34 渲染错误/12k 高度截断显式 `complete=false/truncated`；`includeComments` 追加评论 note 块）、PPTX（文本/图片页；v0.9.34 共享表格解析、首 bullet 不再重复为标题）、PNG；`.board` 导出含评论 | 桥 `/whiteboard`（含 v0.9.34 `import`）、`/whiteboard/export`（png/pptx/html/markdown/pdf/board，`comments=1`）；面板导出 Include Comments 开关；`insert` 与桥等价 |
+
+**v0.9.34 办公产物边界**：Markdown DOCX/RTF 走系统 `textutil`——标题/正文/链接与本地图片的实际保留以回读结果为边界，缺失/超限资源在导出 warnings 可见（不静默丢图）；PDF 仍是 WebView 渲染 + A4 几何切片（非文本框/分页重排），长表/代码块可能跨页；白板 PDF 仍为栅格整板切片（不宣称可搜索文本），渲染错误/超 12,000pt 截断会显式标记；PPTX 白板仍为大纲文本/图片页（非完整表格样式）。
 
 **JSON 工作台**：查看器工具条可直接切换格式化 / 压缩 / 键排序 / 缩进档位；
 状态条显示字节数、行数、合法性；解析失败显示行号列号并在顶部告警条给出原因。

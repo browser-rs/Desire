@@ -246,6 +246,7 @@ enum BrowserCommand {
     case findNext, findPrevious, checkSpelling, addToReadingList, askAgentAboutPage
     case goBack, goForward
     case toggleTabOverview
+    case showTabLifecycle
     // 菜单补全三批：停止加载/查看源代码/动态菜单导航/容器标签。
     case stopLoading, viewSource
     case openURL(String)

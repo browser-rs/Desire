@@ -17,11 +17,23 @@ final class WorkflowStore: ObservableObject {
 
     private static let key = "desire.workflows"
     private static let runsKey = "desire.workflowRuns"
+    private static let pendingSecretCleanupKey = "desire.workflowWebhookPendingSecretCleanup"
     private static let maxSteps = 200
+    /// v0.9.30 ④-1：vault 中已删除/替换但尚未清掉的密钥引用（只存不透明 ref，
+    /// 不含密钥明文；启动/下次签名操作时重试，绝不影响监听恢复）。
+    private var pendingSecretCleanupRefs: Set<String> = []
 
     private init() {
         load()
         loadRuns()
+        pendingSecretCleanupRefs = Set(
+            AppPrefs.defaults.stringArray(forKey: Self.pendingSecretCleanupKey) ?? [])
+        if !pendingSecretCleanupRefs.isEmpty {
+            Task { @MainActor [weak self] in
+                _ = await AppSecretsVault.shared.ensureLoadedForUse()
+                self?.retryPendingSecretCleanup()
+            }
+        }
     }
 
     // MARK: - 录制
@@ -382,7 +394,7 @@ final class WorkflowStore: ObservableObject {
         return nil
     }
 
-    // MARK: - Webhook 触发（v0.9.29 ③-1）
+    // MARK: - Webhook 触发（v0.9.29 ③-1；v0.9.30 ④-1 签名/轮换）
 
     @discardableResult
     func setWebhook(workflowID: UUID, enabled: Bool) -> (ok: Bool, reason: String?) {
@@ -391,6 +403,10 @@ final class WorkflowStore: ObservableObject {
         }
         if enabled, let reason = WorkflowWebhookCore.preflightFailure(for: workflows[index]) {
             return (false, reason)
+        }
+        if enabled, workflows[index].webhook?.signingEnabled == true,
+           workflows[index].webhook?.secretRef == nil {
+            return (false, "configure a signing key before enabling this webhook")
         }
         var webhook = workflows[index].webhook
             ?? Workflow.Webhook(token: WorkflowWebhookCore.newToken(), enabled: false)
@@ -421,25 +437,35 @@ final class WorkflowStore: ObservableObject {
     }
 
     func delete(_ id: UUID) {
+        let secretRef = workflows.first(where: { $0.id == id })?.webhook?.secretRef
         workflows.removeAll { $0.id == id }
         // 删除工作流时一并清掉它的定时计划（否则会留下每次都失败的孤儿任务）与运行留痕。
         AgentScheduler.shared.removeWorkflowSchedule(id)
         clearRuns(for: id)
         save()
+        WebhookTriggerServer.shared.forgetWorkflow(id)
+        if let secretRef { attemptWorkflowSecretCleanup(secretRef) }
     }
 
     // MARK: - 备份
 
+    /// 备份恢复/批量导入：一律关闭监听、重新生成本机 token，剥离 secretRef，
+    /// 不让备份里的悬空引用或旧 token 直接变成可用入口（v0.9.30 ④-1）。
     func replaceAll(_ items: [Workflow]) {
-        workflows = items
+        let oldRefs = workflows.compactMap { $0.webhook?.secretRef }
+        workflows = items.map { WorkflowWebhookSigningCore.sanitizedForImport($0) }
         save()
+        let kept = Set(workflows.compactMap { $0.webhook?.secretRef })
+        WebhookTriggerServer.shared.forgetAllWorkflows()
+        for ref in oldRefs where !kept.contains(ref) { attemptWorkflowSecretCleanup(ref) }
     }
 
     @discardableResult
     func merge(_ items: [Workflow]) -> Int {
         var ids = Set(workflows.map(\.id))
         var added = 0
-        for workflow in items where !ids.contains(workflow.id) {
+        for workflow in items.map({ WorkflowWebhookSigningCore.sanitizedForImport($0) })
+        where !ids.contains(workflow.id) {
             workflows.append(workflow)
             ids.insert(workflow.id)
             added += 1
@@ -448,10 +474,254 @@ final class WorkflowStore: ObservableObject {
         return added
     }
 
+    // MARK: - Webhook 签名配置事务（v0.9.30 ④-1）
+
+    /// 只在前台/桥主动管理动作里 await vault 预读；路由验签只读内存快照，
+    /// 未加载/不可读一律 credentialsUnavailable（绝不阻塞主线程或降级 token-only）。
+    func webhookSigningAction(workflowID: UUID, action rawAction: String,
+                              secret rawSecret: String? = nil,
+                              requireTimestamp: Bool? = nil,
+                              graceHours: Int? = nil) async -> WorkflowWebhookSigningResult {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }) else {
+            return .failure("workflow not found")
+        }
+        let action = rawAction.lowercased()
+        switch action {
+        case "disable":
+            let original = workflows[index]
+            var working = original
+            guard var webhook = working.webhook else {
+                return .success(generatedSecret: false, previousSecretCleared: false)
+            }
+            webhook.signingEnabled = false
+            webhook.requireTimestamp = nil
+            webhook.previousSecretExpiresAt = nil
+            working.webhook = webhook
+            working.updatedAt = Date()
+            workflows[index] = working
+            guard persistWorkflows() else {
+                workflows[index] = original
+                return .failure("could not update webhook")
+            }
+            return .success(generatedSecret: false, previousSecretCleared: false)
+
+        case "retire":
+            let original = workflows[index]
+            var working = original
+            guard var webhook = working.webhook else {
+                return .success(generatedSecret: false, previousSecretCleared: true)
+            }
+            // 先清元数据到期：内存校验快照立即不再接受旧密钥，再清 vault previous。
+            webhook.previousSecretExpiresAt = nil
+            if working.webhook != webhook {
+                working.webhook = webhook
+                working.updatedAt = Date()
+                workflows[index] = working
+                guard persistWorkflows() else {
+                    workflows[index] = original
+                    return .failure("could not update webhook")
+                }
+            }
+            if let ref = webhook.secretRef {
+                _ = await AppSecretsVault.shared.ensureLoadedForUse()
+                if AppSecretsVault.shared.workflowWebhookSecret(ref: ref) != nil,
+                   !AppSecretsVault.shared.clearWorkflowWebhookPrevious(ref: ref) {
+                    return .failure("credentials unavailable")
+                }
+            }
+            return .success(generatedSecret: false, previousSecretCleared: true)
+
+        case "enable", "rotate", "set":
+            break
+        default:
+            return .failure("action must be enable|disable|rotate|retire|set")
+        }
+
+        _ = await AppSecretsVault.shared.ensureLoadedForUse()
+        guard AppSecretsVault.shared.isLoaded, !AppSecretsVault.shared.isLoading,
+              AppSecretsVault.shared.isWritable else {
+            return .failure("credentials unavailable")
+        }
+        retryPendingSecretCleanup()
+        let keys = AppSecretsVault.shared.workflowWebhookKeysSnapshot()
+        let original = workflows[index]
+        var working = original
+        var webhook = working.webhook
+            ?? Workflow.Webhook(token: WorkflowWebhookCore.newToken(), enabled: false)
+        let oldRefRaw = webhook.secretRef
+        let oldRef = oldRefRaw.flatMap { WorkflowWebhookSigningCore.normalizedSecretRef($0) }
+        let oldRecord = oldRef.flatMap { AppSecretsVault.shared.workflowWebhookSecret(ref: $0) }
+        let wasSigned = webhook.signingEnabled == true
+
+        switch action {
+        case "enable":
+            if wasSigned {
+                let snapshot = WorkflowWebhookSigningCore.status(for: webhook, keys: keys,
+                                                                  now: Date())
+                guard snapshot.secretState == "current" else {
+                    return .failure("credentials unavailable")
+                }
+                webhook.requireTimestamp = requireTimestamp ?? (webhook.requireTimestamp ?? true)
+                working.webhook = webhook
+                working.updatedAt = Date()
+                workflows[index] = working
+                guard persistWorkflows() else {
+                    workflows[index] = original
+                    return .failure("could not update webhook")
+                }
+                return .success(generatedSecret: false, previousSecretCleared: false)
+            }
+            let existingCurrent = oldRef.flatMap { ref -> String? in
+                guard let record = AppSecretsVault.shared.workflowWebhookSecret(ref: ref),
+                      let normalized = WebhookSignatureCore.normalizedSecret(record.current) else {
+                    return nil
+                }
+                return normalized
+            }
+            if existingCurrent != nil, let ref = oldRef {
+                webhook.secretRef = ref
+                webhook.signingEnabled = true
+                webhook.requireTimestamp = requireTimestamp ?? true
+                webhook.previousSecretExpiresAt = nil
+                working.webhook = webhook
+                working.updatedAt = Date()
+                workflows[index] = working
+                guard persistWorkflows() else {
+                    workflows[index] = original
+                    return .failure("could not update webhook")
+                }
+                return .success(generatedSecret: false, previousSecretCleared: false)
+            }
+            let ref = oldRef ?? WorkflowWebhookSigningCore.newSecretRef()
+            let newSecret = WebhookSignatureCore.newSecret()
+            let newRecord = WorkflowWebhookSecret(current: newSecret)
+            guard AppSecretsVault.shared.saveWorkflowWebhookSecret(ref: ref, record: newRecord) else {
+                return .failure("credentials unavailable")
+            }
+            webhook.secretRef = ref
+            webhook.signingEnabled = true
+            webhook.requireTimestamp = requireTimestamp ?? true
+            webhook.previousSecretExpiresAt = nil
+            working.webhook = webhook
+            working.updatedAt = Date()
+            workflows[index] = working
+            guard persistWorkflows() else {
+                workflows[index] = original
+                restoreVaultRecord(ref: ref, oldRefRaw: oldRefRaw, oldRecord: oldRecord)
+                return .failure("could not update webhook")
+            }
+            return .success(revealSecret: newSecret, generatedSecret: true,
+                            previousSecretCleared: false)
+
+        case "set":
+            guard let rawSecret,
+                  let normalized = WebhookSignatureCore.normalizedSecret(rawSecret) else {
+                return .failure("invalid secret (32-128 hex chars)")
+            }
+            let ref = oldRef ?? WorkflowWebhookSigningCore.newSecretRef()
+            let now = Date()
+            let keepPrevious = oldRecord != nil && oldRef == ref
+                && (webhook.previousSecretExpiresAt.map { $0 >= now } ?? false)
+            let newRecord = WorkflowWebhookSecret(
+                current: normalized,
+                previous: keepPrevious ? oldRecord?.previous : nil,
+                previousExpiresAt: keepPrevious ? oldRecord?.previousExpiresAt : nil)
+            guard AppSecretsVault.shared.saveWorkflowWebhookSecret(ref: ref, record: newRecord) else {
+                return .failure("credentials unavailable")
+            }
+            webhook.secretRef = ref
+            webhook.signingEnabled = true
+            webhook.requireTimestamp = requireTimestamp
+                ?? (wasSigned ? (webhook.requireTimestamp ?? true) : true)
+            webhook.previousSecretExpiresAt = keepPrevious
+                ? webhook.previousSecretExpiresAt : nil
+            working.webhook = webhook
+            working.updatedAt = Date()
+            workflows[index] = working
+            guard persistWorkflows() else {
+                workflows[index] = original
+                restoreVaultRecord(ref: ref, oldRefRaw: oldRefRaw, oldRecord: oldRecord)
+                return .failure("could not update webhook")
+            }
+            return .success(generatedSecret: false, previousSecretCleared: false)
+
+        case "rotate":
+            let grace = WorkflowWebhookSigningCore.clampedGraceHours(graceHours)
+            let ref = oldRef ?? WorkflowWebhookSigningCore.newSecretRef()
+            let now = Date()
+            let oldCurrent = oldRecord.flatMap { WebhookSignatureCore.normalizedSecret($0.current) }
+            let previousExpiry: Date? = grace > 0 && oldCurrent != nil
+                ? now.addingTimeInterval(Double(grace) * 3600) : nil
+            let newSecret = WebhookSignatureCore.newSecret()
+            let newRecord = WorkflowWebhookSecret(
+                current: newSecret,
+                previous: previousExpiry == nil ? nil : oldCurrent,
+                previousExpiresAt: previousExpiry)
+            guard AppSecretsVault.shared.saveWorkflowWebhookSecret(ref: ref, record: newRecord) else {
+                return .failure("credentials unavailable")
+            }
+            webhook.secretRef = ref
+            if let requireTimestamp { webhook.requireTimestamp = requireTimestamp }
+            webhook.previousSecretExpiresAt = previousExpiry
+            working.webhook = webhook
+            working.updatedAt = Date()
+            workflows[index] = working
+            guard persistWorkflows() else {
+                workflows[index] = original
+                restoreVaultRecord(ref: ref, oldRefRaw: oldRefRaw, oldRecord: oldRecord)
+                return .failure("could not update webhook")
+            }
+            return .success(revealSecret: newSecret, graceHours: grace,
+                            generatedSecret: true, previousSecretCleared: false)
+
+        default:
+            return .failure("action must be enable|disable|rotate|retire|set")
+        }
+    }
+
+    private func restoreVaultRecord(ref: String, oldRefRaw: String?,
+                                    oldRecord: WorkflowWebhookSecret?) {
+        let oldNormalized = oldRefRaw.flatMap { WorkflowWebhookSigningCore.normalizedSecretRef($0) }
+        if oldNormalized == ref {
+            _ = AppSecretsVault.shared.saveWorkflowWebhookSecret(ref: ref, record: oldRecord)
+        } else {
+            _ = AppSecretsVault.shared.saveWorkflowWebhookSecret(ref: ref, record: nil)
+        }
+    }
+
+    private func attemptWorkflowSecretCleanup(_ ref: String) {
+        guard !ref.isEmpty else { return }
+        if AppSecretsVault.shared.isLoaded, AppSecretsVault.shared.isWritable,
+           AppSecretsVault.shared.saveWorkflowWebhookSecret(ref: ref, record: nil) {
+            if pendingSecretCleanupRefs.remove(ref) != nil {
+                AppPrefs.defaults.set(Array(pendingSecretCleanupRefs).sorted(),
+                                      forKey: Self.pendingSecretCleanupKey)
+            }
+            return
+        }
+        pendingSecretCleanupRefs.insert(ref)
+        AppPrefs.defaults.set(Array(pendingSecretCleanupRefs).sorted(),
+                              forKey: Self.pendingSecretCleanupKey)
+    }
+
+    func retryPendingSecretCleanup() {
+        guard !pendingSecretCleanupRefs.isEmpty,
+              AppSecretsVault.shared.isLoaded, AppSecretsVault.shared.isWritable else { return }
+        for ref in pendingSecretCleanupRefs {
+            if AppSecretsVault.shared.saveWorkflowWebhookSecret(ref: ref, record: nil) {
+                pendingSecretCleanupRefs.remove(ref)
+            }
+        }
+        AppPrefs.defaults.set(Array(pendingSecretCleanupRefs).sorted(),
+                              forKey: Self.pendingSecretCleanupKey)
+    }
+
     // MARK: - 运行记录（v0.9.25 ③-1）
 
     /// 记录一次运行；同时清理过期的失败截图（每工作流保留最近 10 张）。
     func recordRun(_ run: WorkflowRunRecord) {
+        var run = run
+        if run.traceID == nil { run.traceID = run.id }
         runs.append(run)
         if runs.count > WorkflowAssertCore.globalHistoryCap {
             runs = WorkflowAssertCore.trimmedRuns(runs)
@@ -508,6 +778,11 @@ final class WorkflowStore: ObservableObject {
     }
 
     private func save() {
+        _ = persistWorkflows()
+    }
+
+    @discardableResult
+    private func persistWorkflows() -> Bool {
         // 编辑后不再满足无人值守预检（敏感步骤/敏感输入/跨标签）的已启用
         // webhook 自动降级关闭（保留 token，便于改回后重新启用）。
         for index in workflows.indices where workflows[index].webhook?.enabled == true {
@@ -515,8 +790,35 @@ final class WorkflowStore: ObservableObject {
                 workflows[index].webhook?.enabled = false
             }
         }
-        guard let data = try? JSONEncoder().encode(workflows) else { return }
+        guard let data = try? JSONEncoder().encode(workflows) else { return false }
         AppPrefs.defaults.set(data, forKey: Self.key)
         WebhookTriggerServer.shared.reload()
+        return true
+    }
+}
+
+/// v0.9.30 ④-1：工作流签名配置动作结果。明文只在首次生成/轮换时通过
+/// `revealSecret` 返回一次给主动调用方展示；普通状态只给短指纹。
+nonisolated struct WorkflowWebhookSigningResult: Equatable, Sendable {
+    let ok: Bool
+    let reason: String?
+    let revealSecret: String?
+    let graceHours: Int?
+    let generatedSecret: Bool
+    let previousSecretCleared: Bool
+
+    static func success(revealSecret: String? = nil, graceHours: Int? = nil,
+                        generatedSecret: Bool,
+                        previousSecretCleared: Bool) -> WorkflowWebhookSigningResult {
+        WorkflowWebhookSigningResult(ok: true, reason: nil, revealSecret: revealSecret,
+                                     graceHours: graceHours,
+                                     generatedSecret: generatedSecret,
+                                     previousSecretCleared: previousSecretCleared)
+    }
+
+    static func failure(_ reason: String) -> WorkflowWebhookSigningResult {
+        WorkflowWebhookSigningResult(ok: false, reason: reason, revealSecret: nil,
+                                     graceHours: nil, generatedSecret: false,
+                                     previousSecretCleared: false)
     }
 }

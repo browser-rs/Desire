@@ -607,6 +607,64 @@ nonisolated enum TimelineCore {
             Track(kind: .video, name: "主视频"),
             Track(kind: .audio, name: "音频 1"),
         ]
+        /// 项目内轨道混音方案（v0.9.30 ⑤-1）：nil = 旧工程/无方案；封装保留
+        /// 未知/损坏条目的 opaque 内容，编码时原位写回。
+        var mixSnapshots: VideoMixSnapshotCollection? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case title, sources, markers, canvas, loudnessTarget, multicam, tracks, mixSnapshots
+        }
+
+        init(title: String = "未命名工程",
+             sources: [SourceRef]? = nil,
+             markers: [Marker] = [],
+             canvas: Canvas? = nil,
+             loudnessTarget: Double? = nil,
+             multicam: MulticamCore.Group? = nil,
+             tracks: [TimelineCore.Track] = [
+                 Track(kind: .text, name: "文字"),
+                 Track(kind: .video, name: "主视频"),
+                 Track(kind: .audio, name: "音频 1"),
+             ],
+             mixSnapshots: VideoMixSnapshotCollection? = nil) {
+            self.title = title
+            self.sources = sources
+            self.markers = markers
+            self.canvas = canvas
+            self.loudnessTarget = loudnessTarget
+            self.multicam = multicam
+            self.tracks = tracks
+            self.mixSnapshots = mixSnapshots
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            title = try c.decodeIfPresent(String.self, forKey: .title) ?? "未命名工程"
+            sources = try c.decodeIfPresent([SourceRef].self, forKey: .sources)
+            markers = try c.decodeIfPresent([Marker].self, forKey: .markers) ?? []
+            canvas = try c.decodeIfPresent(Canvas.self, forKey: .canvas)
+            loudnessTarget = try c.decodeIfPresent(Double.self, forKey: .loudnessTarget)
+            multicam = try c.decodeIfPresent(MulticamCore.Group.self, forKey: .multicam)
+            tracks = try c.decodeIfPresent([TimelineCore.Track].self, forKey: .tracks) ?? [
+                Track(kind: .text, name: "文字"),
+                Track(kind: .video, name: "主视频"),
+                Track(kind: .audio, name: "音频 1"),
+            ]
+            mixSnapshots = try c.decodeIfPresent(VideoMixSnapshotCollection.self,
+                                                 forKey: .mixSnapshots)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(title, forKey: .title)
+            try c.encodeIfPresent(sources, forKey: .sources)
+            try c.encode(markers, forKey: .markers)
+            try c.encodeIfPresent(canvas, forKey: .canvas)
+            try c.encodeIfPresent(loudnessTarget, forKey: .loudnessTarget)
+            try c.encodeIfPresent(multicam, forKey: .multicam)
+            try c.encode(tracks, forKey: .tracks)
+            try c.encodeIfPresent(mixSnapshots, forKey: .mixSnapshots)
+        }
     }
 
     // MARK: - 构图（v0.8.90）

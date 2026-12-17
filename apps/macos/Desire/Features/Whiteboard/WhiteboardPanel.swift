@@ -121,6 +121,8 @@ struct WhiteboardPanelView: View {
     @State private var commentTargetBlockID: UUID?
     /// 社区模板 sheet（v0.7.24）。
     @State private var showsGallery = false
+    /// 导出是否附带评论（v0.9.34 O-06 补）：默认关，保持旧导出兼容。
+    @State private var includeCommentsInExport = false
 
     private var conversationKey: String? { session.conversationId?.uuidString }
     private var liveBoard: WhiteboardSpec { store.board(for: conversationKey) }
@@ -471,6 +473,14 @@ struct WhiteboardPanelView: View {
                 .help("导出单文件 HTML（离线可读的分享页）")
             CapsuleButton(systemName: "doc.plaintext", action: { exportMarkdown() })
                 .help("导出 Markdown")
+            Toggle(isOn: $includeCommentsInExport) {
+                Text(String(localized: "Include Comments"))
+                    .font(.system(size: 10))
+            }
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .accessibilityIdentifier("whiteboard.export.includeComments")
+            .help(String(localized: "Include comments in HTML / Markdown / PDF exports"))
             CapsuleButton(systemName: "square.and.arrow.down.on.square", action: { importBoardFile() })
                 .help("导入 .board（追加块）")
             CapsuleButton(systemName: "trash", action: { store.clear(conversationID: session.conversationId?.uuidString) })
@@ -498,7 +508,8 @@ struct WhiteboardPanelView: View {
     /// 双击可读；mermaid/chart 呈现源码，image 内联显示。
     private func exportHTMLViewer() {
         let spec = store.board(for: session.conversationId?.uuidString)
-        let html = WhiteboardHTMLExport.document(for: spec)
+        let html = WhiteboardHTMLExport.document(for: spec,
+                                                 includeComments: includeCommentsInExport)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.html]
         panel.nameFieldStringValue = "(\(spec.title)).html".replacingOccurrences(of: "/", with: "-")
@@ -511,7 +522,7 @@ struct WhiteboardPanelView: View {
     /// 导出 Markdown（白板内容可贴进任何 Markdown 工具）。
     private func exportMarkdown() {
         let spec = store.board(for: session.conversationId?.uuidString)
-        let text = spec.markdownExport()
+        let text = spec.markdownExport(includeComments: includeCommentsInExport)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.text]
         panel.nameFieldStringValue = "(\(spec.title)).md".replacingOccurrences(of: "/", with: "-")
@@ -549,20 +560,16 @@ struct WhiteboardPanelView: View {
               let data = try? Data(contentsOf: url) else { return }
 
         let spec: WhiteboardSpec
-        do {
-            spec = try JSONDecoder().decode(WhiteboardSpec.self, from: data)
-        } catch {
-            // 解码失败时区分「版本过新」与「文件无效」——前者给升级指引。
-            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let v = obj["schemaVersion"] as? String, v != WhiteboardSpec.boardSchemaVersion {
-                importStatus = "schema \(v) 过新——请升级 Desire 后重试"
-            } else {
+        switch WhiteboardImportCore.decode(data) {
+        case .success(let decoded):
+            spec = decoded
+        case .failure(let failure):
+            switch failure {
+            case .unsupportedSchema(let version):
+                importStatus = "schema \(version) 过新——请升级 Desire 后重试"
+            default:
                 importStatus = "不是有效的 .board 文件"
             }
-            return
-        }
-        if let v = spec.schemaVersion, v != WhiteboardSpec.boardSchemaVersion {
-            importStatus = "schema \(v) 过新——请升级 Desire 后重试"
             return
         }
 
@@ -572,24 +579,39 @@ struct WhiteboardPanelView: View {
         alert.messageText = "导入白板"
         alert.informativeText = spec.importSummary
             + (current.blocks.isEmpty ? "" : "\n\n当前白板已有 \(current.blocks.count) 块。")
+        let mode: WhiteboardImportCore.Mode?
         if current.blocks.isEmpty {
             alert.addButton(withTitle: "导入")
             alert.addButton(withTitle: "取消")
-            if alert.runModal() != .alertFirstButtonReturn { return }
-            store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: id)
+            mode = alert.runModal() == .alertFirstButtonReturn ? .new : nil
         } else {
             alert.addButton(withTitle: "追加")
             alert.addButton(withTitle: "替换")
             alert.addButton(withTitle: "取消")
             let response = alert.runModal()
-            if response == .alertThirdButtonReturn { return }
-            if response == .alertSecondButtonReturn {
-                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: id)
+            if response == .alertThirdButtonReturn {
+                mode = nil
+            } else if response == .alertSecondButtonReturn {
+                mode = .replace
             } else {
-                store.append(spec.blocks, title: spec.title, conversationID: id)
+                mode = .append
             }
         }
-        importStatus = "已导入 \(spec.blocks.count) 块 ✓"
+        guard let mode else { return }
+        let outcome: WhiteboardImportCore.Outcome
+        switch WhiteboardImportCore.apply(current: current, incoming: spec, mode: mode) {
+        case .success(let result):
+            outcome = result
+        case .failure(let failure):
+            importStatus = "导入失败：\(failure.message)"
+            return
+        }
+        store.set(outcome.board, conversationID: id)
+        if outcome.commentsSkipped > 0 {
+            importStatus = "已导入 \(spec.blocks.count) 块，评论保留 \(outcome.commentsPreserved) 跳过 \(outcome.commentsSkipped) ✓"
+        } else {
+            importStatus = "已导入 \(spec.blocks.count) 块 ✓"
+        }
     }
 
     /// 把当前白板窗口内容快照成 PNG 存到下载目录。
@@ -600,13 +622,21 @@ struct WhiteboardPanelView: View {
         exportStatus = "正在导出 PDF…"
         Task { @MainActor in
             do {
-                let result = try await WhiteboardPDFExport.pdfData(
-                    board: store.board(for: session.conversationId?.uuidString))
+                let result = try await WhiteboardPDFExport.pdfResult(
+                    board: store.board(for: session.conversationId?.uuidString),
+                    includeComments: includeCommentsInExport)
                 let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
                 let url = StorageRoot.requiredDownloadsDirectory
                     .appendingPathComponent("白板-\(stamp).pdf")
                 try result.data.write(to: url)
-                exportStatus = "已存到下载目录 ✓（\(result.pages) 页）"
+                if result.complete {
+                    exportStatus = "已存到下载目录 ✓（\(result.pages) 页）"
+                } else {
+                    var notes: [String] = []
+                    if result.truncated { notes.append("内容超长已截断（12,000pt 上限）") }
+                    if !result.warnings.isEmpty { notes.append("\(result.warnings.count) 个块渲染失败") }
+                    exportStatus = "已导出但可能不完整（\(result.pages) 页）：" + notes.joined(separator: "；")
+                }
             } catch {
                 exportStatus = "导出失败：\(error.localizedDescription)"
             }

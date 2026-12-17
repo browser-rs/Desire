@@ -1375,3 +1375,175 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 启用DPP可显式声明opsBodyEditor=codemirror5和opsTitleRequired=false，支持真CM5 Markdown与仅正文对象；native继续textarea/contenteditable纯文本。填后150ms重核身份/唯一目标/值/本地绑定，识别受控异步重置与hydration替换。测试发现隐藏CM输入被native误报成功，已排除CM5/CM6/Monaco内部输入。
 - 五份未验证现场模板覆盖V2EX主题、知乎文章/回答、掘金CM5文章/短内容，不含发布动作，不入已验证画廊。官方文档核实范围与失败取证见OPERATIONS-OTHER-PLATFORMS.md；不以库兼容性替代线上DOM验证。
 - Debug构建通过（原actor警告，未clean/Release）；新定向 **40/40（8秒）**，真实CM5.65.16 MIT发行版与来源/哈希保留；异步改动后的会话回归33/33（6秒），后续隐藏输入修复在新定向覆盖。DPP一致性13包、路由/工具/约定/实例寻址通过；真实偏好不变，实例与假端点收尾。真实平台L3/L4、附件/格式与服务器保存未验证。
+## v0.9.30 增补（2026-12-16）
+
+**主题「输入有约束 · 迁移可审阅 · 编辑可复用」**（旗舰 ③-1 类型化参数 + ④-1 Webhook 签名）。
+七项全部在 `feat/v0.9.30` 落地、各自提交并通过定向验收；**已发版**（2026-12-16，tag `v0.9.30` →
+`1e235233` / 构建 671，本地双架构稳定签名；闸门回执 `f2eb19cd`，见文末发版补记）。实际数字与构建记录见
+`docs/ROADMAP-0.9.30-PLAN.md` §10「实际记录」与文末发版记录。
+
+- **③-1 工作流 2.5 类型化参数（`17f747f7`）**：`Workflow.Input` 新增 Optional `type/choices/minimum/maximum`
+  并手写 Codable；`WorkflowInputsCore` 统一声明校验、类型默认与规范化（number 严格语法/范围比较不重写、
+  bool true/false、enum 精确、URL http/https 且禁 userinfo；敏感默认禁止保存）；表单类型控件/枚举 Picker/
+  布尔三态与步骤编辑完整接线；手动、`/workflow/run`、离屏/定时、工作流 Webhook 与任务共用 resolver，
+  类型化 Webhook number 要求 JSON 字符串（避免 NSNumber 丢精度）并报 `numeric-input-requires-string`，
+  失败 400 返回 `error`+`errors` 行且不回显值/零导航。**经验**：`raw is Bool` / `NSNumber` 的 0/1 在 JSON
+  桥里会被误当 boolean，命令参数解析需用 `CFBooleanGetTypeID()`（同版 C1 gain 命令也踩到并修复）；
+  错误行的 `inputName`/字段稳定比拼接文案更适合夹具。
+- **④-1 工作流 Webhook 签名/防重放/轮换（`8ee24f43`）**：`WorkflowWebhookSecret` 独立 vault 记录
+  current/previous/到期；`WorkflowWebhookCore` 状态真值表与 HMAC-SHA256 `timestamp.rawBody` 验签，
+  独立 `WorkflowReplayGuard`（与任务防重放隔离）、401 通用体、429 `Retry-After:1`、503
+  credentialsUnavailable 绝不降级 token-only；enable/rotate/retire/set 失败补偿与待清引用持久化；
+  Sheet 三区（监听/凭据/示例）、一次性密钥展示、指纹/宽限/停用确认；导出/复制剥离 secretRef/token 并禁用；
+  `workflow-hook-signing` 40/40，任务侧 `webhook-trigger` 14/14、`webhook-replay` 25/25、
+  `webhook-signature` 20/20 回归。**经验**：重放守卫必须在 202 接受后登记，否则忙碌 429 的重试会被误判重放；
+  状态查询可包含带 token 的 URL 但不可有 `token` 字段（夹具断言按精确字段）；连续 accepted 请求要等运行
+  结束再测 429。
+- **①-1 过滤订阅清单迁移（`6e167da2`）**：`FilterListManifestCore` 手写容错解码、URL 规范化去重
+  （scheme/host 小写、默认端口/去 fragment、保留 path/query）、四类分类与计划摘要；Store 10 分钟内存
+  计划（revision/摘要/过期 stale-plan 409）、`enableImported` 只启用新增源、事务标记
+  `filters/manifest-import-tx.json` + crash recovery、导出只含 URL 来源并报 `omittedLocalCount`；
+  Settings 两个 Sheet + 桥 `GET/POST /filters/manifest` + `filtermanifest` 快照；`filter-list-manifest`
+  24/24，`filter-lists-custom` 18/18 回归。**经验**：`JSONSerialization` 写对象里的标量同样要
+  `.fragmentsAllowed`；重复/无效/已有原因分类要在 Core 固定，apply 不信任调用方列表而重算。
+- **②-1 站点工具策略迁移（`e1b13b53`）**：`ApprovalPolicyTransferCore` 只导出/迁移 host 非空 allow/deny，
+  严格 host 解析（拒 scheme/port/path/userinfo/通配/全点/IP 越界），预览分类 new/conflict/unchanged/
+  unknown-tool/invalid-host/duplicate/shared；allow 必须显式 `selectedAllowEntryIDs`，apply 重新按计划
+  校验摘要/revision；`ApprovalPolicy/last-transfer-backup.json` 目录 0700/文件 0600 写前备份，restore 仅
+  回退 before/after 键并保留后来新建规则，删除备份失败回滚并返回 `backup-delete-failed`；能力页入口/
+  桥 `POST /approvals/policy/transfer`/`agentpolicytransfer` 快照；`agent-policy-transfer` 23/23、
+  `agent-site-policy` 12/12 回归。**经验**：策略测试要断言全局与 forceConfirm/DPP deny 不变，同时通过
+  resolver 观测 allow/deny 生效；未知工具与非法条目整批拒绝不部分写。
+- **⑤-1 VideoPro 混音快照（`3db9edd5`）**：`Project.mixSnapshots` Optional + `VideoMixSnapshotCollection`
+  自定义 unkeyed 编解码：合法 v1 进 `VideoMixSnapshot`（二进/有限 gain 校验、false/0 归 nil），未知/坏版本
+  原位 `opaque(JSONValue)` 保留并在编码时写回；`VideoMixSnapshotCore` 保存/更新/重命名/删除/应用按轨道
+  UUID 匹配，缺轨计数、新轨保持现值、无变化不新增 undo、一次 commit 一步 undo；ui「Mix Snapshots…」、
+  `video/edit action=mixsnapshot`、`videomixsnapshots` 快照；`video-mix-snapshots` 22/22，
+  `video-audio-mixer` 30/30 回归。**经验**：JSON 桥的 `gainDB: 0` 也要按 CFBoolean 类型判断（0 曾被
+  `raw is Bool` 拒绝）；opaque 未知条目的夹具测试应解析保存 JSON 而不是搜带空格字面串。
+- **⑥-1 ImagePro 透明边裁切（`ab824557`）**：`ImageAlphaBoundsCore` 源精度 RGBA8/RGBA16 内容判定
+  (`alpha*255 > threshold*maxAlpha`)、padding 相交 clamp、半开区间内容 rect、结果状态
+  changed/unchanged/noContent；`ImageAlphaTrimStore` 后台 512×512 tile 扫描（每 tile ≤2MB、150ms 去抖、
+  取消/代数/文档 revision 重试、100MP 拒绝、动图拒绝）；`setCrop` 一次 undo 不迁移对象；Sheet 阈值/边距/
+  全画布/尺寸摘要与预览；OpenRaster 导出写 stack/层裁剪尺寸，同时修复 `ImageTransforms.cropped` 的
+  Y 翻转假设（`CGImage.cropping(to:)` 实测左上原点）及导出 cropRect 不一致；`image-alpha-trim` 27/27，
+  `image-crop` 14/14、`image-ora` 21/21 回归。**经验**：裁剪像素断言发现旧 helper 反向翻转；ORA 层名称
+  来自原文件名（夹具别硬编码 "Base"），隐藏层/偏移场景要选真正被覆盖的像素检查。
+- **⑦-1 XLSX 冻结窗格实际显示（`a3fb2229`）**：`SpreadsheetPaneLayoutCore`（Foundation-only 进 harness）
+  四区 topLeft/top/left/main、原始 R/C、独立行号栏 34pt、隐藏列过滤、结构行高/列宽、前缀和+二分可见区、
+  跨冻结边界合并只读降级、超 50%/单行超视口 `frozen-layout-fallback`；Viewer 接入四区渲染与统一
+  原始 CellRef 编辑/命中，R=0 XLSX 首行随内容滚动且不参与排序/筛选（独立排序菜单），CSV/TSV 保留
+  固定首行；降级横幅 + 恢复设置入口，放大自动恢复；诊断桥 `GET /spreadsheet/panes` +
+  `POST /spreadsheet/panes/action` 注入视口/滚动、hitTest、真实排序/筛选/编辑/保存；离屏快照
+  `sheetfrozenpanes`；`sheet-frozen-panes` 31/31，`spreadsheet-writeback` 27/27、`spreadsheet-format`
+  9/9、`xlsx-structure` 17/17、`xlsx-large-sheet` 13/13 回归。**经验**：列宽 `<col min>` 是 1 基，
+  `loadColumnWidths` 旧实现直接当 0 基导致首列丢宽度、滚动范围被算小；异步 load 期间切换文件可能把旧
+  大表回灌新查看器，`SelectedTabContent` 必须 `.id(sheetURL)` 重建 Viewer；闭包诊断动作要随 layout
+  rebuild 重新捕获当前 `fileURL`；R=0 无匹配时首行占位不应把空态判成有数据；视口高/宽夹取需在测试里
+  按内容尺寸算，否则尝试滚动会被自然 clamp。
+- **构建/闸门**：harness 7954/0（新增 Core 测试 + 静态闸门/本地化 8188 键/What's New 0.9.30 均通过）；
+  Debug clean build 0 警告、Release 构建（arm64，前次 clean 后全量）0 警告；发版闸门 `f2eb19cd`（Release
+  增量构建零警告 + smoke 48/48）与本地双架构 Release 0 警告签名上传已在发版补记记录。
+  额外清理 `fix(v0.9.30): clear new-code compiler warnings`（`1fe9ba37`）处理 PrivacySettings 默认参数、
+  trim tuple/enum 警告、capture self 与无用变量。**环境口径**：`workflow-edit` 默认前台实例跑出
+  「全程没有占住前台」预期失败，`--no-activate` 下 15/15；其余相关回归全过。
+- **已知边界（本版不宣称）**：冻结窗格只接现有 Structure 的冻结行/列、隐藏列、列宽/行高/合并/超链接，
+  Core 支持隐藏行但现有 OOXML 结构模型尚不暴露；冻结视图降级不改 XML；R=0 行为变化已在 UI 状态条和
+  三语文案说明。无 Rust 改动、无新同步域、无新 Agent 工具（`/spreadsheet/panes*` 仅自动化诊断）。
+
+### v0.9.30 发版补记（2026-12-16）
+
+- 用户明确说「发」。`feat/v0.9.30` ff 合入 main 后，在 main（`42ca102c`）跑 `scripts/release-gates.sh 0.9.30`：
+  回执提交 `f2eb19cd`（`releaseBuild=passed` 增量 Release 零警告、`smoke=passed` 48/48；其余默认 skipped）。
+- `scripts/release.sh 0.9.30` 从 main 建 `release/v0.9.30`，冻结提交 `1e235233`（版本 0.9.30 / 构建 671，
+  CHANGELOG 冻结、website zh/en/llms/sitemap 同步），推 release 分支；脚本内 harness 7954/0、What's New、
+  本地化/约定/路由静态门与 `check-rust.sh`（fmt/clippy/test）全过。`release-local.sh` 用稳定证书
+  `Desire Local Signing`（root `f72cd37e...`）完成 arm64/x86_64 Release 构建（均 0 警告）、签名、打包、
+  上传与回验：arm64 70,684,382 B（`895ae9de...`）、x86_64 73,994,949 B（`abd16542...`）、`SHASUMS256.txt`
+  195 B、`rollout.json` 35 B；tag `v0.9.30` → `1e2352330ea27502dfafe1676523d23469f905b8`，Release
+  https://github.com/browser-rs/Desire/releases/tag/v0.9.30 。差量包未构建（可选）。
+- 发版后 `release/v0.9.30` ff 合回 main 并推送到 origin；`git fetch` 取回本地 tag。冻结偏好清理与用户
+  `aiActiveProfileID` 核对正常。**经验**：`release-gates.sh` 的 Release 增量构建与 `release-local.sh` 的
+  双架构全新 DerivedData 编译都会在 16GB 机器上耗时较长（本次 arm64 ~12 分钟、x86_64 约 13 分钟），
+  期间不要并发跑会抢占构建/实例的测试；发版脚本各阶段幂等，可 `--from` 续跑。
+
+
+## v0.9.31 增补（2026-12-16）
+
+**主题「解释得清 · 等得明白 · 恢复得住」**（P0：A-01 权限决定解释 + F-02 工作流失败分类；P1：W-02 未知副作用恢复 + B-02 下载恢复状态 + O-02 XLSX 公式缓存/重算诚实）。
+五项全部在 `feat/v0.9.31` 落地、各自提交、定向验收通过；**实施完成待发版**（用户尚未说「发」，未运行发版闸门、未签名/打包）。实际数字与五维证据见 `docs/ROADMAP-0.9.31-PLAN.md` §10.1。
+
+- **A-01 权限决定解释（`555721e6`）**：`ApprovalDecisionCore`（`Outcome`/稳定 `ReasonCode`/`Explanation` 规范化去重排序 + 未知码容错解码）进 harness；真实 `AgentSessionStore.gate` 分支把站点/全局规则与 allow/deny、forceConfirm、访问档、污点、hook、购买/破坏性守卫、恢复/批量、DPP、自动编辑、白名单等执行时快照传给 `explanation`；`ApprovalHistoryEntry`/`PendingToolApproval`/`PendingApprovalSnapshot` Optional 字段手写 Codable 兼容旧记录；`ToolApprovalBar`、恢复条、能力页历史显示本地化原因与"旧记录未保存依据"；桥 `/approvals/history`、`/agent/approvals`、`/approvals/simulate` 同源，快照 `approvalreasons`；`approval-explain` 13/13。**经验**：`defaultAsk` 需在存在 `dangerousRisk` 时同样追加；敏感测试断言只检查 `explanation` 字段，不能扫整份含 `argumentsSummary` 的响应；旧历史 `explanation=nil` 不得用当前策略重建。
+- **F-02 工作流失败分类（`b465db4e`）**：`WorkflowFailureCore` 九类失败码与 `pageActionAttempted/outcomeKnown/retryable`；断言失败判断需先于目标缺失（否则 `assert: selector-exists` 被误分 `target-not-found`）；click/input/select 脚本改 `querySelectorAll` + 可见过滤，多匹配返回 `ambiguous-target` 不点击；`performStepWithRetry` 只在 `retryable && !pageActionAttempted` 继续；`WorkflowRunStep` Optional 字段兼容旧历史；运行结果/历史本地化失败说明与 AX ids；`/workflow/run`、`/workflow/runs`、离线/定时/Webhook 同源；快照 `workflowfailure`；`workflow-failure` 12/12，workflow-params/assert/flow/webhook/vars 回归通过。**经验**：筛选/测试中导航到同 URL 不重载时计数器不清零，需显式重置；多处序列化（手动/离线 run）都要同步字段，别只补一处。
+- **W-02 未知副作用恢复指引（`81997b20`）**：`UnknownRecoveryCore` 从 ledger + checkpoints 生成脱敏 unknown/started 条目（含合成缺 ledger 的调度 checkpoint），`completed/retry/cancel` 原子写 ledger/checkpoint 与 resolvedBy/resolvedAt 审计，非法/未知/已解决零写；`SideEffectLedgerEntry` Optional 解决字段兼容旧账本；`ResidentJobStore.resolveUnknown` 持久化；`/resident/status`、`/resident/away-summary` 增脱敏 `unknownSideEffects`，新增 `POST /resident/unknown/resolve` 与 DEBUG `POST /resident/unknown/simulate`；JobsPanel「Unknown side effects — check before retrying」区与按钮 AX ids；快照 `residentunknown`；`resident-unknown-recovery` 13/13。**经验**：不要只依赖真实运行会话造 unknown fixture（还要合成 checkpoint 缺 ledger），也不能在审计/桥/快照里放参数原文或秘密。
+- **B-02 下载恢复状态说明（`e5c842e3`）**：`DownloadRecoveryCore` 派生阶段与 `keepsPartialBytes/resumableAfterRestart/canResume`，`DownloadPanel.statusLine` 与 `/downloads` 字段同源（AX `downloads.recovery.<id>`）；`restartFromSource` 与 URLSession `resumeAction`/`attachURLSessionTask` 保持同一下载 ID，`pendingResumeIDs` 公开不可变且 remove/cancel 清空；Rust 下载引擎在无显式 proxy 时对本机回环 URL 直连（hyper-util 的 macOS 系统代理读取忽略 ExceptionsList，系统代理指向未监听端口时本机下载全部 connect 失败）；`download-recovery` 14/14，`download-resume` 8/8、`download-queue` 7/7 + 跨重启 8/8、`download-validator` 5/5、`spreadsheet-writeback` 27/27 回归通过。**经验**：URLSession 行此前没有 `resumeAction`，立即暂停→恢复会卡住；挂起/断点阶段必须真实接线；E2E 用 `/sidecar/override` 临时禁用 sidecar 覆盖 URLSession 路径后必须恢复原路径并校验。
+- **O-02 XLSX 公式缓存/重算状态诚实（`cd4c0e90`）**：`SpreadsheetFormulaCore` 容错解析 `<calcPr>` 并汇总公式/共享/数组/缓存展示数与 `cachedOnly/recalcOnOpen/recalcManual/noFormulas`（manual 优先），`SpreadsheetReader.Sheet` 加 `calcSettings`；查看器状态 chip（`spreadsheet.formula.status`）与缓存说明、保存成功同步 `fullCalcOnLoad=true`、不计算/伪造缓存值；`/spreadsheet` 增 `calcSettings/formulaSummary` 保留旧字段；快照 `sheetformulastatus`；`xlsx-formula-status` 13/13、`spreadsheet-writeback` 27/27 回归通过。**经验**：`calcPr` 缺失/单引号/属性和属性乱序都要容错；切文件后异步加载需重置每表状态。
+- **验证/流程记录**：`tests/run.sh` **8001/0**（本地化 8268 键三语齐全、What's New 37 条最新 0.9.31、约定 1563 文件零违规、桥路由检查通过）；定向 `approval-explain` 13/13、`workflow-failure` 12/12、`resident-unknown-recovery` 13/13、`download-recovery` 14/14、`xlsx-formula-status` 13/13；回归 `download-validator` 5/5、`download-resume` 8/8、`download-queue` 7/7 + 跨重启 8/8、`spreadsheet-writeback` 27/27；Rust `fmt`/`clippy -D warnings`/`test -p desire-ext-download` 11/11；改动后 Debug 构建通过且日志无 warning/error。**尚未发版**：等用户明确说「发」后走 `release-gates.sh 0.9.31` + `release.sh 0.9.31`（本地稳定签名双架构），`check-rust.sh` 全工作区门在发版时执行。
+- **已知边界（本版不宣称）**：A-01 只读解释，不改变 gate 优先级/不扩权；F-02 旧历史缺字段按 Core 重算仅展示，可能已派发动作的失败不会自动重试；W-02 `cancel` 只停止后续/不再恢复，不承诺撤销已发生的外部副作用；B-02 恢复字段均派生不改历史编码，Rust 引擎仅对无显式代理的回环地址直连；O-02 永不本地计算公式，只展示缓存值与重算设置。无新 Agent 工具、无新同步域、不触碰安装版/不重开沙箱。
+
+
+### v0.9.31 发版记录（2026-12-17）
+
+- 用户明确说「发」。`origin/main` 经 `gh api`/SSH `ls-remote` 核对 `5381c4c8`；`feat/v0.9.31` ff 合入 main `a91a1a5d`；`scripts/release-gates.sh 0.9.31` 回执提交 `f2414e4b`（Release 增量构建零警告 + 冒烟 **48/48**；harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.31` 建 `release/v0.9.31`，冻结提交 `a37d4652`（版本 0.9.31 / 构建 **672**，website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8001/0**、`scripts/check-rust.sh` 全过、What's New/本地化/路由/回执校验通过。`release-local.sh` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）构建双架构 Release（各 0 警告）、签名、打包、上传并回验：
+  - arm64 `Desire-v0.9.31-macos-arm64.zip` 70,855,972 B SHA-256 `174a77fea6a513f7629684d5e9a77ed70e5d94a87328ae9b72dcf58781426127`
+  - x86_64 `Desire-v0.9.31-macos-x86_64.zip` 74,174,606 B SHA-256 `11fce291eb8dce781dfd834124ca97362ba0a6cf38b9893e848fb60e26a22d94`
+  - `SHASUMS256.txt` 195 B SHA-256 `b11b1704ebb746d4a0daf90307ee83a6217ced1f2ab82aa00e62eb186815ffcc`；`rollout.json` 35 B SHA-256 `1cea5c76c024979c1ae1db6af3865c9ab09d610ccab6f7ef1a5ddab2d279bab7`
+  - 远端 digest 与本地一致，解包/版本/架构/签名校验通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）；tag `v0.9.31` → `a37d4652`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.31
+- `release/v0.9.31` 已 ff 合回 main 并推送；发版回填已更新规划稿/路线图/候补池与本文件。**经验**：16GB 机器本地双架构 Release 构建约 33 分钟，期间不要并发跑构建/测试；release 分支隔离后 main 只带回冻结版本/CHANGELOG/website。
+
+## v0.9.32 增补（2026-12-17）
+
+**主题「改得安全 · 留得完整 · 说得明白」**（P0：V-02 预览取消生命周期 + O-03 DOCX/PPTX 源版本冲突；P1：O-04 PDF 涂黑自动验证 + I-02 PSD/ORA 导出降级摘要 + B-03 隐私作用域矩阵/WebApp 接线）。
+五项全部在 `feat/v0.9.32` 落地、各自提交、定向验收通过；**实施完成待发版**（用户尚未说「发」）。实际数字与边界见 `docs/ROADMAP-0.9.32-PLAN.md` §16.1。
+
+- **V-02 预览取消生命周期（`ed0a7835`）**：`VideoPreviewLifecycleCore` 票据/取消/取代/旧快照/释放计数；`rebuildPreview` 每 await 后校验、最终同一主 actor 同步提交（无 await 插在检查与替换 item 之间），`lastPreviewSources` 应用时才更新；`/video/state`/`/videopro/diag` 暴露 `previewLifecycle`，DEBUG `POST /video/preview/hold` 门闩；`video-preview-lifecycle` 16/16，video 回归通过。**经验**：同步提交点必须在最后一个 await 后、替换 item+seek 之前；徽标 `VideoPreviewStatusBadge` 复用离屏快照。
+- **O-03 源文件版本冲突（`559236af`）**：`OfficeSourceVersionCore`/`IO` 流式摘要与 `OfficeSourceSnapshot` 临时副本，冲突 Sheet Reload/Save Copy/Cancel 接入三个编辑 Sheet；桥端点可选 `expectedSha256`、成功回 `sourceSha256`；冲突不碰源与旧 `.bak`；`office-source-conflict` 17/17。**经验**：同 mtime/size 替换必须靠摘要；冲突另存必须基于打开快照而不是当前外部版本；`SourceState` 类型在 IO 中需用类型别名暴露给内部签名（private typealias 会触发结果类型访问级错误）。范围边界：DocxRevisionPanel/PPTXCropSheet 仅桥守护。
+- **O-04 PDF 涂黑验证（`97f9a099`）**：`PDFRedactionVerifyCore` + PDFKit 独立回读/暗采样；修 `PDFSecurity` 栅格页 `NSImage(cgImage:size:)` 用显示点数而不是 2x 像素尺寸（否则输出页被裁成白页/2x 页面），保留 2x 像素分辨率；失败删除输出并源不动；`/pdf/redaction/verify`、报告 Sheet、快照；`pdf-redaction-verify` 16/16。**经验**：验证采样要独立于写入对象；输出页 bounds 必须与原页点数一致；`PDFPage(image:)` 的逻辑尺寸决定页面缩放，不能只 `setBounds`。
+- **I-02 PSD/ORA 降级摘要（`06441be6`）**：`ImageExportIntegrityCore` 稳定 NoticeCode/计数/桥 JSON；PSD/ORA result 增 notices，ORA 在 warning 产生点同步记 code；Session 报告 + 仅 hasLoss 弹 `ImageExportReportSheet`；桥统一 `exportReport` 保留旧字段；`image-export-integrity` 16/16。**经验**：不要从 warning 文本解析 code，就地记录结构化码；报告不含图层名/路径。
+- **B-03 隐私作用域（`9b5e6fee`）**：`PrivacyScopeCore` 35 行矩阵 + `/privacy/scope` + Settings Sheet/快照；`WebAppWindowView` 接 `applyPrivacySettingsStore` + `registerWebView`；扩展/离屏显式 notApplied；`privacy-scope` 18/18，cookie/webapp/extension 回归通过。**经验**：WebRTC JS 脚本挂在已创建配置上，关闭限制后既有 WebApp 窗口需关闭重开才恢复；说明文案与矩阵按真实行为（新窗口/新标签）修正，不宣称重载即时撤销。
+- **验证/流程记录**：harness 最终 **8044/0**（本地化 8355 键三语齐全、What's New 38 条最新 0.9.32、约定零违规、桥路由检查通过）；Debug 构建 0 告警；相关回归全过；**未发版**，等用户说「发」后走 `release-gates.sh 0.9.32` + `release.sh 0.9.32`。
+
+### v0.9.32 发版记录（2026-12-17）
+
+- 用户明确说「发」。`feat/v0.9.32` ff 合入 `main`（`fa67859f`）；`scripts/release-gates.sh 0.9.32` 在 `main` 运行并提交回执 `da03b030`（Release 增量构建零警告 + 发版冒烟 **48/48**；harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.32` 从 `main` 创建并推送 `release/v0.9.32`，冻结提交 **`7483fe63`**（版本 0.9.32 / 构建号 **673**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8044/0**（本地化 8355 键、What's New 38 条最新 0.9.32、约定 1575 文件零违规、桥路由文档检查通过）、`check-rust.sh`（fmt/clippy/test）全过、What's New/回执校验通过。
+- `scripts/release-local.sh 0.9.32` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）完成双架构 Release 构建（各 0 警告）、签名、打包、上传与回验：arm64 `Desire-v0.9.32-macos-arm64.zip` **71,111,837 B** SHA-256 `80d338224d553d92662122c4244c59496d548d0f3ee86f01b5ef36aada50e21b`；x86_64 `Desire-v0.9.32-macos-x86_64.zip` **74,464,865 B** SHA-256 `b679fa271de1ea0a96f947475dd99205ad9a873a14e49a5a5baf6bb94f1ca294`；`SHASUMS256.txt` 195 B SHA-256 `bf583f0d27044398344072882359847eeeaf6dddf09e927b930582c3c8ac749a`；`rollout.json` 35 B SHA-256 `c4856895c5d8aeb1cc2025d73f5768971b882a13eac9f2d53eca5a0b5cc3a795`。远端资产 digest 与本地校验三方一致；解包后两架构版本/构建/架构/签名验证通过；无 Rosetta 跳过 x86_64 sidecar 执行握手；差量包未构建（可选）。tag `v0.9.32` → `7483fe63`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.32 。
+- 发版后 `release/v0.9.32` 已 ff 合回 `main` 并推送（`origin/main` = `7483fe63`），本地/远端 tag 已核对；回填更新 `ROADMAP-0.9.32-PLAN.md` §16.2、`ROADMAP.md`、`ROADMAP-BACKLOG.md` 与本文件。**经验**：16GB 机器本地双架构 Release 构建约半小时量级（arm64 ~12 分、x86_64 ~13 分 + 签名/上传/验），构建期间不改仓库/不切分支/不并发测试；发版后先验远端 tag/assets digest，再 ff 合回 main 并回填。
+
+## v0.9.33 增补（2026-12-17）
+
+**主题「追得到因 · 补得上缺 · 续得下去」**（P0 旗舰 W-03；P1 B-01/A-02/F-03/V-04/I-05/W-06）。七主题七项全部在 `feat/v0.9.33` 落地、各自提交、定向验收通过；**实施完成待发版**（用户尚未说「发」）。实际数字、偏差与验收见 `docs/ROADMAP-0.9.33-PLAN.md` §14。
+
+- **B-01 标签生命周期（`452a620b`）**：`TabLifecycleCore` 状态真值表/计数守恒/只读无 WebView 创建；`TabManager.lifecycleReport` 只用非创建属性；`GET /tabs/lifecycle`、`TabOverviewView` 胶囊 + Window「Tab Lifecycle…」+ `TabLifecycleSheet`（激活等待标签）；`tablifecycle` 快照；`tab-lifecycle` 19/19；`tab-restore-safety` 12/12、`tab-restore-forward` 16/16。**经验**：挂起空白新标签即使 `savedState` 存在也应判 `waitingNewTab`，不能因为有保存状态就报 `waitingActivation`。
+- **A-02 记忆来源追溯（`bf317aba`）**：`MemoryProvenanceCore` Origin/Activation/ScopeMove 归一化；`MemoryFact` Optional `origin`/`sourceConversationID` 手写兼容；抽取/工具/显式写入带 origin，旧 `source` 保留；`MemoryProvenanceView` 显示档案/作用域/来源/激活并打开原会话；`MemoryScopeCorrectionSheet` 只允许 global/当前 host，二次确认、invalid/unchanged 拒绝、不自动升 global/不跨档案；`GET /memory` 增 provenance/`summaryRefs` 保留 `summaries`；`memory-provenance` 14/14；`memory-scope` 9/9、`memory-profile` 20/20。**经验**：不要用 `source` 标题猜会话/来源；scope 纠正必须明确用户选择并二次确认。
+- **F-03 DPP 健康原因（`1107a064`）**：`DPPAdapterHealthCore` 分类 `site-layout/login-required/page-error/legacy-unknown`；只有 `site-layout` 计入 3/8 自动停用，登录墙/页面错误记录原因/计数/指引但不误停用；`DPPAdapterStore.Health` Optional `lastFailureKind/failureKinds/autoDisabledAt` 自定义 Codable 兼容旧记录；`collectPage` 区分空态/登录墙/执行失败；`DPPAdapterHealthBadge`、`/dpp/adapters` 字段、DEBUG `kind`、`dppadapterhealth` 快照；`dpp-adapter-health` 13/13、`dpp-recovery` 9/9。**经验**：`collectPage` 的报告点要覆盖单路径/分页/无限滚动所有出口，避免旧行为在分支里漏记；未知 kind 回落 site-layout。
+- **W-03 运行关联 Trace（`ba7b762c`，P0）**：`RunTraceCore` 状态真值表 + 显式边图 + 缺引用 missing + 64 节点截断 + refs 白名单过滤；`RunTraceService` 只读组装现有 Store/checkpoint/UnknownRecovery；`RunTraceSheet` 三入口（JobDetail `jobs.trace`、任务历史 `task.run.trace.<id>`、工作流历史 `workflow.run.trace.<id>`）与 Job 详情嵌套；`GET /trace` 四选一 UUID、`invalid-query`/`not-found`；四类记录 Optional `traceID` 传播（定时触发→链/工作流/后台 agent→链步骤/重试复制）；列表行带 traceID；`runtrace` 快照；`run-trace` 27/27；回归 `job-chain` 58/58+E82、`task-run-history` 13/13、`task-triggers` 31/31（锁屏跳过 3 项）、`workflow-failure` 12/12、`resident-unknown-recovery` 13/13。**经验**：Trace 只按共享 traceID + 显式 `startedJobIDs`/`retryOf`/产物/审批/未知恢复边连接；旧 nil 以查询对象自身为根且不反向拉入父链；`coalesced` 未知副作用与 checkpoint 不要重复造确认节点；retry job 要在服务层挂回触发 run，否则会成为额外 root。
+- **V-04 VideoPro 导出诊断/校验/重试（`20d82225`）**：`VideoExportDiagnosisCore` 阶段/失败码/指引/回读问题和容差（默认 max(0.35, 2 帧)）；`VideoExportAttempt` 统一管线：空时间线/缺失源/目标冲突预检→同目录隐藏临时文件（**保留原扩展名** `.partial.<ext>`，否则 AVURLAsset 回读报不可读）→`AVURLAsset` 回读校验→原子落盘，不覆盖既有文件；直接导出/预设/队列/分段共用；`VideoExportQueue` 失败项 `retry` 新 job(retryOf/traceID)、done 段不重跑；`VideoExportFailureView` + `exportReport` + 结构化 `exportQueue`（保留旧 `queue`/`export`）；DEBUG `/diag/video-export/hold`；`videoexportfailure` 快照；`video-export-diagnosis` 19/19；`video-alpha-export`/`video-frame-export`/`video-mix-snapshots`/`video-preview-lifecycle` 回归通过。**经验**：临时文件保留扩展名是回读兼容前提；目标冲突要在预检和 move 前双检；队列取消测试要等编码完成进入 hold（progress≈1）再取消，避免撞上引擎取消路径时序；`video-pro` 全量 201/202 的唯一失败为代理删除后预览回退原片（未改动代理/预览路径，属存量/环境观察）。
+- **I-05 ImagePro 批量修图 manifest/取消/补跑（`77241814`）**：`ImageBatchEditManifestCore` 路径/计划/状态/校验/回读规则；`ImageBatchEditStore` 重写：`Edited/manifest.json` 初始+逐项原子更新前 `.bak`、失败清理本次目标、写后独立解码回读尺寸/格式/alpha、源只读；`JobControl.cancel` 分支；`retryFailed` 只补 failed（复用 manifest operation/额外 Optional `adjustJSON` 存非敏感参数，retryOf/traceID）；`POST /image/batch-edit/retry`、`GET /image/batch-edit/manifest`、JobDetail 摘要/Retry、`imagebatchdetail` 快照、DEBUG hold（含 `next:true` 预挂/`clear`）；`image-batch-retry` 20/20；`image-crop`、`image-alpha-trim`、`image-ora` 回归通过。**经验**：E2E 启动后再设置 hold 有竞争，调试门闩支持 `next:true` 才能在首项后确定性挂起；`imagepro --section tools --allow-inactive` 39/40 唯一失败为合成事件裁剪框拖拽（无前台依赖环境）。
+- **W-06 Office 批量转换 manifest/取消/补跑（`6e378570`）**：`OfficeBatchManifestCore`；`OfficeBatchStore` 重写 `Converted*/manifest.json`+`.bak`、逐项转换/失败清理目标/输出大小回读、源只读、取消当前项完成后保留成果/剩余 cancelled；`JobControl.cancel` 分支；`retryFailed` 只补 failed、复用 format/recursive；`POST /office/batch/retry`、`GET /office/batch/manifest`、JobDetail/快照、DEBUG `/diag/office-batch/hold`（`next`/`clear`）；`office-batch-retry` 18/18；`office-source-conflict` 17/17；`job-chain` 核心链/E82 通过（测试期望已允许 officeBatch 输出目录新增 `manifest.json`/`.bak`）。**经验**：既有 job-chain 对 officeBatch 输出目录只列 `hello.pdf` 的断言需随 manifest 预期更新；Queue/Office manifest 共享恢复不变式但各自小 Core/Store，不抽平台。
+- **验证/流程记录**：最终 `tests/run.sh` **8119/0**（本地化三语、What's New 最新 0.9.33、约定/路由/定向登记静态闸门、纯逻辑单测含七项 Core）；七项定向 `tab-lifecycle` 19/19、`memory-provenance` 14/14、`dpp-adapter-health` 13/13、`run-trace` 27/27、`video-export-diagnosis` 19/19、`image-batch-retry` 20/20、`office-batch-retry` 18/18；相关回归通过（见上）；Debug 构建 0 警告（`build` 已验，clean 复验在收口中）。**未发版**：未运行 `release-gates.sh 0.9.33` / `release.sh 0.9.33`，等用户明确说「发」；`feat/v0.9.33` 仅本地提交、未推送；用户偏好/安装版未触碰。
+
+### v0.9.33 发版记录（2026-12-17）
+
+- 用户明确说「发」。`feat/v0.9.33`（`636292ea`）已 ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.33` 回执提交 **`d5b9880e`**（`releaseBuild=passed` 增量 Release 构建零警告 + `smoke=passed` 48/48；harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.33` 创建并推送 `release/v0.9.33`，冻结提交 **`35672d0f56ae3e2e5cc465f9e6b2d87370e4a7d9`**（版本 0.9.33 / 构建 **674**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8119/0**（本地化 8492 键、What's New 39 条最新 0.9.33、约定/路由/定向登记静态闸门通过）、`check-rust.sh`（fmt/clippy -D warnings/test）全过、闸门回执校验通过。
+- `release-local.sh` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）构建 arm64/x86_64 Release（均 **0 警告**）、签名、打包、上传与回验：arm64 `Desire-v0.9.33-macos-arm64.zip` **71,666,044 B** SHA-256 `a1c325aa54fb89a3f6e973433e50ff4ef5743e3fdc0bdd5c5a8a5ce7182492ab`；x86_64 `Desire-v0.9.33-macos-x86_64.zip` **75,059,977 B** SHA-256 `723b2529d6e6da03cc9d2a6ef0306063f6e7607832b8f70eeb9197553080060d`；`SHASUMS256.txt` **195 B** SHA-256 `6ac16f9d8d2f6dcf733f30eca79dd303355e2904c0ef6b3248c1be1c5b132704`；`rollout.json` **35 B** SHA-256 `f6171b3b84515886c79d3aa04ab52f9d8901398077a28526db4597819bc10a57`。远端 digest 与本地/三方一致；arm64/x86_64 解包版本/架构通过；x86_64 sidecar 架构校验通过（无 Rosetta 跳过执行握手）；差量包未构建（可选）。
+- tag `v0.9.33` → `35672d0f`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.33 ；`release/v0.9.33` 已 ff 合回 main 并推送（`origin/main` = `35672d0f`）；发版回填更新 `ROADMAP-0.9.33-PLAN.md` §14.1、`ROADMAP.md`、`ROADMAP-BACKLOG.md` 与本文件。**经验**：本地双架构 Release 构建约半小时量级（arm64 ~12 分、x86_64 ~13 分 + 分发/签名/上传/验），构建期间不改仓库/不切分支/不并发测试；发版后先核远端 tag/assets digest，再 ff 合回 main 并回填；发版构建期间不要并发跑其他测试。
+
+## v0.9.34 增补（2026-12-17）
+
+- **范围与提交**：`feat/v0.9.34` 实现提交 `ed03907d`（规划 `c8b66d92`）；主题《查得准 · 接得稳 · 保得真》：B-05 同步失败分类/下一步/逐域重试、A-03 压缩/归档记录与预算内恢复、A-04 成本三态/预算未知态/归档用量账本、F-04 DPP Studio 只读校验与目标预览、W-05 研究简报证据/时间/失败来源/回读、V-01 VideoPro 导出等价抽帧/响度对照、I-03 ImagePro 几何保持/裁切蒙版/缩放导出/解码修复、O-06 Markdown/白板产物保持与回读（附 O-05 文档矩阵）。
+- **验收**：harness **8240/0**（本地化 8662 键三语齐全、What's New 39 条结构正常、routes/action surface/约定零违规）；Debug 构建 **0 警告**；定向 E2E：sync-failure-nextstep **19/19**、dpp-studio-preview **21/21**、context-continuity **22/22**、research-evidence **12/12**、video-parity **17/17**、image-object-preservation **19/19**、office-preservation **9/9**；相关回归 14 套全过（dpp-forms / dpp-adapter / dpp-adapter-health / video-alpha-export / video-frame-export / video-export-diagnosis / image-crop / image-vector-mask / image-export-integrity / image-ora / markdown / pptx-export / pdf-export-pages / archive-search，共 248 ✓）。未发版、未合并 main。
+- **可复用经验**：`Conversation` 新增 `lastCompaction`/`compactedUsage` 用 extension 手写 Codable + `decodeIfPresent`，保留 memberwise init 且旧会话安全；恢复归档时 `saveWithBackup` 写剩余归档 + `flushSync` 后才可被桥立即回读（清空归档也要冲刷 remove）；`readback` 标记写回后需二次解码确认；表格解析以“表头+分隔行”为条件并共享给 Markdown/白板导出，行内代码先占位保护；图像裁切需同时裁 masks、平移绝对规格、重映射归一化路径/矢量蒙版，缩放导出必须先取 cropped source；研究证据仅机械核验（引用编号/来源可读/逐字引文/时间分离），不做语义蕴含裁判；VideoPro parity 参考走 `composed(for:)`，直接导出旁路未统一前以显式 stale/差异报告为准。
+- **边界**：DOCX/RTF 仍受 `textutil` 能力边界（表格/本地图可能不保留，warning 与 OFFICE-SUPPORT 已标明）；PDF 仍为 A4 几何切片非块边界规划；F-04 拾取器为只读选择器栏而非逐字段；A-04 成本分解 popover/轨迹视图未全面改接账本；W-05 E2E 用 DEBUG 夹具而非真实抓取/模型；未新增 Rust/同步域/Agent 工具名。
+- **内置 URL 测试泄漏修复（2026-12-17）**：`38adb763`——`Tab.init` 在视图挂载前把 `desire://tools/videoEditor` 交给 `WKWebView.load`（`navigationDelegate` 尚为 nil），WebKit 按外部 scheme 调 LaunchServices 拉起 `/Applications/Desire.app` 并打开 VideoPro（实测跑 `video-parity` 时正式版被打开）。`InternalURLPolicy` 守卫 Tab/session 恢复，`TabManager.addTab` 路由内置 URL，WebView 策略遇 `desire://` cancel 并回调宿主机内页；`/new-tab` 与 research 命令去掉重复 open；回归测试 harness 8254/0、Debug 0 警告、video-parity 17/17，运行期间正式版 PID 不变且无 LaunchServices open 日志。
+- **后续补全（2026-12-17，待发版期间）**：`f2ce923e`（`exportRaw` 走 `composed(for:)`，补齐视频音频 parity 测量，video-parity 17/17）与 `b515f09b`（A-04 成本分解 popover/桥接入归档账本，context-continuity 24/24；W-05 `researchbriefevidence` 快照与可复用详情视图，research-evidence 13/13；I-03 `objectPreservation`/`preservationMatrix` 桥字段与 `imageobjectmatrix` 快照，image-object-preservation 21/21；O-06 `WhiteboardImportCore` 统一本地/Gallery/桥 import、`/whiteboard/export` 扩 `html|markdown|pdf|board` 与 comments 附录、面板 Include Comments 开关，office-preservation 18/18；F-04 无 URL 页面 unsupported E2E，dpp-studio-preview 22/22）。补全后 harness **8252/0**、Debug 构建 0 警告；已关闭“成本分解未接账本 / W-05 缺快照 / V-01 exportRaw 未统一 / I-03 缺矩阵桥字段 / O-06 缺桥 import 与多格式导出”这几条；仍保留 DOCX textutil、PDF 仍几何切片、F-04 拾取器轻量、W-05 E2E 夹具、A-04 轨迹未接账本等边界。
+
+### v0.9.34 发版记录（2026-12-17）
+
+- 用户明确说「发」。`feat/v0.9.34`（含发版准备提交 `aa98140d`）已 ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.34` 回执提交 **`f6fccf48`**（`releaseBuild=passed` Release 增量构建零警告 + `smoke=passed` **48/48**；harness/190/agentEval/perf 默认 skipped）。
+- `scripts/release.sh 0.9.34` 从 main 创建并推送 `release/v0.9.34`，冻结提交 **`2bcf5c09c120b811e5d36e31db072d5203a568a3`**（版本 0.9.34 / 构建 **675**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8254/0**（本地化 8681 键、What's New 40 条最新 0.9.34、静态闸门全过）、`check-rust.sh` 全过、闸门回执校验通过。
+- `release-local.sh` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）完成 arm64/x86_64 Release 构建（均 **0 警告**）、签名、打包、上传与回验：arm64 `Desire-v0.9.34-macos-arm64.zip` **72,208,157 B** SHA-256 `2bd215e9194b23b7c263013b0c1bc912eeb11c8aa92126d18cd63256cc913ac7`；x86_64 `Desire-v0.9.34-macos-x86_64.zip` **75,671,411 B** SHA-256 `2b0aae24f85632b5178080388e849e4242b257a9db249775f5107b1cf6dc79e8`；`SHASUMS256.txt` **195 B** SHA-256 `6aee8106d9fd2a656e745d32a51c629a8422512a0e67a578569d8fb95b0fce1f`；`rollout.json` **35 B** SHA-256 `a8fb05adf662f46d506e7bec83141ca3f3202dd04881eea95e817fbd9bcbb2d9`。远端 digest 与本地/三方一致；arm64/x86_64 解包版本/架构通过；x86_64 sidecar 架构校验通过（无 Rosetta 跳过执行握手）；差量包未构建（可选）。
+- tag `v0.9.34` → `2bcf5c09`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.34 ；`release/v0.9.34` 已 ff 合回 main 并推送；发版回填更新 `ROADMAP-0.9.34-PLAN.md` §14.2、`ROADMAP.md`、`ROADMAP-BACKLOG.md` 与本文件。
+- 清理测试痕迹：`defaults delete me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`，无残留 dev/fake/xcodebuild 进程与 8799/8877 监听；未触碰 `/Applications/Desire.app`。

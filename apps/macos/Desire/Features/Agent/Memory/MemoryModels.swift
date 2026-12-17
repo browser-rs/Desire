@@ -36,8 +36,15 @@ struct MemoryFact: Codable, Identifiable, Equatable {
     var lastUsedAt: Date? = nil
     /// 所属浏览器档案（v0.9.7 件 ②-1）：nil = Default；旧数据/同步解码安全。
     var profileID: UUID? = nil
+    /// 来源类别（v0.9.33 A-02）：Optional，旧数据/同步解码安全。显式写入
+    /// 优先；旧记录 nil 时由 source 映射，不伪造来源。
+    var origin: String? = nil
+    /// 来源会话稳定 ID（v0.9.33 A-02）：旧记录/同步解码安全。
+    var sourceConversationID: UUID? = nil
 
-    init(content: String, category: String, pinned: Bool = false, scope: String = "global", source: String? = nil) {
+    init(content: String, category: String, pinned: Bool = false, scope: String = "global",
+         source: String? = nil, origin: String? = nil,
+         sourceConversationID: UUID? = nil) {
         self.id = UUID()
         self.content = content
         self.category = category
@@ -46,6 +53,8 @@ struct MemoryFact: Codable, Identifiable, Equatable {
         self.pinned = pinned
         self.scope = scope
         self.source = source
+        self.origin = origin
+        self.sourceConversationID = sourceConversationID
     }
 }
 

@@ -1459,6 +1459,7 @@ private struct AgentTaskRunsSheet: View {
     @State private var expandedPrompts = Set<UUID>()
     @State private var replayTarget: AgentScheduler.RunRecord?
     @State private var note: String?
+    @State private var tracePresentation: RunTraceSheet.Presentation?
 
     private var runs: [AgentScheduler.RunRecord] {
         store.runs.filter { $0.taskName == task.name }.prefix(20).map { $0 }
@@ -1516,6 +1517,9 @@ private struct AgentTaskRunsSheet: View {
         } message: {
             Text(String(localized: "Replay will run this task again with the saved prompt and context. It may repeat side effects such as sending mail or submitting forms."))
         }
+        .sheet(item: $tracePresentation) { presentation in
+            RunTraceSheet(presentation: presentation)
+        }
         .accessibilityIdentifier("task.runs.sheet")
     }
 
@@ -1550,6 +1554,13 @@ private struct AgentTaskRunsSheet: View {
                         .accessibilityIdentifier("task.run.category.\(run.id.uuidString)")
                 }
                 Spacer()
+                Button(String(localized: "Trace")) {
+                    tracePresentation = RunTraceSheet.presentation(
+                        title: String(localized: "Run Trace"),
+                        result: RunTraceService.shared.trace(runID: run.id))
+                }
+                .controlSize(.mini)
+                .accessibilityIdentifier("task.run.trace.\(run.id.uuidString)")
                 Text(Self.format(run.firedAt))
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(.tertiary)

@@ -845,6 +845,9 @@ extension BrowsingActions {
                                         newTabPosition: settings.newTabPosition,
                                         makeActive: !settings.openLinksInBackground)
             },
+            onOpenInternalURL: { destination in
+                InternalPages.open(destination, in: tab)
+            },
             onOpenLinkInIncognito: { [weak self] url in
                 self?.tabManager.addTab(url: url.absoluteString,
                                         incognito: true,

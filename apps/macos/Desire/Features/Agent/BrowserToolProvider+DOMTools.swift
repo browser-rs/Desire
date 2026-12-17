@@ -977,17 +977,41 @@ extension BrowserToolProvider {
                 return Self.fail("No valid blocks (type must be mermaid | chart | note | table | image; image needs a data:image/ URI)")
             }
             let title = titleOverride ?? (args["title"] as? String)
+            let existingBoard = store.board(for: conversationID)
             if action == "append" {
-                let existing = store.board(for: conversationID).blocks.count
+                let existing = existingBoard.blocks.count
                 guard existing + blocks.count <= WhiteboardSpec.maxBlocks else {
                     return Self.fail("Board would exceed \(WhiteboardSpec.maxBlocks) blocks (currently \(existing)) — consolidate into fewer blocks or clear it first")
                 }
                 store.append(blocks, title: title, conversationID: conversationID)
+            } else if action == "insert" {
+                // v0.9.34 O-06：insert 曾落到 else 分支把整板替换掉（Agent 路径）。
+                let existing = existingBoard.blocks.count
+                guard existing + blocks.count <= WhiteboardSpec.maxBlocks else {
+                    return Self.fail("Board would exceed \(WhiteboardSpec.maxBlocks) blocks (currently \(existing)) — consolidate into fewer blocks or clear it first")
+                }
+                var rawIndex: Int? = nil
+                if let value = args["index"] as? Int { rawIndex = value }
+                else if let value = args["index"] as? Double { rawIndex = Int(value) }
+                else if let value = args["index"] as? String { rawIndex = Int(value) }
+                let zeroBased: Int?
+                if let rawIndex {
+                    guard rawIndex >= 1, rawIndex <= existing + 1 else {
+                        return Self.fail("index \(rawIndex) out of range — use 1...\(existing + 1)")
+                    }
+                    zeroBased = rawIndex - 1
+                } else {
+                    zeroBased = nil
+                }
+                var next = existingBoard.insertingBlocks(blocks, at: zeroBased)
+                if let title, !title.isEmpty { next.title = title }
+                store.set(next, conversationID: conversationID)
             } else {
                 store.set(WhiteboardSpec(title: title ?? "白板", blocks: blocks), conversationID: conversationID)
             }
             let board = store.board(for: conversationID)
-            return "Whiteboard \(action == "append" ? "appended" : "updated"): \(blocks.count) block(s)\(skipped > 0 ? ", \(skipped) skipped" : ""), now \(board.blockListSummary()) — rendered inline in the chat (user can open the whiteboard panel to edit/export)"
+            let verb = action == "append" ? "appended" : (action == "insert" ? "inserted" : "updated")
+            return "Whiteboard \(verb): \(blocks.count) block(s)\(skipped > 0 ? ", \(skipped) skipped" : ""), now \(board.blockListSummary()) — rendered inline in the chat (user can open the whiteboard panel to edit/export)"
 
         case "networkRules":
             // 会话级拦截（0.6.6）：规则不持久化、app 退出即消失——Agent 可为
@@ -1953,23 +1977,23 @@ extension BrowserToolProvider {
                     "return (function(){var items=[];__desireQueryAll(" + itemLit + ").forEach(function(item){try{\(ignoreGuard)if(isIgnored(item))return;items.push({" + fieldEntries.joined(separator: ",") + "});}catch(e){}});return JSON.stringify(items);})()"
             }
 
-            func collectPage() async -> [[String: Any]] {
+            func collectPage() async -> (items: [[String: Any]], executionFailed: Bool) {
                 // 失败路径必须可见（此前 try? 吞掉——抽取恒空无诊断）
                 do {
                     let raw = try await dppWebView.callAsyncJavaScript(
                         extractJS(), arguments: ["ignoreSels": ignoreSelsJSON], in: targetFrame, contentWorld: WebView.agentToolWorld) as? String
                     guard let raw, let data = raw.data(using: .utf8) else {
                         Log.agent.info("DPP extract: empty/nil raw")
-                        return []
+                        return ([], true)
                     }
                     guard let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
                         Log.agent.info("DPP extract: bad JSON \(raw.prefix(200), privacy: .public)")
-                        return []
+                        return ([], true)
                     }
-                    return items
+                    return (items, false)
                 } catch {
                     Log.agent.info("DPP extract error: \(error.localizedDescription, privacy: .public)")
-                    return []
+                    return ([], true)
                 }
             }
 
@@ -1995,32 +2019,39 @@ extension BrowserToolProvider {
             let infinite = paginationType == "infinite"
             // 存活度上报（设计评审 #8）：成功/失败计数驱动"疑似失效/自动禁用"。
             // 失败来源 = 下方各 fail 出口；成功 = render 后。适配包名从 warnings 戳取。
-            func reportAdapterOutcome(_ ok: Bool) {
+            func reportAdapterOutcome(_ outcome: DPPAdapterHealthCore.Outcome) {
                 let warnings = dppTab.browser.effectiveProtocol?.warnings ?? []
                 let names = warnings.compactMap { $0.hasPrefix("adapter: ") ? String($0.dropFirst("adapter: ".count)) : nil }
                 for n in names {
-                    if ok { DPPAdapterStore.shared.reportSuccess(adapterName: n) }
-                    else { DPPAdapterStore.shared.reportFailure(adapterName: n) }
+                    switch outcome {
+                    case .success:
+                        DPPAdapterStore.shared.reportSuccess(adapterName: n)
+                    case .failure(let kind):
+                        DPPAdapterStore.shared.reportFailure(adapterName: n, kind: kind)
+                    }
                 }
             }
             if !allPages || (!paged && !infinite) {
                 // 与分页路径共用 collectPage（此前内联分叉：失败无诊断且行为漂移）
-                let items = await collectPage()
-                reportAdapterOutcome(!items.isEmpty || view.empty != nil)
+                let collected = await collectPage()
+                let items = collected.items
                 // 空态信号（§4.3 views.empty）：0 条目且空态选择器命中 =
                 // 站点明示"合法空列表"——模型不必盲目重试或换策略。
                 var emptyNote = ""
+                var explicitEmpty = false
                 if items.isEmpty, let sel = view.empty, !sel.isEmpty {
                     let matched = ((try? await dppWebView.callAsyncJavaScript(
                         "return __desireQueryAll(\(JSString.literal(sel))).length > 0",
                         arguments: [:], in: targetFrame, contentWorld: WebView.agentToolWorld) as? Bool) == true)
                     if matched {
+                        explicitEmpty = true
                         emptyNote = "\n(\(viewName) is legitimately empty — the page's empty-state marker '\(sel)' is showing; do not retry)"
                     }
                 }
                 // 登录墙指引（v0.7.24）：0 条目且非合法空态 → 探测登录信号
                 //（可见密码框 / 登录词）——把"为什么空"变成可行动的一句话。
-                if items.isEmpty, emptyNote.isEmpty {
+                var loginWall = false
+                if items.isEmpty, !explicitEmpty {
                     // callAsyncJavaScript 不取末尾表达式值——必须显式 return
                     //（IIFE 形态实测返回 null，静默不生效过一次）。
                     let signalJS = """
@@ -2043,9 +2074,13 @@ extension BrowserToolProvider {
                        let advice = LoginWallAdvisory.advise(
                            hasVisiblePasswordField: obj["pw"] as? Bool ?? false,
                            hasLoginWords: obj["words"] as? Bool ?? false) {
+                        loginWall = true
                         emptyNote = advice
                     }
                 }
+                reportAdapterOutcome(DPPAdapterHealthCore.classify(
+                    itemsCount: items.count, explicitEmpty: explicitEmpty,
+                    loginWall: loginWall, executionFailed: collected.executionFailed))
                 return render(items, pages: 1, scope: "current", emptyNoteText: emptyNote)
             }
             // 无限滚动：滚到底 → 等内容增长 → 抽取去重累计；连续两轮无新增
@@ -2055,8 +2090,11 @@ extension BrowserToolProvider {
                 var seen = Set<String>()
                 var rounds = 0
                 var stableRounds = 0
+                var anyExecutionFailed = false
                 while rounds < 10 && allItems.count < hardCap {
-                    let items = await collectPage()
+                    let collected = await collectPage()
+                    let items = collected.items
+                    if collected.executionFailed { anyExecutionFailed = true }
                     var added = 0
                     for item in items {
                         guard allItems.count < hardCap else { break }
@@ -2093,6 +2131,10 @@ extension BrowserToolProvider {
                         arguments: [:], in: targetFrame, contentWorld: WebView.agentToolWorld)
                     try? await Task.sleep(nanoseconds: 900_000_000)
                 }
+                let outcome = DPPAdapterHealthCore.classify(
+                    itemsCount: allItems.count, explicitEmpty: false,
+                    loginWall: false, executionFailed: anyExecutionFailed)
+                reportAdapterOutcome(outcome)
                 return render(allItems, pages: rounds, scope: "infinite scroll")
             }
             // paged 分页全量：抽当前页 → 点 next → 等稳定 → 重抽（cap 10 页）。
@@ -2102,8 +2144,11 @@ extension BrowserToolProvider {
             var seen = Set<String>()
             var pages = 0
             let nextSel = view.pagination!.next!
+            var pagedExecutionFailed = false
             while pages < 10 {
-                let items = await collectPage()
+                let collected = await collectPage()
+                let items = collected.items
+                if collected.executionFailed { pagedExecutionFailed = true }
                 for item in items {
                     guard allItems.count < hardCap else { break }
                     if let data = try? JSONSerialization.data(withJSONObject: item),
@@ -2122,6 +2167,10 @@ extension BrowserToolProvider {
                     arguments: [:], in: targetFrame, contentWorld: WebView.agentToolWorld) as? Bool) == true)
                 if !hasNext { break }
             }
+            let pagedOutcome = DPPAdapterHealthCore.classify(
+                itemsCount: allItems.count, explicitEmpty: false,
+                loginWall: false, executionFailed: pagedExecutionFailed)
+            reportAdapterOutcome(pagedOutcome)
             return render(allItems, pages: pages, scope: "full pagination")
 
         case "toggleAutoAdClean":
@@ -2823,7 +2872,7 @@ extension BrowserToolProvider {
             }
             AgentMemoryStore.shared.addFact(content: trimmedFact, category: category,
                                             scope: scope, source: "agent-tool",
-                                            profileID: profileID)
+                                            profileID: profileID, origin: "agent-tool")
             let scopeNote = scope == "global" ? "" : " (applies on \(scope))"
             return "Remembered (\(category))\(scopeNote): \(String(trimmedFact.prefix(120)))" +
                 " — it will be injected into future conversations when relevant." +

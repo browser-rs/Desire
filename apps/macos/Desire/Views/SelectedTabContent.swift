@@ -704,6 +704,9 @@ struct SelectedTabContent: View {
                     fileURL: sheetURL,
                     fileName: tab.browser.spreadsheetViewerFileName,
                     onBack: { tab.browser.spreadsheetViewerURL = nil })
+                    // 换表格文件必须重建实例（v0.9.30 ⑦-1）：旧文件异步读取不能
+                    // 回灌新查看器，布局/编辑状态也不跨文件复用。
+                    .id(sheetURL)
 
             } else if let imageURL = tab.browser.imageEditorURL,
                       let editorSession = tab.browser.imageEditorSession {

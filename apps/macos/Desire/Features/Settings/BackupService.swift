@@ -99,7 +99,11 @@ enum BackupService {
             counts[BackupArchive.Domain.readerHighlights.rawValue] = highlights.count
         }
 
-        let workflows = WorkflowStore.shared.workflows
+        // v0.9.30 ④-1：工作流 webhook token/secretRef 不进备份（只留非秘密签名
+        // 标记）；导入入口会重新生成本机 token 并关闭监听。
+        let workflows = WorkflowStore.shared.workflows.map {
+            WorkflowWebhookSigningCore.sanitizedForExport($0)
+        }
         if let data = BackupArchive.encodePayload(workflows) {
             payloads[BackupArchive.Domain.workflows.rawValue] = data
             counts[BackupArchive.Domain.workflows.rawValue] = workflows.count

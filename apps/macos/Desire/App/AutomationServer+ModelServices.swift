@@ -186,7 +186,8 @@ extension AutomationServer {
             return ["model": model,
                     "input": price.inputPerMTok,
                     "output": price.outputPerMTok,
-                    "known": price.isKnown]
+                    "known": price.isKnown,
+                    "source": store.priceSource(for: model).rawValue]
         }
     }
 

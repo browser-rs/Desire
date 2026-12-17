@@ -5,12 +5,35 @@ import CoreGraphics
 ///（布局数学在 `WhiteboardPDFLayout`，可单测）。不画分享卡头部——PDF 是
 /// "打印/归档"形态，板名走 PDF 元数据（kCGPDFContextTitle）。
 enum WhiteboardPDFExport {
-    /// 返回 (PDF 数据, 页数)。空板/渲染失败抛错（调用方给用户可见文案）。
+    struct PDFResult {
+        var data: Data
+        var pages: Int
+        var complete: Bool
+        var truncated: Bool
+        var warnings: [String]
+    }
+
+    /// 兼容旧调用（只关心 data/pages）。完整结果用 `pdfResult`。
     static func pdfData(board: WhiteboardSpec) async throws -> (data: Data, pages: Int) {
+        let result = try await pdfResult(board: board)
+        return (result.data, result.pages)
+    }
+
+    /// 导出 PDF 并如实返回渲染错误/高度截断（v0.9.34 O-06）。
+    static func pdfResult(board: WhiteboardSpec, includeComments: Bool = false) async throws -> PDFResult {
         let contentWidth = CGFloat(WhiteboardPDFLayout.contentWidth)
         var forRender = board
         forRender.title = ""   // 标题走元数据，不在画布重复
+        if includeComments, let comments = board.comments, !comments.isEmpty {
+            let body = WhiteboardComment.ordered(comments).map { comment in
+                "- **\(comment.author)**: \(comment.text)"
+            }.joined(separator: "\n")
+            forRender.blocks.append(WhiteboardBlock(type: WhiteboardBlock.Kind.note,
+                                                    title: "Comments", content: body))
+        }
         let rendered = try await BoardRenderService.shared.render(forRender, width: contentWidth)
+        let warnings = rendered.errors
+        let truncated = rendered.image.size.height >= 11_999
         let image = rendered.image
         guard image.size.height > 1,
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -50,6 +73,14 @@ enum WhiteboardPDFExport {
             context.endPDFPage()
         }
         context.closePDF()
-        return (data as Data, slices.count)
+        let complete = warnings.isEmpty && !truncated
+        return PDFResult(data: data as Data, pages: slices.count,
+                         complete: complete, truncated: truncated, warnings: warnings)
+    }
+
+    /// 旧兼容包装（只返回 data/pages）。
+    static func pdfDataLegacy(board: WhiteboardSpec) async throws -> (data: Data, pages: Int) {
+        let result = try await pdfResult(board: board)
+        return (result.data, result.pages)
     }
 }

@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.34] - 2026-12-17
 ### Fixed
 
 - **内置 `desire://` 页面不再触发系统打开安装版（v0.9.34 修复）**：`Tab.init` 曾在 SwiftUI 挂载前把 `desire://tools/videoEditor` 交给 `WKWebView.load`，在 `navigationDelegate` 为空时被 WebKit 当作外部 scheme 交给 LaunchServices，按默认 handler 拉起 `/Applications/Desire.app` 并打开 VideoPro（跑 video-* 测试时复现）。新增 `InternalURLPolicy` 守卫 Tab 初始化与会话恢复，`TabManager.addTab` 统一将内置 URL 路由到 `InternalPages`，WebView 导航/弹窗策略遇到 `desire://` 取消并回调宿主机内页，移除重复 open；harness 8254/0。

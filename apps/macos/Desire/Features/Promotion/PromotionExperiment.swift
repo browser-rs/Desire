@@ -117,6 +117,8 @@ nonisolated enum PromotionExperimentAnalysis {
         var variant: String
         var samples: Int
         var average: Double?
+        /// v0.9.36 P-07：同变体/同战役下未测得该指标的已发帖数。
+        var missing: Int = 0
     }
 
     struct Report: Equatable {
@@ -124,9 +126,15 @@ nonisolated enum PromotionExperimentAnalysis {
         var plannedSamples: Int
         var variants: [VariantResult]
         var isReady: Bool
-        /// 平均指标最高的变体；并列第一或样本不足 = nil。
+        /// 平均指标最高的变体；并列第一、样本不足或口径不可比 = nil。
         var leader: String?
         var detail: String
+        /// v0.9.36 P-07：缺失样本、口径可比性与显式警告。
+        var missingSamples: Int = 0
+        var comparable: Bool = false
+        var warnings: [String] = []
+        var sources: [String] = []
+        var windowedSamples: Int = 0
     }
 
     static func metricValue(_ post: PromotionPost,
@@ -138,9 +146,37 @@ nonisolated enum PromotionExperimentAnalysis {
         }
     }
 
+    private static func provenanceField(_ metric: PromotionExperiment.Metric)
+        -> MetricProvenanceCore.Field {
+        MetricProvenanceCore.Field(rawValue: metric.rawValue) ?? .views
+    }
+
+    private static func provenanceSummary(_ observations: [MetricProvenanceCore.Observation])
+        -> (sources: [String], windowed: Int, windowText: String) {
+        let sources = Array(Set(observations.map {
+            MetricProvenanceCore.sourceDisplay($0.provenance)
+        })).sorted()
+        var windows: [String] = []
+        var windowed = 0
+        for item in observations {
+            guard let start = item.provenance?.windowStart,
+                  let end = item.provenance?.windowEnd else { continue }
+            windowed += 1
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            windows.append("\(formatter.string(from: start))~\(formatter.string(from: end))")
+        }
+        let uniqueWindows = Array(Set(windows)).sorted()
+        let windowText = uniqueWindows.isEmpty
+            ? "unknown" : uniqueWindows.joined(separator: ",")
+        return (sources, windowed, windowText)
+    }
+
     static func report(experiment: PromotionExperiment, posts: [PromotionPost]) -> Report {
         let variants = experiment.variants
         var results: [VariantResult] = []
+        var observations: [MetricProvenanceCore.Observation] = []
         for variant in variants {
             let matching = posts.filter { post in
                 guard post.status == .published else { return false }
@@ -148,18 +184,26 @@ nonisolated enum PromotionExperimentAnalysis {
                 if let campaignID = experiment.campaignID, post.campaignID != campaignID {
                     return false
                 }
-                return metricValue(post, metric: experiment.metric) != nil
+                return true
             }
-            let values = matching.compactMap { metricValue($0, metric: experiment.metric) }
+            let valued = matching.filter { metricValue($0, metric: experiment.metric) != nil }
+            observations.append(contentsOf: valued.map { MetricProvenanceCore.observation(for: $0) })
+            let values = valued.compactMap { metricValue($0, metric: experiment.metric) }
             results.append(VariantResult(
                 variant: variant,
                 samples: values.count,
-                average: values.isEmpty ? nil : Double(values.reduce(0, +)) / Double(values.count)))
+                average: values.isEmpty ? nil : Double(values.reduce(0, +)) / Double(values.count),
+                missing: matching.count - valued.count))
         }
+        let missingSamples = results.reduce(0) { $0 + $1.missing }
+        let comparability = MetricProvenanceCore.areComparable(
+            observations, field: provenanceField(experiment.metric))
+        let provenance = provenanceSummary(observations)
         let isReady = experiment.plannedSamples > 0
             && results.allSatisfy { $0.samples >= experiment.plannedSamples }
         var leader: String?
-        if isReady, let best = results.max(by: { ($0.average ?? -1) < ($1.average ?? -1) }),
+        if isReady, comparability.ok,
+           let best = results.max(by: { ($0.average ?? -1) < ($1.average ?? -1) }),
            let bestAverage = best.average {
             let tied = results.filter { ($0.average ?? -1) == bestAverage }
             leader = tied.count == 1 ? best.variant : nil
@@ -167,20 +211,30 @@ nonisolated enum PromotionExperimentAnalysis {
         let detail: String
         if !isReady {
             let short = results.filter { $0.samples < experiment.plannedSamples }
-                .map { "\($0.variant) \($0.samples)/\(experiment.plannedSamples)" }
+                .map { "\($0.variant) \($0.samples)/\(experiment.plannedSamples) (missing \($0.missing))" }
                 .joined(separator: " · ")
             detail = "Not enough samples: \(short)"
-        } else if let leader {
-            detail = "\(leader) leads on \(experiment.metric.rawValue)"
+        } else if !comparability.ok {
+            detail = "Not comparable: \(comparability.reason ?? "unknown")"
         } else {
-            detail = "Tied — no clear winner"
+            let context = "sources: \(provenance.sources.joined(separator: "/")) · window: \(provenance.windowText) · missing: \(missingSamples)"
+            if let leader {
+                detail = "\(leader) leads on \(experiment.metric.rawValue) (\(context))"
+            } else {
+                detail = "Tied — no clear winner (\(context))"
+            }
         }
         return Report(metric: experiment.metric,
                       plannedSamples: experiment.plannedSamples,
                       variants: results,
                       isReady: isReady,
                       leader: leader,
-                      detail: detail)
+                      detail: detail,
+                      missingSamples: missingSamples,
+                      comparable: comparability.ok,
+                      warnings: comparability.warnings,
+                      sources: provenance.sources,
+                      windowedSamples: provenance.windowed)
     }
 
     /// 周报/简报里的一行摘要；样本不足绝不写成"某变体胜出"。
@@ -188,7 +242,8 @@ nonisolated enum PromotionExperimentAnalysis {
         let analysis = report(experiment: experiment, posts: posts)
         let parts = analysis.variants.map { result -> String in
             let avg = result.average.map { String(format: "%.0f", $0) } ?? "—"
-            return "\(result.variant) \(result.samples) 篇/均值 \(avg)"
+            let miss = result.missing > 0 ? "（缺失 \(result.missing)）" : ""
+            return "\(result.variant) \(result.samples) 篇/均值 \(avg)\(miss)"
         }
         let head = "[\(experiment.title)] \(parts.joined(separator: " · "))"
         return head + " — " + analysis.detail

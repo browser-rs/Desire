@@ -3483,6 +3483,18 @@
           "timeout": 300
         }
       ]
+    },
+    "promotion-metrics-provenance": {
+      "what": "运营指标口径与覆盖：来源/观测窗口/缺失≠0/可比性、CSV 来源导入与覆盖桥/报告/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-metrics-provenance-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

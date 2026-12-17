@@ -841,19 +841,125 @@ extension AutomationServer {
 
     static func promotionMetricsSave(_ body: [String: Any]) -> [String: Any] {
         guard let idOrURL = string(body, "idOrURL"), !idOrURL.isEmpty else {
-            return ["error": "missing idOrURL"]
+            return ["ok": false, "code": "invalid-input", "error": "Error: missing idOrURL"]
         }
         let views = (body["views"] as? Int) ?? (body["views"] as? Double).map(Int.init)
         let likes = (body["likes"] as? Int) ?? (body["likes"] as? Double).map(Int.init)
         let comments = (body["comments"] as? Int) ?? (body["comments"] as? Double).map(Int.init)
         guard views != nil || likes != nil || comments != nil else {
-            return ["error": "provide at least one of views/likes/comments"]
+            return ["ok": false, "code": "invalid-input",
+                    "error": "Error: provide at least one of views/likes/comments"]
+        }
+        let parsed = metricProvenanceFromBody(body)
+        if let code = parsed.code {
+            return ["ok": false, "code": code, "error": "Error: \(parsed.message ?? code)"]
         }
         guard let post = PromotionStore.shared.recordMetrics(
-            idOrURL: idOrURL, views: views, likes: likes, comments: comments) else {
-            return ["error": "no post matches \(idOrURL)"]
+            idOrURL: idOrURL, views: views, likes: likes, comments: comments,
+            provenance: parsed.provenance) else {
+            if parsed.provenance?.windowStart != nil || parsed.provenance?.windowEnd != nil {
+                return ["ok": false, "code": "window-inverted", "error": "Error: invalid window"]
+            }
+            return ["ok": false, "code": "post-not-found", "error": "Error: no post matches \(idOrURL)"]
         }
         return ["ok": true, "post": postJSON(post)]
+    }
+
+    /// 解析可选指标 provenance 字段；非法来源/日期/窗口返回稳定错误码。
+    static func metricProvenanceFromBody(_ body: [String: Any])
+        -> (provenance: PromotionPost.MetricProvenance?, code: String?, message: String?) {
+        var kind: String?
+        if let raw = body["sourceKind"] as? String,
+           !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let canonical = MetricProvenanceCore.canonicalSource(raw) else {
+                return (nil, "unsupported-source", "unsupported-source")
+            }
+            kind = canonical
+        }
+        let label = string(body, "sourceLabel").map { String($0.prefix(120)) }
+        let note = string(body, "note").map { String($0.prefix(200)) }
+        func date(_ key: String) -> (Date?, Bool) {
+            guard let raw = body[key], !(raw is NSNull) else { return (nil, false) }
+            if let text = raw as? String,
+               text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (nil, false) }
+            guard let parsed = MetricProvenanceCore.parseDate(raw) else { return (nil, true) }
+            return (parsed, false)
+        }
+        let obs = date("observedAt")
+        if obs.1 { return (nil, "invalid-date", "invalid-date(observedAt)") }
+        let start = date("windowStart")
+        if start.1 { return (nil, "invalid-date", "invalid-date(windowStart)") }
+        let end = date("windowEnd")
+        if end.1 { return (nil, "invalid-date", "invalid-date(windowEnd)") }
+        if (start.0 == nil) != (end.0 == nil) {
+            return (nil, "invalid-input", "windowStart and windowEnd must be provided together")
+        }
+        if let s = start.0, let e = end.0, s > e {
+            return (nil, "window-inverted", "window-inverted")
+        }
+        if kind == nil && label == nil && note == nil && obs.0 == nil && start.0 == nil {
+            return (nil, nil, nil)
+        }
+        return (PromotionPost.MetricProvenance(
+            sourceKind: kind, sourceLabel: label, observedAt: obs.0,
+            windowStart: start.0, windowEnd: end.0, note: note), nil, nil)
+    }
+
+    static func promotionMetricsImport(_ body: [String: Any]) -> [String: Any] {
+        guard let text = string(body, "text"), !text.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: missing text"]
+        }
+        let apply = (body["apply"] as? Bool) ?? false
+        let parsed = PromotionMetricsImport.parse(text: text)
+        let matches = parsed.rows.map { row in
+            (row, PromotionMetricsImport.match(row: row, posts: PromotionStore.shared.posts))
+        }
+        let unmatched = matches.filter { $0.1 == nil }.count
+        let matched = matches.count - unmatched
+        var preview: [[String: Any]] = []
+        for (row, post) in matches.prefix(200) {
+            var item: [String: Any] = ["provenance": metricProvenanceJSON(row.provenance)]
+            if let url = row.url { item["url"] = url }
+            if let title = row.title { item["title"] = title }
+            if let views = row.views { item["views"] = views }
+            if let likes = row.likes { item["likes"] = likes }
+            if let comments = row.comments { item["comments"] = comments }
+            if let date = row.date { item["date"] = date.timeIntervalSince1970 }
+            if let post { item["matchedPostID"] = post.id.uuidString; item["matchedTitle"] = post.title }
+            preview.append(item)
+        }
+        if !apply {
+            return ["ok": true, "applied": false, "rows": parsed.rows.count,
+                    "matched": matched, "unmatched": unmatched,
+                    "skipped": parsed.skippedRows, "errors": parsed.errors,
+                    "delimiter": parsed.delimiter, "preview": preview]
+        }
+        var imported = 0
+        var failed = 0
+        for (row, post) in matches {
+            guard let post else { continue }
+            if PromotionStore.shared.recordImportedMetrics(
+                postID: post.id, views: row.views, likes: row.likes, comments: row.comments,
+                at: row.date ?? Date(), provenance: row.provenance) == nil {
+                failed += 1
+            } else {
+                imported += 1
+            }
+        }
+        return ["ok": true, "applied": true, "rows": parsed.rows.count,
+                "imported": imported, "matched": matched, "unmatched": unmatched,
+                "skipped": parsed.skippedRows + unmatched + failed,
+                "failed": failed, "errors": parsed.errors, "delimiter": parsed.delimiter]
+    }
+
+    static func promotionMetricsCoverage(_ query: [String: String]) -> [String: Any] {
+        let days = max(1, min(3650, Int(query["periodDays"] ?? "") ?? 7))
+        let now = Date()
+        let from = now.addingTimeInterval(-Double(days) * 86_400)
+        let coverage = MetricProvenanceCore.coverage(
+            posts: PromotionStore.shared.posts, from: from, to: now)
+        return ["ok": true, "periodDays": days, "generatedAt": now.timeIntervalSince1970,
+                "coverage": coverage.bridgeJSON]
     }
 
     static func promotionPostRemove(_ body: [String: Any]) -> [String: Any] {
@@ -1154,6 +1260,20 @@ extension AutomationServer {
         return out
     }
 
+    static func metricProvenanceJSON(_ provenance: PromotionPost.MetricProvenance?) -> [String: Any] {
+        var out: [String: Any] = [
+            "sourceClass": MetricProvenanceCore.sourceClass(provenance).rawValue,
+            "sourceDisplay": MetricProvenanceCore.sourceDisplay(provenance),
+        ]
+        if let kind = provenance?.sourceKind, !kind.isEmpty { out["sourceKind"] = kind }
+        if let label = provenance?.sourceLabel, !label.isEmpty { out["sourceLabel"] = label }
+        if let at = provenance?.observedAt { out["observedAt"] = at.timeIntervalSince1970 }
+        if let start = provenance?.windowStart { out["windowStart"] = start.timeIntervalSince1970 }
+        if let end = provenance?.windowEnd { out["windowEnd"] = end.timeIntervalSince1970 }
+        if let note = provenance?.note, !note.isEmpty { out["note"] = note }
+        return out
+    }
+
     static func postJSON(_ post: PromotionPost) -> [String: Any] {
         var out: [String: Any] = [
             "id": post.id.uuidString, "platform": post.platform, "title": post.title,
@@ -1175,18 +1295,24 @@ extension AutomationServer {
             if let l = m.likes { metrics["likes"] = l }
             if let c = m.comments { metrics["comments"] = c }
             if let at = m.collectedAt { metrics["collectedAt"] = at.timeIntervalSince1970 }
+            metrics["provenance"] = metricProvenanceJSON(m.provenance)
             out["metrics"] = metrics
         }
+        out["metricsProvenance"] = metricProvenanceJSON(post.latestProvenance)
         if !post.metricHistory.isEmpty {
             out["metricHistory"] = post.metricHistory.map { snapshot -> [String: Any] in
                 var row: [String: Any] = ["at": snapshot.at.timeIntervalSince1970]
                 if let v = snapshot.views { row["views"] = v }
                 if let l = snapshot.likes { row["likes"] = l }
                 if let c = snapshot.comments { row["comments"] = c }
+                row["provenance"] = metricProvenanceJSON(snapshot.provenance)
                 return row
             }
         }
         if let growth = post.viewsGrowth { out["viewsGrowth"] = growth }
+        if let comparison = MetricProvenanceCore.growth(for: post) {
+            out["viewsGrowthComparison"] = comparison.bridgeJSON
+        }
         return out
     }
 

@@ -12,22 +12,139 @@ struct PromotionPost: Identifiable, Codable, Hashable {
         case published
     }
 
+    /// 指标来源/观测窗口（v0.9.36 P-07）。所有字段 Optional；旧记录缺键 = nil（legacy）。
+    /// 手写 decodeIfPresent，旧 JSON 不因缺键解码失败。
+    nonisolated struct MetricProvenance: Codable, Hashable, Sendable {
+        var sourceKind: String?
+        var sourceLabel: String?
+        var observedAt: Date?
+        var windowStart: Date?
+        var windowEnd: Date?
+        var note: String?
+
+        var isEmpty: Bool {
+            sourceKind == nil && sourceLabel == nil && observedAt == nil
+                && windowStart == nil && windowEnd == nil && note == nil
+        }
+
+        init(sourceKind: String? = nil, sourceLabel: String? = nil,
+             observedAt: Date? = nil, windowStart: Date? = nil,
+             windowEnd: Date? = nil, note: String? = nil) {
+            self.sourceKind = sourceKind
+            self.sourceLabel = sourceLabel
+            self.observedAt = observedAt
+            self.windowStart = windowStart
+            self.windowEnd = windowEnd
+            self.note = note
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case sourceKind, sourceLabel, observedAt, windowStart, windowEnd, note
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            sourceKind = try c.decodeIfPresent(String.self, forKey: .sourceKind)
+            sourceLabel = try c.decodeIfPresent(String.self, forKey: .sourceLabel)
+            observedAt = try c.decodeIfPresent(Date.self, forKey: .observedAt)
+            windowStart = try c.decodeIfPresent(Date.self, forKey: .windowStart)
+            windowEnd = try c.decodeIfPresent(Date.self, forKey: .windowEnd)
+            note = try c.decodeIfPresent(String.self, forKey: .note)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(sourceKind, forKey: .sourceKind)
+            try c.encodeIfPresent(sourceLabel, forKey: .sourceLabel)
+            try c.encodeIfPresent(observedAt, forKey: .observedAt)
+            try c.encodeIfPresent(windowStart, forKey: .windowStart)
+            try c.encodeIfPresent(windowEnd, forKey: .windowEnd)
+            try c.encodeIfPresent(note, forKey: .note)
+        }
+    }
+
     /// 平台侧回读的互动数据（可多次更新，保存最近一次）。
-    struct Metrics: Codable, Hashable {
+    nonisolated struct Metrics: Codable, Hashable {
         var views: Int?
         var likes: Int?
         var comments: Int?
         var collectedAt: Date?
+        /// v0.9.36 P-07：来源/观测窗口/观测时间；旧记录 nil。
+        var provenance: MetricProvenance?
 
         var isEmpty: Bool { views == nil && likes == nil && comments == nil }
+
+        init(views: Int? = nil, likes: Int? = nil, comments: Int? = nil,
+             collectedAt: Date? = nil, provenance: MetricProvenance? = nil) {
+            self.views = views
+            self.likes = likes
+            self.comments = comments
+            self.collectedAt = collectedAt
+            self.provenance = provenance
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case views, likes, comments, collectedAt, provenance
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            views = try c.decodeIfPresent(Int.self, forKey: .views)
+            likes = try c.decodeIfPresent(Int.self, forKey: .likes)
+            comments = try c.decodeIfPresent(Int.self, forKey: .comments)
+            collectedAt = try c.decodeIfPresent(Date.self, forKey: .collectedAt)
+            provenance = try c.decodeIfPresent(MetricProvenance.self, forKey: .provenance)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(views, forKey: .views)
+            try c.encodeIfPresent(likes, forKey: .likes)
+            try c.encodeIfPresent(comments, forKey: .comments)
+            try c.encodeIfPresent(collectedAt, forKey: .collectedAt)
+            try c.encodeIfPresent(provenance, forKey: .provenance)
+        }
     }
 
     /// 一次采集的快照（全部追加进 metricHistory，保增长可回溯）。
-    struct MetricSnapshot: Codable, Hashable {
+    nonisolated struct MetricSnapshot: Codable, Hashable {
         let at: Date
         var views: Int?
         var likes: Int?
         var comments: Int?
+        /// v0.9.36 P-07：该次快照来源/观测窗口；旧记录 nil。
+        var provenance: MetricProvenance?
+
+        init(at: Date, views: Int? = nil, likes: Int? = nil, comments: Int? = nil,
+             provenance: MetricProvenance? = nil) {
+            self.at = at
+            self.views = views
+            self.likes = likes
+            self.comments = comments
+            self.provenance = provenance
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at, views, likes, comments, provenance
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            at = try c.decode(Date.self, forKey: .at)
+            views = try c.decodeIfPresent(Int.self, forKey: .views)
+            likes = try c.decodeIfPresent(Int.self, forKey: .likes)
+            comments = try c.decodeIfPresent(Int.self, forKey: .comments)
+            provenance = try c.decodeIfPresent(MetricProvenance.self, forKey: .provenance)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encodeIfPresent(views, forKey: .views)
+            try c.encodeIfPresent(likes, forKey: .likes)
+            try c.encodeIfPresent(comments, forKey: .comments)
+            try c.encodeIfPresent(provenance, forKey: .provenance)
+        }
     }
 
     let id: UUID
@@ -81,7 +198,12 @@ struct PromotionPost: Identifiable, Codable, Hashable {
         if let metrics { return metrics }
         guard let last = metricHistory.last else { return nil }
         return Metrics(views: last.views, likes: last.likes, comments: last.comments,
-                       collectedAt: last.at)
+                       collectedAt: last.at, provenance: last.provenance)
+    }
+
+    /// 最新来源/观测窗口（聚合字段与历史快照的兼容回退；缺失 = legacy）。
+    nonisolated var latestProvenance: MetricProvenance? {
+        metrics?.provenance ?? metricHistory.last?.provenance
     }
 
     /// 首末对比的浏览增长（不足两个快照 / 任一缺值 = nil）。

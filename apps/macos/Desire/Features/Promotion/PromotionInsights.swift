@@ -14,6 +14,10 @@ nonisolated enum PromotionInsights {
         let averageViews: Int?
         let bestTitle: String?
         let bestViews: Int?
+        /// v0.9.36 P-07：样本/缺失/来源口径。
+        let measuredCount: Int
+        let missingCount: Int
+        let sources: [String]
     }
 
     static func platformStats(posts: [PromotionPost], now: Date = Date(),
@@ -29,13 +33,19 @@ nonisolated enum PromotionInsights {
                 return (p, v)
             }
             let best = withViews.max { $0.1 < $1.1 }
+            let sources = Array(Set(list.map {
+                MetricProvenanceCore.sourceDisplay($0.latestProvenance)
+            })).sorted()
             return PlatformStat(
                 platform: platform,
                 publishedCount: list.count,
                 weekPublishedCount: list.filter { ($0.publishedAt ?? .distantPast) >= from }.count,
                 averageViews: withViews.isEmpty ? nil : withViews.map(\.1).reduce(0, +) / withViews.count,
                 bestTitle: best?.0.title,
-                bestViews: best?.1)
+                bestViews: best?.1,
+                measuredCount: withViews.count,
+                missingCount: list.count - withViews.count,
+                sources: sources)
         }
         .sorted { ($0.averageViews ?? -1) > ($1.averageViews ?? -1) }
     }

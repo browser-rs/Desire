@@ -2586,12 +2586,18 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "promotionMetrics",
-                description: "Record engagement metrics (views/likes/comments) for a saved promotion post, identified by its id or published URL. Call after visiting the live post page (via its DPP adapter view or getPageText). Every call appends a snapshot — revisit posts over time so growth becomes visible to reviews.",
+                description: "Record engagement metrics (views/likes/comments) for a saved promotion post, identified by its id or published URL. Call after visiting the live post page (via its DPP adapter view or getPageText). Every call appends a snapshot — revisit posts over time so growth becomes visible to reviews. Optional provenance fields keep metric source and observation window explicit; missing values stay unmeasured (never coerced to 0), and growth is reported only when source/window are comparable.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "idOrURL": AgentJSONSchemaValue(type: "string", description: "Post id returned by promotionSave, or the published URL"),
                     "views": AgentJSONSchemaValue(type: "number", description: "View count"),
                     "likes": AgentJSONSchemaValue(type: "number", description: "Like count"),
                     "comments": AgentJSONSchemaValue(type: "number", description: "Comment count"),
+                    "sourceKind": AgentJSONSchemaValue(type: "string", description: "Optional provenance source: manual | csv | dpp | api"),
+                    "sourceLabel": AgentJSONSchemaValue(type: "string", description: "Optional human-readable source label"),
+                    "observedAt": AgentJSONSchemaValue(type: "string", description: "Optional observation time (ISO8601 or yyyy-MM-dd)"),
+                    "windowStart": AgentJSONSchemaValue(type: "string", description: "Optional metric window start (with windowEnd)"),
+                    "windowEnd": AgentJSONSchemaValue(type: "string", description: "Optional metric window end (with windowStart)"),
+                    "note": AgentJSONSchemaValue(type: "string", description: "Optional short note (max 200 chars)"),
                 ], required: ["idOrURL"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

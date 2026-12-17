@@ -33,7 +33,7 @@ struct PromotionMetricsImportSheet: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(String(localized: "Import Metrics"))
                         .font(.system(size: 13, weight: .semibold))
-                    Text(String(localized: "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title; same-day rows overwrite instead of stacking."))
+                    Text(String(localized: "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title; same-day rows replace only when source and window match, otherwise a new snapshot is appended."))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
@@ -59,6 +59,10 @@ struct PromotionMetricsImportSheet: View {
                     Text(String(localized: "delimiter: \(result.delimiter)"))
                     Text(String(localized: "\(matchedCount) matched"))
                         .foregroundStyle(matchedCount > 0 ? Color.secondary : Color.orange)
+                    if result.skippedRows > 0 {
+                        Text(String(localized: "\(result.skippedRows) skipped"))
+                            .foregroundStyle(.orange)
+                    }
                 }
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -112,11 +116,12 @@ struct PromotionMetricsImportSheet: View {
 
     private var headerRow: some View {
         HStack(spacing: 8) {
-            Text(String(localized: "Match")).frame(width: 170, alignment: .leading)
-            Text(String(localized: "Views")).frame(width: 60, alignment: .trailing)
-            Text(String(localized: "Likes")).frame(width: 50, alignment: .trailing)
+            Text(String(localized: "Match")).frame(width: 160, alignment: .leading)
+            Text(String(localized: "Source")).frame(width: 82, alignment: .leading)
+            Text(String(localized: "Views")).frame(width: 58, alignment: .trailing)
+            Text(String(localized: "Likes")).frame(width: 48, alignment: .trailing)
             Text(String(localized: "Comments")).frame(width: 60, alignment: .trailing)
-            Text(String(localized: "Date")).frame(width: 80, alignment: .leading)
+            Text(String(localized: "Date")).frame(width: 76, alignment: .leading)
             Spacer()
         }
         .font(.system(size: 9.5, weight: .medium))
@@ -129,15 +134,20 @@ struct PromotionMetricsImportSheet: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(match.post == nil ? .orange : .primary)
                 .lineLimit(1)
-                .frame(width: 170, alignment: .leading)
+                .frame(width: 160, alignment: .leading)
+            Text(MetricProvenanceCore.sourceDisplay(match.row.provenance))
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(width: 82, alignment: .leading)
             Text(match.row.views.map { String($0) } ?? "—")
-                .frame(width: 60, alignment: .trailing)
+                .frame(width: 58, alignment: .trailing)
             Text(match.row.likes.map { String($0) } ?? "—")
-                .frame(width: 50, alignment: .trailing)
+                .frame(width: 48, alignment: .trailing)
             Text(match.row.comments.map { String($0) } ?? "—")
                 .frame(width: 60, alignment: .trailing)
             Text(match.row.date.map(Self.shortDate) ?? "—")
-                .frame(width: 80, alignment: .leading)
+                .frame(width: 76, alignment: .leading)
             if match.post == nil {
                 Text(String(localized: "unmatched"))
                     .font(.system(size: 9))
@@ -187,18 +197,26 @@ struct PromotionMetricsImportSheet: View {
 
     private func importMatched() {
         var imported = 0
+        var skipped = result?.skippedRows ?? 0
         for match in matches {
-            guard let post = match.post else { continue }
-            _ = store.recordImportedMetrics(
+            guard let post = match.post else {
+                skipped += 1
+                continue
+            }
+            if store.recordImportedMetrics(
                 postID: post.id,
                 views: match.row.views,
                 likes: match.row.likes,
                 comments: match.row.comments,
-                at: match.row.date ?? Date())
-            imported += 1
+                at: match.row.date ?? Date(),
+                provenance: match.row.provenance) == nil {
+                skipped += 1
+            } else {
+                imported += 1
+            }
         }
         // 重新匹配一次（导入只改指标，不影响匹配；保持列表稳定）。
-        message = String(localized: "Imported \(imported) rows. Same-day snapshots were replaced, not duplicated.")
+        message = String(localized: "Imported \(imported) rows; skipped \(skipped). Same-day snapshots were replaced only when source and window matched.")
     }
 
     nonisolated private static func shortDate(_ date: Date) -> String {

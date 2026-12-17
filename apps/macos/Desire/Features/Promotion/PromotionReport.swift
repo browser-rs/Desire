@@ -71,17 +71,23 @@ nonisolated enum PromotionReport {
         // ── 本周已发（按最新浏览倒序）──
         let weekPublished = posts.filter {
             $0.status == .published && ($0.publishedAt ?? .distantPast) >= from
-        }.sorted { ($0.metrics?.views ?? -1) > ($1.metrics?.views ?? -1) }
+        }.sorted { ($0.latestMetrics?.views ?? -1) > ($1.latestMetrics?.views ?? -1) }
         if !weekPublished.isEmpty {
             out.append("## 本周已发（\(weekPublished.count)）")
             for p in weekPublished {
                 var line = "- [\(p.platform)] \(p.title)"
                 if let m = p.latestMetrics {
                     var parts: [String] = []
-                    if let v = m.views { parts.append("浏览 \(v)" + PromotionSummary.growthSuffix(p.viewsGrowth)) }
+                    if let v = m.views {
+                        let growth = MetricProvenanceCore.growth(for: p)?.delta
+                        parts.append("浏览 \(v)" + PromotionSummary.growthSuffix(growth))
+                    }
                     if let l = m.likes { parts.append("赞 \(l)") }
                     if let c = m.comments { parts.append("评论 \(c)") }
                     if !parts.isEmpty { line += " — " + parts.joined(separator: " · ") }
+                }
+                if let meta = provenanceSuffix(p.latestProvenance) {
+                    line += "（\(meta)）"
                 }
                 if let url = p.url { line += " · \(url)" }
                 out.append(line)
@@ -96,6 +102,9 @@ nonisolated enum PromotionReport {
             for stat in stats {
                 var line = "- \(stat.platform) · 已发 \(stat.publishedCount)"
                 if stat.weekPublishedCount > 0 { line += "（本周 \(stat.weekPublishedCount)）" }
+                line += " · 已测 \(stat.measuredCount)/\(stat.publishedCount)"
+                if stat.missingCount > 0 { line += " · 缺失 \(stat.missingCount)" }
+                if !stat.sources.isEmpty { line += " · 来源 \(stat.sources.joined(separator: "/"))" }
                 if let avg = stat.averageViews {
                     line += " · 平均浏览 \(avg)"
                 } else {
@@ -105,6 +114,18 @@ nonisolated enum PromotionReport {
                     line += " · 最佳「\(bestTitle)」（浏览 \(bestViews)）"
                 }
                 out.append(line)
+            }
+            out.append("")
+        }
+        let coverage = MetricProvenanceCore.coverage(posts: posts, from: from, to: now)
+        if coverage.total > 0 {
+            out.append("## 指标口径与覆盖")
+            for field in MetricProvenanceCore.Field.allCases {
+                let row = coverage.field(field)
+                let sourceText = row.sources.keys.sorted()
+                    .map { "\($0)×\(row.sources[$0] ?? 0)" }
+                    .joined(separator: "/")
+                out.append("- \(field.rawValue)：已测 \(row.measured)/\(coverage.total) · 缺失 \(row.missing) · 0 值 \(row.zero) · 来源 \(sourceText.isEmpty ? "无" : sourceText) · 有窗口 \(row.windowed)")
             }
             out.append("")
         }
@@ -124,7 +145,8 @@ nonisolated enum PromotionReport {
         // ── 归因洞察 ──
         let topPosts = posts.filter { $0.status == .published }
             .compactMap { post -> (PromotionPost, Int)? in
-                guard let growth = post.viewsGrowth, growth > 0 else { return nil }
+                guard let growth = MetricProvenanceCore.growth(for: post)?.delta,
+                      growth > 0 else { return nil }
                 return (post, growth)
             }
             .sorted { $0.1 > $1.1 }
@@ -211,5 +233,23 @@ nonisolated enum PromotionReport {
         out.append("（由智能体结合以上数据与历史经验补充。）")
 
         return out.joined(separator: "\n")
+    }
+
+    private static func provenanceSuffix(_ provenance: PromotionPost.MetricProvenance?) -> String? {
+        guard let provenance, !provenance.isEmpty else { return nil }
+        var parts: [String] = ["来源 \(MetricProvenanceCore.sourceDisplay(provenance))"]
+        if let label = provenance.sourceLabel, !label.isEmpty {
+            parts.append(label)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        if let observed = provenance.observedAt {
+            parts.append("观测 \(formatter.string(from: observed))")
+        }
+        if let start = provenance.windowStart, let end = provenance.windowEnd {
+            parts.append("窗口 \(formatter.string(from: start))~\(formatter.string(from: end))")
+        }
+        return parts.joined(separator: " · ")
     }
 }

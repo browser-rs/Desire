@@ -238,6 +238,7 @@ SOURCES=(
   apps/macos/Desire/Features/Promotion/PromotionExperiment.swift
   apps/macos/Desire/Features/Promotion/PromotionCompetitor.swift
   apps/macos/Desire/Features/Promotion/PromotionMetricsImport.swift
+  apps/macos/Desire/Features/Promotion/MetricProvenanceCore.swift
   apps/macos/Desire/Features/Growth/GrowthSummary.swift
   apps/macos/Desire/Features/Promotion/OperationsLoopPlan.swift
   apps/macos/Desire/Features/Password/PasswordEntry.swift

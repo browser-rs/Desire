@@ -36961,6 +36961,177 @@ do {
     check("O-08 pagination：零内容 0 页", (try? empty.get())?.slices.isEmpty == true)
 }
 
+
+// ---------- 指标来源/口径（v0.9.36 P-07） ----------
+
+do {
+    check("P-07 core：nil 表示缺失，0 是真实测得的零",
+          { if case .missing = MetricProvenanceCore.state(nil) { return true }; return false }()
+            && { if case .measuredZero = MetricProvenanceCore.state(0) { return true }; return false }()
+            && { if case .measured(7) = MetricProvenanceCore.state(7) { return true }; return false }())
+    check("P-07 core：来源分类 legacy/unknown/规范来源与展示名",
+          MetricProvenanceCore.sourceClass(nil as String?) == .legacy
+            && MetricProvenanceCore.sourceClass("") == .legacy
+            && MetricProvenanceCore.sourceClass("CSV") == .csv
+            && MetricProvenanceCore.sourceClass("weird") == .unknown
+            && MetricProvenanceCore.sourceDisplay(nil) == "legacy"
+            && MetricProvenanceCore.sourceDisplay(.init(sourceKind: "weird")) == "unknown:weird"
+            && MetricProvenanceCore.sourceDisplay(.init(sourceKind: "manual")) == "manual")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let start = now.addingTimeInterval(-86_400)
+    let manualWin = PromotionPost.MetricProvenance(
+        sourceKind: "manual", observedAt: now, windowStart: start, windowEnd: now)
+    let otherWin = PromotionPost.MetricProvenance(
+        sourceKind: "manual", observedAt: now, windowStart: start.addingTimeInterval(-60), windowEnd: now)
+    let csvWin = PromotionPost.MetricProvenance(
+        sourceKind: "csv", observedAt: now, windowStart: start, windowEnd: now)
+    let before = MetricProvenanceCore.Observation(
+        at: now.addingTimeInterval(-60), views: 100, likes: 0, provenance: manualWin)
+    let after = MetricProvenanceCore.Observation(
+        at: now, views: 125, likes: 3, provenance: manualWin)
+    let good = MetricProvenanceCore.compare(before: before, after: after, field: .views)
+    check("P-07 core：同源同窗口可比，返回 delta 且无警告",
+          good.isComparable && good.delta == 25 && good.warnings.isEmpty
+            && good.bridgeJSON["comparable"] as? Bool == true,
+          String(describing: good))
+    let missing = MetricProvenanceCore.compare(
+        before: before, after: .init(at: now, views: nil, provenance: manualWin), field: .views)
+    check("P-07 core：缺失值不可比（缺失≠0）",
+          !missing.isComparable && missing.reason == "missing-value", String(describing: missing))
+    let legacyPair = MetricProvenanceCore.compare(
+        before: .init(at: now.addingTimeInterval(-10), views: 10),
+        after: .init(at: now, views: 15), field: .views)
+    check("P-07 core：legacy 对可比但显式 warning，不伪造窗口",
+          legacyPair.isComparable && legacyPair.delta == 5
+            && legacyPair.warnings.contains("legacy-source")
+            && legacyPair.warnings.contains("window-unknown"))
+    let cross = MetricProvenanceCore.compare(
+        before: .init(at: now, views: 1, provenance: manualWin),
+        after: .init(at: now, views: 2, provenance: csvWin), field: .views)
+    check("P-07 core：跨来源不可比 → source-mismatch",
+          !cross.isComparable && cross.reason == "source-mismatch")
+    let unknown = MetricProvenanceCore.compare(
+        before: .init(at: now, views: 1, provenance: .init(sourceKind: "weird")),
+        after: .init(at: now, views: 2, provenance: manualWin), field: .views)
+    check("P-07 core：未知来源不可比", !unknown.isComparable && unknown.reason == "source-mismatch")
+    let manualNoWindow = PromotionPost.MetricProvenance(sourceKind: "manual", observedAt: now)
+    let windowMissing = MetricProvenanceCore.compare(
+        before: .init(at: now, views: 1, provenance: manualNoWindow),
+        after: .init(at: now, views: 2, provenance: manualWin), field: .views)
+    check("P-07 core：一侧缺窗口 → window-missing",
+          !windowMissing.isComparable && windowMissing.reason == "window-missing")
+    let windowMismatch = MetricProvenanceCore.compare(
+        before: .init(at: now, views: 1, provenance: manualWin),
+        after: .init(at: now, views: 2, provenance: otherWin), field: .views)
+    check("P-07 core：窗口不同 → window-mismatch",
+          !windowMismatch.isComparable && windowMismatch.reason == "window-mismatch")
+    let invertedProv = PromotionPost.MetricProvenance(
+        sourceKind: "manual", observedAt: now, windowStart: now, windowEnd: start)
+    let inverted = MetricProvenanceCore.compare(
+        before: .init(at: now, views: 1, provenance: invertedProv),
+        after: .init(at: now, views: 2, provenance: invertedProv), field: .views)
+    check("P-07 core：倒置窗口 → window-inverted",
+          !inverted.isComparable && inverted.reason == "window-inverted")
+    let earlierProv = PromotionPost.MetricProvenance(
+        sourceKind: "manual", observedAt: now.addingTimeInterval(-120),
+        windowStart: start, windowEnd: now)
+    let timeBad = MetricProvenanceCore.compare(
+        before: before,
+        after: .init(at: now.addingTimeInterval(-120), views: 125, provenance: earlierProv),
+        field: .views)
+    check("P-07 core：观测时间倒序 → time-order-invalid",
+          !timeBad.isComparable && timeBad.reason == "time-order-invalid")
+    let compOK = MetricProvenanceCore.areComparable([before, after], field: .views)
+    let compLegacy = MetricProvenanceCore.areComparable(
+        [.init(at: now, views: 1), .init(at: now, views: nil)], field: .views)
+    let compMissing = MetricProvenanceCore.areComparable(
+        [.init(at: now, views: nil)], field: .views)
+    let compMixed = MetricProvenanceCore.areComparable(
+        [.init(at: now, views: 1), .init(at: now, views: 2, provenance: manualWin)], field: .views)
+    check("P-07 core：跨样本可比性（空值忽略/全 legacy 仅警告/混用拒绝）",
+          compOK.ok && compOK.reason == nil
+            && compLegacy.ok && compLegacy.warnings.contains("legacy-source")
+            && !compMissing.ok && compMissing.reason == "missing-value"
+            && !compMixed.ok && compMixed.reason == "source-mismatch")
+    let csvProv = PromotionPost.MetricProvenance(
+        sourceKind: "csv", observedAt: now, windowStart: start, windowEnd: now)
+    let pub1 = PromotionPost(
+        platform: "X", title: "CSV post", body: "", status: .published,
+        url: "https://example.com/a", publishedAt: now,
+        metrics: .init(views: 0, likes: 0, comments: nil, collectedAt: now, provenance: csvProv),
+        metricHistory: [
+            .init(at: start, views: 10, likes: 0, comments: nil, provenance: csvProv),
+            .init(at: now, views: 0, likes: 0, comments: nil, provenance: csvProv),
+        ])
+    let pub2 = PromotionPost(
+        platform: "X", title: "Legacy post", body: "", status: .published,
+        url: "https://example.com/b", publishedAt: now,
+        metrics: .init(views: nil, likes: nil, comments: nil, collectedAt: now),
+        metricHistory: [])
+    let draft = PromotionPost(
+        platform: "X", title: "Draft", body: "", status: .draft,
+        metrics: .init(views: 99, likes: 1, comments: 1, collectedAt: now,
+                       provenance: .init(sourceKind: "manual")))
+    let cov = MetricProvenanceCore.coverage(posts: [pub1, pub2, draft], from: nil, to: nil)
+    let covPub = MetricProvenanceCore.coverage(posts: [pub1, pub2, draft], from: start, to: now)
+    check("P-07 core：coverage 统计 0/缺失/legacy/窗口且过滤非发布",
+          cov.total == 2 && covPub.total == 2
+            && covPub.views.measured == 1 && covPub.views.missing == 1 && covPub.views.zero == 1
+            && covPub.views.legacy == 1 && covPub.views.windowed == 1
+            && covPub.views.sources["csv"] == 1 && covPub.views.sources["legacy"] == 1)
+    let allCov = MetricProvenanceCore.coverage(posts: [pub1, pub2, draft], publishedOnly: false)
+    check("P-07 core：coverage publishedOnly=false 纳入草稿",
+          MetricProvenanceCore.coverage(posts: [pub1, pub2, draft]).total == 2
+            && allCov.total == 3 && allCov.views.sources["manual"] == 1)
+    let growth = MetricProvenanceCore.growth(for: pub1)
+    check("P-07 core：growth 走同一可比规则（0-10=-10 可比）",
+          growth?.isComparable == true && growth?.delta == -10 && growth?.warnings == [])
+    let roundTripData = try! JSONEncoder().encode(pub1)
+    let roundTrip = try? JSONDecoder().decode(PromotionPost.self, from: roundTripData)
+    check("P-07 core：provenance 快照编解码往返",
+          roundTrip?.latestProvenance == csvProv
+            && roundTrip?.metricHistory.first?.provenance == csvProv
+            && roundTrip?.latestProvenance?.windowStart == start)
+    let oldJSON: [String: Any] = [
+        "id": UUID().uuidString, "platform": "X", "title": "Old",
+        "metrics": ["views": 12, "collectedAt": now.timeIntervalSinceReferenceDate],
+        "metricHistory": [["at": now.timeIntervalSinceReferenceDate, "views": 12]],
+    ]
+    let oldData = try! JSONSerialization.data(withJSONObject: oldJSON)
+    let oldPost = try? JSONDecoder().decode(PromotionPost.self, from: oldData)
+    check("P-07 core：旧数据缺 provenance 仍可解码（legacy）",
+          oldPost != nil && oldPost?.latestProvenance == nil
+            && oldPost?.latestMetrics?.views == 12)
+    let parsed = PromotionMetricsImport.parse(text: """
+        url,title,views,likes,comments,date,source kind,source label,observed at,window start,window end,note
+        https://example.com/a,CSV post,1.2k,0,,2026-12-18,csv,平台导出,2026-12-18,2026-12-11,2026-12-18,weekly export
+        ,Second row,50,1,2,2026-12-18,csv,,2026-12-18,,,
+        """)
+    check("P-07 import：CSV 解析来源/窗口/备注并按行而不是重复追加",
+          parsed.rows.count == 2 && parsed.skippedRows == 0 && parsed.errors.isEmpty
+            && parsed.rows[0].views == 1200 && parsed.rows[0].likes == 0
+            && parsed.rows[0].sourceKind == "csv" && parsed.rows[0].sourceLabel == "平台导出"
+            && parsed.rows[0].provenance.windowStart != nil
+            && parsed.rows[0].provenance.windowEnd != nil
+            && parsed.rows[0].provenance.note == "weekly export"
+            && parsed.rows[1].title == "Second row",
+          "\(parsed)")
+    let badImport = PromotionMetricsImport.parse(text: """
+        url,title,views,source kind,window start,window end
+        https://example.com/a,A,10,weird,2026-12-11,
+        https://example.com/b,B,20,csv,2026-12-18,2026-12-11
+        """)
+    check("P-07 import：非法来源/半窗口/倒置窗口跳过并报错",
+          badImport.rows.isEmpty && badImport.skippedRows == 2
+            && badImport.errors.contains { $0.contains("unsupported-source") }
+            && badImport.errors.contains { $0.contains("invalid-window") }
+            && badImport.errors.contains { $0.contains("window-inverted") },
+          "\(badImport.errors)")
+    let noMetric = PromotionMetricsImport.parse(text: "url,title\nhttps://x,y")
+    check("P-07 import：缺指标列明确报错",
+          noMetric.rows.isEmpty && noMetric.errors.contains { $0.contains("No metric columns") })
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

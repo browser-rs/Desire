@@ -5,6 +5,9 @@ import Foundation
 ///
 /// Foundation-only，进 harness。
 nonisolated enum PromotionMetricsImport {
+    static let maxTextBytes = 2_000_000
+    static let maxRows = 2000
+
     struct Row: Equatable {
         var url: String?
         var title: String?
@@ -12,16 +15,33 @@ nonisolated enum PromotionMetricsImport {
         var likes: Int?
         var comments: Int?
         var date: Date?
+        var sourceKind: String?
+        var sourceLabel: String?
+        var observedAt: Date?
+        var windowStart: Date?
+        var windowEnd: Date?
+        var note: String?
         var raw: [String]
+
+        var provenance: PromotionPost.MetricProvenance {
+            PromotionPost.MetricProvenance(
+                sourceKind: sourceKind ?? "csv", sourceLabel: sourceLabel,
+                observedAt: observedAt ?? date, windowStart: windowStart,
+                windowEnd: windowEnd, note: note)
+        }
     }
 
     struct ParseResult: Equatable {
         var rows: [Row]
         var errors: [String]
         var delimiter: String
+        var skippedRows: Int = 0
     }
 
     static func parse(text: String) -> ParseResult {
+        guard text.utf8.count <= maxTextBytes else {
+            return ParseResult(rows: [], errors: ["file-too-large"], delimiter: ",")
+        }
         let clean = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         guard !clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -34,12 +54,22 @@ nonisolated enum PromotionMetricsImport {
                                delimiter: String(delimiter))
         }
         table.removeFirst()
+        guard table.count <= maxRows else {
+            return ParseResult(rows: [], errors: ["file-too-large"], delimiter: String(delimiter))
+        }
         let urlColumn = index(header, aliases: ["url", "link", "链接", "地址", "permalink", "post url", "网页"])
         let titleColumn = index(header, aliases: ["title", "标题", "name", "内容", "post"])
         let viewsColumn = index(header, aliases: ["views", "impressions", "浏览", "播放", "阅读", "曝光", "观看", "view"])
         let likesColumn = index(header, aliases: ["likes", "赞", "点赞", "喜欢", "like"])
         let commentsColumn = index(header, aliases: ["comments", "评论", "回复", "comment"])
         let dateColumn = index(header, aliases: ["date", "日期", "time", "时间", "day"])
+        let sourceKindColumn = index(header, aliases: ["sourcekind", "source kind", "来源类型"])
+        let sourceColumn = index(header, aliases: ["source label", "source", "来源标签", "来源", "来源说明"],
+                                 excluding: Set([sourceKindColumn].compactMap { $0 }))
+        let observedColumn = index(header, aliases: ["observedat", "observed at", "observed", "观测时间", "采集时间"])
+        let windowStartColumn = index(header, aliases: ["windowstart", "window start", "window_start", "窗口开始", "起始时间"])
+        let windowEndColumn = index(header, aliases: ["windowend", "window end", "window_end", "窗口结束", "结束时间"])
+        let noteColumn = index(header, aliases: ["note", "备注", "说明"])
         var errors: [String] = []
         if viewsColumn == nil && likesColumn == nil && commentsColumn == nil {
             errors.append("No metric columns found (views/likes/comments)")
@@ -52,7 +82,9 @@ nonisolated enum PromotionMetricsImport {
         }
 
         var rows: [Row] = []
-        for cells in table {
+        var skipped = 0
+        for (offset, cells) in table.enumerated() {
+            let rowNumber = offset + 2
             let trimmed = cells.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard trimmed.contains(where: { !$0.isEmpty }) else { continue }
             func value(_ idx: Int?) -> String? {
@@ -60,21 +92,79 @@ nonisolated enum PromotionMetricsImport {
                 let v = trimmed[idx]
                 return v.isEmpty ? nil : v
             }
+            var rowErrors: [String] = []
+            func metric(_ idx: Int?, _ name: String) -> Int? {
+                guard let raw = value(idx) else { return nil }
+                guard let parsed = parseNumber(raw) else {
+                    rowErrors.append("invalid-number (\(name))")
+                    return nil
+                }
+                return parsed
+            }
+            func dateValue(_ idx: Int?, _ name: String) -> Date? {
+                guard let raw = value(idx) else { return nil }
+                guard let parsed = parseDate(raw) else {
+                    rowErrors.append("invalid-date (\(name))")
+                    return nil
+                }
+                return parsed
+            }
+            var sourceKind: String?
+            if let rawKind = value(sourceKindColumn) {
+                if let canonical = MetricProvenanceCore.canonicalSource(rawKind) {
+                    sourceKind = canonical
+                } else {
+                    rowErrors.append("unsupported-source")
+                }
+            }
+            var sourceLabel: String?
+            if let rawSource = value(sourceColumn) {
+                if sourceKind == nil, let canonical = MetricProvenanceCore.canonicalSource(rawSource) {
+                    sourceKind = canonical
+                } else {
+                    sourceLabel = rawSource
+                }
+            }
+            if sourceKind == nil {
+                sourceKind = "csv"
+            }
+            let observedAt = dateValue(observedColumn, "observedAt")
+            let windowStart = dateValue(windowStartColumn, "windowStart")
+            let windowEnd = dateValue(windowEndColumn, "windowEnd")
+            if (windowStart == nil) != (windowEnd == nil) {
+                rowErrors.append("invalid-window")
+            } else if let start = windowStart, let end = windowEnd, start > end {
+                rowErrors.append("window-inverted")
+            }
+            let views = metric(viewsColumn, "views")
+            let likes = metric(likesColumn, "likes")
+            let comments = metric(commentsColumn, "comments")
+            let date = dateValue(dateColumn, "date")
+            let note = value(noteColumn).map { String($0.prefix(200)) }
+            if !rowErrors.isEmpty {
+                skipped += 1
+                for error in rowErrors {
+                    errors.append("Row \(rowNumber): \(error)")
+                }
+                continue
+            }
             let row = Row(
-                url: value(urlColumn),
-                title: value(titleColumn),
-                views: value(viewsColumn).flatMap(parseNumber),
-                likes: value(likesColumn).flatMap(parseNumber),
-                comments: value(commentsColumn).flatMap(parseNumber),
-                date: value(dateColumn).flatMap(parseDate),
-                raw: trimmed)
-            if row.views == nil && row.likes == nil && row.comments == nil { continue }
+                url: value(urlColumn), title: value(titleColumn),
+                views: views, likes: likes, comments: comments, date: date,
+                sourceKind: sourceKind, sourceLabel: sourceLabel,
+                observedAt: observedAt, windowStart: windowStart, windowEnd: windowEnd,
+                note: note, raw: trimmed)
+            if row.views == nil && row.likes == nil && row.comments == nil {
+                skipped += 1
+                continue
+            }
             rows.append(row)
         }
-        if rows.isEmpty {
+        if rows.isEmpty, errors.isEmpty {
             errors.append("No rows with metric values")
         }
-        return ParseResult(rows: rows, errors: errors, delimiter: String(delimiter))
+        return ParseResult(rows: rows, errors: errors, delimiter: String(delimiter),
+                           skippedRows: skipped)
     }
 
     // MARK: - CSV
@@ -133,17 +223,24 @@ nonisolated enum PromotionMetricsImport {
         return rows.filter { $0.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) }
     }
 
-    private static func index(_ header: [String], aliases: [String]) -> Int? {
+    private static func index(_ header: [String], aliases: [String],
+                              excluding: Set<Int> = []) -> Int? {
         let lowered = header.map {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
         for alias in aliases {
-            if let idx = lowered.firstIndex(where: { $0 == alias.lowercased() }) { return idx }
+            let needle = alias.lowercased()
+            if let idx = lowered.enumerated().first(where: {
+                !excluding.contains($0.offset) && $0.element == needle
+            })?.offset { return idx }
         }
-        // 宽松包含匹配（"视频播放数" 含 "播放"）。
+        // 宽松包含匹配（"视频播放数" 含 "播放"）；精确匹配优先，避免 "source"
+        // 误命中 "source kind" 这类更具体列。
         for alias in aliases {
             let needle = alias.lowercased()
-            if let idx = lowered.firstIndex(where: { $0.contains(needle) }) { return idx }
+            if let idx = lowered.enumerated().first(where: {
+                !excluding.contains($0.offset) && $0.element.contains(needle)
+            })?.offset { return idx }
         }
         return nil
     }

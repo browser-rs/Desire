@@ -1524,7 +1524,7 @@ struct PromotionView: View {
                 if let v = m.views {
                     HStack(spacing: 3) {
                         metric(String(localized: "Views"), v)
-                        if let growth = post.viewsGrowth, growth != 0 {
+                        if let growth = MetricProvenanceCore.growth(for: post)?.delta, growth != 0 {
                             Text(growth > 0 ? "+\(growth)" : "\(growth)")
                                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                                 .foregroundStyle(growth > 0 ? appAccent : .orange)
@@ -1535,12 +1535,27 @@ struct PromotionView: View {
                         PromotionSparkline(points: trend, tint: appAccent)
                     }
                 }
-                if let l = m.likes { metric(String(localized: "Likes"), l) }
-                if let c = m.comments { metric(String(localized: "Comments"), c) }
+                if let l = m.likes { metric(String(localized: "Likes"), l) } else { metricMissing(String(localized: "Likes")) }
+                if let c = m.comments { metric(String(localized: "Comments"), c) } else { metricMissing(String(localized: "Comments")) }
                 if let at = m.collectedAt {
                     Text(PromotionSummary.shortDate(at))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
+                }
+                if let provenance = post.latestProvenance, !provenance.isEmpty {
+                    Text(MetricProvenanceCore.sourceDisplay(provenance))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("promotion.metric.source")
+                    if let start = provenance.windowStart, let end = provenance.windowEnd {
+                        Text("\(PromotionSummary.shortDate(start))~\(PromotionSummary.shortDate(end))")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityIdentifier("promotion.metric.window")
+                    }
                 }
             }
             .padding(.leading, 10)
@@ -1560,6 +1575,18 @@ struct PromotionView: View {
             Text("\(value)")
                 .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
         }
+    }
+
+    private func metricMissing(_ label: String) -> some View {
+        HStack(spacing: 3) {
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            Text("—")
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.tertiary)
+        }
+        .help(String(localized: "Not measured — displayed as missing, not zero"))
     }
 
     // MARK: - Lessons（持续学习）
@@ -1808,24 +1835,53 @@ private struct PromotionMetricsEditor: View {
     @State private var views = ""
     @State private var likes = ""
     @State private var comments = ""
+    @State private var sourceKind = "manual"
+    @State private var windowStart = ""
+    @State private var windowEnd = ""
+    @State private var error: String?
 
     var body: some View {
-        HStack(spacing: 8) {
-            field(String(localized: "Views"), text: $views)
-            field(String(localized: "Likes"), text: $likes)
-            field(String(localized: "Comments"), text: $comments)
-            Button(String(localized: "Save")) { save() }
-                .buttonStyle(.borderedProminent)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                field(String(localized: "Views"), text: $views)
+                field(String(localized: "Likes"), text: $likes)
+                field(String(localized: "Comments"), text: $comments)
+                Picker(String(localized: "Source"), selection: $sourceKind) {
+                    Text("manual").tag("manual")
+                    Text("csv").tag("csv")
+                    Text("dpp").tag("dpp")
+                    Text("api").tag("api")
+                }
+                .labelsHidden()
                 .controlSize(.small)
-            Button(String(localized: "Cancel")) { onDone() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .frame(width: 82)
+                .accessibilityIdentifier("promotion.metric.sourcePicker")
+                windowField(String(localized: "From"), text: $windowStart)
+                windowField(String(localized: "To"), text: $windowEnd)
+                Button(String(localized: "Save")) { save() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                Button(String(localized: "Cancel")) { onDone() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+            if let error {
+                Text(error)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+            }
         }
         .padding(.leading, 10)
         .onAppear {
             views = post.metrics?.views.map(String.init) ?? ""
             likes = post.metrics?.likes.map(String.init) ?? ""
             comments = post.metrics?.comments.map(String.init) ?? ""
+            sourceKind = MetricProvenanceCore.canonicalSource(post.latestProvenance?.sourceKind) ?? "manual"
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            windowStart = post.latestProvenance?.windowStart.map { formatter.string(from: $0) } ?? ""
+            windowEnd = post.latestProvenance?.windowEnd.map { formatter.string(from: $0) } ?? ""
         }
     }
 
@@ -1841,12 +1897,49 @@ private struct PromotionMetricsEditor: View {
         }
     }
 
+    private func windowField(_ label: String, text: Binding<String>) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            TextField(String(localized: "yyyy-MM-dd"), text: text)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .frame(width: 82)
+        }
+    }
+
     private func save() {
-        PromotionStore.shared.recordMetrics(
+        let startText = windowStart.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endText = windowEnd.trimmingCharacters(in: .whitespacesAndNewlines)
+        if startText.isEmpty != endText.isEmpty {
+            error = String(localized: "Provide both window start and end, or leave both empty.")
+            return
+        }
+        var startDate: Date?
+        var endDate: Date?
+        if !startText.isEmpty {
+            guard let start = MetricProvenanceCore.parseDate(startText),
+                  let end = MetricProvenanceCore.parseDate(endText),
+                  start <= end else {
+                error = String(localized: "Use valid yyyy-MM-dd dates with start on or before end.")
+                return
+            }
+            startDate = start
+            endDate = end
+        }
+        let provenance = PromotionPost.MetricProvenance(
+            sourceKind: sourceKind, observedAt: Date(),
+            windowStart: startDate, windowEnd: endDate)
+        guard PromotionStore.shared.recordMetrics(
             idOrURL: post.id.uuidString,
             views: Int(views.trimmingCharacters(in: .whitespaces)),
             likes: Int(likes.trimmingCharacters(in: .whitespaces)),
-            comments: Int(comments.trimmingCharacters(in: .whitespaces)))
+            comments: Int(comments.trimmingCharacters(in: .whitespaces)),
+            provenance: provenance) != nil else {
+            error = String(localized: "Could not save metrics.")
+            return
+        }
         onDone()
     }
 }

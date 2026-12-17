@@ -1263,7 +1263,9 @@ final class AutomationServer {
         ep("GET", "/promotion/loop", "Daily operations loop state: scheduled/isRunning/dayKey/last run step outcomes (IDs/status/codes/counts only, no page text)", example: "…/promotion/loop")
         ep("POST", "/promotion/competitor/source", "Add/remove/toggle a competitor monitoring source (URL + name; used by deterministic operations loop)", params: ["action:add|remove|toggle", "name?:string", "url?:string", "note?:string", "id?:uuid", "enabled?:bool"], example: #"-d '{"action":"add","name":"Market","url":"https://example.com/pricing"}'"#)
         ep("POST", "/promotion/loop/run", "Run deterministic daily operations loop now (mention scan/competitor check/attribution/todo collect); same-day completed steps skipped unless force=true", params: ["force?:bool", "trigger?:manual|force|scheduled"], example: #"-d '{"force":false}'"#)
-        ep("POST", "/promotion/metrics", "Record engagement metrics for a post by id or published URL", params: ["idOrURL:string", "views?:int", "likes?:int", "comments?:int"], example: #"-d '{"idOrURL":"https://…","views":320,"likes":12}'"#)
+        ep("POST", "/promotion/metrics", "Record engagement metrics for a post by id or published URL, with optional provenance (sourceKind/sourceLabel/observedAt/windowStart/windowEnd/note); returns metrics provenance and growth comparison", params: ["idOrURL:string", "views?:int", "likes?:int", "comments?:int", "sourceKind?:manual|csv|dpp|api", "sourceLabel?:string", "observedAt?:date(number|ISO8601|yyyy-MM-dd)", "windowStart?:date", "windowEnd?:date", "note?:string"], example: #"-d '{"idOrURL":"https://…","views":320,"likes":12,"sourceKind":"manual","windowStart":"2026-12-10","windowEnd":"2026-12-17"}'"#)
+        ep("POST", "/promotion/metrics/import", "Preview or apply CSV/TSV platform metrics import with provenance columns; dry-run by default, atomic row validation, no network", params: ["text:string", "apply?:bool"], example: #"-d '{"text":"url,views,likes,date,source\nhttps://…,320,12,2026-12-17,csv","apply":false}'"#)
+        ep("GET", "/promotion/metrics/coverage", "Read-only metric coverage report (measured/missing/zero/legacy/sources/windowed) for published posts in periodDays", params: ["periodDays?:int (default 7)"], example: "…/promotion/metrics/coverage?periodDays=7")
         ep("POST", "/promotion/post/remove", "Remove a promotion post by id", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/account", "Register/update an operations account (upsert by domain+platform+handle)", params: ["platform:string", "handle:string", "domain?:promotion|media|ecommerce", "url?:string", "note?:string"], example: #"-d '{"platform":"掘金","handle":"siwi","domain":"media"}'"#)
         ep("POST", "/promotion/account/metrics", "Append an account snapshot (followers/views/likes) by id, exact handle or URL", params: ["idOrHandle:string", "followers?:int", "views?:int", "likes?:int"], example: #"-d '{"idOrHandle":"siwi","followers":1280}'"#)
@@ -2762,6 +2764,10 @@ case ("GET", "/state"):
                 return try Self.json(await Self.promotionLoopRun(body))
             case ("POST", "/promotion/metrics"):
                 return try Self.json(Self.promotionMetricsSave(body))
+            case ("POST", "/promotion/metrics/import"):
+                return try Self.json(Self.promotionMetricsImport(body))
+            case ("GET", "/promotion/metrics/coverage"):
+                return try Self.json(Self.promotionMetricsCoverage(query))
             case ("POST", "/promotion/post/remove"):
                 return try Self.json(Self.promotionPostRemove(body))
             case ("POST", "/promotion/account"):
@@ -13583,6 +13589,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videochannelexport_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "metricprovenance" {
+            // 指标来源/窗口/覆盖（v0.9.36 P-07）：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 680), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(MetricProvenanceFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_metricprovenance_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

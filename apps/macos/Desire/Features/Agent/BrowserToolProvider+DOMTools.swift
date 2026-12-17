@@ -5917,15 +5917,38 @@ extension BrowserToolProvider {
             guard metricViews != nil || metricLikes != nil || metricComments != nil else {
                 return Self.fail("Provide at least one of views/likes/comments")
             }
+            let parsedProvenance = AutomationServer.metricProvenanceFromBody(args)
+            if let code = parsedProvenance.code {
+                return Self.fail("\(code): \(parsedProvenance.message ?? code)")
+            }
             guard let post = PromotionStore.shared.recordMetrics(
-                idOrURL: idOrURL, views: metricViews, likes: metricLikes, comments: metricComments) else {
+                idOrURL: idOrURL, views: metricViews, likes: metricLikes,
+                comments: metricComments, provenance: parsedProvenance.provenance) else {
                 return "No promotion post matches \(idOrURL) — use the id returned by promotionSave or the exact published URL"
             }
             var metricParts: [String] = []
             if let v = post.metrics?.views { metricParts.append("views \(v)") }
             if let l = post.metrics?.likes { metricParts.append("likes \(l)") }
             if let c = post.metrics?.comments { metricParts.append("comments \(c)") }
-            return "metrics updated: [\(post.platform)] \(post.title) — \(metricParts.joined(separator: ", "))"
+            let provenance = post.latestProvenance
+            let source = MetricProvenanceCore.sourceDisplay(provenance)
+            var tail = " · source \(source)"
+            if let start = provenance?.windowStart, let end = provenance?.windowEnd {
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd"
+                tail += " · window \(formatter.string(from: start))~\(formatter.string(from: end))"
+            }
+            if let comparison = MetricProvenanceCore.growth(for: post) {
+                switch comparison {
+                case .comparable(let delta, let warnings):
+                    tail += " · growth \(delta > 0 ? "+" : "")\(delta)"
+                        + (warnings.isEmpty ? "" : " [\(warnings.joined(separator: ","))]")
+                case .notComparable(let reason):
+                    tail += " · comparison unavailable (\(reason))"
+                }
+            }
+            return "metrics updated: [\(post.platform)] \(post.title) — \(metricParts.joined(separator: ", "))\(tail)"
 
         case "promotionAccountSession":
             return await promotionAccountSessionTool(args)

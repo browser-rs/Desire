@@ -229,7 +229,8 @@ final class PromotionStore: ObservableObject {
     /// 数据回收：按 id 或 URL 定位帖子，写入互动数据并**追加一条快照**
     /// （nil = 该平台没有这项；快照全部保留，增长可比）。
     @discardableResult
-    func recordMetrics(idOrURL: String, views: Int?, likes: Int?, comments: Int?) -> PromotionPost? {
+    func recordMetrics(idOrURL: String, views: Int?, likes: Int?, comments: Int?,
+                       provenance: PromotionPost.MetricProvenance? = nil) -> PromotionPost? {
         let trimmed = idOrURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let idx: Int?
@@ -240,14 +241,19 @@ final class PromotionStore: ObservableObject {
         }
         guard let idx else { return nil }
         let now = Date()
+        var prov = provenance ?? PromotionPost.MetricProvenance(sourceKind: "manual")
+        if prov.observedAt == nil { prov.observedAt = now }
+        if let start = prov.windowStart, let end = prov.windowEnd, start > end { return nil }
         var metrics = posts[idx].metrics ?? PromotionPost.Metrics()
         if let views { metrics.views = views }
         if let likes { metrics.likes = likes }
         if let comments { metrics.comments = comments }
         metrics.collectedAt = now
+        metrics.provenance = prov
         posts[idx].metrics = metrics
         posts[idx].metricHistory.append(PromotionPost.MetricSnapshot(
-            at: now, views: metrics.views, likes: metrics.likes, comments: metrics.comments))
+            at: now, views: metrics.views, likes: metrics.likes, comments: metrics.comments,
+            provenance: prov))
         posts[idx].updatedAt = now
         persistPosts()
         return posts[idx]
@@ -764,27 +770,36 @@ final class PromotionStore: ObservableObject {
 
     // MARK: - 指标导入（v0.8.3）
 
-    /// 导入一条指标；同一天已有快照就覆盖该天数值（同日不重复堆叠）。
+    /// 导入一条指标；同一天且同来源+同窗口已有快照就覆盖该天数值，
+    /// 不同来源/窗口追加新快照（不静默合并不同口径）。
     @discardableResult
     func recordImportedMetrics(postID: UUID, views: Int?, likes: Int?,
-                               comments: Int?, at date: Date = Date()) -> PromotionPost? {
+                               comments: Int?, at date: Date = Date(),
+                               provenance: PromotionPost.MetricProvenance? = nil) -> PromotionPost? {
         guard let idx = posts.firstIndex(where: { $0.id == postID }) else { return nil }
+        var prov = provenance ?? PromotionPost.MetricProvenance(sourceKind: "csv")
+        if prov.observedAt == nil { prov.observedAt = date }
+        if let start = prov.windowStart, let end = prov.windowEnd, start > end { return nil }
         let calendar = Calendar.current
         if let snapIdx = posts[idx].metricHistory.firstIndex(where: {
             calendar.isDate($0.at, inSameDayAs: date)
+                && MetricProvenanceCore.sameProvenance($0.provenance, prov)
         }) {
             if let views { posts[idx].metricHistory[snapIdx].views = views }
             if let likes { posts[idx].metricHistory[snapIdx].likes = likes }
             if let comments { posts[idx].metricHistory[snapIdx].comments = comments }
+            posts[idx].metricHistory[snapIdx].provenance = prov
         } else {
             posts[idx].metricHistory.append(
-                .init(at: date, views: views, likes: likes, comments: comments))
+                .init(at: date, views: views, likes: likes, comments: comments,
+                      provenance: prov))
         }
         var metrics = posts[idx].metrics ?? .init()
         if let views { metrics.views = views }
         if let likes { metrics.likes = likes }
         if let comments { metrics.comments = comments }
         metrics.collectedAt = date
+        metrics.provenance = prov
         posts[idx].metrics = metrics
         posts[idx].updatedAt = Date()
         persistPosts()

@@ -8,10 +8,11 @@ struct DPPStudioActionPlanSection: View {
     let message: String?
     let runningAction: String?
     let onTrial: (String) -> Void
+    var onExecute: ((String) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(String(localized: "Action plans (Studio trial is local fill-only)"))
+            Text(String(localized: "Action plans (local trial fill or one-time approved local run)"))
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
             ForEach(Array(plans.enumerated()), id: \.offset) { _, action in
@@ -35,6 +36,14 @@ struct DPPStudioActionPlanSection: View {
                                 .controlSize(.mini)
                                 .disabled(runningAction != nil)
                                 .accessibilityIdentifier("dppstudio.trial.\(action.name)")
+                        }
+                        if let onExecute, plan?.effectsClass == .local,
+                           !action.danger {
+                            Button(String(localized: "Run Once Locally…")) { onExecute(action.name) }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                                .disabled(runningAction != nil)
+                                .accessibilityIdentifier("dppstudio.execute.\(action.name)")
                         } else if plan?.requiresApproval == true || action.danger {
                             Text(String(localized: "Needs pageAction approval"))
                                 .font(.system(size: 9, weight: .medium))
@@ -141,7 +150,8 @@ struct DPPStudioTrialFixtureView: View {
             DPPStudioActionPlanSection(
                 plans: actions, trialPlans: plans, receipt: receipt,
                 message: String(localized: "Trial filled 2 field(s) locally — nothing was clicked or submitted."),
-                runningAction: nil, onTrial: { _ in })
+                runningAction: nil, onTrial: { _ in },
+                onExecute: { _ in })
             Spacer(minLength: 0)
         }
         .padding(16)

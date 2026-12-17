@@ -37255,6 +37255,128 @@ do {
           "\(stripped) | \(refs)")
 }
 
+// ---------- DPP Studio 受控本地执行（v0.9.36 F-07） ----------
+
+do {
+    let run = ##"[{"fill":{"#title":"Hello"}},{"select":{"#range":"7d"}},{"click":"#refresh"}]"##
+    let parsed = DPPStudioExecutionCore.parseSteps(run: run)
+    check("F-07 core：白名单 fill/select/click 解析，回执不含值",
+          parsed.steps.count == 3 && parsed.blockers.isEmpty
+            && parsed.steps[0].op == .fill && parsed.steps[0].value == "Hello"
+            && parsed.steps[1].op == .select && parsed.steps[2].op == .click
+            && parsed.steps[0].bridgeJSON["valueHidden"] as? Bool == true
+            && parsed.steps[0].bridgeJSON["value"] == nil
+            && !parsed.steps[0].digestLine.contains("Hello"))
+    let blockedOps = DPPStudioExecutionCore.parseSteps(run:
+        ##"[{"navigate":"https://x"},{"open":"x"},{"mcp":"x"},{"upload":"x"},{"pressKey":"Meta+q"},{"click":"#submit"}]"##)
+    check("F-07 core：导航/提交/上传/快捷键/风险 click 一律阻断",
+          blockedOps.blockers.contains("step-risk-floor")
+            && blockedOps.steps.allSatisfy { $0.selector == "#submit" })
+    let dup = DPPStudioExecutionCore.parseSteps(run:
+        ##"[{"fill":{"#title":"a"}},{"fill":{"#title":"b"}},{"fill":{"#x":"{{nope}}"}},{"click":"button[type=submit]"}]"##)
+    check("F-07 core：重复填充/模板花括号/风险 click 阻断",
+          Set(dup.blockers).isSuperset(of: ["step-invalid", "step-risk-floor"]))
+    check("F-07 core：空/非法 JSON 阻断",
+          DPPStudioExecutionCore.parseSteps(run: "").blockers == ["action-run-invalid"]
+            && DPPStudioExecutionCore.parseSteps(run: "nope").blockers == ["action-run-invalid"])
+    let many = "[" + Array(repeating: ##"{"click":"#r"}"##, count: 21).joined(separator: ",") + "]"
+    check("F-07 core：超过 20 步阻断",
+          DPPStudioExecutionCore.parseSteps(run: many).blockers.contains("step-limit-exceeded"))
+    let visible: [String: DPPStudioExecutionCore.TargetState] = [
+        "#title": .visible, "#range": .visible, "#refresh": .visible,
+    ]
+    let plan = DPPStudioExecutionCore.plan(
+        actionName: "opsRefresh", effects: "local", danger: false, run: run,
+        host: "example.com", pageURL: "https://example.com/compose",
+        adapterHosts: ["example.com"], pageState: "ready", targetStates: visible)
+    check("F-07 core：本地计划可批准，哈希确定且随内容变化",
+          plan.effectsClass == "local" && plan.blockers.isEmpty && plan.canApprove
+            && plan.planHash.count == 16
+            && DPPStudioExecutionCore.planHash(
+                actionName: "opsRefresh", effects: "local", danger: false, run: run,
+                host: "example.com", pageURL: "https://example.com/compose") == plan.planHash
+            && DPPStudioExecutionCore.planHash(
+                actionName: "opsRefresh", effects: "local", danger: false,
+                run: run + " ", host: "example.com", pageURL: "https://example.com/compose") != plan.planHash)
+    let missingTarget = DPPStudioExecutionCore.plan(
+        actionName: "opsRefresh", effects: "local", danger: false, run: run,
+        host: "example.com", pageURL: "https://example.com/compose",
+        adapterHosts: ["example.com"], pageState: "ready",
+        targetStates: ["#title": .visible, "#range": .hidden])
+    let outbound = DPPStudioExecutionCore.plan(
+        actionName: "opsPublish", effects: "outbound", danger: false, run: run,
+        host: "example.com", pageURL: "https://example.com/compose",
+        adapterHosts: ["example.com"], pageState: "ready", targetStates: visible)
+    let wrongHost = DPPStudioExecutionCore.plan(
+        actionName: "opsRefresh", effects: "local", danger: false, run: run,
+        host: "other.com", pageURL: "https://other.com/compose",
+        adapterHosts: ["example.com"], pageState: "ready", targetStates: visible)
+    let loading = DPPStudioExecutionCore.plan(
+        actionName: "opsRefresh", effects: "local", danger: false, run: run,
+        host: "example.com", pageURL: "https://example.com/compose",
+        adapterHosts: ["example.com"], pageState: "loading", targetStates: visible)
+    check("F-07 core：目标隐藏/出站/域不符/页面加载中阻断",
+          !missingTarget.canApprove && missingTarget.blockers.contains("target-hidden")
+            && !outbound.canApprove && outbound.blockers.contains("effect-requires-approval")
+            && !wrongHost.canApprove && wrongHost.blockers.contains("host-mismatch")
+            && !loading.canApprove && loading.blockers.contains("page-loading")
+            && loading.blockers.first == "page-unsupported" || loading.blockers.first == "page-loading")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let ticket = DPPStudioExecutionCore.issueTicket(
+        plan: plan, actionName: "opsRefresh", host: "example.com",
+        pageURL: "https://example.com/compose", now: now)
+    check("F-07 core：一次性票据绑定 action/host/URL/hash 与 TTL",
+          ticket != nil && ticket?.consumed == false
+            && ticket?.expiresAt == now.addingTimeInterval(DPPStudioExecutionCore.ticketTTL)
+            && ticket?.bridgeJSON["oneTime"] as? Bool == true
+            && ticket?.bridgeJSON["id"] != nil
+            && DPPStudioExecutionCore.issueTicket(
+                plan: outbound, actionName: "opsPublish", host: "example.com",
+                pageURL: "https://example.com/compose", now: now) == nil)
+    let valid = ticket.flatMap {
+        DPPStudioExecutionCore.validateTicket(
+            $0, actionName: "opsRefresh", host: "example.com",
+            pageURL: "https://example.com/compose", currentPlanHash: plan.planHash, now: now)
+    }
+    var consumed = ticket!
+    consumed.consumed = true
+    check("F-07 core：票据校验过期/消费/改页/换计划/缺票",
+          valid == nil
+            && DPPStudioExecutionCore.validateTicket(
+                ticket, actionName: "opsRefresh", host: "example.com",
+                pageURL: "https://example.com/compose", currentPlanHash: plan.planHash,
+                now: now.addingTimeInterval(121)) == "ticket-expired"
+            && DPPStudioExecutionCore.validateTicket(
+                consumed, actionName: "opsRefresh", host: "example.com",
+                pageURL: "https://example.com/compose", currentPlanHash: plan.planHash,
+                now: now) == "ticket-consumed"
+            && DPPStudioExecutionCore.validateTicket(
+                ticket, actionName: "opsRefresh", host: "example.com",
+                pageURL: "https://example.com/other", currentPlanHash: plan.planHash,
+                now: now) == "page-changed"
+            && DPPStudioExecutionCore.validateTicket(
+                ticket, actionName: "opsRefresh", host: "example.com",
+                pageURL: "https://example.com/compose", currentPlanHash: "deadbeefdeadbeef",
+                now: now) == "plan-stale"
+            && DPPStudioExecutionCore.validateTicket(
+                nil, actionName: "opsRefresh", host: "example.com",
+                pageURL: "https://example.com/compose", currentPlanHash: plan.planHash,
+                now: now) == "ticket-missing")
+    check("F-07 core：execute 准入只放行 local+有效票据+当前页",
+          DPPStudioExecutionCore.executionAllowed(
+            plan, ticket: ticket, currentHost: "example.com",
+            currentURL: "https://example.com/compose", now: now) == nil
+            && DPPStudioExecutionCore.executionAllowed(
+                plan, ticket: ticket, currentHost: "evil.com",
+                currentURL: "https://example.com/compose", now: now) == "page-changed"
+            && DPPStudioExecutionCore.executionAllowed(
+                plan, ticket: nil, currentHost: "example.com",
+                currentURL: "https://example.com/compose", now: now) == "ticket-missing"
+            && DPPStudioExecutionCore.executionAllowed(
+                outbound, ticket: ticket, currentHost: "example.com",
+                currentURL: "https://example.com/compose", now: now) == "effect-requires-approval")
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

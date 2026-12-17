@@ -40,6 +40,13 @@ struct DPPStudioSheet: View {
     @State private var trialReceipt: DPPStudioActionPlanCore.Receipt?
     @State private var trialMessage: String?
     @State private var trialRunning: String?
+    // v0.9.36 F-07：一次审批的受控本地执行（prepare → 确认 sheet → execute）
+    @State private var executionPlan: DPPStudioExecutionCore.Plan?
+    @State private var executionSheetAction = ""
+    @State private var showExecutionSheet = false
+    @State private var executionMessage: String?
+    @State private var executionReceipt: DPPStudioExecutionCore.Receipt?
+    @State private var executionBusy = false
     @State private var validationReport = DPPStudioValidationCore.Report()
     @State private var previewResult: DPPStudioPreviewService.PreviewResult?
     @State private var previewBusy = false
@@ -129,6 +136,18 @@ struct DPPStudioSheet: View {
         .frame(width: 660, height: 780)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear(perform: prefill)
+        .sheet(isPresented: $showExecutionSheet) {
+            if let executionPlan {
+                DPPStudioExecutionSheet(
+                    actionName: executionSheetAction,
+                    plan: executionPlan,
+                    onApprove: { approveAndExecuteExecution() },
+                    onCancel: {
+                        executionMessage = String(localized: "One-time local run cancelled")
+                        showExecutionSheet = false
+                    })
+            }
+        }
         .onDisappear {
             if let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab {
                 tab.browser.onDPPStudioPick = nil
@@ -198,7 +217,20 @@ struct DPPStudioSheet: View {
                         plans: actionPlans, trialPlans: trialPlans,
                         receipt: trialReceipt, message: trialMessage,
                         runningAction: trialRunning,
-                        onTrial: { action in runTrial(action) })
+                        onTrial: { action in runTrial(action) },
+                        onExecute: { action in prepareExecution(action) })
+                }
+                if let executionMessage {
+                    Text(executionMessage)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(executionReceipt?.ok == true ? Color.secondary : Color.orange)
+                        .accessibilityIdentifier("dppstudio.execute.message")
+                }
+                if let receipt = executionReceipt {
+                    Text(String(localized: "Local run: \(receipt.ok ? "ok" : "blocked") · \(receipt.code ?? "none") · postcondition \(receipt.postcondition)"))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(receipt.ok ? Color.secondary : Color.orange)
+                        .accessibilityIdentifier("dppstudio.execute.receipt")
                 }
             }
         } else if !errors.isEmpty || !warnings.isEmpty {
@@ -629,6 +661,10 @@ struct DPPStudioSheet: View {
         trialReceipt = nil
         trialMessage = nil
         trialRunning = nil
+        executionPlan = nil
+        executionMessage = nil
+        executionReceipt = nil
+        showExecutionSheet = false
         validationReport = DPPStudioValidationCore.Report()
         previewResult = nil
         previewMessage = nil
@@ -674,6 +710,10 @@ struct DPPStudioSheet: View {
         trialReceipt = nil
         trialMessage = nil
         trialRunning = nil
+        executionPlan = nil
+        executionMessage = nil
+        executionReceipt = nil
+        showExecutionSheet = false
         validationReport = DPPStudioValidationCore.Report()
         previewResult = nil
         previewMessage = nil
@@ -763,6 +803,79 @@ struct DPPStudioSheet: View {
             } else {
                 let blockedCode = blocked ?? "failed"
                 trialMessage = (result["error"] as? String) ?? String(localized: "Trial blocked: \(blockedCode)")
+            }
+            refreshTrialPlans()
+        }
+    }
+
+    /// F-07：准备受控本地执行（只校验当前页目标和计划；不写页面）。
+    private func prepareExecution(_ actionName: String) {
+        guard !executionBusy, let proto = decodeProtocolSilently().proto else { return }
+        executionBusy = true
+        executionMessage = nil
+        executionReceipt = nil
+        let hosts = hostList
+        Task { @MainActor in
+            let result = await DPPStudioExecutionService.prepare(
+                proto: proto, actionName: actionName, adapterHosts: hosts)
+            executionBusy = false
+            guard (result["ok"] as? Bool) == true,
+                  let hash = result["planHash"] as? String else {
+                let code = (result["code"] as? String) ?? "plan-blocked"
+                executionMessage = String(localized: "Local run blocked: \(code)")
+                return
+            }
+            let rows = (result["steps"] as? [[String: Any]]) ?? []
+            let steps = rows.compactMap { row -> DPPStudioExecutionCore.Step? in
+                guard let rawIndex = row["index"] as? Int,
+                      let rawOp = row["op"] as? String,
+                      let op = DPPStudioExecutionCore.Op(rawValue: rawOp),
+                      let selector = row["selector"] as? String else { return nil }
+                return DPPStudioExecutionCore.Step(index: rawIndex, op: op,
+                                                   selector: selector, value: nil)
+            }
+            let plan = DPPStudioExecutionCore.Plan(
+                actionName: (result["actionName"] as? String) ?? actionName,
+                effectsClass: (result["effectsClass"] as? String) ?? "unknown",
+                host: (result["host"] as? String) ?? "",
+                pageURL: (result["pageURL"] as? String) ?? "",
+                steps: steps,
+                blockers: (result["blockers"] as? [String]) ?? [],
+                warnings: (result["warnings"] as? [String]) ?? [],
+                planHash: hash)
+            executionPlan = plan
+            executionSheetAction = actionName
+            showExecutionSheet = true
+        }
+    }
+
+    private func approveAndExecuteExecution() {
+        guard !executionBusy, let plan = executionPlan,
+              let proto = decodeProtocolSilently().proto else { return }
+        executionBusy = true
+        showExecutionSheet = false
+        let hosts = hostList
+        let actionName = executionSheetAction
+        Task { @MainActor in
+            let approved = await DPPStudioExecutionService.approve(
+                proto: proto, actionName: actionName, adapterHosts: hosts,
+                expectedPlanHash: plan.planHash, confirm: true)
+            guard (approved["ok"] as? Bool) == true,
+                  let ticket = approved["ticket"] as? [String: Any],
+                  let rawID = ticket["id"] as? String,
+                  let ticketID = UUID(uuidString: rawID) else {
+                executionBusy = false
+                let code = (approved["code"] as? String) ?? "approve-failed"
+                executionMessage = String(localized: "Local run blocked: \(code)")
+                return
+            }
+            let receipt = await DPPStudioExecutionService.execute(ticketID: ticketID)
+            executionBusy = false
+            executionReceipt = receipt
+            if receipt.ok {
+                executionMessage = String(localized: "Local run completed (\(receipt.steps.filter { $0.status == "ok" }.count) step(s))")
+            } else {
+                executionMessage = String(localized: "Local run blocked: \(receipt.code ?? "failed")")
             }
             refreshTrialPlans()
         }

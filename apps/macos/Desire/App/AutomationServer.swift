@@ -1317,6 +1317,9 @@ final class AutomationServer {
         ep("POST", "/dpp/studio/preview", "Read-only target preview on the active tab: host/path match + per-selector count/visibility/rect; no form values, no clicks, no writes by default (highlight=true adds transient outline)", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "selectors?:[string]", "highlight?:bool"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{"list":{"item":".card","fields":{}}}},"hosts":["example.com"]'"#)
         ep("POST", "/dpp/studio/action-plan", "Read-only Studio action plan: effects class/approval requirement/Studio trial eligibility/static fill step selectors/blockers/planHash; zero page/store writes", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string", "host?:string", "pageURL?:string", "pageState?:ready|loading|unsupported", "targets?:{selector:visible|hidden|ambiguous|missing}"], example: #"-d '{"action":"opsCompose","hosts":["example.com"],"host":"example.com","pageURL":"https://example.com/compose","targets":{"title":"visible"},"protocol":{"actions":[]}}'"#)
         ep("POST", "/dpp/studio/action-trial", "Local fill-only Studio trial on the active tab: allowed only for effects=local and all steps fill; validates unique visible targets before filling; never clicks/submits/navigates/writes storage; returns receipt without values", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string"], example: #"-d '{"action":"opsCompose","hosts":["example.com"],"protocol":{"actions":[]}}'"#)
+        ep("POST", "/dpp/studio/action-prepare", "Read-only Studio controlled local execution plan: target visibility/clickability validation, local whitelist fill/select/click only, planHash; zero page/store writes", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string"], example: #"-d '{"action":"opsRefresh","hosts":["example.com"],"protocol":{"actions":[]}}'"#)
+        ep("POST", "/dpp/studio/action-approve", "Approve one controlled local Studio run (confirm=true + current planHash required) and mint a one-time in-memory ticket (120s TTL); outbound/persist/danger/unknown and risky steps are rejected", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string", "planHash:string", "confirm:bool"], example: #"-d '{"action":"opsRefresh","hosts":["example.com"],"planHash":"…","confirm":true,"protocol":{"actions":[]}}'"#)
+        ep("POST", "/dpp/studio/action-execute", "Execute one approved Studio local action with a one-time ticket; revalidates host/URL/planHash/unique visible targets, never stores values, stops on page change, records receipt/ledger", params: ["ticketID:uuid"], example: #"-d '{"ticketID":"<uuid>"}'"#)
         ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution; optional sha256 checksum, same-name changes need confirmUpdate=true, new URL installs start disabled)", params: ["url:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/toggle", "Enable/disable an adapter by name", params: ["name:string", "enabled:bool"], example: #"-d '{"name":"juejin","enabled":false}'"#)
         ep("POST", "/dpp/adapters/remove", "Delete an adapter package", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
@@ -3368,6 +3371,12 @@ case ("GET", "/state"):
                 return try Self.json(DPPStudioTrialService.bridgePlan(body))
             case ("POST", "/dpp/studio/action-trial"):
                 return try Self.json(await DPPStudioTrialService.bridgeTrial(body))
+            case ("POST", "/dpp/studio/action-prepare"):
+                return try Self.json(await DPPStudioExecutionService.bridgePrepare(body))
+            case ("POST", "/dpp/studio/action-approve"):
+                return try Self.json(await DPPStudioExecutionService.bridgeApprove(body))
+            case ("POST", "/dpp/studio/action-execute"):
+                return try Self.json(await DPPStudioExecutionService.bridgeExecute(body))
             case ("POST", "/dpp/adapters/import"):
                 guard let path = Self.string(body, "path") else {
                     return try Self.json(["error": "missing path"])
@@ -13652,6 +13661,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_extensioncapabilities_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "dppstudioexecution" {
+            // v0.9.36 dppstudioexecution：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(DPPStudioExecutionFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppstudioexecution_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

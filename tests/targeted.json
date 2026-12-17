@@ -3519,6 +3519,18 @@
           "timeout": 180
         }
       ]
+    },
+    "dpp-studio-execution": {
+      "what": "DPP Studio 受控本地执行：prepare 只读/票据单次批准/白名单 fill-select-click/回执不含值/风险阻断",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-studio-execution-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

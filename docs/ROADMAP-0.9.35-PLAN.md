@@ -1,6 +1,6 @@
 # v0.9.35 规划稿（2026-12-17）—— 运营有据 · 行动有界 · 交付有证
 
-> **状态**：**规划中（待用户过目）**（2026-12-17）。基线：`main` / `5e0a94a8`（v0.9.34 已发版 + 运营专项合入 + 第八主题「运营能力」规划规范）。**未建功能分支、未改实现、未发版**；用户说「按默认开始」后再按 §11 建立 `feat/v0.9.35` 并逐项提交。
+> **状态**：**已发版**（2026-12-17，tag `v0.9.35` → `807ce9ea` / 构建 **676**；`feat/v0.9.35` 实现九项独立提交，`release/v0.9.35` 冻结并已合回 main；详见 §15）。基线：`main` / `5e0a94a8`（v0.9.34 已发版 + 运营专项合入 + 第八主题「运营能力」规划规范）。
 > **主题**：八个产品主题全部覆盖，**侧重 ⑧ 运营能力（2 项）**：① 浏览器 **B-07**；② Agent **A-07**；③ 融合 **F-05**；④ 自动化 **W-08**；⑤ VideoPro **V-07**；⑥ ImagePro **I-04**；⑦ 办公 **O-08**；⑧ 运营 **P-06 + P-03**。
 > **参考文档的定位**：`docs/ANALYSIS-*.md`、`docs/IMPROVEMENT-ANALYSIS-2026-12-16.md`、`docs/OPERATIONS-*.md`、`docs/ROADMAP-BACKLOG.md` 只作**取项与方向辅助参考**，不是事实结论、不是固定范围、不是交付承诺；所有现状依据均以本稿在当前源码的复核为准；分析报告原文不改写，后续只在末尾追加结论链接。**合理未取候选不丢弃**，保留在 §13 与 `ROADMAP-BACKLOG.md`。
 > **范围守卫**：不自动公开发布/回复/私信；不刷量/不虚假互动/不绕平台规则；不新增同步域（promotion 既有域内可选字段先核服务端白名单）；不另建平台脚本/任务引擎；不重写 Agent 回合/审批/压缩；不重写 VideoPro/ImagePro/Office 引擎；不改变 250MP 大图护栏；不重开 App Sandbox、不触碰 `/Applications/Desire.app`；不要求真实平台账号/凭据作为自动验收前提（真实 L3/L4 永远 `not_run` 除非用户另行明确授权并人工执行）。
@@ -491,4 +491,12 @@ opsPublish · outbound/persist · approval required (no Studio execute)
 - 新增定向 E2E（全部后台封闭实例、无前台/无授权弹窗）：`promotion-account-context` 26/26、`promotion-readiness` 26/26、`browser-campaign-capture` 24/24、`promotion-interaction-evidence` 32/32、`dpp-studio-trial` 26/26、`operations-loop` 15/15、`video-channel-export` 17/17、`image-memory-budget` 17/17、`office-pagination` 13/13。
 - 回归（改动面相关）：`markdown` 18/18、`pdf-export-pages` 5/5、`office-preservation` 18/18、`dpp-studio-preview` 22/22、`image-crop` 14/14、`image-export-integrity` 16/16、`video-parity` 17/17，以及 `promotion-*`（sessions/identity/accounts/setup/publication 等）全部通过。
 - 文档：`docs/BRIDGE.md` 增补 v0.9.35 路由；`docs/OFFICE-SUPPORT.md` 记录分页/fallback 边界；`CHANGELOG.md` `[Unreleased]` 写入九项交付说明；`Localizable.xcstrings` 三语补齐 64 个新增键。
-- 状态：**已实施、待用户明确说「发」**；未冻结、未创建 tag、未上传资产、未改官方安装版。发版按 `docs/VERSION-PLANNING.md` §4.2/§5 执行（本地稳定签名双架构 + 闸门回执）。
+- 状态（发版前）：**已实施**；随后发版见 §15.3。
+
+### 15.3 发版记录（2026-12-17）
+
+- 用户明确说「发」。`feat/v0.9.35`（`c39b0359`）先 ff 合入并推送 `main`；在 `main` 运行 `scripts/release-gates.sh 0.9.35` 得首轮回执 `abe269cf`（测试提交 `c39b0359`）。
+- 首次 `scripts/release.sh 0.9.35` 在 What's New 闸门失败（缺 `0.9.35` 亮点记录；尚未提交/推送发版分支或构建资产）：已回滚未提交的冻结改动，在 `release/v0.9.35` 补 7 条三语亮点与 14 个本地化键（`82c3adf7`，本地化 **8917** 键、What's New **41** 条最新 0.9.35），重跑闸门得最终回执提交 **`5deaa5c4`**（测试提交 `82c3adf7`；`releaseBuild=passed` 增量 Release 构建零警告 + `smoke=passed` **48/48**；harness/190/agentEval/perf 默认 skipped）。
+- 重跑 `scripts/release.sh 0.9.35` 成功：`release/v0.9.35` 冻结提交 **`807ce9ea`**（版本 0.9.35 / 构建 **676**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8421/0**、`check-rust.sh`（fmt/clippy/test）全过、回执/What's New/本地化/版本断言通过；`release-local.sh` 用稳定证书 `Desire Local Signing`（root `f72cd37e8b5bb96dc091c88b96346603bdcaae52`）完成 arm64/x86_64 Release 构建（各 0 警告）、签名、打包、上传与回验。
+- 资产（`gh release view v0.9.35` 与本地/SHASUMS 三方一致）：arm64 `Desire-v0.9.35-macos-arm64.zip` **73,195,230 B** SHA-256 `16b292d076734f789f0f0b163e3e25cf2f9d9fb1fc9fe842705c5e7e1093be50`；x86_64 `Desire-v0.9.35-macos-x86_64.zip` **76,765,247 B** SHA-256 `ceafc480f2e5706f7312c5f1c5079065a88cf2810a73166acaab900ebe43966c`；`SHASUMS256.txt` **195 B** SHA-256 `7b66d44f367b90e3c5da3bd79047a5390710a3fd5b2ecaa5e96d2c42c7590033`；`rollout.json` **35 B** SHA-256 `e22b13bd63032be0672c75b72d3683197c9ab0059524aff46c444f7bbde3dd0b`。解包版本/架构/签名校验通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）。
+- tag `v0.9.35` → `807ce9ea12d210e886c57d46c8947f76fea1d424`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.35 ；`release/v0.9.35` 已 ff 合回 `main` 并推送（`main` = `807ce9ea`）。**经验**：发版前先跑 `tests/check-whatsnew.py --require <version>`；What's New/本地化属于源码改动，补后必须重跑 `release-gates.sh` 使回执绑定新提交；`release.sh` 失败在冻结前不会破坏 CHANGELOG（重跑前先回滚未提交冻结改动再修，避免重复/混淆）。

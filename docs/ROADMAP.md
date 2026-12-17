@@ -1,8 +1,8 @@
 # Desire 路线图（0.1.x → 0.9.x）
 
-> 基线：**v0.9.33**（2026-12-17，构建号 674，tag `v0.9.33` → `35672d0f`）。v0.9.33 规划稿见
-> [ROADMAP-0.9.33-PLAN.md](ROADMAP-0.9.33-PLAN.md)，上一版的规划稿见
-> [ROADMAP-0.9.32-PLAN.md](ROADMAP-0.9.32-PLAN.md)。0.1.x–0.6.0 的历史结论保留在文末归档。
+> 基线：**v0.9.35**（2026-12-17，构建号 676，tag `v0.9.35` → `807ce9ea`）。v0.9.35 规划稿见
+> [ROADMAP-0.9.35-PLAN.md](ROADMAP-0.9.35-PLAN.md)，上一版的规划稿见
+> [ROADMAP-0.9.34-PLAN.md](ROADMAP-0.9.34-PLAN.md)。0.1.x–0.6.0 的历史结论保留在文末归档。
 > 定位：**AI 原生浏览器**——浏览器本体是 Agent 的执行环境。证据即结构：
 > `apps/macos/Desire/Features/Agent/` 为最大模块（百余个工具面、多模型双协议、
 > MCP 服务端+客户端、审批/记忆/技能/调度/轨迹/成本），60+ 端点自动化桥是对外
@@ -12,8 +12,8 @@
 > 期间未编路线图直接迭代（四条产品线：白板、DPP、悬浮球、同步/远程），本版起恢复
 > "先规划后发货"。
 
-> **当前发版**：v0.9.34（2026-12-17，构建 **675**，tag `v0.9.34` → `2bcf5c09`；本地双架构稳定签名构建上传，闸门回执 `f6fccf48`、冒烟 48/48）已发布并把 `release/v0.9.34` 合回 main。
-> **下一版**：[v0.9.35 规划稿](ROADMAP-0.9.35-PLAN.md) 已实施（2026-12-17，分支 `feat/v0.9.35`，**待用户说「发」**）：《运营有据 · 行动有界 · 交付有证》——八主题全覆盖、侧重运营能力：P-06 运营内容就绪预检 / P-03 互动上下文与回复证据、A-07 账号执行上下文、B-07 页面素材入库、W-08 运营循环编排、F-05 DPP Studio 计划与受控试跑、V-07 渠道多画幅导出、I-04 大图内存预算、O-08 打印分页与 PDF 块边界；每项独立提交，harness 8421/0、九项新增定向 E2E 全过、Debug 0 警告；未冻结/未发版，等用户明确说「发」。详见规划稿 §15。[v0.9.34 规划稿](ROADMAP-0.9.34-PLAN.md) 已发版（§14/§14.1/§14.2）；[v0.9.33 规划稿](ROADMAP-0.9.33-PLAN.md) 已发版。
+> **当前发版**：v0.9.35（2026-12-17，构建 **676**，tag `v0.9.35` → `807ce9ea`；本地双架构稳定签名构建上传，最终闸门回执 `5deaa5c4`、冒烟 48/48）已发布并把 `release/v0.9.35` 合回 main。主题《运营有据 · 行动有界 · 交付有证》——八主题全覆盖、侧重运营能力：P-06 运营内容就绪预检 / P-03 互动上下文与回复证据、A-07 账号执行上下文、B-07 页面素材入库、W-08 运营循环编排、F-05 DPP Studio 计划与受控试跑、V-07 渠道多画幅导出、I-04 大图内存预算、O-08 打印分页与 PDF 块边界；每项独立提交，harness 8421/0、九项新增定向 E2E 全过、Debug/Release 0 警告。详见 [ROADMAP-0.9.35-PLAN.md](ROADMAP-0.9.35-PLAN.md) §15/§15.3。
+> **下一版**：待规划（v0.9.36 候选池见 [后续版本规划参考](ROADMAP-BACKLOG.md)）；[v0.9.35 规划稿](ROADMAP-0.9.35-PLAN.md) 已发版；[v0.9.34 规划稿](ROADMAP-0.9.34-PLAN.md) 已发版（§14/§14.1/§14.2）。
 >
 > **后续版本参考**：[后续版本规划参考（0.9.35+ 候补池）](ROADMAP-BACKLOG.md)（按分析候选 ID 维护跨版本候补、建议主题与取项检查；非交付承诺，后续规划持续引用并先复核源码）。
 
@@ -68,7 +68,7 @@ thread dispatch stuck` 计数 = 0）、三语补全（新键 en/zh-Hant 显式�
 
 | 版本 | 主题 | 一句话 | 状态 |
 |---|---|---|---|
-| 0.9.35 | 运营有据 · 行动有界 · 交付有证 | 运营内容就绪预检（P-06）；互动上下文与回复证据（P-03）；账号执行上下文（A-07）；页面图片→运营战役素材（B-07）；每日运营循环确定性编排（W-08）；DPP Studio 动作计划与受控试跑第一阶段（F-05）；VideoPro 渠道多画幅导出（V-07）；ImagePro 大图内存预算解释（I-04）；Office 打印分页核心与 PDF 块边界（O-08） | **已实施（2026-12-17，分支 `feat/v0.9.35`；待用户明确说「发」）**：规划稿见 [ROADMAP-0.9.35-PLAN.md](ROADMAP-0.9.35-PLAN.md)（§15 实施与验证记录）；九项独立提交 `af8a0b2b`/`cfa1b3f4`/`ad5b353e`/`6ffa00bf`/`1ee51023`/`e873d651`/`74fdb423`/`8f0dd197`/`bd55eb51`；harness **8421/0**、本地化 8903 键、Debug 0 警告，新增定向 E2E 九项全过；未建 tag、未上传资产、未发版 |
+| 0.9.35 | 运营有据 · 行动有界 · 交付有证 | 运营内容就绪预检（P-06）；互动上下文与回复证据（P-03）；账号执行上下文（A-07）；页面图片→运营战役素材（B-07）；每日运营循环确定性编排（W-08）；DPP Studio 动作计划与受控试跑第一阶段（F-05）；VideoPro 渠道多画幅导出（V-07）；ImagePro 大图内存预算解释（I-04）；Office 打印分页核心与 PDF 块边界（O-08） | **已发版（2026-12-17，tag `v0.9.35` → `807ce9ea` / 构建 676；本地双架构稳定签名构建上传）**。`feat/v0.9.35` 九项独立提交 `af8a0b2b`/`cfa1b3f4`/`ad5b353e`/`6ffa00bf`/`1ee51023`/`e873d651`/`74fdb423`/`8f0dd197`/`bd55eb51`，发版前补 What's New 三语亮点与本地化 `82c3adf7`；最终闸门回执提交 `5deaa5c4`（`releaseBuild=passed` 增量 Release 零警告 + `smoke=passed` 48/48），`release/v0.9.35` 冻结 `807ce9ea` 并已 ff 合回 main；脚本内 harness **8421/0**、本地化 **8917** 键、What's New 41 条最新 0.9.35、Rust 质量门全过；资产 arm64 `Desire-v0.9.35-macos-arm64.zip` 73,195,230 B SHA-256 `16b292d0…`、x86_64 `Desire-v0.9.35-macos-x86_64.zip` 76,765,247 B SHA-256 `ceafc480…`、`SHASUMS256.txt` 195 B、`rollout.json` 35 B，远端 digest 三方一致；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构/签名已校验）；差量包未构建（可选）。详见 [ROADMAP-0.9.35-PLAN.md](ROADMAP-0.9.35-PLAN.md) §15/§15.3 |
 | 0.9.34 | 查得准 · 接得稳 · 保得真 | 浏览器同步失败下一步（B-05）；Agent 压缩/归档连续 + 成本诚实（A-03/A-04）；DPP Studio 只读校验与目标预览（F-04）；研究简报证据/时间/回读（W-05）；VideoPro 预览↔导出对齐证据（V-01）；ImagePro 对象保持矩阵/裁切蒙版/缩放导出（I-03）；Markdown/白板产物保持与回读（O-06） | **已发版（2026-12-17，tag `v0.9.34` → `2bcf5c09` / 构建 675；本地双架构稳定签名上传，闸门回执 `f6fccf48`）**。实现提交 `ed03907d`，后续补全 `f2ce923e`/`b515f09b`/`38adb763`，发版冻结 `2bcf5c09`；[规划稿](ROADMAP-0.9.34-PLAN.md) §14/§14.1/§14.2 含交付/偏差/发版；harness **8254/0**、本地化 8681 键、What's New 40 条最新 0.9.34；闸门 Release 增量零警告 + 冒烟 48/48；定向 E2E：sync-failure-nextstep 19/19、dpp-studio-preview 22/22、context-continuity 24/24、research-evidence 13/13、video-parity 17/17、image-object-preservation 21/21、office-preservation 18/18；arm64 `Desire-v0.9.34-macos-arm64.zip` 72,208,157 B（`2bd215e9…`）、x86_64 `Desire-v0.9.34-macos-x86_64.zip` 75,671,411 B（`2b0aae24…`）；`release/v0.9.34` 已合回 main |
 | 0.9.32 | 改得安全 · 留得完整 · 说得明白 | VideoPro 快速编辑预览结果防覆盖（V-02 旗舰）；Office DOCX/PPTX 源文件版本冲突保护（O-03）；PDF 涂黑结果自动验证（O-04）；ImagePro PSD/OpenRaster 导出降级摘要（I-02）；浏览器隐私控件作用域说明 + WebApp 接线（B-03） | **已发版（2026-12-17，tag `v0.9.32` → `7483fe63` / 构建 673；本地双架构稳定签名构建上传，无云端 run）**。`scripts/release-gates.sh 0.9.32` 回执 `da03b030`（Release 增量构建零警告 + 冒烟 **48/48**；harness/190/agentEval/perf 默认 skipped）；`scripts/release.sh 0.9.32` 冻结 `release/v0.9.32`（提交 `7483fe63`，版本 0.9.32 / 构建 673，website zh/en/llms/sitemap 同步），脚本内 harness **8044/0**、本地化 8355 键、What's New 38 条、约定零违规、`check-rust.sh` 全过；`release-local.sh` 稳定证书签名双架构（各 0 警告）并上传回验：arm64 **71,111,837 B**（`80d338224d553d92662122c4244c59496d548d0f3ee86f01b5ef36aada50e21b`）、x86_64 **74,464,865 B**（`b679fa271de1ea0a96f947475dd99205ad9a873a14e49a5a5baf6bb94f1ca294`）、`SHASUMS256.txt` 195 B（`bf583f0d27044398344072882359847eeeaf6dddf09e927b930582c3c8ac749a`）、`rollout.json` 35 B（`c4856895c5d8aeb1cc2025d73f5768971b882a13eac9f2d53eca5a0b5cc3a795`）；远端 digest 三方一致；无 Rosetta 跳过 x86_64 sidecar 握手；差量包未构建（可选）；`release/v0.9.32` 已 ff 合回 main 并推送。详见 `ROADMAP-0.9.32-PLAN.md` |
 | 0.9.33 | 追得到因 · 补得上缺 · 续得下去 | 运行关联 Trace（W-03 P0 旗舰：`traceID` 传播 + `GET /trace` + 三入口）；VideoPro 导出失败诊断/回读校验/临时尝试/队列失败项 retry（V-04）；ImagePro 批量修图 manifest/取消/失败补跑/回读（I-05）；Office 批量转换 manifest/取消/失败补跑（W-06）；标签生命周期（B-01）；记忆来源与显式范围纠正（A-02）；DPP 适配器健康原因/恢复指引（F-03） | **已发版（2026-12-17，tag `v0.9.33` → `35672d0f` / 构建 674；本地双架构稳定签名构建上传，无云端 run）**。闸门回执 `d5b9880e`（Release 增量零警告 + smoke 48/48）；脚本内 harness **8119/0**（本地化 8492 键、What's New 39 条最新 0.9.33）；`release/v0.9.33` 冻结 `35672d0f` 并已 ff 合回 main；资产 arm64 71,666,044 B（`a1c325aa...`）、x86_64 75,059,977 B（`723b2529...`）、`SHASUMS256.txt` 195 B（`6ac16f9d...`）、`rollout.json` 35 B（`f6171b3b...`），远端 digest 三方一致。详见 `ROADMAP-0.9.33-PLAN.md` §14/§14.1 与 `AGENT-HISTORY.md` v0.9.33 增补/发版记录 |

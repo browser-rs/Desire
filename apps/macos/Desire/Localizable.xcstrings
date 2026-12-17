@@ -182171,6 +182171,490 @@
           }
         }
       }
+    },
+    "Account context is required — background checks use its isolated container, never the default browser session.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account context is required — background checks use its isolated container, never the default browser session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要账号执行上下文——后台检查使用该账号的隔离容器，绝不使用默认浏览器会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要帳號執行上下文——背景檢查使用該帳號的隔離容器，絕不使用預設瀏覽器工作階段。"
+          }
+        }
+      }
+    },
+    "Account context is required — the default browser session is never used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account context is required — the default browser session is never used."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要账号执行上下文——绝不使用默认浏览器会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要帳號執行上下文——絕不使用預設瀏覽器工作階段。"
+          }
+        }
+      }
+    },
+    "Account context required": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account context required"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要账号上下文"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要帳號上下文"
+          }
+        }
+      }
+    },
+    "Filled the reply using a generic reply box.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filled the reply using a generic reply box."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用通用回复框填入回复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用通用回覆框填入回覆。"
+          }
+        }
+      }
+    },
+    "Filled the reply using the site's DPP opsReply selector.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filled the reply using the site's DPP opsReply selector."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用站点的 DPP opsReply 选择器填入回复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用站點的 DPP opsReply 選擇器填入回覆。"
+          }
+        }
+      }
+    },
+    "More than one visible reply box matched — refusing to guess. Click the reply box yourself.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one visible reply box matched — refusing to guess. Click the reply box yourself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配到多个可见回复框——拒绝猜测，请手动点击回复框。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配到多個可見回覆框——拒絕猜測，請手動點擊回覆框。"
+          }
+        }
+      }
+    },
+    "No reply URL recorded for this interaction.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reply URL recorded for this interaction."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此互动没有记录回复链接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此互動沒有記錄回覆連結。"
+          }
+        }
+      }
+    },
+    "Opened the page but could not find a reply box — the site likely changed. Paste the reply manually.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened the page but could not find a reply box — the site likely changed. Paste the reply manually."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已打开页面但找不到回复框——站点可能已改版，请手动粘贴回复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已開啟頁面但找不到回覆框——站點可能已改版，請手動貼上回覆。"
+          }
+        }
+      }
+    },
+    "Operations account sessions cannot run in a guest window.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operations account sessions cannot run in a guest window."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运营账号会话不能在访客窗口中运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "營運帳號工作階段不能在訪客視窗中執行。"
+          }
+        }
+      }
+    },
+    "Reply page did not finish loading — paste the reply manually.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply page did not finish loading — paste the reply manually."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复页面未加载完成——请手动粘贴回复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回覆頁面未載入完成——請手動貼上回覆。"
+          }
+        }
+      }
+    },
+    "Reply text is empty.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply text is empty."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复内容为空。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回覆內容為空。"
+          }
+        }
+      }
+    },
+    "Review it and press Send yourself; then Mark replied.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review it and press Send yourself; then Mark replied."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查后自行按发送，再点「标记已回复」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請檢查後自行按傳送，再點「標記已回覆」。"
+          }
+        }
+      }
+    },
+    "Select Account…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Account…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择账号…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇帳號…"
+          }
+        }
+      }
+    },
+    "Select an account…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an account…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择账号…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇帳號…"
+          }
+        }
+      }
+    },
+    "Select an operations account first — this action will not use the default browser session.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an operations account first — this action will not use the default browser session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先选择运营账号——此操作不会使用默认浏览器会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先選擇營運帳號——此操作不會使用預設瀏覽器工作階段。"
+          }
+        }
+      }
+    },
+    "Select an operations account first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an operations account first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先选择运营账号。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先選擇營運帳號。"
+          }
+        }
+      }
+    },
+    "The account or session changed while the page was loading. Re-check the account context.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The account or session changed while the page was loading. Re-check the account context."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面加载期间账号或会话发生变化，请重新检查账号上下文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面載入期間帳號或工作階段發生變化，請重新檢查帳號上下文。"
+          }
+        }
+      }
+    },
+    "The account's isolated browser container is unavailable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The account's isolated browser container is unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该账号的隔离浏览器容器不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該帳號的隔離瀏覽器容器不可用。"
+          }
+        }
+      }
+    },
+    "The operations account context expired. Re-check the account context.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operations account context expired. Re-check the account context."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运营账号上下文已过期，请重新检查账号上下文。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "營運帳號上下文已過期，請重新檢查帳號上下文。"
+          }
+        }
+      }
+    },
+    "The operations account has no bound browser session. Configure it in Operations first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operations account has no bound browser session. Configure it in Operations first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该运营账号尚未绑定浏览器会话，请先在运营页配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該營運帳號尚未綁定瀏覽器工作階段，請先在營運頁設定。"
+          }
+        }
+      }
+    },
+    "The page origin does not match the account's bound site.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page origin does not match the account's bound site."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面来源与账号绑定站点不一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面來源與帳號綁定站點不一致。"
+          }
+        }
+      }
+    },
+    "The selected operations account is missing or paused.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected operations account is missing or paused."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选运营账号不存在或已停用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選營運帳號不存在或已停用。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

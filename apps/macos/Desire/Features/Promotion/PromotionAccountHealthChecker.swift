@@ -6,7 +6,7 @@ import WebKit
 /// 标签。不读 Keychain、不发布、不提交任何表单。
 @MainActor
 enum PromotionAccountHealthChecker {
-    static func check(channel: PromotionChannel,
+    static func check(channel: PromotionChannel, accountID: UUID,
                       adapter: DPPAdapter?) async -> PromotionAccountHealth.Assessment {
         let enabled = adapter.map { DPPAdapterStore.shared.isEnabled($0) } ?? false
         let declared = PromotionAccountHealth.declaredState(adapter: adapter, enabled: enabled)
@@ -17,50 +17,54 @@ enum PromotionAccountHealthChecker {
                 state: .unknown, detail: "No composer URL configured for this channel.",
                 checkedAt: Date())
         }
-        guard let manager = TabSessionCoordinator.shared.activeTabManager else {
+        let opened = AccountExecutionContextService.openScopedTab(
+            accountID: accountID, url: url.absoluteString, reason: "account-health")
+        switch opened {
+        case .failure(let failure):
             return PromotionAccountHealth.Assessment(
-                state: .unknown, detail: "No active browser window.", checkedAt: Date())
-        }
-        let before = Set(manager.tabs.map(\.id))
-        manager.addTab(url: url.absoluteString,
-                       javaScriptEnabled: true,
-                       contentBlocker: AppState.live?.contentBlocker,
-                       makeActive: false)
-        guard let tab = manager.tabs.first(where: { !before.contains($0.id) }) else {
-            return PromotionAccountHealth.Assessment(
-                state: .unknown, detail: "Could not open a check tab.", checkedAt: Date())
-        }
-        defer {
-            if let index = manager.tabs.firstIndex(where: { $0.id == tab.id }) {
-                manager.closeTab(at: index)
+                state: .contextInvalid, detail: failure.message, checkedAt: Date(),
+                context: nil, code: failure.code)
+        case .success(let scoped):
+            defer { scoped.close() }
+            let webView = scoped.tab.browser.webView
+            guard await waitReady(webView) else {
+                return PromotionAccountHealth.Assessment(
+                    state: .unknown, detail: "The check page did not finish loading.",
+                    checkedAt: Date(), context: scoped.context, code: "check-page-unavailable")
             }
-        }
-        let webView = tab.browser.webView
-        guard await waitReady(webView) else {
+            if let failure = AccountExecutionContextService.validateTab(scoped.context, tab: scoped.tab) {
+                return PromotionAccountHealth.Assessment(
+                    state: .contextInvalid, detail: failure.message, checkedAt: Date(),
+                    context: scoped.context, code: failure.code)
+            }
+            let proto = adapter.protocolBody
+            let login = proto.signals["opsLoginRequired"]
+            let account = proto.views["opsAccount"]?.item
+            let composer = proto.views["opsComposer"]?.item
+            guard login != nil || account != nil || composer != nil else {
+                return PromotionAccountHealth.Assessment(
+                    state: .noSignal,
+                    detail: "The adapter declares no login signal or account/composer view.",
+                    checkedAt: Date(), context: scoped.context)
+            }
+            let value = try? await webView.evaluateJavaScript(
+                statusScript(login: login, account: account, composer: composer))
+            if let failure = AccountExecutionContextService.validateTab(scoped.context, tab: scoped.tab) {
+                return PromotionAccountHealth.Assessment(
+                    state: .contextInvalid, detail: failure.message, checkedAt: Date(),
+                    context: scoped.context, code: failure.code)
+            }
+            let rawValue = (value as? String) ?? "{}"
+            let data = rawValue.data(using: .utf8) ?? Data()
+            let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let assessment = PromotionAccountHealth.evaluate(
+                loginMatched: parsed?["login"] as? Bool ?? false,
+                accountItems: parsed?["account"] as? Int ?? 0,
+                composerFound: parsed?["composer"] as? Bool ?? false)
             return PromotionAccountHealth.Assessment(
-                state: .unknown, detail: "The check page did not finish loading.", checkedAt: Date())
+                state: assessment.state, detail: assessment.detail, checkedAt: Date(),
+                context: scoped.context)
         }
-        let proto = adapter.protocolBody
-        let login = proto.signals["opsLoginRequired"]
-        let account = proto.views["opsAccount"]?.item
-        let composer = proto.views["opsComposer"]?.item
-        guard login != nil || account != nil || composer != nil else {
-            return PromotionAccountHealth.Assessment(
-                state: .noSignal,
-                detail: "The adapter declares no login signal or account/composer view.",
-                checkedAt: Date())
-        }
-        let value = try? await webView.evaluateJavaScript(
-            statusScript(login: login, account: account, composer: composer))
-        let rawValue = (value as? String) ?? "{}"
-        let data = rawValue.data(using: .utf8) ?? Data()
-        let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let assessment = PromotionAccountHealth.evaluate(
-            loginMatched: parsed?["login"] as? Bool ?? false,
-            accountItems: parsed?["account"] as? Int ?? 0,
-            composerFound: parsed?["composer"] as? Bool ?? false)
-        return PromotionAccountHealth.Assessment(
-            state: assessment.state, detail: assessment.detail, checkedAt: Date())
     }
 
     private static func waitReady(_ webView: WKWebView,

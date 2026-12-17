@@ -889,7 +889,10 @@ extension AutomationServer {
             ["id": source.id.uuidString, "name": source.name,
              "platform": source.platform, "searchURL": source.searchURL,
              "enabled": source.isEnabled,
-             "createdAt": source.createdAt.timeIntervalSince1970]
+             "createdAt": source.createdAt.timeIntervalSince1970,
+             "query": source.query ?? "",
+             "accountID": source.accountID?.uuidString ?? "",
+             "contextMode": source.accountID == nil ? "ephemeralPublic" : "account"]
         }]
         if let last = store.lastMentionScanAt {
             out["lastScanAt"] = last.timeIntervalSince1970
@@ -906,13 +909,45 @@ extension AutomationServer {
                   let searchURL = string(body, "searchURL"), !searchURL.isEmpty else {
                 return ["error": "missing name or searchURL"]
             }
+            var parsedAccount: UUID?
+            if let raw = string(body, "accountID"), !raw.isEmpty {
+                guard let value = UUID(uuidString: raw) else { return ["error": "invalid accountID"] }
+                parsedAccount = value
+            }
             guard let source = store.addMentionSource(
                 name: name,
                 platform: string(body, "platform") ?? "Web",
-                searchURL: searchURL) else {
+                searchURL: searchURL, query: string(body, "query"),
+                accountID: parsedAccount) else {
                 return ["error": "invalid searchURL"]
             }
             return ["ok": true, "id": source.id.uuidString]
+        case "configure":
+            guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
+                return ["error": "missing or invalid id"]
+            }
+            if body.keys.contains("query") {
+                if string(body, "query").map({ $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? true {
+                    _ = store.setMentionSourceQuery(id, query: nil)
+                } else {
+                    _ = store.setMentionSourceQuery(id, query: string(body, "query"))
+                }
+            }
+            if body.keys.contains("accountID") {
+                let rawAccount = string(body, "accountID") ?? ""
+                if rawAccount.isEmpty {
+                    guard store.setMentionSourceAccount(id, accountID: nil) else { return ["error": "source-not-found"] }
+                } else {
+                    guard let accountID = UUID(uuidString: rawAccount) else { return ["error": "invalid accountID"] }
+                    guard store.setMentionSourceAccount(id, accountID: accountID) else { return ["error": "source-not-found"] }
+                }
+            }
+            guard let source = store.mentionSources.first(where: { $0.id == id }) else {
+                return ["error": "source-not-found"]
+            }
+            return ["ok": true, "id": id.uuidString,
+                    "query": source.query ?? "",
+                    "accountID": source.accountID?.uuidString ?? ""]
         case "remove":
             guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
                 return ["error": "missing or invalid id"]
@@ -941,14 +976,22 @@ extension AutomationServer {
         guard !store.enabledMentionSources.isEmpty else {
             return ["error": "no enabled mention sources"]
         }
+        var scanAccount: UUID?
+        if let raw = string(body, "accountID"), !raw.isEmpty {
+            guard let value = UUID(uuidString: raw) else { return ["error": "invalid accountID"] }
+            scanAccount = value
+        }
         let result = await MentionRadarScanner.scan(
             query: query, sources: store.mentionSources,
-            maxHitsPerSource: limit)
+            accountID: scanAccount, maxHitsPerSource: limit)
         return ["ok": true, "query": query,
                 "scannedSources": result.scannedSources,
                 "added": result.added,
                 "errors": result.errors,
                 "jobID": result.jobID?.uuidString ?? "",
+                "contextMode": result.contextMode,
+                "ephemeralSources": result.ephemeralSources,
+                "accountSources": result.accountSources,
                 "pendingInteractions": store.pendingInteractionCount]
     }
 

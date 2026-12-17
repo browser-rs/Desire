@@ -326,19 +326,39 @@ final class PromotionStore: ObservableObject {
 
     @discardableResult
     func addMentionSource(name: String, platform: String,
-                          searchURL: String) -> MentionSource? {
+                          searchURL: String, query: String? = nil,
+                          accountID: UUID? = nil) -> MentionSource? {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let p = platform.trimmingCharacters(in: .whitespacesAndNewlines)
         let u = searchURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, !u.isEmpty, URL(string: u) != nil else { return nil }
+        let q = query?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let existing = mentionSources.first(where: { $0.searchURL == u }) {
             return existing
         }
         let source = MentionSource(name: n, platform: p.isEmpty ? "Web" : p,
-                                   searchURL: u)
+                                   searchURL: u, query: (q?.isEmpty ?? true) ? nil : q,
+                                   accountID: accountID)
         mentionSources.append(source)
         persistMentionSources()
         return source
+    }
+
+    @discardableResult
+    func setMentionSourceQuery(_ id: UUID, query: String?) -> Bool {
+        guard let idx = mentionSources.firstIndex(where: { $0.id == id }) else { return false }
+        let trimmed = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        mentionSources[idx].query = trimmed.isEmpty ? nil : trimmed
+        persistMentionSources()
+        return true
+    }
+
+    @discardableResult
+    func setMentionSourceAccount(_ id: UUID, accountID: UUID?) -> Bool {
+        guard let idx = mentionSources.firstIndex(where: { $0.id == id }) else { return false }
+        mentionSources[idx].accountID = accountID
+        persistMentionSources()
+        return true
     }
 
     func setMentionSourceEnabled(_ id: UUID, enabled: Bool) {

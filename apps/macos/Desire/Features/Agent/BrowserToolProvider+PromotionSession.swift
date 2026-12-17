@@ -22,15 +22,33 @@ extension BrowserToolProvider {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .secondsSince1970
             encoder.outputFormatting = .sortedKeys
-            guard let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) else {
+            guard let data = try? encoder.encode(value),
+                  var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                return Self.fail("identity-receipt-encoding-failed")
+            }
+            if let context = AccountExecutionContextService.currentReceipt(accountID: id) {
+                object["contextMode"] = context["mode"] as? String ?? ""
+                object["contextReceipt"] = context
+            }
+            guard let output = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+                  let text = String(data: output, encoding: .utf8) else {
                 return Self.fail("identity-receipt-encoding-failed")
             }
             return text
         case "open":
-            guard let tab = PromotionAccountSessionStore.shared.open(accountID: id) else {
-                return Self.fail("account-session-unavailable")
+            switch AccountExecutionContextService.openScopedTab(accountID: id, reason: "tool-session-open") {
+            case .failure(let failure):
+                return Self.fail(failure.code)
+            case .success(let scoped):
+                let receipt = AccountExecutionContextCore.receipt(
+                    mode: scoped.context.mode.rawValue,
+                    accountID: id.uuidString,
+                    platform: scoped.context.platform,
+                    origin: scoped.context.origin,
+                    bindingHashPrefix: scoped.context.bindingHashPrefix,
+                    observedAt: scoped.context.observedAt)
+                return "Account session opened: tabID=\(scoped.tab.id.uuidString) contextMode=\(scoped.context.mode.rawValue) receipt=\(receipt). Opening is not identity verification."
             }
-            return "Account session opened: tabID=\(tab.id.uuidString). Opening is not identity verification."
         case "publication-plan":
             guard let raw = args["postID"] as? String, let postID = UUID(uuidString: raw),
                   let categoryID = args["categoryID"] as? Int else { return Self.fail("post-and-category-required") }

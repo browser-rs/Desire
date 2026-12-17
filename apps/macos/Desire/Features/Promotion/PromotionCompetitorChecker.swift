@@ -12,26 +12,34 @@ enum PromotionCompetitorChecker {
         let usedView: Bool
         let lines: Int
         let url: String
+        var code: String? = nil
     }
 
-    static func check(source: PromotionCompetitorSource) async -> Result? {
+    static func check(source: PromotionCompetitorSource, accountID: UUID? = nil) async -> Result? {
         guard let url = URL(string: source.url), url.scheme == "http" || url.scheme == "https" else {
             return nil
         }
-        guard let manager = TabSessionCoordinator.shared.activeTabManager else { return nil }
-        let before = Set(manager.tabs.map(\.id))
-        manager.addTab(url: url.absoluteString,
-                       javaScriptEnabled: true,
-                       contentBlocker: AppState.live?.contentBlocker,
-                       makeActive: false)
-        guard let tab = manager.tabs.first(where: { !before.contains($0.id) }) else { return nil }
-        defer {
-            if let index = manager.tabs.firstIndex(where: { $0.id == tab.id }) {
-                manager.closeTab(at: index)
+        var scoped: AccountExecutionContextService.ScopedTab?
+        let webView: WKWebView
+        if let accountID {
+            switch AccountExecutionContextService.openScopedTab(
+                accountID: accountID, url: url.absoluteString, reason: "competitor-check") {
+            case .failure: return nil
+            case .success(let value):
+                scoped = value
+                webView = value.tab.browser.webView
             }
+        } else {
+            webView = AccountExecutionContextService.ephemeralWebView(
+                userAgent: BrowserState._desktopSafariUA)
         }
-        let webView = tab.browser.webView
+        defer { scoped?.close() }
+        if scoped == nil { webView.load(URLRequest(url: url)) }
         guard await waitReady(webView) else { return nil }
+        if let scoped, let failure = AccountExecutionContextService.validateTab(scoped.context, tab: scoped.tab) {
+            return Result(changed: false, summary: failure.message, usedView: false,
+                          lines: 0, url: source.url, code: failure.code)
+        }
 
         let adapter = DPPAdapterStore.shared.adapters.first {
             $0.matchesHost(url.host ?? "") && DPPAdapterStore.shared.isEnabled($0)
@@ -57,6 +65,11 @@ enum PromotionCompetitorChecker {
         guard !normalized.isEmpty else { return nil }
         let old = source.lastSnapshot.map { PromotionCompetitorDiff.normalize($0) }
         let diff = PromotionCompetitorDiff.diff(old: old, new: normalized)
+        if let scoped, let failure = AccountExecutionContextService.validateTab(scoped.context, tab: scoped.tab) {
+            return Result(changed: false, summary: failure.message, usedView: usedView,
+                          lines: normalized.split(separator: "\n").count,
+                          url: source.url, code: failure.code)
+        }
         PromotionStore.shared.recordCompetitorCheck(
             source.id, snapshot: normalized,
             changed: diff.changed, summary: diff.summary)

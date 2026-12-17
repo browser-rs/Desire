@@ -12,6 +12,7 @@ struct PromotionReplySheet: View {
     @State private var text: String
     @State private var result: PromotionReplyHelper.Result?
     @State private var working = false
+    @State private var selectedAccountID: UUID?
 
     init(interaction: PromotionInteraction, onSendToAgent: ((String) -> Void)? = nil) {
         self.interaction = interaction
@@ -36,6 +37,25 @@ struct PromotionReplySheet: View {
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+            HStack(spacing: 6) {
+                Text(String(localized: "Operations Account"))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Picker("", selection: $selectedAccountID) {
+                    Text(String(localized: "Select an account…")).tag(UUID?.none)
+                    ForEach(store.accounts.filter(\.isActive)) { account in
+                        Text("\(account.platform) · \(account.handle)").tag(Optional(account.id))
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityIdentifier("ops.reply.account")
+                if selectedAccountID == nil {
+                    Text(String(localized: "Account context is required — the default browser session is never used."))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
+                }
+            }
             TextEditor(text: $text)
                 .font(.system(size: 12))
                 .frame(minHeight: 110)
@@ -92,7 +112,8 @@ struct PromotionReplySheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(working || selectedAccountID == nil
+                          || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -133,8 +154,17 @@ struct PromotionReplySheet: View {
         result = nil
         // 先保存草稿文本（用户可能在页面上发送后再回来 Mark replied）。
         _ = store.replyInteraction(id: interaction.id, reply: reply, status: nil)
+        guard let accountID = selectedAccountID else {
+            working = false
+            result = PromotionReplyHelper.Result(
+                ok: false, message: String(localized: "Select an operations account first."),
+                tabURL: "", filled: false, selector: nil, source: "none",
+                code: "account-context-required")
+            return
+        }
         Task { @MainActor in
-            let outcome = await PromotionReplyHelper.prepare(interaction: interaction, text: reply)
+            let outcome = await PromotionReplyHelper.prepare(
+                interaction: interaction, accountID: accountID, text: reply)
             working = false
             result = outcome
             if outcome.ok {

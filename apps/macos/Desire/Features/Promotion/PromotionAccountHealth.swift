@@ -10,6 +10,7 @@ nonisolated enum PromotionAccountHealth {
         case loginRequired
         case adapterMissing
         case adapterDisabled
+        case contextInvalid
         case noSignal
         case unknown
 
@@ -19,6 +20,7 @@ nonisolated enum PromotionAccountHealth {
             case .loginRequired: String(localized: "Login required")
             case .adapterMissing: String(localized: "Adapter missing")
             case .adapterDisabled: String(localized: "Adapter disabled")
+            case .contextInvalid: String(localized: "Account context required")
             case .noSignal: String(localized: "No login signal")
             case .unknown: String(localized: "Unknown")
             }
@@ -29,11 +31,18 @@ nonisolated enum PromotionAccountHealth {
         var state: State
         var detail: String
         var checkedAt: Date?
+        var contextMode: String?
+        var contextReceipt: AccountExecutionContextCore.Context?
+        var code: String?
 
-        init(state: State, detail: String = "", checkedAt: Date? = nil) {
+        init(state: State, detail: String = "", checkedAt: Date? = nil,
+             context: AccountExecutionContextCore.Context? = nil, code: String? = nil) {
             self.state = state
             self.detail = detail
             self.checkedAt = checkedAt
+            self.contextMode = context?.mode.rawValue
+            self.contextReceipt = context
+            self.code = code
         }
     }
 

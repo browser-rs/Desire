@@ -35972,6 +35972,127 @@ do {
             && InternalURLPolicy.shouldLoadInWebView(nil))
 }
 
+
+// ---------- 运营账号执行上下文（v0.9.35 A-07） ----------
+
+do {
+    let account = PromotionAccount(platform: "V2EX", handle: "alpha")
+    let session = PromotionAccountSession(
+        accountID: account.id, containerID: UUID(),
+        composerURL: "https://example.com/compose",
+        identitySelector: "#account", identityAttribute: nil, expectedIdentity: "alpha")
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let resolved = AccountExecutionContextCore.resolve(
+        account: account, session: session, containerAvailable: true,
+        targetURL: "https://example.com/thread/1", now: now)
+    if case .success(let context) = resolved {
+        check("A-07 context：解析成功携带账号/平台/origin/容器/绑定哈希/时间",
+              context.mode == .account && context.accountID == account.id
+                && context.platform == "V2EX" && context.origin == "https://example.com"
+                && context.containerID == session.containerID
+                && context.bindingHash == PromotionPublicationCore.bindingHash(session)
+                && context.observedAt == now)
+        let receipt = context.bridgeJSON
+        let receiptText = String(describing: receipt)
+        check("A-07 context：收据只含绑定哈希前缀，不含容器 UUID/Cookie",
+              (receipt["mode"] as? String) == "account"
+                && (receipt["accountID"] as? String) == account.id.uuidString
+                && ((receipt["bindingHash"] as? String)?.count ?? 0) == 12
+                && !receiptText.contains(session.containerID.uuidString)
+                && !receiptText.lowercased().contains("cookie")
+                && !receiptText.lowercased().contains("password"))
+        let receiptString = AccountExecutionContextCore.receipt(
+            mode: context.mode.rawValue, accountID: account.id.uuidString,
+            platform: context.platform, origin: context.origin,
+            bindingHashPrefix: context.bindingHashPrefix, observedAt: now)
+        check("A-07 context：模型收据 JSON 不含容器",
+              receiptString.contains("bindingHash") && !receiptString.contains(session.containerID.uuidString))
+        check("A-07 context：validate 正常通过",
+              AccountExecutionContextCore.validate(
+                context, account: account, session: session,
+                containerAvailable: true, currentURL: "https://example.com/thread/2") == nil)
+        check("A-07 context：validate 错源 → account-origin-mismatch",
+              AccountExecutionContextCore.validate(
+                context, account: account, session: session,
+                containerAvailable: true, currentURL: "https://evil.example/thread") == .accountOriginMismatch)
+        check("A-07 context：validate 容器缺失 → account-container-unavailable",
+              AccountExecutionContextCore.validate(
+                context, account: account, session: session,
+                containerAvailable: false, currentURL: "https://example.com/x") == .accountContainerUnavailable)
+        check("A-07 context：validate 绑定改绑 → account-context-unbound",
+              AccountExecutionContextCore.validate(
+                context, account: account, session: nil,
+                containerAvailable: true, currentURL: "https://example.com/x") == .accountSessionUnbound)
+        var changed = session
+        changed.containerID = UUID()
+        check("A-07 context：validate 容器变化 → account-context-changed",
+              AccountExecutionContextCore.validate(
+                context, account: account, session: changed,
+                containerAvailable: true, currentURL: "https://example.com/x") == .accountContextChanged)
+        var paused = account
+        paused.isActive = false
+        check("A-07 context：validate 停用 → account-missing-or-inactive",
+              AccountExecutionContextCore.validate(
+                context, account: paused, session: session,
+                containerAvailable: true, currentURL: "https://example.com/x") == .accountMissingOrInactive)
+        check("A-07 context：validate 访客窗 → account-guest-window",
+              AccountExecutionContextCore.validate(
+                context, account: account, session: session,
+                containerAvailable: true, currentURL: "https://example.com/x",
+                guestWindow: true) == .accountGuestWindow)
+    } else { check("A-07 context：解析应成功", false) }
+
+    check("A-07 context：账号缺失 → account-missing-or-inactive",
+          AccountExecutionContextCore.resolve(account: nil, session: nil,
+              containerAvailable: true, targetURL: "https://example.com") == .failure(.accountMissingOrInactive))
+    var paused = account
+    paused.isActive = false
+    check("A-07 context：账号停用 → account-missing-or-inactive",
+          AccountExecutionContextCore.resolve(account: paused, session: session,
+              containerAvailable: true, targetURL: "https://example.com/compose") == .failure(.accountMissingOrInactive))
+    check("A-07 context：未绑定 → account-session-unbound",
+          AccountExecutionContextCore.resolve(account: account, session: nil,
+              containerAvailable: true, targetURL: "https://example.com") == .failure(.accountSessionUnbound))
+    var other = session
+    other.accountID = UUID()
+    check("A-07 context：账号 A 的绑定不能给账号 B",
+          AccountExecutionContextCore.resolve(account: account, session: other,
+              containerAvailable: true, targetURL: "https://example.com") == .failure(.accountSessionUnbound))
+    check("A-07 context：容器不可用 → account-container-unavailable",
+          AccountExecutionContextCore.resolve(account: account, session: session,
+              containerAvailable: false, targetURL: "https://example.com") == .failure(.accountContainerUnavailable))
+    check("A-07 context：源不匹配 → account-origin-mismatch",
+          AccountExecutionContextCore.resolve(account: account, session: session,
+              containerAvailable: true, targetURL: "https://other.example/x") == .failure(.accountOriginMismatch))
+    check("A-07 context：访客窗 → account-guest-window",
+          AccountExecutionContextCore.resolve(account: account, session: session,
+              containerAvailable: true, targetURL: "https://example.com/x",
+              guestWindow: true) == .failure(.accountGuestWindow))
+    let ephemeral = AccountExecutionContextCore.ephemeral(now: now)
+    check("A-07 context：公共扫描 ephemeral 无账号且禁止账号写操作",
+          ephemeral.mode == .ephemeralPublic && ephemeral.accountID == nil
+            && ephemeral.platform.isEmpty && !ephemeral.allowsAccountWrite)
+    check("A-07 context：失败码与文案稳定",
+          AccountExecutionContextCore.Failure.accountContextRequired.code == "account-context-required"
+            && AccountExecutionContextCore.Failure.accountContextExpired.code == "account-context-expired"
+            && !AccountExecutionContextCore.Failure.accountSessionUnbound.message.isEmpty)
+
+    // MentionSource 旧 JSON（无 query/accountID）兼容。
+    let legacy = #"{"id":"11111111-1111-4111-8111-111111111111","name":"Old","platform":"Web","searchURL":"https://example.com/?q={query}","isEnabled":true}"#
+    if let source = try? JSONDecoder().decode(MentionSource.self, from: Data(legacy.utf8)) {
+        check("A-07 MentionSource：旧 JSON 缺 query/accountID 仍可解码",
+              source.query == nil && source.accountID == nil && source.isEnabled)
+    } else { check("A-07 MentionSource：旧 JSON 应可解码", false) }
+    let accountID = UUID()
+    let configured = MentionSource(name: "Configured", platform: "V2EX",
+        searchURL: "https://example.com/?q={query}", query: "Desire", accountID: accountID)
+    if let data = try? JSONEncoder().encode(configured),
+       let back = try? JSONDecoder().decode(MentionSource.self, from: data) {
+        check("A-07 MentionSource：query/accountID 往返保持",
+              back.query == "Desire" && back.accountID == accountID)
+    } else { check("A-07 MentionSource：配置往返应成功", false) }
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

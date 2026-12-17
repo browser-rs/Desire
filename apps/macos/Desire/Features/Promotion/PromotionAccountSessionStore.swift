@@ -66,18 +66,20 @@ final class PromotionAccountSessionStore: ObservableObject {
 
     /// Explicit data store wins over the current window profile; passing only a
     /// container ID is insufficient because profile stores have higher priority.
-    func open(accountID: UUID, url: String? = nil) -> Tab? {
-        guard let account = PromotionStore.shared.accounts.first(where: { $0.id == accountID }), account.isActive,
-              let binding = session(for: accountID),
-              let dataStore = ContainerStore.shared.dataStore(for: binding.containerID),
-              let manager = TabSessionCoordinator.shared.activeTabManager, !manager.isGuest else { return nil }
-        let target = url ?? binding.composerURL
-        guard PromotionSessionCore.sameOrigin(target, binding.composerURL) else { return nil }
-        let before = Set(manager.tabs.map(\.id))
-        manager.addTab(url: target, javaScriptEnabled: true,
-            contentBlocker: AppState.live?.contentBlocker, containerID: binding.containerID,
-            profileDataStore: dataStore, makeActive: false)
-        return manager.tabs.first { !before.contains($0.id) }
+    /// v0.9.35 A-07: routes through the shared account execution context.
+    func open(accountID: UUID, url: String? = nil, reason: String = "session") -> Tab? {
+        switch AccountExecutionContextService.openScopedTab(accountID: accountID, url: url) {
+        case .failure:
+            return nil
+        case .success(let scoped):
+            // The caller owns this tab (existing open API contract); detach from scoped close.
+            _ = scoped
+            return scoped.tab
+        }
+    }
+
+    func openScoped(accountID: UUID, url: String? = nil) -> Result<AccountExecutionContextService.ScopedTab, AccountExecutionContextCore.Failure> {
+        AccountExecutionContextService.openScopedTab(accountID: accountID, url: url)
     }
 
     private func save() { DiskStore.save(sessions, key: Self.key) }

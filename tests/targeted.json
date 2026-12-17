@@ -3375,6 +3375,18 @@
           "timeout": 240
         }
       ]
+    },
+    "promotion-account-context": {
+      "what": "运营账号执行上下文：双账号隔离容器/公共 ephemeral 扫描/停用解绑跨源 fail-closed/会话上下文收据",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-account-context-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

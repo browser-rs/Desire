@@ -9,15 +9,38 @@ nonisolated struct MentionSource: Identifiable, Codable, Equatable {
     var searchURL: String
     var isEnabled: Bool
     var createdAt: Date
+    /// v0.9.35 P-03/W-08: configured query for scheduled scans (nil = use global query).
+    var query: String?
+    /// v0.9.35 A-07: explicit account container binding (nil = ephemeral public scan).
+    var accountID: UUID?
 
     init(id: UUID = UUID(), name: String, platform: String, searchURL: String,
-         isEnabled: Bool = true, createdAt: Date = Date()) {
+         isEnabled: Bool = true, createdAt: Date = Date(),
+         query: String? = nil, accountID: UUID? = nil) {
         self.id = id
         self.name = name
         self.platform = platform
         self.searchURL = searchURL
         self.isEnabled = isEnabled
         self.createdAt = createdAt
+        self.query = query
+        self.accountID = accountID
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, platform, searchURL, isEnabled, createdAt, query, accountID
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        platform = try c.decode(String.self, forKey: .platform)
+        searchURL = try c.decode(String.self, forKey: .searchURL)
+        isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        query = try c.decodeIfPresent(String.self, forKey: .query)
+        accountID = try c.decodeIfPresent(UUID.self, forKey: .accountID)
     }
 
     /// 常见入口模板（用户可以改用自己常用的搜索/社区）。

@@ -13,17 +13,23 @@ enum MentionRadarScanner {
         let added: Int
         let errors: [String]
         let jobID: UUID?
+        let contextMode: String
+        let ephemeralSources: Int
+        let accountSources: Int
     }
 
     static func scan(query: String, sources: [MentionSource],
+                     accountID: UUID? = nil,
                      maxHitsPerSource: Int = 15) async -> Result {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            return Result(scannedSources: 0, added: 0, errors: [], jobID: nil)
+            return Result(scannedSources: 0, added: 0, errors: [], jobID: nil,
+                          contextMode: "ephemeralPublic", ephemeralSources: 0, accountSources: 0)
         }
         let enabled = sources.filter(\.isEnabled).prefix(6)
         guard !enabled.isEmpty else {
-            return Result(scannedSources: 0, added: 0, errors: [], jobID: nil)
+            return Result(scannedSources: 0, added: 0, errors: [], jobID: nil,
+                          contextMode: "ephemeralPublic", ephemeralSources: 0, accountSources: 0)
         }
         let jobID = JobStore.shared.start(
             title: "Mention scan: \(trimmed)",
@@ -33,19 +39,41 @@ enum MentionRadarScanner {
         var added = 0
         var scanned = 0
         var errors: [String] = []
+        var ephemeralCount = 0
+        var accountCount = 0
         for source in enabled {
             guard let urlString = MentionRadar.searchURL(for: source, query: trimmed),
                   let url = URL(string: urlString) else {
                 errors.append("\(source.name): invalid search URL")
                 continue
             }
-            let config = WKWebViewConfiguration()
-            config.websiteDataStore = .default()
-            let webView = WKWebView(frame: .zero, configuration: config)
-            webView.customUserAgent = BrowserState._desktopSafariUA
-            webView.load(URLRequest(url: url))
+            let boundAccountID = source.accountID ?? accountID
+            var scoped: AccountExecutionContextService.ScopedTab?
+            let webView: WKWebView
+            if let boundAccountID {
+                switch AccountExecutionContextService.openScopedTab(
+                    accountID: boundAccountID, url: url.absoluteString, reason: "mention-scan") {
+                case .failure(let failure):
+                    errors.append("\(source.name): \(failure.code)")
+                    continue
+                case .success(let value):
+                    scoped = value
+                    webView = value.tab.browser.webView
+                    accountCount += 1
+                }
+            } else {
+                webView = AccountExecutionContextService.ephemeralWebView(
+                    userAgent: BrowserState._desktopSafariUA)
+                ephemeralCount += 1
+            }
+            if scoped == nil { webView.load(URLRequest(url: url)) }
+            defer { scoped?.close() }
             guard await waitReady(webView) else {
                 errors.append("\(source.name): page did not finish loading")
+                continue
+            }
+            if let scoped, let failure = AccountExecutionContextService.validateTab(scoped.context, tab: scoped.tab) {
+                errors.append("\(source.name): \(failure.code)")
                 continue
             }
             scanned += 1
@@ -74,7 +102,13 @@ enum MentionRadarScanner {
         } else {
             JobStore.shared.finish(jobID, state: .done, receipt: receipt)
         }
-        return Result(scannedSources: scanned, added: added, errors: errors, jobID: jobID)
+        let contextMode: String
+        if accountCount > 0 && ephemeralCount > 0 { contextMode = "mixed" }
+        else if accountCount > 0 { contextMode = "account" }
+        else { contextMode = "ephemeralPublic" }
+        return Result(scannedSources: scanned, added: added, errors: errors, jobID: jobID,
+                      contextMode: contextMode, ephemeralSources: ephemeralCount,
+                      accountSources: accountCount)
     }
 
     private static func parseHits(_ raw: String) -> [MentionRadar.Hit] {

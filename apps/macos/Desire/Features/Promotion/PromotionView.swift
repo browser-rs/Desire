@@ -43,6 +43,7 @@ struct PromotionView: View {
     @State private var dppStudioRequest: DPPStudioRequest?
     @State private var accountChecks: [String: PromotionAccountHealth.Assessment] = [:]
     @State private var checkingHosts: Set<String> = []
+    @State private var healthAccountSelections: [String: UUID] = [:]
     @State private var runbookCampaign: PromotionCampaign?
     @State private var replyInteraction: PromotionInteraction?
     @State private var isCreatingExperiment = false
@@ -572,6 +573,8 @@ struct PromotionView: View {
         let report = adapter.map { DPPOpsContract.report(for: $0.protocolBody) }
         let capabilities = report?.orderedCapabilities ?? []
         let health = adapter.map { dppAdapters.health(of: $0.name) } ?? "ok"
+        let selectedAccountID = healthAccountSelections[host]
+        let candidateAccounts = store.accounts.filter(\.isActive)
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: adapter == nil ? "exclamationmark.triangle" : "checkmark.seal")
                 .font(.system(size: 12, weight: .medium))
@@ -635,12 +638,14 @@ struct PromotionView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Button(String(localized: "Open Login Page…")) {
-                                    openLoginPage(channel: channel, host: host, adapter: adapter)
+                                    openLoginPage(channel: channel, host: host, adapter: adapter,
+                                                  accountID: selectedAccountID)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 Button(String(localized: "Re-check After Login")) {
-                                    checkAccount(channel: channel, host: host, adapter: adapter)
+                                    checkAccount(channel: channel, host: host, adapter: adapter,
+                                                 accountID: selectedAccountID)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -654,8 +659,26 @@ struct PromotionView: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 6) {
+                Menu {
+                    ForEach(candidateAccounts) { account in
+                        Button("\(account.platform) · \(account.handle)") {
+                            healthAccountSelections[host] = account.id
+                        }
+                    }
+                } label: {
+                    Text(selectedAccountID.flatMap { id in
+                        candidateAccounts.first { $0.id == id }.map { "\($0.platform) · \($0.handle)" }
+                    } ?? String(localized: "Select Account…"))
+                    .font(.system(size: 10))
+                    .lineLimit(1)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(checkingHosts.contains(host))
+                .accessibilityIdentifier("ops.health.account")
+                .help(String(localized: "Account context is required — background checks use its isolated container, never the default browser session."))
                 Button {
-                    checkAccount(channel: channel, host: host, adapter: adapter)
+                    checkAccount(channel: channel, host: host, adapter: adapter, accountID: selectedAccountID)
                 } label: {
                     if checkingHosts.contains(host) {
                         ProgressView().controlSize(.mini)
@@ -665,7 +688,8 @@ struct PromotionView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(adapter == nil || checkingHosts.contains(host))
+                .accessibilityIdentifier("ops.health.check")
+                .disabled(adapter == nil || selectedAccountID == nil || checkingHosts.contains(host))
                 .help(String(localized: "Open the composer in a background tab and check login/composer readiness (read-only)"))
                 Button(String(localized: "Author…")) {
                     dppStudioRequest = DPPStudioRequest(host: host, platform: channel.platform)
@@ -679,22 +703,35 @@ struct PromotionView: View {
     }
 
     /// A3（v0.8.8）：打开渠道登录页——适配包 loginURL 优先，缺省站点根。
-    private func openLoginPage(channel: PromotionChannel, host: String, adapter: DPPAdapter?) {
+    /// v0.9.35 A-07：必须显式账号上下文，在账号容器打开并选中。
+    private func openLoginPage(channel: PromotionChannel, host: String, adapter: DPPAdapter?,
+                               accountID: UUID?) {
+        guard let accountID else {
+            accountChecks[host] = PromotionAccountHealth.Assessment(
+                state: .contextInvalid,
+                detail: String(localized: "Select an operations account first."),
+                checkedAt: Date(), code: "account-context-required")
+            return
+        }
         let target = adapter?.loginURL?.trimmingCharacters(in: .whitespaces) ?? ""
         let raw = !target.isEmpty ? target : "https://\(host)"
-        guard let url = URL(string: raw), url.scheme == "http" || url.scheme == "https",
-              let manager = TabSessionCoordinator.shared.activeTabManager else { return }
-        manager.addTab(url: url.absoluteString,
-                       javaScriptEnabled: true,
-                       contentBlocker: AppState.live?.contentBlocker)
+        guard let url = URL(string: raw), url.scheme == "http" || url.scheme == "https" else { return }
+        if case .failure(let failure) = AccountExecutionContextService.openScopedTab(
+            accountID: accountID, url: url.absoluteString, reason: "login", makeActive: true) {
+            accountChecks[host] = PromotionAccountHealth.Assessment(
+                state: .contextInvalid, detail: failure.message, checkedAt: Date(),
+                code: failure.code)
+        }
     }
 
-    private func checkAccount(channel: PromotionChannel, host: String, adapter: DPPAdapter?) {
-        guard let adapter else { return }
+    private func checkAccount(channel: PromotionChannel, host: String, adapter: DPPAdapter?,
+                              accountID: UUID?) {
+        guard let adapter, let accountID else { return }
         checkingHosts.insert(host)
         accountChecks[host] = nil
         Task { @MainActor in
-            let result = await PromotionAccountHealthChecker.check(channel: channel, adapter: adapter)
+            let result = await PromotionAccountHealthChecker.check(
+                channel: channel, accountID: accountID, adapter: adapter)
             checkingHosts.remove(host)
             accountChecks[host] = result
         }
@@ -703,7 +740,7 @@ struct PromotionView: View {
     private func accountStateColor(_ state: PromotionAccountHealth.State) -> Color {
         switch state {
         case .ready: .green
-        case .loginRequired: .orange
+        case .loginRequired, .contextInvalid: .orange
         case .adapterMissing, .adapterDisabled: .red
         case .noSignal, .unknown: .secondary
         }

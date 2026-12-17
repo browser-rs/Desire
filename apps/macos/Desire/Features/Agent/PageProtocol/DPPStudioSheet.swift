@@ -36,6 +36,10 @@ struct DPPStudioSheet: View {
     // v0.9.34 F-04：结构化诊断/只读预览/验证指纹（verifiedAt 只在预览通过后写）
     @State private var diagnostics: [DPPStudioValidationCore.Diagnostic] = []
     @State private var actionPlans: [DPPStudioValidationCore.ActionPlan] = []
+    @State private var trialPlans: [String: DPPStudioActionPlanCore.Plan] = [:]
+    @State private var trialReceipt: DPPStudioActionPlanCore.Receipt?
+    @State private var trialMessage: String?
+    @State private var trialRunning: String?
     @State private var validationReport = DPPStudioValidationCore.Report()
     @State private var previewResult: DPPStudioPreviewService.PreviewResult?
     @State private var previewBusy = false
@@ -187,7 +191,16 @@ struct DPPStudioSheet: View {
     @ViewBuilder
     private var validationBlock: some View {
         if !diagnostics.isEmpty || !actionPlans.isEmpty {
-            DPPStudioDiagnosticsView(diagnostics: diagnostics, actionPlans: actionPlans)
+            VStack(alignment: .leading, spacing: 6) {
+                DPPStudioDiagnosticsView(diagnostics: diagnostics, actionPlans: actionPlans)
+                if !actionPlans.isEmpty {
+                    DPPStudioActionPlanSection(
+                        plans: actionPlans, trialPlans: trialPlans,
+                        receipt: trialReceipt, message: trialMessage,
+                        runningAction: trialRunning,
+                        onTrial: { action in runTrial(action) })
+                }
+            }
         } else if !errors.isEmpty || !warnings.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(errors, id: \.self) { error in
@@ -612,6 +625,10 @@ struct DPPStudioSheet: View {
         testView = viewNames.first ?? ""
         diagnostics = []
         actionPlans = []
+        trialPlans = [:]
+        trialReceipt = nil
+        trialMessage = nil
+        trialRunning = nil
         validationReport = DPPStudioValidationCore.Report()
         previewResult = nil
         previewMessage = nil
@@ -653,6 +670,10 @@ struct DPPStudioSheet: View {
         warnings = []
         diagnostics = []
         actionPlans = []
+        trialPlans = [:]
+        trialReceipt = nil
+        trialMessage = nil
+        trialRunning = nil
         validationReport = DPPStudioValidationCore.Report()
         previewResult = nil
         previewMessage = nil
@@ -688,6 +709,63 @@ struct DPPStudioSheet: View {
         actionPlans = report.actionPlans
         errors = report.diagnostics.filter { $0.severity == .error }.map(\.message)
         warnings = report.diagnostics.filter { $0.severity == .warning }.map(\.message)
+        refreshTrialPlans()
+    }
+
+    /// 计算 Studio 动作计划（只读；供行内审批/可试跑提示与 Trial 按钮门禁）。
+    private func refreshTrialPlans() {
+        guard let proto = decodeProtocolSilently().proto else {
+            trialPlans = [:]
+            return
+        }
+        let page = DPPStudioTrialService.activePage()
+        let host = previewResult?.urlHost ?? page?.host ?? ""
+        let pageURL = page?.url ?? ""
+        let pageState = previewResult?.pageState ?? page?.state ?? "ready"
+        var targetStates: [String: DPPStudioActionPlanCore.TargetStatus] = [:]
+        for target in previewResult?.targets ?? [] {
+            targetStates[target.selector] = DPPStudioActionPlanCore.TargetStatus(
+                displayState: target.displayState.rawValue)
+        }
+        var out: [String: DPPStudioActionPlanCore.Plan] = [:]
+        for plan in actionPlans {
+            out[plan.name] = DPPStudioTrialService.plan(
+                proto: proto, actionName: plan.name, host: host, pageURL: pageURL,
+                adapterHosts: hostList, pageState: pageState, targetStates: targetStates)
+        }
+        trialPlans = out
+    }
+
+    private func runTrial(_ actionName: String) {
+        guard trialRunning == nil, let proto = decodeProtocolSilently().proto else { return }
+        trialRunning = actionName
+        trialMessage = nil
+        trialReceipt = nil
+        let hosts = hostList
+        Task { @MainActor in
+            let result = await DPPStudioTrialService.trial(
+                proto: proto, actionName: actionName, adapterHosts: hosts)
+            trialRunning = nil
+            let ok = (result["ok"] as? Bool) ?? false
+            let planHash = (result["planHash"] as? String) ?? ""
+            let host = (result["host"] as? String) ?? ""
+            let pageURL = (result["pageURL"] as? String) ?? ""
+            let filled = (result["filledSelectors"] as? [String]) ?? []
+            let blocked = (result["blockedCode"] as? String) ?? (result["code"] as? String)
+            let started = Date(timeIntervalSince1970: (result["startedAt"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970)
+            let finished = Date(timeIntervalSince1970: (result["finishedAt"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970)
+            trialReceipt = DPPStudioActionPlanCore.Receipt(
+                planHash: planHash, actionName: actionName, host: host, pageURL: pageURL,
+                startedAt: started, finishedAt: finished, filledSelectors: filled,
+                blockedCode: blocked, ok: ok)
+            if ok {
+                trialMessage = String(localized: "Trial filled \(filled.count) field(s) locally — nothing was clicked or submitted.")
+            } else {
+                let blockedCode = blocked ?? "failed"
+                trialMessage = (result["error"] as? String) ?? String(localized: "Trial blocked: \(blockedCode)")
+            }
+            refreshTrialPlans()
+        }
     }
 
     private func decodeProtocolSilently() -> (proto: DesireProtocol?, error: String?) {
@@ -726,6 +804,7 @@ struct DPPStudioSheet: View {
                     proto: proto, name: currentName, hosts: hosts,
                     pathPrefixes: paths, highlight: highlight)
                 previewResult = result
+                refreshTrialPlans()
                 if !highlight {
                     let report = DPPStudioValidationCore.validate(
                         protocol: proto, name: currentName, hosts: hosts,

@@ -3423,6 +3423,18 @@
           "timeout": 240
         }
       ]
+    },
+    "dpp-studio-trial": {
+      "what": "DPP Studio 动作计划与受控试跑：effects/审批分类、local fill-only 试填、阻断真值、零点击/提交/存储",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-studio-trial-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

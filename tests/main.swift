@@ -36495,6 +36495,135 @@ do {
 }
 
 
+// ---------- DPP Studio 动作计划（v0.9.35 F-05） ----------
+
+do {
+    let compose = DPPStudioActionPlanCore.ActionInput(
+        name: "opsCompose", effects: "local", danger: false,
+        run: ##"[{"fill":{"#title":"Hello"}},{"fill":{"#body":"Body"}}]"##)
+    let visible: [String: DPPStudioActionPlanCore.TargetStatus] = ["#title": .visible, "#body": .visible]
+    let plan = DPPStudioActionPlanCore.plan(
+        action: compose, host: "example.com", pageURL: "https://example.com/compose",
+        adapterHosts: ["example.com"], pageState: "ready", targetStates: visible)
+    check("F-05 plan：local 全 fill 可试跑、无需审批、无 blocker、planHash 稳定 16 位",
+          plan.effectsClass == .local && !plan.requiresApproval && plan.canTrialInStudio
+            && plan.blockers.isEmpty && plan.planHash.count == 16
+            && plan.planHash == DPPStudioActionPlanCore.plan(
+                action: compose, host: "example.com", pageURL: "https://example.com/compose",
+                adapterHosts: ["example.com"], pageState: "ready", targetStates: visible).planHash)
+    let planJSON = String(describing: plan.bridgeJSON)
+    check("F-05 plan：计划 JSON 只含 selector，不含 fill 参数值",
+          !planJSON.contains("Hello") && !planJSON.contains("Body")
+            && plan.steps.map(\.selector) == ["#title", "#body"])
+    check("F-05 plan：planHash 绑定动作定义/host/页面 URL",
+          plan.planHash != DPPStudioActionPlanCore.plan(
+            action: compose, host: "other.com", pageURL: "https://example.com/compose").planHash
+            && plan.planHash != DPPStudioActionPlanCore.plan(
+                action: compose, host: "example.com", pageURL: "https://example.com/other",
+                targetStates: visible).planHash
+            && plan.planHash != DPPStudioActionPlanCore.plan(
+                action: .init(name: "opsCompose", effects: "local", danger: false,
+                              run: ##"[{"fill":{"#title":"Different"}},{"fill":{"#body":"Body"}}]"##),
+                host: "example.com", pageURL: "https://example.com/compose",
+                targetStates: visible).planHash)
+    let outbound = DPPStudioActionPlanCore.plan(
+        action: .init(name: "opsPublish", effects: "outbound", danger: false,
+                      run: ##"[{"fill":{"#title":"x"}},{"click":"#submit"}]"##),
+        host: "example.com", pageURL: "https://example.com/compose",
+        adapterHosts: ["example.com"], targetStates: ["#title": .visible])
+    check("F-05 plan：outbound 永久需审批且不可试跑",
+          outbound.effectsClass == .outbound && outbound.requiresApproval
+            && !outbound.canTrialInStudio
+            && outbound.blockers.contains("effect-requires-approval")
+            && outbound.blockers.contains("step-not-allowed-in-studio"))
+    let danger = DPPStudioActionPlanCore.plan(
+        action: .init(name: "dangerOp", effects: "local", danger: true,
+                      run: ##"[{"fill":{"#title":"x"}}]"##),
+        host: "example.com", pageURL: "https://example.com", targetStates: ["#title": .visible])
+    check("F-05 plan：danger 优先级最高且需审批",
+          danger.effectsClass == .danger && danger.requiresApproval && !danger.canTrialInStudio)
+    let unknown = DPPStudioActionPlanCore.plan(
+        action: .init(name: "mystery", effects: nil, danger: false,
+                      run: ##"[{"fill":{"#title":"x"}}]"##),
+        host: "example.com", pageURL: "https://example.com", targetStates: ["#title": .visible])
+    check("F-05 plan：未知 effects → unknown + 需审批 + 不可试跑",
+          unknown.effectsClass == .unknown && unknown.requiresApproval && !unknown.canTrialInStudio
+            && unknown.blockers.contains("effect-unknown")
+            && unknown.blockers.contains("effect-requires-approval"))
+    let clickOnly = DPPStudioActionPlanCore.plan(
+        action: .init(name: "localClick", effects: "local", danger: false,
+                      run: ##"[{"click":"#btn"}]"##),
+        host: "example.com", pageURL: "https://example.com", targetStates: [:])
+    check("F-05 plan：非 fill 步骤不允许 Studio 试跑",
+          clickOnly.blockers.contains("step-not-allowed-in-studio") && !clickOnly.canTrialInStudio)
+    let badRun = DPPStudioActionPlanCore.plan(
+        action: .init(name: "bad", effects: "local", danger: false, run: "not json"),
+        host: "example.com", pageURL: "https://example.com", targetStates: [:])
+    check("F-05 plan：非法 run → action-run-invalid", badRun.blockers.contains("action-run-invalid"))
+    let template = DPPStudioActionPlanCore.plan(
+        action: .init(name: "tpl", effects: "local", danger: false,
+                      run: ##"[{"fill":{"#title":"{title}"}}]"##),
+        host: "example.com", pageURL: "https://example.com", targetStates: ["#title": .visible])
+    check("F-05 plan：模板占位符→action-run-invalid（仅静态 fill）",
+          template.blockers.contains("action-run-invalid") && !template.canTrialInStudio)
+    let emptyValue = DPPStudioActionPlanCore.plan(
+        action: .init(name: "empty", effects: "local", danger: false,
+                      run: ##"[{"fill":{"#title":"  "}}]"##),
+        host: "example.com", pageURL: "https://example.com", targetStates: ["#title": .visible])
+    check("F-05 plan：空值 → action-run-invalid", emptyValue.blockers.contains("action-run-invalid"))
+    let dupStep = DPPStudioActionPlanCore.plan(
+        action: .init(name: "dup", effects: "local", danger: false,
+                      run: ##"[{"fill":{"#title":"a"}},{"fill":{"#title":"b"}}]"##),
+        host: "example.com", pageURL: "https://example.com", targetStates: ["#title": .visible])
+    check("F-05 plan：重复 selector 步骤 → action-run-invalid",
+          dupStep.blockers.contains("action-run-invalid"))
+    for (states, code) in [
+        (["#title": DPPStudioActionPlanCore.TargetStatus.ambiguous], "target-ambiguous"),
+        (["#title": DPPStudioActionPlanCore.TargetStatus.hidden], "target-hidden"),
+        ([String: DPPStudioActionPlanCore.TargetStatus](), "target-missing"),
+    ] {
+        let targetPlan = DPPStudioActionPlanCore.plan(
+            action: compose, host: "example.com", pageURL: "https://example.com",
+            adapterHosts: ["example.com"], targetStates: states)
+        check("F-05 plan：目标状态 → \(code)",
+              targetPlan.blockers.contains(code) && !targetPlan.canTrialInStudio,
+              String(describing: targetPlan.blockers))
+    }
+    let mismatch = DPPStudioActionPlanCore.plan(
+        action: compose, host: "evil.example", pageURL: "https://evil.example",
+        adapterHosts: ["example.com"], targetStates: visible)
+    check("F-05 plan：host 不匹配 / 加载中 / 不支持页阻断",
+          mismatch.blockers.contains("host-mismatch")
+            && DPPStudioActionPlanCore.plan(
+                action: compose, host: "example.com", pageURL: "https://example.com",
+                pageState: "loading", targetStates: visible).blockers.contains("page-loading")
+            && DPPStudioActionPlanCore.plan(
+                action: compose, host: "example.com", pageURL: "https://example.com",
+                pageState: "unsupported", targetStates: visible).blockers.contains("page-unsupported"))
+    let notFound = DPPStudioActionPlanCore.plan(
+        action: nil, host: "example.com", pageURL: "https://example.com")
+    check("F-05 plan：动作不存在 → action-not-found",
+          notFound.blockers == ["action-not-found"] && !notFound.canTrialInStudio
+            && notFound.requiresApproval)
+    if let pairs = DPPStudioActionPlanCore.fillPairs(action: compose) {
+        check("F-05 plan：fillPairs 仅供本地试跑取静态 selector/value",
+              pairs.map(\.selector) == ["#title", "#body"] && pairs.map(\.value) == ["Hello", "Body"])
+    } else { check("F-05 plan：fillPairs 应成功", false) }
+    check("F-05 plan：fillPairs 拒绝非 fill/模板动作",
+          DPPStudioActionPlanCore.fillPairs(action: .init(
+            name: "x", effects: "local", run: ##"[{"click":"#btn"}]"##)) == nil)
+    let receipt = DPPStudioActionPlanCore.Receipt(
+        planHash: plan.planHash, actionName: "opsCompose", host: "example.com",
+        pageURL: "https://example.com/compose",
+        startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+        finishedAt: Date(timeIntervalSince1970: 1_800_000_001),
+        filledSelectors: ["#title", "#body"], blockedCode: nil, ok: true)
+    let receiptText = String(describing: receipt.bridgeJSON)
+    check("F-05 receipt：只记 selector，不含参数值/DOM 文本",
+          !receiptText.contains("Hello") && !receiptText.contains("Body")
+            && receipt.bridgeJSON["filledSelectors"] as? [String] == ["#title", "#body"])
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

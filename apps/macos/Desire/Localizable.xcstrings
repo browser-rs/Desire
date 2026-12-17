@@ -183998,6 +183998,138 @@
         }
       }
     },
+    "Action plans (Studio trial is local fill-only)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action plans (Studio trial is local fill-only)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作计划（Studio 试跑仅本地填表）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動作計畫（Studio 試跑僅本地填表）"
+          }
+        }
+      }
+    },
+    "Needs pageAction approval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs pageAction approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要 pageAction 审批"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要 pageAction 審批"
+          }
+        }
+      }
+    },
+    "Requires approval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires approval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要审批"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要審批"
+          }
+        }
+      }
+    },
+    "Studio trial is local fill-only; no clicks, submits, navigation or storage writes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio trial is local fill-only; no clicks, submits, navigation or storage writes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio 试跑仅本地填表；不点击、不提交、不导航、不写存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio 試跑僅本地填表；不點擊、不提交、不導航、不寫儲存。"
+          }
+        }
+      }
+    },
+    "Trial Fill Locally": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial Fill Locally"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地试填"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地試填"
+          }
+        }
+      }
+    },
+    "Trial filled 2 field(s) locally — nothing was clicked or submitted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial filled 2 field(s) locally — nothing was clicked or submitted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本地试填 2 个字段——没有点击或提交。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本地試填 2 個欄位——沒有點擊或提交。"
+          }
+        }
+      }
+    },
     "Author unknown (search snippet)": {
       "localizations": {
         "en": {
@@ -184214,6 +184346,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "回覆證據：%@ · 未經平台核驗"
+          }
+        }
+      }
+    },
+    "Trial filled %lld field(s) locally": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial filled %lld field(s) locally"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本地试填 %lld 个字段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本地試填 %lld 個欄位"
+          }
+        }
+      }
+    },
+    "Trial filled %lld field(s) locally — nothing was clicked or submitted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial filled %lld field(s) locally — nothing was clicked or submitted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本地试填 %lld 个字段——没有点击或提交。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在本地試填 %lld 個欄位——沒有點擊或提交。"
+          }
+        }
+      }
+    },
+    "Trial blocked: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial blocked: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试跑被阻止：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試跑被阻止：%@"
           }
         }
       }

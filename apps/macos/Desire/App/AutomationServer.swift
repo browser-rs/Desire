@@ -463,7 +463,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|campaignassets|promotionreply|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|campaignassets|promotionreply|dppstudiotrial|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1306,6 +1306,8 @@ final class AutomationServer {
         ep("POST", "/dpp/adapters/draft", "Validate and save a DPP adapter as a DISABLED draft (ops/1 safety contract enforced); enabled=true enables it immediately", params: ["name:string", "hosts:[string]", "pathPrefixes?:[string]", "notes?:string", "protocolBody:object", "enabled?:bool", "verifiedAt?:number (optional epoch; omit unless previewed)"], example: #"-d '{"name":"demo-ops","hosts":["example.com"],"protocolBody":{"profile":"ops","views":{}},"enabled":false}'"#)
         ep("POST", "/dpp/studio/validate", "Read-only Studio validation: typed diagnostics (severity/code/path/message) and redacted action plans; never writes store/page", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "downloadRules?:object"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'"#)
         ep("POST", "/dpp/studio/preview", "Read-only target preview on the active tab: host/path match + per-selector count/visibility/rect; no form values, no clicks, no writes by default (highlight=true adds transient outline)", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "selectors?:[string]", "highlight?:bool"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{"list":{"item":".card","fields":{}}}},"hosts":["example.com"]'"#)
+        ep("POST", "/dpp/studio/action-plan", "Read-only Studio action plan: effects class/approval requirement/Studio trial eligibility/static fill step selectors/blockers/planHash; zero page/store writes", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string", "host?:string", "pageURL?:string", "pageState?:ready|loading|unsupported", "targets?:{selector:visible|hidden|ambiguous|missing}"], example: #"-d '{"action":"opsCompose","hosts":["example.com"],"host":"example.com","pageURL":"https://example.com/compose","targets":{"title":"visible"},"protocol":{"actions":[]}}'"#)
+        ep("POST", "/dpp/studio/action-trial", "Local fill-only Studio trial on the active tab: allowed only for effects=local and all steps fill; validates unique visible targets before filling; never clicks/submits/navigates/writes storage; returns receipt without values", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string"], example: #"-d '{"action":"opsCompose","hosts":["example.com"],"protocol":{"actions":[]}}'"#)
         ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution; optional sha256 checksum, same-name changes need confirmUpdate=true, new URL installs start disabled)", params: ["url:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/toggle", "Enable/disable an adapter by name", params: ["name:string", "enabled:bool"], example: #"-d '{"name":"juejin","enabled":false}'"#)
         ep("POST", "/dpp/adapters/remove", "Delete an adapter package", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
@@ -3330,6 +3332,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.dppStudioValidate(body))
             case ("POST", "/dpp/studio/preview"):
                 return try Self.json(await Self.dppStudioPreview(body))
+            case ("POST", "/dpp/studio/action-plan"):
+                return try Self.json(DPPStudioTrialService.bridgePlan(body))
+            case ("POST", "/dpp/studio/action-trial"):
+                return try Self.json(await DPPStudioTrialService.bridgeTrial(body))
             case ("POST", "/dpp/adapters/import"):
                 guard let path = Self.string(body, "path") else {
                     return try Self.json(["error": "missing path"])
@@ -13526,6 +13532,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videoparity_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "dppstudiotrial" {
+            // Studio 动作计划/试跑回执（v0.9.35 F-05）：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 680), height: max(360, height ?? 540))
+            let host = NSHostingView(
+                rootView: AnyView(DPPStudioTrialFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppstudiotrial_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

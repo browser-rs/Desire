@@ -47,6 +47,7 @@ struct DPPStudioSheet: View {
     @State private var executionMessage: String?
     @State private var executionReceipt: DPPStudioExecutionCore.Receipt?
     @State private var executionBusy = false
+    @State private var showExecutionHistory = false
     @State private var validationReport = DPPStudioValidationCore.Report()
     @State private var previewResult: DPPStudioPreviewService.PreviewResult?
     @State private var previewBusy = false
@@ -136,6 +137,9 @@ struct DPPStudioSheet: View {
         .frame(width: 660, height: 780)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear(perform: prefill)
+        .sheet(isPresented: $showExecutionHistory) {
+            DPPStudioReceiptHistorySheet()
+        }
         .sheet(isPresented: $showExecutionSheet) {
             if let executionPlan {
                 DPPStudioExecutionSheet(
@@ -232,6 +236,12 @@ struct DPPStudioSheet: View {
                         .foregroundStyle(receipt.ok ? Color.secondary : Color.orange)
                         .accessibilityIdentifier("dppstudio.execute.receipt")
                 }
+                Button(String(localized: "Execution History…")) {
+                    showExecutionHistory = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .accessibilityIdentifier("dppstudio.history.open")
             }
         } else if !errors.isEmpty || !warnings.isEmpty {
             VStack(alignment: .leading, spacing: 3) {

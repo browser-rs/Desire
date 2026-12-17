@@ -24,6 +24,11 @@ enum DPPStudioExecutionService {
 
     private static var pending: [UUID: Pending] = [:]
 
+    private static func finalize(_ receipt: DPPStudioExecutionCore.Receipt) -> DPPStudioExecutionCore.Receipt {
+        _ = DPPStudioReceiptHistoryStore.shared.record(receipt)
+        return receipt
+    }
+
     static func resetForTesting() {
         pending.removeAll()
     }
@@ -192,7 +197,7 @@ enum DPPStudioExecutionService {
             return failureReceipt("ticket-missing", startedAt: started)
         }
         guard let page = currentPage() else {
-            return failureReceipt("page-unsupported", ticket: entry.ticket, startedAt: started)
+            return finalize(failureReceipt("page-unsupported", ticket: entry.ticket, startedAt: started))
         }
         let action = entry.action
         // 1) 先按当前 host/URL 复核票据（planHash 由 action 内容与当前页计算）。
@@ -203,14 +208,14 @@ enum DPPStudioExecutionService {
         if let error = DPPStudioExecutionCore.validateTicket(
             entry.ticket, actionName: action.name, host: page.host,
             pageURL: page.url, currentPlanHash: currentHash, now: now) {
-            return failureReceipt(error, page: page, ticket: entry.ticket, startedAt: started)
+            return finalize(failureReceipt(error, page: page, ticket: entry.ticket, startedAt: started))
         }
         let parsed = DPPStudioExecutionCore.parseSteps(run: action.run)
         // 2) 目标二次校验 + 最终 plan：票据此刻消费，任何后续失败也不得重放。
         pending[ticketID]?.ticket.consumed = true
         guard parsed.blockers.isEmpty, !parsed.steps.isEmpty else {
-            return failureReceipt(parsed.blockers.first ?? "step-invalid",
-                                  page: page, ticket: entry.ticket, startedAt: started)
+            return finalize(failureReceipt(parsed.blockers.first ?? "step-invalid",
+                                           page: page, ticket: entry.ticket, startedAt: started))
         }
         let states = await targetStates(webView: page.webView, steps: parsed.steps)
         let finalPlan = DPPStudioExecutionCore.plan(
@@ -220,14 +225,14 @@ enum DPPStudioExecutionService {
             adapterHosts: entry.adapterHosts, pageState: page.state,
             targetStates: states)
         if let blocker = finalPlan.blockers.first {
-            return failureReceipt(blocker, plan: finalPlan, page: page,
-                                  ticket: entry.ticket, startedAt: started)
+            return finalize(failureReceipt(blocker, plan: finalPlan, page: page,
+                                           ticket: entry.ticket, startedAt: started))
         }
         if let error = DPPStudioExecutionCore.executionAllowed(
             finalPlan, ticket: entry.ticket, currentHost: page.host,
             currentURL: page.url, now: now) {
-            return failureReceipt(error, plan: finalPlan, page: page,
-                                  ticket: entry.ticket, startedAt: started)
+            return finalize(failureReceipt(error, plan: finalPlan, page: page,
+                                           ticket: entry.ticket, startedAt: started))
         }
         // 3) 在页面世界执行：一次解析全部目标，任何目标不满足则不执行第一步。
         let payload: [[String: Any]] = parsed.steps.map { step in
@@ -364,7 +369,7 @@ enum DPPStudioExecutionService {
                 phrase: "local \(parsed.steps.count) step(s)",
                 decision: "approved-once")
         }
-        return receipt
+        return finalize(receipt)
     }
 
     // MARK: - Bridge
@@ -405,6 +410,15 @@ enum DPPStudioExecutionService {
             return ["ok": false, "code": "ticket-missing", "error": "Error: ticket-missing"]
         }
         let receipt = await execute(ticketID: id)
-        return receipt.bridgeJSON
+        var out = receipt.bridgeJSON
+        if let stored = DPPStudioReceiptHistoryStore.shared.receipts.first(where: {
+            $0.ticketID == id && abs($0.startedAt.timeIntervalSince(receipt.startedAt)) < 1
+        }) {
+            out["receiptID"] = stored.id.uuidString
+            out["stored"] = true
+        } else {
+            out["stored"] = false
+        }
+        return out
     }
 }

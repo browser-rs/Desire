@@ -1,0 +1,272 @@
+import AppKit
+import SwiftUI
+
+/// Studio 本地执行回执历史（v0.9.37 F-08）：只读复核 + 显式清空，不提供重放。
+struct DPPStudioReceiptHistorySheet: View {
+    @ObservedObject private var store = DPPStudioReceiptHistoryStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.appAccent) private var appAccent
+    @State private var selectedID: UUID?
+    @State private var confirmClear = false
+    @State private var message: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .foregroundStyle(appAccent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(localized: "Local run history"))
+                        .font(.headline)
+                    Text(String(localized: "Action and result only — values are never stored; history is review-only."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(String(localized: "Copy Summary")) { copySummary() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(store.receipts.isEmpty)
+                Button(String(localized: "Clear History…")) { confirmClear = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(store.receipts.isEmpty)
+                    .accessibilityIdentifier("dppstudio.history.clear")
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+            if let message {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            if store.receipts.isEmpty {
+                Text(String(localized: "No local Studio runs recorded."))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(store.receipts) { item in
+                                Button { selectedID = item.id } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 5) {
+                                            Text(item.actionName)
+                                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                                .lineLimit(1)
+                                            Text(item.ok ? String(localized: "ok") : String(localized: "blocked"))
+                                                .font(.system(size: 9.5, weight: .semibold))
+                                                .foregroundStyle(item.ok ? Color.secondary : Color.orange)
+                                            Spacer(minLength: 0)
+                                            Text(Self.timestamp(item.finishedAt))
+                                                .font(.system(size: 9, design: .monospaced))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        Text("\(item.host) · \(item.code ?? "—") · postcondition \(item.postcondition)")
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                        Text(String(localized: "Steps: \(item.okSteps)/\(item.stepCount) ok"))
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                    .padding(6)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 6)
+                                        .fill(selectedID == item.id
+                                              ? appAccent.opacity(0.14)
+                                              : Color(nsColor: .controlBackgroundColor).opacity(0.4)))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("dppstudio.history.row.\(item.id.uuidString)")
+                            }
+                        }
+                    }
+                    .frame(width: 300)
+                    Divider()
+                    detail(store.receipts.first { $0.id == selectedID } ?? store.receipts.first)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 780, height: 520)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityIdentifier("dppstudio.history.sheet")
+        .onAppear {
+            if selectedID == nil { selectedID = store.receipts.first?.id }
+        }
+        .alert(String(localized: "Clear local run history?"), isPresented: $confirmClear) {
+            Button(String(localized: "Clear"), role: .destructive) {
+                _ = store.clear()
+                selectedID = nil
+                message = String(localized: "History cleared")
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "This removes local Studio execution receipts only; it does not affect pages or jobs."))
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ item: DPPStudioReceiptHistoryCore.StoredReceipt?) -> some View {
+        if let item {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(item.actionName)
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    Text(item.ok ? String(localized: "ok") : String(localized: "blocked"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(item.ok ? Color.secondary : Color.orange)
+                    Spacer()
+                    Text(String(item.planHash.prefix(12)))
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+                Text(item.pagePath)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text("\(Self.timestamp(item.startedAt)) → \(Self.timestamp(item.finishedAt)) · postcondition \(item.postcondition) · platformVerified false")
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                if let code = item.code {
+                    Text(String(localized: "Result code: \(code)"))
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.orange)
+                }
+                if !item.steps.isEmpty {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(item.steps.enumerated()), id: \.offset) { _, step in
+                                HStack(spacing: 6) {
+                                    Text("\(step.index)")
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(.tertiary)
+                                        .frame(width: 18, alignment: .leading)
+                                    Text(step.op)
+                                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                        .frame(width: 44, alignment: .leading)
+                                    Text(step.selector)
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(step.code.map { "\(step.status) · \($0)" } ?? step.status)
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(step.status == "ok" ? Color.secondary : Color.orange)
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(String(localized: "No fill/select values are stored; selectors and URLs are sanitized."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
+            }
+        } else {
+            EmptyView()
+        }
+    }
+
+    private func copySummary() {
+        let lines = store.receipts.prefix(20).map { item in
+            "\(Self.timestamp(item.finishedAt)) | \(item.actionName) | \(item.host) | \(item.ok ? "ok" : "blocked") | \(item.code ?? "-") | \(item.postcondition) | steps \(item.okSteps)/\(item.stepCount)"
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+        message = String(localized: "Copied sanitized summary")
+    }
+
+    private static func timestamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter.string(from: date)
+    }
+}
+
+/// 离屏快照夹具（`dppstudioreceipts`）：固定成功/阻断/后置条件失败三态。
+struct DPPStudioReceiptHistoryFixtureView: View {
+    let receipts: [DPPStudioReceiptHistoryCore.StoredReceipt]
+
+    init() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        receipts = [
+            .init(actionName: "opsRefresh", host: "example.com",
+                  pagePath: "https://example.com/compose", planHash: "a1b2c3d4e5f6",
+                  ticketID: UUID(uuidString: "99999999-9999-4999-8999-999999999991"),
+                  startedAt: now.addingTimeInterval(-120), finishedAt: now.addingTimeInterval(-119),
+                  ok: true, code: nil, postcondition: "verified",
+                  steps: [
+                    .init(index: 1, op: "fill", selector: "#title", status: "ok", code: nil),
+                    .init(index: 2, op: "select", selector: "#range", status: "ok", code: nil),
+                    .init(index: 3, op: "click", selector: "#refresh", status: "ok", code: nil),
+                  ], stepCount: 3, okSteps: 3, failedSteps: 0),
+            .init(actionName: "opsRefresh", host: "example.com",
+                  pagePath: "https://example.com/compose", planHash: "b2c3d4e5f6a1",
+                  ticketID: UUID(uuidString: "99999999-9999-4999-8999-999999999992"),
+                  startedAt: now.addingTimeInterval(-60), finishedAt: now.addingTimeInterval(-60),
+                  ok: false, code: "plan-stale", postcondition: "not-run",
+                  steps: [], stepCount: 0, okSteps: 0, failedSteps: 0),
+            .init(actionName: "opsPublishDraft", host: "example.com",
+                  pagePath: "https://example.com/compose", planHash: "c3d4e5f6a1b2",
+                  ticketID: UUID(uuidString: "99999999-9999-4999-8999-999999999993"),
+                  startedAt: now.addingTimeInterval(-30), finishedAt: now.addingTimeInterval(-29),
+                  ok: false, code: "postcondition-failed", postcondition: "failed",
+                  steps: [
+                    .init(index: 1, op: "click", selector: "#save", status: "ok", code: nil),
+                  ], stepCount: 1, okSteps: 1, failedSteps: 0),
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(localized: "Local run history"))
+                        .font(.headline)
+                    Text(String(localized: "Action and result only — values are never stored; history is review-only."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            ForEach(receipts) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(item.actionName)
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        Text(item.ok ? String(localized: "ok") : String(localized: "blocked"))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(item.ok ? Color.secondary : Color.orange)
+                        Spacer()
+                        Text(item.planHash)
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text("\(item.host) · \(item.code ?? "—") · postcondition \(item.postcondition) · steps \(item.okSteps)/\(item.stepCount)")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5)))
+            }
+            Text(String(localized: "No fill/select values are stored; selectors and URLs are sanitized."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityIdentifier("dppstudio.history.fixture")
+    }
+}

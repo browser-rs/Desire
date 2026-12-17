@@ -38044,6 +38044,63 @@ do {
             && existing.backupAvailable)
 }
 
+// ---------- Studio 执行回执历史（v0.9.37 F-08） ----------
+
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let receipt = DPPStudioExecutionCore.Receipt(
+        actionName: "opsRefresh", host: "example.com",
+        pageURL: "https://user:pass@example.com/compose?token=SECRET#frag",
+        planHash: "plan123", ticketID: UUID(),
+        startedAt: now, finishedAt: now.addingTimeInterval(1),
+        steps: [
+            .init(index: 1, op: "fill", selector: "#title-very-long-\(String(repeating: "x", count: 260))",
+                  status: "ok", code: nil),
+            .init(index: 2, op: "click", selector: "#go", status: "failed", code: "step-failed"),
+        ], postcondition: "verified", code: nil, ok: true)
+    let stored = DPPStudioReceiptHistoryCore.stored(from: receipt)
+    check("F-08 core：stored 脱敏 URL/selector 且不存值",
+          stored.pagePath == "https://example.com/compose"
+            && !stored.pagePath.contains("SECRET")
+            && !stored.pagePath.contains("pass")
+            && stored.actionName == "opsRefresh"
+            && stored.stepCount == 2 && stored.okSteps == 1 && stored.failedSteps == 1
+            && stored.steps.allSatisfy { $0.selector.count <= DPPStudioReceiptHistoryCore.maxSelectorChars }
+            && stored.bridgeJSON["platformVerified"] as? Bool == false
+            && stored.bridgeJSON["code"] == nil)
+    check("F-08 core：sanitizedURL 剥离 query/userinfo/超长",
+          DPPStudioReceiptHistoryCore.sanitizedURL("https://a:b@example.com:8443/p?q=1#f")
+            == "https://example.com:8443/p"
+            && DPPStudioReceiptHistoryCore.sanitizedURL("not a url?x=1#y") == "not a url"
+            && DPPStudioReceiptHistoryCore.sanitizedURL("").isEmpty)
+    var history: [DPPStudioReceiptHistoryCore.StoredReceipt] = []
+    for i in 0..<(DPPStudioReceiptHistoryCore.maxEntries + 3) {
+        let item = DPPStudioReceiptHistoryCore.StoredReceipt(
+            actionName: "a\(i)", host: "example.com", pagePath: "https://example.com/",
+            planHash: "\(i)", ticketID: nil, startedAt: now, finishedAt: now,
+            ok: i % 2 == 0, code: i % 2 == 0 ? nil : "plan-stale",
+            postcondition: "not-run", steps: [], stepCount: 0, okSteps: 0,
+            failedSteps: 0)
+        history = DPPStudioReceiptHistoryCore.append(item, to: history)
+    }
+    check("F-08 core：历史上限 50 且最新在前",
+          history.count == DPPStudioReceiptHistoryCore.maxEntries
+            && history.first?.actionName == "a\(DPPStudioReceiptHistoryCore.maxEntries + 2)"
+            && history.last?.actionName == "a3")
+    if let data = DPPStudioReceiptHistoryCore.encode(history),
+       let decoded = DPPStudioReceiptHistoryCore.decode(data) {
+        check("F-08 core：编解码往返",
+              decoded.count == history.count
+                && decoded.first?.id == history.first?.id
+                && decoded.first?.actionName == history.first?.actionName)
+    } else { check("F-08 core：编码应成功", false) }
+    let legacyJSON = #"{"id":"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA","actionName":"old"}"#
+    if let old = try? JSONDecoder().decode(DPPStudioReceiptHistoryCore.StoredReceipt.self,
+                                           from: Data(legacyJSON.utf8)) {
+        check("F-08 core：旧/缺字段回执可解码", old.actionName == "old" && old.steps.isEmpty)
+    } else { check("F-08 core：旧回执 JSON 应可解码", false) }
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -1334,6 +1334,8 @@ final class AutomationServer {
         ep("POST", "/dpp/studio/action-prepare", "Read-only Studio controlled local execution plan: target visibility/clickability validation, local whitelist fill/select/click only, planHash; zero page/store writes", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string"], example: #"-d '{"action":"opsRefresh","hosts":["example.com"],"protocol":{"actions":[]}}'"#)
         ep("POST", "/dpp/studio/action-approve", "Approve one controlled local Studio run (confirm=true + current planHash required) and mint a one-time in-memory ticket (120s TTL); outbound/persist/danger/unknown and risky steps are rejected", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string", "planHash:string", "confirm:bool"], example: #"-d '{"action":"opsRefresh","hosts":["example.com"],"planHash":"…","confirm":true,"protocol":{"actions":[]}}'"#)
         ep("POST", "/dpp/studio/action-execute", "Execute one approved Studio local action with a one-time ticket; revalidates host/URL/planHash/unique visible targets, never stores values, stops on page change, records receipt/ledger", params: ["ticketID:uuid"], example: #"-d '{"ticketID":"<uuid>"}'"#)
+        ep("GET", "/dpp/studio/executions", "Read-only local Studio execution receipt history (bounded 50; sanitized URL/selectors; never stores fill/select values; not synced)", params: ["limit?:int"], example: "…/dpp/studio/executions?limit=20")
+        ep("POST", "/dpp/studio/executions/clear", "Clear local Studio execution receipt history (requires confirm=true); does not affect pages/jobs", params: ["confirm:bool"], example: #"-d '{"confirm":true}'"#)
         ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution; optional sha256 checksum, same-name changes need confirmUpdate=true, new URL installs start disabled)", params: ["url:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/toggle", "Enable/disable an adapter by name", params: ["name:string", "enabled:bool"], example: #"-d '{"name":"juejin","enabled":false}'"#)
         ep("POST", "/dpp/adapters/remove", "Delete an adapter package", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
@@ -3420,6 +3422,17 @@ case ("GET", "/state"):
                 return try Self.json(await DPPStudioExecutionService.bridgePrepare(body))
             case ("POST", "/dpp/studio/action-approve"):
                 return try Self.json(await DPPStudioExecutionService.bridgeApprove(body))
+            case ("GET", "/dpp/studio/executions"):
+                let limit = Int(query["limit"] ?? "") ?? 20
+                return try Self.json(DPPStudioReceiptHistoryStore.shared.bridgeList(limit: limit))
+            case ("POST", "/dpp/studio/executions/clear"):
+                let confirm = (body["confirm"] as? Bool) ?? false
+                guard confirm else {
+                    return try Self.json(["ok": false, "code": "confirm-required",
+                                          "error": "Error: confirm-required"])
+                }
+                let cleared = DPPStudioReceiptHistoryStore.shared.clear()
+                return try Self.json(["ok": cleared, "cleared": cleared])
             case ("POST", "/dpp/studio/action-execute"):
                 return try Self.json(await DPPStudioExecutionService.bridgeExecute(body))
             case ("POST", "/dpp/adapters/import"):
@@ -13744,6 +13757,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_extensioncapabilities_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "dppstudioreceipts" {
+            // Studio 执行回执历史（v0.9.37 F-08）：固定三态 fixture，离屏直拍。
+            let size = NSSize(width: max(560, width ?? 760), height: max(380, height ?? 500))
+            let host = NSHostingView(
+                rootView: AnyView(DPPStudioReceiptHistoryFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppstudioreceipts_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

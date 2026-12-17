@@ -3627,6 +3627,18 @@
           "timeout": 180
         }
       ]
+    },
+    "dpp-studio-receipt-history": {
+      "what": "Studio 回执历史：成功/阻断记录无值、未知票据不写、clear confirm、脱敏 URL/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-studio-receipt-history-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

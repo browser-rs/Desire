@@ -156,11 +156,10 @@ struct PromotionView: View {
             HoverIcon(systemName: "square.and.arrow.down",
                       action: { showMetricsImport = true },
                       help: String(localized: "Import platform metrics (CSV/TSV)"))
-            if onSendToAgent != nil {
-                HoverIcon(systemName: loopRunning ? "gearshape.2" : "play.circle",
-                          action: { runOperationsLoop() },
-                          help: loopRunning ? String(localized: "Loop running…") : String(localized: "Run operations loop now"))
-            }
+            HoverIcon(systemName: loopRunning ? "gearshape.2" : "play.circle",
+                      action: { runOperationsLoop() },
+                      help: loopRunning ? String(localized: "Loop running…") : String(localized: "Run operations loop now"))
+                .accessibilityIdentifier("ops.loop.run")
             HoverIcon(systemName: reportCopied ? "checkmark.circle" : "doc.text",
                       action: copyReport,
                       help: String(localized: "Copy weekly report"))
@@ -208,9 +207,10 @@ struct PromotionView: View {
         guard !loopRunning else { return }
         loopRunning = true
         Task { @MainActor in
-            let report = await OperationsLoop.shared.runNow()
+            let record = await OperationsLoop.shared.runNow(trigger: "manual")
             loopRunning = false
-            guard let report, report.actionCount > 0 else { return }
+            guard record != nil, let report = operationsLoop.lastReport,
+                  report.actionCount > 0 else { return }
             let todo = report.items.filter { !$0.isDone }
                 .map { "• [\($0.kind.label)] \($0.title)" }
                 .joined(separator: "\n")
@@ -1172,9 +1172,27 @@ struct PromotionView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(String(localized: "Operations daily loop"))
                     .font(.system(size: 12, weight: .medium))
-                Text(String(localized: "09:00 daily — collect + scan + check schedule/replies/competitors → one inbox item"))
+                Text(String(localized: "09:00 daily — deterministic read-only mention scan, competitor check, attribution and inbox collection (no model, no publish/reply)"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
+                if let run = operationsLoop.lastRun {
+                    Text(OperationsRunCore.summaryLine(run))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("ops.loop.summary")
+                    Text(run.steps.prefix(4).map { step -> String in
+                        "\(step.kind.rawValue): \(step.status.rawValue)" + (step.code.map { " (\($0))" } ?? "")
+                    }.joined(separator: " · "))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("ops.loop.steps")
+                } else {
+                    Text(String(localized: "No runs yet"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityIdentifier("ops.loop.summary")
+                }
             }
             Spacer(minLength: 8)
             Toggle("", isOn: Binding(

@@ -3435,6 +3435,18 @@
           "timeout": 240
         }
       ]
+    },
+    "operations-loop": {
+      "what": "每日运营循环确定性编排：分步采集/跳过/幂等/状态落盘/部分失败/通知去重/builtin 调度",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/operations-loop-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

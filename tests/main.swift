@@ -36624,6 +36624,120 @@ do {
             && receipt.bridgeJSON["filledSelectors"] as? [String] == ["#title", "#body"])
 }
 
+// ---------- 每日运营循环编排（v0.9.35 W-08） ----------
+
+do {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    let day = cal.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 9))!
+    let key = OperationsRunCore.dayKey(for: day, calendar: cal)
+    check("W-08 run：dayKey 为本地日历日", key == "2026-12-17")
+    let search = MentionSource(name: "Search", platform: "Web",
+        searchURL: "https://example.com/?q={query}", query: "Desire")
+    let noQuery = MentionSource(name: "NoQuery", platform: "Web",
+        searchURL: "https://example.com/?q={query}")
+    let disabled = MentionSource(name: "Off", platform: "Web",
+        searchURL: "https://example.com/?q={query}", isEnabled: false, query: "Desire")
+    let competitor = PromotionCompetitorSource(name: "Market", url: "https://example.com/pricing")
+    let disabledComp = PromotionCompetitorSource(name: "OffComp", url: "https://example.com/off", isEnabled: false)
+    let first = OperationsRunCore.dueSteps(
+        sources: [search, noQuery, disabled], competitors: [competitor, disabledComp],
+        lastState: nil, dayKey: key, force: false)
+    check("W-08 run：dueSteps 跳过禁用/缺 query，保留 mention/competitor/attribution/todo 并确定性排序",
+          first.count == 5
+            && first.first { $0.plan.targetName == "Search" }?.plan.kind == .mentionScan
+            && first.first { $0.plan.targetName == "Search" }?.skipCode == nil
+            && first.first { $0.plan.targetName == "NoQuery" }?.skipCode == "query-missing"
+            && first.first { $0.plan.targetName == "Market" }?.plan.kind == .competitorCheck
+            && first.last?.plan.kind == .todoCollect
+            && zip(first, first.dropFirst()).allSatisfy { $0.plan.kind.order <= $1.plan.kind.order },
+          String(describing: first.map { ($0.plan.kind.rawValue, $0.skipCode ?? "-") }))
+    let completedState = OperationsRunCore.LastState(dayKey: key, completed: [
+        "mention-\(search.id.uuidString)": "changed",
+        "competitor-\(competitor.id.uuidString)": "noChange",
+    ])
+    let skipped = OperationsRunCore.dueSteps(
+        sources: [search, noQuery], competitors: [competitor],
+        lastState: completedState, dayKey: key, force: false)
+    check("W-08 run：同 dayKey 已完成步骤默认跳过 already-completed-today",
+          skipped.first { $0.plan.sourceID == search.id }?.skipCode == "already-completed-today"
+            && skipped.first { $0.plan.sourceID == competitor.id }?.skipCode == "already-completed-today")
+    let forced = OperationsRunCore.dueSteps(
+        sources: [search], competitors: [competitor],
+        lastState: completedState, dayKey: key, force: true)
+    check("W-08 run：force 重跑不跳过已完成步骤",
+          forced.first { $0.plan.sourceID == search.id }?.skipCode == nil
+            && forced.first { $0.plan.sourceID == competitor.id }?.skipCode == nil)
+    let nextDay = OperationsRunCore.dueSteps(
+        sources: [search], competitors: [competitor], lastState: completedState,
+        dayKey: "2026-12-18", force: false)
+    check("W-08 run：跨日不跳过", nextDay.first { $0.plan.sourceID == search.id }?.skipCode == nil)
+
+    func outcome(_ kind: OperationsRunCore.StepKind, _ status: OperationsRunCore.StepStatus,
+                 counts: [String: Int] = [:]) -> OperationsRunCore.StepOutcome {
+        .init(id: kind.rawValue, kind: kind, targetName: kind.rawValue,
+              status: status, summary: status.rawValue, counts: counts)
+    }
+    check("W-08 run：状态真值 completed/partial/failed/no-work/cancelled",
+          OperationsRunCore.status(for: []) == .noWork
+            && OperationsRunCore.status(for: [outcome(.mentionScan, .done),
+                                             outcome(.todoCollect, .noChange)]) == .completed
+            && OperationsRunCore.status(for: [outcome(.mentionScan, .done),
+                                             outcome(.competitorCheck, .failed)]) == .partial
+            && OperationsRunCore.status(for: [outcome(.mentionScan, .failed),
+                                             outcome(.competitorCheck, .blocked)]) == .failed
+            && OperationsRunCore.status(for: [outcome(.mentionScan, .done)], interrupted: true) == .cancelled)
+    let run = OperationsRunCore.RunRecord(
+        id: UUID(), dayKey: key, trigger: "manual", startedAt: day,
+        finishedAt: day.addingTimeInterval(2), status: .partial,
+        steps: [outcome(.mentionScan, .changed, counts: ["added": 2]),
+                outcome(.competitorCheck, .noChange),
+                outcome(.attributionDelta, .skipped),
+                outcome(.todoCollect, .done)],
+        warnings: [], notificationDelivered: false, interrupted: false)
+    check("W-08 run：统一回收据/摘要可读",
+          OperationsRunCore.summaryLine(run).contains("partial")
+            && run.bridgeJSON["id"] as? String == run.id.uuidString)
+    check("W-08 run：shouldNotify 仅 changes/待办/失败才发",
+          OperationsRunCore.shouldNotify(run)
+            && !OperationsRunCore.shouldNotify(.init(
+                id: UUID(), dayKey: key, trigger: "manual", startedAt: day,
+                finishedAt: day, status: .completed,
+                steps: [outcome(.mentionScan, .done), outcome(.todoCollect, .done)],
+                warnings: [], notificationDelivered: false, interrupted: false))
+            && OperationsRunCore.shouldNotify(.init(
+                id: UUID(), dayKey: key, trigger: "manual", startedAt: day,
+                finishedAt: day, status: .failed,
+                steps: [outcome(.competitorCheck, .failed)], warnings: [],
+                notificationDelivered: false, interrupted: false)))
+    let mappedRun = OperationsRunCore.RunRecord(
+        id: run.id, dayKey: run.dayKey, trigger: run.trigger, startedAt: run.startedAt,
+        finishedAt: run.finishedAt, status: run.status,
+        steps: [
+            .init(id: "mention-\(search.id.uuidString)", kind: .mentionScan,
+                  targetName: "Search", status: .changed, summary: "changed", counts: ["added": 1]),
+            .init(id: "competitor-\(competitor.id.uuidString)", kind: .competitorCheck,
+                  targetName: "Market", status: .noChange, summary: "no change"),
+            .init(id: "attribution", kind: .attributionDelta, targetName: "Attribution",
+                  status: .skipped, code: "not-signed-in", summary: "skipped"),
+            .init(id: "todo", kind: .todoCollect, targetName: "Inbox",
+                  status: .done, summary: "done"),
+        ], warnings: [], notificationDelivered: false, interrupted: false)
+    let updated = OperationsRunCore.updatedLastState(previous: completedState, record: mappedRun)
+    check("W-08 run：updatedLastState 只保留当前日完成步骤并记录 lastRun",
+          updated.dayKey == key
+            && updated.completed["mention-\(search.id.uuidString)"] == "changed"
+            && updated.completed["competitor-\(competitor.id.uuidString)"] == "noChange"
+            && updated.completed.count == 2
+            && updated.lastRun?.id == run.id)
+    let nextUpdated = OperationsRunCore.updatedLastState(previous: updated, record: mappedRun)
+    check("W-08 run：同日合并完成步骤", nextUpdated.completed.count == completedState.completed.count)
+    if let data = try? JSONEncoder().encode(updated),
+       let back = try? JSONDecoder().decode(OperationsRunCore.LastState.self, from: data) {
+        check("W-08 run：状态持久化往返", back.dayKey == key && back.lastRun?.id == run.id)
+    } else { check("W-08 run：状态持久化往返应成功", false) }
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

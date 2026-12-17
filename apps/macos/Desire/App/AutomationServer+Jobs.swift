@@ -927,8 +927,19 @@ extension AutomationServer {
     /// PromotionAutomation 单一定义（面板同源）。
     static func promotionReview(_ body: [String: Any]) -> [String: Any] {
         let kindRaw = string(body, "kind") ?? "weeklyReview"
+        if kindRaw == "operationsLoop" || kindRaw == "dailyLoop" {
+            let remove = (string(body, "action") ?? "schedule") == "remove"
+            if remove {
+                OperationsLoop.shared.unschedule()
+                return ["ok": true, "scheduled": false, "kind": "operationsLoop"]
+            }
+            guard OperationsLoop.shared.schedule() else { return ["error": "failed to schedule"] }
+            let task = AgentScheduler.shared.tasks.first { $0.name == OperationsLoop.taskName }
+            return ["ok": true, "scheduled": true, "kind": "operationsLoop",
+                    "task": OperationsLoop.taskName, "recurrence": task?.recurrenceText ?? ""]
+        }
         guard let kind = PromotionAutomation.Kind(rawValue: kindRaw) else {
-            return ["error": "kind must be dailyCollect | weeklyReview | dailyTopics | mentionScan"]
+            return ["error": "kind must be dailyCollect | weeklyReview | dailyTopics | mentionScan | operationsLoop"]
         }
         if (string(body, "action") ?? "schedule") == "remove" {
             PromotionAutomation.remove(kind)

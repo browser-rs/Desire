@@ -478,7 +478,7 @@ final class AgentScheduler: ObservableObject {
                     trigger: ScheduledTask.TaskTrigger? = nil) -> ScheduledTask? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty,
-              ["weeklyReport", "dailyBrief", "promotionMentionScan", "bookmarkLinkCheck"].contains(kind)
+              ["weeklyReport", "dailyBrief", "promotionMentionScan", "operationsLoop", "bookmarkLinkCheck"].contains(kind)
                 || Self.workflowID(in: kind) != nil
                 || Self.datasetID(in: kind) != nil
         else { return nil }
@@ -487,6 +487,8 @@ final class AgentScheduler: ObservableObject {
             displayPrompt = "（内置）每日简报：今日会话/用量/收件箱 → 备注 + 通知"
         } else if kind == "promotionMentionScan" {
             displayPrompt = "（内置）提及雷达：离屏扫描已配置来源，新提及进互动台账"
+        } else if kind == "operationsLoop" {
+            displayPrompt = "（内置）每日运营循环：确定性只读采集（提及/竞品/归因/待办），不调用模型"
         } else if let wid = Self.workflowID(in: kind) {
             let workflowName = WorkflowStore.shared.workflows
                 .first(where: { $0.id == wid })?.name ?? wid.uuidString
@@ -1513,6 +1515,22 @@ final class AgentScheduler: ObservableObject {
                         body: "\(result.rowCount) row(s) · \(result.pageCount) page(s) · \(diffText) — snapshot in your files",
                         tier: .routine)
                 }
+            }
+        case "operationsLoop":
+            Task { @MainActor [weak self] in
+                let record = await OperationsLoop.shared.runNow(trigger: "scheduled")
+                let ok = record != nil && record?.status != .failed && record?.status != .cancelled
+                self?.updateRun(id: runID) {
+                    $0.status = ok ? "success" : "failed"
+                    $0.finishedAt = Date()
+                    $0.error = ok ? nil : (record?.steps.first { $0.status == .failed || $0.status == .blocked }?.code
+                                            ?? "operations-loop-failed")
+                }
+                if let i = self?.tasks.firstIndex(where: { $0.id == task.id }) {
+                    self?.tasks[i].lastResult = record.map { OperationsRunCore.summaryLine($0) }
+                        ?? "operations loop busy"
+                }
+                Self.log.info("Operations loop builtin done: \(record.map { OperationsRunCore.summaryLine($0) } ?? "busy", privacy: .public)")
             }
         case "promotionMentionScan":
             Task { @MainActor [weak self] in

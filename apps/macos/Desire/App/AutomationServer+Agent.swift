@@ -759,6 +759,54 @@ extension AutomationServer {
         ]
     }
 
+    static func promotionCompetitorSourceAction(_ body: [String: Any]) -> [String: Any] {
+        let store = PromotionStore.shared
+        let action = (Self.string(body, "action") ?? "add").lowercased()
+        switch action {
+        case "add":
+            guard let name = Self.string(body, "name"), !name.isEmpty,
+                  let url = Self.string(body, "url"), !url.isEmpty else {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            guard let source = store.addCompetitorSource(name: name, url: url,
+                                                          note: Self.string(body, "note") ?? "") else {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            return ["ok": true, "id": source.id.uuidString, "url": source.url]
+        case "remove":
+            guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            store.removeCompetitorSource(id)
+            return ["ok": true]
+        case "toggle":
+            guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
+                  let enabled = body["enabled"] as? Bool else {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            _ = store.updateCompetitorSource(id, enabled: enabled)
+            return ["ok": true, "enabled": enabled]
+        default:
+            return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+        }
+    }
+
+    static func promotionLoopState() -> [String: Any] {
+        OperationsLoop.shared.bridgeState()
+    }
+
+    static func promotionLoopRun(_ body: [String: Any]) async -> [String: Any] {
+        let force = (body["force"] as? Bool) ?? false
+        let trigger = Self.string(body, "trigger") ?? "manual"
+        guard let record = await OperationsLoop.shared.runNow(trigger: trigger, force: force) else {
+            return ["ok": false, "code": "loop-busy", "error": "Error: loop-busy"]
+        }
+        var out = OperationsLoop.shared.bridgeState()
+        out["ok"] = true
+        out["run"] = record.bridgeJSON
+        return out
+    }
+
     /// 只读就绪预检（v0.9.35 P-06）：按 postID 或内联字段生成确定性报告；零写入/零网络。
     static func promotionReadiness(_ body: [String: Any]) -> [String: Any] {
         let store = PromotionStore.shared

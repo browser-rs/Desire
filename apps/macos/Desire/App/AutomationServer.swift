@@ -463,7 +463,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|campaignassets|promotionreply|dppstudiotrial|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|dppstudio|dppstudiovalidation|dppstudiopreview|researchbriefevidence|promotionreadiness|campaignassets|promotionreply|dppstudiotrial|operationsloop|videoparity|downloadhistory|imageobjectmatrix|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1259,6 +1259,9 @@ final class AutomationServer {
         ep("POST", "/promotion/goal/remove", "Remove a promotion goal by id (posts keep their history, link cleared)", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/post", "Save or update a workbench post (idea/draft/published; pass id to update, plannedFor=yyyy-MM-dd) — same semantics as the agent's promotionSave tool", params: ["id?:string", "platform?:string", "title?:string", "body?:string", "status?:idea|draft|published", "url?:string", "goal?:string", "plannedFor?:string", "variant?:string (A/B label)", "evidenceRefs?:[string]"], example: #"-d '{"platform":"掘金","title":"…","body":"…","status":"draft","plannedFor":"2026-10-20"}'"#)
         ep("POST", "/promotion/readiness", "Read-only content readiness report (blockers/warnings/fingerprint): by postID or inline title/body; optional channelSlug/checkAssets/campaignID; zero writes/network", params: ["postID?:uuid", "title?:string", "body?:string", "platform?:string", "url?:string", "evidenceRefs?:[string]", "channelSlug?:string", "checkAssets?:bool", "campaignID?:uuid"], example: #"-d '{"postID":"<uuid>","channelSlug":"x","checkAssets":true}'"#)
+        ep("GET", "/promotion/loop", "Daily operations loop state: scheduled/isRunning/dayKey/last run step outcomes (IDs/status/codes/counts only, no page text)", example: "…/promotion/loop")
+        ep("POST", "/promotion/competitor/source", "Add/remove/toggle a competitor monitoring source (URL + name; used by deterministic operations loop)", params: ["action:add|remove|toggle", "name?:string", "url?:string", "note?:string", "id?:uuid", "enabled?:bool"], example: #"-d '{"action":"add","name":"Market","url":"https://example.com/pricing"}'"#)
+        ep("POST", "/promotion/loop/run", "Run deterministic daily operations loop now (mention scan/competitor check/attribution/todo collect); same-day completed steps skipped unless force=true", params: ["force?:bool", "trigger?:manual|force|scheduled"], example: #"-d '{"force":false}'"#)
         ep("POST", "/promotion/metrics", "Record engagement metrics for a post by id or published URL", params: ["idOrURL:string", "views?:int", "likes?:int", "comments?:int"], example: #"-d '{"idOrURL":"https://…","views":320,"likes":12}'"#)
         ep("POST", "/promotion/post/remove", "Remove a promotion post by id", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/account", "Register/update an operations account (upsert by domain+platform+handle)", params: ["platform:string", "handle:string", "domain?:promotion|media|ecommerce", "url?:string", "note?:string"], example: #"-d '{"platform":"掘金","handle":"siwi","domain":"media"}'"#)
@@ -2741,6 +2744,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionPostSave(body))
             case ("POST", "/promotion/readiness"):
                 return try Self.json(Self.promotionReadiness(body))
+            case ("POST", "/promotion/competitor/source"):
+                return try Self.json(Self.promotionCompetitorSourceAction(body))
+            case ("GET", "/promotion/loop"):
+                return try Self.json(Self.promotionLoopState())
+            case ("POST", "/promotion/loop/run"):
+                return try Self.json(await Self.promotionLoopRun(body))
             case ("POST", "/promotion/metrics"):
                 return try Self.json(Self.promotionMetricsSave(body))
             case ("POST", "/promotion/post/remove"):
@@ -13532,6 +13541,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videoparity_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "operationsloop" {
+            // 每日运营循环（v0.9.35 W-08）：固定 run 状态在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 700), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(OperationsLoopFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_operationsloop_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

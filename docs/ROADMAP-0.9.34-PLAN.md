@@ -670,4 +670,17 @@
 - **O-06**：`textutil` DOCX/RTF 实测仍会扁平化表格/不保留本地图片（E2E 日志 `w:tbl=False/media=False`），已在 `docs/OFFICE-SUPPORT.md` 写明边界并给出 warning；本轮未实现块边界 PDF 分页规划（PDF 保留 A4 几何切片 + 打印 CSS/字体图片等待）；未扩展 `/whiteboard/export` 全格式/导入桥，`.board` 评论导入/追加在 UI 路径修复并由静态/编译校验，E2E 以 HTML/Agent insert/PPTX/PDF 告警为主；`whiteboard HTML` includeComments 默认 false 以保持旧输出兼容。
 - **提交粒度**：因多主题共享 `AutomationServer` / `Localizable.xcstrings` / `tests/main.swift` / `tests/run.sh` / `targeted.json`，本轮实现合并为一个功能提交 `ed03907d`（设计规划 `c8b66d92` 独立），与 v0.9.33 的逐项提交不同；后续修复建议按项补提交，不混改。
 
+### 14.1 后续补全（2026-12-17，待发版期间继续丰富）
+
+**提交**：`f2ce923e fix(v0.9.34): unify video raw export loudness and verify audio parity`、`b515f09b feat(v0.9.34): enrich cost/evidence/image/whiteboard verification surfaces`（均基于 `feat/v0.9.34`，未发版/未合并 main）。
+
+- **V-01**：`exportRaw` 改走 `composed(for:)`（与预设/引擎/parity 参考一致的整轨响度），`video-parity-e2e.py` 加入真实音频片段并断言参考/导出 LUFS、Δ 在阈值内与 `passed`（**17/17**）。
+- **A-04**：`CostBreakdown.derive` 接收 `UsageLedger`，归档用量独立成 `archived` 组；成本分解 popover 按 "Archived" 标签展示，桥 `/agent/cost-breakdown` 传 `session.compactedUsage` 并补 `knownUSD/unpricedTokens/unpricedCalls/unpricedModels`；context-continuity **24/24**（含全恢复后 archived 组消失/计价回流断言）。
+- **W-05**：拆分 `ResearchBriefDetailView`（页面与快照共用、props/callbacks 零 Store 依赖），新增 `ResearchBriefEvidenceFixtureView` 与 `/panel/snapshot?name=researchbriefevidence`；research-evidence **13/13**。
+- **I-03**：`ImageGeometryTransformCore.matrix()` + `/image/state` 新增逐层 `objectPreservation` 与全量 `preservationMatrix`，新增 `ImageObjectMatrixFixtureView` 与 `/panel/snapshot?name=imageobjectmatrix`；image-object-preservation **21/21**。
+- **O-06**：新增 `WhiteboardImportCore`（`.board` 解码/schema 拒绝、new/replace/append 合并、评论绑定/整板保留与重复/无主跳过原因、maxBlocks）；本地导入与 Gallery 改用同一 Core；桥新增 `POST /whiteboard action=import`；`/whiteboard/export` 扩展 `html|markdown|pdf|board`（`comments=1`/`includeComments`），Markdown/PDF 支持评论附录（`WhiteboardSpec.markdownExport(includeComments:)`、`WhiteboardPDFExport.pdfResult(board:includeComments:)`），面板增加 `Include Comments` 开关（默认关）；office-preservation **18/18**（含 .board/HTML/Markdown/PDF 导出回读、桥 import append 评论保留/跳过与拒绝码）。
+- **F-04**：E2E 增加无 URL 新标签页 `pageState=unsupported/targets=[]` 断言，并让夹具通过独立新标签定位（避免同实例前序用例切换标签影响）；dpp-studio-preview **22/22**。
+- **补全后总验证**：harness **8252/0**（本地化新增 13 键三语齐全、静态门零违规）；Debug 增量构建 **BUILD SUCCEEDED，0 条代码警告**；定向补测 6 套全过（context-continuity 24、research-evidence 13、image-object-preservation 21、office-preservation 18、dpp-studio-preview 22、video-parity 17）。
+- **仍未关闭的边界**：DOCX/RTF 仍受 `textutil` 限；PDF 仍 A4 几何切片（`PrintPaginationCore`/块边界规划未实现）；F-04 仍是轻量只读拾取栏；A-04 轨迹视图未接账本；W-05 E2E 仍为 DEBUG 夹具；O-06 `.board` 导入 UI 路径与桥共享 Core 经 harness/桥 E2E 验证但未单独自动化 UI 点击。归档账本全库回溯迁移仍未做。
+
 > **发版记录**：尚未发版（等用户明确说「发」后按 `docs/VERSION-PLANNING.md` 走闸门/发布/回填）。

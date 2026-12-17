@@ -24,6 +24,7 @@ struct PromotionView: View {
     @State private var isManagingAccounts = false
     @State private var sessionAccount: PromotionAccount?
     @State private var preparingPost: PromotionPost?
+    @State private var readinessPost: PromotionPost?
     @State private var publishingPost: PromotionPost?
     @State private var metricsEditorID: UUID?
     @State private var accountEditorID: UUID?
@@ -120,6 +121,7 @@ struct PromotionView: View {
         .sheet(isPresented: $isManagingAccounts) { PromotionAccountManagementPanel() }
         .sheet(item: $sessionAccount) { PromotionAccountSessionSheet(account: $0) }
         .sheet(item: $preparingPost) { PromotionPrepareSheet(post: $0) }
+        .sheet(item: $readinessPost) { PromotionReadinessSheet(post: $0) }
         .sheet(isPresented: $isAddingMentionSource) { MentionSourceEditorSheet() }
         .sheet(item: $publishingPost) { post in
             PromotionPublishSheet(post: post)
@@ -1355,6 +1357,8 @@ struct PromotionView: View {
             }
             HoverIcon(systemName: "doc.on.doc", action: { copyBody(post) },
                       help: String(localized: "Copy Body"))
+            HoverIcon(systemName: "checklist", action: { readinessPost = post },
+                      help: String(localized: "Check Readiness"))
             HoverIcon(systemName: "safari", action: { prepare(post) },
                       help: String(localized: "Open the composer and fill this draft (you press Publish)"))
             Button(String(localized: "Mark Published")) {

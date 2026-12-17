@@ -46,6 +46,8 @@ struct PromotionPost: Identifiable, Codable, Hashable {
     var plannedFor: Date?
     var metrics: Metrics?
     var metricHistory: [MetricSnapshot]
+    /// v0.9.35 P-06：来源/证据引用（URL 或简短来源说明）；Optional 兼容旧数据。
+    var evidenceRefs: [String]?
     let createdAt: Date
     var updatedAt: Date
 
@@ -54,6 +56,7 @@ struct PromotionPost: Identifiable, Codable, Hashable {
          platform: String, title: String, body: String,
          status: Status = .draft, url: String? = nil, publishedAt: Date? = nil,
          plannedFor: Date? = nil, metrics: Metrics? = nil, metricHistory: [MetricSnapshot] = [],
+         evidenceRefs: [String]? = nil,
          createdAt: Date = Date(), updatedAt: Date = Date()) {
         self.id = id
         self.goalID = goalID
@@ -68,6 +71,7 @@ struct PromotionPost: Identifiable, Codable, Hashable {
         self.plannedFor = plannedFor
         self.metrics = metrics
         self.metricHistory = metricHistory
+        self.evidenceRefs = evidenceRefs
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -90,7 +94,7 @@ struct PromotionPost: Identifiable, Codable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case id, goalID, campaignID, variantLabel, platform, title, body, status, url,
-             publishedAt, plannedFor, metrics, metricHistory, createdAt, updatedAt
+             publishedAt, plannedFor, metrics, metricHistory, evidenceRefs, createdAt, updatedAt
     }
 
     // 容错解码（metricHistory / campaignID / variantLabel 是后加字段——旧数据不整份失败）。
@@ -109,6 +113,7 @@ struct PromotionPost: Identifiable, Codable, Hashable {
         plannedFor = try c.decodeIfPresent(Date.self, forKey: .plannedFor)
         metrics = try c.decodeIfPresent(Metrics.self, forKey: .metrics)
         metricHistory = try c.decodeIfPresent([MetricSnapshot].self, forKey: .metricHistory) ?? []
+        evidenceRefs = try c.decodeIfPresent([String].self, forKey: .evidenceRefs)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
     }

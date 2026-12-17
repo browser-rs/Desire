@@ -36093,6 +36093,150 @@ do {
     } else { check("A-07 MentionSource：配置往返应成功", false) }
 }
 
+
+// ---------- 运营内容就绪预检（v0.9.35 P-06） ----------
+
+do {
+    let cleanBody = String(repeating: "这段正文讲清楚了问题、用法和效果。", count: 5)
+        + " https://desire.mankong.icu/ #macOS"
+    let xChannel = PromotionContentReadinessCore.ChannelSnapshot(
+        slug: "x", platform: "X", maxTitleLength: 80, maxBodyLength: 1200,
+        hashtags: "#macOS #browser")
+    let xhsChannel = PromotionContentReadinessCore.ChannelSnapshot(
+        slug: "xiaohongshu", platform: "小红书", maxTitleLength: 20, maxBodyLength: 900,
+        hashtags: "#macOS #浏览器")
+    let baseInput = PromotionContentReadinessCore.Input(
+        title: "Desire 更新说明", body: cleanBody, platform: "X",
+        url: "https://desire.mankong.icu/", appVersion: "0.9.35",
+        channel: xChannel, evidenceRefs: ["https://github.com/browser-rs/Desire/releases"])
+    let cleanReport = PromotionContentReadinessCore.report(baseInput)
+    check("P-06 readiness：干净稿零诊断且 ready",
+          cleanReport.ready && cleanReport.diagnostics.isEmpty,
+          cleanReport.diagnostics.map(\.codeValue).joined(separator: ","))
+    check("P-06 readiness：fingerprint 稳定且随内容变化",
+          cleanReport.fingerprint == PromotionContentReadinessCore.report(baseInput).fingerprint
+            && cleanReport.fingerprint.count == 16
+            && cleanReport.fingerprint != PromotionContentReadinessCore.report(
+                .init(title: "另一个标题", body: cleanBody, platform: "X",
+                      url: "https://desire.mankong.icu/", appVersion: "0.9.35",
+                      channel: xChannel, evidenceRefs: ["https://github.com/browser-rs/Desire/releases"])).fingerprint)
+
+    var overTitle = baseInput
+    overTitle.title = String(repeating: "长", count: 81)
+    let overReport = PromotionContentReadinessCore.report(overTitle)
+    check("P-06 readiness：X 渠道超硬上限 → blocker title-too-long",
+          !overReport.ready && overReport.blockers.contains { $0.code == .titleTooLong && $0.path == "title" })
+    var xhsTitle = baseInput
+    xhsTitle.channel = xhsChannel
+    xhsTitle.title = String(repeating: "长", count: 21)
+    xhsTitle.body = String(repeating: "正文", count: 60)
+    check("P-06 readiness：小红书标题 21 字 → blocker title-too-long",
+          PromotionContentReadinessCore.report(xhsTitle).blockers.contains { $0.code == .titleTooLong })
+    var overBody = baseInput
+    overBody.body = String(repeating: "正文", count: 601)
+    check("P-06 readiness：正文超渠道硬上限 → blocker body-too-long",
+          PromotionContentReadinessCore.report(overBody).blockers.contains { $0.code == .bodyTooLong })
+
+    let emptyReport = PromotionContentReadinessCore.report(.init(title: " ", body: " ", platform: "X"))
+    check("P-06 readiness：空标题/空正文是 blocker",
+          !emptyReport.ready && Set(emptyReport.blockers.map(\.code)) == [.titleEmpty, .bodyEmpty])
+
+    let genericWarnings = PromotionContentReadinessCore.report(.init(
+        title: String(repeating: "长", count: 45),
+        body: "史上最强 TODO v0.7.14",
+        platform: "自定义平台", appVersion: "0.9.35",
+        recentTitles: [String(repeating: "长", count: 45)],
+        evidenceRefs: []))
+    let codes = Set(genericWarnings.diagnostics.map(\.code))
+    check("P-06 readiness：无渠道通用规则为 warning 且不阻断",
+          genericWarnings.ready
+            && codes.contains(.titleTooLong) && codes.contains(.bodyTooShort)
+            && codes.contains(.placeholderPresent) && codes.contains(.overclaimPresent)
+            && codes.contains(.versionMismatch) && codes.contains(.linkMissing)
+            && codes.contains(.duplicateTitle) && codes.contains(.evidenceMissing)
+            && genericWarnings.warnings.allSatisfy { $0.severity == .warning })
+    check("P-06 readiness：诊断确定性排序（blocker→warning→info、path、code）",
+          PromotionContentReadinessCore.report(.init(
+            title: " ", body: "TODO https://x.test", platform: "X",
+            channel: xChannel, evidenceRefs: ["bad://"])).diagnostics.map(\.severity.rawValue)
+            == PromotionContentReadinessCore.report(.init(
+                title: " ", body: "TODO https://x.test", platform: "X",
+                channel: xChannel, evidenceRefs: ["bad://"])).diagnostics.map(\.severity.rawValue))
+
+    let unknownChannel = PromotionContentReadinessCore.report(.init(
+        title: "正常标题", body: cleanBody, platform: "X",
+        url: "https://desire.mankong.icu/", requestedChannelSlug: "weird",
+        evidenceRefs: ["internal notes"]))
+    check("P-06 readiness：未知渠道 → warning channel-unknown",
+          unknownChannel.ready && unknownChannel.warnings.contains { $0.code == .channelUnknown })
+
+    let invalidEvidence = PromotionContentReadinessCore.report(.init(
+        title: "正常标题", body: cleanBody, platform: "X",
+        url: "https://desire.mankong.icu/",
+        evidenceRefs: ["https://", "source note"]))
+    check("P-06 readiness：坏证据 URL → blocker evidence-invalid（非 URL 说明可接受）",
+          invalidEvidence.blockers.contains { $0.code == .evidenceInvalid && $0.path == "evidenceRefs[0]" }
+            && !invalidEvidence.diagnostics.contains { $0.path == "evidenceRefs[1]" })
+    let emptyEvidence = PromotionContentReadinessCore.report(.init(
+        title: "正常标题", body: cleanBody, platform: "X",
+        url: "https://desire.mankong.icu/", evidenceRefs: [" "]))
+    check("P-06 readiness：空证据项 → blocker evidence-invalid",
+          emptyEvidence.blockers.contains { $0.code == .evidenceInvalid })
+
+    let badLink = PromotionContentReadinessCore.report(.init(
+        title: "正常标题", body: cleanBody, platform: "X",
+        url: "ftp://example.com", evidenceRefs: ["source note"]))
+    check("P-06 readiness：非 http(s) 链接 → warning link-invalid",
+          badLink.warnings.contains { $0.code == .linkInvalid })
+    let noHashtag = PromotionContentReadinessCore.report(.init(
+        title: "正常标题", body: String(repeating: "正文内容没有标签。", count: 6) + " https://x.test",
+        platform: "X", url: "https://x.test", channel: xChannel,
+        evidenceRefs: ["source note"]))
+    check("P-06 readiness：渠道建议标签但正文没有 → warning hashtag-missing",
+          noHashtag.warnings.contains { $0.code == .hashtagMissing })
+
+    let assetBase = PromotionContentReadinessCore.Input(
+        title: "正常标题", body: cleanBody, platform: "X",
+        url: "https://desire.mankong.icu/", channel: xChannel,
+        evidenceRefs: ["source note"])
+    var unsafeAsset = assetBase
+    unsafeAsset.assets = [.init(relativeName: "../escape.png", path: "/tmp/escape.png",
+                               exists: true, readable: true)]
+    check("P-06 readiness：素材路径越界 → blocker asset-unsafe-path",
+          PromotionContentReadinessCore.report(unsafeAsset).blockers.contains { $0.code == .assetUnsafePath })
+    var missingAsset = assetBase
+    missingAsset.assets = [.init(relativeName: "a.png", exists: false)]
+    check("P-06 readiness：素材缺失 → blocker asset-missing",
+          PromotionContentReadinessCore.report(missingAsset).blockers.contains { $0.code == .assetMissing })
+    var unreadableAsset = assetBase
+    unreadableAsset.assets = [.init(relativeName: "a.png", exists: true, readable: false)]
+    check("P-06 readiness：素材不可读 → blocker asset-unreadable",
+          PromotionContentReadinessCore.report(unreadableAsset).blockers.contains { $0.code == .assetUnreadable })
+    var dimAsset = assetBase
+    dimAsset.assets = [.init(relativeName: "a.png", exists: true, readable: true,
+                             width: 100, height: 100, expectedWidth: 1200, expectedHeight: 675)]
+    check("P-06 readiness：素材尺寸不匹配 → blocker asset-dimension-mismatch",
+          PromotionContentReadinessCore.report(dimAsset).blockers.contains { $0.code == .assetDimensionMismatch })
+    var okAsset = assetBase
+    okAsset.assets = [.init(relativeName: "a.png", exists: true, readable: true,
+                            width: 1200, height: 675, expectedWidth: 1200, expectedHeight: 675)]
+    check("P-06 readiness：匹配素材零 blocker",
+          PromotionContentReadinessCore.report(okAsset).ready)
+
+    // PromotionPost Optional evidenceRefs 兼容旧 JSON 与 Sync 序列化往返。
+    let postJSON = #"{"id":"22222222-2222-4222-8222-222222222222","platform":"X","title":"t","body":"b","status":"draft","metricHistory":[],"createdAt":0,"updatedAt":0}"#
+    if let legacyPost = try? JSONDecoder().decode(PromotionPost.self, from: Data(postJSON.utf8)) {
+        check("P-06 post：旧 JSON 无 evidenceRefs 仍可解码", legacyPost.evidenceRefs == nil)
+        var withRefs = legacyPost
+        withRefs.evidenceRefs = ["https://example.com/source"]
+        if let data = try? JSONEncoder().encode(withRefs),
+           let back = try? JSONDecoder().decode(PromotionPost.self, from: data) {
+            check("P-06 post：evidenceRefs 往返保持", back.evidenceRefs == ["https://example.com/source"])
+        } else { check("P-06 post：evidenceRefs 往返应成功", false) }
+    } else { check("P-06 post：旧 JSON 应可解码", false) }
+}
+
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

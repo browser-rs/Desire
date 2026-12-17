@@ -227,7 +227,7 @@ SOURCES=(
   apps/macos/Desire/Features/Datasets/DatasetSpec.swift
   apps/macos/Desire/Features/Datasets/DatasetDiffCore.swift
   apps/macos/Desire/Features/Promotion/AccountExecutionContextCore.swift
-apps/macos/Desire/Features/Promotion/PromotionAccount.swift
+  apps/macos/Desire/Features/Promotion/PromotionAccount.swift
   apps/macos/Desire/Features/Promotion/PromotionLesson.swift
   apps/macos/Desire/Features/Promotion/PromotionSummary.swift
   apps/macos/Desire/Features/Promotion/PromotionReport.swift
@@ -362,6 +362,7 @@ apps/macos/Desire/Features/Promotion/PromotionAccount.swift
   apps/macos/Desire/Features/Settings/SearchEngine.swift
   apps/macos/Desire/Features/AddressBar/TabToSearch.swift
   apps/macos/Desire/Features/Promotion/PromotionPreflight.swift
+  apps/macos/Desire/Features/Promotion/PromotionContentReadinessCore.swift
   apps/macos/Desire/Features/Agent/RoutingDecision.swift
   apps/macos/Desire/Features/Agent/Conversation.swift
   apps/macos/Desire/Features/Agent/AgentHistoryBucketing.swift

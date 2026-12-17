@@ -17,6 +17,11 @@ nonisolated enum PromotionPreflight {
         var appVersion: String?
     }
 
+    /// v0.9.35 P-06：新 readiness Core 的共享诊断入口（旧 check 输出保持兼容）。
+    static func diagnostics(_ input: PromotionContentReadinessCore.Input) -> [PromotionContentReadinessCore.Diagnostic] {
+        PromotionContentReadinessCore.report(input).diagnostics
+    }
+
     static func check(_ input: Input) -> [String] {
         var warnings: [String] = []
         let title = input.title.trimmingCharacters(in: .whitespacesAndNewlines)

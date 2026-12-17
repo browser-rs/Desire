@@ -5844,6 +5844,10 @@ extension BrowserToolProvider {
             }
             let goalText = args["goal"] as? String
             let variantLabel = args["variant"] as? String
+            let evidenceRefs: [String]? = (args["evidenceRefs"] as? [String])
+                ?? (args["evidenceRefs"] as? String).map { raw in
+                    raw.split(whereSeparator: { $0 == "\n" || $0 == "," }).map(String.init)
+                }
             let saveStore = PromotionStore.shared
             var plannedFor: Date?? = nil
             if let plannedRaw = args["plannedFor"] as? String {
@@ -5875,7 +5879,8 @@ extension BrowserToolProvider {
                     status: promoStatus,
                     url: args["url"] as? String,
                     plannedFor: plannedFor,
-                    variantLabel: variantLabel.map { Optional($0) }) else {
+                    variantLabel: variantLabel.map { Optional($0) },
+                    evidenceRefs: evidenceRefs.map { Optional($0) }) else {
                     return "No promotion post matches id \(idRaw) — use an id from promotionBrief/promotionSave"
                 }
                 var updateLine = "updated: id=\(updated.id.uuidString) status=\(updated.status.rawValue) platform=\(updated.platform)"
@@ -5899,7 +5904,8 @@ extension BrowserToolProvider {
                 goalText: goalText, platform: platform, title: title, body: promoBody,
                 status: promoStatus, url: args["url"] as? String,
                 plannedFor: plannedFor.flatMap { $0 },
-                variantLabel: variantLabel)
+                variantLabel: variantLabel,
+                evidenceRefs: evidenceRefs)
             var promoLines = ["saved: id=\(outcome.post.id.uuidString) status=\(promoStatus.rawValue) platform=\(platform)"]
             if let goal = outcome.matchedGoalTitle {
                 promoLines.append("linked to goal: \(goal)")
@@ -6000,10 +6006,12 @@ extension BrowserToolProvider {
             var preflightTitle = (args["title"] as? String) ?? ""
             var preflightBody = (args["body"] as? String) ?? ""
             var preflightURL = args["url"] as? String
+            var preflightPost: PromotionPost?
             if let idRaw = args["id"] as? String, !idRaw.isEmpty {
                 guard let uuid = UUID(uuidString: idRaw), let post = preflightStore.post(id: uuid) else {
                     return "No promotion post matches id \(idRaw) — get ids from promotionBrief"
                 }
+                preflightPost = post
                 preflightTitle = post.title
                 preflightBody = post.body
                 preflightURL = post.url
@@ -6011,18 +6019,35 @@ extension BrowserToolProvider {
             guard !preflightTitle.isEmpty || !preflightBody.isEmpty else {
                 return Self.fail("Provide id, or title/body")
             }
-            let recentTitles = preflightStore.posts
-                .filter { $0.status == .published }
-                .prefix(20)
-                .map(\.title)
-            let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            let warnings = PromotionPreflight.check(PromotionPreflight.Input(
-                title: preflightTitle, body: preflightBody, url: preflightURL,
-                recentTitles: Array(recentTitles), appVersion: appVersion))
-            if warnings.isEmpty {
+            let channelArg = (args["channel"] as? String)
+                ?? (args["channelSlug"] as? String)
+            let checkAssets = (args["checkAssets"] as? Bool) ?? false
+            var campaignID: UUID?
+            if let raw = args["campaignID"] as? String, !raw.isEmpty {
+                guard let value = UUID(uuidString: raw) else {
+                    return Self.fail("Invalid campaignID \(raw)")
+                }
+                campaignID = value
+            }
+            let report: PromotionContentReadinessCore.Report
+            if let post = preflightPost {
+                report = PromotionReadinessService.report(
+                    for: post, channelSlug: channelArg, campaignID: campaignID,
+                    checkAssets: checkAssets)
+            } else {
+                report = PromotionReadinessService.reportInline(
+                    title: preflightTitle, body: preflightBody,
+                    url: preflightURL, channelSlug: channelArg,
+                    campaignID: campaignID, checkAssets: checkAssets)
+            }
+            if report.diagnostics.isEmpty {
                 return "preflight: pass (no issues found)"
             }
-            return "preflight: \(warnings.count) warning(s):\n" + warnings.map { "- \($0)" }.joined(separator: "\n")
+            var lines = ["preflight: \(report.blockers.count) blocker(s), \(report.warnings.count) warning(s) · fingerprint=\(report.fingerprint)"]
+            for d in report.diagnostics {
+                lines.append("- [\(d.severity.rawValue)] \(d.code.rawValue) (\(d.path)): \(d.message)")
+            }
+            return lines.joined(separator: "\n")
 
         case "promotionInteractions":
             guard let itemsRaw = args["items"] as? [[String: Any]], !itemsRaw.isEmpty else {

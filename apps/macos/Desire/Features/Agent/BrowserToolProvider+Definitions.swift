@@ -2567,6 +2567,7 @@ extension BrowserToolProvider {
                     "url": AgentJSONSchemaValue(type: "string", description: "Published URL (fill when status=published; empty string clears)"),
                     "plannedFor": AgentJSONSchemaValue(type: "string", description: "Optional publish date, yyyy-MM-dd (empty string clears the schedule)"),
                     "variant": AgentJSONSchemaValue(type: "string", description: "Optional A/B variant label (e.g. A / B / question-hook) for later comparison"),
+                    "evidenceRefs": AgentJSONSchemaValue(type: "array", description: "Optional source/evidence references (URLs or short notes) backing the draft's claims", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "string"))),
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -2628,12 +2629,15 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "promotionPreflight",
-                description: "Run the pre-publish checklist on a draft (pass its id, or ad-hoc title/body): title length, lingering placeholders, over-promise wording, version mentions that disagree with the current app version, missing links, and near-duplicate titles among recent published posts. Call it right before asking the user to approve a draft, and fix what it flags. READ-ONLY.",
+                description: "Run the pre-publish readiness checklist on a draft (pass its id, or ad-hoc title/body): channel hard limits, empty fields, placeholders, over-promise wording, version mismatches, missing/invalid links, hashtag suggestions, duplicate titles, evidence refs and optional campaign asset checks. Returns blocker/warning codes and a stable fingerprint. Call it right before asking the user to approve a draft, and fix blockers first. READ-ONLY.",
                 parameters: AgentJSONSchema(type: "object", properties: [
-                    "id": AgentJSONSchemaValue(type: "string", description: "Draft post id (preferred; pulls title/body/url from the workbench)"),
+                    "id": AgentJSONSchemaValue(type: "string", description: "Draft post id (preferred; pulls title/body/url/evidenceRefs from the workbench)"),
                     "title": AgentJSONSchemaValue(type: "string", description: "Ad-hoc title (when no id)"),
                     "body": AgentJSONSchemaValue(type: "string", description: "Ad-hoc body (when no id)"),
                     "url": AgentJSONSchemaValue(type: "string", description: "Optional URL to count as the link"),
+                    "channel": AgentJSONSchemaValue(type: "string", description: "Optional channel preset slug/platform (e.g. x, xiaohongshu, v2ex, juejin)"),
+                    "checkAssets": AgentJSONSchemaValue(type: "boolean", description: "Optional: also probe the campaign's local assets (missing/unreadable/dimension/unsafe path)"),
+                    "campaignID": AgentJSONSchemaValue(type: "string", description: "Optional campaign UUID to probe assets from (defaults to the post's campaign)"),
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

@@ -56,6 +56,18 @@ final class PromotionStore: ObservableObject {
         pendingDeletions = SyncRetention.prune(tombstones, domain: SyncDomain.promotion.rawValue).kept
     }
 
+    /// 证据引用清洗：trim、去空、截断（最多 12 条，每条 500 字）。
+    nonisolated static func cleanEvidenceRefs(_ refs: [String]) -> [String]? {
+        let cleaned = refs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.prefix(12)
+            .map { String($0.prefix(500)) }
+        return cleaned.isEmpty ? nil : Array(cleaned)
+    }
+
+    nonisolated func cleanEvidenceRefs(_ refs: [String]) -> [String]? {
+        Self.cleanEvidenceRefs(refs)
+    }
+
     // MARK: - 目标
 
     @discardableResult
@@ -122,7 +134,8 @@ final class PromotionStore: ObservableObject {
     func savePost(goalText: String?, platform: String, title: String, body: String,
                   status: PromotionPost.Status, url: String?, plannedFor: Date? = nil,
                   campaignID: UUID? = nil,
-                  variantLabel: String? = nil) -> SaveOutcome {
+                  variantLabel: String? = nil,
+                  evidenceRefs: [String]? = nil) -> SaveOutcome {
         var matched: PromotionGoal?
         let trimmedGoal = goalText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmedGoal.isEmpty { matched = matchGoal(trimmedGoal) }
@@ -140,6 +153,7 @@ final class PromotionStore: ObservableObject {
             url: (cleanURL?.isEmpty ?? true) ? nil : cleanURL,
             publishedAt: status == .published ? now : nil,
             plannedFor: plannedFor,
+            evidenceRefs: evidenceRefs.flatMap { cleanEvidenceRefs($0) },
             createdAt: now, updatedAt: now)
         posts.insert(post, at: 0)
         persistPosts()
@@ -155,7 +169,8 @@ final class PromotionStore: ObservableObject {
                     status: PromotionPost.Status? = nil, url: String? = nil,
                     plannedFor: Date?? = nil,
                     campaignID: UUID?? = nil,
-                    variantLabel: String?? = nil) -> PromotionPost? {
+                    variantLabel: String?? = nil,
+                    evidenceRefs: [String]?? = nil) -> PromotionPost? {
         guard let idx = posts.firstIndex(where: { $0.id == id }) else { return nil }
         let now = Date()
         if let platform, !platform.isEmpty { posts[idx].platform = platform }
@@ -180,6 +195,9 @@ final class PromotionStore: ObservableObject {
         if let variantLabel {
             let clean = variantLabel?.trimmingCharacters(in: .whitespacesAndNewlines)
             posts[idx].variantLabel = (clean?.isEmpty ?? true) ? nil : clean
+        }
+        if let evidenceRefs {
+            posts[idx].evidenceRefs = evidenceRefs.flatMap { cleanEvidenceRefs($0) }
         }
         if let goalText {
             let trimmed = goalText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

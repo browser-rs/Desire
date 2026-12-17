@@ -3387,6 +3387,18 @@
           "timeout": 180
         }
       ]
+    },
+    "promotion-readiness": {
+      "what": "运营内容就绪预检：渠道硬上限/空字段/占位符/承诺/版本/链接/重复题/证据/素材维度，evidenceRefs 与只读桥/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-readiness-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

@@ -784,6 +784,10 @@ extension AutomationServer {
         }
         // 带 id = 更新既有帖子（选题→草稿、改排期、补 URL）。
         let variantText = string(body, "variant")
+        let evidenceRaw: [String]? = (body["evidenceRefs"] as? [String])
+            ?? (string(body, "evidenceRefs")).map { raw in
+                raw.split(whereSeparator: { $0 == "\n" || $0 == "," }).map(String.init)
+            }
         if let idRaw = string(body, "id"), !idRaw.isEmpty {
             guard let uuid = UUID(uuidString: idRaw) else { return ["error": "invalid id"] }
             let goalText = string(body, "goal")
@@ -796,7 +800,8 @@ extension AutomationServer {
                 status: status,
                 url: string(body, "url"),
                 plannedFor: plannedFor,
-                variantLabel: variantText.map { Optional($0) }) else {
+                variantLabel: variantText.map { Optional($0) },
+                evidenceRefs: evidenceRaw.map { Optional($0) }) else {
                 return ["error": "no post matches \(idRaw)"]
             }
             return ["ok": true, "id": updated.id.uuidString, "status": updated.status.rawValue,
@@ -810,7 +815,8 @@ extension AutomationServer {
             goalText: string(body, "goal"), platform: platform, title: title,
             body: text, status: status, url: string(body, "url"),
             plannedFor: plannedFor.flatMap { $0 },
-            variantLabel: variantText)
+            variantLabel: variantText,
+            evidenceRefs: evidenceRaw)
         var out: [String: Any] = [
             "ok": true, "id": outcome.post.id.uuidString,
             "status": outcome.post.status.rawValue, "post": postJSON(outcome.post),
@@ -1073,6 +1079,7 @@ extension AutomationServer {
         if let goalID = post.goalID { out["goalID"] = goalID.uuidString }
         if let campaignID = post.campaignID { out["campaignID"] = campaignID.uuidString }
         if let variant = post.variantLabel { out["variant"] = variant }
+        if let refs = post.evidenceRefs, !refs.isEmpty { out["evidenceRefs"] = refs }
         if let url = post.url { out["url"] = url }
         if let published = post.publishedAt { out["publishedAt"] = published.timeIntervalSince1970 }
         if let planned = post.plannedFor { out["plannedFor"] = planned.timeIntervalSince1970 }

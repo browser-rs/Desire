@@ -759,6 +759,71 @@ extension AutomationServer {
         ]
     }
 
+    /// 只读就绪预检（v0.9.35 P-06）：按 postID 或内联字段生成确定性报告；零写入/零网络。
+    static func promotionReadiness(_ body: [String: Any]) -> [String: Any] {
+        let store = PromotionStore.shared
+        var post: PromotionPost?
+        var title = ""
+        var bodyText = ""
+        var platform = ""
+        var url: String?
+        var evidenceRefs: [String] = []
+        if let rawID = string(body, "postID") ?? string(body, "id"), !rawID.isEmpty {
+            guard let id = UUID(uuidString: rawID) else {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            guard let found = store.post(id: id) else {
+                return ["ok": false, "error": "Error: post-not-found", "code": "post-not-found"]
+            }
+            post = found
+            title = found.title
+            bodyText = found.body
+            platform = found.platform
+            url = found.url
+            evidenceRefs = found.evidenceRefs ?? []
+        } else {
+            title = (body["title"] as? String) ?? ""
+            bodyText = (body["body"] as? String) ?? ""
+            platform = string(body, "platform") ?? ""
+            url = string(body, "url")
+            if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            if let refs = body["evidenceRefs"] as? [String] {
+                evidenceRefs = refs
+            } else if let raw = string(body, "evidenceRefs") {
+                evidenceRefs = raw.split(whereSeparator: { $0 == "\n" || $0 == "," }).map(String.init)
+            }
+        }
+        var campaignID: UUID?
+        if let raw = string(body, "campaignID"), !raw.isEmpty {
+            guard let value = UUID(uuidString: raw) else {
+                return ["ok": false, "error": "Error: invalid-input", "code": "invalid-input"]
+            }
+            campaignID = value
+        }
+        let channelSlug = string(body, "channelSlug")
+        let checkAssets = (body["checkAssets"] as? Bool) ?? (campaignID != nil)
+        let report: PromotionContentReadinessCore.Report
+        if let post {
+            report = PromotionReadinessService.report(
+                for: post, channelSlug: channelSlug, campaignID: campaignID,
+                checkAssets: checkAssets, overrideEvidenceRefs: evidenceRefs)
+        } else {
+            report = PromotionReadinessService.reportInline(
+                title: title, body: bodyText, platform: platform, url: url,
+                channelSlug: channelSlug, campaignID: campaignID,
+                checkAssets: checkAssets, evidenceRefs: evidenceRefs)
+        }
+        var out = report.bridgeJSON
+        if let post { out["postID"] = post.id.uuidString }
+        if let channelSlug, !channelSlug.isEmpty { out["channelSlug"] = channelSlug }
+        out["checkAssets"] = checkAssets
+        if let campaignID { out["campaignID"] = campaignID.uuidString }
+        return out
+    }
+
     // MARK: - 运营战役（v0.8.2）
 
     static func promotionCampaigns() -> [String: Any] {

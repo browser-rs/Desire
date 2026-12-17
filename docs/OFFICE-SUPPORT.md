@@ -3,6 +3,8 @@
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.37（O-10）**：PDF 打开前只读兼容预检 `POST /documents/pdf/preflight`（不改文件、不返回页面文本/表单值/附件名）：用 PDFKit + 有界 CGPDF 目录扫描给出加密/锁定/签名域/表单字段计数/批注类型计数/附件数（不确定为 `attachmentCount: nil`）/文本层特征，以及 `editLevel`（`full-editor`/`limited-edit`/`read-only`/`unsupported`）和动作风险矩阵（create-forms/flatten-forms/ocr-searchable/redact/watermark/set-password 等与既有拒绝条件对齐；`fill-forms`/`annotate`/`page-organize` 在加密/签名时给出风险提示，锁定则阻断）；PDF 查看器工具条增加 Compatibility… 入口与 `PDFPreflightSheet`，`pdfpreflight` 快照；扫描上限 300 页/5000 批注/200 字段，超限标 `scan-limit-exceeded`。预检只读，不改变现有 PDF 编辑/安全导出路径。
+>
 > **v0.9.36（O-09）**：打开前兼容预检 `POST /documents/preflight`（只读，不改文件、不返回正文）：扫描 docx/pptx/xlsx ZIP 部件与轻量 XML，给出特性清单（宏/嵌入对象/外链/修订/内容控件/域/文本框/现代与旧注释/图表/SmartArt/共享公式/透视表/数据验证/条件格式/合并单元格/冻结窗格等）、`editLevel`（`full-editor`/`limited-edit`/`unsupported`/`not-scanned`）、诊断与 `summary`；坏包/旧格式（.doc/.ppt/.xls 或 OLE 魔数）/非法类型/超扫描上限明确错误码；docx/pptx/xlsx 查看器增加 Compatibility 入口与 Sheet，`officepreflight` 快照。预检只做部件级/特征级扫描，不替代实际编辑器的逐项校验。
 >
 > **v0.9.35**：Markdown/白板 PDF 分页改为按 DOM 块/卡片边界（`PrintPaginationCore`）：表格行/段落/卡片原子尽量不跨页，超高 `pre`/卡片允许拆分并记录 `splitCount`/`splitIDs`，输出仍为 A4；坐标不可信、空内容、超 2000 原子或合成失败时明确退回几何切片并标 `pagination="geometric-fallback"` + warning（不静默假称块保持）。`/diag/office-markdown` 与 `/whiteboard/export` 返回 `pagination/pages/avoidedSplits/splitCount/fallbackReason`；白板 PDF 渲染错误/12k 截断字段保留。

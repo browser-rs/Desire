@@ -189629,6 +189629,294 @@
           }
         }
       }
+    },
+    "Freeze weekly reports into verified packs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冻结周报为可验证交付包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凍結周報為可驗證交付包"
+          }
+        }
+      }
+    },
+    "A weekly report snapshot is immutable and carries content and Markdown hashes. Export produces report.md, report.json and a manifest that is read back and verified before delivery.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周报快照不可变并带内容与 Markdown 哈希；导出生成 report.md、report.json 和 manifest，并在交付前回读校验。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周報快照不可變並帶內容與 Markdown 哈希；導出生成 report.md、report.json 和 manifest，並在交付前回讀校驗。"
+          }
+        }
+      }
+    },
+    "See how competitors changed over time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看竞品如何随时间变化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看競品如何隨時間變化"
+          }
+        }
+      }
+    },
+    "Competitor checks keep a local timeline of baseline, unchanged and changed snapshots with bounded excerpts and hashes, without copying whole pages or changing sync.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "竞品检查在本机保留基线、未变与变化时间线，带受限摘录和哈希，不复制整页也不改变同步。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競品檢查在本機保留基線、未變與變化時間線，帶受限摘錄和哈希，不複製整頁也不改變同步。"
+          }
+        }
+      }
+    },
+    "Grant optional extension permissions explicitly": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显式授予扩展可选权限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯式授予擴展可選權限"
+          }
+        }
+      }
+    },
+    "Optional API permissions are never granted automatically. Grant or revoke them per extension in the permissions sheet or bridge, and runtime calls are allowed only while the permission is granted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选 API 权限永不自动授予；可在权限页或桥中逐扩展授予/撤销，运行时只在已授权期间放行调用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可選 API 權限永不自動授予；可在權限頁或橋中逐擴展授予/撤銷，運行時只在已授權期間放行調用。"
+          }
+        }
+      }
+    },
+    "Preview skill packages before they replace anything": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换前预览技能包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替換前預覽技能包"
+          }
+        }
+      }
+    },
+    "Importing a skill package now shows a read-only preview with blockers, contract diagnostics and warnings. Replacing a same-name skill keeps a complete backup and can be restored.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入技能包先显示只读预览（阻断项、契约诊断与警告）；同名替换保留完整备份并可恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入技能包先顯示只讀預覽（阻斷項、契約診斷與警告）；同名替換保留完整備份並可恢復。"
+          }
+        }
+      }
+    },
+    "Review local Studio runs after the fact": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事后复核本地 Studio 执行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事後復核本地 Studio 執行"
+          }
+        }
+      }
+    },
+    "DPP Studio keeps the last 50 local execution receipts with sanitized URLs and step status. Values are never stored, and history is for review only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP Studio 保留最近 50 条本地执行回执，URL 已脱敏并含步骤状态；永不保存填写值，历史仅供复核。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP Studio 保留最近 50 條本地執行回執，URL 已脫敏並含步驟狀態；永不保存填寫值，歷史僅供復核。"
+          }
+        }
+      }
+    },
+    "See and cancel the waiting queue": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看并取消等待队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看並取消等待隊列"
+          }
+        }
+      }
+    },
+    "The waiting queue shows each pending job's state and lets you cancel queued or stale entries. When 50 jobs are waiting, new submissions are refused instead of silently dropping the oldest.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待队列显示每条待跑任务的状态并可取消排队或过期条目；满 50 条时拒绝新提交，不再静默挤掉最旧一条。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待隊列顯示每條待跑任務的狀態並可取消排隊或過期條目；滿 50 條時拒絕新提交，不再靜默擠掉最舊一條。"
+          }
+        }
+      }
+    },
+    "Verify a channel delivery pack before sending": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送前校验渠道交付包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發送前校驗渠道交付包"
+          }
+        }
+      }
+    },
+    "A read-only check verifies the export manifest status, relative paths, file sizes and SHA-256 hashes. Problems are listed by file without modifying the pack.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读校验导出 manifest 状态、相对路径、文件大小与 SHA-256 哈希；按文件列出问题且不修改交付包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只讀校驗導出 manifest 狀態、相對路徑、文件大小與 SHA-256 哈希；按文件列出問題且不修改交付包。"
+          }
+        }
+      }
+    },
+    "Save ImagePro projects with a safe backup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为 ImagePro 工程保存安全备份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為 ImagePro 工程保存安全備份"
+          }
+        }
+      }
+    },
+    "Project saves write to a temporary package, verify it and keep the previous package as .bak. A verified backup can restore a damaged or interrupted project while keeping the corrupt copy.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程保存先写临时包并校验，旧包保留为 .bak；验证过的备份可恢复损坏或中断的工程，同时保留损坏副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程保存先寫臨時包並校驗，舊包保留為 .bak；驗證過的備份可恢復損壞或中斷的工程，同時保留損壞副本。"
+          }
+        }
+      }
+    },
+    "Check PDF compatibility before editing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑前检查 PDF 兼容性"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯前檢查 PDF 兼容性"
+          }
+        }
+      }
+    },
+    "A read-only preflight shows text layer, form fields, signatures, encryption, annotations and attachments, and explains which actions will be blocked before you try them.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读预检显示文本层、表单字段、签名、加密、批注与附件，并说明哪些操作会被阻断。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只讀預檢顯示文本層、表單字段、簽名、加密、批注與附件，並說明哪些操作會被阻斷。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

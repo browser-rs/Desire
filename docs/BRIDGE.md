@@ -647,3 +647,41 @@ curl -s -X POST $B/documents/preflight -d '{"path":"/tmp/report.docx"}'
 ```
 
 **v0.9.36 边界速记**：`P-07` 的 `nil` 表示未测而非 0，跨来源/窗口返回 `notComparable`；`B-06` 旧包 `permissions=nil` 保持 legacy 标记并放行，新建包未声明/仅可选/范围越界/不支持返回结构化码；`A-06` 只诊断不改技能，`useSkill` 追加最多 6 条 warning 码；`F-07` 仅 `effects=local` 且非 danger 的 `fill/select/click` 可一票一次执行，票据 120s 仅内存，目标变化/失败也消费，回执无值，outbound/persist/danger 仍只给计划；`W-04` 只有 `outcome.jobID != nil` 才移除队列，running 不自动接管；`V-08` sidecar 缺失/无内容为 skipped 不阻断，旧 manifest 缺 `sidecars` 可解；`I-07 collect` 不改源工程/源文件；`O-09` 不改文件且不返回正文。
+
+## v0.9.37 新增面（速查）
+
+```bash
+B=http://127.0.0.1:8799
+# P-09 运营周报冻结与可交付证据包（本地、不可变）
+curl -s -X POST $B/promotion/reports/freeze -d '{"periodDays":7,"includeMarkdown":true}'
+curl -s $B/promotion/reports
+curl -s "$B/promotion/reports/detail?id=<uuid>"
+curl -s -X POST $B/promotion/reports/export -d '{"id":"<uuid>","directory":"/tmp/out"}'
+curl -s -X POST $B/promotion/reports/delete -d '{"id":"<uuid>"}'
+# P-08 竞品变化历史（本地、不同步）
+curl -s -X POST $B/promotion/competitor/check -d '{"id":"<uuid>"}'
+curl -s "$B/promotion/competitor/history?sourceID=<uuid>"
+# B-08 扩展可选权限显式授予/撤销
+curl -s -X POST $B/extensions/optional-permissions -d '{"id":"<uuid>","action":"grant","permission":"storage"}'
+curl -s -X POST $B/extensions/optional-permissions -d '{"id":"<uuid>","action":"revoke","permission":"storage"}'
+curl -s -X POST $B/extensions/capabilities/check -d '{"permissions":["tabs"],"optionalPermissions":["storage"],"grantedPermissions":["storage"]}'
+# A-08 技能包导入只读预览 / 确认安装 / 恢复上一版导入备份
+curl -s -X POST $B/skills/import/preview -d '{"path":"/tmp/example.skill"}'
+curl -s -X POST $B/skills/import -d '{"path":"/tmp/example.skill","confirmReplace":false,"allowWarnings":false}'
+curl -s -X POST $B/skills/import/restore-last -d '{"name":"my-skill"}'
+# F-08 Studio 本地执行回执历史（脱敏、不存值）
+curl -s "$B/dpp/studio/executions?limit=20"
+curl -s -X POST $B/dpp/studio/executions/clear -d '{"confirm":true}'
+# W-09 待跑队列可见/取消/满队列拒绝
+curl -s $B/resident/queue
+curl -s -X POST $B/resident/queue/cancel -d '{"id":"<uuid>"}'
+curl -s -X POST $B/resident/queue/clear -d '{}'
+# V-09 渠道交付包只读校验（deep 默认 true）
+curl -s -X POST $B/video/channel-export/verify -d '{"directory":"/tmp/ChannelExports/demo-20261218-100000","deep":true}'
+# I-08 .desimage 从备份恢复（需 confirm；保留 .corrupt-*）
+curl -s -X POST $B/image/project/recover -d '{"path":"/tmp/demo.desimage","confirm":true}'
+# O-10 PDF 只读兼容预检
+curl -s -X POST $B/documents/pdf/preflight -d '{"path":"/tmp/report.pdf"}'
+```
+
+**v0.9.37 边界速记**：P-09 快照/导出仅本地文件、不进入同步，重复导出不覆盖；P-08 历史仅本机、尽量截断摘录、不返回整页快照；B-08 只允许显式授予 manifest `optional_permissions` 中受支持 API，不实现 `chrome.permissions.request`，legacy 包保持兼容；A-08 预览只读，同名需 `confirmReplace`，warning 需 `allowWarnings`，先备份完整旧技能；F-08 永不持久化 fill/select 值，URL 去 query/userinfo，未知 ticket 不写历史；W-09 满队列返回 `queue-full` 不丢弃最旧，running/活跃 claim 不可取消，队列桥/快照不回显 prompt；V-09/O-10 只读、不修改文件；I-08 保存失败回滚旧目标，恢复需显式 `confirm=true`。

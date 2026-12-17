@@ -1,3 +1,25 @@
+## [Unreleased]
+### Added
+
+- **运营周报冻结与可交付证据包（v0.9.37 P-09，P0 旗舰）**：新增 Foundation-only `PromotionReportArchiveCore` 与 `PromotionReportArchiveService`，按 1–90 天周期冻结本机不可变周报快照（Markdown 与内容 SHA-256、摘要、指标口径覆盖行），落盘后回读校验；导出生成 `report.md`、`report.json`、`manifest.json`（逐文件字节/SHA-256）于临时目录校验后原子移入，拒绝覆盖已有目标；新增 `POST /promotion/reports/freeze`、`GET /promotion/reports`、`GET /promotion/reports/detail`、`POST /promotion/reports/export`、`POST /promotion/reports/delete`，运营页入口/Sheet 与 `promotionreportsnapshot` 快照；`promotion-report-snapshot` E2E。
+- **竞品变化历史时间线（v0.9.37 P-08，P1）**：新增 `CompetitorHistoryCore`/本地历史存储（`.bak` + 损坏回退），每次竞品检查记录 baseline/unchanged/changed 及哈希、总行数、受限摘录（≤40 条/≤20 行/≤160 字符/≤6000 字节），旧 `last*` 字段只迁移为 legacy 记录不伪造哈希或摘录；URL 修改清空旧快照使下次回到 baseline；来源删除同时清除历史；新增 `POST /promotion/competitor/check`、`GET /promotion/competitor/history`、历史 Sheet 与 `competitorhistory` 快照；`promotion-competitor-history` E2E。
+- **扩展可选权限显式授予/撤销（v0.9.37 B-08，P1）**：`ExtensionCapabilityCore` 增加 optional 状态/授予/撤销规则与运行时闸门；`Plugin` 新增 Optional `grantedOptionalPermissions`（手写 `decodeIfPresent` 兼容旧数据）；插件更新/安装按新声明取交集保留授权；权限页与桥支持显式 Grant/Revoke（未声明/不支持/host 模式/必选重复原子拒绝），未授予时 background RPC 返回 `permission-optional-not-granted`、撤销即时生效，legacy 包保持兼容；新增 `POST /extensions/optional-permissions`、`/extensions/capabilities/check` 接受 `grantedPermissions`、`/plugins` 摘要与 `extensionoptionalpermissions` 快照；`extension-optional-permissions` E2E。
+- **技能包导入预检与原子替换（v0.9.37 A-08，P1）**：新增 `SkillPackageAuditCore`/`SkillPackageImportService`，导入前只读预览 zip/`.skill`/目录/单个 `.md`，拒绝路径穿越、绝对路径、符号链接、重复/多技能根、超 200 文件/4MB 单文件/16MB 总量，输出文件名/大小/契约诊断/风险与警告；同名替换需 `confirmReplace` 并先完整备份旧技能（manifest + 文件哈希，保留最近 1 份），staging 校验后原子 swap，失败回滚；`restore-last` 可恢复旧技能；新增 `/skills/import/preview`、`/skills/import/restore-last`、扩展 `/skills/import` 参数、预览 Sheet 与 `skillimportpreview` 快照；`skill-import-preflight` E2E。
+- **Studio 本地执行回执历史（v0.9.37 F-08，P1）**：新增 `DPPStudioReceiptHistoryCore`/`DPPStudioReceiptHistoryStore`，记录最近 50 条本地执行回执（已知票据的成功、阻断、失败与 `ticket-consumed`），URL 去 userinfo/query/fragment，步骤只存 selector/状态/码且永不保存 fill/select 值，`platformVerified` 恒为 false；未知 ticket 不落历史；本地 `dpp/studio-receipts.json` 原子写 + `.bak`，损坏回退空列表并给 `loadWarning`；新增 `GET /dpp/studio/executions`、`POST /dpp/studio/executions/clear`（确认）、`receiptID`/`stored` 响应字段、历史 Sheet 与 `dppstudioreceipts` 快照；`dpp-studio-receipt-history` E2E。
+- **待跑队列可见、可取消与满队列显式拒绝（v0.9.37 W-09，P1）**：`ResidentQueueStore` 改为 `ObservableObject` 并发布 `entries`；新增 `ResidentQueueControlCore`，取消排队条目时 running 拒绝 `entry-running`、活跃异主 claim 拒绝 `claim-active`、过期/跨 boot claim 允许清理；`clear` 只清理可取消条目并报告跳过数；满 50 条时新入队返回 `queue-full` 不再静默挤出最旧条目（后台 runner 显式失败）；新增 `GET /resident/queue`、`POST /resident/queue/cancel`、Jobs 面板待跑队列区与 `residentqueue` 快照；`resident-queue-control` E2E。
+- **渠道交付包只读完整性校验（v0.9.37 V-09，P1）**：新增 `VideoDeliveryVerifyCore`/`VideoDeliveryVerifyService`，校验导出目录 manifest schema/状态、相对路径越界与符号链接、文件缺失/字节数/流式 SHA-256（`deep=false` 仅查存在与字节），报告按问题码与文件列出且不写包；兼容无 sidecars 旧 manifest，`projectChangedDuringRun` 仅告警；新增 `POST /video/channel-export/verify`、交付 Sheet 入口与 `videochannelverify` 快照；`video-delivery-verify` E2E。
+- **ImagePro `.desimage` 原子保存与备份恢复（v0.9.37 I-08，P1）**：新增 `ImageProjectSaveCore`/`ImageProjectPackageService`，保存先写临时工程包并回读校验全部文件，旧目标保留为 `.bak` 后原子替换、失败回滚，目标符号链接拒绝；新增显式 `recover`（`confirm` 必需，目标有效返回 clean 不覆盖；损坏目标改名为 `.corrupt-*` 后从有效 `.bak` 恢复；保留不自动清理）；审计响应暴露 `backupAvailable`/`backupValid`，审计 Sheet 提供恢复入口；新增 `POST /image/project/recover` 与 `imageprojectsave` 快照；`image-project-save` E2E。
+- **PDF 打开前只读兼容预检（v0.9.37 O-10，P1）**：新增 `PDFPreflightCore`/`PDFPreflightService`，只读汇总加密/锁定、签名域、表单字段类型计数、批注类型计数、文本层（文本/部分/无文本）、附件是否可判定与大纲，给出 `editLevel` 和与既有 PDF 表单/OCR/安全拒绝条件一致的逐动作风险矩阵；不返回正文/字段值/附件名、不改源文件，超 300 页/批注/字段标记 `scanLimited`；新增 `POST /documents/pdf/preflight`、PDF 工具栏 Compatibility… Sheet 与 `pdfpreflight` 快照；`pdf-preflight` E2E；更新 `docs/OFFICE-SUPPORT.md`。
+
+
+
+
+
+
+
+
+
+
 ## [v0.9.36] - 2026-12-18
 ### Added
 

@@ -1,6 +1,6 @@
 # v0.9.37 规划稿（2026-12-18）—— 交得清 · 验得实 · 回得去
 
-> **状态**：规划中（待用户过目；未实施、未冻结、不预占 tag）。基线：`main` / `5145189a`（v0.9.36 已发版，tag `v0.9.36` → `52fe5d28` / 构建 **677**；本地双架构稳定签名、闸门回执 `bd7c5b31`、harness 8490/0、本地化 8990 键）。本分支 `feat/v0.9.37` 目前只新增规划与索引；用户说「按默认开始」后才按 §12 实施，用户说「发」后才走发版闸门。
+> **状态**：**已实现、待发版**（用户 2026-12-18「按默认开始」；九项独立提交已完成并验证，尚未冻结/打 tag/上传资产/发版；等用户明确说「发」后才走 §12 发版闸门）。基线：`main` / `5145189a`（v0.9.36 已发版，tag `v0.9.36` → `52fe5d28` / 构建 **677**；本地双架构稳定签名、闸门回执 `bd7c5b31`、harness 8490/0、本地化 8990 键）；分支 `feat/v0.9.37`。实施、验证与偏差见 §15。
 > **主题**：八个产品主题全部覆盖，每主题至少一项：**⑧ 运营 P-09（P0 旗舰，周报冻结与可交付证据包）+ P-08（竞品变化历史）**；① 浏览器 **B-08**（扩展可选权限授予/撤销）、② Agent **A-08**（技能包导入预检与原子替换）、③ 融合 **F-08**（Studio 执行回执历史与复核）、④ 自动化 **W-09**（待跑队列可见/可取消/满队列显式拒绝）、⑤ VideoPro **V-09**（渠道交付包完整性校验）、⑥ ImagePro **I-08**（`.desimage` 原子保存、备份与恢复）、⑦ 办公 **O-10**（PDF 打开前只读兼容预检）。
 > **参考文档定位**：`docs/ROADMAP-BACKLOG.md`、`docs/ROADMAP-0.9.36-PLAN.md` §12.3（P-08/P-09 后续路线）、`docs/ANALYSIS-*-2026-12-16.md`、`docs/OPERATIONS-*.md` 仅作**取项与方向辅助参考**，不是事实结论或固定范围；所有现状已按 2026-12-18 当前 `main` 源码复核（见 §14）。分析报告原文不改写，后续只追加结论链接。
 > **范围守卫**：不新增同步域（P-08/P-09 为本地文件，运营字段仍复用既有 promotion 域）；不新增 Agent 工具名（`toolDefs` 保持 351，不改 `agent-eval` 用例数）；不改变八主题与可选轨道容量规则；不触碰 `/Applications/Desire.app`、不重开 App Sandbox、不要求前台/人工授权/守屏；本版不做真实平台 L3/L4、不自动发布/回复/私信，不用假数据冒充平台已验证；不做 Rust 提取器新增（只保留 `check-rust.sh`）。
@@ -975,3 +975,33 @@ Actions: create-forms ✖ pdf-signed · flatten-forms ✖ pdf-signed · ocr ✓
   - I-08：`ImageEditorSession.swift:584-589,650-732` 直接写目标；`ImageEditorCommands.swift:138-160` project op 无 recover；`ImageProjectAuditService.swift:20-95` 只读 audit。
   - O-10：`OfficePreflightCore.swift:97-107` 仅 docx/pptx/xlsx；`OfficePreflightService.swift:65-115` ZIP-only；`PDFWorkbenchModel.swift:24,507-520`、`PDFFormFlattenCore.swift:22-30`、`PDFFormCreator.swift:55-73`、`PDFOCRCore.swift:44-50`、`PDFSecurity.swift:21-35` 分散拒绝条件；无 PDF preflight 入口/路由。
 - 本规划稿只新增 `docs/ROADMAP-0.9.37-PLAN.md` 并更新 `docs/ROADMAP.md`/`docs/ROADMAP-BACKLOG.md`/`docs/README.md` 的规划状态；**未改产品代码、未构建/未跑测试、未发版、未推送**。下一步等用户确认范围或说「按默认开始」。
+
+
+---
+
+## 15. 实施记录（2026-12-18）
+
+### 15.1 状态与提交
+
+- 分支 `feat/v0.9.37`，基线 `39653ab1`（§14 规划稿）。用户「按默认开始」后按默认 D1–D12 实施八主题九项，每项独立提交，共享文件（`AutomationServer.swift`、`Localizable.xcstrings`、`tests/main.swift`、`tests/run.sh`、`tests/targeted.json`）按条目顺序拆分暂存，测试随对应功能提交；文档/What's New/CHANGELOG/本地化收口随后提交。**未冻结、未打 tag、未上传资产、未发版**（等用户明确说「发」）。
+- 九项提交：P-09 `83e78184`、P-08 `74f81b08`、B-08 `5aafcb97`、A-08 `18063e89`、F-08 `89a46289`、W-09 `6edfabd1`、V-09 `d579e337`、I-08 `78f6c1b0`、O-10 `f189e145`。
+
+### 15.2 实现与偏差
+
+- **P-09**：`PromotionReportArchiveCore/Service/Sheet` 按契约落地；快照本地 `promotion/reportSnapshots/<uuid>.json`，导出 `report.md`/`report.json`/`manifest.json` 先临时目录回读校验再移入、重复目录拒绝 `output-exists`；运营页入口 + `promotionreportsnapshot` 快照；5 个桥路由。未新增同步域或工具。
+- **P-08**：`CompetitorHistoryCore/Storage/Sheet` 落地；每源最多 40 条、摘录 20 行/160 字符/6000 字节，本地 `promotion/competitorHistory.json` + `.bak` 与损坏回退；`PromotionStore.updateCompetitorSource(url:)` URL 变化清空旧快照保留旧历史，`removeCompetitorSource` 清历史；legacy 迁移不伪造 hash/摘录；桥 `check`/`history` 与时间线 Sheet。
+- **B-08**：`ExtensionCapabilityCore` 增加 optional 状态/授予/撤销/闸门；`Plugin` 采用手写 `CodingKeys`/`decodeIfPresent` 兼容旧 JSON（新字段 Optional）；`PluginStore.update` 与 `MSExInstaller` 更新保留交集；`PluginPermissionList/Sheet` 改为显式传入 `PluginStore` 观察并支持 Grant/Revoke；桥 `/extensions/optional-permissions`、能力预检 `grantedPermissions`、插件摘要字段与快照。未实现 `chrome.permissions.request`，未支持 host pattern 授予。
+- **A-08**：`SkillPackageAuditCore/Service` 与预览 Sheet 落地；zip/`.skill`/目录/单 md 预检只读，路径/链接/多根/大小上限阻断，同名需 `confirmReplace`、warning 需 `allowWarnings`，完整旧技能备份保留最近 1 份，staging 校验后原子 swap，失败回滚与 `restore-last`；`SkillStore.importArchive`/URL 导入路径复用服务，`AgentSkillsView` 点击导入先预览；桥 preview/restore-last 与快照。**踩坑修复**：`/var` 与 `/private/var` 前缀不一致导致 staging 文件集合比较误报 `ambiguous-package`，已统一 `standardizedFileURL` 后取相对路径。
+- **F-08**：`DPPStudioReceiptHistoryCore/Store/Sheet` 落地；已知票据的返回路径（含消费后的 `ticket-consumed`、阻断、失败、成功）记录脱敏回执，未知 `ticket-missing` 不写；不存 fill/select 值，URL 去 userinfo/query/fragment，上限 50、最新在前；本地 JSON 原子写 + `.bak` 与损坏回退警告；桥 executions/clear（确认）与 `receiptID/stored` 字段；**偏差说明**：`ticket-consumed` 属已知票据返回路径，按 §5.2 契约写入一条 `ok=false` 历史（不是“不新增历史”）。
+- **W-09**：`ResidentQueueControlCore` 与 `ResidentQueueStore` Observable/取消/清空边界落地；满 50 拒绝新入队 `queue-full`（不再挤掉最旧）且 runner 显式失败；running 永不取消/清理，活跃异主 claim 拒绝，stale/跨 boot claim 可清；队列 UI 区与桥 `GET /resident/queue`、`cancel`、`clear` 返回计数；调试状态回显 `bootID` 便于测试活跃 claim（同 boot）。
+- **V-09**：`VideoDeliveryVerifyCore/Service/VerifySheet` 落地；只读校验 schema/status/路径安全/符号链接/缺失/字节/流式 SHA-256（1MB 分块可取消），兼容无 sidecars 旧 manifest，`projectChangedDuringRun` 仅警告；桥 `verify`、交付页入口与快照。**测试说明**：真实导出时会异步探测媒体源并同步 `sources` 时间戳，E2E 在导出前等待探测完成，避免把正常异步探测误记为“导出期间工程变化”。
+- **I-08**：`ImageProjectSaveCore/PackageService` 落地；写临时包→回读校验→保留 `.bak`→swap，失败回滚、符号链接目标拒绝、拒绝无效 manifest；`recover` 需 `confirm`，有效目标保持 clean，损坏目标移至 `.corrupt-*` 后从有效 `.bak` 恢复，不自动删除备份/损坏副本；审计失败响应也带 `backupAvailable/backupValid`，审计 Sheet 加恢复入口；桥 recover 与快照。
+- **O-10**：`PDFPreflightCore/Service/Sheet` 落地；后台 PDFKit 只读扫描（最多 300 页、5000 批注、200 字段），返回特性/诊断/动作风险/编辑级别，不返回正文、字段值或附件名；附件 0 可省略（按契约 nil 才给 info），超限标记 `scanLimited`；`PDFViewerView` 增加 Compatibility 入口，桥与 `pdfpreflight` 快照；文档 `OFFICE-SUPPORT.md` 已补。
+
+### 15.3 验证结果
+
+- **Harness/静态闸门**：`bash tests/run.sh` **8554/0**；本地化覆盖 **9113** 键三语齐全、格式串 0 问题、What's New 43 条最新 **0.9.37**、路由/约定/定向登记（308 areas）/忽略规则/process contract 全过。
+- **Debug 构建**：arm64 Debug **clean build**（固定 DerivedData、`CODE_SIGNING_ALLOWED=NO`；测试前 adhoc 重签）**BUILD SUCCEEDED**，0 条代码编译警告（`grep warning:` 零命中）。
+- **新增定向 E2E（扩展后计数）**：P-09 `promotion-report-snapshot` **16/16**、P-08 `promotion-competitor-history` **12/12**、B-08 `extension-optional-permissions` **14/14**、A-08 `skill-import-preflight` **17/17**、F-08 `dpp-studio-receipt-history` **12/12**、W-09 `resident-queue-control` **14/14**、V-09 `video-delivery-verify` **14/14**、I-08 `image-project-save` **16/16**、O-10 `pdf-preflight` **16/16**；全部后台封闭实例自动运行。
+- **回归批（41 个相关 area）**：`promotion-*`（metrics-provenance/readiness/interaction-evidence/publication/accounts、sync-promotion、operations-loop）、`extension-*`（capability/options/commands/event-queue、plugin-permissions）、`skill-*`（skill-history/skill-contract/sync-skills）、`dpp-studio-*`（execution/trial/preview、dpp-forms）、`resident*`（resident-queue/resident-queue-takeover/resident/resident-unknown-recovery/task-triggers）、`video-*`（channel-export/delivery-sidecars/parity/export-diagnosis）、`image-*`（project-collect/object-preservation/crop/export-integrity）、`office-preflight`/`pdf-*`（compare/visual-compare/redaction-verify/security/ocr/form-controls/form-create/form-flatten）。同一实例批次 39/41 通过；`resident` 与 `pdf-form-create` 因前序 area 留下 resident specs/活动 PDF 标签在共享实例中失败，单独在全新封闭实例复跑分别 **13/13**、**15/15** 通过（非本版功能回归）。
+- **边界/跳过**：未跑真实平台 L3/L4、不发真实网络/平台动作；`release-gates.sh`/`release.sh` 未运行（按约定等用户「发」）；未触碰 `/Applications/Desire.app`，未改用户偏好/档案。

@@ -1,7 +1,7 @@
 # 后续版本规划参考（0.9.37+ 候补池，2026-12-18）
 
 > **性质**：跨版本**候补池与取项参考**，不是已批准的版本范围，不预占版本号，也不构成交付承诺。实际范围、优先级和是否发版仍由用户按 [VERSION-PLANNING.md](VERSION-PLANNING.md) 决定。
-> **基线**：v0.9.36 已发版（tag `v0.9.36` → `52fe5d28` / 构建 **677**；[ROADMAP-0.9.36-PLAN.md](ROADMAP-0.9.36-PLAN.md) §14/§14.1，release 分支已合回 main；闸门回执 `bd7c5b31`、harness 8490/0、本地化 8990 键、八主题八项 P-07 旗舰 + B-06/A-06/F-07/W-04/V-08/I-07/O-09）；**v0.9.37 规划稿已出**（[ROADMAP-0.9.37-PLAN.md](ROADMAP-0.9.37-PLAN.md)，2026-12-18，规划中未实施：八主题九项 P-09 周报冻结旗舰 + P-08 竞品历史 + B-08/A-08/F-08/W-09/V-09/I-08/O-10）；v0.9.35 已发版（tag `v0.9.35` → `807ce9ea` / 构建 676；§15/§15.3）。候选事实来自此前源码抽查与规划稿复核，行号会漂移，进入版本前必须按类型/API/字符串重新查仓。
+> **基线**：v0.9.36 已发版（tag `v0.9.36` → `52fe5d28` / 构建 **677**；[ROADMAP-0.9.36-PLAN.md](ROADMAP-0.9.36-PLAN.md) §14/§14.1，release 分支已合回 main；闸门回执 `bd7c5b31`、harness 8490/0、本地化 8990 键、八主题八项 P-07 旗舰 + B-06/A-06/F-07/W-04/V-08/I-07/O-09）；**v0.9.37 已实现、待发版**（[ROADMAP-0.9.37-PLAN.md](ROADMAP-0.9.37-PLAN.md)，2026-12-18，九项独立提交、harness 8554/0、九项定向 E2E 全过、相关回归通过；未冻结/未发版，等用户「发」）；v0.9.35 已发版（tag `v0.9.35` → `807ce9ea` / 构建 676；§15/§15.3）。候选事实来自此前源码抽查与规划稿复核，行号会漂移，进入版本前必须按类型/API/字符串重新查仓。
 > **输入分析**：[2026-12-16 后续改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md)（R1–R10、F1–F9）与 [七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md) 及七份独立报告；**2026-12-17 用户增补第八产品主题 ⑧ 运营能力，运营候选见 §2.8 及 [OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)**；**分析报告仅作取项辅助参考，合理候选保留在候补池按真实样本/证据逐步纳入后续迭代**；[v0.9.30 规划稿](ROADMAP-0.9.30-PLAN.md) 是第一份按本页规则完善设计的版本；[v0.9.31 规划稿](ROADMAP-0.9.31-PLAN.md) 已发版（A-01/F-02/W-02/B-02/O-02）；[v0.9.32 规划稿](ROADMAP-0.9.32-PLAN.md) 已发版（V-02/O-03/O-04/I-02/B-03；tag `v0.9.32` / 构建 673）；[v0.9.33 规划稿](ROADMAP-0.9.33-PLAN.md) 已发版（tag `v0.9.33` → `35672d0f` / 构建 674；七主题七项 B-01/A-02/F-03/W-03/V-04/I-05/W-06 全部交付；合理候选按阶段在后续迭代逐步完善；`ROADMAP-0.9.33-PLAN.md` §14/§14.1）；[v0.9.34 规划稿](ROADMAP-0.9.34-PLAN.md) 已发版（B-05/A-03+A-04/F-04/W-05/V-01/I-03/O-06；tag `v0.9.34` → `2bcf5c09` / 构建 675；§14/§14.1/§14.2）；合理未取候选全部保留于本页并按阶段逐步纳入。
 > **维护方式**：本页只维护候选索引、相对阶段、依赖与状态。每个候选首次进入某版规划时，在规划稿头部引用 ID 并在本页状态列标 `已纳入 vX.Y 规划`；实施/发版后在对应规划与 [AGENT-HISTORY.md](AGENT-HISTORY.md) 记录实际证据，本页追加链接与状态（不在此处改写各分析报告原始结论；报告末尾仅追加后续结论链接）。
 
@@ -56,7 +56,7 @@
 | B-05 | 同步失败知道下一步 | 单域错误分类与安全重试说明 | 复用 DomainStatus；不重做同步协议 | 失败分类与操作、不丢本地变更、不用错误重试放大冲突 | M | 已发版（v0.9.34，tag `v0.9.34` → `2bcf5c09` / 构建 675；[规划稿](ROADMAP-0.9.34-PLAN.md) §14/§14.2） |
 | B-06 | 安装扩展前知道能力范围 | 基于既有能力声明的兼容提示 | 复核已支持 API；不承诺完整 Chrome 生态 | 声明与实际 API 对照、未知能力明示 | M | 已发布 v0.9.36（tag `v0.9.36` → `52fe5d28` / 构建 677）（单矩阵 ExtensionCapabilityCore + 安装前支持/强制/legacy 标识 + 新建包运行时不放行未声明敏感命名空间；[规划稿](ROADMAP-0.9.36-PLAN.md)） |
 | B-07 | 网页图片直接成为运营战役素材且来源可追溯 | 右键图片→选战役→保存原图+生成渠道变体+写 manifest（来源 URL/页面/时间/哈希） | 复核 `PageContextMenuModel`/动态子菜单静态夹具；复用 `CampaignAssetPlan` 规格与 Agent 工具路径，追加不覆盖旧 assets | `CampaignAssetCatalogCore`、manifest `.bak`、上下文菜单入口、旧 assets 兼容、服务/桥/快照；`browser-campaign-capture` E2E | M | 已发版 v0.9.35（[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676） |
-| B-08 | 扩展的可选权限可按需授予/撤销且运行时真正生效 | 显式授予/撤销 `optional_permissions`、持久化、运行时 gate 放行/收回 | 承接 B-06 单一能力矩阵；只允许已声明且受支持 API 权限，不授予 host 模式、不自动授予、不改 legacy 包 | 授予后同 background context RPC 成功、撤销后拒绝；未声明/不支持/非法 host 原子拒绝；旧 Plugin JSON 解码；UI/桥/快照；E2E `extension-optional-permissions` | M | 已纳入 v0.9.37 规划（[规划稿](ROADMAP-0.9.37-PLAN.md) §3） |
+| B-08 | 扩展的可选权限可按需授予/撤销且运行时真正生效 | 显式授予/撤销 `optional_permissions`、持久化、运行时 gate 放行/收回 | 承接 B-06 单一能力矩阵；只允许已声明且受支持 API 权限，不授予 host 模式、不自动授予、不改 legacy 包 | 授予后同 background context RPC 成功、撤销后拒绝；未声明/不支持/非法 host 原子拒绝；旧 Plugin JSON 解码；UI/桥/快照；E2E `extension-optional-permissions` | M | v0.9.37 已实现待发版（[规划稿](ROADMAP-0.9.37-PLAN.md) §3/§15） |
 
 ### 2.2 ② Agent 基础（来源：[ANALYSIS-AGENT-2026-12-16.md](ANALYSIS-AGENT-2026-12-16.md)）
 
@@ -69,7 +69,7 @@
 | A-05 | 站点策略迁移 | 冲突预览 + 逐项 allow + 差异恢复 | v0.9.30；host 空不能升级全局；不注册 Agent 自主放权工具 | 默认不放宽、resolver 观测、备份/stale 无部分写、forceConfirm 不被绕过 | M | 已交付 v0.9.30（tag `v0.9.30` / 构建 671；`e1b13b53`；[v0.9.30 实施记录](ROADMAP-0.9.30-PLAN.md#10-实际记录)） |
 | A-06 | 技能可复用且不过时 | 选一技能的版本/权限/失败用例 | 查 SkillStore/评估入口；不按提示词长度评优 | 限定权限下完成任务、版本/回滚/失败用例一致 | M | 已发布 v0.9.36（tag `v0.9.36` → `52fe5d28` / 构建 677）（`SkillContractCore` 只读体检：未声明占位符/未知工具/缺失 companion/触发歧义/风险文本；useSkill 附提示不自动改；[规划稿](ROADMAP-0.9.36-PLAN.md)） |
 | A-07 | 运营账号动作始终在正确隔离上下文执行 | `AccountExecutionContextCore` + scoped/ephemeral 服务；提及/健康/竞品/回复迁移，缺失/错号/停用/改绑 fail-closed | 复核 `PromotionAccountSessionStore` 与各调用点；公共扫描用 ephemeral 不碰 default store；不新增同步域 | harness 真值 + 双账号容器/错号/公共扫描零默认 Cookie/后台标签回收 E2E `promotion-account-context`；回归 `promotion-*` | M–L | 已发版 v0.9.35（[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676） |
-| A-08 | 导入技能包前知道是否安全且不会丢旧技能 | `SkillPackageAuditCore` 只读预览 + 同名备份与原子替换 + 预览 Sheet | 复用 `ArchiveKit` `isLink/unsafeMemberPath` 与 `SkillContractCore`；不执行包内脚本；限制 200 文件/4MB 单文件/16MB 总量 | 路径穿越/符号链接/多根/超大阻断且不写盘；同名需 confirm；备份/`restore-last`；E2E `skill-import-preflight` | M | 已纳入 v0.9.37 规划（§4） |
+| A-08 | 导入技能包前知道是否安全且不会丢旧技能 | `SkillPackageAuditCore` 只读预览 + 同名备份与原子替换 + 预览 Sheet | 复用 `ArchiveKit` `isLink/unsafeMemberPath` 与 `SkillContractCore`；不执行包内脚本；限制 200 文件/4MB 单文件/16MB 总量 | 路径穿越/符号链接/多根/超大阻断且不写盘；同名需 confirm；备份/`restore-last`；E2E `skill-import-preflight` | M | v0.9.37 已实现待发版（§4/§15） |
 
 ### 2.3 ③ 浏览器 + Agent 融合（来源：[ANALYSIS-FUSION-2026-12-16.md](ANALYSIS-FUSION-2026-12-16.md)）
 
@@ -81,7 +81,7 @@
 | F-04 | Studio 安全验证适配定义 | 只读检查 + 目标可见预览 | 复用协议校验；零页面写入；不绕过审批直接 executeJS | 预览零写、目标可见、定义校验错误可定位 | M | 已发版（v0.9.34，tag `v0.9.34` → `2bcf5c09` / 构建 675；[规划稿](ROADMAP-0.9.34-PLAN.md) §14/§14.2） |
 | F-05 | 安全试跑动作 | 带审批的运行计划与审计 | ②审批 + ④副作用语义；先完成 F-04/审批设计 | 明确副作用计划、真实审批、结果/取消记录 | M–L | 已发版 v0.9.35 第一阶段（动作计划+本地 fill-only 受控试跑；[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676）；第二阶段见 F-07（规划中） |
 | F-07 | Studio 本地动作可确认执行且不越权 | Effects/danger 分类 + 静态风险下限 + 一次性用户票据 + 白名单 fill/select/click 执行回执 | 承接 v0.9.35 F-05 第一阶段/F-04 校验；复用 pageAction 执行器/PageActionLedger/DPPActionUndoCore；outbound/persist/danger 仍只给计划 | local + 非 submit click 成功；目标/页面/planHash 变化或票据过期/复用拒绝；outbound/persist/navigate/mcp/upload/Enter 拒绝；回执不含值；E2E `dpp-studio-execution` | M–L | 已发布 v0.9.36（tag `v0.9.36` → `52fe5d28` / 构建 677）（[规划稿](ROADMAP-0.9.36-PLAN.md)） |
-| F-08 | 关闭 Studio 后仍知道本地执行做过什么/为何被阻断 | `DPPStudioReceiptHistoryCore` + 本地上限 50 条脱敏回执 + 历史 Sheet/桥 | 承接 F-07 票据/白名单执行；只记录已知票据尝试；不存 fill/select 值、去 URL query；不重放 | 成功/阻断/后置失败均有记录且无哨兵值；未知 ticket 不写；清空/损坏回退；E2E `dpp-studio-receipt-history` | S–M | 已纳入 v0.9.37 规划（§5） |
+| F-08 | 关闭 Studio 后仍知道本地执行做过什么/为何被阻断 | `DPPStudioReceiptHistoryCore` + 本地上限 50 条脱敏回执 + 历史 Sheet/桥 | 承接 F-07 票据/白名单执行；只记录已知票据尝试；不存 fill/select 值、去 URL query；不重放 | 成功/阻断/后置失败均有记录且无哨兵值；未知 ticket 不写；清空/损坏回退；E2E `dpp-studio-receipt-history` | S–M | v0.9.37 已实现待发版（§5/§15） |
 | F-06 | 有限表达式/断点续跑 | 有限 DSL 或恢复设计 | F-01/02 稳定后；禁止任意脚本求值 | 变量来源/权限约束、恢复不重复副作用 | L | 暂缓（门槛） |
 
 ### 2.4 ④ 替人干活与后台自动化（来源：[ANALYSIS-AUTOMATION-2026-12-16.md](ANALYSIS-AUTOMATION-2026-12-16.md)）
@@ -96,7 +96,7 @@
 | W-06 | 批处理只补失败项 | 单项 manifest 与恢复计划 | 复核既有批量 Store/manifest；输出新文件 | 失败项局部重试、取消保留已完成项、原文件不变 | M | 已发布 v0.9.33（⑦ `6e378570`；[规划稿](ROADMAP-0.9.33-PLAN.md) §14；office-batch-retry 18/18；未发版） |
 | W-07 | 持久 hook 投递/业务幂等 | 接受事务与 unknown 恢复设计 | W-01/02/03 稳定且有真实断电/重启需求 | 幂等键/持久账本/副作用恢复设计与证据 | L | 暂缓（门槛） |
 | W-08 | 每日运营循环到点真实执行且分步可核对 | `OperationsRunCore` 步骤计划/幂等/部分失败/通知去重 + 确定性 builtin + 手动 force | 复用 MentionRadar/CompetitorChecker/OperationsLoopPlan/JobStore；不调用模型、不发帖/回复、不落页面正文；依赖 A-07 上下文 helper | 步骤状态机/同日幂等/本地 fixture 扫描与竞品 diff/通知一次 E2E `operations-loop`；回归 `promotion-*`、`task-triggers` | M–L | 已发版 v0.9.35（[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676） |
-| W-09 | 等待队列看得见、可取消，满队列不再静默丢最旧 | `ResidentQueueControlCore` + Observable 队列 UI + cancel/clear 边界 + `queue-full` | 承接 W-04 claim 状态；cap=50 满拒绝新入队；running/活跃 claim 拒绝取消；UI/桥不显示 prompt | 取消真值表 + 满 50 拒绝且最旧保留 + 取消运行中拒绝 + 快照/E2E `resident-queue-control` | M | 已纳入 v0.9.37 规划（§6） |
+| W-09 | 等待队列看得见、可取消，满队列不再静默丢最旧 | `ResidentQueueControlCore` + Observable 队列 UI + cancel/clear 边界 + `queue-full` | 承接 W-04 claim 状态；cap=50 满拒绝新入队；running/活跃 claim 拒绝取消；UI/桥不显示 prompt | 取消真值表 + 满 50 拒绝且最旧保留 + 取消运行中拒绝 + 快照/E2E `resident-queue-control` | M | v0.9.37 已实现待发版（§6/§15） |
 
 ### 2.5 ⑤ VideoPro（来源：[ANALYSIS-VIDEOPRO-2026-12-16.md](ANALYSIS-VIDEOPRO-2026-12-16.md)）
 
@@ -110,7 +110,7 @@
 | V-06 | 嵌套序列/总线 | 引用与时间域设计 | 时间线/undo/资源/混音语义稳定；明确引用或复制/循环 | 时间映射/资源删除/导出/撤销证据 | L–XL | 暂缓（门槛） |
 | V-07 | 一次导出多渠道多画幅视频与封面清单 | `VideoChannelExportCore` + Service/Sheet/桥 `channelExport`；复用 Canvas/导出回读/帧渲染，不覆盖已有文件 | 复用 `TimelineCore.Canvas.hd1080/vertical/square` 与 `VideoExportAttempt`；预置映射非官方规格、可取消；无自动上传 | 画布/封面/路径/manifest 真值 + 真实 2s 素材导出横竖屏/ffprobe/失败取消 E2E `video-channel-export`；回归 video 导出与 parity | M–L | 已发版 v0.9.35（[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676） |
 | V-08 | 渠道交付包同时交付可核验的字幕与章节 | VideoChannelExport sidecar manifest + subtitles/chapters 伴随文件/哈希/回读 | 复用 v0.9.35 V-07 导出包与 `VideoEditorStore.exportSubtitles/exportChapters`；不改时间线/素材 | 字幕 cue/章节 marker/哈希/字节回读；空轨/空标记/覆盖/取消/失败状态；E2E `video-delivery-sidecars` | M | 已发布 v0.9.36（tag `v0.9.36` → `52fe5d28` / 构建 677）（[规划稿](ROADMAP-0.9.36-PLAN.md)） |
-| V-09 | 渠道交付包拷走/改过之后能验证是否完整 | `VideoDeliveryVerifyCore` + 只读 Service（存在/字节/哈希/状态/路径安全）+ Verify Sheet/桥 | 承接 V-07/V-08 manifest；只读不修复；`deep=true` 流式 SHA-256 可取消；旧 manifest 无 sidecars 兼容 | 真包通过；缺失/同字节篡改/越界路径/未完成状态稳定报告；验证不改文件；E2E `video-delivery-verify` | M | 已纳入 v0.9.37 规划（§7） |
+| V-09 | 渠道交付包拷走/改过之后能验证是否完整 | `VideoDeliveryVerifyCore` + 只读 Service（存在/字节/哈希/状态/路径安全）+ Verify Sheet/桥 | 承接 V-07/V-08 manifest；只读不修复；`deep=true` 流式 SHA-256 可取消；旧 manifest 无 sidecars 兼容 | 真包通过；缺失/同字节篡改/越界路径/未完成状态稳定报告；验证不改文件；E2E `video-delivery-verify` | M | v0.9.37 已实现待发版（§7/§15） |
 
 ### 2.6 ⑥ ImagePro（来源：[ANALYSIS-IMAGEPRO-2026-12-16.md](ANALYSIS-IMAGEPRO-2026-12-16.md)）
 
@@ -122,7 +122,7 @@
 | I-04 | 大图提示可信 | 位深/多层峰值与估算误差记录 | 不改 250MP 护栏前提；区分整幅合成缓存与扫描 buffer | 8/16bit、单/多层实测与估算误差、拒绝边界 | M | 已发版 v0.9.35（[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676） |
 | I-05 | 批处理失败可补跑 | manifest 与回读差异清单 | 复核既有批量 Store；原文件不变、取消仅清本次 ID | 坏文件/同名/取消/元数据删除回读生效、失败项局部补跑 | M | 已发布 v0.9.33（`77241814`；ImageBatchEditStore；EXIF manifest 不重复；[规划稿](ROADMAP-0.9.33-PLAN.md) §14；image-batch-retry 20/20；未发版） |
 | I-07 | `.desimage` 工程可预检并收集链接源后交付 | 工程级 audit + linked source collect 新包 + 缺失/changed/越限保护 | 复用 `LayerSourceCore.status`/project manifest/PNG 嵌入限制；不改源工程 | 缺失层/缺源/changed/未确认/越限阻断；collect 读回像素/变换/蒙版/裁切和哈希；E2E `image-project-collect` | M | 已发布 v0.9.36（tag `v0.9.36` → `52fe5d28` / 构建 677）（[规划稿](ROADMAP-0.9.36-PLAN.md)） |
-| I-08 | 保存 `.desimage` 失败/崩溃不毁旧工程且可回到上一版 | `ImageProjectSaveCore` + 临时包写入→独立回读→备份→原子换入 + recover | 承接 I-07 audit/collect；保留最近 1 份 `.bak`；恢复需显式 confirm，损坏目标保留 `.corrupt-*`；拒绝符号链接目标 | 旧树备份/新树无陈旧文件；坏目标/中断态恢复；失败旧目标不变；E2E `image-project-save` | M | 已纳入 v0.9.37 规划（§8） |
+| I-08 | 保存 `.desimage` 失败/崩溃不毁旧工程且可回到上一版 | `ImageProjectSaveCore` + 临时包写入→独立回读→备份→原子换入 + recover | 承接 I-07 audit/collect；保留最近 1 份 `.bak`；恢复需显式 confirm，损坏目标保留 `.corrupt-*`；拒绝符号链接目标 | 旧树备份/新树无陈旧文件；坏目标/中断态恢复；失败旧目标不变；E2E `image-project-save` | M | v0.9.37 已实现待发版（§8/§15） |
 | I-06 | RAW/CMYK/PatchMatch/超大图分块 | 独立 spike 与格式/性能出口 | 真实样本、工作色彩/ICC/显示/导出契约、质量/遮罩/耗时 | 每项单独通过才规划，不共用“裁边”预算 | L | 暂缓（独立 spike） |
 
 ### 2.7 ⑦ 办公能力（来源：[ANALYSIS-OFFICE-2026-12-16.md](ANALYSIS-OFFICE-2026-12-16.md)）
@@ -136,7 +136,7 @@
 | O-05 | 办公兼容矩阵五维更新 | 读/显/改/保/降级对照表维护 | 源码 + 外部标准样本；不复制历史宣称 | OFFICE-SUPPORT 与实际行为一致、带样本/限制 | S | 候补；持续维护（触达即更新；v0.9.34 O-06 随附更新 Markdown/白板矩阵，规划中） |
 | O-06 | Markdown/白板产物保持 | 长表/中文/图像最小转换语料 + 回读 | 独立打开/分页对照；区分预览与最终文件 | 长内容不丢、代码块/表格/图片/中文字体/分页可解释 | M | 已发版（v0.9.34，tag `v0.9.34` → `2bcf5c09` / 构建 675；[规划稿](ROADMAP-0.9.34-PLAN.md) §14/§14.2） |
 | O-09 | 打开办公文件前知道哪些能改/会保留 | 文件级 `OfficePreflightCore`/服务/桥/Sheet：docx/pptx/xlsx 特性清单与只能读/保留说明 | 复用既有 readers/编辑边界与 OFFICE-SUPPORT 矩阵；只读、零写入；修正过期结构编辑说明 | macros/modern-comments/tracked/content-controls/charts/shared-formulas 等真值；坏包/加密/超限；源不变；E2E `office-preflight` | M | 已发布 v0.9.36（tag `v0.9.36` → `52fe5d28` / 构建 677）（[规划稿](ROADMAP-0.9.36-PLAN.md)） |
-| O-10 | 打开 PDF 前知道哪些特性/动作受限或会丢内容 | `PDFPreflightCore` 只读特性/动作风险报告 + PDFKit Service + Sheet/桥 | 补齐 O-09 未覆盖 PDF；只读不返回正文/表单值；附件不确定返回 nil；动作矩阵对齐既有 refusal 且不改执行 | 普通/加密/锁定/签名/无文本/附件计数真值；源不变；E2E `pdf-preflight`；回归 `pdf-*` | M | 已纳入 v0.9.37 规划（§9） |
+| O-10 | 打开 PDF 前知道哪些特性/动作受限或会丢内容 | `PDFPreflightCore` 只读特性/动作风险报告 + PDFKit Service + Sheet/桥 | 补齐 O-09 未覆盖 PDF；只读不返回正文/表单值；附件不确定返回 nil；动作矩阵对齐既有 refusal 且不改执行 | 普通/加密/锁定/签名/无文本/附件计数真值；源不变；E2E `pdf-preflight`；回归 `pdf-*` | M | v0.9.37 已实现待发版（§9/§15） |
 | O-07 | 50k 只读流式/公式引擎/自由白板 | 三个独立 spike 的报告 | 用户样本、数据模型、性能出口分别论证 | 单主题有意义结果与回退，不捆绑一大表升级 | L | 暂缓（独立评估） |
 | O-08 | Markdown/白板 PDF 按块分页并可解释 fallback | `PrintPaginationCore` + Markdown 块边界切片 + 白板卡片 rects（可裁剪）+ `pagination`/warning 字段 | 0-day 验证 `WKPDFConfiguration.rect` 与 DOM 坐标；不可信/超限退回几何切片并显式告警；不改 PDF 栅格/文本可搜索边界 | 原子规划真值（小单元/超大拆分/乱序/零负/超限）+ PDFKit 页文本块边界/页数/fallback E2E `office-pagination`；回归 markdown/pdf/office | M–L | 已发版 v0.9.35（[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676） |
 
@@ -154,8 +154,8 @@
 | P-05 | 运营证据与规则包登记持续维护 | 维护 `OPERATIONS-VALIDATION-MATRIX.json`、L0–L5 登记、平台改版/规则包变更回归清单 | 随任意平台适配/发布动作改动更新；不把历史夹具通过当永久绿灯 | 每项能力有 platform/origin/adapterVersion/level/date/检查命令/产物引用；平台改版降级待复核 | S–M | 随改动随交/持续维护 |
 | P-06 | 发前知道渠道/素材/来源哪里不就绪 | `PromotionContentReadinessCore` 结构化诊断 + 渠道/素材/evidenceRefs 预检 + Prepare UI/桥/工具门禁 | 复用并收敛 `PromotionPreflight`；素材 manifest 可读（B-07）；blocker 阻止 Prepare，warning 仅提示；零网络写入 | 渠道限制/素材/证据真值 harness + 桥/工具/Prepare E2E `promotion-readiness`；兼容旧 preflight 文案与旧 post JSON | M | 已发版 v0.9.35（[规划稿](ROADMAP-0.9.35-PLAN.md) §15/§15.3；tag `v0.9.35` → `807ce9ea` / 构建 676） |
 | P-07 | 交互与指标数据来源/窗口可解释 | `PromotionPost.Metrics`/`MetricSnapshot` 增可选 provenance/观测窗口/来源；缺失值不冒充 0；实验报告声明样本 | 复核 `PromotionMetricsImport`/`PromotionReport`/`PromotionExperimentAnalysis`；导出/导入/同步兼容；不与 P-03 混做 | 指标源/窗口/分母/unknown 真值 + CSV 导入与报告回读 E2E；不改指标反事实因果 | M | 已发布 v0.9.36（tag `v0.9.36` → `52fe5d28` / 构建 677） P0 旗舰（`MetricProvenanceCore` + Optional provenance/window + 覆盖率/实验可比性 + CSV/桥/报告；E2E `promotion-metrics-provenance`；[规划稿](ROADMAP-0.9.36-PLAN.md)） |
-| P-08 | 竞品页每次变化可回看且不被下次检查覆盖 | `CompetitorHistoryCore` + 本机 history JSON（`lastSnapshot` 外独立）+ 时间线 Sheet/桥 | 承接 v0.9.36 §12.3；每源 40 条/摘录 6KB；本地不同步、不加 source 字段；URL 变更重置 baseline | baseline/unchanged/changed/legacy 真值、截断/上限/损坏回退；E2E `promotion-competitor-history` | M | 已纳入 v0.9.37 规划（§2） |
-| P-09 | 上周周报可复现、带哈希交付且不会被后来数据改变 | `PromotionReportArchiveCore` + 不可变快照 JSON + `report.md`/`report.json`/`manifest.json` 导出包 + 列表/详情入口 | 承接 P-07；快照本地不进同步；Markdown 2MB/JSON 5MB 上限；导出先临时再校验/改名、不覆盖 | 冻结后数据变更快照不变；导出包字节/哈希回读一致；损坏跳过/错误码；E2E `promotion-report-snapshot` | M–L | 已纳入 v0.9.37 规划（§1，P0 旗舰） |
+| P-08 | 竞品页每次变化可回看且不被下次检查覆盖 | `CompetitorHistoryCore` + 本机 history JSON（`lastSnapshot` 外独立）+ 时间线 Sheet/桥 | 承接 v0.9.36 §12.3；每源 40 条/摘录 6KB；本地不同步、不加 source 字段；URL 变更重置 baseline | baseline/unchanged/changed/legacy 真值、截断/上限/损坏回退；E2E `promotion-competitor-history` | M | v0.9.37 已实现待发版（§2/§15） |
+| P-09 | 上周周报可复现、带哈希交付且不会被后来数据改变 | `PromotionReportArchiveCore` + 不可变快照 JSON + `report.md`/`report.json`/`manifest.json` 导出包 + 列表/详情入口 | 承接 P-07；快照本地不进同步；Markdown 2MB/JSON 5MB 上限；导出先临时再校验/改名、不覆盖 | 冻结后数据变更快照不变；导出包字节/哈希回读一致；损坏跳过/错误码；E2E `promotion-report-snapshot` | M–L | v0.9.37 已实现待发版（§1/§15，P0 旗舰） |
 
 ## 3. 建议的后续阶段与候选主题（相对阶段，不预占版本号）
 
@@ -210,7 +210,7 @@
 | 下一版讨论（0.9.31 候选，不预占） | 解释与恢复 | A-01、F-02、W-02、B-02；小项 A-04/B-03/O-02 择一 | R5 关联图核验、R2/W-02 复用账本失败语义、R8 触达文档 | 各候选前置核验有具体样例；不触核心大改；只选 2–4 项保证容量 |
 | 再下一版候选（0.9.32 候选，不预占） | 产物与文件保持 | V-01/V-02、I-02/I-03、O-03/O-04；B-03/O-02 择一 | R3/R4 承接 v0.9.30 结果；R6 复用预览壳但不造通用框架 | 先复核 v0.9.30 I-01/O-01 与 G3/G4；按主题≤2 项，结构改造不并行堆叠 |
 | 后续候选（0.9.33 已发版，不预占发版） | 自动化闭环与上下文连续（七主题全覆盖） | B-01、A-02、F-03、W-03（P0）、V-04、I-05、W-06 已实施；其余 A-03/B-05/F-04/I-03/O-05/O-06 等按阶段 D1–D4 逐步完善 | R7 小范围路由试点成本记录后再决定扩展；R5 继续；后续迭代路线见规划稿 §12 | 各项第 0 天 Go/No-Go 通过；W-03 关联图先出；不新建同步域；核心变更按规范点名单次回归；合理分析候选不丢弃 |
-| v0.9.37 规划中（2026-12-18，未实施） | 交得清 · 验得实 · 回得去（八主题九项，运营 P-09 旗舰） | P-09 周报冻结与交付包 + P-08 竞品历史 + B-08 可选权限授予 + A-08 技能导入预检 + F-08 Studio 回执历史 + W-09 队列可控 + V-09 交付包校验 + I-08 工程原子保存 + O-10 PDF 预检 | 0-day 核对 Promotion 报告/Checker 接线、扩展 optional 存储、ArchiveKit/技能历史、Studio 票据、队列调用点、渠道 manifest、图片保存、PDFKit 拒绝逻辑；每项独立 commit；真实平台 L3/L4 `not_run` | [ROADMAP-0.9.37-PLAN.md](ROADMAP-0.9.37-PLAN.md) 规划中，待用户「按默认开始」；未实施/未发版 |
+| v0.9.37 已实现待发版（2026-12-18） | 交得清 · 验得实 · 回得去（八主题九项，运营 P-09 旗舰） | P-09 周报冻结与交付包 + P-08 竞品历史 + B-08 可选权限授予 + A-08 技能导入预检 + F-08 Studio 回执历史 + W-09 队列可控 + V-09 交付包校验 + I-08 工程原子保存 + O-10 PDF 预检 | 九项独立提交 `83e78184`/`74f81b08`/`5aafcb97`/`18063e89`/`89a46289`/`6edfabd1`/`d579e337`/`78f6c1b0`/`f189e145`；harness 8554/0、本地化 9113 键、九项定向 E2E 全过、41 相关回归通过；真实平台 L3/L4 `not_run` | [ROADMAP-0.9.37-PLAN.md](ROADMAP-0.9.37-PLAN.md) §15；未冻结/未发版，等用户「发」 |
 | v0.9.36 已发版（2026-12-18，tag `v0.9.36` → `52fe5d28` / 构建 677） | 算得准 · 交得全 · 接得稳（八主题覆盖，运营 P-07 旗舰） | P-07 指标来源/窗口/缺失诚实 + B-06 扩展能力契约/运行时闸门 + A-06 技能契约体检 + F-07 Studio 受控本地执行 + W-04 队列跨进程接管 + V-08 渠道交付包字幕/章节 + I-07 `.desimage` 工程预检/链接源收集 + O-09 办公打开前兼容预检 | 第 0 天核对 promotion 模型/扩展 catalog/A-06 工具目录/F-07 审批票据/W-04 O_EXCL/导出与工程兼容/ZIP 预检；每项独立 commit；真实平台 L3/L4 `not_run` | 见 [ROADMAP-0.9.36-PLAN.md](ROADMAP-0.9.36-PLAN.md) §14/§14.1；已发布并通过本地双架构稳定签名上传、闸门回执 `bd7c5b31`、harness 8490/0、本地化 8990 键 |
 | v0.9.35 已发版（2026-12-17，tag `v0.9.35` → `807ce9ea` / 构建 676） | 运营有据 · 行动有界 · 交付有证（八主题全覆盖，运营重点） | P-06 内容就绪 + P-03 互动上下文/回复证据 + A-07 账号执行上下文 + B-07 页面素材入库 + W-08 运营循环 + F-05 Studio 计划/本地试跑 + V-07 渠道多画幅导出 + I-04 大图内存预算 + O-08 打印分页/PDF 块边界 | 0-day 核对 DPP/审批、WebKit 坐标/容器、Office/Markdown 回读；运营真实平台 L3/L4 仍 not_run；按主题逐项独立提交 | 见 [ROADMAP-0.9.35-PLAN.md](ROADMAP-0.9.35-PLAN.md) §15/§15.3；九项独立提交已发版，闸门回执 `5deaa5c4`、harness 8421/0、本地化 8917 键、九项定向 E2E 全过 |
 | 运营能力后续（第八主题，不预占发版） | 运营闭环与平台证据 | P-01/P-02/P-04/P-05/P-07（先 V2 平台只读预演，再 V3 发布证据/互动指标/多账号） | 复用 OPS-2/3/4 与账号管理；真实平台 L3/L4 依赖用户明确授权与测试账号；不新增同步域 | 已有 V1/OPS-2/3/4 与夹具证据；真实四平台 L3/L4 not_run；合理运营候选不丢弃 |

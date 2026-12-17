@@ -37441,6 +37441,105 @@ do {
             && ResidentQueueTakeoverCore.markRunning(claim!, now: now).state == .running)
 }
 
+// ---------- 渠道交付伴随文件（v0.9.36 V-08） ----------
+
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let planResult = VideoChannelExportCore.makePlan(
+        projectName: "Launch Demo", projectFingerprint: "fp", duration: 2,
+        presetName: nil, channels: ["x"], covers: false, times: nil,
+        heightOverride: nil, overwrite: false,
+        subtitles: true, subtitleFormat: "VTT", subtitleTracks: "Bilingual",
+        chapters: true, now: now)
+    check("V-08 core：合法字幕/章节伴随文件进入 plan 与备份路径",
+          planResult.failureCode == nil)
+    if case .success(let plan) = planResult {
+        check("V-08 core：sidecar 相对路径规范、预检含伴随文件",
+              plan.sidecars.count == 2
+                && plan.sidecars[0].kind == "subtitles"
+                && plan.sidecars[0].format == "vtt"
+                && plan.sidecars[0].tracks == "bilingual"
+                && plan.sidecars[0].relativePath == "sidecars/subtitles.vtt"
+                && plan.sidecars[1].kind == "chapters"
+                && plan.sidecars[1].relativePath == "sidecars/chapters.txt",
+              String(describing: plan))
+        let collision = VideoChannelExportCore.makePlan(
+            projectName: "Launch Demo", projectFingerprint: "fp", duration: 2,
+            presetName: nil, channels: ["x"], covers: false, times: nil,
+            heightOverride: nil, overwrite: false, subtitles: true, chapters: true,
+            existingPaths: ["\(plan.folderRelativePath)/sidecars/subtitles.srt"], now: now)
+        let overwriteOK = VideoChannelExportCore.makePlan(
+            projectName: "Launch Demo", projectFingerprint: "fp", duration: 2,
+            presetName: nil, channels: ["x"], covers: false, times: nil,
+            heightOverride: nil, overwrite: true, subtitles: true, chapters: true,
+            existingPaths: ["\(plan.folderRelativePath)/sidecars/subtitles.srt"], now: now)
+        check("V-08 core：伴随文件既有路径触发 output-exists，overwrite 放行",
+              collision.failureCode == "output-exists" && overwriteOK.failureCode == nil)
+    }
+    let badFormat = VideoChannelExportCore.makePlan(
+        projectName: "x", projectFingerprint: "f", duration: 2,
+        presetName: nil, channels: ["x"], covers: false, times: nil,
+        heightOverride: nil, overwrite: false,
+        subtitles: true, subtitleFormat: "docx", chapters: false, now: now)
+    let badTracks = VideoChannelExportCore.makePlan(
+        projectName: "x", projectFingerprint: "f", duration: 2,
+        presetName: nil, channels: ["x"], covers: false, times: nil,
+        heightOverride: nil, overwrite: false,
+        subtitles: true, subtitleFormat: "srt", subtitleTracks: "first", chapters: false, now: now)
+    check("V-08 core：非法字幕格式/轨道显式拒绝",
+          badFormat.failureCode == "invalid-subtitle-option"
+            && badTracks.failureCode == "invalid-subtitle-option")
+    let sideDone = VideoChannelExportCore.SidecarRecord(
+        kind: "subtitles", format: "srt", file: "sidecars/subtitles.srt",
+        status: "done", cueCount: 3, markerCount: nil, byteCount: 120,
+        sha256: String(repeating: "c", count: 64), errorCode: nil)
+    let sideSkipped = VideoChannelExportCore.SidecarRecord(
+        kind: "chapters", format: "txt", file: "sidecars/chapters.txt",
+        status: "skipped", cueCount: nil, markerCount: 0, byteCount: nil,
+        sha256: nil, errorCode: "no-markers")
+    let sideFailed = VideoChannelExportCore.SidecarRecord(
+        kind: "chapters", format: "txt", file: "sidecars/chapters.txt",
+        status: "failed", cueCount: nil, markerCount: nil, byteCount: nil,
+        sha256: nil, errorCode: "export-failed")
+    check("V-08 core：manifestStatus 将 skipped 视作完成，failed/cancelled 阻断",
+          VideoChannelExportCore.manifestStatus(records: [], cancelled: false,
+                                                sidecars: [sideDone, sideSkipped]) == "done"
+            && VideoChannelExportCore.manifestStatus(records: [], cancelled: false,
+                                                      sidecars: [sideDone, sideFailed]) == "failed"
+            && VideoChannelExportCore.manifestStatus(records: [], cancelled: true,
+                                                      sidecars: [sideDone]) == "cancelled"
+            && sideDone.bridgeJSON["sha256"] as? String == String(repeating: "c", count: 12))
+    let manifest = VideoChannelExportCore.Manifest(
+        projectName: "Demo", projectFingerprint: "fp", sourcePath: "/tmp/a.mp4",
+        canvasWidth: 640, canvasHeight: 360, frameRate: 30, duration: 2,
+        presetName: nil, startedAt: now, finishedAt: now.addingTimeInterval(1),
+        status: "done", records: [], estimatedOutputs: 0,
+        projectChangedDuringRun: false, cancelled: false, sidecars: [sideDone, sideSkipped])
+    if let data = VideoChannelExportCore.encode(manifest),
+       case .success(let back) = VideoChannelExportCore.decode(data),
+       let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        check("V-08 core：manifest sidecars 编解码往返并保留旧 schema",
+              back == manifest && back.sidecars?.count == 2
+                && raw["schema"] as? String == "video-channel-export/1"
+                && (back.bridgeJSON["sidecars"] as? [[String: Any]])?.count == 2)
+    } else { check("V-08 core：sidecar manifest 编解码应成功", false) }
+    var oldManifest = manifest
+    oldManifest.sidecars = nil
+    if let data = VideoChannelExportCore.encode(oldManifest),
+       var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        let hadKey = object["sidecars"] != nil
+        if hadKey { object.removeValue(forKey: "sidecars") }
+        let stripped = try! JSONSerialization.data(withJSONObject: object)
+        let decoded = VideoChannelExportCore.decode(stripped)
+        check("V-08 core：旧 manifest 缺 sidecars 键仍解码为 nil",
+              !hadKey && decoded.value != nil && decoded.value?.sidecars == nil
+                && decoded.value?.bridgeJSON["sidecars"] == nil)
+    } else { check("V-08 core：旧 manifest 应编码成功", false) }
+    let badSchema = Data(#"{"schema":"bad","records":[]}"#.utf8)
+    check("V-08 core：坏 schema 拒绝",
+          VideoChannelExportCore.decode(badSchema).failureCode == "invalid-input")
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

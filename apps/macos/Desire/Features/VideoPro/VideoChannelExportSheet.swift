@@ -9,6 +9,10 @@ struct VideoChannelExportSheet: View {
     @Environment(\.appAccent) private var appAccent
     @State private var selectedChannels: Set<String> = Set(VideoChannelExportCore.defaultChannelSlugs)
     @State private var covers = true
+    @State private var includeSubtitles = false
+    @State private var includeChapters = false
+    @State private var subtitleFormat = "srt"
+    @State private var subtitleTracks = "all"
     @State private var directory = StorageRoot.requiredDownloadsDirectory.path
     @State private var running = false
     @State private var result: [String: Any]?
@@ -57,6 +61,33 @@ struct VideoChannelExportSheet: View {
                     .toggleStyle(.checkbox)
                     .font(.system(size: 10.5))
                     .accessibilityIdentifier("video.channelExport.covers")
+                HStack(spacing: 12) {
+                    Toggle(String(localized: "Include subtitles"), isOn: $includeSubtitles)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 10.5))
+                        .accessibilityIdentifier("video.channelExport.subtitles")
+                    Picker("", selection: $subtitleFormat) {
+                        Text("SRT").tag("srt")
+                        Text("VTT").tag("vtt")
+                        Text("ASS").tag("ass")
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 74)
+                    .disabled(!includeSubtitles)
+                    Picker("", selection: $subtitleTracks) {
+                        Text(String(localized: "All text tracks")).tag("all")
+                        Text(String(localized: "Bilingual")).tag("bilingual")
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 118)
+                    .disabled(!includeSubtitles)
+                    Toggle(String(localized: "Include chapters"), isOn: $includeChapters)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 10.5))
+                        .accessibilityIdentifier("video.channelExport.chapters")
+                }
             }
             HStack(spacing: 6) {
                 Text(String(localized: "Output directory"))
@@ -125,11 +156,20 @@ struct VideoChannelExportSheet: View {
         let channels = VideoChannelExportCore.builtins.map(\.slug).filter { selectedChannels.contains($0) }
         let dir = directory
         let includeCovers = covers
+        let includeSubtitlesValue = includeSubtitles
+        let includeChaptersValue = includeChapters
+        let formatValue = subtitleFormat
+        let tracksValue = subtitleTracks
         let storeRef = store
         task = Task { @MainActor in
-            let response = await VideoChannelExportService.run([
+            var body: [String: Any] = [
                 "directory": dir, "channels": channels, "covers": includeCovers,
-            ], store: storeRef)
+                "chapters": includeChaptersValue,
+            ]
+            if includeSubtitlesValue {
+                body["subtitles"] = ["format": formatValue, "tracks": tracksValue]
+            }
+            let response = await VideoChannelExportService.run(body, store: storeRef)
             running = false
             result = response
             if (response["ok"] as? Bool) == true {
@@ -176,6 +216,29 @@ struct VideoChannelExportSheet: View {
                 }
             }
             .frame(maxHeight: 150)
+            if let sides = manifest["sidecars"] as? [[String: Any]], !sides.isEmpty {
+                Text(String(localized: "Sidecars"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                ForEach(Array(sides.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 6) {
+                        Text((row["kind"] as? String) ?? "")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        Text((row["file"] as? String) ?? "")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Text((row["status"] as? String) ?? "")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle((row["status"] as? String) == "done" ? Color.secondary : Color.orange)
+                        if let code = row["errorCode"] as? String {
+                            Text(code).font(.system(size: 9, design: .monospaced)).foregroundStyle(.red)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityIdentifier("video.channelExport.sidecar")
+                }
+            }
         }
     }
 }
@@ -205,7 +268,17 @@ struct VideoChannelExportFixtureView: View {
                       byteCount: 142_000, coverFiles: [], status: "failed",
                       errorCode: "output-exists"),
             ],
-            estimatedOutputs: 6, projectChangedDuringRun: false, cancelled: false)
+            estimatedOutputs: 6, projectChangedDuringRun: false, cancelled: false,
+            sidecars: [
+                .init(kind: "subtitles", format: "srt", file: "sidecars/subtitles.srt",
+                      status: "done", cueCount: 2, markerCount: nil,
+                      byteCount: 128, sha256: "4444444444444444444444444444444444444444444444444444444444444444",
+                      errorCode: nil),
+                .init(kind: "chapters", format: "txt", file: "sidecars/chapters.txt",
+                      status: "done", cueCount: nil, markerCount: 1,
+                      byteCount: 18, sha256: "5555555555555555555555555555555555555555555555555555555555555555",
+                      errorCode: nil),
+            ])
     }
 
     var body: some View {
@@ -228,6 +301,20 @@ struct VideoChannelExportFixtureView: View {
                 .padding(6)
                 .background(RoundedRectangle(cornerRadius: 6)
                     .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+            }
+            if let sidecars = manifest.sidecars {
+                ForEach(Array(sidecars.enumerated()), id: \.offset) { _, side in
+                    HStack(spacing: 6) {
+                        Text(side.kind).font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        Text(side.file).font(.system(size: 9.5, design: .monospaced)).foregroundStyle(.secondary)
+                        Text(side.status).font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(side.status == "done" ? Color.secondary : Color.orange)
+                        Spacer()
+                    }
+                    .padding(4)
+                    .background(RoundedRectangle(cornerRadius: 5)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
+                }
             }
             Spacer(minLength: 0)
         }

@@ -14,6 +14,12 @@ nonisolated enum VideoChannelExportCore {
         case outputExists = "output-exists"
         case exportFailed = "export-failed"
         case invalidInput = "invalid-input"
+        case invalidSubtitleOption = "invalid-subtitle-option"
+        case noSubtitles = "no-subtitles"
+        case noMarkers = "no-markers"
+        case subtitleWriteFailed = "subtitle-write-failed"
+        case chapterWriteFailed = "chapter-write-failed"
+        case sidecarVerificationFailed = "sidecar-verification-failed"
     }
 
     struct ExportError: Error, Equatable {
@@ -79,6 +85,37 @@ nonisolated enum VideoChannelExportCore {
         var coverRelativePaths: [String]
     }
 
+    struct SidecarRequest: Codable, Equatable {
+        var kind: String          // "subtitles" | "chapters"
+        var format: String        // "srt" | "vtt" | "ass" | "txt"
+        var tracks: String?       // "all" | "bilingual" (subtitles only)
+        var relativePath: String
+    }
+
+    struct SidecarRecord: Codable, Equatable {
+        var kind: String
+        var format: String
+        var file: String
+        var status: String        // "pending" | "done" | "failed" | "cancelled" | "skipped"
+        var cueCount: Int?
+        var markerCount: Int?
+        var byteCount: Int?
+        var sha256: String?
+        var errorCode: String?
+
+        var bridgeJSON: [String: Any] {
+            var out: [String: Any] = [
+                "kind": kind, "format": format, "file": file, "status": status,
+            ]
+            if let cueCount { out["cueCount"] = cueCount }
+            if let markerCount { out["markerCount"] = markerCount }
+            if let byteCount { out["byteCount"] = byteCount }
+            if let sha256 { out["sha256"] = String(sha256.prefix(12)) }
+            if let errorCode { out["errorCode"] = errorCode }
+            return out
+        }
+    }
+
     struct Plan: Codable, Equatable {
         var folderRelativePath: String
         var manifestRelativePath: String
@@ -90,6 +127,7 @@ nonisolated enum VideoChannelExportCore {
         var overwrite: Bool
         var channels: [ChannelVariant]
         var covers: [CoverRequest]
+        var sidecars: [SidecarRequest] = []
     }
 
     struct CoverFile: Codable, Equatable {
@@ -113,7 +151,7 @@ nonisolated enum VideoChannelExportCore {
         var errorCode: String?
     }
 
-    struct Manifest: Codable, Equatable {
+    struct Manifest: Equatable {
         var schema: String = VideoChannelExportCore.schema
         var projectName: String
         var projectFingerprint: String
@@ -130,6 +168,8 @@ nonisolated enum VideoChannelExportCore {
         var estimatedOutputs: Int
         var projectChangedDuringRun: Bool
         var cancelled: Bool
+        /// v0.9.36 V-08：字幕/章节伴随文件记录；旧 manifest 缺键 = nil。
+        var sidecars: [SidecarRecord]? = nil
 
         var bridgeJSON: [String: Any] {
             var out: [String: Any] = [
@@ -169,6 +209,9 @@ nonisolated enum VideoChannelExportCore {
             if let canvasHeight { out["canvasHeight"] = canvasHeight }
             if let presetName { out["presetName"] = presetName }
             if let finishedAt { out["finishedAt"] = finishedAt.timeIntervalSince1970 }
+            if let sidecars, !sidecars.isEmpty {
+                out["sidecars"] = sidecars.map(\.bridgeJSON)
+            }
             return out
         }
     }
@@ -259,6 +302,8 @@ nonisolated enum VideoChannelExportCore {
                          presetName: String?, channels: [String]?, covers: Bool,
                          times: [Double]?, heightOverride: Int?, overwrite: Bool,
                          background: String? = nil,
+                         subtitles: Bool = false, subtitleFormat: String = "srt",
+                         subtitleTracks: String = "all", chapters: Bool = false,
                          existingPaths: Set<String> = [], now: Date = Date()) -> Result<Plan, ExportError> {
         guard duration > 0, duration.isFinite else {
             return .failure(.make(.emptyTimeline, String(localized: "The timeline is empty.")))
@@ -285,6 +330,27 @@ nonisolated enum VideoChannelExportCore {
         case .success(let value): coverPlan = value
         case .failure(let error): return .failure(error)
         }
+        var sidecars: [SidecarRequest] = []
+        if subtitles {
+            let format = subtitleFormat.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard ["srt", "vtt", "ass"].contains(format) else {
+                return .failure(.make(.invalidSubtitleOption,
+                    String(localized: "Subtitle format must be srt, vtt or ass.")))
+            }
+            let tracks = subtitleTracks.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard ["all", "bilingual"].contains(tracks) else {
+                return .failure(.make(.invalidSubtitleOption,
+                    String(localized: "Subtitle tracks must be all or bilingual.")))
+            }
+            sidecars.append(SidecarRequest(
+                kind: "subtitles", format: format, tracks: tracks,
+                relativePath: "sidecars/subtitles.\(format)"))
+        }
+        if chapters {
+            sidecars.append(SidecarRequest(
+                kind: "chapters", format: "txt", tracks: nil,
+                relativePath: "sidecars/chapters.txt"))
+        }
         let cleanedName = sanitizedComponent(projectName, fallback: "video")
         let folder = "ChannelExports/\(cleanedName)-\(timestampString(now))"
         let variants: [ChannelVariant] = slugs.compactMap { slug in
@@ -303,14 +369,16 @@ nonisolated enum VideoChannelExportCore {
         }
         let manifestRelative = "\(folder)/manifest.json"
         if !overwrite {
+            var plannedPaths: [String] = sidecars.map(\.relativePath)
             for variant in variants {
-                let paths = [variant.outputRelativePath] + variant.coverRelativePaths
-                for relative in paths {
-                    let full = "\(folder)/\(relative)"
-                    if existingPaths.contains(full) || existingPaths.contains(relative) {
-                        return .failure(.make(.outputExists,
-                            String(localized: "Output already exists: \(full)")))
-                    }
+                plannedPaths.append(variant.outputRelativePath)
+                plannedPaths.append(contentsOf: variant.coverRelativePaths)
+            }
+            for relative in plannedPaths {
+                let full = "\(folder)/\(relative)"
+                if existingPaths.contains(full) || existingPaths.contains(relative) {
+                    return .failure(.make(.outputExists,
+                        String(localized: "Output already exists: \(full)")))
                 }
             }
             if existingPaths.contains(manifestRelative) {
@@ -322,13 +390,18 @@ nonisolated enum VideoChannelExportCore {
                         projectName: cleanedName, projectFingerprint: projectFingerprint,
                         duration: duration, presetName: presetName,
                         heightOverride: heightOverride, overwrite: overwrite,
-                        channels: variants, covers: coverPlan)
+                        channels: variants, covers: coverPlan, sidecars: sidecars)
         return .success(plan)
     }
 
-    static func manifestStatus(records: [ManifestRecord], cancelled: Bool) -> String {
+    static func manifestStatus(records: [ManifestRecord], cancelled: Bool,
+                               sidecars: [SidecarRecord]? = nil) -> String {
         if cancelled { return "cancelled" }
-        if !records.isEmpty && records.allSatisfy({ $0.status == "done" }) { return "done" }
+        let recordsDone = !records.isEmpty && records.allSatisfy({ $0.status == "done" })
+        let sides = sidecars ?? []
+        let sidesDone = sides.allSatisfy { $0.status == "done" || $0.status == "skipped" }
+        if recordsDone && sidesDone { return "done" }
+        if records.isEmpty && !sides.isEmpty && sidesDone { return "done" }
         return "failed"
     }
 
@@ -351,5 +424,59 @@ nonisolated enum VideoChannelExportCore {
         } catch {
             return .failure(.make(.invalidInput, "Channel export manifest could not be decoded."))
         }
+    }
+}
+
+// v0.9.36 V-08：手写 Manifest Codable，新增 sidecars Optional 用 decodeIfPresent，
+// 旧 manifest 缺键仍可解码；成员逐一编码保持 dateSeconds 策略。
+extension VideoChannelExportCore.Manifest: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case schema, projectName, projectFingerprint, sourcePath, canvasWidth, canvasHeight
+        case frameRate, duration, presetName, startedAt, finishedAt, status, records
+        case estimatedOutputs, projectChangedDuringRun, cancelled, sidecars
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try c.decodeIfPresent(String.self, forKey: .schema)
+            ?? VideoChannelExportCore.schema
+        projectName = try c.decodeIfPresent(String.self, forKey: .projectName) ?? ""
+        projectFingerprint = try c.decodeIfPresent(String.self, forKey: .projectFingerprint) ?? ""
+        sourcePath = try c.decodeIfPresent(String.self, forKey: .sourcePath)
+        canvasWidth = try c.decodeIfPresent(Int.self, forKey: .canvasWidth)
+        canvasHeight = try c.decodeIfPresent(Int.self, forKey: .canvasHeight)
+        frameRate = try c.decodeIfPresent(Int.self, forKey: .frameRate) ?? 30
+        duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0
+        presetName = try c.decodeIfPresent(String.self, forKey: .presetName)
+        startedAt = try c.decodeIfPresent(Date.self, forKey: .startedAt) ?? Date()
+        finishedAt = try c.decodeIfPresent(Date.self, forKey: .finishedAt)
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "failed"
+        records = try c.decodeIfPresent([VideoChannelExportCore.ManifestRecord].self, forKey: .records) ?? []
+        estimatedOutputs = try c.decodeIfPresent(Int.self, forKey: .estimatedOutputs) ?? 0
+        projectChangedDuringRun = try c.decodeIfPresent(
+            Bool.self, forKey: .projectChangedDuringRun) ?? false
+        cancelled = try c.decodeIfPresent(Bool.self, forKey: .cancelled) ?? false
+        sidecars = try c.decodeIfPresent([VideoChannelExportCore.SidecarRecord].self, forKey: .sidecars)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(schema, forKey: .schema)
+        try c.encode(projectName, forKey: .projectName)
+        try c.encode(projectFingerprint, forKey: .projectFingerprint)
+        try c.encodeIfPresent(sourcePath, forKey: .sourcePath)
+        try c.encodeIfPresent(canvasWidth, forKey: .canvasWidth)
+        try c.encodeIfPresent(canvasHeight, forKey: .canvasHeight)
+        try c.encode(frameRate, forKey: .frameRate)
+        try c.encode(duration, forKey: .duration)
+        try c.encodeIfPresent(presetName, forKey: .presetName)
+        try c.encode(startedAt, forKey: .startedAt)
+        try c.encodeIfPresent(finishedAt, forKey: .finishedAt)
+        try c.encode(status, forKey: .status)
+        try c.encode(records, forKey: .records)
+        try c.encode(estimatedOutputs, forKey: .estimatedOutputs)
+        try c.encode(projectChangedDuringRun, forKey: .projectChangedDuringRun)
+        try c.encode(cancelled, forKey: .cancelled)
+        try c.encodeIfPresent(sidecars, forKey: .sidecars)
     }
 }

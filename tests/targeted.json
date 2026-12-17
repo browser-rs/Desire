@@ -3543,6 +3543,18 @@
           "timeout": 120
         }
       ]
+    },
+    "video-delivery-sidecars": {
+      "what": "渠道交付伴随文件：字幕/章节 sidecar 回读校验、manifest 哈希/计数、skipped 与非法选项",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-delivery-sidecars-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

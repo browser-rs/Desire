@@ -26,6 +26,23 @@ enum VideoChannelExportService {
             channels = nil
         }
         let covers = (body["covers"] as? Bool) ?? true
+        var includeSubtitles = false
+        var subtitleFormat = "srt"
+        var subtitleTracks = "all"
+        if let flag = body["subtitles"] as? Bool {
+            includeSubtitles = flag
+        } else if let options = body["subtitles"] as? [String: Any] {
+            includeSubtitles = true
+            if let value = options["format"] as? String { subtitleFormat = value }
+            if let value = options["tracks"] as? String { subtitleTracks = value }
+        } else if let value = body["subtitles"] as? String {
+            let lowered = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            includeSubtitles = !(lowered.isEmpty || lowered == "false" || lowered == "none")
+            if ["srt", "vtt", "ass"].contains(lowered) { subtitleFormat = lowered }
+        }
+        if let value = body["subtitleFormat"] as? String { subtitleFormat = value }
+        if let value = body["subtitleTracks"] as? String { subtitleTracks = value }
+        let includeChapters = (body["chapters"] as? Bool) ?? false
         var times: [Double]?
         if let rawTimes = body["times"] as? [Any] {
             var parsed: [Double] = []
@@ -52,7 +69,9 @@ enum VideoChannelExportService {
             projectFingerprint: fingerprint, duration: duration,
             presetName: resolvedPreset.name, channels: channels, covers: covers,
             times: times, heightOverride: heightOverride, overwrite: overwrite,
-            background: project.canvas?.background, now: Date())
+            background: project.canvas?.background,
+            subtitles: includeSubtitles, subtitleFormat: subtitleFormat,
+            subtitleTracks: subtitleTracks, chapters: includeChapters, now: Date())
         let plan: VideoChannelExportCore.Plan
         switch planResult {
         case .success(let value): plan = value
@@ -72,6 +91,10 @@ enum VideoChannelExportService {
                     let coverURL = folderURL.appendingPathComponent(cover)
                     if fm.fileExists(atPath: coverURL.path) { existing.append(cover) }
                 }
+            }
+            for sidecar in plan.sidecars {
+                let sideURL = folderURL.appendingPathComponent(sidecar.relativePath)
+                if fm.fileExists(atPath: sideURL.path) { existing.append(sidecar.relativePath) }
             }
             if !existing.isEmpty {
                 return failureResponse("output-exists", "Output already exists: \(existing.first ?? "file")")
@@ -95,6 +118,13 @@ enum VideoChannelExportService {
                 file: variant.outputRelativePath, sha256: "", byteCount: 0,
                 coverFiles: coverFiles, status: "pending", errorCode: nil)
         }
+        var sidecarRecords: [VideoChannelExportCore.SidecarRecord]? = plan.sidecars.isEmpty
+            ? nil : plan.sidecars.map {
+                VideoChannelExportCore.SidecarRecord(
+                    kind: $0.kind, format: $0.format, file: $0.relativePath,
+                    status: "pending", cueCount: nil, markerCount: nil,
+                    byteCount: nil, sha256: nil, errorCode: nil)
+            }
         var manifest = VideoChannelExportCore.Manifest(
             projectName: plan.projectName, projectFingerprint: fingerprint,
             sourcePath: store.projectFileURL?.path, canvasWidth: plan.channels.first?.width,
@@ -103,11 +133,110 @@ enum VideoChannelExportService {
             presetName: resolvedPreset.name, startedAt: Date(), finishedAt: nil,
             status: "running", records: records,
             estimatedOutputs: plan.channels.reduce(0) { $0 + 1 + $1.coverRelativePaths.count },
-            projectChangedDuringRun: false, cancelled: false)
+            projectChangedDuringRun: false, cancelled: false, sidecars: sidecarRecords)
         guard writeManifest(manifest, to: manifestURL, overwrite: overwrite) else {
             return failureResponse("export-failed", "Could not write the channel export manifest")
         }
         var cancelled = false
+        // v0.9.36 V-08：先用原始工程快照导出/回读字幕与章节伴随文件，逐项写状态。
+        if var sides = sidecarRecords {
+            let projectTextTracks = project.tracks.filter { $0.kind == .text }
+            let nonEmptyTextTracks = projectTextTracks.filter { track in
+                track.clips.contains { !($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            }
+            for index in sides.indices {
+                if Task.isCancelled {
+                    cancelled = true
+                    break
+                }
+                let request = plan.sidecars[index]
+                let sideURL = folderURL.appendingPathComponent(request.relativePath)
+                do {
+                    try fm.createDirectory(at: sideURL.deletingLastPathComponent(),
+                                           withIntermediateDirectories: true)
+                    if request.kind == "subtitles" {
+                        let bilingual = request.tracks == "bilingual"
+                        if nonEmptyTextTracks.isEmpty || (bilingual && nonEmptyTextTracks.count < 2) {
+                            sides[index].status = "skipped"
+                            sides[index].errorCode = "no-subtitles"
+                            continue
+                        }
+                        let format = SubtitleCore.Format(rawValue: request.format) ?? .srt
+                        guard let count = store.exportSubtitles(
+                            to: sideURL, trackID: nil, bilingual: bilingual, format: format),
+                              count > 0 else {
+                            sides[index].status = "failed"
+                            sides[index].errorCode = "subtitle-write-failed"
+                            continue
+                        }
+                        guard let data = try? Data(contentsOf: sideURL),
+                              let cues = SubtitleCore.parse(data), cues.count == count else {
+                            sides[index].status = "failed"
+                            sides[index].errorCode = "sidecar-verification-failed"
+                            continue
+                        }
+                        let digest = try sha256File(sideURL)
+                        sides[index].status = "done"
+                        sides[index].cueCount = count
+                        sides[index].byteCount = digest.bytes
+                        sides[index].sha256 = digest.hex
+                    } else {
+                        if project.markers.isEmpty {
+                            sides[index].status = "skipped"
+                            sides[index].errorCode = "no-markers"
+                            continue
+                        }
+                        let written = store.exportChapters(to: sideURL)
+                        guard written == project.markers.count, written > 0 else {
+                            sides[index].status = "failed"
+                            sides[index].errorCode = "chapter-write-failed"
+                            continue
+                        }
+                        guard let data = try? Data(contentsOf: sideURL),
+                              let text = String(data: data, encoding: .utf8) else {
+                            sides[index].status = "failed"
+                            sides[index].errorCode = "sidecar-verification-failed"
+                            continue
+                        }
+                        let lines = text.split(separator: "\n").map(String.init)
+                            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                        let valid = lines.filter { line in
+                            guard let colon = line.firstIndex(of: ":") else { return false }
+                            let prefix = line[..<colon]
+                            guard Int(prefix) != nil else { return false }
+                            let rest = line[line.index(after: colon)...]
+                            guard rest.count >= 2 else { return false }
+                            return rest.prefix(2).allSatisfy(\.isNumber)
+                        }.count
+                        guard valid == written else {
+                            sides[index].status = "failed"
+                            sides[index].errorCode = "sidecar-verification-failed"
+                            continue
+                        }
+                        let digest = try sha256File(sideURL)
+                        sides[index].status = "done"
+                        sides[index].markerCount = written
+                        sides[index].byteCount = digest.bytes
+                        sides[index].sha256 = digest.hex
+                    }
+                } catch {
+                    sides[index].status = "failed"
+                    sides[index].errorCode = request.kind == "subtitles"
+                        ? "subtitle-write-failed" : "chapter-write-failed"
+                }
+            }
+            if cancelled {
+                for i in sides.indices where sides[i].status == "pending" {
+                    sides[i].status = "cancelled"
+                    sides[i].errorCode = "cancelled"
+                }
+            }
+            sidecarRecords = sides
+            manifest.sidecars = sides
+            manifest.status = cancelled ? "cancelled" : "running"
+            manifest.cancelled = cancelled
+            _ = writeManifest(manifest, to: manifestURL, overwrite: true)
+        }
         for (index, variant) in plan.channels.enumerated() {
             if Task.isCancelled {
                 cancelled = true
@@ -193,9 +322,11 @@ enum VideoChannelExportService {
         let finalFingerprint = (VideoEditorStore.projectFingerprint(store.project) ?? Data())
         let finalHash = SHA256.hash(data: finalFingerprint).map { String(format: "%02x", $0) }.joined()
         manifest.records = records
+        manifest.sidecars = sidecarRecords
         manifest.cancelled = cancelled
         manifest.projectChangedDuringRun = finalHash != fingerprint
-        manifest.status = VideoChannelExportCore.manifestStatus(records: records, cancelled: cancelled)
+        manifest.status = VideoChannelExportCore.manifestStatus(
+            records: records, cancelled: cancelled, sidecars: sidecarRecords)
         manifest.finishedAt = Date()
         _ = writeManifest(manifest, to: manifestURL, overwrite: true)
         var out = manifest.bridgeJSON

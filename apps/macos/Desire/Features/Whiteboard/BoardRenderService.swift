@@ -12,10 +12,19 @@ import os
 final class BoardRenderService: NSObject, WKNavigationDelegate {
     static let shared = BoardRenderService()
 
+    struct CardRect {
+        let id: String
+        let top: Double
+        let bottom: Double
+    }
+
     struct Result {
         let image: NSImage
         let rendered: Int
         let errors: [String]
+        /// v0.9.35 O-08：卡片相对文档顶部的坐标（CSS px），供 PDF 块边界分页。
+        let cardRects: [CardRect]
+        let renderedHeight: Double
     }
 
     private var webview: WKWebView?
@@ -235,7 +244,35 @@ final class BoardRenderService: NSObject, WKNavigationDelegate {
             throw NSError(domain: "BoardRender", code: 4,
                           userInfo: [NSLocalizedDescriptionKey: "snapshot failed"])
         }
-        return Result(image: image, rendered: stats.rendered, errors: stats.errors)
+        var cardRects: [CardRect] = []
+        let cardsScript = """
+        (function(){
+          var offset = window.scrollY || document.documentElement.scrollTop || 0;
+          var out = [];
+          var cards = document.querySelectorAll('.wb-card');
+          for (var i = 0; i < cards.length && out.length < 2000; i++) {
+            var el = cards[i];
+            var r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) continue;
+            var cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') === 0) continue;
+            out.push({ id: el.id || ('card-' + (i + 1)), top: r.top + offset, bottom: r.bottom + offset });
+          }
+          return JSON.stringify(out);
+        })()
+        """
+        if let raw = (try? await webview.evaluateJavaScript(cardsScript)) as? String,
+           let data = raw.data(using: .utf8),
+           let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            cardRects = rows.compactMap { row in
+                guard let top = (row["top"] as? NSNumber)?.doubleValue,
+                      let bottom = (row["bottom"] as? NSNumber)?.doubleValue,
+                      top.isFinite, bottom.isFinite, bottom > top else { return nil }
+                return CardRect(id: (row["id"] as? String) ?? "card", top: top, bottom: bottom)
+            }
+        }
+        return Result(image: image, rendered: stats.rendered, errors: stats.errors,
+                      cardRects: cardRects, renderedHeight: max(0, height))
     }
 
     // MARK: - WKNavigationDelegate

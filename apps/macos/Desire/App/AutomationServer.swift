@@ -2474,11 +2474,15 @@ case ("GET", "/state"):
                 let base = src.deletingLastPathComponent()
                 if format == "pdf" {
                     let prepared = MarkdownExportCore.prepare(content: text, kind: .markdown, baseURL: base)
-                    let ok = await DocumentConvert.renderHTMLToPDF(prepared.html, baseURL: base, to: dest)
-                    return try Self.json(["ok": ok, "warnings": prepared.warnings,
-                                          "embeddedImages": prepared.embeddedImages,
-                                          "skippedImages": prepared.skippedImages,
-                                          "path": dest.path])
+                    let outcome = await DocumentConvert.renderHTMLToPDFDetailed(
+                        prepared.html, baseURL: base, to: dest)
+                    var payload: [String: Any] = [
+                        "ok": outcome.ok, "warnings": prepared.warnings,
+                        "embeddedImages": prepared.embeddedImages,
+                        "skippedImages": prepared.skippedImages, "path": dest.path,
+                    ]
+                    for (key, value) in outcome.pagination.bridgeJSON { payload[key] = value }
+                    return try Self.json(payload)
                 }
                 let result = DocumentText.exportDocumentDetailed(
                     content: text, format: format, to: dest,
@@ -9843,14 +9847,19 @@ case ("GET", "/state"):
                     guard (try? result.data.write(to: url)) != nil else {
                         return ["error": "pdf write failed"]
                     }
-                    return ["ok": true, "format": "pdf", "folder": dir.path, "count": 1,
+                    var pdfPayload: [String: Any] = ["ok": true, "format": "pdf", "folder": dir.path, "count": 1,
                             "commentsIncluded": includeComments,
                             "pages": result.pages,
                             "complete": result.complete,
                             "truncated": result.truncated,
                             "warnings": result.warnings,
-                            "files": [["index": 1, "path": url.path,
-                                       "name": url.lastPathComponent, "block": "board"]]]
+                            "pagination": result.pagination,
+                            "avoidedSplits": result.avoidedSplits,
+                            "splitCount": result.splitCount]
+                    if let reason = result.fallbackReason { pdfPayload["fallbackReason"] = reason }
+                    let files: [[String: Any]] = [["index": 1, "path": url.path,
+                                                   "name": url.lastPathComponent, "block": "board"]]
+                    return pdfPayload.merging(["files": files]) { _, new in new }
                 } catch {
                     return handoffError(error)
                 }

@@ -245,6 +245,32 @@ enum DocumentConvert {
 
     // MARK: - 文档 → PDF（离屏 WKWebView）
 
+    struct PDFPaginationInfo: Equatable {
+        var mode: String
+        var pages: Int
+        var avoidedSplits: Int
+        var splitCount: Int
+        var splitIDs: [String]
+        var fallbackReason: String?
+
+        var bridgeJSON: [String: Any] {
+            var out: [String: Any] = [
+                "pagination": mode,
+                "pages": pages,
+                "avoidedSplits": avoidedSplits,
+                "splitCount": splitCount,
+                "splitIDs": splitIDs,
+            ]
+            if let fallbackReason { out["fallbackReason"] = fallbackReason }
+            return out
+        }
+    }
+
+    struct PDFExportOutcome {
+        let ok: Bool
+        let pagination: PDFPaginationInfo
+    }
+
     private static func htmlToPDF(from src: URL, to dest: URL) async -> Bool {
         guard let html = DocumentText.htmlContent(from: src) else { return false }
         return await renderHTMLToPDF(html, to: dest)
@@ -284,16 +310,21 @@ enum DocumentConvert {
         return await paginatedPDF(from: webView, contentHeight: height, to: dest)
     }
 
-    /// A4 纵向渲染：加载完成后经打印通道分页写出（v0.9.19 F16）。
+    /// A4 纵向渲染：加载完成后尝试按 DOM 块边界分页（v0.9.35 O-08），
+    /// 坐标不可信/空/超限/失败时退回固定几何切片并标 geometric-fallback。
     static func renderHTMLToPDF(_ html: String, baseURL: URL? = nil, to dest: URL) async -> Bool {
+        await renderHTMLToPDFDetailed(html, baseURL: baseURL, to: dest).ok
+    }
+
+    static func renderHTMLToPDFDetailed(_ html: String, baseURL: URL? = nil,
+                                        to dest: URL) async -> PDFExportOutcome {
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 595, height: 842))
         let loadDelegate = LoadFinishCoordinator()
-        webView.navigationDelegate = loadDelegate   // WKWebView 持 weak，局部强引用保活到函数尾
+        webView.navigationDelegate = loadDelegate
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             loadDelegate.onFinish = { cont.resume() }
             webView.loadHTMLString(html, baseURL: baseURL)
         }
-        // 字体/图片布局稳定：最多等 2s（本地图已嵌 data URI；远程图不无限等）。
         _ = try? await webView.callAsyncJavaScript(
             "await Promise.race([new Promise(r => setTimeout(r, 2000)), (async function(){ if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch(e) {} } var imgs = Array.from(document.images || []); await Promise.all(imgs.map(function(img){ return img.complete ? 0 : new Promise(function(r){ img.onload = r; img.onerror = r; setTimeout(r, 2000); }); })); })()]); return true;",
             arguments: [:], in: nil, contentWorld: .page)
@@ -303,7 +334,152 @@ enum DocumentConvert {
                 cont.resume(returning: (value as? CGFloat) ?? 842)
             }
         }
-        return await paginatedPDF(from: webView, contentHeight: height, to: dest)
+        let pageWidth = webView.bounds.width > 1 ? webView.bounds.width : 595.28
+        let pageHeight: CGFloat = 841.89
+        let blocksScript = """
+        (function(){
+          var out = [];
+          var topOffset = window.scrollY || document.documentElement.scrollTop || 0;
+          function visible(el) {
+            var r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) return false;
+            var s = getComputedStyle(el);
+            return s.display !== 'none' && s.visibility !== 'hidden' && s.visibility !== 'collapse' && parseFloat(s.opacity || '1') > 0;
+          }
+          function add(el, allowSplit) {
+            var r = el.getBoundingClientRect();
+            var top = r.top + topOffset, bottom = r.bottom + topOffset;
+            if (!isFinite(top) || !isFinite(bottom) || bottom <= top) return;
+            out.push({ id: el.id || (el.tagName.toLowerCase() + '-' + out.length), top: Math.max(0, top), bottom: bottom, allowSplit: !!allowSplit });
+          }
+          var children = document.body ? Array.prototype.slice.call(document.body.children) : [];
+          if (children.length === 1 && children[0].children && children[0].children.length > 0) {
+            children = Array.prototype.slice.call(children[0].children);
+          }
+          children.forEach(function(el){
+            var tag = (el.tagName || '').toUpperCase();
+            if (['SCRIPT','STYLE','NOSCRIPT','TEMPLATE'].indexOf(tag) >= 0) return;
+            if (!visible(el)) return;
+            if (tag === 'TABLE') {
+              var rows = el.querySelectorAll('tr');
+              if (rows.length > 0) {
+                for (var i = 0; i < rows.length; i++) { if (visible(rows[i])) add(rows[i], false); }
+                return;
+              }
+            }
+            if (tag === 'PRE') { add(el, true); return; }
+            add(el, false);
+          });
+          if (out.length === 0) {
+            var leaves = document.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,pre,tr');
+            for (var j = 0; j < leaves.length && out.length <= 2000; j++) {
+              if (visible(leaves[j])) add(leaves[j], leaves[j].tagName === 'PRE');
+            }
+          }
+          out.sort(function(a,b){ return a.top - b.top || a.bottom - b.bottom; });
+          var truncated = out.length > 2000;
+          var contentHeight = Math.max(document.body ? document.body.scrollHeight : 0,
+                                       document.documentElement ? document.documentElement.scrollHeight : 0);
+          return JSON.stringify({ blocks: out.slice(0, 2000), truncated: truncated, contentHeight: contentHeight });
+        })()
+        """
+        let raw = (try? await webView.evaluateJavaScript(blocksScript)) as? String ?? ""
+        let contentHeight = max(Double(height), 1)
+        var fallbackReason: String? = nil
+        var avoided = 0
+        var splitIDs: [String] = []
+        var exactSlices: [PrintPaginationCore.PageSlice]? = nil
+        if let data = raw.data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let rows = object["blocks"] as? [[String: Any]],
+           (object["truncated"] as? Bool) != true, !rows.isEmpty {
+            let atomics: [PrintPaginationCore.Atomic] = rows.compactMap { row in
+                guard let top = (row["top"] as? NSNumber)?.doubleValue,
+                      let bottom = (row["bottom"] as? NSNumber)?.doubleValue else { return nil }
+                return PrintPaginationCore.Atomic(
+                    id: row["id"] as? String, top: top, bottom: bottom,
+                    allowSplit: (row["allowSplit"] as? Bool) ?? false)
+            }
+            if atomics.count == rows.count {
+                switch PrintPaginationCore.plan(
+                    atomics: atomics, contentHeight: contentHeight,
+                    pageWidth: Double(pageWidth), pageHeight: Double(pageHeight)) {
+                case .success(let plan):
+                    if plan.mode == .exact, !plan.slices.isEmpty {
+                        avoided = plan.avoidedSplits
+                        splitIDs = plan.splitAtomicIDs
+                        exactSlices = plan.slices
+                    } else {
+                        fallbackReason = plan.fallbackReason ?? "no-atoms"
+                    }
+                case .failure(let error):
+                    fallbackReason = error.code
+                }
+            } else {
+                fallbackReason = "invalid-atomic-rows"
+            }
+        } else {
+            fallbackReason = (raw.isEmpty ? "js-unavailable" : "no-atoms-or-truncated")
+        }
+        if let slices = exactSlices {
+            if let count = await composeA4PDF(slices: slices, webView: webView,
+                                              pageWidth: pageWidth, pageHeight: pageHeight,
+                                              to: dest) {
+                return PDFExportOutcome(ok: true, pagination: PDFPaginationInfo(
+                    mode: "block-boundary", pages: count, avoidedSplits: avoided,
+                    splitCount: splitIDs.count, splitIDs: splitIDs, fallbackReason: nil))
+            }
+            fallbackReason = "pdf-compose-failed"
+        }
+        // Fallback：固定 A4 几何切片（确保不丢内容）。
+        let ok = await paginatedPDF(from: webView, contentHeight: CGFloat(contentHeight), to: dest)
+        let pages = max(1, Int(ceil(contentHeight / Double(pageHeight))))
+        return PDFExportOutcome(ok: ok, pagination: PDFPaginationInfo(
+            mode: "geometric-fallback", pages: pages, avoidedSplits: 0,
+            splitCount: 0, splitIDs: [], fallbackReason: fallbackReason ?? "geometric"))
+    }
+
+    /// 把块边界切片（每片可短于 A4）贴到 A4 页面顶部，保证输出仍为 A4 页面
+    /// （旧回归依赖每页 595×841.89），空白补在页面下方，不重复内容。
+    private static func composeA4PDF(slices: [PrintPaginationCore.PageSlice],
+                                     webView: WKWebView, pageWidth: CGFloat,
+                                     pageHeight: CGFloat, to dest: URL) async -> Int? {
+        let outData = NSMutableData()
+        var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
+        guard let consumer = CGDataConsumer(data: outData as CFMutableData),
+              let context = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else { return nil }
+        var renderedPages = 0
+        for slice in slices {
+            let height = max(1, min(CGFloat(slice.height), pageHeight))
+            let config = WKPDFConfiguration()
+            config.rect = CGRect(x: 0, y: CGFloat(slice.top), width: pageWidth, height: height)
+            guard let data = try? await webView.pdf(configuration: config),
+                  let doc = PDFDocument(data: data),
+                  let page = doc.page(at: 0),
+                  let pdfData = doc.dataRepresentation(),
+                  let provider = CGDataProvider(data: pdfData as CFData),
+                  let cgDoc = CGPDFDocument(provider),
+                  let cgPage = cgDoc.page(at: 1) else { return nil }
+            let pageBox = page.bounds(for: .mediaBox)
+            let scale = pageWidth / max(1, pageBox.width)
+            let drawHeight = pageBox.height * scale
+            context.beginPDFPage(nil)
+            context.saveGState()
+            context.translateBy(x: 0, y: pageHeight - drawHeight)
+            context.scaleBy(x: scale, y: scale)
+            context.drawPDFPage(cgPage)
+            context.restoreGState()
+            context.endPDFPage()
+            renderedPages += 1
+        }
+        context.closePDF()
+        guard renderedPages > 0, !outData.isEmpty else { return nil }
+        do {
+            try (outData as Data).write(to: dest, options: [.atomic])
+            return renderedPages
+        } catch {
+            return nil
+        }
     }
 
     private final class LoadFinishCoordinator: NSObject, WKNavigationDelegate {

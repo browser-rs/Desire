@@ -3471,6 +3471,18 @@
           "timeout": 180
         }
       ]
+    },
+    "office-pagination": {
+      "what": "打印分页：Markdown/白板块边界 A4 分页、表格行/段落不切断、长 pre 拆分、fallback 告警",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-pagination-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

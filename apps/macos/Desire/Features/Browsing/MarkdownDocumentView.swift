@@ -367,9 +367,13 @@ struct MarkdownDocumentView: View {
         let base = fileURL.deletingLastPathComponent()
         let prepared = MarkdownExportCore.prepare(content: text, kind: .markdown, baseURL: base)
         Task { @MainActor in
-            let ok = await DocumentConvert.renderHTMLToPDF(prepared.html, baseURL: base, to: dest)
+            let outcome = await DocumentConvert.renderHTMLToPDFDetailed(prepared.html, baseURL: base, to: dest)
             exporting = false
-            let warning = prepared.warnings.isEmpty ? "" : " · " + prepared.warnings.prefix(2).joined(separator: "; ")
+            let ok = outcome.ok
+            let fallback = outcome.pagination.mode == "geometric-fallback"
+                ? " · " + String(localized: "geometric fallback pagination")
+                : ""
+            let warning = (prepared.warnings.isEmpty ? "" : " · " + prepared.warnings.prefix(2).joined(separator: "; ")) + fallback
             flash((ok ? String(localized: "Exported → \(dest.lastPathComponent)")
                       : String(localized: "PDF export failed")) + warning)
         }

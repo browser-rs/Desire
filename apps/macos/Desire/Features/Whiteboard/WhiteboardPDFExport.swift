@@ -11,6 +11,10 @@ enum WhiteboardPDFExport {
         var complete: Bool
         var truncated: Bool
         var warnings: [String]
+        var pagination: String = "geometric-fallback"
+        var avoidedSplits: Int = 0
+        var splitCount: Int = 0
+        var fallbackReason: String? = nil
     }
 
     /// 兼容旧调用（只关心 data/pages）。完整结果用 `pdfResult`。
@@ -32,7 +36,7 @@ enum WhiteboardPDFExport {
                                                     title: "Comments", content: body))
         }
         let rendered = try await BoardRenderService.shared.render(forRender, width: contentWidth)
-        let warnings = rendered.errors
+        var warnings = rendered.errors
         let truncated = rendered.image.size.height >= 11_999
         let image = rendered.image
         guard image.size.height > 1,
@@ -40,7 +44,41 @@ enum WhiteboardPDFExport {
             throw NSError(domain: "WhiteboardPDF", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "白板渲染成图失败"])
         }
-        let slices = WhiteboardPDFLayout.slices(scaledHeight: Double(image.size.height))
+        let totalHeight = Double(image.size.height)
+        var slices = WhiteboardPDFLayout.slices(scaledHeight: totalHeight)
+        var pagination = "geometric-fallback"
+        var avoided = 0
+        var splitCount = 0
+        var fallbackReason: String? = nil
+        let contentPageHeight = WhiteboardPDFLayout.contentHeight
+        if !rendered.cardRects.isEmpty, rendered.renderedHeight > 1 {
+            let scale = totalHeight / rendered.renderedHeight
+            let atoms = rendered.cardRects.map { card in
+                let top = card.top * scale
+                let bottom = card.bottom * scale
+                return PrintPaginationCore.Atomic(
+                    id: card.id, top: top, bottom: bottom,
+                    allowSplit: (bottom - top) > contentPageHeight)
+            }
+            switch PrintPaginationCore.plan(
+                atomics: atoms, contentHeight: totalHeight,
+                pageWidth: WhiteboardPDFLayout.contentWidth, pageHeight: contentPageHeight) {
+            case .success(let plan) where plan.mode == .exact && !plan.slices.isEmpty:
+                slices = plan.slices.map { (top: $0.top, height: $0.height) }
+                pagination = "block-boundary"
+                avoided = plan.avoidedSplits
+                splitCount = plan.splitAtomicIDs.count
+            case .success(let plan):
+                fallbackReason = plan.fallbackReason ?? "no-atoms"
+                warnings.append("pagination-geometric-fallback")
+            case .failure(let error):
+                fallbackReason = error.code
+                warnings.append("pagination-geometric-fallback")
+            }
+        } else {
+            fallbackReason = "no-card-rects"
+            warnings.append("pagination-geometric-fallback")
+        }
         guard !slices.isEmpty else {
             throw NSError(domain: "WhiteboardPDF", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "白板是空的"])
@@ -64,7 +102,10 @@ enum WhiteboardPDFExport {
         for slice in slices {
             context.beginPDFPage(nil)
             context.saveGState()
-            context.clip(to: contentRect)
+            let clipHeight = min(max(1, CGFloat(slice.height)), contentHeight)
+            let clipRect = CGRect(x: margin, y: contentRect.maxY - clipHeight,
+                                  width: contentWidth, height: clipHeight)
+            context.clip(to: clipRect)
             // CG 原点在左下：图顶对齐"内容区顶 + 已切掉的 top"，随 top 上移。
             let imageBottom = contentRect.maxY + CGFloat(slice.top) - image.size.height
             context.draw(cgImage, in: CGRect(x: margin, y: imageBottom,
@@ -75,7 +116,9 @@ enum WhiteboardPDFExport {
         context.closePDF()
         let complete = warnings.isEmpty && !truncated
         return PDFResult(data: data as Data, pages: slices.count,
-                         complete: complete, truncated: truncated, warnings: warnings)
+                         complete: complete, truncated: truncated, warnings: warnings,
+                         pagination: pagination, avoidedSplits: avoided,
+                         splitCount: splitCount, fallbackReason: fallbackReason)
     }
 
     /// 旧兼容包装（只返回 data/pages）。

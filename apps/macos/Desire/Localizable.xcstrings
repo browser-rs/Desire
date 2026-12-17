@@ -184130,6 +184130,28 @@
         }
       }
     },
+    "geometric fallback pagination": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geometric fallback pagination"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已退回几何分页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已退回幾何分頁"
+          }
+        }
+      }
+    },
     "Invalid image dimensions.": {
       "localizations": {
         "en": {
@@ -184302,6 +184324,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "待辦彙總"
+          }
+        }
+      }
+    },
+    "Pagination parameters are invalid.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagination parameters are invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分页参数无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分頁參數無效。"
+          }
+        }
+      }
+    },
+    "Too many pagination atoms — falling back to geometric slicing.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many pagination atoms — falling back to geometric slicing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分页原子过多——退回几何切片。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分頁原子過多——退回幾何切片。"
           }
         }
       }

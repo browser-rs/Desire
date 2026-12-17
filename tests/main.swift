@@ -36317,6 +36317,7 @@ do {
 protocol TestFailureCodeProviding { var code: String { get } }
 extension VideoChannelExportCore.ExportError: TestFailureCodeProviding {}
 extension ImageMemoryBudgetCore.BudgetError: TestFailureCodeProviding {}
+extension PrintPaginationCore.PaginationError: TestFailureCodeProviding {}
 extension Result where Failure: TestFailureCodeProviding {
     var failureCode: String? {
         if case .failure(let error) = self { return error.code }
@@ -36893,6 +36894,71 @@ do {
             && { if case .reject = LargeImagePolicy.decide(pixels: 250_000_001) { return true }; return false }()
             && LargeImagePolicy.estimate(pixels: 150_000_000, layers: 1).residentGigabytesText == "6.6"
             && (try? LargeImagePolicy.budget(width: 8000, height: 6000).get().rangeText)?.contains("GB") == true)
+}
+
+// ---------- 打印分页核心（v0.9.35 O-08） ----------
+
+do {
+    let geo = PrintPaginationCore.geometricPlan(contentHeight: 1700, pageHeight: 800)
+    check("O-08 pagination：几何 fallback 切片与页数",
+          geo.mode == .geometricFallback && geo.totalPages == 3
+            && geo.slices[0] == .init(top: 0, height: 800)
+            && geo.slices[1] == .init(top: 800, height: 800)
+            && geo.slices[2] == .init(top: 1600, height: 100))
+    let simple = PrintPaginationCore.plan(atomics: [
+        .init(id: "a", top: 0, bottom: 200),
+        .init(id: "b", top: 200, bottom: 420),
+    ], contentHeight: 800, pageWidth: 595, pageHeight: 800)
+    check("O-08 pagination：内容恰满一页不多出空白页",
+          (try? simple.get())?.mode == .exact
+            && (try? simple.get())?.totalPages == 1
+            && (try? simple.get())?.slices == [.init(top: 0, height: 800)]
+            && (try? simple.get())?.avoidedSplits == 0)
+    let avoid = PrintPaginationCore.plan(atomics: [
+        .init(id: "a", top: 0, bottom: 500),
+        .init(id: "b", top: 520, bottom: 1000),
+    ], contentHeight: 1000, pageWidth: 595, pageHeight: 800)
+    if case .success(let plan) = avoid {
+        check("O-08 pagination：跨页块前切页避免切断，记录 avoidedSplits",
+              plan.mode == .exact && plan.avoidedSplits == 1
+                && plan.splitAtomicIDs.isEmpty
+                && plan.slices == [.init(top: 0, height: 520), .init(top: 520, height: 480)],
+              String(describing: plan.slices))
+    } else { check("O-08 pagination：avoid 应成功", false) }
+    let split = PrintPaginationCore.plan(atomics: [
+        .init(id: "big", top: 0, bottom: 2000, allowSplit: true),
+        .init(id: "tail", top: 2000, bottom: 2100),
+    ], contentHeight: 2100, pageWidth: 595, pageHeight: 800)
+    if case .success(let plan) = split {
+        check("O-08 pagination：超高允许拆分块记录 splitAtomicIDs 并推进",
+              plan.splitAtomicIDs.contains("big") && plan.slices.count >= 3
+                && plan.slices[0] == .init(top: 0, height: 800)
+                && plan.slices[1] == .init(top: 800, height: 800),
+              String(describing: plan.slices))
+    } else { check("O-08 pagination：split 应成功", false) }
+    let outOfOrder = PrintPaginationCore.plan(atomics: [
+        .init(id: "late", top: 900, bottom: 1000),
+        .init(id: "early", top: 0, bottom: 100),
+    ], contentHeight: 1000, pageWidth: 595, pageHeight: 600)
+    check("O-08 pagination：乱序输入排序且原子越界截断",
+          (try? outOfOrder.get())?.mode == .exact
+            && (try? outOfOrder.get())?.slices.count == 2
+            && PrintPaginationCore.plan(atomics: [
+                .init(id: "over", top: 950, bottom: 1200)
+            ], contentHeight: 1000, pageWidth: 595, pageHeight: 600).value?.slices.last?.height == 400)
+    check("O-08 pagination：空原子 → geometric-fallback(no-atoms)",
+          (try? PrintPaginationCore.plan(atomics: [], contentHeight: 500, pageWidth: 595, pageHeight: 800).get())?.mode == .geometricFallback
+            && (try? PrintPaginationCore.plan(atomics: [], contentHeight: 500, pageWidth: 595, pageHeight: 800).get())?.fallbackReason == "no-atoms")
+    check("O-08 pagination：非法参数/超 2000 原子 → invalid-params",
+          PrintPaginationCore.plan(atomics: [], contentHeight: 100, pageWidth: 595, pageHeight: 0).failureCode == "invalid-params"
+            && PrintPaginationCore.plan(atomics: [
+                .init(top: 10, bottom: 5)
+            ], contentHeight: 100, pageWidth: 595, pageHeight: 800).failureCode == "invalid-params"
+            && PrintPaginationCore.plan(atomics: Array(repeating: .init(top: 0, bottom: 10),
+                                                       count: PrintPaginationCore.maxAtomics + 1),
+                                        contentHeight: 100, pageWidth: 595, pageHeight: 800).failureCode == "invalid-params")
+    let empty = PrintPaginationCore.plan(atomics: [], contentHeight: 0, pageWidth: 595, pageHeight: 800)
+    check("O-08 pagination：零内容 0 页", (try? empty.get())?.slices.isEmpty == true)
 }
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

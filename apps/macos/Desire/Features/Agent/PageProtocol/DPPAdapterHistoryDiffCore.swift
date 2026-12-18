@@ -103,10 +103,11 @@ nonisolated enum DPPAdapterHistoryDiffCore {
         return diff
     }
 
-    private static func actionsDiff(base: [ProtocolAction], target: [ProtocolAction]) -> NamedDiff {
-        var old: [String: ProtocolAction] = [:]
+    private static func actionsDiff(base: [DesireProtocol.ProtocolAction],
+                                    target: [DesireProtocol.ProtocolAction]) -> NamedDiff {
+        var old: [String: DesireProtocol.ProtocolAction] = [:]
         for action in base where old[action.name] == nil { old[action.name] = action }
-        var new: [String: ProtocolAction] = [:]
+        var new: [String: DesireProtocol.ProtocolAction] = [:]
         for action in target where new[action.name] == nil { new[action.name] = action }
         return dictionaryDiff(base: old, target: new)
     }

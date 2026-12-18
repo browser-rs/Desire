@@ -27,6 +27,18 @@
   宿主转标签时短暂吃掉页面探针的 null 上报，避免虚增“已拦截弹窗”。诊断手法：
   `/execute` 读 `window.opener` + 页面 outerHTML（空文档 + URL 有值 = 弹窗被转标签
   的典型现场）。
+- **Web App 窗口用系统原生标题栏，别自绘浏览器式工具条（2026-12-19 用户实测反馈）**：
+  `WindowGroup(id: "webapp")` 不要再挂 `.windowStyle(.hiddenTitleBar)` + 自绘
+  chrome——系统红绿灯仍占着标题栏那一条，自绘工具条会落在它下面，叠成
+  「红绿灯一行、返回/刷新/标题/关闭又一行」的双层头（用户截图反馈“很奇葩”）。
+  应用窗只保留 macOS 原生标题栏（红绿灯 + `.navigationTitle(title.isEmpty ? app.name : title)`），
+  内容紧贴标题栏，外观对齐 Chrome 安装的 Web App。去掉工具条后导航能力不能丢：
+  `WebAppWindowView` 订阅 `CommandBus`，仅在 `webView.window === NSApp.keyWindow`
+  时处理 `.goBack` / `.goForward` / `.reload` / `.forceReload` / `.stopLoading` /
+  `.zoomIn` / `.zoomOut` / `.actualSize` / `.closeTab` / `.closeWindow`，与触控板
+  前进后退手势互补；`PWADisplayCore.chromeMode` 只保留作 manifest display 分类/
+  桥回显（`/webapps` 的 `chromeMode` / `chromeVisible` 字段兼容），不要再拿它在
+  视图里拼自绘 chrome。
 - **弹窗拦截：站点规则与「拦无手势弹窗」各管一段，默认关（2026-12-14 ①-1）**：
   两道闸——站点规则 deny 在开窗决策树里拦（有回调、能精确计数；`target=_blank` 走的是导航
   策略里"直接开标签"的捷径，**那条捷径上也要查站点规则**，v0.8.80 起漏了两年）；「拦截无用户

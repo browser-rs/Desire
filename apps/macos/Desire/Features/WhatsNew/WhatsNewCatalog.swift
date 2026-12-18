@@ -22,6 +22,32 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.38", highlights: [
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Verify report packs after delivery"),
+                  detail: String(localized: "Open an exported weekly report pack to check its manifest, file hashes and snapshot consistency read-only — missing, altered or mismatched files are listed without changing the pack.")),
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Check downloaded files against a baseline"),
+                  detail: String(localized: "Completed downloads can carry an optional SHA-256 baseline. Verification streams the file in the background and shows verified, size-only, missing or changed without modifying the file.")),
+            .init(icon: "square.stack.3d.down.right",
+                  title: String(localized: "Restore a whole skill directory to an earlier version"),
+                  detail: String(localized: "Skill versions now snapshot the full directory, including companion files. Compare file changes and restore an earlier tree atomically, while legacy text-only history stays available.")),
+            .init(icon: "doc.badge.ellipsis",
+                  title: String(localized: "Export a sanitized Studio receipt audit pack"),
+                  detail: String(localized: "Local Studio execution receipts can be exported with a manifest and Markdown summary. Only whitelisted fields are included, values are never written, and receipts are marked as not platform-verified.")),
+            .init(icon: "pause.circle",
+                  title: String(localized: "Pause the waiting queue and cancel waiting runs"),
+                  detail: String(localized: "Pausing keeps queued runs saved without starting them or stopping running jobs. Resuming wakes waiters, and cancelling a queued entry makes its waiter return immediately without starting.")),
+            .init(icon: "shippingbox",
+                  title: String(localized: "Pack a video project with its media and LUTs"),
+                  detail: String(localized: "Export a self-contained .dtlpack with the project, content-addressed media and LUTs plus a manifest. The pack can be verified and opened with references remapped to packed files.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "Restore earlier ImagePro backup versions"),
+                  detail: String(localized: "Saving a .desimage project now keeps a rotating backup history beside the fixed .bak file. Inspect available versions and restore a chosen one safely with rollback on failure.")),
+            .init(icon: "doc.on.doc",
+                  title: String(localized: "Guard revision, crop and comment edits from source conflicts"),
+                  detail: String(localized: "DOCX revisions and comments, PPTX image crops and comment deletion now detect external file changes before writing. On conflict you can reload, save a copy or cancel without touching the source.")),
+        ]),
         .init(version: "0.9.37", highlights: [
             .init(icon: "clock.arrow.circlepath",
                   title: String(localized: "Freeze weekly reports into verified packs"),

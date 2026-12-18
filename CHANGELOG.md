@@ -1,3 +1,23 @@
+## [Unreleased]
+### Added
+
+- **周报交付包独立只读核验（v0.9.38 P-10，P0 旗舰）**：新增 Foundation-only `PromotionReportPackVerifyCore` 与 `PromotionReportPackVerifyService`，对已导出的 `promotion-report-pack/1` 目录逐字节核验 manifest schema、文件缺失/大小/SHA-256、`report.md` 与 `report.json` 快照一致性及 `PromotionReportArchiveCore.verify(snapshot)`，额外文件仅告警、只读不修复；新增 `POST /promotion/reports/verify-pack`、`Verify Pack…` 入口/结果 Sheet 与 `promotionreportverify` 快照；`promotion-report-pack-verify` E2E。
+- **下载文件完整性基线与核验（v0.9.38 B-09）**：`HistoryItem` 新增 Optional `sha256`（`decodeIfPresent` 兼容旧数据），已完成下载可通过 `POST /downloads/verify` 或「Verify File…」用 1MB 流式 SHA-256 与基线字节/哈希比对，输出 verified/sizeOnly/noBaseline/missing/sizeMismatch/digestMismatch/unreadable，只有显式 `recordBaseline=true` 且无 hash 基线时才记录，不改下载文件；新增核验 Sheet 与 `downloadverify` 快照；`download-integrity` E2E。
+- **技能目录整树版本快照与恢复（v0.9.38 A-09）**：新增 Foundation-only `SkillTreeHistoryCore`，`SkillHistoryStore` 将技能目录（含 companion 文件）以 `manifest.json` + `files/` 快照保存在 `skill-backups/tree-history/<skill>/<versionID>/`（最多 10 版、同内容去重、200 文件/4MB 单文件/16MB 总量），支持文件级 diff、确认后原子整目录恢复及失败回滚，旧 `.md` 历史保持可读可恢复；新增/扩展 `/skills/versions`、diff/restore 桥端点与 `skillhistory` 快照；`skill-tree-history` E2E，既有 `skill-history` 断言随整树语义更新。
+- **Studio 回执脱敏审核包导出（v0.9.38 F-09）**：新增 Foundation-only `DPPStudioReceiptExportCore` 与 `DPPStudioReceiptExportService`，将最近 ≤50 条脱敏回执导出为目标目录下新文件夹 `StudioReceipts-<UTC>/`，含 `receipts.json`（`dpp-studio-receipts-export/1`）、`receipts.md` 与逐文件字节/SHA-256 的 `manifest.json`（`dpp-studio-receipts-pack/1`）；白名单字段构造、绝不包含 fill/select 值、`platformVerified=false`、不覆盖已存在目标；新增 `POST /dpp/studio/executions/export`、导出按钮/Sheet 与 `dppstudioreceiptexport` 快照；`dpp-studio-receipt-export` E2E。
+- **待跑队列暂停/恢复与取消等待者（v0.9.38 W-10）**：`ResidentQueueControlCore` 新增启动闸门，`jobs.residentQueuePaused` 偏好持久化暂停状态；暂停只阻止待跑条目出队/接管，不删除条目也不停止运行中作业，恢复唤醒等待者并触发接管；`waitForSlot(queueID:)` 在取消/清空对应条目时立即返回 `queue-cancelled`；新增 `POST /resident/queue/pause`、Jobs 队列区暂停/恢复按钮与 `residentqueuepaused` 快照；`resident-queue-pause` E2E 及队列/任务回归。
+- **VideoPro 工程自包含收集包 `.dtlpack`（v0.9.38 V-10）**：新增 Foundation-only `VideoProjectPackCore` 与 `VideoProjectPackService`，收集工程 `sources`、clip `sourceURL` 与非空 `colorGrade.lutPath` 到内容寻址 `files/<sha>.<ext>`，输出 `manifest.json` + `project.dtl` 到新目录 `<name>.dtlpack`；缺失/不可读引用阻断、空间预检、流式 1MB 复制+哈希、临时目录校验后改名且不覆盖源；支持只读校验及打开映射（不改包）；新增 `/video/project/pack|verify|open`、编辑器入口与 `videoprojectpack` 快照；`video-project-pack` E2E。
+- **ImagePro `.desimage` 多代备份历史与指定恢复（v0.9.38 I-09）**：保留固定 `.bak` 与 `recover` 语义，新增同父目录隐藏 `.<name>.history/` 轮换最多 3 份旧备份（当前 `.bak` 之外），损坏历史条目标注不崩溃；`POST /image/project/backups` 列出历史，`POST /image/project/recover` 支持 `backupID` + `confirm=true` 先校验再原子恢复并在失败时回滚；审计 Sheet 增加历史列表/恢复入口与 `imageprojecthistory` 快照；`image-project-history` E2E。
+- **办公源版本冲突保护覆盖全部原位写入口（v0.9.38 O-11）**：`DocxRevisionPanel`（接受/拒绝修订、添加/回复/删除批注）、`PPTXCropSheet`（裁剪保存）与 `PresentationViewerView`（删除批注）统一接入 `OfficeSourceSnapshot`，写前检测源文件外部变化，冲突弹出 `OfficeSourceConflictSheet` 提供重载/另存副本/取消，不覆盖有效 `.bak`、不改源文件；对应桥端点支持 `expectedSha256` 并在过期时返回 `source-changed`；`office-conflict-coverage` E2E，复用既有 `officeconflict` 快照。
+
+
+
+
+
+
+
+
+
 ## [v0.9.37] - 2026-12-18
 ### Changed
 

@@ -184,3 +184,9 @@
   本质是 `tref chap` 文本轨，公开 API 构造不出来。交付用 SRT/VTT sidecar（`exportsubtitles`）
   + 按标记编号分段（`exportsegments`）。`editTimeline` 的产物按工具设计落 `~/Downloads`
   （评估 E66 用完即删——别让它留在用户目录里）。
+
+## VideoPro 工程收集包 `.dtlpack`（v0.9.38 V-10）
+
+- 输出为全新目录 `<name>.dtlpack`：`manifest.json`（`video-project-pack/1`）+ `project.dtl` + `files/<sha256>.<ext>`（素材与 LUT 内容寻址，重复内容只存一份）。
+- 收集范围 = 工程 `sources` + 所有 clip `sourceURL` + 所有非空 `colorGrade.lutPath`；缺失/不可读阻断（`missing-media`/`unreadable-media`），不做静默跳过；复制前检查目标卷可用空间（总量 + 64MB 余量，`insufficient-space`）。
+- 先写临时目录并回读校验后改名；不覆盖已有输出，不修改源素材/原工程。打开 pack 时把引用映射到包内文件，不改写包；新增 `/video/project/pack|verify|open`，定向检查 `video-project-pack`。

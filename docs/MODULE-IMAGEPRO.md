@@ -45,3 +45,9 @@
 - **xcstrings 符号名冲突**：键 "Eyedropper"/"Lasso"/"Magic Wand" 会与 SF Symbol 生成符号撞车导致构建失败，
   改叫 "... Tool"。
 - **窄工具轨里不要放 ColorPicker**（会撑爆成一块）；色板放工具选项栏。
+
+## `.desimage` 多代备份历史（v0.9.38 I-09）
+
+- 固定 `.bak` 与 `recover(confirm:true)` 语义不变；成功保存时把旧 `.bak` 轮换进同父目录隐藏目录 `.<targetName>.history/`（最多保留 3 份，当前 `.bak` 之外），失败时回滚目标与 `.bak`。
+- `backupHistory` 列出历史版本并标注损坏条目（不崩溃、不改历史）；指定恢复需 `confirm:true` + `backupID`，先复制并校验到临时目录，再原子换入，当前目标保留为 `.bak`，失败回滚。
+- 桥 `POST /image/project/backups`、`POST /image/project/recover` 可选 `backupID`；审计 Sheet 展示历史与恢复入口；定向检查 `image-project-history`。

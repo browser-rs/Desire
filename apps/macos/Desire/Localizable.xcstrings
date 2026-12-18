@@ -191191,6 +191191,374 @@
           }
         }
       }
+    },
+    "Verify report packs after delivery": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify report packs after delivery"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交付后独立核验周报包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交付後獨立核驗週報包"
+          }
+        }
+      }
+    },
+    "Open an exported weekly report pack to check its manifest, file hashes and snapshot consistency read-only — missing, altered or mismatched files are listed without changing the pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open an exported weekly report pack to check its manifest, file hashes and snapshot consistency read-only — missing, altered or mismatched files are listed without changing the pack."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开已导出的周报交付包，只读检查清单、文件哈希与快照一致性；缺失、改动或不一致的条目逐项列出，绝不修改交付包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟已匯出的週報交付包，唯讀檢查清單、檔案雜湊與快照一致性；缺失、改動或不一致的項目逐項列出，絕不修改交付包。"
+          }
+        }
+      }
+    },
+    "Check downloaded files against a baseline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check downloaded files against a baseline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按基线核验下载文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依基線核驗下載檔案"
+          }
+        }
+      }
+    },
+    "Completed downloads can carry an optional SHA-256 baseline. Verification streams the file in the background and shows verified, size-only, missing or changed without modifying the file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed downloads can carry an optional SHA-256 baseline. Verification streams the file in the background and shows verified, size-only, missing or changed without modifying the file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成下载可保存可选的 SHA-256 基线；核验时后台流式读取文件，给出已核验、仅大小一致、缺失或内容变化等状态，不修改文件本身。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成下載可儲存可選的 SHA-256 基線；核驗時背景串流讀取檔案，給出已核驗、僅大小一致、缺失或內容變化等狀態，不修改檔案本身。"
+          }
+        }
+      }
+    },
+    "Restore a whole skill directory to an earlier version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore a whole skill directory to an earlier version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复完整技能目录的历史版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原完整技能目錄的歷史版本"
+          }
+        }
+      }
+    },
+    "Skill versions now snapshot the full directory, including companion files. Compare file changes and restore an earlier tree atomically, while legacy text-only history stays available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skill versions now snapshot the full directory, including companion files. Compare file changes and restore an earlier tree atomically, while legacy text-only history stays available."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能版本现在会快照整个目录及配套文件；可查看文件级变更并原子恢复旧版本，同时继续兼容旧的纯文本历史记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能版本現在會快照整個目錄及配套檔案；可檢視檔案層級變更並原子還原舊版本，同時繼續相容舊的純文字歷史記錄。"
+          }
+        }
+      }
+    },
+    "Export a sanitized Studio receipt audit pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export a sanitized Studio receipt audit pack"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出脱敏的 Studio 回执审核包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出脫敏的 Studio 回執審核包"
+          }
+        }
+      }
+    },
+    "Local Studio execution receipts can be exported with a manifest and Markdown summary. Only whitelisted fields are included, values are never written, and receipts are marked as not platform-verified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Studio execution receipts can be exported with a manifest and Markdown summary. Only whitelisted fields are included, values are never written, and receipts are marked as not platform-verified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地 Studio 执行回执可导出为带清单与 Markdown 摘要的审核包；只包含白名单字段、绝不写入输入值，并明确标注未经平台核验。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機 Studio 執行回執可匯出為含清單與 Markdown 摘要的審核包；只包含白名單欄位、絕不寫入輸入值，並明確標註未經平台核驗。"
+          }
+        }
+      }
+    },
+    "Pause the waiting queue and cancel waiting runs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause the waiting queue and cancel waiting runs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停待跑队列并取消等待任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停待跑佇列並取消等待任務"
+          }
+        }
+      }
+    },
+    "Pausing keeps queued runs saved without starting them or stopping running jobs. Resuming wakes waiters, and cancelling a queued entry makes its waiter return immediately without starting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausing keeps queued runs saved without starting them or stopping running jobs. Resuming wakes waiters, and cancelling a queued entry makes its waiter return immediately without starting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停只阻止尚未开始的队列条目启动，不删除条目也不停止运行中作业；恢复时唤醒等待者，取消条目会让等待者立即返回且不再启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停只阻止尚未開始的佇列項目啟動，不刪除項目也不停止執行中作業；恢復時喚醒等待者，取消項目會讓等待者立即返回且不再啟動。"
+          }
+        }
+      }
+    },
+    "Pack a video project with its media and LUTs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack a video project with its media and LUTs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把视频工程与素材、LUT 一起打包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將影片工程與素材、LUT 一併打包"
+          }
+        }
+      }
+    },
+    "Export a self-contained .dtlpack with the project, content-addressed media and LUTs plus a manifest. The pack can be verified and opened with references remapped to packed files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export a self-contained .dtlpack with the project, content-addressed media and LUTs plus a manifest. The pack can be verified and opened with references remapped to packed files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出自包含的 .dtlpack，内含工程文件、按内容寻址的素材与 LUT 以及清单；可校验并打开，引用自动映射到包内文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出自包含的 .dtlpack，內含工程檔案、按內容定址的素材與 LUT 以及清單；可校驗並開啟，參照自動對應到包內檔案。"
+          }
+        }
+      }
+    },
+    "Restore earlier ImagePro backup versions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore earlier ImagePro backup versions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复更早的 ImagePro 备份版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原更早的 ImagePro 備份版本"
+          }
+        }
+      }
+    },
+    "Saving a .desimage project now keeps a rotating backup history beside the fixed .bak file. Inspect available versions and restore a chosen one safely with rollback on failure.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving a .desimage project now keeps a rotating backup history beside the fixed .bak file. Inspect available versions and restore a chosen one safely with rollback on failure."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存 .desimage 工程时会在固定 .bak 之外保留轮换的备份历史；可查看可用版本并安全恢复选中的版本，失败时自动回滚。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存 .desimage 工程時會在固定 .bak 之外保留輪換的備份歷史；可檢視可用版本並安全還原選取的版本，失敗時自動回復。"
+          }
+        }
+      }
+    },
+    "Guard revision, crop and comment edits from source conflicts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guard revision, crop and comment edits from source conflicts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修订、裁剪与批注编辑也能防止源冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修訂、裁剪與註解編輯也能防止來源衝突"
+          }
+        }
+      }
+    },
+    "DOCX revisions and comments, PPTX image crops and comment deletion now detect external file changes before writing. On conflict you can reload, save a copy or cancel without touching the source.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX revisions and comments, PPTX image crops and comment deletion now detect external file changes before writing. On conflict you can reload, save a copy or cancel without touching the source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX 修订与批注、PPTX 图片裁剪和删除批注写入前都会检查源文件是否被外部修改；冲突时可重载、另存副本或取消，不改动源文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX 修訂與註解、PPTX 圖片裁剪和刪除註解寫入前都會檢查來源檔案是否遭外部修改；衝突時可重新載入、另存副本或取消，不改動來源檔案。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

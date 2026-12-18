@@ -3,6 +3,8 @@
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.38（O-11）**：源版本冲突保护覆盖全部原位写入口：`DocxRevisionPanel`（修订接受/拒绝与批注添加/回复/删除）、`PPTXCropSheet`（裁剪保存）、`PresentationViewerView`（删除批注）统一接入 `OfficeSourceSnapshot`，冲突时弹出 `OfficeSourceConflictSheet` 可重载/另存副本/取消，不写源文件也不覆盖有效 `.bak`；对应桥端点支持 `expectedSha256`，过期返回 `source-changed`。
+>
 > **v0.9.37（O-10）**：PDF 打开前只读兼容预检 `POST /documents/pdf/preflight`（不改文件、不返回页面文本/表单值/附件名）：用 PDFKit + 有界 CGPDF 目录扫描给出加密/锁定/签名域/表单字段计数/批注类型计数/附件数（不确定为 `attachmentCount: nil`）/文本层特征，以及 `editLevel`（`full-editor`/`limited-edit`/`read-only`/`unsupported`）和动作风险矩阵（create-forms/flatten-forms/ocr-searchable/redact/watermark/set-password 等与既有拒绝条件对齐；`fill-forms`/`annotate`/`page-organize` 在加密/签名时给出风险提示，锁定则阻断）；PDF 查看器工具条增加 Compatibility… 入口与 `PDFPreflightSheet`，`pdfpreflight` 快照；扫描上限 300 页/5000 批注/200 字段，超限标 `scan-limit-exceeded`。预检只读，不改变现有 PDF 编辑/安全导出路径。
 >
 > **v0.9.36（O-09）**：打开前兼容预检 `POST /documents/preflight`（只读，不改文件、不返回正文）：扫描 docx/pptx/xlsx ZIP 部件与轻量 XML，给出特性清单（宏/嵌入对象/外链/修订/内容控件/域/文本框/现代与旧注释/图表/SmartArt/共享公式/透视表/数据验证/条件格式/合并单元格/冻结窗格等）、`editLevel`（`full-editor`/`limited-edit`/`unsupported`/`not-scanned`）、诊断与 `summary`；坏包/旧格式（.doc/.ppt/.xls 或 OLE 魔数）/非法类型/超扫描上限明确错误码；docx/pptx/xlsx 查看器增加 Compatibility 入口与 Sheet，`officepreflight` 快照。预检只做部件级/特征级扫描，不替代实际编辑器的逐项校验。

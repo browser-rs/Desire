@@ -1,6 +1,6 @@
 # v0.9.38 规划稿（2026-12-18）—— 带得走 · 核得清 · 改得稳
 
-> **状态**：**规划中（待用户过目/确认）**。基线：`main` / `6a7dc7be`（v0.9.37 已发版，tag `v0.9.37` → `bf2ce175` / 构建 **678**；本轮规划在 `feat/v0.9.38` 分支，仅新增规划与索引文档，未改产品代码、未构建/未跑测试、未发版、未推送）。v0.9.38 起发布签名按 [SIGNING.md](SIGNING.md) 切 Apple Development（Team `F8JZTX6J52`），发版前先做 37→38 真实升级回放，再走既有闸门。
+> **状态**：**已实现，待发版（等用户明确说「发」）**。基线：`main` / `6a7dc7be`（v0.9.37 已发版，tag `v0.9.37` → `bf2ce175` / 构建 **678**）；八项已按默认 D1–D11 在 `feat/v0.9.38` 分支逐项提交并完成本地验证（实现提交与验证数字见 §14），尚未合并 main/推送/发版；v0.9.38 起发布签名按 [SIGNING.md](SIGNING.md) 切 Apple Development（Team `F8JZTX6J52`），发版前先做 37→38 真实升级回放，再走既有闸门。
 > **主题**：八个产品主题全部覆盖，每主题一项：**⑧ 运营 P-10（P0 旗舰，交付包独立核验）+ ① 浏览器 B-09（下载文件完整性基线核验）+ ② Agent A-09（技能目录整树版本快照与回滚）+ ③ 融合 F-09（Studio 本地执行回执脱敏审核包）+ ④ 自动化 W-10（待跑队列暂停/恢复与取消等待者）+ ⑤ VideoPro V-10（工程素材自包含收集包 `.dtlpack`）+ ⑥ ImagePro I-09（`.desimage` 多代备份历史与指定恢复）+ ⑦ 办公 O-11（源版本冲突保护全写入口覆盖）**。
 > **参考文档定位**：`docs/ROADMAP-BACKLOG.md`、v0.9.37 规划稿 §13.3、`docs/ANALYSIS-*-2026-12-16.md`、`docs/OPERATIONS-*.md`、`docs/SIGNING.md` 仅作**取项与方向辅助参考**，不是事实结论或固定范围；所有现状按 2026-12-18 当前 `main` 源码复核（见 §13），分析报告原文不改写、后续只在报告末追加结论链接；未取合理候选保留在 `ROADMAP-BACKLOG.md`。
 > **范围守卫**：不新增同步域（全部为本机文件/本机偏好/本机队列，不碰同步模型与后端白名单）；不新增 Agent 工具名（`toolDefs` 保持 351，不改 `agent-eval` 用例数）；不新增 Rust 提取器（⑬ desire-tools 本版无，保留 `scripts/check-rust.sh`）；不重写 Agent 回合、DB/队列引擎、WebKit/Office/VideoPro/ImagePro 底层引擎；不触碰 `/Applications/Desire.app`、不重开 App Sandbox、不要求前台/系统授权/守屏；不做真实平台 L3/L4、不登录真实账号、不自动发布/回复/私信；不伪造“已验证”或“无缺失”。
@@ -913,3 +913,37 @@ History (3)
   - **I-09**：`ImageProjectSaveCore.swift:6,56-82`（固定 `.bak`）；`ImageProjectPackageService.swift:175-216,227-330`（单份备份轮换/recover）；`ImageProjectAuditSheet.swift:89-112`（仅单份备份 UI）；`AutomationServer.swift:581,1522-1528`（recover 仅 path/confirm）。
   - **O-11**：`DocxRevisionPanel.swift:196-270`（writeBackup+direct patcher，无 snapshot）；`PPTXCropSheet.swift:109-140`（crop inPlace:true，无 snapshot）；`PresentationViewerView.swift:471-489`（deleteComment inPlace:true，无 snapshot）；`OfficeSourceVersionIO.swift:128-186`（已有 snapshot）；已覆盖入口仅 `DocxParagraphEditorView.swift:29,131-145,363-420`、`PresentationTextEditorSheet.swift:20,57-72,252-360`、`PPTXCommentSheet.swift:18,90-104,109-190`。
 - **本规划稿只新增 `docs/ROADMAP-0.9.38-PLAN.md` 并更新 `docs/ROADMAP.md`/`docs/ROADMAP-BACKLOG.md`/`docs/README.md` 的规划状态；未改产品代码、未构建、未跑测试、未发版、未推送。下一步等用户确认范围或说「按默认开始」。**
+
+---
+
+## 14. 实施与验证记录（2026-12-18，按默认 D1–D11 完成，待发版）
+
+> **状态**：八项全部实施并完成本地定向验证；分支 `feat/v0.9.38`（基线 `main` `6a7dc7be`，规划提交 `44bcf1c7`）。未合并 main、未推送、未跑给用户的 release 闸门、未发版；等用户明确说「发」后按 D11 切 `DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`（Apple Development，Team `F8JZTX6J52`）并完成 37→38 回放与闸门。
+
+### 14.1 逐项提交与实际检查
+
+| 条目 | 提交 | 主要落点 | 新定向 E2E（实际通过/总数） |
+|---|---|---|---|
+| P-10 | `f5e189e0` | `PromotionReportPackVerifyCore/Service/Sheet`、`PromotionReportArchiveSheet`、`/promotion/reports/verify-pack`、`promotionreportverify` 快照 | `promotion-report-pack-verify` **14/14** |
+| B-09 | `154fb7c0` | `DownloadVerificationCore/Service/Sheet`、`HistoryItem.sha256` Optional、`/downloads/verify`、`downloadverify` 快照 | `download-integrity` **14/14** |
+| A-09 | `2eaf3def` | `SkillTreeHistoryCore`、`SkillHistoryStore` 整树版本/diff/原子恢复、`/skills/versions*`、`skillhistory` 快照 | `skill-tree-history` **18/18** |
+| F-09 | `a86bea0e` | `DPPStudioReceiptExportCore/Service`、审核包导出按钮/Sheet、`/dpp/studio/executions/export`、`dppstudioreceiptexport` 快照 | `dpp-studio-receipt-export` **12/12** |
+| W-10 | `4565b237` | `ResidentQueueControlCore` 启动闸门、`jobs.residentQueuePaused`、`waitForSlot(queueID:)` 等待者取消、`/resident/queue/pause`、`residentqueuepaused` 快照 | `resident-queue-pause` **8/8** |
+| V-10 | `b53f0885` | `VideoProjectPackCore/Service`、`.dtlpack` 收集/校验/打开映射、`/video/project/pack|verify|open`、`videoprojectpack` 快照 | `video-project-pack` **20/20** |
+| I-09 | `e0acf409` | `ImageProjectBackupHistoryCore`、`ImageProjectPackageService` 3 代历史轮换/列出/指定恢复、`/image/project/backups`、`imageprojecthistory` 快照 | `image-project-history` **15/15** |
+| O-11 | `e07f3519` | `DocxRevisionPanel`、`PPTXCropSheet`、`PresentationViewerView` 接入 `OfficeSourceSnapshot`/冲突 Sheet/另存副本；桥 `expectedSha256`；复用 `officeconflict` 快照 | `office-conflict-coverage` **11/11** |
+
+### 14.2 验证数字（本地封闭实例）
+
+- **Harness / 静态门**：`bash tests/run.sh` **8617/0**（本地化 **9184** 键三语齐全；What's New **44** 条最新 **0.9.38**；conventions/routes/capture-actions/targeted 等静态门全过）。
+- **新定向 E2E**：见 §14.1（全部通过；影子/临时文件均只在封闭 `dataDir` 内，测试后清理）。
+- **相关回归**（实际运行并记录）：`promotion-report-snapshot` 16/16、`promotion-metrics-provenance` 14/14、`promotion-readiness` 26/26；`download-tab-switch` 8/8、`download-recovery` 14/14、`download-resume` 8/8、`download-queue` 8/8；`skill-history` 通过、`skill-import-preflight` 17/17；`dpp-studio-receipt-history` 12/12；`resident-queue-control` 14/14、`resident-queue-takeover` 12/12、`resident` 13/13、`task-triggers` 31/31（另有 3 项因锁屏环境跳过，非产品失败）；`video-delivery-verify` 14/14、`video-channel-export` 17/17；`image-project-save` 16/16、`image-project-collect` 17/17；`office-source-conflict` 17/17、`pptx-image-crop` 18/18、`docx-revisions` 12/12、`pptx-comments` 14/14。
+- **构建**：完整 Debug 构建通过（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug CODE_SIGNING_ALLOWED=NO build` → `BUILD SUCCEEDED`，日志无 Swift 编译警告）。本机 `xcode-select` 指向 CLT，且本地调试构建关闭签名以避免钥匙串授权弹窗；Release/签名/闸门未在实施阶段执行。
+
+### 14.3 实施口径与偏差
+
+- **A-09**：`tests/skill-history-e2e.py` 对目录技能的旧断言随整树版本语义更新（单文本 diff 断言改为树版本 + 文件变更断言）；旧 `.md` 历史仍可读可恢复，只写 `SKILL.md`。
+- **O-11**：`PresentationViewerView.replaceImage` 按 D8 仍是输出新文件、不在本项强制范围；三个面板/查看器共用既有 `OfficeSourceConflictSheet` 与 `OfficeSourceSnapshot`，未新增重复冲突 UI；快照复用既有 `officeconflict`，未新造夹具。
+- **实际检查数 vs 规划目标**：部分新 E2E 实际断言数低于 §10.1 规划预估（P-10 14、W-10 8、I-09 15、O-11 11），但覆盖矩阵要求的场景并通过；设计稿保留原预估、以本节实际数字为准。
+- **过程修正**：`tests/run.sh` 在拆分提交时一度丢失可执行位，已在逐项提交重建时恢复为 `100755`；`AutomationServer.swift` 的 `/panel/snapshot` 快照名文档行在收口提交补齐；P-10 的 `Verify Pack…` 与 `Verify Pack` 本地化符号冲突改为 `Choose Pack Folder` 面板标题后消除。
+- **未做/待用户「发」**：未推送 `feat/v0.9.38`、未合并 main、未跑 `release-gates.sh` / `release.sh`、未做真实 37→38 回放与 Apple 签名发布；保留候选与不做项见 §12.3，后续按需纳入。

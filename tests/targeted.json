@@ -2563,6 +2563,18 @@
         }
       ]
     },
+    "task-run-archive": {
+      "what": "定时任务运行历史导出与保留清理（v0.9.40 W-12）：默认元数据/内容脱敏截断/输出冲突、清理预览/确认/queued 与最新保护/不改任务、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/task-run-archive-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
     "pdf-visual-compare": {
       "what": "PDF 视觉对比（v0.9.28 ⑦-1）：渲染页像素差异 changed/added/removed/boxes、textless、105 页 skipped、visual=false/true 字段、加密拒绝、pdfcompare 快照",
       "checks": [

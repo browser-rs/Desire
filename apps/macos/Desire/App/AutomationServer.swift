@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1134,6 +1134,9 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/dependencies", "Set a task's dependency list (all must succeed in the cycle before it fires; max 5; no cycles)", params: ["name:string", "dependsOn:[string]"], example: #"-d '{"name":"report","dependsOn":["fetchA","fetchB"]}'"#)
         ep("POST", "/agent/tasks/runs/seed", "Append a run record for a task (E2E/debug: drive dependency verdicts without delivering)", params: ["name:string", "success?:bool", "status?:string", "output?:string", "error?:string", "prompt?:string", "context?:string", "origin?:string", "at?:ISO-8601"], example: #"-d '{"name":"fetchA","success":true,"output":"ok"}'"#)
         ep("GET", "/agent/tasks/runs", "Task run history 2.0 (v0.9.25 ④-1): newest first, with failure category, prompt/context/origin", params: ["name?:string", "limit?:int (max 100)"], example: "…/agent/tasks/runs?name=nightly")
+        ep("POST", "/agent/tasks/runs/export", "Export retained task run history as JSON schema desire-task-runs/1 (v0.9.40 W-12): metadata only by default, optional redacted/truncated prompts/outputs via includeContent; refuses existing output unless overwrite=true", params: ["path:string", "name?:string", "status?:string", "from?:ISO-8601", "to?:ISO-8601", "includeContent?:bool (default false)", "overwrite?:bool (default false)"], example: #"-d '{"path":"/tmp/runs.json"}'"#)
+        ep("POST", "/agent/tasks/runs/cleanup/preview", "Read-only preview of eligible terminal task run records older than N days (v0.9.40 W-12): keeps latest per task; never deletes active/queued/current runs or changes task settings", params: ["name?:string", "olderThanDays?:int (1-3650)", "status?:string", "keepLatestPerTask?:int (1-10 default 1)"], example: #"-d '{"olderThanDays":90,"keepLatestPerTask":1}'"#)
+        ep("POST", "/agent/tasks/runs/cleanup", "Remove eligible terminal task run records from history (v0.9.40 W-12; requires confirm=true); only touches agent-task-runs, keeps latest per task, never changes task definitions/schedules/budgets", params: ["name?:string", "olderThanDays?:int (1-3650)", "status?:string", "keepLatestPerTask?:int (1-10)", "confirm:true"], example: #"-d '{\"olderThanDays\":90,\"confirm\":true}'"#)
         ep("POST", "/agent/tasks/rerun", "Replay a historical run by id using its saved prompt/context (new RunRecord origin=rerun; task must exist and not be running; 60s cooldown; v0.9.25 ④-1)", params: ["runId:string"], example: #"-d '{"runId":"<uuid>"}'"#)
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
         ep("GET", "/agent/crew", "Tab Crew status (per-subtask progress + reports)", example: "…/agent/crew")
@@ -8191,6 +8194,12 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "name": name,
                                       "dependsOn": AgentScheduler.shared.dependencies(of: name),
                                       "result": result])
+            case ("POST", "/agent/tasks/runs/export"):
+                return try Self.json(Self.taskRunExportPayload(body))
+            case ("POST", "/agent/tasks/runs/cleanup/preview"):
+                return try Self.json(Self.taskRunCleanupPreviewPayload(body))
+            case ("POST", "/agent/tasks/runs/cleanup"):
+                return try Self.json(Self.taskRunCleanupPayload(body))
             case ("POST", "/agent/tasks/runs/seed"):
                 // E2E/调试（v0.9.23 ④-2）：追加一条运行记录驱动 DAG 判定（不投递）。
                 guard let name = Self.string(body, "name"), !name.isEmpty else {
@@ -12850,6 +12859,32 @@ case ("GET", "/state"):
         if name == "agenttasks" {
             // 值守周视图（v0.8.83 批 4）：宽/窄两档各拍一张，确认 7 天网格不挤坏。
             return try await agentTasksSnapshot(width: width ?? 420, height: height ?? 900)
+        }
+        if name == "taskrunarchive" {
+            // 运行历史导出与清理（v0.9.40 W-12）：固定清理预览夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(600, width ?? 680), height: max(420, height ?? 560))
+            let host = NSHostingView(
+                rootView: AnyView(TaskRunArchiveFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_taskrunarchive_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "skillpatch" {
             // 技能修正建议条（v0.8.76 批 4）：用收件箱里现成的补丁卡离屏直拍。

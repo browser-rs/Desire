@@ -823,6 +823,18 @@ final class AgentScheduler: ObservableObject {
         DiskStore.save(runs, key: Self.runsKey)
     }
 
+    /// 清理指定的运行历史记录（v0.9.40 W-12）：只移除 runs 并落盘一次，
+    /// 不触碰任务定义/调度/预算/链配置；调用方须先完成策略校验与确认。
+    @discardableResult
+    func removeRunRecords(ids: Set<UUID>) -> Int {
+        guard !ids.isEmpty else { return 0 }
+        let before = runs.count
+        runs.removeAll { ids.contains($0.id) }
+        let removed = before - runs.count
+        if removed > 0 { saveRuns() }
+        return removed
+    }
+
     /// 日预算跳过（v0.9.1 件 2）：记一条 skipped run、更新任务行，并在当天
     /// 第一次跳过时发一条 routine 通知（次日自然恢复；不重试）。
     private func skipForDailyBudget(task: ScheduledTask, runID: UUID, attempts: Int,

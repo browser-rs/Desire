@@ -40414,6 +40414,162 @@ func testDPPAdapterHistoryDiffCore() {
 }
 testDPPAdapterHistoryDiffCore()
 
+// ---------- 定时任务运行历史导出与保留清理（v0.9.40 W-12） ----------
+
+func testTaskRunArchiveCore() {
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    func run(_ id: String = "r", task: String = "nightly",
+             fired: Date, finished: Date? = nil, status: String = "success",
+             success: Bool? = true, error: String? = nil, prompt: String? = nil,
+             output: String? = nil, context: String? = nil,
+             attempts: Int = 1) -> TaskRunArchiveCore.RunSnapshot {
+        TaskRunArchiveCore.RunSnapshot(
+            id: id, taskName: task, firedAt: fired,
+            finishedAt: finished ?? fired, status: status, success: success,
+            error: error, attempts: attempts, prompt: prompt, output: output,
+            context: context)
+    }
+    let secretPrompt = "do work sk-abcdefghijklmnopqrstuvwxyz"
+    let longOutput = String(repeating: "x", count: 4500)
+    let longError = String(repeating: "e", count: 520)
+    let runs = [
+        run("new", task: "nightly", fired: base, status: "success",
+            prompt: "prompt-new", output: "out-new", context: "ctx-new"),
+        run("fail", task: "nightly", fired: base.addingTimeInterval(-100),
+            status: "failed", success: false, error: "boom sk-abcdefghijklmnopqrstuvwxyz",
+            prompt: secretPrompt, output: longOutput, context: "ctx-fail"),
+        run("old", task: "other", fired: base.addingTimeInterval(-200),
+            status: "missed", success: nil, error: longError),
+        run("queued", task: "nightly", fired: base.addingTimeInterval(-300),
+            status: "queued", success: nil),
+    ]
+    let byName = TaskRunArchiveCore.filterRuns(
+        runs, filter: .init(taskName: "NIGHTLY"))
+    check("W-12 core：按任务名大小写不敏感过滤",
+          byName.map(\.id) == ["new", "fail", "queued"])
+    let byStatus = TaskRunArchiveCore.filterRuns(
+        runs, filter: .init(status: "FAILED"))
+    check("W-12 core：按状态过滤", byStatus.map(\.id) == ["fail"])
+    let byDate = TaskRunArchiveCore.filterRuns(
+        runs, filter: .init(from: base.addingTimeInterval(-150),
+                            to: base.addingTimeInterval(-50)))
+    check("W-12 core：按时间范围过滤（含边界）", byDate.map(\.id) == ["fail"])
+    let limited = TaskRunArchiveCore.filterRuns(runs, filter: .init(limit: 2))
+    check("W-12 core：limit 截断", limited.map(\.id) == ["new", "fail"])
+
+    let defaultFile = TaskRunArchiveCore.makeExportFile(
+        runs: runs, filter: .init(taskName: "nightly"), now: base)
+    guard let defaultFile else {
+        check("W-12 core：默认导出生成文件", false)
+        return
+    }
+    check("W-12 core：默认仅元数据，prompt/context/output 缺失",
+          defaultFile.schema == "desire-task-runs/1"
+            && defaultFile.includeContent == false
+            && defaultFile.count == 3
+            && defaultFile.runs.allSatisfy { $0.prompt == nil && $0.context == nil && $0.output == nil })
+    let encodedDefault = String(data: TaskRunArchiveCore.encodeExportFile(defaultFile) ?? Data(), encoding: .utf8) ?? ""
+    check("W-12 core：默认 JSON 不含内容原文/键",
+          !encodedDefault.contains("prompt-new") && !encodedDefault.contains("out-new")
+            && !encodedDefault.contains("ctx-new") && !encodedDefault.contains("SECRET"))
+    let failRun = defaultFile.runs.first { $0.id == "fail" }
+    check("W-12 core：error 脱敏且长文本截断",
+          failRun?.error?.contains("[redacted]") == true
+            && failRun?.error?.contains("sk-abcdefghijklmnop") == false)
+    let oldFile = TaskRunArchiveCore.makeExportFile(
+        runs: runs, filter: .init(status: "missed"), now: base)
+    check("W-12 core：error 超过 500 字符截断",
+          oldFile?.runs.first?.error?.hasSuffix("…") == true
+            && (oldFile?.runs.first?.error?.count ?? 0) == 501)
+    let contentFile = TaskRunArchiveCore.makeExportFile(
+        runs: runs, filter: .init(taskName: "nightly", includeContent: true), now: base)
+    let contentFail = contentFile?.runs.first { $0.id == "fail" }
+    check("W-12 core：includeContent 脱敏密钥",
+          contentFile?.includeContent == true
+            && contentFail?.prompt?.contains("[redacted]") == true
+            && contentFail?.prompt?.contains("sk-abcdefghijklmnop") == false)
+    check("W-12 core：includeContent 长输出截断并标 contentTruncated",
+          contentFail?.output?.hasSuffix("…") == true
+            && (contentFail?.output?.count ?? 0) == 4001
+            && contentFail?.contentTruncated == true
+            && contentFail?.context == "ctx-fail")
+    check("W-12 core：无匹配返回 nil",
+          TaskRunArchiveCore.makeExportFile(
+            runs: runs, filter: .init(taskName: "missing"), now: base) == nil)
+
+    func cleanupFailure(_ result: Result<TaskRunArchiveCore.CleanupPlan, TaskRunArchiveCore.CleanupError>) -> String? {
+        if case .failure(let error) = result { return error.rawValue }
+        return nil
+    }
+    check("W-12 core：空策略 → empty-policy",
+          cleanupFailure(TaskRunArchiveCore.cleanupPlan(runs, policy: .init(), now: base)) == "empty-policy")
+    check("W-12 core：keepLatest 0/11 → invalid-input",
+          cleanupFailure(TaskRunArchiveCore.cleanupPlan(runs, policy: .init(olderThanDays: 7, keepLatestPerTask: 0), now: base)) == "invalid-input"
+            && cleanupFailure(TaskRunArchiveCore.cleanupPlan(runs, policy: .init(olderThanDays: 7, keepLatestPerTask: 11), now: base)) == "invalid-input")
+    check("W-12 core：olderThanDays 0 → invalid-input",
+          cleanupFailure(TaskRunArchiveCore.cleanupPlan(runs, policy: .init(olderThanDays: 0), now: base)) == "invalid-input")
+
+    let oldSuccess = run("a", task: "taskA", fired: base.addingTimeInterval(-120 * 86400),
+                         status: "success")
+    let oldFailed = run("b", task: "taskA", fired: base.addingTimeInterval(-110 * 86400),
+                        status: "failed", success: false)
+    let recent = run("c", task: "taskA", fired: base.addingTimeInterval(-5 * 86400),
+                     status: "success")
+    let queuedOld = run("d", task: "taskA", fired: base.addingTimeInterval(-120 * 86400),
+                        status: "queued", success: nil)
+    let unfinished = run("e", task: "taskA", fired: base.addingTimeInterval(-120 * 86400),
+                         finished: nil, status: "success")
+    let noFinished = TaskRunArchiveCore.RunSnapshot(
+        id: "e2", taskName: "taskA", firedAt: base.addingTimeInterval(-120 * 86400),
+        finishedAt: nil, status: "success", success: true, error: nil, attempts: 1)
+    let otherTask = run("f", task: "taskB", fired: base.addingTimeInterval(-120 * 86400),
+                        status: "success")
+    let cleanupRuns = [oldSuccess, oldFailed, recent, queuedOld, noFinished, otherTask]
+    _ = unfinished
+    guard case .success(let plan) = TaskRunArchiveCore.cleanupPlan(
+        cleanupRuns, policy: .init(taskName: "taskA", olderThanDays: 90,
+                                   keepLatestPerTask: 1), now: base) else {
+        check("W-12 core：清理计划生成", false)
+        return
+    }
+    check("W-12 core：仅删除终态已结束且保留最新 1 条",
+          plan.removed.map(\.id) == ["a"] && plan.removedCount == 1
+            && plan.keptLatestCount == 1)
+    check("W-12 core：queued/未结束/近期/其他任务受保护",
+          plan.protectedCount == 4 && plan.remainingCount == 5
+            && !plan.removed.contains { ["b", "c", "d", "e2", "f"].contains($0.id) })
+    guard case .success(let byStatusPlan) = TaskRunArchiveCore.cleanupPlan(
+        cleanupRuns, policy: .init(taskName: "taskA", status: "failed",
+                                   olderThanDays: 90, keepLatestPerTask: 1), now: base) else {
+        check("W-12 core：状态过滤清理计划", false)
+        return
+    }
+    check("W-12 core：状态过滤后候选仅 failed 且被最新保护",
+          byStatusPlan.removedCount == 0 && byStatusPlan.keptLatestCount == 1)
+    guard case .success(let allPlan) = TaskRunArchiveCore.cleanupPlan(
+        cleanupRuns, policy: .init(olderThanDays: 90, keepLatestPerTask: 1), now: base) else {
+        check("W-12 core：全任务清理计划", false)
+        return
+    }
+    check("W-12 core：全任务清理每任务保留最新一条",
+          allPlan.removed.map(\.id) == ["a"])
+    check("W-12 core：remainingRuns 按 id 移除",
+          TaskRunArchiveCore.remainingRuns(cleanupRuns, removing: ["a"]).count == 5
+            && TaskRunArchiveCore.remainingRuns(cleanupRuns, removing: ["a"]).first?.id == "b")
+    check("W-12 core：terminalStatuses 不含 queued/skipped",
+          !TaskRunArchiveCore.terminalStatuses.contains("queued")
+            && !TaskRunArchiveCore.terminalStatuses.contains("skipped"))
+    // 禁止空策略外，ensure olderThanDays 过滤生效（10 天前 vs 90 天）
+    guard case .success(let shortPlan) = TaskRunArchiveCore.cleanupPlan(
+        cleanupRuns, policy: .init(taskName: "taskA", olderThanDays: 10), now: base) else {
+        check("W-12 core：短龄阈值计划", false)
+        return
+    }
+    check("W-12 core：olderThanDays=10 保护近期并保护最新",
+          shortPlan.keptLatestCount == 1 && shortPlan.removedCount == 1)
+}
+testTaskRunArchiveCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

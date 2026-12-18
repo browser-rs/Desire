@@ -1460,6 +1460,8 @@ private struct AgentTaskRunsSheet: View {
     @State private var replayTarget: AgentScheduler.RunRecord?
     @State private var note: String?
     @State private var tracePresentation: RunTraceSheet.Presentation?
+    @State private var showExportSheet = false
+    @State private var showCleanupSheet = false
 
     private var runs: [AgentScheduler.RunRecord] {
         store.runs.filter { $0.taskName == task.name }.prefix(20).map { $0 }
@@ -1494,6 +1496,17 @@ private struct AgentTaskRunsSheet: View {
                     }
                 }
             }
+            HStack(spacing: 8) {
+                Button(String(localized: "Export History…")) { showExportSheet = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("task.runs.export")
+                Button(String(localized: "Clean Up…")) { showCleanupSheet = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("task.runs.cleanup")
+                Spacer()
+            }
         }
         .padding(16)
         .frame(width: 560, height: 500)
@@ -1519,6 +1532,12 @@ private struct AgentTaskRunsSheet: View {
         }
         .sheet(item: $tracePresentation) { presentation in
             RunTraceSheet(presentation: presentation)
+        }
+        .sheet(isPresented: $showExportSheet) {
+            TaskRunExportSheet(taskName: task.name)
+        }
+        .sheet(isPresented: $showCleanupSheet) {
+            TaskRunCleanupSheet(defaultTaskName: task.name)
         }
         .accessibilityIdentifier("task.runs.sheet")
     }

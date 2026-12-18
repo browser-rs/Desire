@@ -372,6 +372,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SkillHistoryCore.swift
   apps/macos/Desire/Features/Agent/SkillTreeHistoryCore.swift
   apps/macos/Desire/Features/Agent/TaskRunHistoryCore.swift
+  apps/macos/Desire/Features/Agent/TaskRunArchiveCore.swift
   apps/macos/Desire/Features/Browsing/PageEditLedgerCore.swift
   apps/macos/Desire/Features/Browsing/CrashRecoveryCore.swift
   apps/macos/Desire/Features/Browsing/ClearOnQuitCore.swift

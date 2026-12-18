@@ -3723,6 +3723,18 @@
           "timeout": 240
         }
       ]
+    },
+    "dpp-studio-receipt-export": {
+      "what": "Studio 回执脱敏审核包：真实成功/阻断回执导出 JSON/MD/manifest、白名单/无哨兵、字节/SHA 回读、output-exists/history-empty、不改历史、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-studio-receipt-export-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

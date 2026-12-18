@@ -9,6 +9,7 @@ struct DPPStudioReceiptHistorySheet: View {
     @State private var selectedID: UUID?
     @State private var confirmClear = false
     @State private var message: String?
+    @State private var exporting = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -27,6 +28,11 @@ struct DPPStudioReceiptHistorySheet: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(store.receipts.isEmpty)
+                Button(String(localized: "Export Audit Pack…")) { exportAuditPack() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(store.receipts.isEmpty || exporting)
+                    .accessibilityIdentifier("dppstudio.receipts.export")
                 Button(String(localized: "Clear History…")) { confirmClear = true }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -170,6 +176,27 @@ struct DPPStudioReceiptHistorySheet: View {
             }
         } else {
             EmptyView()
+        }
+    }
+
+    private func exportAuditPack() {
+        guard !exporting else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "Export Here")
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        exporting = true
+        let result = DPPStudioReceiptExportService.export(directory: directory.path)
+        exporting = false
+        if result["ok"] as? Bool == true {
+            let path = result["folderPath"] as? String ?? directory.path
+            let count = result["receiptCount"] as? Int ?? 0
+            message = String(localized: "Exported \(count) receipt(s) to \(path)")
+        } else {
+            message = (result["message"] as? String) ?? (result["error"] as? String)
+                ?? String(localized: "Could not export receipt pack")
         }
     }
 

@@ -1343,6 +1343,7 @@ final class AutomationServer {
         ep("POST", "/dpp/studio/action-execute", "Execute one approved Studio local action with a one-time ticket; revalidates host/URL/planHash/unique visible targets, never stores values, stops on page change, records receipt/ledger", params: ["ticketID:uuid"], example: #"-d '{"ticketID":"<uuid>"}'"#)
         ep("GET", "/dpp/studio/executions", "Read-only local Studio execution receipt history (bounded 50; sanitized URL/selectors; never stores fill/select values; not synced)", params: ["limit?:int"], example: "…/dpp/studio/executions?limit=20")
         ep("POST", "/dpp/studio/executions/clear", "Clear local Studio execution receipt history (requires confirm=true); does not affect pages/jobs", params: ["confirm:bool"], example: #"-d '{"confirm":true}'"#)
+        ep("POST", "/dpp/studio/executions/export", "Export sanitized local Studio execution receipts (<=50; never fill/select values, platformVerified=false) as receipts.json/receipts.md/manifest.json into a new folder under directory", params: ["directory:string"], example: #"-d '{"directory":"/tmp/out"}'"#)
         ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution; optional sha256 checksum, same-name changes need confirmUpdate=true, new URL installs start disabled)", params: ["url:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/toggle", "Enable/disable an adapter by name", params: ["name:string", "enabled:bool"], example: #"-d '{"name":"juejin","enabled":false}'"#)
         ep("POST", "/dpp/adapters/remove", "Delete an adapter package", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
@@ -3454,6 +3455,12 @@ case ("GET", "/state"):
                 }
                 let cleared = DPPStudioReceiptHistoryStore.shared.clear()
                 return try Self.json(["ok": cleared, "cleared": cleared])
+            case ("POST", "/dpp/studio/executions/export"):
+                guard let directory = Self.string(body, "directory"), !directory.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(DPPStudioReceiptExportService.export(directory: directory))
             case ("POST", "/dpp/studio/action-execute"):
                 return try Self.json(await DPPStudioExecutionService.bridgeExecute(body))
             case ("POST", "/dpp/adapters/import"):
@@ -13864,6 +13871,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_residentqueue_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "dppstudioreceiptexport" {
+            // Studio 回执脱敏审核包（v0.9.38 F-09）：固定导出结果夹具离屏直拍。
+            let size = NSSize(width: max(540, width ?? 640), height: max(340, height ?? 420))
+            let host = NSHostingView(
+                rootView: AnyView(DPPStudioReceiptExportFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppstudioreceiptexport_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

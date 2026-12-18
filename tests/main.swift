@@ -38667,6 +38667,79 @@ do {
           pruned.count == 2 && Set(pruned) == Set(["v0", "v1"]))
 }
 
+// ---------- Studio 回执脱敏审核包（v0.9.38 F-09） ----------
+
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let okReceipt = DPPStudioReceiptHistoryCore.StoredReceipt(
+        actionName: "opsRefresh", host: "example.com",
+        pagePath: "https://example.com/compose?q=secret#frag",
+        planHash: "a1b2c3d4e5f6", ticketID: UUID(uuidString: "99999999-9999-4999-8999-999999999991"),
+        startedAt: now.addingTimeInterval(-10), finishedAt: now,
+        ok: true, code: nil, postcondition: "verified",
+        steps: [.init(index: 1, op: "fill", selector: "#title", status: "ok", code: nil)],
+        stepCount: 1, okSteps: 1, failedSteps: 0)
+    let blocked = DPPStudioReceiptHistoryCore.StoredReceipt(
+        actionName: "opsClick", host: "example.com",
+        pagePath: "https://example.com/compose", planHash: "b2c3d4e5f6a1",
+        ticketID: nil, startedAt: now, finishedAt: now,
+        ok: false, code: "target-disabled", postcondition: "not-run",
+        steps: [.init(index: 1, op: "click", selector: "#refresh", status: "failed", code: "target-disabled")],
+        stepCount: 1, okSteps: 0, failedSteps: 1)
+    guard let generated = DPPStudioReceiptExportCore.generate(
+        receipts: [okReceipt, blocked], exportedAt: now) else {
+        check("F-09 core：generate 应成功", false)
+        exit(1)
+    }
+    let jsonObj = (try? JSONSerialization.jsonObject(with: generated.receiptsJSON)) as? [String: Any]
+    let receipts = jsonObj?["receipts"] as? [[String: Any]] ?? []
+    let allowedTop: Set<String> = ["id", "actionName", "host", "pagePath", "planHash",
+                                   "startedAt", "finishedAt", "ok", "postcondition",
+                                   "stepCount", "okSteps", "failedSteps", "platformVerified",
+                                   "ticketID", "code", "steps"]
+    let allowedStep: Set<String> = ["index", "op", "selector", "status", "code"]
+    let topKeys = Set(receipts.flatMap { $0.keys })
+    let stepKeys = Set(receipts.flatMap { ($0["steps"] as? [[String: Any]] ?? []).flatMap { $0.keys } })
+    check("F-09 core：回执 JSON 仅白名单键且无值字段",
+          generated.receiptCount == 2 && jsonObj?["schema"] as? String == "dpp-studio-receipts-export/1"
+            && jsonObj?["count"] as? Int == 2
+            && jsonObj?["platformVerified"] as? Bool == false
+            && receipts.count == 2 && topKeys.isSubset(of: allowedTop)
+            && stepKeys.isSubset(of: allowedStep)
+            && !stepKeys.contains("value") && !stepKeys.contains("fillValue")
+            && !generated.receiptsJSON.base64EncodedString().isEmpty)
+    let md = String(data: generated.receiptsMarkdown, encoding: .utf8) ?? ""
+    check("F-09 core：Markdown 含表头/回执/步骤/平台未验证声明且转义",
+          md.contains("opsRefresh") && md.contains("#title") && md.contains("target-disabled")
+            && md.contains("platformVerified: false")
+            && md.contains("https://example.com/compose?q=secret#frag"))
+    let manifestObj = (try? JSONSerialization.jsonObject(with: generated.manifest)) as? [String: Any]
+    let files = manifestObj?["files"] as? [[String: Any]] ?? []
+    let fileMap = Dictionary(uniqueKeysWithValues: files.compactMap { row -> (String, [String: Any])? in
+        guard let path = row["path"] as? String else { return nil }
+        return (path, row)
+    })
+    check("F-09 core：manifest schema/count/files 字节与 SHA-256 一致",
+          manifestObj?["schema"] as? String == "dpp-studio-receipts-pack/1"
+            && manifestObj?["count"] as? Int == 2
+            && manifestObj?["platformVerified"] as? Bool == false
+            && fileMap["receipts.json"]?["bytes"] as? Int == generated.receiptsJSON.count
+            && fileMap["receipts.md"]?["bytes"] as? Int == generated.receiptsMarkdown.count
+            && fileMap["receipts.json"]?["sha256"] as? String == DPPStudioReceiptExportCore.sha256Hex(generated.receiptsJSON)
+            && fileMap["receipts.md"]?["sha256"] as? String == DPPStudioReceiptExportCore.sha256Hex(generated.receiptsMarkdown))
+    check("F-09 core：空历史不生成导出包",
+          DPPStudioReceiptExportCore.generate(receipts: []) == nil)
+    let many = (0..<60).map { i in
+        DPPStudioReceiptHistoryCore.StoredReceipt(
+            actionName: "a\(i)", host: "example.com", pagePath: "/p",
+            planHash: "h", ticketID: nil, startedAt: now, finishedAt: now,
+            ok: true, code: nil, postcondition: "not-configured",
+            steps: [], stepCount: 0, okSteps: 0, failedSteps: 0)
+    }
+    let packed = DPPStudioReceiptExportCore.generate(receipts: many, exportedAt: now)
+    check("F-09 core：最多导出 50 条回执", packed?.receiptCount == 50)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

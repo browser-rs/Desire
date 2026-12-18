@@ -3892,6 +3892,18 @@
         }
       ]
     },
+    "dpp-adapter-history-diff": {
+      "what": "DPP 适配包历史差异与回滚预检（v0.9.40 F-11）：当前↔历史/历史↔历史差异、hosts/prefixes/actions/download/risk flags、错误码、只读不变与快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-history-diff-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
     "resident-queue-order": {
       "what": "待跑队列手动排序（v0.9.39 W-11）：simulate 条目 top/up/down/bottom、priority 0..N-1、非法方向/不存在、claim/running 拒绝、重启顺序持久化与离屏快照",
       "checks": [

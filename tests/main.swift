@@ -40278,6 +40278,142 @@ func testMCPToolInventoryCore() {
 }
 testMCPToolInventoryCore()
 
+// ---------- DPP 适配包历史差异与回滚预检（v0.9.40 F-11） ----------
+
+func testDPPAdapterHistoryDiffCore() {
+    func makeAdapter(name: String = "Demo", version: Int = 1, opsVersion: Int = 1,
+                     notes: String = "old", hostList: [String] = ["a.com"],
+                     prefixes: [String] = ["/entry/"], ignoreList: [String] = [".ad"],
+                     profile: String = "ops", viewNames: [String] = ["postList", "oldView"],
+                     actionNames: [String: String] = ["like": "like old", "oldAction": "old"],
+                     sourceURL: String? = "https://example.com/a?token=SECRET") -> DPPAdapter {
+        var views: [String: Any] = [:]
+        for view in viewNames {
+            views[view] = ["item": view == "postList" ? ".postNew" : ".post",
+                           "fields": ["title": ".title"]]
+        }
+        let actions: [[String: Any]] = actionNames.keys.sorted().map {
+            ["name": $0, "description": actionNames[$0] ?? ""]
+        }
+        var body: [String: Any] = [
+            "profile": profile,
+            "views": views,
+            "actions": actions,
+            "ignore": ignoreList,
+        ]
+        body["signals"] = ["ready": ".ready"]
+        var dict: [String: Any] = [
+            "format": "desire/adapter-1",
+            "name": name,
+            "hosts": hostList,
+            "pathPrefixes": prefixes,
+            "protocolBody": body,
+            "notes": notes,
+            "opsVersion": opsVersion,
+            "version": version,
+            "download": ["detail": opsVersion == 1 ? "regex:a" : "regex:b"],
+        ]
+        if let sourceURL { dict["sourceURL"] = sourceURL }
+        let data = try! JSONSerialization.data(withJSONObject: dict)
+        return DPPAdapter.decode(data).adapter!
+    }
+
+    let base = makeAdapter()
+    let target = makeAdapter(
+        version: 2, opsVersion: 2, notes: "new",
+        hostList: ["a.com", "b.com"], prefixes: [],
+        ignoreList: [], profile: "ops2",
+        viewNames: ["postList", "newView"],
+        actionNames: ["like": "like new", "follow": "follow user"],
+        sourceURL: "https://example.com/b?token=SECRET")
+
+    let report = DPPAdapterHistoryDiffCore.diff(
+        base: base, baseKey: "current", baseLabel: "Current",
+        target: target, targetID: "backup-20261218-154000-1234abcd",
+        targetLabel: "backup-20261218-154000-1234abcd")
+    check("F-11 core：报告头部 label/version 字段",
+          report.adapterName == "Demo" && report.base == "current"
+            && report.baseLabel == "Current" && report.baseVersion == 1
+            && report.targetVersion == 2
+            && report.targetID == "backup-20261218-154000-1234abcd")
+    let metadataFields = Set(report.metadata.map(\.field))
+    check("F-11 core：metadata 比较 version/opsVersion/notes",
+          metadataFields.contains("version") && metadataFields.contains("opsVersion")
+            && metadataFields.contains("notes"))
+    check("F-11 core：sourceURL 只记录 changed 布尔",
+          report.sourceURLChanged
+            && !report.metadata.contains { $0.field == "sourceURL" || $0.after.contains("SECRET") })
+    check("F-11 core：hosts added", report.hosts.added == ["b.com"] && report.hosts.removed.isEmpty)
+    check("F-11 core：pathPrefixes removed", report.pathPrefixes.removed == ["/entry/"])
+    check("F-11 core：ignore removed", report.ignore.removed == [".ad"])
+    check("F-11 core：views added/removed/changed",
+          report.views.added == ["newView"] && report.views.removed == ["oldView"]
+            && report.views.changed == ["postList"])
+    check("F-11 core：actions added/removed/changed",
+          report.actions.added == ["follow"] && report.actions.removed == ["oldAction"]
+            && report.actions.changed == ["like"])
+    check("F-11 core：protocol scalar profile 变化",
+          report.protocolScalars.contains { $0.field == "profile" && $0.before == "ops" && $0.after == "ops2" })
+    check("F-11 core：download 规则变化与字段列表",
+          report.downloadChanged && report.downloadFields.contains { $0.field == "detail" })
+    let flags = Set(report.riskFlags.map(\.code))
+    check("F-11 core：风险标记完整",
+          flags.isSuperset(of: ["hosts-expanded", "path-prefix-removed", "new-actions",
+                                "actions-changed", "ignore-removed", "download-rules-changed",
+                                "ops-version-changed", "source-url-changed", "version-changed"]))
+    check("F-11 core：warning/info 分级",
+          report.riskFlags.first { $0.code == "hosts-expanded" }?.severity == "warning"
+            && report.riskFlags.first { $0.code == "ops-version-changed" }?.severity == "info")
+    let same = DPPAdapterHistoryDiffCore.diff(
+        base: base, baseKey: "current", baseLabel: "Current",
+        target: base, targetID: "backup-same", targetLabel: "backup-same")
+    check("F-11 core：同内容快照零差异零风险标记",
+          same.metadata.isEmpty && same.hosts.added.isEmpty && same.actions.added.isEmpty
+            && same.protocolScalars.isEmpty && !same.downloadChanged
+            && same.riskFlags.isEmpty && !same.sourceURLChanged)
+
+    let manyHosts = (0..<60).map { "host\($0).example" }
+    let bigTarget = makeAdapter(hostList: ["a.com"] + manyHosts)
+    let bigReport = DPPAdapterHistoryDiffCore.diff(
+        base: base, baseKey: "current", baseLabel: "Current",
+        target: bigTarget, targetID: "big", targetLabel: "big")
+    check("F-11 core：单集合截断 50 并标 truncated",
+          bigReport.hosts.added.count == 50 && bigReport.hosts.truncated
+            && bigReport.truncated)
+    let hugeNames = (0..<55).map { String(format: "v%02d", $0) }
+    let hugeTarget = makeAdapter(viewNames: ["postList"] + hugeNames,
+                                 actionNames: ["like": "like old", "a0": "a"])
+    // 额外构造多集合超 200：把 pages/sections/signals/events 通过 JSON 无法从 helper 产出，
+    // 此处用 hosts + views + actions 已经 50+50+1=101；再构造 sections/context 字典超 200 的载荷。
+    var hugeDict: [String: Any] = [
+        "format": "desire/adapter-1", "name": "Demo", "hosts": ["a.com"],
+        "protocolBody": [
+            "views": Dictionary(uniqueKeysWithValues: hugeNames.map {
+                ($0, ["item": ".post", "fields": ["t": ".t"]])
+            }),
+            "sections": Dictionary(uniqueKeysWithValues: hugeNames.map { ($0, ".s") }),
+            "signals": Dictionary(uniqueKeysWithValues: hugeNames.map { ($0, ".sig") }),
+            "events": Dictionary(uniqueKeysWithValues: hugeNames.map { ($0, ["watch": ".w"]) }),
+            "context": Dictionary(uniqueKeysWithValues: hugeNames.map { ($0, "c") }),
+            "actions": [],
+        ],
+    ]
+    hugeDict["version"] = 2
+    let hugeData = try! JSONSerialization.data(withJSONObject: hugeDict)
+    let hugeAdapter = DPPAdapter.decode(hugeData).adapter!
+    let hugeReport = DPPAdapterHistoryDiffCore.diff(
+        base: base, baseKey: "current", baseLabel: "Current",
+        target: hugeAdapter, targetID: "huge", targetLabel: "huge")
+    let hugeTotal = hugeReport.views.added.count + hugeReport.sections.added.count
+        + hugeReport.signals.added.count + hugeReport.events.added.count
+        + hugeReport.context.added.count
+    check("F-11 core：总条目超过 200 截断到 200",
+          hugeReport.truncated && hugeTotal == 200)
+    check("F-11 core：hugeTarget 自检构造未崩",
+          hugeTarget.name == "Demo" && hugeNames.count == 55)
+}
+testDPPAdapterHistoryDiffCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

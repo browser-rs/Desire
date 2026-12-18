@@ -148,6 +148,29 @@ enum DPPAdapterHistoryStore {
                       invalidReason: nil), manifest, data)
     }
 
+    /// 只读载入一条有效历史快照（v0.9.40 F-11 diff 用；不修改存储/启用状态）。
+    static func validSnapshot(adapterName: String, entryID: String)
+        -> (adapter: DPPAdapter?, manifest: DPPAdapterHistoryCore.Manifest?, code: String?) {
+        guard DPPAdapterHistoryCore.validName(adapterName),
+              DPPAdapterHistoryCore.validateEntryID(entryID) else {
+            return (nil, nil, "invalid-input")
+        }
+        guard let dir = entryDirectory(adapterName, id: entryID),
+              FileManager.default.fileExists(atPath: dir.path) else {
+            return (nil, nil, "history-not-found")
+        }
+        let loaded = loadEntry(adapterName: adapterName, entryID: entryID)
+        guard loaded.entry.valid, let manifest = loaded.manifest,
+              let data = loaded.data else {
+            return (nil, nil, "invalid-backup")
+        }
+        let decoded = DPPAdapter.decode(data)
+        guard let adapter = decoded.adapter, adapter.name == adapterName else {
+            return (nil, nil, "invalid-backup")
+        }
+        return (adapter, manifest, nil)
+    }
+
     static func history(adapterName: String) -> [String: Any] {
         guard DPPAdapterHistoryCore.validName(adapterName) else {
             return failure("invalid-input")

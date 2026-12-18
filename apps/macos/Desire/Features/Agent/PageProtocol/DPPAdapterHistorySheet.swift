@@ -13,6 +13,7 @@ struct DPPAdapterHistorySheet: View {
     @State private var message: String?
     @State private var pendingRestoreID: String?
     @State private var showRestoreConfirm = false
+    @State private var compareID: String?
 
     init(adapterName: String, entries: [[String: Any]]? = nil, invalidCount: Int? = nil) {
         self.adapterName = adapterName
@@ -103,6 +104,14 @@ struct DPPAdapterHistorySheet: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityIdentifier("dpp.adapter.history.sheet")
         .task { if injectedEntries == nil { refresh() } }
+        .sheet(isPresented: Binding(
+            get: { compareID != nil },
+            set: { if !$0 { compareID = nil } }
+        )) {
+            if let id = compareID {
+                DPPAdapterHistoryDiffSheet(adapterName: adapterName, targetID: id)
+            }
+        }
         .alert(String(localized: "Restore this adapter version?"), isPresented: $showRestoreConfirm) {
             Button(String(localized: "Restore"), role: .destructive) {
                 if let id = pendingRestoreID {
@@ -151,14 +160,23 @@ struct DPPAdapterHistorySheet: View {
                 }
             }
             if valid {
-                Button(String(localized: "Restore…")) {
-                    pendingRestoreID = id
-                    showRestoreConfirm = true
+                HStack(spacing: 4) {
+                    Button(String(localized: "Compare")) {
+                        compareID = id
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(injectedEntries != nil)
+                    .accessibilityIdentifier("dpp.adapter.history.compare.\(id)")
+                    Button(String(localized: "Restore…")) {
+                        pendingRestoreID = id
+                        showRestoreConfirm = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(injectedEntries != nil)
+                    .accessibilityIdentifier("dpp.adapter.history.restore.\(id)")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(injectedEntries != nil)
-                .accessibilityIdentifier("dpp.adapter.history.restore.\(id)")
             }
         }
         .padding(8)

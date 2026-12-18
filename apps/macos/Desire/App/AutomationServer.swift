@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -607,6 +607,10 @@ final class AutomationServer {
         ep("POST", "/video/project/pack/open", "Verify a .dtlpack, remap media/LUT references to packed files and load it into the targeted VideoPro editor (does not modify the pack)", params: ["directory:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"directory":"/tmp/demo.dtlpack"}'"#)
         ep("POST", "/video/project/relink/preview", "Scan a folder for missing VideoPro sources (read-only): matches by filename, then file size/media metadata; returns matched/ambiguous/missing/unreadable rows (folder-not-found/not-directory)", params: ["folder:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"folder":"/Volumes/Backup/ProjectMedia"}'"#)
         ep("POST", "/video/project/relink/apply", "Apply a batch of confirmed missing-source relinks {mappings:[{id,newPath}]}; validates every mapping first, updates sources and clip references in one undo step, never touches media files", params: ["mappings:[{id:uuid,newPath:string}]", "session?:uuid", "file?:string (project path)"], example: #"-d '{"mappings":[{"id":"…","newPath":"/Volumes/Backup/ProjectMedia/a.mp4"}]}'"#)
+        ep("GET", "/video/project/luts/health", "Read-only project LUT health scan (v0.9.40 V-12): unique colorGrade.lutPath references with ok/missing/unreadable/invalid status, title/dimension and affected clip counts; zero writes", params: ["session?:uuid", "file?:string (project path)"], example: "…/video/project/luts/health")
+        ep("POST", "/video/project/luts/relink/preview", "Read-only scan of a folder for unhealthy project LUT references (v0.9.40 V-12): matches full or hash8-stripped .cube filename, parses candidates, returns matched/ambiguous/missing/invalid", params: ["folder:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"folder\":\"/Volumes/Backup/LUTs\"}'"#)
+        ep("POST", "/video/project/luts/relink/apply", "Apply confirmed LUT reference relinks (v0.9.40 V-12): validates every mapping and candidate, imports into managed VideoProLUTs, updates all referencing clips in one undo step; source files untouched", params: ["mappings:[{fromPath:string,newPath:string}]", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"mappings\":[{\"fromPath\":\"/missing/look.cube\",\"newPath\":\"/Backup/look.cube\"}]}'"#)
+        ep("POST", "/video/project/luts/clear", "Clear selected unhealthy LUT references from clips (v0.9.40 V-12; requires confirm=true); only clears lutPath and resets intensity, preserves other grade fields, one undo, never deletes files", params: ["paths:[string]", "confirm:true", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"paths\":[\"/missing/look.cube\"],\"confirm\":true}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export + v0.9.32 previewLifecycle ticket counters)", example: "…/video/state")
         ep("POST", "/video/preview/hold", "DEBUG automation gate for preview race tests (v0.9.32 V-02): hold next preview build at stage build|naturalSize, then release:true (10s timeout auto-release; not an Agent tool)", params: ["stage?:build|naturalSize", "release?:bool"], example: #"-d '{"stage":"naturalSize","release":false}'"#)
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
@@ -1760,6 +1764,14 @@ case ("GET", "/state"):
                 }
                 return try Self.json(VideoMediaRelinkService.apply(mappings: mappings,
                                                                    store: store))
+            case ("GET", "/video/project/luts/health"):
+                return try Self.json(await Self.videoProjectLUTsHealthPayload(query))
+            case ("POST", "/video/project/luts/relink/preview"):
+                return try Self.json(await Self.videoProjectLUTsPreviewPayload(body))
+            case ("POST", "/video/project/luts/relink/apply"):
+                return try Self.json(await Self.videoProjectLUTsApplyPayload(body))
+            case ("POST", "/video/project/luts/clear"):
+                return try Self.json(await Self.videoProjectLUTsClearPayload(body))
             case ("POST", "/video/preview/hold"):
                 #if DEBUG
                 guard let store = VideoEditorStore.active else {
@@ -14012,6 +14024,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videoprojectpack_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videoluthealth" {
+            // 工程 LUT 体检与缺失重链（v0.9.40 V-12）：固定健康/预览夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(620, width ?? 720), height: max(440, height ?? 600))
+            let host = NSHostingView(
+                rootView: AnyView(VideoLUTHealthFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videoluthealth_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

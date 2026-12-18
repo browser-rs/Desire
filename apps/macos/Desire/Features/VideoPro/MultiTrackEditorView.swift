@@ -3110,6 +3110,8 @@ private struct ColorInspector: View {
     @State private var lutNotice = ""
     @State private var showScopes = false
     @State private var scopeResult: VideoScopeCore.Result?
+    @State private var showLUTHealth = false
+    @State private var lutHealthIssue: String?
 
     private var grade: TimelineCore.ColorGrade { clip.colorGrade ?? TimelineCore.ColorGrade() }
 
@@ -3240,6 +3242,19 @@ private struct ColorInspector: View {
                         .font(.system(size: 10))
                 }
             }
+            if let issue = lutHealthIssue {
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9))
+                    Text(issue == "missing" ? String(localized: "LUT file is missing.")
+                         : (issue == "invalid" ? String(localized: "LUT file is invalid.")
+                            : String(localized: "LUT file is unreadable.")))
+                        .font(.system(size: 9.5, weight: .medium))
+                    Spacer()
+                }
+                .foregroundStyle(.orange)
+                .accessibilityIdentifier("video.lut.health.warning")
+            }
             HStack(spacing: 6) {
                 Button(String(localized: "Export LUT…")) { exportLUT() }
                     .buttonStyle(.bordered)
@@ -3249,6 +3264,10 @@ private struct ColorInspector: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                     .accessibilityIdentifier("video.lut.applyAll")
+                Button(String(localized: "Project LUT Health…")) { showLUTHealth = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .accessibilityIdentifier("video.lut.health")
                 if !lutNotice.isEmpty {
                     Text(lutNotice)
                         .font(.system(size: 9.5))
@@ -3371,6 +3390,27 @@ private struct ColorInspector: View {
         }
         .onChange(of: showScopes) { _, enabled in
             if enabled { refreshScopes() }
+        }
+        .sheet(isPresented: $showLUTHealth) {
+            VideoLUTHealthSheet(store: store)
+        }
+        .task(id: grade.lutPath) {
+            await refreshLUTHealthFlag()
+        }
+    }
+
+    private func refreshLUTHealthFlag() async {
+        let path = grade.lutPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else {
+            lutHealthIssue = nil
+            return
+        }
+        let outcome = await VideoLUTHealthService.health(store: store)
+        let key = VideoLUTHealthCore.normalizePath(path) ?? path
+        if let entry = outcome.entries.first(where: { $0.pathKey == key }) {
+            lutHealthIssue = entry.status == .ok ? nil : entry.status.rawValue
+        } else {
+            lutHealthIssue = nil
         }
     }
 

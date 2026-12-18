@@ -1132,6 +1132,57 @@ final class VideoEditorStore: ObservableObject {
         setColorGrade(grade, on: clipID)
     }
 
+    /// 批量重链 LUT 引用（v0.9.40 V-12）：按旧标准化路径替换受管路径，保留
+    /// lutIntensity 与其余调色字段；整批一次 commit/undo。返回更新片段数。
+    @discardableResult
+    func applyLUTRelinks(mappingByOldPath: [String: String]) -> Int {
+        guard !mappingByOldPath.isEmpty else { return 0 }
+        var updated = project
+        var count = 0
+        for trackIndex in updated.tracks.indices {
+            for clipIndex in updated.tracks[trackIndex].clips.indices {
+                var clip = updated.tracks[trackIndex].clips[clipIndex]
+                guard var grade = clip.colorGrade, !grade.lutPath.isEmpty else { continue }
+                let trimmed = grade.lutPath.trimmingCharacters(in: .whitespacesAndNewlines)
+                let key = VideoLUTHealthCore.normalizePath(trimmed) ?? trimmed
+                guard let replacement = mappingByOldPath[key] else { continue }
+                grade.lutPath = replacement
+                clip.colorGrade = TimelineCore.ColorGrade.normalize(grade)
+                updated.tracks[trackIndex].clips[clipIndex] = clip
+                count += 1
+            }
+        }
+        guard count > 0 else { return 0 }
+        commit(updated)
+        return count
+    }
+
+    /// 清除指定非健康 LUT 引用（v0.9.40 V-12）：只清 lutPath 并复位强度，
+    /// 保留其余调色；整批一次 commit/undo。返回更新片段数。
+    @discardableResult
+    func clearLUTPaths(_ pathKeys: Set<String>) -> Int {
+        guard !pathKeys.isEmpty else { return 0 }
+        var updated = project
+        var count = 0
+        for trackIndex in updated.tracks.indices {
+            for clipIndex in updated.tracks[trackIndex].clips.indices {
+                var clip = updated.tracks[trackIndex].clips[clipIndex]
+                guard var grade = clip.colorGrade, !grade.lutPath.isEmpty else { continue }
+                let trimmed = grade.lutPath.trimmingCharacters(in: .whitespacesAndNewlines)
+                let key = VideoLUTHealthCore.normalizePath(trimmed) ?? trimmed
+                guard pathKeys.contains(key) else { continue }
+                grade.lutPath = ""
+                grade.lutIntensity = 1
+                clip.colorGrade = TimelineCore.ColorGrade.normalize(grade)
+                updated.tracks[trackIndex].clips[clipIndex] = clip
+                count += 1
+            }
+        }
+        guard count > 0 else { return 0 }
+        commit(updated)
+        return count
+    }
+
     /// 播放头之后（forward）/之前（!forward）最近的关键帧 → 时间线位置。
     func adjacentKeyframeTime(on clipID: UUID,
                               property: TimelineCore.Keyframe.Property,

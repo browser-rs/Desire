@@ -2800,6 +2800,18 @@
         }
       ]
     },
+    "video-lut-health": {
+      "what": "VideoPro 工程 LUT 体检与缺失重链（v0.9.40 V-12）：健康分类/逻辑名匹配/多候选/坏候选、预览只读、apply 校验与保留调色/undo、clear 确认、源不变与快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-lut-health-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
     "video-frame-export": {
       "what": "VideoPro PNG/JPEG 帧序列导出（尺寸/帧数/范围/调色/拒绝/工程不变/快照/静态闸门）",
       "checks": [

@@ -40570,6 +40570,126 @@ func testTaskRunArchiveCore() {
 }
 testTaskRunArchiveCore()
 
+// ---------- 工程 LUT 体检与缺失重链（v0.9.40 V-12） ----------
+
+func testVideoLUTHealthCore() {
+    let id1 = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let id2 = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+    let id3 = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+    let built = VideoLUTHealthCore.buildReferences(from: [
+        (id2, "/lut/abcd1234-look.cube"),
+        (id1, "/lut/abcd1234-look.cube"),
+        (id3, "/lut/other.cube"),
+        (UUID(), "   "),
+    ])
+    check("V-12 core：引用按路径去重并保留多个 clipID",
+          built.refs.count == 2 && !built.truncated
+            && built.refs[0].pathKey == "/lut/abcd1234-look.cube"
+            && built.refs[0].clipIDs.count == 2
+            && built.refs[0].clipIDs.contains(id1) && built.refs[0].clipIDs.contains(id2))
+    check("V-12 core：引用按 pathKey 排序、空路径忽略",
+          built.refs.map(\.pathKey) == ["/lut/abcd1234-look.cube", "/lut/other.cube"])
+    let manyRefs = (0..<260).map { (UUID(), String(format: "/lut/%03d.cube", $0)) }
+    let capped = VideoLUTHealthCore.buildReferences(from: manyRefs)
+    check("V-12 core：引用超过 256 截断并标 truncated",
+          capped.refs.count == 256 && capped.truncated)
+    check("V-12 core：logicalName 去 8 位十六进制前缀",
+          VideoLUTHealthCore.logicalName(for: "abcd1234-look.cube") == "look.cube"
+            && VideoLUTHealthCore.logicalName(for: "ABCDEF12-look.cube") == "look.cube")
+    check("V-12 core：logicalName 不改普通名/非 hex/无点后缀",
+          VideoLUTHealthCore.logicalName(for: "look.cube") == "look.cube"
+            && VideoLUTHealthCore.logicalName(for: "zzzz1234-look.cube") == "zzzz1234-look.cube"
+            && VideoLUTHealthCore.logicalName(for: "abcd1234-look") == "abcd1234-look")
+    check("V-12 core：normalizePath 空/NUL 拒绝",
+          VideoLUTHealthCore.normalizePath(" ") == nil
+            && VideoLUTHealthCore.normalizePath("a\u{0}b") == nil
+            && VideoLUTHealthCore.normalizePath("/tmp/a/../b") == "/tmp/b")
+    let ref = VideoLUTHealthCore.Reference(
+        pathKey: "/lut/abcd1234-look.cube", rawPath: "/lut/abcd1234-look.cube",
+        clipIDs: [id1, id2])
+    let fullCandidate = VideoLUTHealthCore.Candidate(
+        path: "/backup/abcd1234-look.cube", name: "abcd1234-look.cube",
+        title: "look", dimension: 33)
+    let logicalCandidate = VideoLUTHealthCore.Candidate(
+        path: "/backup/look.cube", name: "look.cube", title: "look", dimension: 33)
+    let fullMatch = VideoLUTHealthCore.match(for: ref, candidates: [fullCandidate])
+    check("V-12 core：完整文件名匹配 → matched",
+          fullMatch.0 == .matched && fullMatch.1?.path == "/backup/abcd1234-look.cube")
+    let logicalMatch = VideoLUTHealthCore.match(for: ref, candidates: [logicalCandidate])
+    check("V-12 core：去 hash8 前缀匹配 → matched",
+          logicalMatch.0 == .matched && logicalMatch.1?.title == "look"
+            && logicalMatch.1?.dimension == 33)
+    let ambiguous = VideoLUTHealthCore.match(for: ref, candidates: [
+        logicalCandidate,
+        VideoLUTHealthCore.Candidate(path: "/backup/a/look.cube", name: "look.cube"),
+        VideoLUTHealthCore.Candidate(path: "/backup/b/look.cube", name: "look.cube"),
+    ])
+    check("V-12 core：多候选 ambiguous 且按 path 排序",
+          ambiguous.0 == .ambiguous && ambiguous.1 == nil
+            && ambiguous.2.map(\.path) == ["/backup/a/look.cube", "/backup/b/look.cube",
+                                           "/backup/look.cube"])
+    let manyCandidate = (0..<12).map {
+        VideoLUTHealthCore.Candidate(path: String(format: "/b/%02d/look.cube", $0), name: "look.cube")
+    }
+    let cappedMatch = VideoLUTHealthCore.match(for: ref, candidates: manyCandidate)
+    check("V-12 core：ambiguous 最多 8 个候选",
+          cappedMatch.0 == .ambiguous && cappedMatch.2.count == 8
+            && cappedMatch.2.first?.path == "/b/00/look.cube")
+    let missing = VideoLUTHealthCore.match(for: ref, candidates: [
+        VideoLUTHealthCore.Candidate(path: "/backup/other.cube", name: "other.cube"),
+    ])
+    check("V-12 core：无同名候选 → missing", missing.0 == .missing && missing.1 == nil)
+    let invalidOnly = VideoLUTHealthCore.match(for: ref, candidates: [
+        VideoLUTHealthCore.Candidate(path: "/backup/look.cube", name: "look.cube",
+                                     error: "invalid-cube"),
+    ])
+    check("V-12 core：同名候选全无效 → invalid/candidate-invalid",
+          invalidOnly.0 == .invalid && invalidOnly.3 == "candidate-invalid")
+    let mixed = VideoLUTHealthCore.match(for: ref, candidates: [
+        VideoLUTHealthCore.Candidate(path: "/backup/bad.cube", name: "look.cube",
+                                     error: "invalid-cube"),
+        logicalCandidate,
+    ])
+    check("V-12 core：坏候选与好候选混合时选有效候选",
+          mixed.0 == .matched && mixed.1?.path == "/backup/look.cube")
+    let dupMapping = VideoLUTHealthCore.validateMappings([
+        (fromPath: "/a/look.cube", newPath: "/b/look.cube"),
+        (fromPath: "/a/../a/look.cube", newPath: "/c/look.cube"),
+    ])
+    check("V-12 core：重复 fromPath → mapping-conflict",
+          dupMapping == "mapping-conflict")
+    check("V-12 core：空/非法映射 → invalid-input",
+          VideoLUTHealthCore.validateMappings([]) == "invalid-input"
+            && VideoLUTHealthCore.validateMappings([
+                (fromPath: "", newPath: "/b/look.cube"),
+            ]) == "invalid-input"
+            && VideoLUTHealthCore.validateMappings([
+                (fromPath: "/a/look.cube", newPath: "/b/look.cube"),
+            ]) == nil)
+    var entries: [VideoLUTHealthCore.HealthEntry] = [
+        VideoLUTHealthCore.HealthEntry(
+            pathKey: "/a", rawPath: "/a", clipIDs: [id1], status: .ok,
+            errorCode: nil, title: "A", dimension: 17),
+        VideoLUTHealthCore.HealthEntry(
+            pathKey: "/b", rawPath: "/b", clipIDs: [id1, id2], status: .missing,
+            errorCode: "missing-file", title: nil, dimension: nil),
+        VideoLUTHealthCore.HealthEntry(
+            pathKey: "/c", rawPath: "/c", clipIDs: [id3], status: .invalid,
+            errorCode: "invalid-cube", title: nil, dimension: nil),
+        VideoLUTHealthCore.HealthEntry(
+            pathKey: "/d", rawPath: "/d", clipIDs: [], status: .unreadable,
+            errorCode: "unreadable", title: nil, dimension: nil),
+    ]
+    let summary = VideoLUTHealthCore.summary(for: entries, truncated: true)
+    check("V-12 core：summary 计数与受影响片段数",
+          summary.total == 4 && summary.ok == 1 && summary.missing == 1
+            && summary.invalid == 1 && summary.unreadable == 1
+            && summary.affectedClips == 3 && summary.truncated)
+    let emptySummary = VideoLUTHealthCore.summary(for: [])
+    check("V-12 core：空健康摘要为零", emptySummary.total == 0 && !emptySummary.truncated)
+}
+testVideoLUTHealthCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

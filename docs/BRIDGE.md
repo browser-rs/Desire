@@ -788,3 +788,18 @@ curl -s -X POST $B/documents/backups/export -d '{"path":"/tmp/report.docx","id":
 ```
 
 **v0.9.40 边界速记**：P-12 只读冲突报告（≤200 条）与改期预览零写入，apply 需 `confirm:true` 且只改草稿 `plannedFor/updatedAt`，剩余冲突零容忍整批拒绝，不发布不改状态；B-11 扫描限 4 层/3000 文件且只处理 completed 非无痕缺失行，apply 全量复核失败零修改、只更新历史引用，clear 需 `confirm:true` 且绝不删文件；A-11 只存工具名/schema/描述摘要/注解风险（不存原文/密钥），首次连接建基线、连接失败不覆盖，accept 需 `confirm:true` 只推进基线不改工具启用/审批；F-11 只读 diff 忽略时间戳、sourceURL 仅 changed 布尔，每区 50/总 200 截断，不执行/不恢复；W-12 清理只删终态且 `finishedAt` 非空记录并保留每任务最新 N 条，`remainingCount`/`protectedCount` 按全部 runs 统计，导出默认仅元数据、可选内容脱敏截断 4000 字符、默认不覆盖；V-12 只读体检/预览，apply 仅非 ok 引用全量校验后受管复制并一次 undo，clear 需 `confirm:true` 只清非 ok 引用，源文件不删改；I-11 包 ≤1MB/≤300 条且只含四类预设值，默认 `rename`，`replace` 需 `confirm:true` 且保留 ID，`expectedSHA256` 防止预览后变化，默认拒覆盖；O-13 仅 `.docx/.pptx/.xlsx`，输出不能是当前文件/`.bak`/历史目录且须同扩展名，默认 `output-exists` 仅 `overwrite:true` 替换，delete/clear-invalid 需 `confirm:true`，临时文件失败清理。快照：`promotioncalendarconflicts`、`downloadlibrary`、`mcptoolinventory`、`dppadapterhistorydiff`、`taskrunarchive`、`videoluthealth`、`imagepresetpack`。
+
+
+## v0.9.41 Web App manifest 更新检查与回滚（B-12）
+
+```bash
+# 无 Cookie 检查安装的 Web App manifest，返回字段差异/风险/10 分钟计划
+curl -s -X POST "$B/webapps/manifest/check" -d '{"id":"<uuid>"}'
+# 确认应用更新（把旧 manifest/图标存入本地 3 代历史）
+curl -s -X POST "$B/webapps/manifest/apply" -d '{"id":"<uuid>","planID":"<plan>","confirm":true}'
+# 查看历史并确认恢复（恢复前自动存 pre-restore）
+curl -s "$B/webapps/manifest/history?id=<uuid>"
+curl -s -X POST "$B/webapps/manifest/restore" -d '{"id":"<uuid>","entryID":"<entry>","confirm":true}'
+```
+
+**v0.9.41 B-12 边界速记**：`GET /webapps` 新增可选 `hasManifestHistory`；`check` 只读且仅用无 Cookie ephemeral（优先同源已保存 manifest URL，否则页面 HTML 发现；5s/1MB），不写 app/图标；计划仅内存 10 分钟，新检查替换旧计划；`diff` 稳定顺序 `name→startURL→scope→display→themeColor→backgroundColor→icon`，`startURL/scope/display` 标 `breaking`（UI 二次确认）；`apply/restore` 均需 `confirm:true`，apply 校验 app+图标摘要 `baseSnapshot`（变化 `plan-stale`），更新前把旧 manifest/图标写 `StorageRoot/WebApps/manifest-history/<appID>/`（最多 3 条，原子写+.bak），新图标失败保留旧图标并 warning `icon-kept-old`/`icon-fetch-failed`；只改 manifest 字段/图标，保留 id/shareSession/独立 data store/窗口位置/启动器；新 scope 不含 `lastURL` 时清空恢复点；恢复先存 `pre-restore`；删除 app 清历史目录与图标；历史/桥不返回图标二进制/页面 HTML。错误统一 `{ok:false, code, error:"Error: <code>"}`：`webapp-not-found`、`manifest-unavailable`、`check-in-progress`、`plan-not-found`、`plan-expired`、`plan-stale`、`confirm-required`、`history-write-failed`、`write-failed`、`invalid-history`、`restore-failed`、`invalid-input`。快照：`webappmanifestupdate`。

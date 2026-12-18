@@ -200943,6 +200943,834 @@
           }
         }
       }
+    },
+    "%lld invalid ignored": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld invalid ignored"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略 %lld 条无效记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略 %lld 筆無效記錄"
+          }
+        }
+      }
+    },
+    "%lld saved": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存 %lld 条"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存 %lld 筆"
+          }
+        }
+      }
+    },
+    "A manifest update check is already running.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A manifest update check is already running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有清单更新检查正在进行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有清單更新檢查正在進行。"
+          }
+        }
+      }
+    },
+    "Apply Update": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用更新"
+          }
+        }
+      }
+    },
+    "Apply Update…": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Update…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用更新…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用更新…"
+          }
+        }
+      }
+    },
+    "Apply manifest update?": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply manifest update?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用清单更新？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用清單更新？"
+          }
+        }
+      }
+    },
+    "Before restore": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before restore"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原前"
+          }
+        }
+      }
+    },
+    "Before update": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新前"
+          }
+        }
+      }
+    },
+    "Check Update": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查更新"
+          }
+        }
+      }
+    },
+    "Checking manifest…": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking manifest…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查清单…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在檢查清單…"
+          }
+        }
+      }
+    },
+    "Checking uses a cookie-free ephemeral fetch. Updates keep sign-in data and app identity.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking uses a cookie-free ephemeral fetch. Updates keep sign-in data and app identity."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查使用不带 Cookie 的临时抓取。更新会保留登录数据和应用身份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查使用不帶 Cookie 的暫存抓取。更新會保留登入資料與應用程式身分。"
+          }
+        }
+      }
+    },
+    "Could not restore the manifest snapshot.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not restore the manifest snapshot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复清单快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法還原清單快照。"
+          }
+        }
+      }
+    },
+    "Could not save manifest history. Nothing was changed.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save manifest history. Nothing was changed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存清单历史。未做任何更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存清單歷史。未做任何變更。"
+          }
+        }
+      }
+    },
+    "Could not save the web app.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the web app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存 Web 应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存 Web 應用程式。"
+          }
+        }
+      }
+    },
+    "Invalid manifest update input.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid manifest update input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的清单更新输入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效的清單更新輸入。"
+          }
+        }
+      }
+    },
+    "Manifest History": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manifest History"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清单历史"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清單歷史"
+          }
+        }
+      }
+    },
+    "Manifest Update": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manifest Update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清单更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清單更新"
+          }
+        }
+      }
+    },
+    "Manifest changes detected": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manifest changes detected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到清单变更"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到清單變更"
+          }
+        }
+      }
+    },
+    "Manifest is up to date": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manifest is up to date"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清单已是最新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清單已是最新"
+          }
+        }
+      }
+    },
+    "Manifest not checked": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manifest not checked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未检查清单"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未檢查清單"
+          }
+        }
+      }
+    },
+    "Manifest snapshot restored.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manifest snapshot restored."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复清单快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已還原清單快照。"
+          }
+        }
+      }
+    },
+    "No manifest differences.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No manifest differences."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有清单差异。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有清單差異。"
+          }
+        }
+      }
+    },
+    "No manifest history yet. History is saved before updates and restores.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No manifest history yet. History is saved before updates and restores."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无清单历史。更新和恢复前会自动保存历史。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無清單歷史。更新與還原前會自動儲存歷史。"
+          }
+        }
+      }
+    },
+    "Restore Manifest": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Manifest"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复清单"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原清單"
+          }
+        }
+      }
+    },
+    "Restore manifest snapshot?": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore manifest snapshot?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复清单快照？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原清單快照？"
+          }
+        }
+      }
+    },
+    "The current manifest and icon are saved before restoring this snapshot. Sign-in data and app identity stay unchanged.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current manifest and icon are saved before restoring this snapshot. Sign-in data and app identity stay unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复此快照前会先保存当前清单和图标。登录数据和应用身份保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原此快照前會先儲存目前清單與圖示。登入資料與應用程式身分保持不變。"
+          }
+        }
+      }
+    },
+    "The history snapshot is invalid or missing.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The history snapshot is invalid or missing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史快照无效或不存在。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歷史快照無效或不存在。"
+          }
+        }
+      }
+    },
+    "The manifest update plan expired. Check again.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The manifest update plan expired. Check again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清单更新计划已过期，请重新检查。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清單更新計畫已過期，請重新檢查。"
+          }
+        }
+      }
+    },
+    "The manifest update plan was not found. Check again.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The manifest update plan was not found. Check again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到清单更新计划，请重新检查。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到清單更新計畫，請重新檢查。"
+          }
+        }
+      }
+    },
+    "The site manifest is unavailable or invalid.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The site manifest is unavailable or invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点清单不可用或无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網站清單無法使用或無效。"
+          }
+        }
+      }
+    },
+    "The web app changed after checking. Check again before updating.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The web app changed after checking. Check again before updating."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查后 Web 应用已发生变化，请在更新前重新检查。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查後 Web 應用程式已發生變更，請在更新前重新檢查。"
+          }
+        }
+      }
+    },
+    "This changes the app's start URL, scope or display mode. The previous manifest and icon are saved in history and can be restored.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This changes the app's start URL, scope or display mode. The previous manifest and icon are saved in history and can be restored."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会更改应用的启动 URL、作用域或显示模式。之前的清单和图标会保存到历史中并可恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這會變更應用程式的啟動 URL、範圍或顯示模式。先前的清單與圖示會儲存至歷史中並可還原。"
+          }
+        }
+      }
+    },
+    "Web App": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web App"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web 应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web 應用程式"
+          }
+        }
+      }
+    },
+    "Web app not found.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web app not found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到 Web 应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到 Web 應用程式。"
+          }
+        }
+      }
+    },
+    "Web app updated.": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web app updated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web 应用已更新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web 應用程式已更新。"
+          }
+        }
+      }
+    },
+    "icon saved": {
+      "comment": "Web app manifest update (v0.9.41 B-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "icon saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存图标"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存圖示"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

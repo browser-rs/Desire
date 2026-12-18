@@ -11867,6 +11867,156 @@ func testWebAppModel() {
             && !pwa.isInScope(URL(string: "https://example.com/other")!))
 }
 testWebAppModel()
+
+// ---------- Web App manifest update Core（v0.9.41 B-12）----------
+func testWebAppManifestUpdateCore() {
+    let core = WebAppManifestUpdateCore.self
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let pageURL = URL(string: "https://app.example/page")!
+    let manifestJSON = """
+    {"name":"Example App v2","start_url":"./app/start?v=2","scope":"./app/",
+     "display":"minimal-ui","theme_color":"#C00000","background_color":"#111111",
+     "icons":[{"src":"/icons/48.png","sizes":"48x48","type":"image/png"},
+              {"src":"/icons/512.png","sizes":"512x512","type":"image/png"}]}
+    """
+    let manifest = WebAppManifestCore.parse(
+        data: Data(manifestJSON.utf8), pageURL: pageURL,
+        sourceURL: URL(string: "https://app.example/manifest.json"))
+    check("webapp update core: fixture manifest parses", manifest != nil)
+    guard let manifest else { return }
+    check("webapp update core: best icon chosen",
+          core.iconURL(in: manifest)?.absoluteString == "https://app.example/icons/512.png")
+
+    var app = WebApp(
+        id: UUID(uuidString: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE")!,
+        name: "Old Manifest", startURL: "https://app.example/old/start",
+        host: "app.example", shareSession: false, createdAt: now,
+        lastURL: "https://app.example/old/page", lastVisitedAt: now,
+        manifestName: "Old Manifest", manifestScope: "https://app.example/old/",
+        manifestDisplay: "standalone",
+        manifestSourceURL: "https://app.example/old/manifest.json",
+        themeColor: "#000000", backgroundColor: "#FFFFFF")
+    let current = core.snapshot(app: app, iconSHA256: "aaaa")
+    check("webapp update core: snapshot maps app fields",
+          current.name == "Old Manifest" && current.startURL == app.startURL
+            && current.host == "app.example" && current.manifestScope == app.manifestScope
+            && current.manifestDisplay == "standalone"
+            && current.manifestSourceURL == app.manifestSourceURL
+            && current.iconSHA256 == "aaaa")
+    var following = core.proposed(app: app, manifest: manifest)
+    check("webapp update core: name follows manifest when unchanged",
+          following.name == "Example App v2" && following.manifestName == "Example App v2")
+    check("webapp update core: proposed uses new start/scope/display/colors/source",
+          following.startURL == "https://app.example/app/start?v=2"
+            && following.manifestScope == "https://app.example/app/"
+            && following.manifestDisplay == "minimal-ui"
+            && following.themeColor == "#C00000" && following.backgroundColor == "#111111"
+            && following.manifestSourceURL == "https://app.example/manifest.json")
+
+    app.name = "My Custom Name"
+    following = core.proposed(app: app, manifest: manifest)
+    check("webapp update core: custom name preserved, manifestName updated",
+          following.name == "My Custom Name" && following.manifestName == "Example App v2")
+    app.manifestName = nil
+    following = core.proposed(app: app, manifest: manifest)
+    check("webapp update core: missing old manifestName follows manifest",
+          following.name == "Example App v2")
+    app.name = "Old Manifest"
+    app.manifestName = "Old Manifest"
+    let overrideProposed = core.proposed(app: app, manifest: manifest, manifestNameOverride: true)
+    check("webapp update core: override preserves display name",
+          overrideProposed.name == "Old Manifest" && overrideProposed.manifestName == "Example App v2")
+    following = core.proposed(app: app, manifest: manifest)
+    following.iconSHA256 = "bbbb"
+    let diff = core.diff(current: current, proposed: following)
+    check("webapp update core: diff stable field order",
+          diff.map(\.field) == ["name", "startURL", "scope", "display", "themeColor", "backgroundColor", "icon"],
+          "\(diff.map(\.field))")
+    check("webapp update core: breaking risk only for start/scope/display",
+          diff.filter { $0.risk == "breaking" }.map(\.field) == ["startURL", "scope", "display"]
+            && diff.filter { $0.risk == "normal" }.map(\.field) == ["name", "themeColor", "backgroundColor", "icon"])
+    check("webapp update core: diff before/after values",
+          diff.first(where: { $0.field == "startURL" })?.before == "https://app.example/old/start"
+            && diff.first(where: { $0.field == "startURL" })?.after == "https://app.example/app/start?v=2"
+            && diff.first(where: { $0.field == "themeColor" })?.before == "#000000"
+            && diff.first(where: { $0.field == "themeColor" })?.after == "#C00000")
+    check("webapp update core: icon diff uses sha256 labels",
+          diff.first(where: { $0.field == "icon" })?.before == "sha256:aaaa"
+            && diff.first(where: { $0.field == "icon" })?.after == "sha256:bbbb")
+    check("webapp update core: identical snapshots have no diff",
+          core.diff(current: current, proposed: current).isEmpty)
+    check("webapp update core: blockingRisk reflects breaking changes",
+          core.blockingRisk(diff)
+            && !core.blockingRisk([WebAppManifestUpdateCore.Change(
+                field: "themeColor", before: "#000000", after: "#C00000", risk: "normal")]))
+    var onlyName = following
+    onlyName.name = "New Display Name"
+    onlyName.startURL = current.startURL
+    onlyName.manifestScope = current.manifestScope
+    onlyName.manifestDisplay = current.manifestDisplay
+    onlyName.manifestSourceURL = current.manifestSourceURL
+    onlyName.themeColor = current.themeColor
+    onlyName.backgroundColor = current.backgroundColor
+    onlyName.iconSHA256 = current.iconSHA256
+    check("webapp update core: name-only change is normal and non-blocking",
+          core.diff(current: current, proposed: onlyName).map(\.field) == ["name"]
+            && !core.blockingRisk(core.diff(current: current, proposed: onlyName)))
+    app.name = "My Custom Name"
+    let customApp = app
+    let proposedCustom = core.proposed(app: customApp, manifest: manifest)
+    check("webapp update core: custom preserved means no name diff",
+          !core.diff(current: core.snapshot(app: customApp, iconSHA256: "aaaa"),
+                     proposed: proposedCustom).contains { $0.field == "name" })
+
+    var valid = current
+    valid.name = "Example"
+    valid.startURL = "https://app.example/app/start"
+    valid.manifestScope = "https://app.example/app/"
+    valid.manifestSourceURL = "https://app.example/manifest.json"
+    check("webapp update core: valid snapshot accepted",
+          core.validateSnapshot(valid) == nil)
+    var bad = valid; bad.startURL = "javascript:alert(1)"
+    check("webapp update core: non-http startURL rejected",
+          core.validateSnapshot(bad) != nil)
+    bad = valid; bad.host = "other.example"
+    check("webapp update core: host mismatch rejected",
+          core.validateSnapshot(bad) != nil)
+    bad = valid; bad.manifestScope = "https://other.example/app/"
+    check("webapp update core: cross-origin scope rejected",
+          core.validateSnapshot(bad) != nil)
+    bad = valid; bad.manifestScope = "https://app.example/other/"
+    check("webapp update core: scope not containing startURL rejected",
+          core.validateSnapshot(bad) != nil)
+    bad = valid; bad.manifestSourceURL = "ftp://app.example/manifest.json"
+    check("webapp update core: non-http source URL rejected",
+          core.validateSnapshot(bad) != nil)
+    bad = valid; bad.manifestDisplay = "weird"
+    check("webapp update core: unknown display rejected",
+          core.validateSnapshot(bad) != nil)
+    var noScope = valid; noScope.manifestScope = nil; noScope.manifestSourceURL = nil
+    check("webapp update core: optional scope/source absent accepted",
+          core.validateSnapshot(noScope) == nil)
+
+    func entry(_ id: String, _ seconds: TimeInterval) -> WebAppManifestUpdateCore.HistoryEntry {
+        WebAppManifestUpdateCore.HistoryEntry(
+            id: UUID(uuidString: id)!, savedAt: now.addingTimeInterval(seconds),
+            reason: "update", snapshot: current, iconPath: nil, iconSHA256: nil)
+    }
+    let e1 = entry("11111111-1111-4111-8111-111111111111", -100)
+    let e2 = entry("22222222-2222-4222-8222-222222222222", -10)
+    let e3 = entry("33333333-3333-4333-8333-333333333333", -50)
+    let e4 = entry("44444444-4444-4444-8444-444444444444", -5)
+    let pruned = core.prunedHistory([e1, e2, e3, e4])
+    check("webapp update core: history prunes to newest three",
+          pruned.map(\.id) == [e4.id, e2.id, e3.id], "\(pruned.map(\.id))")
+    check("webapp update core: history under cap preserved newest first",
+          core.prunedHistory([e1, e2]).map(\.id) == [e2.id, e1.id])
+    check("webapp update core: history keep zero returns empty",
+          core.prunedHistory([e1, e2], keep: 0).isEmpty)
+    check("webapp update core: icon label empty for nil",
+          core.iconLabel(nil).isEmpty && core.iconLabel("ABCD").hasPrefix("sha256:abcd"))
+}
+testWebAppManifestUpdateCore()
 testProfileTargetCore()
 
 func testWakeScheduleCore() {

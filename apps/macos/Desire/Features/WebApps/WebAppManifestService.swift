@@ -27,6 +27,17 @@ enum WebAppManifestService {
         return WebAppManifestCore.parse(data: data, pageURL: pageURL, sourceURL: href)
     }
 
+    /// 按已保存的同源 manifest URL 直接抓取（v0.9.41 B-12）；仍用无 cookie
+    /// ephemeral、同源校验与 1MB 上限。
+    static func fetchManifest(at manifestURL: URL, pageURL: URL) async -> WebAppManifestCore.Manifest? {
+        guard WebAppManifestCore.isSameOrigin(manifestURL, pageURL),
+              let data = await fetchData(manifestURL, maxBytes: WebAppManifestCore.maxDataBytes) else {
+            return nil
+        }
+        return WebAppManifestCore.parse(data: data, pageURL: pageURL,
+                                        sourceURL: manifestURL, baseURL: manifestURL)
+    }
+
     /// 图标下载（不做 cookie；失败回退 favicon）。
     static func fetchIcon(_ url: URL, maxBytes: Int = 2_097_152) async -> Data? {
         await fetchData(url, maxBytes: maxBytes)

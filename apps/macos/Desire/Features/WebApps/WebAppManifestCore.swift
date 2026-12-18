@@ -29,22 +29,26 @@ nonisolated enum WebAppManifestCore {
     static let maxDataBytes = 1_048_576
 
     /// JSON 数据 → 快照。坏 JSON/跨源 start_url/scope 返回 nil。
-    static func parse(data: Data, pageURL: URL, sourceURL: URL? = nil) -> Manifest? {
+    /// baseURL 默认为页面 URL；直接抓 manifest 时传 manifest URL 作为相对地址基准。
+    static func parse(data: Data, pageURL: URL, sourceURL: URL? = nil,
+                      baseURL: URL? = nil) -> Manifest? {
         guard data.count <= maxDataBytes,
               let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        return parse(json: object, pageURL: pageURL, sourceURL: sourceURL)
+        return parse(json: object, pageURL: pageURL, sourceURL: sourceURL, baseURL: baseURL)
     }
 
-    static func parse(json: Any, pageURL: URL, sourceURL: URL? = nil) -> Manifest? {
+    static func parse(json: Any, pageURL: URL, sourceURL: URL? = nil,
+                      baseURL: URL? = nil) -> Manifest? {
         guard let dict = json as? [String: Any] else { return nil }
+        let base = baseURL ?? pageURL
         let rawStart = string(dict["start_url"])
-        let start = rawStart.flatMap { resolve($0, base: pageURL) } ?? pageURL
+        let start = rawStart.flatMap { resolve($0, base: base) } ?? pageURL
         guard isHTTP(start), isSameOrigin(start, pageURL) else { return nil }
 
         let rawScope = string(dict["scope"])
         // manifest 里的相对 URL 以 manifest/页面 URL 为基，不是以 start_url 为基
         // （`./app/` + `/app/start` 若以 start 为基会变成 `/app/app/`，scope 不覆盖）。
-        let scope = rawScope.flatMap { resolve($0, base: pageURL) }
+        let scope = rawScope.flatMap { resolve($0, base: base) }
             ?? start.deletingLastPathComponent()
         guard isHTTP(scope), isSameOrigin(scope, pageURL) else { return nil }
         guard path(scope: scope, contains: start) else { return nil }

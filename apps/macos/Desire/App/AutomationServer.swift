@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -924,6 +924,10 @@ final class AutomationServer {
         ep("POST", "/webapps/add", "Install a URL as a Web App (no window opened via bridge)", params: ["url:string", "name?:string", "shareSession?:bool"], example: "-d '{\"url\":\"https://example.com\",\"name\":\"Example\"}'")
         ep("GET", "/webapps/manifest", "Discover and parse the page's web app manifest (name/start_url/scope/display/colors/icons); optional url, defaults to the active tab", params: ["url?:string"], example: "…/webapps/manifest")
         ep("POST", "/webapps/install", "Install a Web App from its manifest (name/start_url/scope/display/icon); no window opened via bridge", params: ["url?:string", "name?:string", "shareSession?:bool", "addToLaunchpad?:bool"], example: #"-d '{"url":"https://example.com/app"}'"#)
+        ep("POST", "/webapps/manifest/check", "Check an installed Web App's manifest without cookies (ephemeral fetch) and return field diff/risk/warnings/planID; never mutates app/icon", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/webapps/manifest/apply", "Apply a checked manifest plan (requires planID + confirm=true; breaking changes confirmed again in UI); saves old manifest/icon to history and keeps sign-in data/app identity", params: ["id:uuid", "planID:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","planID":"<plan>","confirm":true}'"#)
+        ep("GET", "/webapps/manifest/history", "List saved manifest snapshots for a Web App (newest first, cap 3, invalid entries counted separately; no icon bytes)", params: ["id:uuid"], example: "…/webapps/manifest/history?id=<uuid>")
+        ep("POST", "/webapps/manifest/restore", "Restore a saved manifest snapshot (requires confirm=true; saves current state as pre-restore first; keeps id/shareSession/data store)", params: ["id:uuid", "entryID:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","entryID":"<entry>","confirm":true}'"#)
         ep("POST", "/webapps/delete", "Uninstall a Web App by id (clears its isolated data store)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'")
         ep("POST", "/webapps/launcher", "Install or remove the Launchpad launcher .app for a web app (v0.8.95; hermetic instances write under <dataDir>/Launchers)", params: ["id:uuid", "action?:install|remove"], example: "-d '{\"id\":\"<uuid>\",\"action\":\"install\"}'")
         ep("GET", "/webapps/window", "Web app window state: open/url/title/frame (v0.8.96; the app window's webview is registered weakly)", params: ["id:uuid"], example: "…/webapps/window?id=<uuid>")
@@ -4506,6 +4510,14 @@ case ("GET", "/state"):
                     url: Self.string(query, "url") ?? ""))
             case ("POST", "/webapps/install"):
                 return try Self.json(await Self.installWebAppFromManifest(body: body))
+            case ("POST", "/webapps/manifest/check"):
+                return try Self.json(await Self.webAppManifestCheck(body))
+            case ("POST", "/webapps/manifest/apply"):
+                return try Self.json(await Self.webAppManifestApply(body))
+            case ("GET", "/webapps/manifest/history"):
+                return try Self.json(Self.webAppManifestHistory(query))
+            case ("POST", "/webapps/manifest/restore"):
+                return try Self.json(await Self.webAppManifestRestore(body))
             case ("POST", "/webapps/launcher"):
                 return try Self.json(await Self.webAppLauncher(body: body))
             case ("POST", "/webapps/open"):
@@ -14198,6 +14210,33 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
+        if name == "webappmanifestupdate" {
+            // Web App manifest 更新检查/历史（v0.9.41 B-12）：固定数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(680, width ?? 720), height: max(480, height ?? 600))
+            let host = NSHostingView(
+                rootView: AnyView(WebAppManifestUpdateFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_webappmanifestupdate_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "promotioncadence" {
             // 运营发布节奏护栏（v0.9.41 P-13）：固定策略/用量在 init 备好，离屏直拍。
             let size = NSSize(width: max(620, width ?? 720), height: max(420, height ?? 560))
@@ -15790,6 +15829,7 @@ case ("GET", "/state"):
         row["chromeVisible"] = PWADisplayCore.chromeMode(display: app.manifestDisplay) != .hidden
         row["themeForeground"] = PWADisplayCore.foregroundHex(forBackground: app.themeColor)
         row["iconPath"] = app.iconPath ?? ""
+        row["hasManifestHistory"] = WebAppManifestHistoryStore.shared.hasHistory(appID: app.id)
         if let frame = app.windowFrame {
             row["windowFrame"] = ["x": frame.x, "y": frame.y,
                                   "w": frame.width, "h": frame.height]

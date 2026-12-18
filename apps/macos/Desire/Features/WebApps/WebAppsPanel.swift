@@ -4,6 +4,7 @@ import SwiftUI
 /// Web Apps 管理器（v0.8.0）：打开/卸载已安装的站点窗口。
 struct WebAppsPanel: View {
     @ObservedObject private var store = WebAppStore.shared
+    @State private var updatingApp: WebApp?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
 
@@ -40,6 +41,9 @@ struct WebAppsPanel: View {
         }
         .padding(20)
         .frame(width: 540, height: 420)
+        .sheet(item: $updatingApp) { app in
+            WebAppManifestUpdateSheet(appID: app.id)
+        }
     }
 
     private func row(_ app: WebApp) -> some View {
@@ -97,6 +101,11 @@ struct WebAppsPanel: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .font(.system(size: 11))
+            Button(String(localized: "Check Update")) {
+                updatingApp = app
+            }
+            .font(.system(size: 11))
+            .accessibilityIdentifier("webapp.manifest.check")
             Button("Delete", role: .destructive) {
                 store.remove(app)
             }

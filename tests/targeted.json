@@ -1449,6 +1449,18 @@
         ]
       ]
     },
+    "webapp-manifest-update": {
+      "what": "Web App manifest 更新检查/差异/应用/3 代历史与回滚（B-12）：无 cookie 抓取、breaking 风险、confirm/plan/stale 拒绝、图标保留、删除清理与快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webapp-manifest-update-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
     "webapp-manifest": {
       "what": "PWA manifest 安装（v0.9.9 ①-1）：发现/解析 start_url/scope/display/图标 → 安装 → 独立窗口加载 start_url；无 manifest 明确回退",
       "checks": [

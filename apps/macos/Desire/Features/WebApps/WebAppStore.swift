@@ -122,6 +122,8 @@ final class WebAppStore: ObservableObject {
     }
 
     func remove(_ app: WebApp) {
+        WebAppManifestUpdateService.forget(appID: app.id)
+        WebAppManifestHistoryStore.shared.removeAll(appID: app.id)
         if let path = app.launcherPath {
             WebAppLauncherInstaller.remove(at: URL(fileURLWithPath: path))
         }
@@ -177,6 +179,33 @@ final class WebAppStore: ObservableObject {
         guard apps[idx].windowFrame != frame else { return }
         apps[idx].windowFrame = frame
         save()
+    }
+
+    /// manifest 更新/恢复的原子字段替换（v0.9.41 B-12）：只改 manifest 派生
+    /// 字段与可选图标路径，保留 id/shareSession/data store/窗口/启动器配置；
+    /// 旧恢复点若已不在新 scope 内则清空。
+    @discardableResult
+    func applyManifestSnapshot(appID: UUID,
+                               snapshot: WebAppManifestUpdateCore.Snapshot,
+                               iconPath: String?) -> WebApp? {
+        guard let idx = apps.firstIndex(where: { $0.id == appID }) else { return nil }
+        apps[idx].name = snapshot.name
+        apps[idx].startURL = snapshot.startURL
+        apps[idx].host = snapshot.host
+        apps[idx].manifestName = snapshot.manifestName
+        apps[idx].manifestScope = snapshot.manifestScope
+        apps[idx].manifestDisplay = snapshot.manifestDisplay
+        apps[idx].manifestSourceURL = snapshot.manifestSourceURL
+        apps[idx].themeColor = snapshot.themeColor
+        apps[idx].backgroundColor = snapshot.backgroundColor
+        if let iconPath { apps[idx].iconPath = iconPath }
+        if let last = apps[idx].lastURL, let url = URL(string: last),
+           !apps[idx].isInScope(url) {
+            apps[idx].lastURL = nil
+            apps[idx].lastVisitedAt = nil
+        }
+        DiskStore.saveWithBackup(apps, key: storageKey)
+        return apps[idx]
     }
 
     private func save() {

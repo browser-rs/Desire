@@ -36,6 +36,15 @@
   approve 被拦置 `invalidated` 且零页面/POST；未配置策略零行为变化；损坏配置 fail-closed
   `cadence-config-unreadable`，需 `reset-config confirm=true`（或显式合法 set）恢复；UI/桥
   只展示本地 preview/用量，不冒充平台配额、不自动发布、不改平台请求。
+- **Web App manifest 更新只改 manifest 字段，检查无 Cookie、历史可回滚（2026-12-19 v0.9.41 B-12）**：
+  检查更新用同源已保存 `manifestSourceURL` 或 startURL 回退，复用 `WebAppManifestService` 的
+  ephemeral/无 Cookie/5s/1MB 抓取；结果只在内存建 10 分钟计划，不写盘；`WebAppManifestUpdateCore`
+  按 name→startURL→scope→display→themeColor→backgroundColor→icon 稳定 diff，startURL/scope/display
+  标 breaking，应用/恢复都要求 confirm；用户自定义显示名（`app.name != manifestName`）保留，只更新 manifestName。
+  apply 前先核对 app+图标摘要 base snapshot（变化 `plan-stale`），并把旧 manifest/图标存入
+  `StorageRoot/WebApps/manifest-history/<appID>/`（最多 3 条，原子写+.bak）；新图标失败保留旧图标并告警；
+  恢复前自动保存 `pre-restore`。只改 manifest 派生字段/图标，保留 id/shareSession/独立 data store/窗口/启动器；
+  新 scope 不覆盖 lastURL 时清空恢复点；删除 app 清历史与图标；历史/桥不返回图标二进制或页面 HTML。
 - **Web App 窗口用系统原生标题栏，别自绘浏览器式工具条（2026-12-19 用户实测反馈）**：
   `WindowGroup(id: "webapp")` 不要再挂 `.windowStyle(.hiddenTitleBar)` + 自绘
   chrome——系统红绿灯仍占着标题栏那一条，自绘工具条会落在它下面，叠成

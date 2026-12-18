@@ -33,6 +33,7 @@ struct DownloadPanel: View {
     @State private var showBatchTasks = false
     @ObservedObject private var scheduler = DownloadScheduler.shared
     @State private var showScheduleSheet = false
+    @State private var showLibraryRepair = false
 
     private var filteredDownloads: [DownloadItem] {
         // v0.8.25：按文件名 / 来源 URL / 站点搜索，叠加类型与状态过滤。
@@ -163,6 +164,9 @@ struct DownloadPanel: View {
         .sheet(isPresented: $showScheduleSheet) {
             ScheduledDownloadSheet()
         }
+        .sheet(isPresented: $showLibraryRepair) {
+            DownloadLibraryRepairSheet(store: store)
+        }
         .task { store.scanFilePresence(); refreshWeeklyStats() }
     }
 
@@ -274,6 +278,29 @@ struct DownloadPanel: View {
                 HoverIcon(systemName: "clock.badge.plus", action: {
                     showScheduleSheet = true
                 }, help: "Schedule Download…")
+                Button {
+                    showLibraryRepair = true
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "wrench.and.screwdriver")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                        if !store.missingFiles.isEmpty {
+                            Text("\(store.missingFiles.count)")
+                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 3)
+                                .frame(minWidth: 13, minHeight: 13)
+                                .background(Capsule().fill(Color.orange))
+                                .offset(x: 2, y: -1)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Repair Library…"))
+                .accessibilityIdentifier("downloads.library.repair")
             }
 
             HoverIcon(systemName: "folder", action: {
@@ -305,6 +332,9 @@ struct DownloadPanel: View {
                     .disabled(!store.hasActive && store.pausedCount == 0)
                 Button("Clear Finished") { store.clearFinished() }
                     .disabled(isNothingFinished)
+                Button(String(localized: "Repair Library…")) {
+                    showLibraryRepair = true
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 13))

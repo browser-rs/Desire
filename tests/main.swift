@@ -40010,6 +40010,114 @@ func testPromotionCalendarConflictsCore() {
 }
 testPromotionCalendarConflictsCore()
 
+// ---------- 下载库批量重链与缺失清理（v0.9.40 B-11） ----------
+
+func testDownloadLibraryCore() {
+    let digest = String(repeating: "a", count: 64)
+    let target = DownloadLibraryCore.Target(
+        id: UUID(), filename: "report.pdf", downloadedBytes: 100,
+        totalBytes: 100, sha256: digest)
+    let noHash = DownloadLibraryCore.Target(
+        id: UUID(), filename: "report.pdf", downloadedBytes: 100,
+        totalBytes: 100, sha256: nil)
+    let noBaseline = DownloadLibraryCore.Target(
+        id: UUID(), filename: "report.pdf", downloadedBytes: 0,
+        totalBytes: 0, sha256: nil)
+    func candidate(_ path: String, name: String = "report.pdf", bytes: Int64? = 100,
+                   regular: Bool = true, readable: Bool = true,
+                   symlink: Bool = false) -> DownloadLibraryCore.Candidate {
+        DownloadLibraryCore.Candidate(path: path, name: name, bytes: bytes,
+                                      regular: regular, readable: readable, symlink: symlink)
+    }
+    let good = candidate("/backup/report.pdf")
+    check("B-11 core：无候选 → missing",
+          DownloadLibraryCore.match(target: target, candidates: []).state == .missing)
+    check("B-11 core：文件名不同 → missing",
+          DownloadLibraryCore.match(target: target, candidates: [
+            candidate("/backup/other.pdf", name: "other.pdf"),
+          ]).state == .missing)
+    let matched = DownloadLibraryCore.match(target: target, candidates: [good])
+    check("B-11 core：唯一候选且带 hash → matched/hash-pending",
+          matched.state == .matched && matched.reason == "hash-pending"
+            && matched.candidate == good && matched.candidates.isEmpty)
+    let sizeOnly = DownloadLibraryCore.match(target: noHash, candidates: [good])
+    check("B-11 core：无 hash 有字节基线 → matched/size-only",
+          sizeOnly.state == .matched && sizeOnly.reason == "size-only")
+    let baselineFree = DownloadLibraryCore.match(target: noBaseline, candidates: [good])
+    check("B-11 core：无基线 → matched/no-baseline",
+          baselineFree.state == .matched && baselineFree.reason == "no-baseline")
+    let symlink = DownloadLibraryCore.match(target: target, candidates: [
+        candidate("/backup/report.pdf", readable: false, symlink: true),
+    ])
+    check("B-11 core：仅符号链接 → invalid/not-regular-file",
+          symlink.state == .invalid && symlink.reason == "not-regular-file")
+    let dirLike = DownloadLibraryCore.match(target: target, candidates: [
+        candidate("/backup/report.pdf", regular: false),
+    ])
+    check("B-11 core：非普通文件 → invalid/not-regular-file",
+          dirLike.state == .invalid && dirLike.reason == "not-regular-file")
+    let unreadable = DownloadLibraryCore.match(target: target, candidates: [
+        candidate("/backup/report.pdf", readable: false),
+    ])
+    check("B-11 core：不可读 → invalid/unreadable",
+          unreadable.state == .invalid && unreadable.reason == "unreadable")
+    let used = DownloadLibraryCore.match(
+        target: target, candidates: [good], pathInUse: ["/backup/report.pdf"])
+    check("B-11 core：候选路径被占用 → invalid/path-in-use",
+          used.state == .invalid && used.reason == "path-in-use")
+    let wrongSize = DownloadLibraryCore.match(target: target, candidates: [
+        candidate("/backup/report.pdf", bytes: 99),
+    ])
+    check("B-11 core：字节不符 → invalid/size-mismatch",
+          wrongSize.state == .invalid && wrongSize.reason == "size-mismatch")
+    let ambiguous = DownloadLibraryCore.match(target: target, candidates: [
+        candidate("/backup/b/report.pdf"), candidate("/backup/a/report.pdf"),
+    ])
+    check("B-11 core：多个同名同字节候选 → ambiguous 且按 path 排序",
+          ambiguous.state == .ambiguous && ambiguous.candidates.count == 2
+            && ambiguous.candidates.first?.path == "/backup/a/report.pdf"
+            && ambiguous.candidate == nil)
+    let disambiguatedSize = DownloadLibraryCore.match(target: target, candidates: [
+        candidate("/backup/a/report.pdf", bytes: 99),
+        candidate("/backup/b/report.pdf", bytes: 100),
+    ])
+    check("B-11 core：字节基线可筛出唯一候选",
+          disambiguatedSize.state == .matched
+            && disambiguatedSize.candidate?.path == "/backup/b/report.pdf")
+    let filteredUse = DownloadLibraryCore.match(
+        target: target,
+        candidates: [candidate("/backup/a/report.pdf"), candidate("/backup/b/report.pdf")],
+        pathInUse: ["/backup/a/report.pdf"])
+    check("B-11 core：占用候选被过滤后唯一 → matched",
+          filteredUse.state == .matched
+            && filteredUse.candidate?.path == "/backup/b/report.pdf")
+    let manyCandidates = (0..<12).map {
+        candidate(String(format: "/backup/%02d/report.pdf", $0))
+    }
+    let capped = DownloadLibraryCore.match(target: target, candidates: manyCandidates)
+    check("B-11 core：ambiguous 候选最多 8 个且按 path 排序",
+          capped.state == .ambiguous && capped.candidates.count == 8
+            && capped.candidates.first?.path == "/backup/00/report.pdf")
+    check("B-11 core：normalizePath 空/NUL 拒绝",
+          DownloadLibraryCore.normalizePath("  ") == nil
+            && DownloadLibraryCore.normalizePath("a\u{0}b") == nil)
+    check("B-11 core：normalizePath 展开 ~ 并标准化 ..",
+          DownloadLibraryCore.normalizePath("  ~/x/../y.pdf ")?.hasSuffix("/y.pdf") == true
+            && DownloadLibraryCore.normalizePath("/tmp/a/../b") == "/tmp/b")
+    check("B-11 core：baselineBytes 优先 downloadedBytes 其次 totalBytes",
+          DownloadLibraryCore.baselineBytes(for: target) == 100
+            && DownloadLibraryCore.baselineBytes(for: DownloadLibraryCore.Target(
+                id: UUID(), filename: "a", downloadedBytes: 0, totalBytes: 42,
+                sha256: nil)) == 42
+            && DownloadLibraryCore.baselineBytes(for: noBaseline) == nil)
+    let summary = DownloadLibraryCore.Summary()
+    check("B-11 core：summary 默认零与 Sendable 字段一致",
+          summary.matched == 0 && summary.ambiguous == 0 && summary.missing == 0
+            && summary.invalid == 0 && summary.scannedFiles == 0
+            && !summary.truncatedScan && !summary.targetTruncated)
+}
+testDownloadLibraryCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

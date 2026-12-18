@@ -1187,6 +1187,47 @@ class DownloadStore: ObservableObject {
         return FileManager.default.fileExists(atPath: url.path)
     }
 
+    /// 批量重链（v0.9.40 B-11）：只更新 completed 非无痕行的 fileURL/filename，
+    /// 清 missingFiles 缓存并一次持久化；调用方须先完成全量校验。
+    @discardableResult
+    func applyRelinkBatch(_ pairs: [(id: UUID, url: URL)]) -> Int {
+        guard !pairs.isEmpty else { return 0 }
+        var map: [UUID: URL] = [:]
+        for pair in pairs where map[pair.id] == nil {
+            map[pair.id] = pair.url.standardizedFileURL
+        }
+        var updated = downloads
+        var applied = 0
+        for i in updated.indices {
+            guard updated[i].state == .completed, !updated[i].isPrivate,
+                  let url = map[updated[i].id] else { continue }
+            updated[i].fileURL = url
+            updated[i].filename = url.lastPathComponent
+            applied += 1
+        }
+        guard applied > 0 else { return 0 }
+        downloads = updated
+        missingFiles.subtract(map.keys)
+        saveHistory()
+        return applied
+    }
+
+    /// 清理缺失历史行（v0.9.40 B-11）：只删 completed 非无痕且文件缺失的行；
+    /// 不删磁盘文件、不动进行中/暂停/排队行。
+    @discardableResult
+    func removeMissingDownloads(ids: Set<UUID>) -> Int {
+        guard !ids.isEmpty else { return 0 }
+        let removable = downloads.filter {
+            ids.contains($0.id) && $0.state == .completed && !$0.isPrivate && !fileExists($0)
+        }.map(\.id)
+        guard !removable.isEmpty else { return 0 }
+        let removableSet = Set(removable)
+        downloads.removeAll { removableSet.contains($0.id) }
+        missingFiles.subtract(removableSet)
+        saveHistory()
+        return removable.count
+    }
+
     // MARK: - 文件存在性缓存（防卡顿，2026-10-02）
 
     /// 已删除文件的 id 集合（**后台批量扫描的结果缓存**）。面板渲染只读

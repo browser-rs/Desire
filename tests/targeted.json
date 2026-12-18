@@ -3844,6 +3844,18 @@
         }
       ]
     },
+    "download-library-repair": {
+      "what": "下载库批量重链与失效记录清理（v0.9.40 B-11）：目录匹配/ambiguous/missing/invalid、全量校验原子 apply、clear-missing 确认/不删文件、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/download-library-repair-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
     "model-profile-portable": {
       "what": "模型档案迁移包（v0.9.39 A-10）：导出白名单/敏感头密钥剥离/output-exists、导入 preview 不写、apply rename/skip 新 id/keychainAccount 无 key、非法 schema/大小/字段错误与离屏快照",
       "checks": [

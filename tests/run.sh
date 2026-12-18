@@ -70,6 +70,7 @@ SOURCES=(
   apps/macos/Desire/Features/Downloads/DownloadRecoveryCore.swift
   apps/macos/Desire/Features/Downloads/DownloadVerificationCore.swift
   apps/macos/Desire/Features/Downloads/DownloadRelinkCore.swift
+  apps/macos/Desire/Features/Downloads/DownloadLibraryCore.swift
   apps/macos/Desire/Features/Agent/SpreadsheetFormulaCore.swift
   apps/macos/Desire/Features/Agent/SideChannelRouter.swift
   apps/macos/Desire/Features/Agent/EventTriggerCore.swift

@@ -11,6 +11,10 @@ struct ImageProjectAuditSheet: View {
     @State private var message: String?
     @State private var acceptChanged = false
     @State private var confirmRestore = false
+    @State private var history: [[String: Any]] = []
+    @State private var historyInvalidCount = 0
+    @State private var pendingHistoryID: String?
+    @State private var showHistoryRestore = false
 
     init(initialPath: String, onClose: @escaping () -> Void = {}) {
         self.initialPath = initialPath
@@ -105,6 +109,48 @@ struct ImageProjectAuditSheet: View {
                         }
                     }
                 }
+                if !history.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(String(format: String(localized: "Backup history (%lld)"), history.count))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        if historyInvalidCount > 0 {
+                            Text(String(format: String(localized: "%lld invalid backup(s)"), historyInvalidCount))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.orange)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(history.enumerated()), id: \.offset) { _, entry in
+                                let id = entry["id"] as? String ?? ""
+                                let valid = entry["valid"] as? Bool ?? false
+                                HStack(spacing: 8) {
+                                    Text(Self.historyDate(entry["savedAt"]))
+                                        .font(.system(size: 10, design: .monospaced))
+                                    if let bytes = entry["bytes"] as? Int, let files = entry["fileCount"] as? Int {
+                                        Text("\(files) files · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))")
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    if valid {
+                                        Button(String(localized: "Restore…")) {
+                                            pendingHistoryID = id
+                                            showHistoryRestore = true
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.mini)
+                                        .accessibilityIdentifier("image.project.history.restore.\(id)")
+                                    } else {
+                                        Text(String(localized: "Invalid backup"))
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.orange)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("image.project.history.list")
+                    }
+                }
             }
             if let message {
                 Text(message)
@@ -124,12 +170,42 @@ struct ImageProjectAuditSheet: View {
         } message: {
             Text(String(localized: "The current project (if present) is kept as a .corrupt-* copy; the backup becomes the project."))
         }
+        .alert(String(localized: "Restore history version?"), isPresented: $showHistoryRestore) {
+            Button(String(localized: "Restore"), role: .destructive) {
+                if let id = pendingHistoryID { restoreHistory(id) }
+                pendingHistoryID = nil
+            }
+            Button(String(localized: "Cancel"), role: .cancel) { pendingHistoryID = nil }
+        } message: {
+            Text(String(localized: "The current project is kept as the .bak backup; the selected history version becomes the project."))
+        }
         .accessibilityIdentifier("image.projectAudit.sheet")
     }
 
     private func runAudit() {
         message = nil
         report = ImageProjectAuditService.audit(path: path)
+        let historyPayload = ImageProjectPackageService.backupHistory(path: path)
+        history = historyPayload["history"] as? [[String: Any]] ?? []
+        historyInvalidCount = historyPayload["invalidHistoryCount"] as? Int ?? 0
+    }
+
+    private func restoreHistory(_ id: String) {
+        let result = ImageProjectPackageService.recover(path: path, confirm: true, backupID: id)
+        if result["ok"] as? Bool == true {
+            message = String(localized: "Project restored from history")
+        } else {
+            message = String(localized: "Restore failed: \((result["code"] as? String) ?? "failed")")
+        }
+        runAudit()
+    }
+
+    private static func historyDate(_ raw: Any?) -> String {
+        guard let seconds = raw as? Double else { return "—" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale.current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter.string(from: Date(timeIntervalSince1970: seconds))
     }
 
     private func restoreBackup() {

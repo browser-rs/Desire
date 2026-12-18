@@ -3759,6 +3759,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-project-history": {
+      "what": ".desimage 多代备份历史：5 次保存轮换 .bak/history 3 份、backups/audit 计数与只读、指定恢复 confirm/旧版目标/.bak 保留/条目保留、损坏 invalid、未知 id、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-project-history-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

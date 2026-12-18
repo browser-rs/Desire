@@ -175,9 +175,11 @@ enum ImageProjectPackageService {
             var backupPath: String?
             if fm.fileExists(atPath: target.path) {
                 let backup = ImageProjectSaveCore.backupURL(for: target)
+                var rotatedBackupURL: URL?
                 if fm.fileExists(atPath: backup.path) {
-                    do { try fm.removeItem(at: backup) }
-                    catch {
+                    do {
+                        rotatedBackupURL = try rotateBackupToHistory(backup, target: target)
+                    } catch {
                         try? fm.removeItem(at: temp)
                         return SaveOutcome(ok: false, code: "backup-failed",
                                            message: error.localizedDescription,
@@ -187,6 +189,7 @@ enum ImageProjectPackageService {
                 do {
                     try fm.moveItem(at: target, to: backup)
                 } catch {
+                    restoreRotatedBackup(rotatedBackupURL, target: target)
                     try? fm.removeItem(at: temp)
                     return SaveOutcome(ok: false, code: "backup-failed",
                                        message: error.localizedDescription,
@@ -196,12 +199,14 @@ enum ImageProjectPackageService {
                     try fm.moveItem(at: temp, to: target)
                 } catch {
                     try? fm.moveItem(at: backup, to: target)
+                    restoreRotatedBackup(rotatedBackupURL, target: target)
                     try? fm.removeItem(at: temp)
                     return SaveOutcome(ok: false, code: "swap-failed",
                                        message: error.localizedDescription,
                                        backupPath: nil, fileCount: fileCount, bytes: bytes)
                 }
                 backupPath = backup.path
+                pruneHistory(for: target)
             } else {
                 do {
                     try fm.moveItem(at: temp, to: target)
@@ -224,19 +229,128 @@ enum ImageProjectPackageService {
         }
     }
 
+    // MARK: - Backup history (v0.9.38 I-09)
+
+    private static func rotateBackupToHistory(_ backup: URL, target: URL) throws -> URL {
+        let fm = FileManager.default
+        let historyDir = ImageProjectBackupHistoryCore.historyDirectory(for: target)
+        try fm.createDirectory(at: historyDir, withIntermediateDirectories: true)
+        var id = ImageProjectBackupHistoryCore.entryID()
+        while fm.fileExists(atPath: historyDir.appendingPathComponent(id).path) {
+            id = ImageProjectBackupHistoryCore.entryID()
+        }
+        let destination = historyDir.appendingPathComponent(id, isDirectory: true)
+        try fm.moveItem(at: backup, to: destination)
+        return destination
+    }
+
+    private static func restoreRotatedBackup(_ rotated: URL?, target: URL) {
+        guard let rotated else { return }
+        let fm = FileManager.default
+        let backup = ImageProjectSaveCore.backupURL(for: target)
+        try? fm.removeItem(at: backup)
+        try? fm.moveItem(at: rotated, to: backup)
+    }
+
+    private static func pruneHistory(for target: URL) {
+        let fm = FileManager.default
+        let dir = ImageProjectBackupHistoryCore.historyDirectory(for: target)
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        let entries: [(id: String, date: Date)] = names.compactMap { name in
+            guard ImageProjectBackupHistoryCore.validateEntryID(name) else { return nil }
+            let url = dir.appendingPathComponent(name)
+            let attrs = try? fm.attributesOfItem(atPath: url.path)
+            let mtime = (attrs?[.modificationDate] as? Date) ?? Date.distantPast
+            return (name, ImageProjectBackupHistoryCore.parseDate(name) ?? mtime)
+        }
+        for stale in ImageProjectBackupHistoryCore.pruned(entries) {
+            try? fm.removeItem(at: dir.appendingPathComponent(stale, isDirectory: true))
+        }
+    }
+
+    private static func packageSummary(_ root: URL) -> (valid: Bool, bytes: Int?, fileCount: Int?, layerCount: Int?) {
+        let valid = inspectPackage(root, exact: false).valid
+        let files = relativeFiles(in: root)
+        var bytes = 0
+        for rel in files {
+            let values = try? root.appendingPathComponent(rel).resourceValues(forKeys: [.fileSizeKey])
+            bytes += values?.fileSize ?? 0
+        }
+        let manifestURL = root.appendingPathComponent(ImageEditorProjectManifest.FileLayout.manifest)
+        let manifest = (try? Data(contentsOf: manifestURL))
+            .flatMap { try? JSONDecoder().decode(ImageEditorProjectManifest.self, from: $0) }
+        return (valid, valid ? bytes : nil, valid ? files.count : nil, valid ? manifest?.layers.count : nil)
+    }
+
+    private static func historyEntries(for target: URL) -> [ImageProjectBackupHistoryCore.EntryInfo] {
+        let fm = FileManager.default
+        let dir = ImageProjectBackupHistoryCore.historyDirectory(for: target)
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
+        var entries: [ImageProjectBackupHistoryCore.EntryInfo] = []
+        for name in names where ImageProjectBackupHistoryCore.validateEntryID(name) {
+            let url = dir.appendingPathComponent(name, isDirectory: true)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            let attrs = try? fm.attributesOfItem(atPath: url.path)
+            let mtime = (attrs?[.modificationDate] as? Date) ?? Date.distantPast
+            let savedAt = ImageProjectBackupHistoryCore.parseDate(name) ?? mtime
+            let summary = packageSummary(url)
+            entries.append(.init(id: name, savedAt: savedAt, valid: summary.valid,
+                                 bytes: summary.bytes, fileCount: summary.fileCount,
+                                 layerCount: summary.layerCount))
+        }
+        return entries.sorted { a, b in
+            a.savedAt != b.savedAt ? a.savedAt > b.savedAt : a.id > b.id
+        }
+    }
+
+    private static func entryBridgeJSON(_ entry: ImageProjectBackupHistoryCore.EntryInfo) -> [String: Any] {
+        var out: [String: Any] = [
+            "id": entry.id,
+            "savedAt": entry.savedAt.timeIntervalSince1970,
+            "savedAtISO": ISO8601DateFormatter().string(from: entry.savedAt),
+            "valid": entry.valid,
+        ]
+        if let bytes = entry.bytes { out["bytes"] = bytes }
+        if let fileCount = entry.fileCount { out["fileCount"] = fileCount }
+        if let layerCount = entry.layerCount { out["layerCount"] = layerCount }
+        return out
+    }
+
+    static func backupHistory(path rawPath: String) -> [String: Any] {
+        let target = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
+            .standardizedFileURL
+        let backup = ImageProjectSaveCore.backupURL(for: target)
+        let available = FileManager.default.fileExists(atPath: backup.path)
+        let valid = available ? inspectPackage(backup, exact: false).valid : false
+        let entries = historyEntries(for: target)
+        let invalid = entries.filter { !$0.valid }.count
+        return ["ok": true, "path": target.path,
+                "backupAvailable": available, "backupValid": valid,
+                "history": entries.map(entryBridgeJSON),
+                "invalidHistoryCount": invalid]
+    }
+
     static func backupStatus(path rawPath: String) -> [String: Any] {
         let target = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
             .standardizedFileURL
         let backup = ImageProjectSaveCore.backupURL(for: target)
         let available = FileManager.default.fileExists(atPath: backup.path)
         let valid = available ? inspectPackage(backup, exact: false).valid : false
-        return ["available": available, "valid": valid, "path": backup.path]
+        let entries = historyEntries(for: target)
+        return ["available": available, "valid": valid, "path": backup.path,
+                "historyCount": entries.count,
+                "historyInvalidCount": entries.filter { !$0.valid }.count]
     }
 
-    static func recover(path rawPath: String, confirm: Bool) -> [String: Any] {
+    static func recover(path rawPath: String, confirm: Bool,
+                        backupID: String? = nil) -> [String: Any] {
         let fm = FileManager.default
         let target = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
             .standardizedFileURL
+        if let backupID {
+            return recoverHistory(target: target, backupID: backupID, confirm: confirm)
+        }
         let backup = ImageProjectSaveCore.backupURL(for: target)
         let targetValid = inspectPackage(target, exact: false).valid
         let backupExists = fm.fileExists(atPath: backup.path)
@@ -296,5 +410,90 @@ enum ImageProjectPackageService {
             if let corruptPath { out["corruptPath"] = corruptPath }
             return out
         }
+    }
+
+    private static func recoverHistory(target: URL, backupID: String,
+                                       confirm: Bool) -> [String: Any] {
+        let fm = FileManager.default
+        guard let entryURL = ImageProjectBackupHistoryCore.entryURL(target: target, id: backupID) else {
+            return ["ok": false, "code": "backup-not-found", "error": "Error: backup-not-found"]
+        }
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: entryURL.path, isDirectory: &isDir), isDir.boolValue else {
+            return ["ok": false, "code": "backup-not-found", "error": "Error: backup-not-found"]
+        }
+        guard inspectPackage(entryURL, exact: false).valid else {
+            return ["ok": false, "code": "backup-invalid", "error": "Error: backup-invalid",
+                    "historyID": backupID]
+        }
+        guard confirm else {
+            return ["ok": false, "code": "confirm-required", "error": "Error: confirm-required",
+                    "state": "restore-backup-available", "historyID": backupID]
+        }
+        let parent = target.deletingLastPathComponent()
+        let temp = parent.appendingPathComponent(".\(target.lastPathComponent).restore-\(UUID().uuidString)",
+                                                  isDirectory: true)
+        do {
+            try fm.copyItem(at: entryURL, to: temp)
+        } catch {
+            return ["ok": false, "code": "restore-failed", "error": "Error: restore-failed",
+                    "message": error.localizedDescription]
+        }
+        guard inspectPackage(temp, exact: false).valid else {
+            try? fm.removeItem(at: temp)
+            return ["ok": false, "code": "backup-invalid", "error": "Error: backup-invalid"]
+        }
+        let backup = ImageProjectSaveCore.backupURL(for: target)
+        var rotatedBackupURL: URL?
+        if fm.fileExists(atPath: target.path) {
+            if fm.fileExists(atPath: backup.path) {
+                do {
+                    rotatedBackupURL = try rotateBackupToHistory(backup, target: target)
+                } catch {
+                    try? fm.removeItem(at: temp)
+                    return ["ok": false, "code": "backup-failed", "error": "Error: backup-failed",
+                            "message": error.localizedDescription]
+                }
+            }
+            do {
+                try fm.moveItem(at: target, to: backup)
+            } catch {
+                restoreRotatedBackup(rotatedBackupURL, target: target)
+                try? fm.removeItem(at: temp)
+                return ["ok": false, "code": "restore-failed", "error": "Error: restore-failed",
+                        "message": error.localizedDescription]
+            }
+            do {
+                try fm.moveItem(at: temp, to: target)
+            } catch {
+                try? fm.moveItem(at: backup, to: target)
+                restoreRotatedBackup(rotatedBackupURL, target: target)
+                try? fm.removeItem(at: temp)
+                return ["ok": false, "code": "restore-failed", "error": "Error: restore-failed",
+                        "message": error.localizedDescription]
+            }
+            guard inspectPackage(target, exact: false).valid else {
+                try? fm.removeItem(at: target)
+                try? fm.moveItem(at: backup, to: target)
+                restoreRotatedBackup(rotatedBackupURL, target: target)
+                return ["ok": false, "code": "restore-failed", "error": "Error: restore-failed"]
+            }
+        } else {
+            do {
+                try fm.moveItem(at: temp, to: target)
+            } catch {
+                try? fm.removeItem(at: temp)
+                return ["ok": false, "code": "restore-failed", "error": "Error: restore-failed",
+                        "message": error.localizedDescription]
+            }
+            guard inspectPackage(target, exact: false).valid else {
+                try? fm.removeItem(at: target)
+                return ["ok": false, "code": "restore-failed", "error": "Error: restore-failed"]
+            }
+        }
+        log.info("image project restored from backup history")
+        return ["ok": true, "recovered": true, "backupUsed": true,
+                "source": "history", "historyID": backupID,
+                "backupPath": backup.path, "state": "restored", "path": target.path]
     }
 }

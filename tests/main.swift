@@ -38891,6 +38891,45 @@ do {
     check("V-10 core：额外文件仅 warning", extra.ok && extra.warningCount == 1)
 }
 
+// ---------- .desimage 多代备份历史（v0.9.38 I-09） ----------
+
+do {
+    let target = URL(fileURLWithPath: "/tmp/demo.desimage")
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    let uuid = UUID(uuidString: "12345678-1234-4234-8234-123456789ABC")!
+    let id = ImageProjectBackupHistoryCore.entryID(date: date, uuid: uuid)
+    check("I-09 core：entryID 格式/校验/时间解析",
+          id.hasPrefix("backup-") && id.hasSuffix("12345678")
+            && id.count == 35
+            && ImageProjectBackupHistoryCore.validateEntryID(id)
+            && ImageProjectBackupHistoryCore.parseDate(id) == date
+            && !ImageProjectBackupHistoryCore.validateEntryID("backup-bad")
+            && !ImageProjectBackupHistoryCore.validateEntryID("../backup-" + String(repeating: "a", count: 27)))
+    let dir = ImageProjectBackupHistoryCore.historyDirectory(for: target)
+    check("I-09 core：historyDirectory 为同父目录隐藏 .<name>.history",
+          dir.path == "/tmp/.demo.desimage.history"
+            && ImageProjectBackupHistoryCore.entryURL(target: target, id: id)?.path
+                == "/tmp/.demo.desimage.history/\(id)"
+            && ImageProjectBackupHistoryCore.entryURL(target: target, id: "../x") == nil)
+
+    let entries = (0..<5).map { i in
+        (id: "backup-\(i)", date: date.addingTimeInterval(Double(i)))
+    }
+    let pruned = ImageProjectBackupHistoryCore.pruned(entries)
+    check("I-09 core：pruned 只淘汰最旧、保留最近 3 份",
+          pruned.count == 2 && Set(pruned) == Set(["backup-0", "backup-1"]))
+    let infos = [
+        ImageProjectBackupHistoryCore.EntryInfo(id: "backup-a", savedAt: date, valid: true,
+                                                bytes: 100, fileCount: 2, layerCount: 1),
+        ImageProjectBackupHistoryCore.EntryInfo(id: "backup-b", savedAt: date, valid: false,
+                                                bytes: nil, fileCount: nil, layerCount: nil),
+    ]
+    check("I-09 core：selectEntry 仅选择 valid 条目",
+          ImageProjectBackupHistoryCore.selectEntry(infos, id: "backup-a")?.bytes == 100
+            && ImageProjectBackupHistoryCore.selectEntry(infos, id: "backup-b") == nil
+            && ImageProjectBackupHistoryCore.selectEntry(infos, id: "nope") == nil)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -706,6 +706,9 @@ curl -s $B/resident/queue
 curl -s -X POST $B/video/project/pack -d '{"output":"/tmp/demo.dtlpack"}'
 curl -s -X POST $B/video/project/pack/verify -d '{"directory":"/tmp/demo.dtlpack","deep":true}'
 curl -s -X POST $B/video/project/pack/open -d '{"directory":"/tmp/demo.dtlpack"}'
+# I-09 ImagePro 多代备份历史（隐藏 .<name>.history，最多 3 份；指定恢复先 confirm）
+curl -s -X POST $B/image/project/backups -d '{"path":"/tmp/demo.desimage"}'
+curl -s -X POST $B/image/project/recover -d '{"path":"/tmp/demo.desimage","backupID":"backup-…","confirm":true}'
 ```
 
-**v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容；A-09 目录技能使用 `tree-history`（manifest+files/，≤200 文件/4MB 单文件/16MB/10 版，恢复先备份当前树），旧 `.md` 历史保持可读且恢复只写 `SKILL.md`；F-09 审核包固定 `receipts.json`+`receipts.md`+`manifest.json`，白名单键构造、`platformVerified=false`、不覆盖已有目录；W-10 `paused` 持久化在本机偏好，暂停不影响运行中作业/不删队列，取消条目会让等待者返回 `queue-cancelled`；V-10 `.dtlpack` 只写新目录、内容寻址存素材/LUT，源缺失阻断，open 映射到包内文件且不改包。
+**v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容；A-09 目录技能使用 `tree-history`（manifest+files/，≤200 文件/4MB 单文件/16MB/10 版，恢复先备份当前树），旧 `.md` 历史保持可读且恢复只写 `SKILL.md`；F-09 审核包固定 `receipts.json`+`receipts.md`+`manifest.json`，白名单键构造、`platformVerified=false`、不覆盖已有目录；W-10 `paused` 持久化在本机偏好，暂停不影响运行中作业/不删队列，取消条目会让等待者返回 `queue-cancelled`；V-10 `.dtlpack` 只写新目录、内容寻址存素材/LUT，源缺失阻断，open 映射到包内文件且不改包；I-09 固定 `.bak` 语义保留，旧 `.bak` 轮换进 `.<name>.history`（最多 3 份），指定恢复需 `confirm=true`，当前目标进 `.bak`、选中历史条目保留。

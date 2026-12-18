@@ -73,9 +73,12 @@ enum ImageProjectAuditService {
         let backup = ImageProjectPackageService.backupStatus(path: root.path)
         let backupAvailable = backup["available"] as? Bool ?? false
         let backupValid = backup["valid"] as? Bool ?? false
+        let historyCount = backup["historyCount"] as? Int ?? 0
+        let historyInvalidCount = backup["historyInvalidCount"] as? Int ?? 0
         func failure(_ code: String) -> [String: Any] {
             ["ok": false, "code": code, "error": "Error: \(code)",
-             "backupAvailable": backupAvailable, "backupValid": backupValid]
+             "backupAvailable": backupAvailable, "backupValid": backupValid,
+             "historyCount": historyCount, "historyInvalidCount": historyInvalidCount]
         }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDir),
@@ -100,6 +103,8 @@ enum ImageProjectAuditService {
         out["summary"] = report.summary
         out["backupAvailable"] = backupAvailable
         out["backupValid"] = backupValid
+        out["historyCount"] = historyCount
+        out["historyInvalidCount"] = historyInvalidCount
         return out
     }
 

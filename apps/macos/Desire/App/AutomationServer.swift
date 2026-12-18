@@ -580,7 +580,8 @@ final class AutomationServer {
         ep("POST", "/image/memory-estimate", "Read-only image memory budget range and assumptions (8/16-bit, layers, masks, selection, history); thresholds unchanged, no pixels decoded", params: ["width:int", "height:int", "layers?:int", "bitsPerComponent?:8|16", "masks?:int", "hasSelection?:bool", "historySteps?:int", "exportBuffer?:bool"], example: #"-d '{"width":8000,"height":6000,"layers":3,"bitsPerComponent":16,"masks":1,"hasSelection":true}'"#)
         ep("POST", "/image/project/audit", "Read-only .desimage project health audit: manifest/page files, embedded/linked smart sources, missing/changed/unreadable/over-limit diagnostics; zero writes", params: ["path:string"], example: #"-d '{"path":"/tmp/demo.desimage"}'"#)
         ep("POST", "/image/project/collect", "Collect linked smart sources into a NEW .desimage package (source untouched); blocks missing/unreadable/over-limit, requires acceptChanged=true for changed linked sources, readback verifies", params: ["path:string", "output:string", "acceptChanged?:bool"], example: #"-d '{"path":"/tmp/demo.desimage","output":"/tmp/demo-packed.desimage"}'"#)
-        ep("POST", "/image/project/recover", "Restore a .desimage project from its .bak backup when the target is missing/corrupt (requires confirm=true; corrupt target kept as .corrupt-*; never auto-overwrites a valid target)", params: ["path:string", "confirm?:bool"], example: #"-d '{"path":"/tmp/demo.desimage","confirm":true}'"#)
+        ep("POST", "/image/project/recover", "Restore a .desimage project from its .bak backup when the target is missing/corrupt (requires confirm=true; corrupt target kept as .corrupt-*) or from a multi-generation history backupID (v0.9.38 I-09; current target preserved as .bak)", params: ["path:string", "confirm?:bool", "backupID?:string"], example: #"-d '{"path":"/tmp/demo.desimage","confirm":true}'"#)
+        ep("POST", "/image/project/backups", "Read-only list of .desimage multi-generation backup history entries (hidden .<name>.history; up to 3 valid entries; never modifies project or backups)", params: ["path:string"], example: #"-d '{"path":"/tmp/demo.desimage"}'"#)
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
         ep("GET", "/videopro/transcribe/pack", "Speech language pack status (installed/supported/unsupported) for a language (v0.8.95)", params: ["language?:string"], example: "…/videopro/transcribe/pack?language=zh-CN")
@@ -1532,7 +1533,14 @@ case ("GET", "/state"):
                                           "error": "Error: invalid-input"])
                 }
                 return try Self.json(ImageProjectPackageService.recover(
-                    path: path, confirm: body["confirm"] as? Bool ?? false))
+                    path: path, confirm: body["confirm"] as? Bool ?? false,
+                    backupID: body["backupID"] as? String))
+            case ("POST", "/image/project/backups"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(ImageProjectPackageService.backupHistory(path: path))
             case ("POST", "/image/project/audit"):
                 guard let path = Self.string(body, "path"), !path.isEmpty else {
                     return try Self.json(["ok": false, "code": "invalid-input",
@@ -14116,6 +14124,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_downloadverify_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imageprojecthistory" {
+            // ImagePro 多代备份历史夹具（v0.9.38 I-09）：固定历史列表离屏直拍。
+            let size = NSSize(width: max(560, width ?? 680), height: max(360, height ?? 480))
+            let host = NSHostingView(
+                rootView: AnyView(ImageProjectHistoryFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageprojecthistory_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

@@ -10,7 +10,7 @@
 
 当前版本：[v0.9.37 规划与发版记录](ROADMAP-0.9.37-PLAN.md)（已发版，2026-12-18，tag `v0.9.37` → `bf2ce175` / 构建 678；八主题九项，运营 P-09 周报冻结与可交付证据包 P0 旗舰 + P-08 竞品变化历史 + B-08/A-08/F-08/W-09/V-09/I-08/O-10，附 WebKit 下载状态修复、标签栏自动滚动、更新签名过渡策略；harness 8559/0、本地化 9113 键、定向 E2E 全过；§15 实施与 §15.5 发版记录）。
 
-下一版：待规划；候补参考见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)。v0.9.38 起按 `docs/SIGNING.md` 切 Apple Development 签名（Team `F8JZTX6J52`），消除更新后钥匙串重复授权。
+下一版：[v0.9.38 设计规划](ROADMAP-0.9.38-PLAN.md)（规划中，2026-12-18；八主题八项，运营 P-10 周报交付包独立核验 P0 旗舰 + B-09 下载完整性基线 + A-09 技能目录整树版本 + F-09 Studio 回执脱敏审核包 + W-10 待跑队列暂停/恢复 + V-10 视频工程素材收集包 `.dtlpack` + I-09 `.desimage` 多代备份历史 + O-11 办公源冲突覆盖全入口；未实施、未发版）。v0.9.38 起按 `docs/SIGNING.md` 切 Apple Development 签名（Team `F8JZTX6J52`），消除更新后钥匙串重复授权；候补参考见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)。
 
 上一版：[v0.9.36 规划与发版记录](ROADMAP-0.9.36-PLAN.md)（已发版，2026-12-18，tag `v0.9.36` → `52fe5d28` / 构建 677）。更早见 [v0.9.35 规划与发版记录](ROADMAP-0.9.35-PLAN.md)（tag `v0.9.35` → `807ce9ea` / 构建 676）。
 
@@ -23,7 +23,7 @@
 运营发布闭环增补：[OPS-2审阅、Discourse会话连接器与回执](OPERATIONS-PUBLICATION-PIPELINE.md)。
 
 运营Agent执行链：[OPS-3工具回执、账号范围与只读恢复验证](OPERATIONS-AGENT-VALIDATION.md)。
-后续几版候补与取项顺序：[后续版本规划参考（0.9.31+ 候补池）](ROADMAP-BACKLOG.md)（持续参考；非承诺，后续版本规划须引用候选 ID 并先复核源码）。
+后续几版候补与取项顺序：[后续版本规划参考（0.9.38+ 候补池）](ROADMAP-BACKLOG.md)（持续参考；非承诺，后续版本规划须引用候选 ID 并先复核源码）。
 
 ## 入口
 

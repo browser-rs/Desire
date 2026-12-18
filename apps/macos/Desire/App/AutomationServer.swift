@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1294,6 +1294,9 @@ final class AutomationServer {
         ep("POST", "/promotion/goal/active", "Activate or deactivate a promotion goal (v0.8.95: the change now syncs via updatedAt)", params: ["id:string", "active:bool"], example: #"-d '{"id":"<uuid>","active":false}'"#)
         ep("POST", "/promotion/goal/remove", "Remove a promotion goal by id (posts keep their history, link cleared)", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/post", "Save or update a workbench post (idea/draft/published; pass id to update, plannedFor=yyyy-MM-dd) — same semantics as the agent's promotionSave tool", params: ["id?:string", "platform?:string", "title?:string", "body?:string", "status?:idea|draft|published", "url?:string", "goal?:string", "plannedFor?:string", "variant?:string (A/B label)", "evidenceRefs?:[string]"], example: #"-d '{"platform":"掘金","title":"…","body":"…","status":"draft","plannedFor":"2026-10-20"}'"#)
+        ep("GET", "/promotion/calendar/conflicts", "Read-only operations calendar conflict/overdue report (v0.9.40 P-12): same-platform-day/same-campaign-day/daily-density/campaign-start-collision/runbook-publish-unscheduled/overdue-draft/overdue-runbook/unscheduled-draft; zero writes", example: "…/promotion/calendar/conflicts")
+        ep("POST", "/promotion/calendar/reschedule/preview", "Read-only batch reschedule suggestions for draft posts (v0.9.40 P-12): matcher avoids draft scheduling conflicts up to maxShiftDays; returns proposals + no-slot unresolved; zero writes", params: ["postIDs?:[uuid]", "maxShiftDays?:int (1-30 default 14)"], example: #"-d '{"maxShiftDays":14}'"#)
+        ep("POST", "/promotion/calendar/reschedule/apply", "Apply explicit draft reschedule proposals (v0.9.40 P-12): requires confirm=true; validates every proposal and rejects if any selected draft still has a scheduling conflict; updates only plannedFor/updatedAt, never status/publication", params: ["proposals:[{postID:uuid, plannedFor:yyyy-MM-dd}]", "confirm:true"], example: #"-d '{"proposals":[{"postID":"<uuid>","plannedFor":"2026-12-21"}],"confirm":true}'"#)
         ep("POST", "/promotion/readiness", "Read-only content readiness report (blockers/warnings/fingerprint): by postID or inline title/body; optional channelSlug/checkAssets/campaignID; zero writes/network", params: ["postID?:uuid", "title?:string", "body?:string", "platform?:string", "url?:string", "evidenceRefs?:[string]", "channelSlug?:string", "checkAssets?:bool", "campaignID?:uuid"], example: #"-d '{"postID":"<uuid>","channelSlug":"x","checkAssets":true}'"#)
         ep("GET", "/promotion/loop", "Daily operations loop state: scheduled/isRunning/dayKey/last run step outcomes (IDs/status/codes/counts only, no page text)", example: "…/promotion/loop")
         ep("POST", "/promotion/competitor/source", "Add/remove/toggle a competitor monitoring source (URL + name; used by deterministic operations loop)", params: ["action:add|remove|toggle", "name?:string", "url?:string", "note?:string", "id?:uuid", "enabled?:bool"], example: #"-d '{"action":"add","name":"Market","url":"https://example.com/pricing"}'"#)
@@ -2964,6 +2967,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionGoalRemove(body))
             case ("POST", "/promotion/post"):
                 return try Self.json(Self.promotionPostSave(body))
+            case ("GET", "/promotion/calendar/conflicts"):
+                return try Self.json(Self.promotionCalendarConflictsPayload())
+            case ("POST", "/promotion/calendar/reschedule/preview"):
+                return try Self.json(Self.promotionCalendarReschedulePreviewPayload(body))
+            case ("POST", "/promotion/calendar/reschedule/apply"):
+                return try Self.json(Self.promotionCalendarRescheduleApplyPayload(body))
             case ("POST", "/promotion/readiness"):
                 return try Self.json(Self.promotionReadiness(body))
             case ("POST", "/promotion/competitor/source"):
@@ -14009,6 +14018,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_campaignassets_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "promotioncalendarconflicts" {
+            // 运营日历冲突体检与批量改期（v0.9.40 P-12）：固定冲突/建议数据在 init 备好，离屏直拍。
+            let size = NSSize(width: max(620, width ?? 720), height: max(420, height ?? 580))
+            let host = NSHostingView(
+                rootView: AnyView(PromotionCalendarConflictsFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_promotioncalendarconflicts_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

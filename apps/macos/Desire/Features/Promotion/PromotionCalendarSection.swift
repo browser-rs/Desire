@@ -9,8 +9,13 @@ struct PromotionCalendarSection: View {
 
     @State private var month = Date()
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: Date())
+    @State private var showConflicts = false
 
     private var calendar: Calendar { Calendar.current }
+    private var conflictWarnings: Int {
+        PromotionCalendarConflictsCore.report(
+            posts: store.posts, campaigns: store.campaigns, now: Date()).counts.warning
+    }
     private var entries: [PromotionCalendar.Entry] {
         PromotionCalendar.entries(posts: store.posts, campaigns: store.campaigns, now: Date())
     }
@@ -29,6 +34,9 @@ struct PromotionCalendarSection: View {
             monthGrid
             dayDetail
         }
+        .sheet(isPresented: $showConflicts) {
+            PromotionCalendarConflictsSheet()
+        }
     }
 
     private var header: some View {
@@ -38,6 +46,25 @@ struct PromotionCalendarSection: View {
                 .foregroundStyle(appAccent)
             Text(String(localized: "Calendar"))
                 .font(.system(size: 12, weight: .semibold))
+            Button {
+                showConflicts = true
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: conflictWarnings > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                        .font(.system(size: 9))
+                    Text(conflictWarnings > 0
+                         ? String(format: String(localized: "Conflicts (%lld)"), Int64(conflictWarnings))
+                         : String(localized: "Conflicts"))
+                        .font(.system(size: 9.5, weight: .medium))
+                }
+                .foregroundStyle(conflictWarnings > 0 ? Color.orange : Color.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill((conflictWarnings > 0 ? Color.orange : Color.secondary).opacity(0.12)))
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Calendar Conflicts"))
+            .accessibilityIdentifier("promotion.calendar.conflicts.button")
             Spacer()
             Button {
                 month = calendar.date(byAdding: .month, value: -1, to: month) ?? month

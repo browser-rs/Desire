@@ -219,6 +219,7 @@ SOURCES=(
   apps/macos/Desire/Features/Promotion/PromotionCampaign.swift
   apps/macos/Desire/Features/Promotion/PromotionRunbook.swift
   apps/macos/Desire/Features/Promotion/PromotionCalendar.swift
+  apps/macos/Desire/Features/Promotion/PromotionCalendarConflictsCore.swift
   apps/macos/Desire/Features/Promotion/PromotionChannel.swift
   apps/macos/Desire/Features/Promotion/PromotionCampaignBuilder.swift
   apps/macos/Desire/Features/Promotion/MentionRadar.swift

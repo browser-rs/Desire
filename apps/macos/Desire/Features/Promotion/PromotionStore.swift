@@ -688,6 +688,28 @@ final class PromotionStore: ObservableObject {
         updatePost(id: postID, plannedFor: .some(date))
     }
 
+    /// 批量应用日历改期（v0.9.40 P-12）：只改存在的草稿的 `plannedFor`/`updatedAt`，
+    /// 一次持久化；不改状态、不改发布/正文/战役关联。调用方须先过 Core 全量校验。
+    @discardableResult
+    func applyCalendarReschedule(_ changes: [UUID: Date], now: Date = Date()) -> Int {
+        guard !changes.isEmpty else { return 0 }
+        var updated = posts
+        var count = 0
+        for i in updated.indices where updated[i].status == .draft {
+            guard let date = changes[updated[i].id] else { continue }
+            let day = Calendar.current.startOfDay(for: date)
+            if updated[i].plannedFor != day {
+                updated[i].plannedFor = day
+                updated[i].updatedAt = now
+                count += 1
+            }
+        }
+        guard count > 0 else { return 0 }
+        posts = updated
+        persistPosts()
+        return count
+    }
+
     // MARK: - 增长实验（v0.8.3）
 
     @discardableResult

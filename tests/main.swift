@@ -39807,6 +39807,209 @@ do {
             && (jsonRow["savedAtISO"] as? String)?.contains("2026-12-18") == true)
 }
 
+// ---------- 运营日历冲突体检与批量改期（v0.9.40 P-12） ----------
+
+func testPromotionCalendarConflictsCore() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    func day(_ offset: Int, hour: Int = 0) -> Date {
+        let base = cal.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: hour))!
+        return cal.date(byAdding: .day, value: offset, to: base)!
+    }
+    let now = day(0, hour: 10)
+    let today = cal.startOfDay(for: now)
+    func draft(_ id: String, _ title: String, platform: String = "X",
+               campaign: UUID? = nil, planned: Date?) -> PromotionPost {
+        PromotionPost(id: UUID(uuidString: id)!, campaignID: campaign, platform: platform,
+                      title: title, body: "body", status: .draft, plannedFor: planned,
+                      createdAt: today, updatedAt: today)
+    }
+    let idA = "aaaaaaaa-0000-4000-8000-000000000001"
+    let idB = "bbbbbbbb-0000-4000-8000-000000000002"
+    let idC = "cccccccc-0000-4000-8000-000000000003"
+    let idD = "dddddddd-0000-4000-8000-000000000004"
+    let idE = "eeeeeeee-0000-4000-8000-000000000005"
+    let idF = "ffffffff-0000-4000-8000-000000000006"
+    let idOverdue = "11111111-0000-4000-8000-000000000007"
+    let idIdea = "22222222-0000-4000-8000-000000000008"
+    let campA = UUID(uuidString: "33333333-0000-4000-8000-000000000009")!
+    let campB = UUID(uuidString: "44444444-0000-4000-8000-00000000000a")!
+    let campOld = UUID(uuidString: "55555555-0000-4000-8000-00000000000b")!
+
+    let pA = draft(idA, "A", platform: "掘金", planned: day(1))
+    let pB = draft(idB, "B", platform: "掘金", planned: day(1))
+    let pC = draft(idC, "C", platform: "X", campaign: campA, planned: day(1))
+    let pD = draft(idD, "D", platform: "V2EX", campaign: campA, planned: day(1))
+    let pE = draft(idE, "E", platform: "知乎", planned: day(2))
+    let pF = draft(idF, "F", platform: "微博", planned: day(2))
+    let g = draft("66666666-0000-4000-8000-00000000000c", "G", platform: "B站", planned: day(2))
+    let h = draft("77777777-0000-4000-8000-00000000000d", "H", platform: "抖音", planned: day(2))
+    let i = draft("88888888-0000-4000-8000-00000000000e", "I", platform: "小红书", planned: day(2))
+    let overdue = draft(idOverdue, "Overdue", platform: "X", planned: day(-1))
+    let unscheduled = draft(idIdea, "Unscheduled", platform: "X", planned: nil)
+    let published = PromotionPost(id: UUID(uuidString: "99999999-0000-4000-8000-00000000000f")!,
+                                  platform: "X", title: "Published", body: "b",
+                                  status: .published, publishedAt: day(0), createdAt: today)
+
+    let startA = day(1)
+    let coveredStep = PromotionRunbookStep(offsetDays: 0, title: "Publish X",
+                                           kind: .publish, platform: "X")
+    let gapStep = PromotionRunbookStep(offsetDays: -1, title: "Publish 小红书",
+                                       kind: .publish, platform: "小红书")
+    var camp = PromotionCampaign(id: campA, title: "Launch", platforms: ["X", "小红书"],
+                                 status: .scheduled, startsAt: startA)
+    camp.runbook = [coveredStep, gapStep]
+    let camp2 = PromotionCampaign(id: campB, title: "Launch 2", platforms: ["X"],
+                                  status: .planning, startsAt: startA)
+    let oldStart = day(-2)
+    let oldStep = PromotionRunbookStep(offsetDays: 0, title: "Old step",
+                                       kind: .publish, platform: "X")
+    var camp3 = PromotionCampaign(id: campOld, title: "Old", platforms: ["X"],
+                                  status: .publishing, startsAt: oldStart)
+    camp3.runbook = [oldStep]
+
+    let posts = [pA, pB, pC, pD, pE, pF, g, h, i, overdue, unscheduled, published]
+    let campaigns = [camp, camp2, camp3]
+    let report = PromotionCalendarConflictsCore.report(
+        posts: posts, campaigns: campaigns, now: now, calendar: cal)
+    let codes = report.issues.map(\.code)
+    check("P-12 core：同平台同日", codes.contains(.samePlatformDay)
+          && report.issues.contains { $0.code == .samePlatformDay
+              && Set($0.postIDs) == Set([pA.id, pB.id]) && $0.platform == "掘金" })
+    check("P-12 core：同战役同日", codes.contains(.sameCampaignDay)
+          && report.issues.contains { $0.code == .sameCampaignDay
+              && Set($0.postIDs) == Set([pC.id, pD.id]) && $0.campaignID == campA })
+    check("P-12 core：单日密度阈值 5", codes.contains(.dailyDensity)
+          && report.issues.contains { $0.code == .dailyDensity
+              && $0.postIDs.count == 5 && $0.date == cal.startOfDay(for: day(2)) })
+    check("P-12 core：战役开始日撞车", codes.contains(.campaignStartCollision)
+          && report.issues.contains { $0.code == .campaignStartCollision
+              && $0.params["campaignIDs"]?.contains(campA.uuidString) == true
+              && $0.params["campaignIDs"]?.contains(campB.uuidString) == true })
+    check("P-12 core：Runbook publish 已由草稿覆盖不报、缺口报",
+          codes.contains(.runbookPublishUnscheduled)
+          && report.issues.contains { $0.code == .runbookPublishUnscheduled
+              && $0.stepIDs == [gapStep.id] })
+    check("P-12 core：过期草稿/Runbook",
+          report.issues.contains { $0.code == .overdueDraft && $0.postIDs == [overdue.id] }
+          && report.issues.contains { $0.code == .overdueRunbook
+              && $0.stepIDs == [oldStep.id] && $0.campaignID == campOld })
+    check("P-12 core：未排期草稿为 info",
+          report.issues.contains { $0.code == .unscheduledDraft
+              && $0.severity == .info && $0.postIDs == [unscheduled.id] })
+    check("P-12 core：报告排序 warning 前 info、warning 计数一致",
+          report.counts.warning + report.counts.info == report.issues.count
+          && report.counts.info == 1
+          && report.issues.last?.code == .unscheduledDraft)
+    let truncated = PromotionCalendarConflictsCore.report(
+        posts: posts, campaigns: campaigns, now: now, calendar: cal,
+        config: .init(dailyDraftLimit: 5, maxIssues: 2))
+    check("P-12 core：maxIssues 截断", truncated.truncated && truncated.issues.count == 2
+          && truncated.counts.total == 2)
+
+    // 改期建议：A/B 同平台同日；C 占用次日同平台 → A 顺延到第 3 天，B 留在当天。
+    let sA = draft(idA, "A", platform: "X", planned: day(1))
+    let sB = draft(idB, "B", platform: "X", planned: day(1))
+    let sC = draft(idC, "C", platform: "X", planned: day(2))
+    let suggest = PromotionCalendarConflictsCore.suggestReschedule(
+        posts: [sA, sB, sC], campaigns: [], postIDs: [sA.id, sB.id],
+        now: now, maxShiftDays: 14, calendar: cal)
+    switch suggest {
+    case .failure(let failure):
+        check("P-12 core：改期建议成功", false, failure.rawValue)
+    case .success(let result):
+        let a = result.proposals.first { $0.postID == sA.id }
+        let b = result.proposals.first { $0.postID == sB.id }
+        check("P-12 core：改期建议避让已占用日",
+              result.proposals.count == 2 && result.unresolved.isEmpty
+                && a?.toDate == cal.startOfDay(for: day(3)) && a?.shiftedDays == 2
+                && b?.toDate == cal.startOfDay(for: day(1)) && b?.shiftedDays == 0)
+    }
+    let noSlot = PromotionCalendarConflictsCore.suggestReschedule(
+        posts: [sA, sB, sC], campaigns: [], postIDs: [sA.id, sB.id],
+        now: now, maxShiftDays: 1, calendar: cal)
+    switch noSlot {
+    case .failure:
+        check("P-12 core：no-slot 形状", false)
+    case .success(let result):
+        check("P-12 core：maxShiftDays=1 两人均 no-slot",
+              result.proposals.isEmpty && result.unresolved.count == 2
+                && result.unresolved.allSatisfy { $0.code == "no-slot" })
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.suggestReschedule(
+        posts: [sA, sB, sC], campaigns: [], postIDs: [], now: now, calendar: cal) {
+        eq("P-12 core：空 postIDs → invalid-input", failure.rawValue, "invalid-input")
+    } else {
+        check("P-12 core：空 postIDs 应失败", false)
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.suggestReschedule(
+        posts: [sA, published], campaigns: [], postIDs: [published.id], now: now, calendar: cal) {
+        eq("P-12 core：非草稿不能改期", failure.rawValue, "not-draft")
+    } else {
+        check("P-12 core：非草稿应失败", false)
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.suggestReschedule(
+        posts: [sA], campaigns: [], postIDs: [UUID()], now: now, calendar: cal) {
+        eq("P-12 core：未知帖子", failure.rawValue, "post-not-found")
+    } else {
+        check("P-12 core：未知帖子应失败", false)
+    }
+
+    // 改期应用：成功只改 plannedFor；重复/过去/仍冲突/非草稿均整批失败。
+    let targetDay = cal.startOfDay(for: day(3))
+    switch PromotionCalendarConflictsCore.applyReschedule(
+        posts: [sA, sB, sC], campaigns: [], proposals: [(sA.id, targetDay)],
+        now: now, calendar: cal) {
+    case .failure(let failure):
+        check("P-12 core：应用到空闲日", false, "\(failure)")
+    case .success(let updated):
+        let updatedA = updated.first { $0.id == sA.id }
+        let updatedB = updated.first { $0.id == sB.id }
+        check("P-12 core：应用只改目标 plannedFor",
+              updatedA?.plannedFor == targetDay && updatedB?.plannedFor == sB.plannedFor
+                && updatedA?.status == .draft && updatedA?.body == sA.body)
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.applyReschedule(
+        posts: [sA, sB, sC], campaigns: [],
+        proposals: [(sA.id, day(3)), (sA.id, day(4))], now: now, calendar: cal) {
+        check("P-12 core：重复 postID 整批拒绝", failure == .duplicatePost(sA.id))
+    } else {
+        check("P-12 core：重复 postID 应失败", false)
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.applyReschedule(
+        posts: [sA, sB, sC], campaigns: [],
+        proposals: [(sA.id, day(-1))], now: now, calendar: cal) {
+        check("P-12 core：过去日期拒绝", failure == .pastDate(sA.id))
+    } else {
+        check("P-12 core：过去日期应失败", false)
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.applyReschedule(
+        posts: [sA, sB, sC], campaigns: [],
+        proposals: [(sA.id, day(2))], now: now, calendar: cal) {
+        if case .conflictRemaining(let ids) = failure {
+            check("P-12 core：仍冲突整批拒绝", !ids.isEmpty)
+        } else {
+            check("P-12 core：仍冲突应返回 conflictRemaining", false)
+        }
+    } else {
+        check("P-12 core：仍冲突应失败", false)
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.applyReschedule(
+        posts: [sA, published], campaigns: [],
+        proposals: [(published.id, targetDay)], now: now, calendar: cal) {
+        check("P-12 core：非草稿应用拒绝", failure == .notDraft(published.id))
+    } else {
+        check("P-12 core：非草稿应用应失败", false)
+    }
+    if case .failure(let failure) = PromotionCalendarConflictsCore.applyReschedule(
+        posts: [sA], campaigns: [], proposals: [], now: now, calendar: cal) {
+        check("P-12 core：空 proposals 拒绝", failure == .invalidInput)
+    } else {
+        check("P-12 core：空 proposals 应失败", false)
+    }
+}
+testPromotionCalendarConflictsCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

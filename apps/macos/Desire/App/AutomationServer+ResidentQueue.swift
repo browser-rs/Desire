@@ -7,7 +7,16 @@ extension AutomationServer {
         let store = ResidentQueueStore.shared
         return ["ok": true, "count": store.entries.count,
                 "cap": ResidentQueueControlCore.cap,
+                "paused": store.isPaused,
                 "items": store.statusRows()]
+    }
+
+    static func residentQueuePause(_ body: [String: Any]) -> [String: Any] {
+        guard let paused = body["paused"] as? Bool else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        ResidentQueueStore.shared.setPaused(paused)
+        return ["ok": true, "paused": ResidentQueueStore.shared.isPaused]
     }
 
     static func residentQueueCancel(_ body: [String: Any]) -> [String: Any] {
@@ -31,6 +40,7 @@ extension AutomationServer {
         let action = (string(body, "action") ?? "status").lowercased()
         func status() -> [String: Any] {
             ["ok": true, "bootID": ResidentJobStore.shared.bootID,
+             "paused": store.isPaused,
              "queue": store.statusRows()]
         }
         guard action != "status" else { return status() }

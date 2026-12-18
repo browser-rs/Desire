@@ -33,12 +33,24 @@ final class ResidentQueueStore: ObservableObject {
     }
 
     private static let key = "jobs.residentQueue"
+    private static let pausedKey = "jobs.residentQueuePaused"
     static let cap = 50
 
     @Published private(set) var entries: [Entry] = []
+    /// 待跑队列暂停（v0.9.38 W-10）：只阻止尚未开始的条目出队，不取消/不停止运行中。
+    @Published private(set) var isPaused: Bool = false
 
     private init() {
+        isPaused = AppPrefs.defaults.bool(forKey: Self.pausedKey)
         load()
+    }
+
+    /// 设置暂停并持久化到本机偏好；恢复时唤醒等待者并触发协调器续跑。
+    func setPaused(_ paused: Bool) {
+        guard isPaused != paused else { return }
+        isPaused = paused
+        AppPrefs.defaults.set(paused, forKey: Self.pausedKey)
+        ResidentJobCoordinator.shared.queuePauseChanged()
     }
 
     func enqueue(title: String, prompt: String, taskName: String,
@@ -62,6 +74,7 @@ final class ResidentQueueStore: ObservableObject {
         entries.removeAll { $0.id == id }
         removeClaimFile(id)
         persist()
+        BackgroundAgentRunner.shared.wakeQueueWaiters()
     }
 
     /// 用户/桥取消排队条目：运行中或活跃异主 claim 拒绝。
@@ -92,6 +105,7 @@ final class ResidentQueueStore: ObservableObject {
         entries.removeAll { $0.id == id }
         removeClaimFile(id)
         persist()
+        BackgroundAgentRunner.shared.wakeQueueWaiters()
         return .success(())
     }
 
@@ -131,6 +145,7 @@ final class ResidentQueueStore: ObservableObject {
         if removed > 0 {
             entries = keep
             persist()
+            BackgroundAgentRunner.shared.wakeQueueWaiters()
         }
         return (removed, skippedRunning, skippedActive)
     }
@@ -141,6 +156,7 @@ final class ResidentQueueStore: ObservableObject {
         for entry in entries { removeClaimFile(entry.id) }
         entries.removeAll()
         persist()
+        BackgroundAgentRunner.shared.wakeQueueWaiters()
     }
 
     private func hasClaimFile(_ id: UUID) -> Bool {
@@ -267,6 +283,7 @@ final class ResidentQueueStore: ObservableObject {
         entries.removeAll { $0.id == id }
         removeClaimFile(id)
         persist()
+        BackgroundAgentRunner.shared.wakeQueueWaiters()
         return true
     }
 

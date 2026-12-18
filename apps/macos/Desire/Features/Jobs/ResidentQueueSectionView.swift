@@ -4,8 +4,10 @@ import SwiftUI
 struct ResidentQueueRowsView: View {
     let rows: [[String: Any]]
     let cap: Int
+    var paused: Bool = false
     var onCancel: ((UUID) -> Void)? = nil
     var onClear: (() -> Void)? = nil
+    var onTogglePause: ((Bool) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -19,7 +21,24 @@ struct ResidentQueueRowsView: View {
                 Text("\(rows.count)/\(cap)")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.tertiary)
+                if paused {
+                    Text(String(localized: "Paused"))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.orange.opacity(0.15)))
+                        .accessibilityIdentifier("jobs.queue.pausedBadge")
+                }
                 Spacer()
+                if let onTogglePause {
+                    Button(paused ? String(localized: "Resume Queue") : String(localized: "Pause Queue")) {
+                        onTogglePause(!paused)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .accessibilityIdentifier("jobs.queue.pause")
+                }
                 if let onClear, rows.contains(where: { ($0["cancellable"] as? Bool) == true }) {
                     Button(String(localized: "Clear queued")) { onClear() }
                         .buttonStyle(.bordered)
@@ -120,5 +139,39 @@ struct ResidentQueueFixtureView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityIdentifier("jobs.queue.fixture")
+    }
+}
+
+/// 离屏快照夹具（`residentqueuepaused`）：固定暂停徽标 + 恢复按钮 + 队列行。
+struct ResidentQueuePausedFixtureView: View {
+    let rows: [[String: Any]]
+
+    init() {
+        rows = [
+            ["id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1", "position": 1,
+             "title": "Background: weekly report", "taskName": "weekly",
+             "origin": "scheduled", "priority": 0, "state": "queued",
+             "stale": false, "cancellable": true],
+            ["id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2", "position": 2,
+             "title": "Background: research brief", "taskName": "research",
+             "origin": "background", "priority": 1, "state": "queued",
+             "stale": false, "cancellable": true],
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Jobs · Waiting Queue")
+                .font(.system(size: 13, weight: .semibold))
+            ResidentQueueRowsView(rows: rows, cap: 50, paused: true, onTogglePause: { _ in })
+            Text(String(localized: "Queued runs stay saved while paused; running jobs continue."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityIdentifier("jobs.queue.paused.fixture")
     }
 }

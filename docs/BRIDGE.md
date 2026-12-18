@@ -699,6 +699,9 @@ curl -s "$B/skills/versions/diff?name=my-skill&id=tree-…"
 curl -s -X POST $B/skills/versions/restore -d '{"name":"my-skill","id":"tree-…"}'
 # F-09 Studio 回执脱敏审核包（≤50 条；永不包含 fill/select 值）
 curl -s -X POST $B/dpp/studio/executions/export -d '{"directory":"/tmp/out"}'
+# W-10 待跑队列暂停/恢复（暂停保留条目、不停止运行中；取消唤醒等待者）
+curl -s -X POST $B/resident/queue/pause -d '{"paused":true}'
+curl -s $B/resident/queue
 ```
 
-**v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容；A-09 目录技能使用 `tree-history`（manifest+files/，≤200 文件/4MB 单文件/16MB/10 版，恢复先备份当前树），旧 `.md` 历史保持可读且恢复只写 `SKILL.md`；F-09 审核包固定 `receipts.json`+`receipts.md`+`manifest.json`，白名单键构造、`platformVerified=false`、不覆盖已有目录。
+**v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容；A-09 目录技能使用 `tree-history`（manifest+files/，≤200 文件/4MB 单文件/16MB/10 版，恢复先备份当前树），旧 `.md` 历史保持可读且恢复只写 `SKILL.md`；F-09 审核包固定 `receipts.json`+`receipts.md`+`manifest.json`，白名单键构造、`platformVerified=false`、不覆盖已有目录；W-10 `paused` 持久化在本机偏好，暂停不影响运行中作业/不删队列，取消条目会让等待者返回 `queue-cancelled`。

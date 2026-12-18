@@ -25,6 +25,33 @@ nonisolated enum ResidentQueueControlCore {
         currentCount < cap
     }
 
+    /// 启动闸门（v0.9.38 W-10）：暂停只阻止尚未开始的待跑条目；
+    /// 禁用等同于不可启动，槽位不足则等槽位。暂停优先于槽位判断。
+    struct StartGate: Equatable, Sendable {
+        var isPaused: Bool
+        var isEnabled: Bool
+        var runningCount: Int
+        var maxConcurrent: Int
+    }
+
+    enum GateDecision: String, Equatable, Sendable {
+        case start
+        case waitPaused = "wait-paused"
+        case waitSlots = "wait-slots"
+        case disabled
+    }
+
+    static func startDecision(_ gate: StartGate) -> GateDecision {
+        if !gate.isEnabled { return .disabled }
+        if gate.isPaused { return .waitPaused }
+        if gate.runningCount >= max(1, gate.maxConcurrent) { return .waitSlots }
+        return .start
+    }
+
+    static func canStart(_ gate: StartGate) -> Bool {
+        startDecision(gate) == .start
+    }
+
     static func cancelDecision(claim: ResidentQueueTakeoverCore.Claim?,
                                now: Date = Date(), bootID: String,
                                timeout: TimeInterval = ResidentQueueTakeoverCore.defaultTimeout)

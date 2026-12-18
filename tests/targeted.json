@@ -3735,6 +3735,18 @@
           "timeout": 240
         }
       ]
+    },
+    "resident-queue-pause": {
+      "what": "待跑队列暂停/恢复：默认 false、POST/GET/debug paused、暂停保留队列/可取消、恢复、invalid-input、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-queue-pause-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

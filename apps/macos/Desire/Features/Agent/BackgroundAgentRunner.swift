@@ -72,19 +72,79 @@ final class BackgroundAgentRunner: ObservableObject {
     /// 当前在跑作业数（v0.9.17 ④-1 桥/状态用）。
     var runningCount: Int { runs.count }
 
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private struct QueueWaiter {
+        let id: UUID
+        let queueID: UUID?
+        let continuation: CheckedContinuation<Bool, Never>
+    }
 
-    /// 满槽时排队（v0.9.16 ④-1）：调用方 await 到有空位再继续。
-    private func waitForSlot() async {
-        while runs.count >= maxConcurrent {
-            await withCheckedContinuation { waiters.append($0) }
+    private var waiters: [QueueWaiter] = []
+
+    /// 等待启动许可（v0.9.38 W-10）：考虑槽位上限、暂停队列与禁用；
+    /// 带 queueID 时若条目在等待期间被取消/移除则返回 false（不再启动）。
+    private func waitForSlot(queueID: UUID? = nil) async -> Bool {
+        while true {
+            if let queueID,
+               !ResidentQueueStore.shared.entries.contains(where: { $0.id == queueID }) {
+                return false
+            }
+            let decision = ResidentQueueControlCore.startDecision(.init(
+                isPaused: ResidentQueueStore.shared.isPaused,
+                isEnabled: isEnabled,
+                runningCount: runs.count,
+                maxConcurrent: maxConcurrent))
+            switch decision {
+            case .start:
+                return true
+            case .disabled:
+                return false
+            case .waitPaused, .waitSlots:
+                let allowed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                    waiters.append(QueueWaiter(id: UUID(), queueID: queueID,
+                                               continuation: continuation))
+                }
+                if !allowed { return false }
+            }
+        }
+    }
+
+    /// 恢复/取消/暂停状态变化时重新检查等待者；一次性唤醒满足条件者。
+    func wakeQueueWaiters() {
+        guard !waiters.isEmpty else { return }
+        let paused = ResidentQueueStore.shared.isPaused
+        let enabled = isEnabled
+        let capacity = max(1, maxConcurrent)
+        var remaining: [QueueWaiter] = []
+        var resume: [(CheckedContinuation<Bool, Never>, Bool)] = []
+        var resumeStartCount = 0
+        for waiter in waiters {
+            if let queueID = waiter.queueID,
+               !ResidentQueueStore.shared.entries.contains(where: { $0.id == queueID }) {
+                resume.append((waiter.continuation, false))
+                continue
+            }
+            let decision = ResidentQueueControlCore.startDecision(.init(
+                isPaused: paused, isEnabled: enabled,
+                runningCount: runs.count + resumeStartCount,
+                maxConcurrent: capacity))
+            switch decision {
+            case .start:
+                resumeStartCount += 1
+                resume.append((waiter.continuation, true))
+            case .disabled:
+                resume.append((waiter.continuation, false))
+            case .waitPaused, .waitSlots:
+                remaining.append(waiter)
+            }
+        }
+        waiters = remaining
+        for (continuation, allowed) in resume {
+            continuation.resume(returning: allowed)
         }
     }
 
     private func releaseSlot() {
-        guard !waiters.isEmpty else { return }
-        let next = waiters.removeFirst()
-        next.resume()
+        wakeQueueWaiters()
     }
 
     private init() {}
@@ -156,7 +216,9 @@ final class BackgroundAgentRunner: ObservableObject {
             return Outcome(ok: false, error: "queue-full", jobID: nil)
         }
         defer { ResidentQueueStore.shared.remove(queueID) }
-        await waitForSlot()
+        guard await waitForSlot(queueID: queueID) else {
+            return Outcome(ok: false, error: "queue-cancelled", jobID: nil)
+        }
         ResidentQueueStore.shared.remove(queueID)
         guard isEnabled else {
             return Outcome(ok: false, error: "background runner disabled", jobID: nil)
@@ -233,7 +295,9 @@ final class BackgroundAgentRunner: ObservableObject {
         guard let conversationID = spec.conversationID else {
             return Outcome(ok: false, error: "no persisted conversation", jobID: spec.id)
         }
-        await waitForSlot()
+        guard await waitForSlot() else {
+            return Outcome(ok: false, error: "background runner disabled", jobID: spec.id)
+        }
         guard let stored = ResidentJobStore.shared.checkpoint(for: spec.id) else {
             return Outcome(ok: false, error: "no checkpoint", jobID: spec.id)
         }
@@ -415,7 +479,7 @@ final class BackgroundAgentRunner: ObservableObject {
     private func resumeAfterApproval(spec: ResidentJobSpec, allow: Bool) async {
         guard let app = AppState.live,
               let conversationID = spec.conversationID else { return }
-        await waitForSlot()
+        guard await waitForSlot() else { return }
         let jobID = spec.id
         isBusy = true
         guard ResidentJobStore.shared.claimLease(for: jobID) else {

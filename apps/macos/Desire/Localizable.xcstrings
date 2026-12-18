@@ -71276,6 +71276,7 @@
       }
     },
     "Paused": {
+      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -190673,6 +190674,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "已匯出 %lld 筆回執到 %@"
+          }
+        }
+      }
+    },
+    "Pause Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停佇列"
+          }
+        }
+      }
+    },
+    "Resume Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復佇列"
+          }
+        }
+      }
+    },
+    "Queued runs stay saved while paused; running jobs continue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued runs stay saved while paused; running jobs continue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停期间排队任务保留；运行中的作业继续执行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停期間排隊任務保留；執行中的作業繼續執行。"
           }
         }
       }

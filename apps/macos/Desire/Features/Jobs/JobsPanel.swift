@@ -123,11 +123,12 @@ struct JobsPanel: View {
 
     @ViewBuilder
     private var waitingQueueSection: some View {
-        if !queueStore.entries.isEmpty {
+        if queueStore.isPaused || !queueStore.entries.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 ResidentQueueRowsView(
                     rows: queueStore.statusRows(),
                     cap: ResidentQueueControlCore.cap,
+                    paused: queueStore.isPaused,
                     onCancel: { id in
                         switch queueStore.cancel(id) {
                         case .success:
@@ -141,6 +142,10 @@ struct JobsPanel: View {
                         queueNote = summary.skippedRunning + summary.skippedActive > 0
                             ? String(localized: "Removed \(summary.removed); kept \(summary.skippedRunning) running and \(summary.skippedActive) claimed")
                             : (summary.removed > 0 ? String(localized: "Queue cleared") : nil)
+                    },
+                    onTogglePause: { paused in
+                        queueStore.setPaused(paused)
+                        queueNote = nil
                     })
                 if let queueNote {
                     Text(queueNote)

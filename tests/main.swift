@@ -38740,6 +38740,35 @@ do {
     check("F-09 core：最多导出 50 条回执", packed?.receiptCount == 50)
 }
 
+// ---------- 待跑队列暂停/恢复启动闸门（v0.9.38 W-10） ----------
+
+do {
+    let base = ResidentQueueControlCore.StartGate(
+        isPaused: false, isEnabled: true, runningCount: 0, maxConcurrent: 2)
+    check("W-10 core：启用/未暂停/有槽位 → start",
+          ResidentQueueControlCore.startDecision(base) == .start
+            && ResidentQueueControlCore.canStart(base))
+    check("W-10 core：暂停 → waitPaused（即使有槽位）",
+          ResidentQueueControlCore.startDecision(
+            .init(isPaused: true, isEnabled: true, runningCount: 0, maxConcurrent: 2)) == .waitPaused)
+    check("W-10 core：暂停优先于满槽",
+          ResidentQueueControlCore.startDecision(
+            .init(isPaused: true, isEnabled: true, runningCount: 2, maxConcurrent: 2)) == .waitPaused)
+    check("W-10 core：未暂停但满槽 → waitSlots",
+          ResidentQueueControlCore.startDecision(
+            .init(isPaused: false, isEnabled: true, runningCount: 2, maxConcurrent: 2)) == .waitSlots
+            && ResidentQueueControlCore.startDecision(
+                .init(isPaused: false, isEnabled: true, runningCount: 1, maxConcurrent: 1)) == .waitSlots)
+    check("W-10 core：禁用 → disabled（优先于暂停/槽位）",
+          ResidentQueueControlCore.startDecision(
+            .init(isPaused: true, isEnabled: false, runningCount: 0, maxConcurrent: 2)) == .disabled
+            && ResidentQueueControlCore.startDecision(
+                .init(isPaused: false, isEnabled: false, runningCount: 0, maxConcurrent: 2)) == .disabled)
+    check("W-10 core：runningCount 0 / maxConcurrent 1 → start",
+          ResidentQueueControlCore.startDecision(
+            .init(isPaused: false, isEnabled: true, runningCount: 0, maxConcurrent: 1)) == .start)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

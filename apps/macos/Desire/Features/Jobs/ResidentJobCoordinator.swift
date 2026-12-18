@@ -37,6 +37,16 @@ final class ResidentJobCoordinator: ObservableObject {
         Task { await resumePending() }
     }
 
+    /// 队列暂停状态变化（v0.9.38 W-10）：恢复时唤醒等待者并触发接管；
+    /// 暂停时不启动新条目，已在运行的不受影响。
+    func queuePauseChanged() {
+        guard !ResidentQueueStore.shared.isPaused else { return }
+        BackgroundAgentRunner.shared.wakeQueueWaiters()
+        if !resuming {
+            Task { await resumePending() }
+        }
+    }
+
     /// 隐藏唤醒实例：按序接管可自动续的作业（一次一个）。
     func resumePending() async {
         guard !resuming else { return }
@@ -77,7 +87,8 @@ final class ResidentJobCoordinator: ObservableObject {
     /// 队列移除并完成 claim，否则释放 claim 保留 queued；运行中的作业由既有
     /// checkpoint/ledger 恢复，绝不因重启重复执行。
     private func adoptPersistedQueue() async {
-        guard BackgroundAgentRunner.shared.isEnabled else { return }
+        guard BackgroundAgentRunner.shared.isEnabled,
+              !ResidentQueueStore.shared.isPaused else { return }
         let entries = ResidentQueueStore.shared.ordered()
         guard !entries.isEmpty else { return }
         let ownerPID = ResidentJobStore.shared.ownerPID

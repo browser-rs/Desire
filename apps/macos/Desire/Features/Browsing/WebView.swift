@@ -2306,6 +2306,31 @@ try {
             }
             let kind: BrowserDiagnostics.CrashRecord.Kind =
                 (sinceRestoreMs ?? Int.max) < 3000 ? .restoreRace : .crash
+            // 挂起/唤醒过渡期的旧内容进程退出不是用户需要看到的"崩溃"：
+            // 恢复后自动重载即可，不弹顶部横幅（v0.9.40 用户实测：休眠唤醒
+            // 仍看到"渲染进程崩溃"提示，实际是 `loadHTMLString("")` 挂起清页
+            // 后旧进程的延迟 terminate 回调撞上唤醒，页面已自愈）。
+            if kind == .restoreRace {
+                if let last = lastCrashReloadAt, now.timeIntervalSince(last) < 10 {
+                    BrowserDiagnostics.shared.recordContentProcessCrash(
+                        url: crashedURL, autoReloaded: false, kind: kind,
+                        sinceRestoreMs: sinceRestoreMs)
+                    parent.state.contentProcessCrashed = false
+                    parent.state.crashAutoReloadSuppressed = false
+                    return
+                }
+                lastCrashReloadAt = now
+                Log.tabs.info("WebContent exited during suspension restore — reloading quietly")
+                parent.state.contentProcessCrashed = false
+                parent.state.crashAutoReloadSuppressed = false
+                parent.state.pendingScrollRestore = parent.state.lastScrollY > 0
+                    ? parent.state.lastScrollY : nil
+                BrowserDiagnostics.shared.recordContentProcessCrash(
+                    url: crashedURL, autoReloaded: true, kind: kind,
+                    sinceRestoreMs: sinceRestoreMs)
+                if !webView.isLoading { webView.reload() }
+                return
+            }
             if let last = lastCrashReloadAt, now.timeIntervalSince(last) < 10 {
                 Log.app.error("WebContent process crashed again within 10s — skipping auto-reload (crash loop guard)")
                 parent.state.contentProcessCrashed = true

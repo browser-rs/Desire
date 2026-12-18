@@ -13,16 +13,20 @@
   `Tab.init`/session 恢复，`TabManager.addTab` 负责路由内置 URL，WebView 导航策略遇到
   `desire://` 直接 cancel + 回调宿主路由（`onOpenInternalURL`），绝不 `webView.load` 或交给
   外部打开。
-- **新窗口必须分两类处理（OAuth 弹窗 vs 链接新标签）**（2026-10-20 crates.io 登录实测）：
-  脚本文档开的窗口（`window.open`，`navigationType == .other` 或带显式尺寸）必须返回
+- **新窗口必须分两类处理（带显式尺寸的 OAuth 弹窗 vs 普通新标签）**（2026-10-20 crates.io 登录实测；2026-12-19 修正分类）：
+  只有 `windowFeatures` 带显式尺寸/位置（`width`/`height`/`x`/`y`，如 crates.io
+  `window.open('/github-auth-loading.html', '_blank', 'width=1000,height=450,…')`）的窗口才返回
   **真弹窗 webview**（`PopupWindowController`：拿 WebKit 给的 configuration 建
   WKWebView 放进独立窗口，opener/cookie/进程池自动接好；`window.close()` 经
-  webViewDidClose 关窗）——很多 OAuth/SSO 回跳页靠 `window.opener.postMessage`
+  webViewDidClose 关窗）——OAuth/SSO 回跳页靠 `window.opener.postMessage`
   交回授权码，**把它转成普通标签会让 opener 为 null，登录静默永远完不成**
   （crates.io "Log in with GitHub" 就是这么坏的：回跳页看着是空白，实际它什么都
-  没做）。链接的 `target=_blank`（`.linkActivated`）仍转标签（别把普通新窗口
-  变成弹窗，UX 倒退）。诊断手法：`/execute` 读 `window.opener` + 页面
-  outerHTML（空文档 + URL 有值 = 弹窗被转标签的典型现场）。
+  没做）。普通 `target=_blank` 与**无尺寸** `window.open`（Google 搜索结果/广告、
+  站点脚本新开链接等）一律由宿主转新标签——按 `navigationType == .other` 一刀切
+  会把大量普通链接误开成独立弹窗窗口（2026-12-19 用户实测 Google 搜 trae 首个结果）；
+  宿主转标签时短暂吃掉页面探针的 null 上报，避免虚增“已拦截弹窗”。诊断手法：
+  `/execute` 读 `window.opener` + 页面 outerHTML（空文档 + URL 有值 = 弹窗被转标签
+  的典型现场）。
 - **弹窗拦截：站点规则与「拦无手势弹窗」各管一段，默认关（2026-12-14 ①-1）**：
   两道闸——站点规则 deny 在开窗决策树里拦（有回调、能精确计数；`target=_blank` 走的是导航
   策略里"直接开标签"的捷径，**那条捷径上也要查站点规则**，v0.8.80 起漏了两年）；「拦截无用户
@@ -1020,3 +1024,10 @@
 
 - I-11 包只含四类预设字段值（不含图片/图层/路径/文本），在 1MB/300 条上限内全量校验；add 新 UUID、replace 保留现有 ID、内置画笔名保留不可替换；只写四个既有预设键且每 Store 一次赋值，不改文档/图层/撤销栈；旧 `/image/edit` 单类命令不变。
 - V-12 仅检查工程引用的 LUT，不扫描未引用目录；预览/apply 只接受非 ok 引用并全量校验，受管导入保留其余调色，一次 commit/undo；clear 只清非健康引用的 `lutPath` 并复位强度（其余全中性时 grade 归一 nil），不改/不删源 LUT 文件。
+
+
+- **休眠标签唤醒的恢复竞态不得弹“渲染进程崩溃”横幅**（v0.9.40 用户实测修复）：
+  挂起时 `loadHTMLString("")` 清页后旧内容进程的退出回调可能在唤醒恢复期内才到达；
+  `lastRestoreAt` 3 秒内归为 `restoreRace` 时只静默重载（记录诊断）并保持
+  `contentProcessCrashed=false`，不显示顶部崩溃横幅；真正的页面崩溃仍走原有
+  自动重载 + 10s 崩溃循环保护。回归 `tab-restore-safety`、`tab-restore-forward`。

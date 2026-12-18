@@ -1,4 +1,11 @@
 ## [Unreleased]
+### Fixed
+
+- **修复 Google 等搜索/普通网页点击被误开成独立弹窗窗口**：新窗口分类原先把所有 `navigationType == .other` 的脚本文档开窗都交给 `PopupWindowController`；现在只有 `windowFeatures` 显式声明尺寸/位置（OAuth/SSO）才开真弹窗，普通 `target=_blank` 与无尺寸 `window.open`（Google 搜索结果/广告等）统一转新标签；宿主转标签时不再把页面探针的 null 回报虚增为拦截计数，带尺寸弹窗仍保留 `window.opener` postMessage 与 `window.close()`。
+- **修复标签休眠唤醒后误报“渲染进程崩溃——页面已自动恢复”**：挂起清页后的旧内容进程退出回调可能在恢复窗口内到达；`restoreRace` 改为静默重载并记诊断，不再设置 `contentProcessCrashed` 显示横幅，真正的崩溃自动重载与崩溃循环保护不变。
+- **设置页打开卡顿**：`SettingsContainer` 改为 `LazyVStack` + 延迟求值的 `SettingsSection` 内容，只实例化可见分区；`SettingsView` 仅保留根部实际读取的 `settings` 观察，其余子 Store 由各分区自行观察，减少打开时构建/重绘开销（Debug 实测设置窗出现约 0.78s → 0.26s）。
+- **标签关闭按钮更容易点**：标签胶囊 hover 显示的 X 增加圆形底色（悬停加深）与 20×20 命中区，避免难点中。
+
 ### Added
 
 - **运营日历冲突预检与批量改期（v0.9.40 P-12，P0 旗舰）**：新增 Foundation-only `PromotionCalendarConflictsCore` 与 `PromotionCalendarConflictService`，只读扫描草稿/已排期/运行手册等 8 类冲突并按严重度排序（最多 200 条），生成有界改期建议；仅经预览与 `confirm:true` 更新草稿的 `plannedFor`/`updatedAt`，不改状态、不发布，冲突未清零整批拒绝。新增 `GET /promotion/calendar/conflicts`、`POST /promotion/calendar/reschedule/preview|apply`、日历冲突徽标/Sheet 与 `promotioncalendarconflicts` 快照；`promotion-calendar-conflicts` E2E。

@@ -303,8 +303,8 @@ def main() -> int:
         for label, selector, opens in (
                 ("点击触发的照常开", "#sync", True),
                 ("点击后 fetch、不读响应体再开窗：照常开（spike (c)：fetch 保留手势）", "#fetchNoBody", True),
-                ("点击后 fetch、读完响应体再开窗：被拦并计数（网络监控克隆响应体切断了手势传递，已知限制）",
-                 "#fetchBody", False),
+                ("点击后 fetch、读完响应体再开窗：照常开（v0.9.22 网络监控保留手势）",
+                 "#fetchBody", True),
                 ("点击后 XHR 再开窗：被拦并计数", "#x300", False),
                 ("点击后 1.5 秒的定时器再开窗：被拦并计数", "#t1500", False)):
             count_before = blocked().get("blocked")

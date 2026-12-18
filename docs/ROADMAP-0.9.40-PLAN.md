@@ -1169,7 +1169,7 @@
 
 | 条目 | Harness（实际） | 定向 E2E（实际） | 相关回归（实际） |
 |---|---|---|---|
-| P-12 | `PromotionCalendarConflictsCore` 用例通过（全套 8900/0） | `promotion-calendar-conflicts` 33/33 | `promotion-readiness`、`promotion-sessions`、`promotion-accounts` 均通过 |
+| P-12 | `PromotionCalendarConflictsCore` 用例通过（全套 8901/0（含反馈修复新增检查）） | `promotion-calendar-conflicts` 33/33 | `promotion-readiness`、`promotion-sessions`、`promotion-accounts` 均通过 |
 | B-11 | `DownloadLibraryCore` 18 项通过 | `download-library-repair` 28/28 | `download-relink` 23/23、`download-integrity` 14/14 通过 |
 | A-11 | `MCPToolInventoryCore` 21 项通过 | `mcp-tool-inventory` 25/25 | `mcp-edit`、`mcp-catalog`、`mcp-reverse`（18/18）通过 |
 | F-11 | `DPPAdapterHistoryDiffCore` 用例通过 | `dpp-adapter-history-diff` 25/25 | `dpp-adapter-history` 20/20、`dpp-adapter` 28/28 通过 |
@@ -1178,7 +1178,7 @@
 | I-11 | `ImagePresetPackCore` 用例通过 | `image-preset-pack` 25/25 | `image-brush-preset` 12/12、`image-export-integrity` 16/16、`image-filter-stack` 25/25、`image-batch-retry` 20/20 通过 |
 | O-13 | `OfficeBackupHistoryCore` 扩展用例通过 | `office-backup-history-manage` 18/18 | `office-backup-history` 17/17、`office-conflict-coverage` 11/11、`office-source-conflict` 17/17、`docx-edit` 30/30、`pptx-edit` 27/27、`spreadsheet-writeback` 27/27 通过 |
 
-- 收口时：`bash tests/run.sh` **8900/0**（本地化 **9545** 键三语齐全、What's New **46** 条最新 **0.9.40**、routes/conventions/targeted/ignored/action-surface 等静态门全过）；Debug 构建（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug build CODE_SIGNING_ALLOWED=NO`）`** BUILD SUCCEEDED **` **0 警告**。
+- 收口时：`bash tests/run.sh` **8900/0**（反馈修复后 **8901/0**）（本地化 **9545** 键三语齐全、What's New **46** 条最新 **0.9.40**、routes/conventions/targeted/ignored/action-surface 等静态门全过）；Debug 构建（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug build CODE_SIGNING_ALLOWED=NO`）`** BUILD SUCCEEDED **` **0 警告**。
 - 未跑：release-gates / Release 双架构构建 / `release.sh` / 190 / agent-eval / perf（按需，等用户说「发」后执行）；未推远端。
 
 ### 14.3 偏差与边界记录
@@ -1189,3 +1189,12 @@
 ### 14.4 后续候补（不丢弃）
 
 分析/候补文档中未取但合理的候选继续保留在 `docs/ROADMAP-BACKLOG.md`：P-12 更丰富的运营日历联动/批量撤销、B-11 多目录扫描与更高上限、A-11 工具描述差异高亮与导出、F-11 一键跳转 F-10 Restore、W-12 CSV/Markdown 导出与定时归档、V-12 未引用 LUT 目录体检、I-11 旧单类预设包升级与选择导出、O-13 批量另存/历史容量策略等，后续按真实样本与证据逐步纳入后续迭代。
+
+
+### 14.5 用户反馈修复（2026-12-19）
+
+- `412155c9` `fix(browser): open plain window.open and target=_blank in tabs`：修正新窗口分类——只有 `windowFeatures` 显式声明 width/height/x/y 才走 `PopupWindowController`（crates.io OAuth 等仍保留真弹窗与 `window.opener`）；普通 `target=_blank` 与无尺寸 `window.open`（Google 搜索结果/广告等）统一转新标签；宿主转标签时短暂抑制页面弹窗探针的 null 误报；新增 `new-window-policy` E2E（7/7），更新 `network-monitor-gesture`（5/5）与 `popup-block`（20/20，补齐 v0.9.22 读响应体保留手势的期望），`tab-close-pinned` 8/8、`tab-restore-safety` 12/12、`tab-restore-forward` 16/16 全过；`tests/main.swift` 增加 `PopupPolicyCore.hasExplicitWindowFeatures` 检查（harness 8901/0）。
+- `61c93496` `fix(tabs): suppress false renderer crash banner during suspension wake`：挂起清页后旧内容进程的延迟退出若落在唤醒恢复窗口内（`restoreRace`），改为静默重载并记诊断，不设 `contentProcessCrashed`、不显示“渲染进程崩溃——页面已自动恢复”横幅；真实崩溃与 10 秒循环保护不变。
+- `1dbeb44e` `style(tabs): add circular hover background to tab close button`：标签关闭 X 在 hover 时叠加圆形底色并加深、命中区扩大到 20×20。
+- `9553fa6a` `perf(settings): lazy-load settings sections and trim root observation`：`SettingsContainer` 改用 `LazyVStack`，`SettingsSection` 内容延迟到 body 求值；`SettingsView` 仅保留根部实际读取的 `settings` 观察，其余子 Store 由各自分区观察。Debug 实测设置窗口出现约 **0.78s → 0.26s**（`--activate` 同机单次测量；command 0.424s → 0.052s）。
+- 复验：`bash tests/run.sh` **8901/0**（本地化 9545 键、What's New 46 条最新 0.9.40、全部静态门过）；Debug 构建 `** BUILD SUCCEEDED **` 0 警告；`popup-block` 20/20、`new-window-policy` 7/7、`network-monitor-gesture` 5/5、`tab-restore-safety` 12/12、`tab-restore-forward` 16/16、`tab-close-pinned` 8/8 通过；未推送/未发版。

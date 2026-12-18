@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// DOCX 修订/批注面板（v0.9.13 ⑦-1）。
 /// 修订可接受/拒绝（简单、非嵌套）；批注只读。写前 `.bak`。
@@ -12,11 +14,22 @@ struct DocxRevisionPanel: View {
     @State private var comments: [DocxComment] = []
     @State private var selected = Set<String>()
     @State private var errorText: String?
+    @State private var sourceSnapshot: OfficeSourceSnapshot?
+    @State private var conflictStamp: OfficeSourceVersionCore.Stamp?
+    @State private var showConflict = false
+    @State private var pendingCopy: PendingCopyAction?
     @State private var newCommentParagraph = "1"
     @State private var newCommentText = ""
     @State private var ownCommentIDs = Set<String>()
     @State private var replyingTo: String?
     @State private var replyText = ""
+
+    private enum PendingCopyAction {
+        case reply(commentID: Int, text: String)
+        case addComment(paragraphIndex: Int, text: String)
+        case deleteComment(id: Int)
+        case apply(action: DocxTextPatcher.RevisionAction, ids: [String]?)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -161,13 +174,66 @@ struct DocxRevisionPanel: View {
             .padding(12)
         }
         .frame(width: 640, height: 560)
-        .onAppear(perform: load)
+        .onAppear {
+            load()
+            if sourceSnapshot == nil { sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL) }
+        }
+        .sheet(isPresented: $showConflict) {
+            if let snapshot = sourceSnapshot {
+                OfficeSourceConflictSheet(
+                    fileName: fileURL.lastPathComponent,
+                    opened: snapshot.stamp,
+                    current: conflictStamp,
+                    onReload: {
+                        showConflict = false
+                        pendingCopy = nil
+                        sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL)
+                        load()
+                    },
+                    onSaveCopy: {
+                        showConflict = false
+                        saveCopy()
+                    },
+                    onCancel: {
+                        showConflict = false
+                        pendingCopy = nil
+                    })
+            }
+        }
     }
 
     private func load() {
         revisions = DocxTextPatcher.revisions(in: fileURL)
         comments = DocxTextPatcher.comments(in: fileURL)
         selected = Set(revisions.filter(\.isSimple).map(\.id))
+    }
+
+    private func sourceStillMatches() -> Bool {
+        if sourceSnapshot == nil { sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL) }
+        guard let snapshot = sourceSnapshot else {
+            errorText = String(localized: "Could not read this .docx file.")
+            return false
+        }
+        switch snapshot.currentCheck() {
+        case .match:
+            return true
+        case .changed(_, let current):
+            conflictStamp = current
+            showConflict = true
+            return false
+        case .missing:
+            errorText = String(localized: "The source file no longer exists.")
+            return false
+        case .unreadable:
+            errorText = String(localized: "The source file could not be read.")
+            return false
+        }
+    }
+
+    private func prepareWrite(_ action: PendingCopyAction) -> Bool {
+        pendingCopy = action
+        guard sourceStillMatches(), sourceStillMatches() else { return false }
+        return true
     }
 
     private func commentRow(_ comment: DocxComment) -> some View {
@@ -196,6 +262,7 @@ struct DocxRevisionPanel: View {
         guard let numeric = Int(commentID) else { return }
         let text = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        guard prepareWrite(.reply(commentID: numeric, text: text)) else { return }
         errorText = nil
         writeBackup()
         switch DocxTextPatcher.addReply(file: fileURL, commentID: numeric,
@@ -204,6 +271,7 @@ struct DocxRevisionPanel: View {
             ownCommentIDs.insert(String(result.id))
             replyingTo = nil
             replyText = ""
+            pendingCopy = nil
             load()
         case .failure(let error):
             errorText = error.localizedDescription
@@ -219,6 +287,7 @@ struct DocxRevisionPanel: View {
         }
         let text = newCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        guard prepareWrite(.addComment(paragraphIndex: paragraph - 1, text: text)) else { return }
         errorText = nil
         writeBackup()
         switch DocxTextPatcher.addComment(file: fileURL, paragraphIndex: paragraph - 1,
@@ -226,6 +295,7 @@ struct DocxRevisionPanel: View {
         case .success(let result):
             ownCommentIDs.insert(String(result.id))
             newCommentText = ""
+            pendingCopy = nil
             load()
         case .failure(let error):
             errorText = error.localizedDescription
@@ -234,11 +304,13 @@ struct DocxRevisionPanel: View {
 
     private func deleteComment(_ id: String) {
         guard let numeric = Int(id) else { return }
+        guard prepareWrite(.deleteComment(id: numeric)) else { return }
         errorText = nil
         writeBackup()
         switch DocxTextPatcher.deleteComment(file: fileURL, id: numeric) {
         case .success:
             ownCommentIDs.remove(id)
+            pendingCopy = nil
             load()
         case .failure(let error):
             errorText = error.localizedDescription
@@ -252,20 +324,52 @@ struct DocxRevisionPanel: View {
     }
 
     private func apply(_ action: DocxTextPatcher.RevisionAction, ids: [String]?) {
+        guard prepareWrite(.apply(action: action, ids: ids)) else { return }
         errorText = nil
-        let backup = fileURL.appendingPathExtension("bak")
-        try? FileManager.default.removeItem(at: backup)
-        try? FileManager.default.copyItem(at: fileURL, to: backup)
+        writeBackup()
         switch DocxTextPatcher.editRevisions(file: fileURL, action: action, ids: ids) {
         case .success(let result):
             if result.applied == 0 {
                 errorText = String(localized: "Nothing was changed.")
                 return
             }
+            pendingCopy = nil
             onApplied()
             dismiss()
         case .failure(let error):
             errorText = error.localizedDescription
+        }
+    }
+
+    private func saveCopy() {
+        guard let snapshot = sourceSnapshot, let action = pendingCopy else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent
+            + "-copy." + fileURL.pathExtension
+        panel.allowedContentTypes = [UTType(filenameExtension: fileURL.pathExtension) ?? .data]
+        guard panel.runModal() == .OK, let output = panel.url else { return }
+        let author = NSFullUserName()
+        let ok = snapshot.saveCopy(to: output) { work in
+            switch action {
+            case .reply(let commentID, let text):
+                if case .success = DocxTextPatcher.addReply(
+                    file: work, commentID: commentID, author: author, text: text) { return true }
+            case .addComment(let paragraphIndex, let text):
+                if case .success = DocxTextPatcher.addComment(
+                    file: work, paragraphIndex: paragraphIndex, author: author, text: text) { return true }
+            case .deleteComment(let id):
+                if case .success = DocxTextPatcher.deleteComment(file: work, id: id) { return true }
+            case .apply(let action, let ids):
+                if case .success(let result) = DocxTextPatcher.editRevisions(
+                    file: work, action: action, ids: ids), result.applied > 0 { return true }
+            }
+            return false
+        }
+        if ok {
+            pendingCopy = nil
+            dismiss()
+        } else {
+            errorText = String(localized: "Could not save a copy.")
         }
     }
 }

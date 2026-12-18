@@ -3771,6 +3771,18 @@
           "timeout": 240
         }
       ]
+    },
+    "office-conflict-coverage": {
+      "what": "办公源冲突保护全入口：DOCX revisions/comment/reply/delete 与 PPTX crop/comments-delete 过期 expectedSha 全部 source-changed 且源/bak 不变；匹配摘要可写；officeconflict 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-conflict-coverage-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

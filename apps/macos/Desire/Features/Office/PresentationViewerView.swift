@@ -34,6 +34,15 @@ struct PresentationViewerView: View {
     /// 添加批注 sheet（v0.9.27 ⑦-1）。
     @State private var commentRequest: PresentationCommentRequest?
     @State private var showPreflight = false
+    @State private var sourceSnapshot: OfficeSourceSnapshot?
+    @State private var conflictStamp: OfficeSourceVersionCore.Stamp?
+    @State private var showConflict = false
+    @State private var pendingCommentDelete: PendingCommentDelete?
+
+    private struct PendingCommentDelete: Equatable {
+        let slideIndex: Int
+        let id: Int
+    }
 
     private struct PresentationCropRequest: Identifiable {
         let id = UUID()
@@ -83,7 +92,10 @@ struct PresentationViewerView: View {
             statusBar
         }
         .background(Color(nsColor: .controlBackgroundColor))
-        .onAppear(perform: load)
+        .onAppear {
+            load()
+            if sourceSnapshot == nil { sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL) }
+        }
         .sheet(isPresented: $showTextEditor) {
             PresentationTextEditorSheet(fileURL: fileURL) {
                 load()
@@ -108,6 +120,28 @@ struct PresentationViewerView: View {
                 load()
             }
             .id(req.id)
+        }
+        .sheet(isPresented: $showConflict) {
+            if let snapshot = sourceSnapshot {
+                OfficeSourceConflictSheet(
+                    fileName: fileURL.lastPathComponent,
+                    opened: snapshot.stamp,
+                    current: conflictStamp,
+                    onReload: {
+                        showConflict = false
+                        pendingCommentDelete = nil
+                        sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL)
+                        load()
+                    },
+                    onSaveCopy: {
+                        showConflict = false
+                        saveCommentCopy()
+                    },
+                    onCancel: {
+                        showConflict = false
+                        pendingCommentDelete = nil
+                    })
+            }
         }
         .sheet(isPresented: $showThumbnailPreview) {
             VStack(spacing: 12) {
@@ -469,9 +503,36 @@ struct PresentationViewerView: View {
     }
 
     private func deleteComment(slide: PresentationSlide, comment: PPTXCommentCore.Comment) {
+        let pending = PendingCommentDelete(slideIndex: slide.index, id: comment.id)
+        pendingCommentDelete = pending
+        guard sourceStillMatches(), sourceStillMatches() else { return }
+        performDeleteComment(slideIndex: pending.slideIndex, idx: pending.id)
+    }
+
+    private func sourceStillMatches() -> Bool {
+        if sourceSnapshot == nil { sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL) }
+        guard let snapshot = sourceSnapshot else {
+            flash(String(localized: "Could not read this .pptx file."))
+            return false
+        }
+        switch snapshot.currentCheck() {
+        case .match:
+            return true
+        case .changed(_, let current):
+            conflictStamp = current
+            showConflict = true
+            return false
+        case .missing:
+            flash(String(localized: "The source file no longer exists."))
+            return false
+        case .unreadable:
+            flash(String(localized: "The source file could not be read."))
+            return false
+        }
+    }
+
+    private func performDeleteComment(slideIndex: Int, idx: Int) {
         let source = fileURL
-        let slideIndex = slide.index
-        let idx = comment.id
         Task { @MainActor in
             let outcome = await Task.detached {
                 Result { try PPTXCommentPatcher.delete(from: source, slideIndex: slideIndex,
@@ -479,6 +540,7 @@ struct PresentationViewerView: View {
             }.value
             switch outcome {
             case .success(let result):
+                pendingCommentDelete = nil
                 let backupName = result.backupPath.map { ($0 as NSString).lastPathComponent }
                     ?? ".pptx.bak"
                 flash(String(localized: "Comment deleted · backup: \(backupName)"))
@@ -486,6 +548,25 @@ struct PresentationViewerView: View {
             case .failure(let error):
                 flash(error.localizedDescription)
             }
+        }
+    }
+
+    private func saveCommentCopy() {
+        guard let snapshot = sourceSnapshot, let pending = pendingCommentDelete else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent
+            + "-copy." + fileURL.pathExtension
+        panel.allowedContentTypes = [UTType(filenameExtension: fileURL.pathExtension) ?? .data]
+        guard panel.runModal() == .OK, let output = panel.url else { return }
+        let ok = snapshot.saveCopy(to: output) { work in
+            (try? PPTXCommentPatcher.delete(from: work, slideIndex: pending.slideIndex,
+                                            idx: pending.id, inPlace: true)) != nil
+        }
+        if ok {
+            pendingCommentDelete = nil
+            flash(String(localized: "Saved a copy with the comment deleted"))
+        } else {
+            flash(String(localized: "Could not save a copy."))
         }
     }
 

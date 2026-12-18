@@ -1198,3 +1198,4 @@
 - `1dbeb44e` `style(tabs): add circular hover background to tab close button`：标签关闭 X 在 hover 时叠加圆形底色并加深、命中区扩大到 20×20。
 - `9553fa6a` `perf(settings): lazy-load settings sections and trim root observation`：`SettingsContainer` 改用 `LazyVStack`，`SettingsSection` 内容延迟到 body 求值；`SettingsView` 仅保留根部实际读取的 `settings` 观察，其余子 Store 由各自分区观察。Debug 实测设置窗口出现约 **0.78s → 0.26s**（`--activate` 同机单次测量；command 0.424s → 0.052s）。
 - 复验：`bash tests/run.sh` **8901/0**（本地化 9545 键、What's New 46 条最新 0.9.40、全部静态门过）；Debug 构建 `** BUILD SUCCEEDED **` 0 警告；`popup-block` 20/20、`new-window-policy` 7/7、`network-monitor-gesture` 5/5、`tab-restore-safety` 12/12、`tab-restore-forward` 16/16、`tab-close-pinned` 8/8 通过；未推送/未发版。
+- `6ac91660` `fix(selection): wrap in-place card actions so labels stay legible`：划词翻译/解释就地卡固定 340pt 宽下 6 个动作按钮被压缩成单字省略号，底部改为 `FlowRow` 自动换行 + 标签 `lineLimit(1).fixedSize()`，进度指示移入标题行，悬浮避让改为 `height - 336`；封闭实例中文选词“with TRAE”触发翻译卡实测 6 个按钮完整显示两行（AX 全标签、整窗截图目视），Debug 构建 0 警告。

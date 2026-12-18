@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.39] - 2026-12-18
 ### Added
 
 - **运营账号身份观测历史与变更审计（v0.9.39 P-11，P0 旗舰）**：新增 Foundation-only `PromotionIdentityHistoryCore` 与 `PromotionIdentityHistoryStore`，每次显式身份核验记录脱敏元数据（binding hash/来源/匹配结果/稳定 ID/changeKind），同账号 300 秒去重并按账号 20 条/全局 200 条裁剪；历史只读展示、不授权、不存 cookie/HTML/密钥，删除账号时清理；新增 `GET /promotion/accounts/identity-history`、`POST /promotion/accounts/identity-history/clear`、账号行历史入口/时间线 Sheet 与 `operationsidentityhistory` 快照；`operations-identity-history` E2E。

@@ -13,6 +13,9 @@ struct PromotionReportArchiveSheet: View {
     @State private var message: String?
     @State private var busy = false
     @State private var invalidCount = 0
+    @State private var packVerifyReport: PromotionReportPackVerifyCore.Report?
+    @State private var packVerifyName = ""
+    @State private var showPackVerify = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -113,6 +116,11 @@ struct PromotionReportArchiveSheet: View {
                             .controlSize(.small)
                             .disabled(detail == nil || busy)
                             .accessibilityIdentifier("promotion.reports.export")
+                        Button(String(localized: "Verify Pack…")) { verifyPack() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(busy)
+                            .accessibilityIdentifier("promotion.reports.verify")
                         Button(String(localized: "Delete")) { deleteSelected() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -169,6 +177,11 @@ struct PromotionReportArchiveSheet: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityIdentifier("promotion.reports.sheet")
         .task { reload() }
+        .sheet(isPresented: $showPackVerify) {
+            if let packVerifyReport {
+                PromotionReportPackVerifySheet(fileName: packVerifyName, report: packVerifyReport)
+            }
+        }
     }
 
     private func reload(select id: UUID? = nil) {
@@ -231,6 +244,22 @@ struct PromotionReportArchiveSheet: View {
             message = (result["message"] as? String) ?? (result["error"] as? String)
                 ?? String(localized: "Could not export report pack")
         }
+    }
+
+    private func verifyPack() {
+        guard !busy else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "Choose Pack Folder")
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        busy = true
+        let report = PromotionReportPackVerifyService.verifyReport(directory: directory.path)
+        busy = false
+        packVerifyName = directory.lastPathComponent
+        packVerifyReport = report
+        showPackVerify = true
     }
 
     private func deleteSelected() {

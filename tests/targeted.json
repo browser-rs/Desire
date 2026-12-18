@@ -3687,6 +3687,18 @@
           "timeout": 180
         }
       ]
+    },
+    "promotion-report-pack-verify": {
+      "what": "周报交付包独立核验：真实 pack 通过、改字节/缺失/坏 schema/snapshot 不一致/JSON 损坏/md 分叉/符号链接/额外文件/只读/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-report-pack-verify-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

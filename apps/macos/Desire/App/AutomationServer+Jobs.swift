@@ -856,6 +856,14 @@ extension AutomationServer {
         return PromotionReportArchiveService.delete(id: id)
     }
 
+    static func promotionReportVerifyPack(_ body: [String: Any]) -> [String: Any] {
+        guard let directory = string(body, "directory"), !directory.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let report = PromotionReportPackVerifyService.verifyReport(directory: directory)
+        return PromotionReportPackVerifyService.payload(for: report)
+    }
+
     /// 运营周报（与 promotionReport 工具、面板复制同源）。
     static func promotionReport(_ query: [String: String]) -> [String: Any] {
         let store = PromotionStore.shared

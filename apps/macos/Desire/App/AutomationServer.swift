@@ -466,7 +466,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|residentqueue|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|downloadhistory|imageprojecthealth|imageprojectsave|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|residentqueue|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|downloadhistory|imageprojecthealth|imageprojectsave|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1296,6 +1296,7 @@ final class AutomationServer {
         ep("GET", "/promotion/reports/detail", "Read one frozen weekly report snapshot and its immutable Markdown", params: ["id:uuid", "includeMarkdown?:0|1"], example: "…/promotion/reports/detail?id=<uuid>")
         ep("POST", "/promotion/reports/export", "Export a frozen report as report.md/report.json/manifest.json into a new folder under directory (readback verified, no overwrite)", params: ["id:uuid", "directory:string"], example: #"-d '{"id":"<uuid>","directory":"/tmp/out"}'"#)
         ep("POST", "/promotion/reports/delete", "Delete one frozen report snapshot (exported packs are not touched)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/promotion/reports/verify-pack", "Read-only independent verification of an exported report pack directory (manifest schema, file bytes/SHA-256, snapshot verify and markdown consistency); never modifies files", params: ["directory:string (directly contains manifest.json)"], example: #"-d '{"directory":"/tmp/out/PromotionReport-1a2b3c4d-20261218-100000"}'"#)
         ep("POST", "/promotion/interaction", "Log interaction(s) (comments/DMs/reviews) into the ledger — single object or {items:[…]}, duplicates skipped", params: ["platform?:string", "author?:string", "text?:string", "kind?:comment|dm|mention|review", "url?:string", "postTitle?:string", "items?:array"], example: #"-d '{"platform":"掘金","author":"u1","text":"好文！","url":"https://…"}'"#)
         ep("POST", "/promotion/interaction/reply", "Draft/close one interaction, mark replied/ignored with local evidence (never platform-verified), or fill a page via explicit account context (fill:true)", params: ["id:string", "reply?:string", "status?:replied|ignored|pending", "evidenceKind?:manual|agent (dpp/fallback rejected)", "accountID?:uuid", "fill?:bool"], example: #"-d '{"id":"<uuid>","reply":"谢谢支持！","status":"replied"}'"#)
         ep("POST", "/promotion/interaction/remove", "Remove an interaction by id", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -2858,6 +2859,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionReportExport(body))
             case ("POST", "/promotion/reports/delete"):
                 return try Self.json(Self.promotionReportDelete(body))
+            case ("POST", "/promotion/reports/verify-pack"):
+                return try Self.json(Self.promotionReportVerifyPack(body))
             case ("POST", "/promotion/interaction"):
                 return try Self.json(Self.promotionInteractionLog(body))
             case ("POST", "/promotion/interaction/reply"):
@@ -14088,6 +14091,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_promotionreportsnapshot_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "promotionreportverify" {
+            // 周报交付包独立核验（v0.9.38 P-10）：固定失败报告在 init 备好，离屏直拍。
+            let size = NSSize(width: max(560, width ?? 680), height: max(380, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(PromotionReportPackVerifyFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_promotionreportverify_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

@@ -248,6 +248,7 @@ SOURCES=(
   apps/macos/Desire/Features/Promotion/PromotionMetricsImport.swift
   apps/macos/Desire/Features/Promotion/MetricProvenanceCore.swift
   apps/macos/Desire/Features/Promotion/PromotionReportArchiveCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionReportPackVerifyCore.swift
   apps/macos/Desire/Features/Promotion/CompetitorHistoryCore.swift
   apps/macos/Desire/Features/Growth/GrowthSummary.swift
   apps/macos/Desire/Features/Promotion/OperationsLoopPlan.swift

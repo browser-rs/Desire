@@ -658,6 +658,8 @@ curl -s $B/promotion/reports
 curl -s "$B/promotion/reports/detail?id=<uuid>"
 curl -s -X POST $B/promotion/reports/export -d '{"id":"<uuid>","directory":"/tmp/out"}'
 curl -s -X POST $B/promotion/reports/delete -d '{"id":"<uuid>"}'
+# v0.9.38 P-10：独立只读核验已导出的交付包（目录直接含 manifest.json）
+curl -s -X POST $B/promotion/reports/verify-pack -d '{"directory":"/tmp/out/PromotionReport-…"}'
 # P-08 竞品变化历史（本地、不同步）
 curl -s -X POST $B/promotion/competitor/check -d '{"id":"<uuid>"}'
 curl -s "$B/promotion/competitor/history?sourceID=<uuid>"

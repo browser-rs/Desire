@@ -37851,6 +37851,147 @@ do {
           large.failureCode == "snapshot-too-large")
 }
 
+// ---------- 周报交付包独立核验（v0.9.38 P-10） ----------
+
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let fixedID = UUID(uuidString: "88888888-8888-4888-8888-888888888888")!
+    let built = PromotionReportArchiveCore.makeSnapshot(
+        goals: [], posts: [], accounts: [], lessons: [], interactions: [],
+        experiments: [], now: now, periodDays: 7, id: fixedID)
+    guard case .success(let snap) = built,
+          let reportData = PromotionReportArchiveCore.encode(snap) else {
+        check("P-10 core 夹具快照应可构建", false)
+        exit(1)
+    }
+    let mdData = Data(snap.markdown.utf8)
+    let hash = PromotionReportPackVerifyCore.sha256Hex
+    let normalFiles: [[String: Any]] = [
+        ["path": "report.md", "bytes": mdData.count, "sha256": hash(mdData)],
+        ["path": "report.json", "bytes": reportData.count, "sha256": hash(reportData)],
+    ]
+    func makeManifest(schema: String = PromotionReportPackVerifyCore.schema,
+                      snapshotID: String = fixedID.uuidString,
+                      contentSHA: String = snap.contentSHA256,
+                      periodDays: Int = 7,
+                      files: [[String: Any]]? = nil) -> Data {
+        let obj: [String: Any] = [
+            "schema": schema,
+            "snapshotID": snapshotID,
+            "createdAt": PromotionReportArchiveCore.isoString(snap.createdAt),
+            "periodStart": PromotionReportArchiveCore.isoString(snap.periodStart),
+            "periodEnd": PromotionReportArchiveCore.isoString(snap.periodEnd),
+            "periodDays": periodDays,
+            "snapshotContentSHA256": contentSHA,
+            "files": files ?? normalFiles,
+        ]
+        return (try? JSONSerialization.data(withJSONObject: obj,
+                                             options: [.sortedKeys, .fragmentsAllowed])) ?? Data()
+    }
+
+    let valid = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(), markdownData: mdData,
+        reportJSONData: reportData)
+    check("P-10 core：合法 pack 全项通过",
+          valid.ok && valid.checkedFiles == 2 && valid.schema == PromotionReportPackVerifyCore.schema
+            && valid.snapshotID == fixedID && valid.errorCount == 0
+            && valid.missingCount == 0 && valid.sizeMismatchCount == 0
+            && valid.hashMismatchCount == 0 && valid.warningCount == 0
+            && valid.issues.isEmpty)
+
+    var badMD = mdData
+    if !badMD.isEmpty { badMD[0] = badMD[0] ^ 0x01 }
+    let tamperedMD = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(), markdownData: badMD, reportJSONData: reportData)
+    check("P-10 core：改 report.md 一字节 → hash-mismatch/report-md-mismatch 且失败",
+          !tamperedMD.ok && tamperedMD.hashMismatchCount == 1
+            && tamperedMD.issues.contains { $0.code == "hash-mismatch" }
+            && tamperedMD.issues.contains { $0.code == "report-md-mismatch" })
+
+    let mismatchedBytes = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(files: [
+            ["path": "report.md", "bytes": mdData.count + 1, "sha256": hash(mdData)],
+            ["path": "report.json", "bytes": reportData.count, "sha256": hash(reportData)],
+        ]), markdownData: mdData, reportJSONData: reportData)
+    check("P-10 core：manifest 字节数不符 → size-mismatch",
+          !mismatchedBytes.ok && mismatchedBytes.sizeMismatchCount == 1
+            && mismatchedBytes.issues.contains { $0.code == "size-mismatch" })
+
+    let missingEntry = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(files: [normalFiles[0]]),
+        markdownData: mdData, reportJSONData: reportData)
+    check("P-10 core：manifest 缺 report.json 条目 → invalid-manifest-entry",
+          !missingEntry.ok
+            && missingEntry.issues.contains { $0.code == "invalid-manifest-entry" && $0.path == "report.json" })
+
+    let duplicate = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(files: normalFiles + [normalFiles[0]]),
+        markdownData: mdData, reportJSONData: reportData)
+    check("P-10 core：manifest 重复条目 → invalid-manifest-entry",
+          !duplicate.ok
+            && duplicate.issues.contains { $0.code == "invalid-manifest-entry" })
+
+    let unsafe = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(files: [
+            ["path": "../report.md", "bytes": mdData.count, "sha256": hash(mdData)],
+            ["path": "report.json", "bytes": reportData.count, "sha256": hash(reportData)],
+        ]), markdownData: mdData, reportJSONData: reportData)
+    check("P-10 core：manifest 越界路径 → unsafe-path",
+          !unsafe.ok && unsafe.issues.contains { $0.code == "unsafe-path" }
+            && !PromotionReportPackVerifyCore.validateRelativePath("../x")
+            && !PromotionReportPackVerifyCore.validateRelativePath("/abs")
+            && PromotionReportPackVerifyCore.validateRelativePath("report.md"))
+
+    let badSchema = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(schema: "promotion-report-pack/99"),
+        markdownData: mdData, reportJSONData: reportData)
+    check("P-10 core：未知 schema → unsupported-schema",
+          !badSchema.ok && badSchema.issues.contains { $0.code == "unsupported-schema" }
+            && badSchema.errorCount == 1)
+
+    let wrongID = UUID(uuidString: "99999999-9999-4999-8999-999999999999")!
+    let idMismatch = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(snapshotID: wrongID.uuidString),
+        markdownData: mdData, reportJSONData: reportData)
+    check("P-10 core：manifest snapshotID 与 report.json 不一致 → snapshot-mismatch",
+          !idMismatch.ok
+            && idMismatch.issues.contains { $0.code == "snapshot-mismatch" })
+
+    let otherMD = Data("another markdown body".utf8)
+    let mdDiverged = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(files: [
+            ["path": "report.md", "bytes": otherMD.count, "sha256": hash(otherMD)],
+            ["path": "report.json", "bytes": reportData.count, "sha256": hash(reportData)],
+        ]), markdownData: otherMD, reportJSONData: reportData)
+    check("P-10 core：md 与 report.json 分叉（哈希仍匹配 manifest）→ report-md-mismatch",
+          !mdDiverged.ok
+            && mdDiverged.issues.contains { $0.code == "report-md-mismatch" }
+            && mdDiverged.hashMismatchCount == 0)
+
+    let corruptJSON = Data("{broken".utf8)
+    let invalidSnapshot = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(files: [
+            ["path": "report.md", "bytes": mdData.count, "sha256": hash(mdData)],
+            ["path": "report.json", "bytes": corruptJSON.count, "sha256": hash(corruptJSON)],
+        ]), markdownData: mdData, reportJSONData: corruptJSON)
+    check("P-10 core：report.json 损坏（manifest 哈希自洽）→ snapshot-invalid",
+          !invalidSnapshot.ok && invalidSnapshot.hashMismatchCount == 0
+            && invalidSnapshot.issues.contains { $0.code == "snapshot-invalid" })
+
+    let extra = PromotionReportPackVerifyCore.verify(
+        manifestData: makeManifest(), markdownData: mdData,
+        reportJSONData: reportData, extraPaths: ["README.md"])
+    check("P-10 core：额外未知文件仅 warning，不阻断 ok",
+          extra.ok && extra.warningCount == 1
+            && extra.issues.contains { $0.code == "unexpected-file" && $0.severity == .warning })
+
+    let invalidJSON = PromotionReportPackVerifyCore.verify(
+        manifestData: Data("not-json".utf8), markdownData: mdData,
+        reportJSONData: reportData)
+    check("P-10 core：manifest 非 JSON → manifest-invalid",
+          !invalidJSON.ok && invalidJSON.issues.contains { $0.code == "manifest-invalid" })
+}
+
 // ---------- 竞品变化历史（v0.9.37 P-08） ----------
 
 do {

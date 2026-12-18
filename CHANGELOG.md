@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.38] - 2026-12-18
 ### Added
 
 - **周报交付包独立只读核验（v0.9.38 P-10，P0 旗舰）**：新增 Foundation-only `PromotionReportPackVerifyCore` 与 `PromotionReportPackVerifyService`，对已导出的 `promotion-report-pack/1` 目录逐字节核验 manifest schema、文件缺失/大小/SHA-256、`report.md` 与 `report.json` 快照一致性及 `PromotionReportArchiveCore.verify(snapshot)`，额外文件仅告警、只读不修复；新增 `POST /promotion/reports/verify-pack`、`Verify Pack…` 入口/结果 Sheet 与 `promotionreportverify` 快照；`promotion-report-pack-verify` E2E。

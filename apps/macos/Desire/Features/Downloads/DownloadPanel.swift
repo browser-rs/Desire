@@ -747,6 +747,7 @@ private struct DownloadRow: View {
     @State private var isHovering = false
     /// 本地检查 sheet（v0.9.17 ①-1）。
     @State private var inspectRequest: InspectionRequest?
+    @State private var verifyRequest: VerificationRequest?
 
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
@@ -810,6 +811,16 @@ private struct DownloadRow: View {
         .contextMenu { rowMenu }
         .sheet(item: $inspectRequest) { request in
             DownloadInspectionSheet(url: request.url)
+        }
+        .sheet(item: $verifyRequest) { request in
+            DownloadVerificationSheet(
+                filename: request.filename,
+                run: { recordBaseline in
+                    await DownloadVerificationService.verify(
+                        id: request.itemID, store: store,
+                        recordBaseline: recordBaseline)
+                },
+                revealURL: request.url)
         }
     }
 
@@ -1063,6 +1074,10 @@ private struct DownloadRow: View {
         case .completed:
             Button("Open") { store.openFile(item) }
             Button("Show in Finder") { store.revealInFinder(item) }
+            Button(String(localized: "Verify File…")) {
+                verifyRequest = VerificationRequest(itemID: item.id, filename: item.filename,
+                                                    url: item.fileURL)
+            }
             // 另存为（v0.8.11）：选目录移动产物（downloadFolder 之外时台账
             // 移除——文件已不在下载目录的语义）。挂 NSSavePanel 让用户改名。
             if let url = item.fileURL, FileManager.default.fileExists(atPath: url.path) {
@@ -1218,4 +1233,12 @@ private struct CompletedFileDraggable: ViewModifier {
 private struct InspectionRequest: Identifiable {
     let id = UUID()
     let url: URL
+}
+
+/// 下载完整性核验 sheet 的请求包装（v0.9.38 B-09）。
+private struct VerificationRequest: Identifiable {
+    let id = UUID()
+    let itemID: UUID
+    let filename: String
+    let url: URL?
 }

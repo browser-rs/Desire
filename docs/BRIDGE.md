@@ -687,3 +687,12 @@ curl -s -X POST $B/documents/pdf/preflight -d '{"path":"/tmp/report.pdf"}'
 ```
 
 **v0.9.37 边界速记**：P-09 快照/导出仅本地文件、不进入同步，重复导出不覆盖；P-08 历史仅本机、尽量截断摘录、不返回整页快照；B-08 只允许显式授予 manifest `optional_permissions` 中受支持 API，不实现 `chrome.permissions.request`，legacy 包保持兼容；A-08 预览只读，同名需 `confirmReplace`，warning 需 `allowWarnings`，先备份完整旧技能；F-08 永不持久化 fill/select 值，URL 去 query/userinfo，未知 ticket 不写历史；W-09 满队列返回 `queue-full` 不丢弃最旧，running/活跃 claim 不可取消，队列桥/快照不回显 prompt；V-09/O-10 只读、不修改文件；I-08 保存失败回滚旧目标，恢复需显式 `confirm=true`。
+
+## v0.9.38 新增面（速查）
+
+```bash
+# B-09 下载完整性基线核验（只读文件；无 hash 基线时可显式记录）
+curl -s -X POST $B/downloads/verify -d '{"id":"<uuid>","recordBaseline":false}'
+```
+
+**v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容。

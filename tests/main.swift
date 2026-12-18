@@ -38531,6 +38531,64 @@ do {
             && normal.bridgeJSON["kind"] as? String == "pdf")
 }
 
+// ---------- 下载文件完整性基线与核验（v0.9.38 B-09） ----------
+
+do {
+    let digestA = String(repeating: "a", count: 64)
+    let digestB = String(repeating: "b", count: 64)
+    check("B-09 core：normalizedDigest 归一化/非法拒绝",
+          DownloadVerificationCore.normalizedDigest(" " + digestA.uppercased() + "\n") == digestA
+            && DownloadVerificationCore.normalizedDigest(digestA) == digestA
+            && DownloadVerificationCore.normalizedDigest("abc") == nil
+            && DownloadVerificationCore.normalizedDigest(String(repeating: "g", count: 64)) == nil
+            && DownloadVerificationCore.normalizedDigest(nil) == nil)
+
+    let empty = DownloadVerificationCore.Baseline()
+    check("B-09 core：无观测 → missing（即使有基线）",
+          DownloadVerificationCore.evaluate(
+            baseline: .init(bytes: 100, sha256: digestA), observation: nil) == .missing)
+
+    check("B-09 core：不可读 → unreadable（优先于基线）",
+          DownloadVerificationCore.evaluate(
+            baseline: empty, observation: .unreadable) == .unreadable)
+
+    check("B-09 core：无字节无 hash → noBaseline",
+          DownloadVerificationCore.evaluate(
+            baseline: empty, observation: .present(bytes: 10, sha256: digestA)) == .noBaseline)
+
+    check("B-09 core：只有字节数匹配 → sizeOnly",
+          DownloadVerificationCore.evaluate(
+            baseline: .init(bytes: 10), observation: .present(bytes: 10, sha256: digestA)) == .sizeOnly)
+
+    check("B-09 core：字节数不匹配优先于 hash → sizeMismatch",
+          DownloadVerificationCore.evaluate(
+            baseline: .init(bytes: 10, sha256: digestA),
+            observation: .present(bytes: 11, sha256: digestA)) == .sizeMismatch)
+
+    check("B-09 core：有 hash 且匹配 → verified",
+          DownloadVerificationCore.evaluate(
+            baseline: .init(bytes: 10, sha256: digestA.uppercased()),
+            observation: .present(bytes: 10, sha256: digestA)) == .verified)
+
+    check("B-09 core：有 hash 但不匹配 → digestMismatch",
+          DownloadVerificationCore.evaluate(
+            baseline: .init(bytes: 10, sha256: digestA),
+            observation: .present(bytes: 10, sha256: digestB)) == .digestMismatch)
+
+    check("B-09 core：仅 hash 基线（无字节数）同样可 verified/digestMismatch",
+          DownloadVerificationCore.evaluate(
+            baseline: .init(sha256: digestA),
+            observation: .present(bytes: 10, sha256: digestA)) == .verified
+            && DownloadVerificationCore.evaluate(
+                baseline: .init(sha256: digestA),
+                observation: .present(bytes: 10, sha256: digestB)) == .digestMismatch)
+
+    check("B-09 core：非法 hash 基线按无 hash 处理（字节匹配则 sizeOnly）",
+          DownloadVerificationCore.evaluate(
+            baseline: .init(bytes: 10, sha256: "not-a-hash"),
+            observation: .present(bytes: 10, sha256: digestA)) == .sizeOnly)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

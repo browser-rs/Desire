@@ -3699,6 +3699,18 @@
           "timeout": 180
         }
       ]
+    },
+    "download-integrity": {
+      "what": "下载完整性基线核验：首次 sizeOnly、显式记录基线 verified 持久化、同字节篡改 digestMismatch、截断 sizeMismatch、删除 missing、只读/错误码/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/download-integrity-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

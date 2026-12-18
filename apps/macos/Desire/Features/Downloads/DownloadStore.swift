@@ -1068,6 +1068,18 @@ class DownloadStore: ObservableObject {
         saveHistory()
     }
 
+    /// 记录完成文件的显式完整性基线 SHA-256（v0.9.38 B-09）：只允许 completed 条目，
+    /// 更新内存行并走既有历史持久化；不改下载文件/状态。
+    @discardableResult
+    func recordSHA256(id: UUID, sha256: String) -> Bool {
+        guard let digest = DownloadVerificationCore.normalizedDigest(sha256),
+              let index = downloads.firstIndex(where: { $0.id == id }),
+              downloads[index].state == .completed else { return false }
+        downloads[index].sha256 = digest
+        saveHistory()
+        return true
+    }
+
     private func saveHistory() {
         // Paused downloads must survive quit too — the partial file is on
         // disk and the user expects the row back on relaunch. Incognito
@@ -1991,6 +2003,8 @@ private struct HistoryItem: Codable {
     var waitingForWindow: Bool?
     /// 承载引擎（v0.9.13 ①-1；旧存档缺键 = nil）。
     var engine: String?
+    /// 完成文件完整性基线 SHA-256（v0.9.38 B-09；旧存档缺键 = nil）。
+    var sha256: String?
 
     init(_ item: DownloadItem) {
         id = item.id
@@ -2009,6 +2023,7 @@ private struct HistoryItem: Codable {
         queued = item.isQueued
         waitingForWindow = item.isWaitingForWindow
         engine = item.engine?.rawValue
+        sha256 = DownloadVerificationCore.normalizedDigest(item.sha256)
     }
 
     init(from decoder: Decoder) throws {
@@ -2030,6 +2045,7 @@ private struct HistoryItem: Codable {
         queued = try container.decodeIfPresent(Bool.self, forKey: .queued) ?? false
         waitingForWindow = try container.decodeIfPresent(Bool.self, forKey: .waitingForWindow)
         engine = try container.decodeIfPresent(String.self, forKey: .engine)
+        sha256 = try container.decodeIfPresent(String.self, forKey: .sha256)
     }
 
     func toDownloadItem() -> DownloadItem {
@@ -2047,6 +2063,7 @@ private struct HistoryItem: Codable {
         item.isQueued = queued
         item.isWaitingForWindow = waitingForWindow
         item.engine = engine.flatMap(DownloadResidencyCore.Kind.init(rawValue:))
+        item.sha256 = DownloadVerificationCore.normalizedDigest(sha256)
         return item
     }
 }

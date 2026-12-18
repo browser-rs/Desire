@@ -39107,6 +39107,146 @@ do {
             && DownloadRelinkCore.baseline(downloadedBytes: 0, totalBytes: 0, sha256: "bad").sha256 == nil)
 }
 
+
+// ---------- A-10 模型服务档案迁移包（v0.9.39） ----------
+
+do {
+    let rawHeaders = [
+        "Authorization": "Bearer secret", "Proxy-Authorization": "Basic x",
+        "Cookie": "a=b", "Set-Cookie": "c=d", "X-Api-Key": "secret",
+        "Anthropic-Api-Key": "secret", "X_Auth_Token": "secret",
+        "X-Route": "team-alpha", "Content-Type": "application/json",
+    ]
+    let cleaned = ModelProfilePortableCore.sanitizeHeaders(rawHeaders)
+    check("A-10 core：敏感 header 大小写/分隔符变体全部剥离，非敏感保留",
+          cleaned.stripped == 7 && cleaned.headers["X-Route"] == "team-alpha"
+            && cleaned.headers["Content-Type"] == "application/json"
+            && cleaned.headers["Authorization"] == nil
+            && cleaned.headers["Cookie"] == nil
+            && cleaned.headers["X-Api-Key"] == nil)
+    let profile = ModelProfilePortableCore.PortableProfile(
+        name: "My GW", endpoint: "https://gw.example/v1/chat/completions",
+        model: "gpt-4o", modelList: ["gpt-4o", "gpt-4o-mini"],
+        headers: rawHeaders, apiFormat: "anthropic", contextWindowTokens: 128000)
+    let pack = ModelProfilePortableCore.makePack(profiles: [profile],
+                                                 now: Date(timeIntervalSince1970: 1_800_000_000))
+    check("A-10 core：makePack 过滤敏感头并计数",
+          pack.schema == "desire-model-profiles/1" && pack.strippedHeaderCount == 7
+            && pack.profiles.count == 1 && pack.profiles[0].headers["X-Route"] == "team-alpha"
+            && pack.profiles[0].headers["Authorization"] == nil)
+    let encoded = ModelProfilePortableCore.encode(pack)
+    check("A-10 core：编码成功且不含敏感头/密钥字段", encoded != nil)
+    if let encoded, let text = String(data: encoded, encoding: .utf8) {
+        check("A-10 core：编码文本不含 keychainAccount/Authorization/sentinel",
+              !text.contains("keychainAccount") && !text.contains("Authorization")
+                && !text.contains("Cookie") && !text.contains("secret"))
+        let reparsed = try? ModelProfilePortableCore.parse(encoded).get()
+        check("A-10 core：parse roundtrip 保持 schema/profiles（重算 stripped=0）",
+              reparsed?.schema == pack.schema && reparsed?.profiles == pack.profiles
+                && reparsed?.strippedHeaderCount == 0)
+    } else {
+        check("A-10 core：编码文本不含 keychainAccount/Authorization/sentinel", false)
+        check("A-10 core：parse roundtrip 保持字段", false)
+    }
+    func fail(_ data: Data) -> ModelProfilePortableCore.Failure? {
+        if case .failure(let f) = ModelProfilePortableCore.parse(data) { return f }
+        return nil
+    }
+    check("A-10 core：非法 JSON → invalid-json",
+          fail(Data("not-json".utf8)) == .invalidJSON)
+    if var bad = try? JSONSerialization.jsonObject(with: encoded ?? Data()) as? [String: Any] {
+        bad["schema"] = "other/1"
+        let data = try? JSONSerialization.data(withJSONObject: bad)
+        check("A-10 core：错误 schema → unsupported-schema", fail(data ?? Data()) == .unsupportedSchema)
+        bad["schema"] = ModelProfilePortableCore.schema
+        bad["profiles"] = []
+        let empty = try? JSONSerialization.data(withJSONObject: bad)
+        check("A-10 core：空 profiles → empty-pack", fail(empty ?? Data()) == .emptyPack)
+    } else {
+        check("A-10 core：错误 schema → unsupported-schema", false)
+        check("A-10 core：空 profiles → empty-pack", false)
+    }
+    check("A-10 core：超过 1MB → too-large",
+          fail(Data(repeating: 0x20, count: ModelProfilePortableCore.maxFileBytes + 1)) == .tooLarge)
+    let tooMany = (0..<51).map { i in
+        ModelProfilePortableCore.PortableProfile(
+            name: "P\(i)", endpoint: "https://example.com/\(i)")
+    }
+    let tooManyPack = ModelProfilePortableCore.makePack(profiles: tooMany)
+    if let manyData = ModelProfilePortableCore.encode(tooManyPack),
+       case .failure(let code) = ModelProfilePortableCore.parse(manyData) {
+        check("A-10 core：超过 50 档案 → too-many-profiles", code == .tooManyProfiles)
+    } else {
+        check("A-10 core：超过 50 档案 → too-many-profiles", false)
+    }
+    func invalid(_ p: ModelProfilePortableCore.PortableProfile) -> ModelProfilePortableCore.Failure? {
+        ModelProfilePortableCore.validateProfile(p)
+    }
+    check("A-10 core：profile 名称/端点/格式/窗口校验",
+          invalid(.init(name: " ", endpoint: "https://example.com")) == .invalidProfile
+            && invalid(.init(name: "A", endpoint: "ftp://example.com")) == .invalidEndpoint
+            && invalid(.init(name: "A", endpoint: "https://user:pw@example.com")) == .invalidEndpoint
+            && invalid(.init(name: "A", endpoint: "https://example.com", apiFormat: "x")) == .invalidProfile
+            && invalid(.init(name: "A", endpoint: "https://example.com", contextWindowTokens: 0)) == .invalidProfile
+            && invalid(.init(name: "A", endpoint: "https://example.com", modelList: ["m", "m"])) == .invalidProfile)
+    let goodHeaders = ModelProfilePortableCore.PortableProfile(
+        name: "Good", endpoint: "https://example.com", headers: ["X-Route": "a"])
+    check("A-10 core：合法 profile 通过校验", invalid(goodHeaders) == nil)
+    let conflictPack = ModelProfilePortableCore.makePack(profiles: [
+        ModelProfilePortableCore.PortableProfile(
+            name: "Alpha", endpoint: "https://same.example/v1",
+            modelList: ["m1", "m1", "m2"]),
+        ModelProfilePortableCore.PortableProfile(
+            name: "alpha", endpoint: "https://other.example/v1"),
+        ModelProfilePortableCore.PortableProfile(
+            name: "Beta", endpoint: "https://same.example/v1"),
+    ])
+    let preview = ModelProfilePortableCore.preview(
+        conflictPack, existingNames: ["alpha"], existingEndpoints: ["https://same.example/v1"])
+    check("A-10 core：preview 名称冲突大小写不敏感/端点冲突/计数",
+          preview.items.count == 3 && preview.items[0].nameConflict
+            && preview.items[1].nameConflict && !preview.items[1].endpointConflict
+            && preview.items[2].endpointConflict && !preview.items[2].nameConflict
+            && preview.existingNameConflictCount == 2 && preview.endpointConflictCount == 2)
+    let renamed = ModelProfilePortableCore.apply(
+        conflictPack, existingNames: ["alpha"], policy: .rename)
+    check("A-10 core：rename 生成唯一 Imported 名称且不跳过",
+          renamed.skippedNames.isEmpty && renamed.profiles.count == 3
+            && renamed.profiles[0].name == "Alpha (Imported)"
+            && renamed.profiles[1].name == "alpha (Imported 2)"
+            && renamed.profiles[2].name == "Beta")
+    check("A-10 core：apply 去重 modelList 并保留原字段",
+          renamed.profiles[0].modelList == ["m1", "m2"]
+            && renamed.profiles[0].endpoint == "https://same.example/v1"
+            && renamed.profiles[0].originalName == "Alpha")
+    let skipped = ModelProfilePortableCore.apply(
+        conflictPack, existingNames: ["alpha"], policy: .skip)
+    check("A-10 core：skip 跳过所有同名（含批内重复）",
+          skipped.skippedNames == ["Alpha", "alpha"]
+            && skipped.profiles.map(\.name) == ["Beta"])
+    // 导入文件里若带敏感 header + 额外 id/keychainAccount 字段，parse 过滤并忽略未知字段
+    let injected: [String: Any] = [
+        "schema": "desire-model-profiles/1",
+        "exportedAt": "2026-12-18T00:00:00Z",
+        "strippedHeaderCount": 99,
+        "profiles": [[
+            "id": "11111111-1111-4111-8111-111111111111",
+            "keychainAccount": "ai-key-profile-secret",
+            "name": " Manual ", "endpoint": " https://manual.example/v1 ",
+            "model": "m", "modelList": ["m"],
+            "headers": ["Authorization": "Bearer x", "X-Route": "r"],
+        ]],
+    ]
+    let injectedData = try? JSONSerialization.data(withJSONObject: injected)
+    let parsedInjected = injectedData.flatMap { try? ModelProfilePortableCore.parse($0).get() }
+    check("A-10 core：parse 过滤敏感头并重算计数/忽略未知字段",
+          parsedInjected?.strippedHeaderCount == 1
+            && parsedInjected?.profiles[0].name == "Manual"
+            && parsedInjected?.profiles[0].endpoint == "https://manual.example/v1"
+            && parsedInjected?.profiles[0].headers == ["X-Route": "r"])
+}
+
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

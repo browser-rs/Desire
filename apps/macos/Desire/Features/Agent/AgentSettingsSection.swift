@@ -79,6 +79,14 @@ struct AgentSettingsSection: View {
     @State private var newModelName = ""
     /// 成本段"添加模型"输入框的内容。
     @State private var newPriceModel = ""
+    @State private var profileImportRequest: ProfileImportRequest?
+    @State private var profileNotice: String?
+
+    private struct ProfileImportRequest: Identifiable {
+        let id = UUID()
+        let url: URL
+        let preview: ModelProfilePortableCore.Preview
+    }
 
     struct HeaderDraft: Identifiable, Equatable {
         let id = UUID()
@@ -1382,6 +1390,37 @@ struct AgentSettingsSection: View {
             icon: "cloud"
         ) {
             VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Import Profile Pack…")) { pickProfilePack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("agent.profiles.import")
+                    Button(String(localized: "Export Profiles…")) { exportProfilePack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("agent.profiles.export")
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .sheet(item: $profileImportRequest) { request in
+                    ModelProfileImportSheet(
+                        fileName: request.url.lastPathComponent,
+                        preview: request.preview,
+                        onImport: { policy in
+                            ModelProfilePortableService.applyImport(
+                                from: request.url.path, policy: policy, store: store)
+                        })
+                }
+                if let profileNotice {
+                    Text(profileNotice)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("agent.profiles.notice")
+                }
                 ForEach(store.profiles) { profile in
                     serviceRow(profile)
                     SettingsRowDivider()
@@ -1752,6 +1791,46 @@ struct AgentSettingsSection: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
             SettingsTextField(placeholder: placeholder, text: text, width: 280)
+        }
+    }
+
+    private func pickProfilePack() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import Model Profiles")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let outcome = ModelProfilePortableService.previewImport(from: url.path, store: store)
+        if outcome.ok, let preview = outcome.preview {
+            profileImportRequest = ProfileImportRequest(url: url, preview: preview)
+            profileNotice = nil
+        } else {
+            profileNotice = outcome.code.map(ModelProfilePortableService.message)
+                ?? String(localized: "Profile import failed")
+        }
+    }
+
+    private func exportProfilePack() {
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export Model Profiles")
+        panel.nameFieldStringValue = "model-profiles.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.directoryURL = StorageRoot.downloadsDirectory ?? FileManager.default.homeDirectoryForCurrentUser
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let outcome = ModelProfilePortableService.exportProfiles(
+            includeBuiltins: false, includeHeaders: true,
+            to: url.path, overwrite: true, store: store)
+        if outcome.ok {
+            profileNotice = outcome.strippedHeaderCount > 0
+                ? String(format: String(localized: "Exported %lld profile(s), stripped %lld sensitive header(s)"),
+                         outcome.profileCount, outcome.strippedHeaderCount)
+                : String(format: String(localized: "Exported %lld profile(s)"), outcome.profileCount)
+        } else {
+            profileNotice = outcome.code.map(ModelProfilePortableService.message)
+                ?? String(localized: "Profile export failed")
         }
     }
 

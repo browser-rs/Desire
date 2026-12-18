@@ -467,7 +467,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -932,6 +932,9 @@ final class AutomationServer {
         // Agent
         ep("GET", "/ai/profiles", "Model services: endpoint/model/headers/key state + which is active", example: "…/ai/profiles")
         ep("POST", "/ai/profiles", "Create (no id) or update a model service; key supported", params: ["id?:uuid", "name:string", "endpoint:string", "model?:string", "models?:array", "headers?:object", "key?:string"], example: #"-d '{"name":"My gateway","endpoint":"https://host/v1/chat/completions","model":"gpt-4o","key":"sk-…"}'"#)
+        ep("POST", "/ai/profiles/export", "Export custom model profiles as a portable pack (v0.9.39 A-10): whitelisted fields only, API keys/keychain refs and sensitive headers are never included", params: ["path:string", "includeBuiltins?:bool (default false)", "includeHeaders?:bool (default true)", "overwrite?:bool (default false)"], example: #"-d '{"path":"/tmp/model-profiles.json"}'"#)
+        ep("POST", "/ai/profiles/import/preview", "Preview a model profile pack without modifying state (v0.9.39 A-10): counts, name/endpoint conflicts, sensitive headers stripped", params: ["path:string"], example: #"-d '{"path":"/tmp/model-profiles.json"}'"#)
+        ep("POST", "/ai/profiles/import/apply", "Import a model profile pack as new profiles with new IDs/keychain accounts (v0.9.39 A-10); never overwrites existing profiles or writes API keys", params: ["path:string", "conflictPolicy?:rename|skip (default rename)"], example: #"-d '{"path":"/tmp/model-profiles.json","conflictPolicy":"rename"}'"#)
         ep("POST", "/ai/profiles/activate", "Switch the active model service", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("GET", "/ai/bypass-profile", "Which service runs the quiet bypass calls (title / memory); null = same as the chat", example: "…/ai/bypass-profile")
         ep("POST", "/ai/bypass-profile", "Route bypass calls (title / memory extraction / summaries) to a service — usually a cheaper model; omit id to clear", params: ["id?:uuid"], example: #"-d '{"id":"…"}'"#)
@@ -5509,6 +5512,41 @@ case ("GET", "/state"):
                     key: Self.string(body, "key"),
                     apiFormat: Self.string(body, "apiFormat")
                 ))
+            case ("POST", "/ai/profiles/export"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input", "error": "Error: invalid-input"])
+                }
+                guard let app = AppState.live else {
+                    return try Self.json(["ok": false, "code": "store-unavailable", "error": "Error: store-unavailable"])
+                }
+                let outcome = ModelProfilePortableService.exportProfiles(
+                    includeBuiltins: (body["includeBuiltins"] as? Bool) ?? false,
+                    includeHeaders: (body["includeHeaders"] as? Bool) ?? true,
+                    to: path, overwrite: (body["overwrite"] as? Bool) ?? false,
+                    store: app.aiPreference)
+                return try Self.json(outcome.bridgeJSON)
+            case ("POST", "/ai/profiles/import/preview"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input", "error": "Error: invalid-input"])
+                }
+                guard let app = AppState.live else {
+                    return try Self.json(["ok": false, "code": "store-unavailable", "error": "Error: store-unavailable"])
+                }
+                return try Self.json(ModelProfilePortableService.previewImport(
+                    from: path, store: app.aiPreference).bridgeJSON)
+            case ("POST", "/ai/profiles/import/apply"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input", "error": "Error: invalid-input"])
+                }
+                let rawPolicy = Self.string(body, "conflictPolicy") ?? "rename"
+                guard let policy = ModelProfilePortableCore.ConflictPolicy(rawValue: rawPolicy) else {
+                    return try Self.json(["ok": false, "code": "invalid-input", "error": "Error: invalid-input"])
+                }
+                guard let app = AppState.live else {
+                    return try Self.json(["ok": false, "code": "store-unavailable", "error": "Error: store-unavailable"])
+                }
+                return try Self.json(ModelProfilePortableService.applyImport(
+                    from: path, policy: policy, store: app.aiPreference).bridgeJSON)
             case ("POST", "/ai/models/fetch"):
                 return try await Self.json(Self.aiFetchModels(id: Self.string(body, "id")))
             case ("POST", "/ai/model"):
@@ -11624,6 +11662,32 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if name == "modelprofileimport" {
+            // 模型服务档案迁移包导入预览（v0.9.39 A-10）：固定 2 项预览在 init 备好，离屏直拍。
+            let size = NSSize(width: max(620, width ?? 660), height: max(430, height ?? 470))
+            let host = NSHostingView(
+                rootView: AnyView(ModelProfileImportFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_modelprofileimport_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "operationsidentityhistory" {
             // 账号身份观测历史（v0.9.39 P-11）：固定 4 条历史在 init 备好，离屏直拍。
             let size = NSSize(width: max(600, width ?? 640), height: max(440, height ?? 500))

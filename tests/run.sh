@@ -92,6 +92,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/LayerStackCore.swift
   apps/macos/Desire/Features/ImagePro/FilterStackCore.swift
   apps/macos/Desire/Features/Agent/ModelPinCore.swift
+  apps/macos/Desire/Features/Agent/ModelProfilePortableCore.swift
   apps/macos/Desire/Features/Agent/AttachmentCore.swift
   apps/macos/Desire/Features/Agent/AgentSlashParsing.swift
   apps/macos/Desire/Features/Agent/AgentConversationExport.swift

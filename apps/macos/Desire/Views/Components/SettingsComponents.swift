@@ -47,16 +47,19 @@ func localizedSettingText(_ value: String) -> String {
 /// Centers a column of settings sections and gives them a consistent
 /// max width, padding, and scroll behaviour.
 struct SettingsContainer<Content: View>: View {
-    let content: Content
+    private let content: () -> Content
 
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                content
+            // LazyVStack + 延迟到 body 才求值的 SettingsSection：设置页
+            // General/Agent 动辄几十个卡片，打开窗口时不应一次性实例化
+            // 全部 Toggle/Picker/Button（用户实测打开设置非常卡顿）。
+            LazyVStack(alignment: .leading, spacing: 24) {
+                content()
             }
             .padding(.horizontal, 32)
             .padding(.top, 28)
@@ -77,18 +80,18 @@ struct SettingsSection<Content: View>: View {
     let title: String?
     let subtitle: String?
     let icon: String?
-    @ViewBuilder let content: Content
+    private let content: () -> Content
 
     init(
         title: String? = nil,
         subtitle: String? = nil,
         icon: String? = nil,
-        @ViewBuilder content: () -> Content
+        @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.subtitle = subtitle
         self.icon = icon
-        self.content = content()
+        self.content = content
     }
 
     var body: some View {
@@ -99,7 +102,7 @@ struct SettingsSection<Content: View>: View {
             }
 
             VStack(spacing: 0) {
-                content
+                content()
             }
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)

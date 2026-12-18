@@ -98,18 +98,18 @@ struct SettingsView: View {
     }
 
     @ObservedObject var settings: Settings
-    @ObservedObject var aiPreference: AgentPreferenceStore
-    @ObservedObject var syncStore: SyncStore
-    @ObservedObject var remoteControlStore: RemoteControlStore
-    @ObservedObject var contentBlocker: ContentBlockerStore
+    let aiPreference: AgentPreferenceStore
+    let syncStore: SyncStore
+    let remoteControlStore: RemoteControlStore
+    let contentBlocker: ContentBlockerStore
     /// 视频站广告拦截（YouTube/哔哩哔哩等的广告位与列表页广告卡片）。
-    @ObservedObject var videoAdBlocker: VideoAdBlocker
-    @ObservedObject var downloadStore: DownloadStore
-    @ObservedObject var formAutofillStore: FormAutofillStore
-    @ObservedObject var permissionStore: PermissionStore
-    @ObservedObject var historyStore: HistoryStore
-    @ObservedObject var privacyModeStore: PrivacyModeStore
-    @ObservedObject var siteSettingsStore: SiteSettingsStore
+    let videoAdBlocker: VideoAdBlocker
+    let downloadStore: DownloadStore
+    let formAutofillStore: FormAutofillStore
+    let permissionStore: PermissionStore
+    let historyStore: HistoryStore
+    let privacyModeStore: PrivacyModeStore
+    let siteSettingsStore: SiteSettingsStore
     var shortcutStore: KeyboardShortcutStore
 
     /// 选中分区**提升到导航状态**（桥 `POST /settings/section` 可写）——

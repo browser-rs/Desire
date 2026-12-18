@@ -410,15 +410,18 @@ extension AutomationServer {
             }
         }
         guard !ops.isEmpty else { return ["ok": false, "error": "ops required"] }
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         switch DocxTextPatcher.editParagraphs(file: url, ops: ops) {
         case .success(let applied):
+            OfficeBackupHistoryService.commitBackup(receipt)
             return OfficeSourceVersionIO.attachSourceSHA(
-                ["ok": true, "applied": applied, "path": url.path, "backup": backup.path], at: url)
+                ["ok": true, "applied": applied, "path": url.path, "backup": receipt.backup.path], at: url)
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false, "error": error.localizedDescription]
         }
     }
@@ -456,21 +459,24 @@ extension AutomationServer {
         guard !edits.isEmpty || !cellEdits.isEmpty else {
             return ["ok": false, "error": "edits required"]
         }
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         let trackChanges = body["trackChanges"] as? Bool ?? false
         let author = Self.string(body, "author") ?? "Desire"
         let skippedCells = trackChanges ? cellEdits.count : 0
         guard let applied = DocxTextPatcher.update(
             file: url, partEdits: edits, cellEdits: cellEdits,
             trackChanges: trackChanges, author: author) else {
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false, "error": "could not update this .docx in place; nothing changed"]
         }
+        OfficeBackupHistoryService.commitBackup(receipt)
         return OfficeSourceVersionIO.attachSourceSHA(
             ["ok": true, "applied": applied, "path": url.path,
-             "backup": backup.path, "trackChanges": trackChanges,
+             "backup": receipt.backup.path, "trackChanges": trackChanges,
              "skippedCells": skippedCells], at: url)
     }
 
@@ -519,19 +525,22 @@ extension AutomationServer {
             return ["ok": false, "error": "action must be accept or reject"]
         }
         let ids = body["ids"] as? [String]
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         switch DocxTextPatcher.editRevisions(
             file: url,
             action: action == "accept" ? .accept : .reject,
             ids: ids) {
         case .success(let result):
+            OfficeBackupHistoryService.commitBackup(receipt)
             return OfficeSourceVersionIO.attachSourceSHA(
                 ["ok": true, "applied": result.applied, "skipped": result.skipped,
-                 "path": url.path, "backup": backup.path], at: url)
+                 "path": url.path, "backup": receipt.backup.path], at: url)
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false, "error": error.localizedDescription]
         }
     }
@@ -554,17 +563,20 @@ extension AutomationServer {
             return ["ok": false, "error": "text is required"]
         }
         let author = Self.string(body, "author") ?? NSFullUserName()
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         switch DocxTextPatcher.addComment(file: url, paragraphIndex: paragraph,
                                           author: author, text: text) {
         case .success(let result):
+            OfficeBackupHistoryService.commitBackup(receipt)
             return OfficeSourceVersionIO.attachSourceSHA(
                 ["ok": true, "id": result.id, "paragraph": result.paragraphIndex,
-                 "path": url.path, "backup": backup.path], at: url)
+                 "path": url.path, "backup": receipt.backup.path], at: url)
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false, "error": error.localizedDescription]
         }
     }
@@ -594,20 +606,23 @@ extension AutomationServer {
         let on = (body["on"] as? Bool) ?? true
         let occurrence = max(1, (body["occurrence"] as? Int) ?? 1)
         let part = Self.string(body, "part") ?? "body"
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         guard let changed = DocxTextPatcher.formatRuns(
             file: url, part: part, paragraph: paragraph, text: text,
             occurrence: occurrence, format: format, on: on) else {
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false,
                     "error": "passage not found, or the paragraph is read-only (tabs, links, images, fields, tracked changes)"]
         }
+        OfficeBackupHistoryService.commitBackup(receipt)
         return OfficeSourceVersionIO.attachSourceSHA(
             ["ok": true, "changedRuns": changed, "paragraph": paragraph,
              "format": format.rawValue, "on": on, "occurrence": occurrence,
-             "path": url.path, "backup": backup.path], at: url)
+             "path": url.path, "backup": receipt.backup.path], at: url)
     }
 
     /// `POST /documents/docx/comment/reply`：回复已有批注（commentsExtended）。
@@ -628,18 +643,21 @@ extension AutomationServer {
             return ["ok": false, "error": "text is required"]
         }
         let author = Self.string(body, "author") ?? NSFullUserName()
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         switch DocxTextPatcher.addReply(file: url, commentID: commentID,
                                          author: author, text: text) {
         case .success(let result):
+            OfficeBackupHistoryService.commitBackup(receipt)
             return OfficeSourceVersionIO.attachSourceSHA(
                 ["ok": true, "id": result.id, "paraID": result.paraID,
                  "parentCommentID": result.parentCommentID,
-                 "path": url.path, "backup": backup.path], at: url)
+                 "path": url.path, "backup": receipt.backup.path], at: url)
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false, "error": error.localizedDescription]
         }
     }
@@ -658,16 +676,19 @@ extension AutomationServer {
         guard let id = body["id"] as? Int else {
             return ["ok": false, "error": "id is required"]
         }
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         switch DocxTextPatcher.deleteComment(file: url, id: id) {
         case .success(let removed):
+            OfficeBackupHistoryService.commitBackup(receipt)
             return OfficeSourceVersionIO.attachSourceSHA(
                 ["ok": true, "removed": removed, "path": url.path,
-                 "backup": backup.path], at: url)
+                 "backup": receipt.backup.path], at: url)
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false, "error": error.localizedDescription]
         }
     }
@@ -701,17 +722,20 @@ extension AutomationServer {
         default:
             return ["ok": false, "error": "op must be insertRow|deleteRow|insertColumn|deleteColumn|merge|split"]
         }
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         switch DocxTextPatcher.editTables(file: url, tableIndex: table - 1,
                                            operations: [operation]) {
         case .success(let applied):
+            OfficeBackupHistoryService.commitBackup(receipt)
             return OfficeSourceVersionIO.attachSourceSHA(
                 ["ok": true, "applied": applied, "path": url.path,
-                 "backup": backup.path], at: url)
+                 "backup": receipt.backup.path], at: url)
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false, "error": error.localizedDescription]
         }
     }
@@ -801,18 +825,21 @@ extension AutomationServer {
                             : "cell text is not editable (\(reason))"]
             }
         }
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("pptx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginResult(for: url) {
+        case .failure(let error): return error
+        case .success(let value): receipt = value
+        }
         guard let applied = PptxTextPatcher.update(file: url, edits: [],
                                                    tableEdits: edits) else {
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return ["ok": false,
                     "error": "could not update this .pptx in place; nothing changed"]
         }
+        OfficeBackupHistoryService.commitBackup(receipt)
         return OfficeSourceVersionIO.attachSourceSHA(
             ["ok": true, "applied": applied, "path": url.path,
-             "backup": backup.path], at: url)
+             "backup": receipt.backup.path], at: url)
     }
 
     /// `POST /markdown/save`：Markdown 工作台的保存路径（.bak + 原子写，件 7-3）。

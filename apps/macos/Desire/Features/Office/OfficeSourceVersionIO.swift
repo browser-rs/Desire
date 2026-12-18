@@ -162,14 +162,21 @@ final class OfficeSourceSnapshot {
         let ext = originalURL.pathExtension.isEmpty ? "bin" : originalURL.pathExtension
         let work = fm.temporaryDirectory
             .appendingPathComponent("desire-office-copy-\(UUID().uuidString).\(ext)")
-        defer { try? fm.removeItem(at: work) }
+        defer {
+            try? fm.removeItem(at: work)
+            try? fm.removeItem(at: OfficeBackupHistoryCore.backupURL(for: work))
+            try? fm.removeItem(at: OfficeBackupHistoryCore.historyDirectory(for: work))
+        }
         guard (try? fm.copyItem(at: originalURL, to: work)) != nil else { return false }
         guard apply(work) else { return false }
+        var receipt: OfficeBackupHistoryService.BackupReceipt?
         if fm.fileExists(atPath: output.path) {
-            let backup = output.deletingPathExtension()
-                .appendingPathExtension("\(output.pathExtension.isEmpty ? "office" : output.pathExtension).bak")
-            try? fm.removeItem(at: backup)
-            try? fm.copyItem(at: output, to: backup)
+            switch OfficeBackupHistoryService.beginBackup(for: output) {
+            case .failure:
+                return false
+            case .success(let value):
+                receipt = value
+            }
         }
         do {
             if fm.fileExists(atPath: output.path) {
@@ -177,8 +184,10 @@ final class OfficeSourceSnapshot {
             } else {
                 try fm.copyItem(at: work, to: output)
             }
+            if let receipt { OfficeBackupHistoryService.commitBackup(receipt) }
             return true
         } catch {
+            if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
             return false
         }
     }

@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -672,6 +672,8 @@ final class AutomationServer {
         ep("POST", "/documents/docx/comment/delete", "Delete a DOCX comment and its body anchors by id; .bak + zip check", params: ["path:string", "id:int"], example: #"-d '{"path":"/tmp/report.docx","id":1}'"#)
         ep("POST", "/documents/docx/comment/reply", "Reply to an existing DOCX comment (commentsExtended thread); .bak + zip check", params: ["path:string", "commentID:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","commentID":1,"text":"Agreed"}'"#)
         ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
+        ep("POST", "/documents/backups", "Read-only list of a .docx/.pptx/.xlsx file's .bak state and up to 3 rotated backup versions (v0.9.39 O-12; each version zip-validated; non-office files return supported:false)", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
+        ep("POST", "/documents/backups/restore", "Restore a rotated .docx/.pptx/.xlsx backup version (v0.9.39 O-12; requires confirm=true): current file becomes .bak, old .bak rotates to history, selected version is zip-validated and atomically kept, failures roll back", params: ["path:string", "id:string", "confirm:true"], example: #"-d '{"path":"/tmp/report.docx","id":"backup-…","confirm":true}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (stable id/name/kind/value/page/options/read-only) plus the export values view (radio = selected state name)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
@@ -5029,6 +5031,14 @@ case ("GET", "/state"):
                 return try Self.json(Self.docxReplyComment(body))
             case ("POST", "/documents/docx/table/edit"):
                 return try Self.json(Self.docxTableEdit(body))
+            case ("POST", "/documents/backups"):
+                return try Self.json(await OfficeBackupHistoryService.listHistory(
+                    path: Self.string(body, "path") ?? ""))
+            case ("POST", "/documents/backups/restore"):
+                return try Self.json(await OfficeBackupHistoryService.restore(
+                    path: Self.string(body, "path") ?? "",
+                    backupID: Self.string(body, "id") ?? "",
+                    confirm: body["confirm"] as? Bool ?? false))
             case ("GET", "/presentation/tables"):
                 var tableQuery = body
                 if let path = Self.string(query, "path") { tableQuery["path"] = path }
@@ -14560,6 +14570,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_officepreflight_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "officebackuphistory" {
+            // 办公文档多代备份历史（v0.9.39 O-12）：固定 2 有效 + 1 无效历史在 init 备好。
+            let size = NSSize(width: max(600, width ?? 640), height: max(440, height ?? 480))
+            let host = NSHostingView(
+                rootView: AnyView(OfficeBackupHistoryFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_officebackuphistory_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

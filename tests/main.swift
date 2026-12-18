@@ -39707,6 +39707,106 @@ do {
             && sizedRoundtrip?.isStill == false)
 }
 
+// ---------- O-12 办公文档多代备份历史（v0.9.39） ----------
+
+do {
+    let docx = URL(fileURLWithPath: "/tmp/报告.v2.docx")
+    let pptx = URL(fileURLWithPath: "/tmp/deck.pptx")
+    let xlsx = URL(fileURLWithPath: "/tmp/book.xlsx")
+    let json = URL(fileURLWithPath: "/tmp/note.json")
+    check("O-12 core：isSupported 仅 docx/pptx/xlsx（大小写不敏感）",
+          OfficeBackupHistoryCore.isSupported(url: docx)
+            && OfficeBackupHistoryCore.isSupported(path: "/tmp/BOOK.XLSX")
+            && OfficeBackupHistoryCore.isSupported(url: pptx)
+            && !OfficeBackupHistoryCore.isSupported(url: json)
+            && !OfficeBackupHistoryCore.isSupported(path: "/tmp/data.csv")
+            && !OfficeBackupHistoryCore.isSupported(path: "/tmp/noext"))
+    let hist = OfficeBackupHistoryCore.historyDirectory(for: docx)
+    check("O-12 core：historyDirectory 隐藏目录保留原文件名（含中文/多点）",
+          hist.path == "/tmp/.报告.v2.docx.history"
+            && OfficeBackupHistoryCore.historyDirectory(for: pptx).path == "/tmp/.deck.pptx.history")
+    check("O-12 core：backupURL 固定 .<ext>.bak 规则",
+          OfficeBackupHistoryCore.backupURL(for: docx).path == "/tmp/报告.v2.docx.bak"
+            && OfficeBackupHistoryCore.backupURL(for: pptx).path == "/tmp/deck.pptx.bak"
+            && OfficeBackupHistoryCore.backupURL(for: URL(fileURLWithPath: "/tmp/note")).path
+                == "/tmp/note.office.bak")
+    var comps = DateComponents()
+    comps.timeZone = TimeZone(secondsFromGMT: 0)
+    comps.year = 2026; comps.month = 12; comps.day = 18
+    comps.hour = 15; comps.minute = 40; comps.second = 0; comps.nanosecond = 123_000_000
+    let fixedDate = Calendar(identifier: .gregorian).date(from: comps)!
+    let fixedUUID = UUID(uuidString: "1234abcd-1234-4234-8234-123456789abc")!
+    let generated = OfficeBackupHistoryCore.entryID(date: fixedDate, uuid: fixedUUID)
+    check("O-12 core：entryID 为 backup-UTC(ms)-uuid8",
+          generated == "backup-20261218-154000-123-1234abcd", generated)
+    let parsed = OfficeBackupHistoryCore.parseDate(generated)
+    check("O-12 core：parseDate 往返 UTC 时间",
+          parsed != nil && abs(parsed!.timeIntervalSince(fixedDate)) < 0.002)
+    check("O-12 core：validateEntryID 接受合法 id、拒绝畸形/穿越/大写",
+          OfficeBackupHistoryCore.validateEntryID(generated)
+            && OfficeBackupHistoryCore.validateEntryID("backup-20260101-000000-000-1234abcd")
+            && !OfficeBackupHistoryCore.validateEntryID("backup-20260101-000000-00-1234abcd")
+            && !OfficeBackupHistoryCore.validateEntryID("backup-20260101-000000-000-1234ABCD")
+            && !OfficeBackupHistoryCore.validateEntryID("backup-../escape")
+            && !OfficeBackupHistoryCore.validateEntryID("tree-20260101-000000-000-1234abcd"))
+    check("O-12 core：parseDate 非法格式返回 nil",
+          OfficeBackupHistoryCore.parseDate("not-a-backup") == nil
+            && OfficeBackupHistoryCore.parseDate("backup-2026-01-01") == nil)
+    let entryDir = OfficeBackupHistoryCore.entryDirectory(target: docx, id: generated)
+    let entryFile = OfficeBackupHistoryCore.entryFileURL(target: docx, id: generated)
+    check("O-12 core：entryDirectory/entryFileURL 保持原文件名并拒绝非法 id",
+          entryDir?.path == "/tmp/.报告.v2.docx.history/\(generated)"
+            && entryFile?.path == "/tmp/.报告.v2.docx.history/\(generated)/报告.v2.docx"
+            && OfficeBackupHistoryCore.entryDirectory(target: docx, id: "bad") == nil
+            && OfficeBackupHistoryCore.entryFileURL(target: docx, id: "../x") == nil)
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    func entry(_ id: String, _ offset: TimeInterval) -> (id: String, savedAt: Date) {
+        (id, base.addingTimeInterval(offset))
+    }
+    check("O-12 core：pruned <=3 不删、4 条删最旧（按时间非 id 顺序）",
+          OfficeBackupHistoryCore.pruned([]).isEmpty
+            && OfficeBackupHistoryCore.pruned([entry("a", 0)]).isEmpty
+            && OfficeBackupHistoryCore.pruned([entry("a", 0), entry("b", 10), entry("c", 20)]).isEmpty
+            && OfficeBackupHistoryCore.pruned([
+                entry("old", 0), entry("mid", 10), entry("new", 20), entry("mid2", 5),
+            ]) == ["old"])
+    let tieEntries = [entry("id-a", 5), entry("id-b", 5), entry("id-c", 5), entry("id-d", 5)]
+    check("O-12 core：pruned 同时间按 id 确定性裁剪",
+          OfficeBackupHistoryCore.pruned(tieEntries, keep: 2) == ["id-a", "id-b"])
+    let protectEntries = [entry("old", 0), entry("mid", 10), entry("new", 20), entry("newer", 30)]
+    check("O-12 core：pruned protecting 保留选中条目、裁下一个最旧",
+          OfficeBackupHistoryCore.pruned(protectEntries, keep: 3, protecting: ["old"])
+            == ["mid"])
+    check("O-12 core：pruned protecting 多于 keep 时保留全部 protected",
+          OfficeBackupHistoryCore.pruned(protectEntries, keep: 1,
+                                         protecting: ["old", "mid"]).contains("new")
+            && !OfficeBackupHistoryCore.pruned(protectEntries, keep: 1,
+                                                protecting: ["old", "mid"]).contains("old"))
+    let info1 = OfficeBackupHistoryCore.EntryInfo(
+        id: generated, savedAt: fixedDate, valid: true, bytes: 1200)
+    let info2 = OfficeBackupHistoryCore.EntryInfo(
+        id: "backup-20261218-140000-000-1234abcd", savedAt: fixedDate.addingTimeInterval(-3600),
+        valid: true, bytes: 800)
+    let infoBad = OfficeBackupHistoryCore.EntryInfo(
+        id: "backup-20261218-120000-000-1234abcd", savedAt: fixedDate.addingTimeInterval(-7200),
+        valid: false, bytes: 9999)
+    let sum = OfficeBackupHistoryCore.summary([info1, info2, infoBad])
+    check("O-12 core：summary 仅计有效条目数与有效字节",
+          sum.validCount == 2 && sum.invalidCount == 1 && sum.totalBytes == 2000
+            && OfficeBackupHistoryCore.summary([]) == .init())
+    check("O-12 core：classify 支持/缺失/有效/无效/不支持",
+          OfficeBackupHistoryCore.classify(supported: true, backupExists: false, backupValid: false) == .missing
+            && OfficeBackupHistoryCore.classify(supported: true, backupExists: true, backupValid: true) == .valid
+            && OfficeBackupHistoryCore.classify(supported: true, backupExists: true, backupValid: false) == .invalid
+            && OfficeBackupHistoryCore.classify(supported: false, backupExists: true, backupValid: true) == .unsupported)
+    let jsonRow = info1.bridgeJSON
+    check("O-12 core：EntryInfo bridgeJSON 字段完整",
+          jsonRow["id"] as? String == generated && jsonRow["valid"] as? Bool == true
+            && jsonRow["bytes"] as? Int64 == 1200
+            && (jsonRow["savedAt"] as? Double) == fixedDate.timeIntervalSince1970
+            && (jsonRow["savedAtISO"] as? String)?.contains("2026-12-18") == true)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -297,12 +297,16 @@ struct PresentationTextEditorSheet: View {
             return
         }
         guard sourceStillMatches() else { return }
-        let fm = FileManager.default
-        let backup = fileURL.deletingPathExtension().appendingPathExtension("pptx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: fileURL, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+        case .failure(let error):
+            status = error.rawValue
+            return
+        case .success(let value):
+            receipt = value
+        }
         guard sourceStillMatches() else {
-            try? fm.removeItem(at: backup)
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return
         }
         saving = true
@@ -312,13 +316,16 @@ struct PresentationTextEditorSheet: View {
         }.value
         saving = false
         guard let applied else {
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             status = String(localized: "Could not save this .pptx in place — the original file is unchanged.")
             return
         }
         if applied == 0 {
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             status = String(localized: "Nothing was applied (read-only or out-of-range items are skipped).")
             return
         }
+        OfficeBackupHistoryService.commitBackup(receipt)
         onSaved()
         dismiss()
     }

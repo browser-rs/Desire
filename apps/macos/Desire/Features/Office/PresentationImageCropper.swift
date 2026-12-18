@@ -98,17 +98,23 @@ nonisolated enum PresentationImageCropper {
                                withIntermediateDirectories: true)
         var backupPath: String?
         if inPlace {
-            let backup = source.deletingPathExtension().appendingPathExtension("pptx.bak")
-            if fm.fileExists(atPath: backup.path) { try? fm.removeItem(at: backup) }
+            let receipt: OfficeBackupHistoryService.BackupReceipt
+            switch OfficeBackupHistoryService.beginBackup(for: source) {
+            case .failure(let error):
+                throw Failure.ioFailed(error.rawValue)
+            case .success(let value):
+                receipt = value
+            }
             do {
-                try fm.copyItem(at: source, to: backup)
-                backupPath = backup.path
                 _ = try fm.replaceItemAt(source, withItemAt: tempOut)
+                OfficeBackupHistoryService.commitBackup(receipt)
+                backupPath = receipt.backup.path
             } catch {
-                if let backupPath, fm.fileExists(atPath: backupPath) {
+                if fm.fileExists(atPath: receipt.backup.path) {
                     try? fm.removeItem(at: source)
-                    try? fm.copyItem(atPath: backupPath, toPath: source.path)
+                    try? fm.copyItem(atPath: receipt.backup.path, toPath: source.path)
                 }
+                OfficeBackupHistoryService.rollbackBackup(receipt)
                 throw Failure.ioFailed(error.localizedDescription)
             }
         } else {

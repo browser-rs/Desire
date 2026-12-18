@@ -3796,6 +3796,18 @@
         }
       ]
     },
+    "office-backup-history": {
+      "what": "办公多代备份历史（v0.9.39 O-12）：docx 5 次保存轮换 3 份/裁旧、.bak 上一版；list zip 校验/统计；restore confirm/未知/非法/不支持、成功恢复（目标=所选、.bak=当前、选中保留）、损坏 invalid 不可恢复；失败 rollback；pptx/xlsx 写入口历史；TSV 旧行为；快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-backup-history-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "operations-identity-history": {
       "what": "账号身份观测历史（v0.9.39 P-11）：verify 记录元数据、changeKind 分类、dedupe、limit/排序、confirm 清理、删账号清理、重启持久化与离屏快照",
       "checks": [

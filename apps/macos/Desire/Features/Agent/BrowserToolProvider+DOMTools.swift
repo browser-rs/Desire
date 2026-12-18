@@ -4958,15 +4958,18 @@ extension BrowserToolProvider {
                     let occurrence = max(1, (args["occurrence"] as? Int) ?? 1)
                     let part = (args["part"] as? String) ?? "body"
                     let before = try? Data(contentsOf: fileURL)
-                    let backup = fileURL.deletingPathExtension()
-                        .appendingPathExtension("docx.bak")
-                    try? FileManager.default.removeItem(at: backup)
-                    try? FileManager.default.copyItem(at: fileURL, to: backup)
+                    let receipt: OfficeBackupHistoryService.BackupReceipt
+                    switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+                    case .failure(let error): return Self.fail(error.rawValue)
+                    case .success(let value): receipt = value
+                    }
                     guard let changed = DocxTextPatcher.formatRuns(
                         file: fileURL, part: part, paragraph: paragraph, text: text,
                         occurrence: occurrence, format: format, on: on) else {
+                        OfficeBackupHistoryService.rollbackBackup(receipt)
                         return Self.fail("Could not format '\(text)' in paragraph \(paragraph) — the passage was not found, or the paragraph is read-only (tabs, links, images, fields, tracked changes)")
                     }
+                    OfficeBackupHistoryService.commitBackup(receipt)
                     if let after = try? Data(contentsOf: fileURL), changed > 0 {
                         AgentActionStore.shared.recordFileMutation(
                             tool: "editDocument", kind: .officeEdit,
@@ -5026,13 +5029,14 @@ extension BrowserToolProvider {
                                 return Self.fail("docxOps op must be insertBefore|insertAfter|delete")
                             }
                         }
-                        let fm = FileManager.default
-                        let backup = fileURL.deletingPathExtension()
-                            .appendingPathExtension("docx.bak")
-                        try? fm.removeItem(at: backup)
-                        try? fm.copyItem(at: fileURL, to: backup)
+                        let receipt: OfficeBackupHistoryService.BackupReceipt
+                        switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+                        case .failure(let error): return Self.fail(error.rawValue)
+                        case .success(let value): receipt = value
+                        }
                         switch DocxTextPatcher.editParagraphs(file: fileURL, ops: ops) {
                         case .success(let applied):
+                            OfficeBackupHistoryService.commitBackup(receipt)
                             if let afterData = try? Data(contentsOf: fileURL) {
                                 AgentActionStore.shared.recordFileMutation(
                                     tool: "editDocument", kind: .officeEdit,
@@ -5040,6 +5044,7 @@ extension BrowserToolProvider {
                             }
                             return "Applied \(applied) paragraph op(s) → \(fileURL.path) · backup: .docx.bak"
                         case .failure(let error):
+                            OfficeBackupHistoryService.rollbackBackup(receipt)
                             return Self.fail(error.localizedDescription)
                         }
                     }
@@ -5072,14 +5077,15 @@ extension BrowserToolProvider {
                         guard let tableIndex, !operations.isEmpty else {
                             return Self.fail("tableOps need at least one operation")
                         }
-                        let fm = FileManager.default
-                        let backup = fileURL.deletingPathExtension()
-                            .appendingPathExtension("docx.bak")
-                        try? fm.removeItem(at: backup)
-                        try? fm.copyItem(at: fileURL, to: backup)
+                        let receipt: OfficeBackupHistoryService.BackupReceipt
+                        switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+                        case .failure(let error): return Self.fail(error.rawValue)
+                        case .success(let value): receipt = value
+                        }
                         switch DocxTextPatcher.editTables(file: fileURL, tableIndex: tableIndex,
                                                            operations: operations) {
                         case .success(let applied):
+                            OfficeBackupHistoryService.commitBackup(receipt)
                             if let afterData = try? Data(contentsOf: fileURL) {
                                 AgentActionStore.shared.recordFileMutation(
                                     tool: "editDocument", kind: .officeEdit,
@@ -5087,6 +5093,7 @@ extension BrowserToolProvider {
                             }
                             return "Applied \(applied) table structure op(s) → \(fileURL.path) · backup: .docx.bak"
                         case .failure(let error):
+                            OfficeBackupHistoryService.rollbackBackup(receipt)
                             return Self.fail(error.localizedDescription)
                         }
                     }
@@ -5125,16 +5132,18 @@ extension BrowserToolProvider {
                             }
                         }
                     }
-                    let fm = FileManager.default
-                    let backup = fileURL.deletingPathExtension()
-                        .appendingPathExtension("docx.bak")
-                    try? fm.removeItem(at: backup)
-                    try? fm.copyItem(at: fileURL, to: backup)
+                    let receipt: OfficeBackupHistoryService.BackupReceipt
+                    switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+                    case .failure(let error): return Self.fail(error.rawValue)
+                    case .success(let value): receipt = value
+                    }
                     guard let applied = DocxTextPatcher.update(file: fileURL,
                                                                partEdits: paragraphEdits,
                                                                cellEdits: cellEdits) else {
+                        OfficeBackupHistoryService.rollbackBackup(receipt)
                         return Self.fail("Could not update this .docx in place (unknown layout); nothing changed")
                     }
+                    OfficeBackupHistoryService.commitBackup(receipt)
                     if let afterData = try? Data(contentsOf: fileURL) {
                         AgentActionStore.shared.recordFileMutation(
                             tool: "editDocument", kind: .officeEdit,
@@ -5193,16 +5202,18 @@ extension BrowserToolProvider {
                             }
                         }
                     }
-                    let fm = FileManager.default
-                    let backup = fileURL.deletingPathExtension()
-                        .appendingPathExtension("pptx.bak")
-                    try? fm.removeItem(at: backup)
-                    try? fm.copyItem(at: fileURL, to: backup)
+                    let receipt: OfficeBackupHistoryService.BackupReceipt
+                    switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+                    case .failure(let error): return Self.fail(error.rawValue)
+                    case .success(let value): receipt = value
+                    }
                     guard let applied = PptxTextPatcher.update(file: fileURL,
                                                                edits: slideEdits,
                                                                tableEdits: tableEdits) else {
+                        OfficeBackupHistoryService.rollbackBackup(receipt)
                         return Self.fail("Could not update this .pptx in place (unreadable layout); nothing changed")
                     }
+                    OfficeBackupHistoryService.commitBackup(receipt)
                     if applied > 0, let afterData = try? Data(contentsOf: fileURL) {
                         AgentActionStore.shared.recordFileMutation(
                             tool: "editDocument", kind: .officeEdit,
@@ -5294,13 +5305,21 @@ extension BrowserToolProvider {
                         return Self.fail("Cell \(locked) is a shared/array formula and is read-only in this version — edit it in Excel and re-export")
                     }
                 }
+                var receipt: OfficeBackupHistoryService.BackupReceipt?
                 do {
                     let fm = FileManager.default
                     if fm.fileExists(atPath: fileURL.path) {
-                        let backup = fileURL.deletingPathExtension()
-                            .appendingPathExtension(fileURL.pathExtension + ".bak")
-                        try? fm.removeItem(at: backup)
-                        try fm.copyItem(at: fileURL, to: backup)
+                        if isXLSX {
+                            switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+                            case .failure(let error): return Self.fail(error.rawValue)
+                            case .success(let value): receipt = value
+                            }
+                        } else {
+                            let backup = fileURL.deletingPathExtension()
+                                .appendingPathExtension(fileURL.pathExtension + ".bak")
+                            try? fm.removeItem(at: backup)
+                            try fm.copyItem(at: fileURL, to: backup)
+                        }
                     }
                     if isXLSX {
                         guard SpreadsheetXLSXWriter.update(
@@ -5308,8 +5327,10 @@ extension BrowserToolProvider {
                             sheets: [(index: sheetIndex, rows: buffer.rows,
                                       originalRows: originalRows,
                                       rowNumbers: sheet.rowNumbers)]) else {
+                            if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
                             return Self.fail("Could not update this workbook in place (unknown layout) — export to CSV first")
                         }
+                        if let receipt { OfficeBackupHistoryService.commitBackup(receipt) }
                     } else {
                         let text = ext == "tsv"
                             ? SpreadsheetBuffer.tsvText(rows: buffer.rows)
@@ -5317,6 +5338,7 @@ extension BrowserToolProvider {
                         try text.write(to: fileURL, atomically: true, encoding: .utf8)
                     }
                 } catch {
+                    if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
                     return Self.fail("write failed: \(error.localizedDescription)")
                 }
                 if let afterData = try? Data(contentsOf: fileURL) {

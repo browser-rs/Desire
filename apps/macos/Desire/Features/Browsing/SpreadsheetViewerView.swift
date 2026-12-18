@@ -76,6 +76,7 @@ struct SpreadsheetViewerView: View {
     /// 结构编辑 sheet（v0.9.24 ⑦-1）。
     @State private var showStructureSheet = false
     @State private var showPreflight = false
+    @State private var showBackupHistory = false
     @State private var sheetConditionalValues: [Int: [Double]] = [:]
     /// 用公式文本替代缓存值显示。
     @State private var showFormulas = false
@@ -137,6 +138,20 @@ struct SpreadsheetViewerView: View {
         }
         .sheet(isPresented: $showPreflight) {
             OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
+        }
+        .sheet(isPresented: $showBackupHistory) {
+            OfficeBackupHistorySheet(targetURL: fileURL, onRestored: {
+                sheetBuffers = [:]
+                originalBuffers = [:]
+                sheetFormulas = [:]
+                sheetStructures = [:]
+                sheetDisplayRows = [:]
+                sheetCalcSettings = [:]
+                dirtySheets = []
+                hasUnsavedChanges = false
+                load()
+                rebuildPaneLayout()
+            })
         }
         .onAppear {
             configurePaneDiagnostics()
@@ -286,13 +301,24 @@ struct SpreadsheetViewerView: View {
                 }
             }
         }
+        var receipt: OfficeBackupHistoryService.BackupReceipt?
         do {
             let fm = FileManager.default
             if fm.fileExists(atPath: fileURL.path) {
-                let backup = fileURL.deletingPathExtension()
-                    .appendingPathExtension(fileURL.pathExtension + ".bak")
-                try? fm.removeItem(at: backup)
-                try fm.copyItem(at: fileURL, to: backup)
+                if isXLSX {
+                    switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+                    case .failure(let error):
+                        flash(String(format: String(localized: "Save failed: %@"), error.rawValue))
+                        return
+                    case .success(let value):
+                        receipt = value
+                    }
+                } else {
+                    let backup = fileURL.deletingPathExtension()
+                        .appendingPathExtension(fileURL.pathExtension + ".bak")
+                    try? fm.removeItem(at: backup)
+                    try fm.copyItem(at: fileURL, to: backup)
+                }
             }
             switch ext {
             case "xlsx":
@@ -304,13 +330,16 @@ struct SpreadsheetViewerView: View {
                             sheetRowNumbers[index])
                 }
                 guard !edited.isEmpty else {
+                    if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
                     flash(String(localized: "No changes to save"))
                     return
                 }
                 guard SpreadsheetXLSXWriter.update(file: fileURL, sheets: edited) else {
+                    if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
                     flash(String(localized: "Save failed: this workbook could not be updated in place. Use Export as xlsx (values only)."))
                     return
                 }
+                if let receipt { OfficeBackupHistoryService.commitBackup(receipt) }
                 var calc = sheetCalcSettings[activeSheetIndex] ?? .init()
                 calc.hasCalcPr = true
                 calc.fullCalcOnLoad = true
@@ -327,6 +356,7 @@ struct SpreadsheetViewerView: View {
             originalBuffers = sheetBuffers
             flash(String(localized: "Saved (backup: .\(ext).bak)"))
         } catch {
+            if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
             flash(String(localized: "Save failed: \(error.localizedDescription)"))
         }
     }
@@ -595,6 +625,17 @@ struct SpreadsheetViewerView: View {
             .foregroundStyle(.secondary)
             .help(String(localized: "Compatibility preflight"))
             .accessibilityIdentifier("office.preflight.open")
+            if fileURL.pathExtension.lowercased() == "xlsx" {
+                Button {
+                    showBackupHistory = true
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Backup History"))
+                .accessibilityIdentifier("office.backupHistory.open")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

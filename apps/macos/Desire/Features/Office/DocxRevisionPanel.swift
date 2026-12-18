@@ -264,16 +264,18 @@ struct DocxRevisionPanel: View {
         guard !text.isEmpty else { return }
         guard prepareWrite(.reply(commentID: numeric, text: text)) else { return }
         errorText = nil
-        writeBackup()
+        guard let receipt = beginWriteBackup() else { return }
         switch DocxTextPatcher.addReply(file: fileURL, commentID: numeric,
                                          author: NSFullUserName(), text: text) {
         case .success(let result):
+            OfficeBackupHistoryService.commitBackup(receipt)
             ownCommentIDs.insert(String(result.id))
             replyingTo = nil
             replyText = ""
             pendingCopy = nil
             load()
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             errorText = error.localizedDescription
         }
     }
@@ -289,15 +291,17 @@ struct DocxRevisionPanel: View {
         guard !text.isEmpty else { return }
         guard prepareWrite(.addComment(paragraphIndex: paragraph - 1, text: text)) else { return }
         errorText = nil
-        writeBackup()
+        guard let receipt = beginWriteBackup() else { return }
         switch DocxTextPatcher.addComment(file: fileURL, paragraphIndex: paragraph - 1,
                                           author: NSFullUserName(), text: text) {
         case .success(let result):
+            OfficeBackupHistoryService.commitBackup(receipt)
             ownCommentIDs.insert(String(result.id))
             newCommentText = ""
             pendingCopy = nil
             load()
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             errorText = error.localizedDescription
         }
     }
@@ -306,37 +310,46 @@ struct DocxRevisionPanel: View {
         guard let numeric = Int(id) else { return }
         guard prepareWrite(.deleteComment(id: numeric)) else { return }
         errorText = nil
-        writeBackup()
+        guard let receipt = beginWriteBackup() else { return }
         switch DocxTextPatcher.deleteComment(file: fileURL, id: numeric) {
         case .success:
+            OfficeBackupHistoryService.commitBackup(receipt)
             ownCommentIDs.remove(id)
             pendingCopy = nil
             load()
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             errorText = error.localizedDescription
         }
     }
 
-    private func writeBackup() {
-        let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? FileManager.default.removeItem(at: backup)
-        try? FileManager.default.copyItem(at: fileURL, to: backup)
+    private func beginWriteBackup() -> OfficeBackupHistoryService.BackupReceipt? {
+        switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+        case .success(let receipt):
+            return receipt
+        case .failure(let error):
+            errorText = error.rawValue
+            return nil
+        }
     }
 
     private func apply(_ action: DocxTextPatcher.RevisionAction, ids: [String]?) {
         guard prepareWrite(.apply(action: action, ids: ids)) else { return }
         errorText = nil
-        writeBackup()
+        guard let receipt = beginWriteBackup() else { return }
         switch DocxTextPatcher.editRevisions(file: fileURL, action: action, ids: ids) {
         case .success(let result):
             if result.applied == 0 {
+                OfficeBackupHistoryService.rollbackBackup(receipt)
                 errorText = String(localized: "Nothing was changed.")
                 return
             }
+            OfficeBackupHistoryService.commitBackup(receipt)
             pendingCopy = nil
             onApplied()
             dismiss()
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             errorText = error.localizedDescription
         }
     }

@@ -282,36 +282,52 @@ struct DocxParagraphEditorView: View {
     private func applyTableOp(_ table: DocxTableCore.Table,
                               _ operation: DocxTableEditCore.Operation) {
         guard sourceStillMatches() else { return }
-        let fm = FileManager.default
-        let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: fileURL, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+        case .failure(let error):
+            errorText = error.rawValue
+            return
+        case .success(let value):
+            receipt = value
+        }
         switch DocxTextPatcher.editTables(file: fileURL, tableIndex: table.index,
                                            operations: [operation]) {
         case .success(let applied):
             if applied > 0 {
+                OfficeBackupHistoryService.commitBackup(receipt)
                 load()
                 errorText = String(localized: "Table updated. Paragraph indexes were reloaded.")
+            } else {
+                OfficeBackupHistoryService.rollbackBackup(receipt)
             }
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             errorText = error.localizedDescription
         }
     }
 
     private func runParagraphOps(_ ops: [DocxParagraphCore.ParagraphOp]) {
         guard sourceStillMatches() else { return }
-        let fm = FileManager.default
-        let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: fileURL, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+        case .failure(let error):
+            errorText = error.rawValue
+            return
+        case .success(let value):
+            receipt = value
+        }
         switch DocxTextPatcher.editParagraphs(file: fileURL, ops: ops) {
         case .success(let applied):
             if applied > 0 {
+                OfficeBackupHistoryService.commitBackup(receipt)
                 load()
                 errorText = nil
                 onSaved()
+            } else {
+                OfficeBackupHistoryService.rollbackBackup(receipt)
             }
         case .failure(let error):
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             errorText = error.localizedDescription
         }
     }
@@ -386,20 +402,26 @@ struct DocxParagraphEditorView: View {
         let cells = changedCells
         guard !list.isEmpty || !cells.isEmpty else { return }
         guard sourceStillMatches() else { return }
-        let fm = FileManager.default
-        let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: fileURL, to: backup)
+        let receipt: OfficeBackupHistoryService.BackupReceipt
+        switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
+        case .failure(let error):
+            errorText = error.rawValue
+            return
+        case .success(let value):
+            receipt = value
+        }
         guard sourceStillMatches() else {
-            try? fm.removeItem(at: backup)
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             return
         }
         guard let applied = DocxTextPatcher.update(file: fileURL, partEdits: list,
                                                     cellEdits: cells),
               applied > 0 else {
+            OfficeBackupHistoryService.rollbackBackup(receipt)
             errorText = String(localized: "Could not update this .docx in place; nothing changed.")
             return
         }
+        OfficeBackupHistoryService.commitBackup(receipt)
         onSaved()
         dismiss()
     }

@@ -646,12 +646,28 @@ nonisolated enum SpreadsheetXLSXWriter {
         }
         let destination = output ?? file
         if destination.standardizedFileURL == file.standardizedFileURL {
-            let backup = URL(fileURLWithPath: file.path + ".bak")
-            try? fm.removeItem(at: backup)
-            try? fm.copyItem(at: file, to: backup)
+            let receipt: OfficeBackupHistoryService.BackupReceipt
+            switch OfficeBackupHistoryService.beginBackup(for: file) {
+            case .failure(let error):
+                throw StructureError.message(error.rawValue)
+            case .success(let value):
+                receipt = value
+            }
+            do {
+                if fm.fileExists(atPath: destination.path) {
+                    _ = try fm.replaceItemAt(destination, withItemAt: tempOut)
+                } else {
+                    try fm.copyItem(at: tempOut, to: destination)
+                }
+            } catch {
+                OfficeBackupHistoryService.rollbackBackup(receipt)
+                throw StructureError.message("could not write the workbook: \(error.localizedDescription)")
+            }
+            OfficeBackupHistoryService.commitBackup(receipt)
+        } else {
+            try? fm.removeItem(at: destination)
+            try fm.copyItem(at: tempOut, to: destination)
         }
-        try? fm.removeItem(at: destination)
-        try fm.copyItem(at: tempOut, to: destination)
         return StructureOutcome(outputURL: destination, structure: applied.structure)
     }
 
@@ -718,12 +734,28 @@ nonisolated enum SpreadsheetXLSXWriter {
         }
         let destination = output ?? file
         if destination.standardizedFileURL == file.standardizedFileURL {
-            let backup = URL(fileURLWithPath: file.path + ".bak")
-            try? fm.removeItem(at: backup)
-            try? fm.copyItem(at: file, to: backup)
+            let receipt: OfficeBackupHistoryService.BackupReceipt
+            switch OfficeBackupHistoryService.beginBackup(for: file) {
+            case .failure(let error):
+                throw StructureError.message(error.rawValue)
+            case .success(let value):
+                receipt = value
+            }
+            do {
+                if fm.fileExists(atPath: destination.path) {
+                    _ = try fm.replaceItemAt(destination, withItemAt: tempOut)
+                } else {
+                    try fm.copyItem(at: tempOut, to: destination)
+                }
+            } catch {
+                OfficeBackupHistoryService.rollbackBackup(receipt)
+                throw StructureError.message("could not write the workbook: \(error.localizedDescription)")
+            }
+            OfficeBackupHistoryService.commitBackup(receipt)
+        } else {
+            try? fm.removeItem(at: destination)
+            try fm.copyItem(at: tempOut, to: destination)
         }
-        try? fm.removeItem(at: destination)
-        try fm.copyItem(at: tempOut, to: destination)
         return ConditionalOutcome(outputURL: destination, applied: applied)
     }
 }

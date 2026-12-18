@@ -21,6 +21,7 @@ struct DocumentViewerView: View {
     @State private var flashNote: String?
     @State private var showParagraphEditor = false
     @State private var showPreflight = false
+    @State private var showBackupHistory = false
     /// docx 内嵌图片（v0.9.19 ⑦-2）：查看器临时目录 / HTML 基准 URL / 图片数。
     @State private var htmlBaseURL: URL?
     @State private var previewTempDir: URL?
@@ -68,6 +69,9 @@ struct DocumentViewerView: View {
         .sheet(isPresented: $showPreflight) {
             OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
         }
+        .sheet(isPresented: $showBackupHistory) {
+            OfficeBackupHistorySheet(targetURL: fileURL, onRestored: { load() })
+        }
         .alert(String(localized: "Export loses embedded images"),
                isPresented: $showImageExportWarning) {
             Button(String(localized: "Cancel"), role: .cancel) {
@@ -112,6 +116,13 @@ struct DocumentViewerView: View {
                 .foregroundStyle(.secondary)
                 .help(String(localized: "Compatibility preflight"))
                 .accessibilityIdentifier("office.preflight.open")
+                Button { showBackupHistory = true } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Backup History"))
+                .accessibilityIdentifier("office.backupHistory.open")
             }
             // 打印 / 导出 PDF（v0.8.13 基础件 4）。
             Button {

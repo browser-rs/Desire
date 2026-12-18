@@ -34,6 +34,7 @@ struct PresentationViewerView: View {
     /// 添加批注 sheet（v0.9.27 ⑦-1）。
     @State private var commentRequest: PresentationCommentRequest?
     @State private var showPreflight = false
+    @State private var showBackupHistory = false
     @State private var sourceSnapshot: OfficeSourceSnapshot?
     @State private var conflictStamp: OfficeSourceVersionCore.Stamp?
     @State private var showConflict = false
@@ -104,6 +105,12 @@ struct PresentationViewerView: View {
         }
         .sheet(isPresented: $showPreflight) {
             OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
+        }
+        .sheet(isPresented: $showBackupHistory) {
+            OfficeBackupHistorySheet(targetURL: fileURL, onRestored: {
+                sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL)
+                load()
+            })
         }
         .sheet(item: $commentRequest) { req in
             PPTXCommentSheet(fileURL: fileURL, slideIndex: req.slideIndex) { note in
@@ -240,6 +247,11 @@ struct PresentationViewerView: View {
                 .controlSize(.small)
                 .disabled(document == nil)
                 .accessibilityIdentifier("office.preflight.open")
+            Button(String(localized: "Show Backup History…")) { showBackupHistory = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(document == nil || exporting)
+                .accessibilityIdentifier("office.backupHistory.open")
         }
         Button(String(localized: "Copy Markdown")) { copyMarkdown() }
             .buttonStyle(.bordered)
@@ -273,6 +285,9 @@ struct PresentationViewerView: View {
                     .disabled(document == nil || exporting)
                 Button(String(localized: "Compatibility…")) { showPreflight = true }
                     .disabled(document == nil)
+                Button(String(localized: "Show Backup History…")) { showBackupHistory = true }
+                    .disabled(document == nil || exporting)
+                    .accessibilityIdentifier("office.backupHistory.open")
                 Divider()
             }
             Button(String(localized: "Copy Markdown")) { copyMarkdown() }
@@ -628,10 +643,18 @@ struct PresentationViewerView: View {
                         .appendingPathComponent(".\(source.lastPathComponent).\(UUID().uuidString).pptx")
                     defer { try? fm.removeItem(at: temp) }
                     let result = try PresentationSlideStructure.perform(op, source: source, output: temp)
-                    let backup = source.deletingPathExtension().appendingPathExtension("pptx.bak")
-                    try? fm.removeItem(at: backup)
-                    try fm.copyItem(at: source, to: backup)
-                    _ = try fm.replaceItemAt(source, withItemAt: temp)
+                    let receipt: OfficeBackupHistoryService.BackupReceipt
+                    switch OfficeBackupHistoryService.beginBackup(for: source) {
+                    case .failure(let error): throw error
+                    case .success(let value): receipt = value
+                    }
+                    do {
+                        _ = try fm.replaceItemAt(source, withItemAt: temp)
+                        OfficeBackupHistoryService.commitBackup(receipt)
+                    } catch {
+                        OfficeBackupHistoryService.rollbackBackup(receipt)
+                        throw error
+                    }
                     return result.slides
                 }
             }.value

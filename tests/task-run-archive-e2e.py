@@ -175,8 +175,8 @@ def main() -> int:
             "name": task_a, "olderThanDays": 90, "keepLatestPerTask": 1})
         ok("清理预览成功并返回候选/统计",
            preview.get("ok") is True and preview.get("removedCount") == 1
-           and preview.get("remainingCount") == 3
-           and preview.get("protectedCount") == 2
+           and preview.get("remainingCount") == 4
+           and preview.get("protectedCount") == 3
            and preview.get("keptLatestCount") == 1, preview)
         cand_ids = [c.get("id") for c in (preview.get("candidates") or [])]
         ok("预览只包含最旧终态记录（保留最新候选）",

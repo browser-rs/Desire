@@ -322,8 +322,8 @@ def main():
                     {"name": "dup text", "colorHex": "#FFFFFF"},
                 ],
                 "brush": [
-                    {"name": "Soft Round", "settings": {"size": 30, "opacity": 1, "hardness": 0.8, "spacing": 0.25, "flow": 1, "roundness": 1, "angle": 0, "smoothing": 0, "pressureSize": true, "pressureFlow": false}},
-                    {"name": "Good Brush", "settings": {"size": 999, "opacity": 1, "hardness": 0.8, "spacing": 0.25, "flow": 1, "roundness": 1, "angle": 0, "smoothing": 0, "pressureSize": true, "pressureFlow": false}},
+                    {"name": "Soft Round", "settings": {"size": 30, "opacity": 1, "hardness": 0.8, "spacing": 0.25, "flow": 1, "roundness": 1, "angle": 0, "smoothing": 0, "pressureSize": True, "pressureFlow": False}},
+                    {"name": "Good Brush", "settings": {"size": 999, "opacity": 1, "hardness": 0.8, "spacing": 0.25, "flow": 1, "roundness": 1, "angle": 0, "smoothing": 0, "pressureSize": True, "pressureFlow": False}},
                 ],
             },
         }
@@ -384,17 +384,24 @@ def main():
            and source_img.is_file() and sha(source_img) == source_hash,
            (layers_before, layers_after))
 
-        # 持久化文件包含命名项
+        # 持久化文件包含命名项（DiskStore 500ms 防抖异步写，等待落盘）
         storage = pathlib.Path(data_dir) / "storage"
+        expected_persisted = (imported_names[1], imported_names[2],
+                              imported_names[3], names[0])
+        deadline = time.time() + 5
         persisted = ""
-        for fname in ("imagepro.adjustPresets.json", "imagepro.exportPresets.json",
-                      "imagepro.textPresets.json", "imagepro.brushPresets.json"):
-            fp = storage / fname
-            if fp.is_file():
-                persisted += fp.read_text(errors="replace")
+        while time.time() < deadline:
+            persisted = ""
+            for fname in ("imagepro.adjustPresets.json", "imagepro.exportPresets.json",
+                          "imagepro.textPresets.json", "imagepro.brushPresets.json"):
+                fp = storage / fname
+                if fp.is_file():
+                    persisted += fp.read_text(errors="replace")
+            if all(n in persisted for n in expected_persisted):
+                break
+            time.sleep(.2)
         ok("四类预置写入既有持久化键（新名可见）",
-           all(n in persisted for n in (imported_names[1], imported_names[2],
-                                        imported_names[3], names[0])))
+           all(n in persisted for n in expected_persisted), persisted[:240])
 
         snap = call("GET", "/panel/snapshot?name=imagepresetpack")
         ok("imagepresetpack 快照产出 PNG",

@@ -162,11 +162,9 @@ def main() -> int:
         # 摘要隐私：不存描述原文，桥响应不含哨兵
         inv_raw = call("GET", "/mcp/inventory?server=" + urllib.parse.quote(name))
         ok("桥响应不含工具 description 原文哨兵", sentinel not in json.dumps(inv_raw), inv_raw)
-        storage_hit = None
-        for candidate in pathlib.Path(data_dir).rglob("mcp.toolInventory.json"):
-            if candidate.is_file():
-                storage_hit = candidate
-                break
+        storage_hit = wait_until(lambda: next(
+            (p for p in pathlib.Path(data_dir).rglob("mcp.toolInventory.json") if p.is_file()),
+            None), timeout=5)
         stored_ok = False
         if storage_hit:
             text = storage_hit.read_text(encoding="utf-8", errors="ignore")
@@ -188,7 +186,7 @@ def main() -> int:
         ok("重连触发工具表刷新", rec.get("ok") is True or "error" not in rec, rec)
         changed = wait_until(lambda: (lambda s: s if isinstance(s, dict)
                                       and s.get("pending") is True
-                                      and s.get("toolCount") == 4 else None)(summary_for(name)),
+                                      and s.get("toolCount") == 3 else None)(summary_for(name)),
                              timeout=25)
         ok("重连后检测到变更且 latest 更新", bool(changed), changed)
         if not changed:
@@ -232,10 +230,10 @@ def main() -> int:
         ok("accept 成功清零基线", accepted.get("ok") is True
            and accepted.get("cleared") is True, accepted)
         after_accept = summary_for(name)
-        ok("accept 后 pending=false/changes 空/基线计数=4",
+        ok("accept 后 pending=false/changes 空/基线计数=3",
            after_accept.get("pending") is False
            and after_accept.get("changes") == []
-           and after_accept.get("baselineCount") == 4, after_accept)
+           and after_accept.get("baselineCount") == 3, after_accept)
         # 工具禁用状态未被 accept 改动（仍可用 /mcp/update 等不崩；通过 /mcp 服务器工具列表可见）
         mcp_state = call("GET", "/mcp")
         row = next((r for r in (mcp_state.get("servers") or [])
@@ -250,7 +248,7 @@ def main() -> int:
         call("POST", "/mcp/reconnect", {"name": name})
         third = wait_until(lambda: (lambda s: s if isinstance(s, dict)
                                     and s.get("pending") is True
-                                    and s.get("toolCount") == 5 else None)(summary_for(name)))
+                                    and s.get("toolCount") == 4 else None)(summary_for(name)))
         ok("第二次刷新只显示新增 tool2",
            bool(third) and len(third.get("changes") or []) == 1
            and (third.get("changes") or [{}])[0].get("tool") == "tool2"

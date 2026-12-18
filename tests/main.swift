@@ -40221,10 +40221,10 @@ func testMCPToolInventoryCore() {
           readChange?.kinds == ["schema-changed", "description-changed"]
             && diff.counts.schemaChanged == 1 && diff.counts.descriptionChanged == 1)
     let searchChange = byTool["search"]
-    check("A-11 core：风险降低（readonly → sideEffect）",
+    check("A-11 core：风险升高（readonly → sideEffect）",
           searchChange?.kinds == ["risk-changed"]
             && searchChange?.fromRisk == "readonly" && searchChange?.toRisk == "sideEffect"
-            && searchChange?.riskDirection == "decreased" && diff.counts.riskChanged == 1)
+            && searchChange?.riskDirection == "increased" && diff.counts.riskChanged == 1)
     // 移除一个工具
     let removalBase = MCPToolInventoryCore.makeSnapshot(inputs: [
         MCPToolInventoryCore.Input(name: "gone", description: "g", schemaJSON: "{}"),
@@ -40263,6 +40263,18 @@ func testMCPToolInventoryCore() {
             && riskyDiff.counts.riskIncreased == 1
             && riskyDiff.changes.first?.fromRisk == "readonly"
             && riskyDiff.changes.first?.toRisk == "dangerous")
+    let decreaseNext = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "x", description: "x", schemaJSON: "{}",
+                                   readOnlyHint: true, destructiveHint: false),
+    ], capturedAt: baseDate)
+    let decreaseBase = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "x", description: "x", schemaJSON: "{}",
+                                   readOnlyHint: false, destructiveHint: false),
+    ], capturedAt: baseDate)
+    let decreaseDiff = MCPToolInventoryCore.diff(baseline: decreaseBase, latest: decreaseNext)
+    check("A-11 core：风险降低方向 decreased",
+          decreaseDiff.changes.first?.riskDirection == "decreased"
+            && decreaseDiff.counts.riskIncreased == 0)
     let record = MCPToolInventoryCore.Record(
         serverID: UUID(), serverName: "s", baseline: snapshot, latest: next,
         baselineCapturedAt: baseDate, latestCapturedAt: baseDate.addingTimeInterval(60))
@@ -40289,7 +40301,7 @@ func testDPPAdapterHistoryDiffCore() {
                      sourceURL: String? = "https://example.com/a?token=SECRET") -> DPPAdapter {
         var views: [String: Any] = [:]
         for view in viewNames {
-            views[view] = ["item": view == "postList" ? ".postNew" : ".post",
+            views[view] = ["item": (view == "postList" && version >= 2) ? ".postNew" : ".post",
                            "fields": ["title": ".title"]]
         }
         let actions: [[String: Any]] = actionNames.keys.sorted().map {
@@ -40404,9 +40416,12 @@ func testDPPAdapterHistoryDiffCore() {
     let hugeReport = DPPAdapterHistoryDiffCore.diff(
         base: base, baseKey: "current", baseLabel: "Current",
         target: hugeAdapter, targetID: "huge", targetLabel: "huge")
-    let hugeTotal = hugeReport.views.added.count + hugeReport.sections.added.count
-        + hugeReport.signals.added.count + hugeReport.events.added.count
-        + hugeReport.context.added.count
+    let hugeTotal = [hugeReport.views, hugeReport.pages, hugeReport.sections,
+                     hugeReport.signals, hugeReport.events, hugeReport.auth,
+                     hugeReport.context, hugeReport.actions, hugeReport.hosts,
+                     hugeReport.pathPrefixes, hugeReport.ignore].reduce(0) {
+        $0 + $1.added.count + $1.removed.count + $1.changed.count
+    }
     check("F-11 core：总条目超过 200 截断到 200",
           hugeReport.truncated && hugeTotal == 200)
     check("F-11 core：hugeTarget 自检构造未崩",
@@ -40539,8 +40554,8 @@ func testTaskRunArchiveCore() {
           plan.protectedCount == 4 && plan.remainingCount == 5
             && !plan.removed.contains { ["b", "c", "d", "e2", "f"].contains($0.id) })
     guard case .success(let byStatusPlan) = TaskRunArchiveCore.cleanupPlan(
-        cleanupRuns, policy: .init(taskName: "taskA", status: "failed",
-                                   olderThanDays: 90, keepLatestPerTask: 1), now: base) else {
+        cleanupRuns, policy: .init(taskName: "taskA", olderThanDays: 90,
+                                   status: "failed", keepLatestPerTask: 1), now: base) else {
         check("W-12 core：状态过滤清理计划", false)
         return
     }
@@ -40666,7 +40681,7 @@ func testVideoLUTHealthCore() {
             && VideoLUTHealthCore.validateMappings([
                 (fromPath: "/a/look.cube", newPath: "/b/look.cube"),
             ]) == nil)
-    var entries: [VideoLUTHealthCore.HealthEntry] = [
+    let entries: [VideoLUTHealthCore.HealthEntry] = [
         VideoLUTHealthCore.HealthEntry(
             pathKey: "/a", rawPath: "/a", clipIDs: [id1], status: .ok,
             errorCode: nil, title: "A", dimension: 17),
@@ -40806,7 +40821,9 @@ func testImagePresetPackCore() {
     badParams.curvePoints = (0..<17).map { _ in
         ImageAdjustParams.CurvePoint(x: 0.5, y: 0.5)
     }
-    var badStop = ImageAdjustParams.GradientMapStop(position: 0, colorHex: "#ZZZ")
+    let badStop = ImageAdjustParams.GradientMapStop(position: 0, colorHex: "#ZZZ")
+    var badText = ImagePresetPackCore.TextEntry(name: "BadColorText")
+    badText.colorHex = "red"
     let invalidPack = ImagePresetPackCore.Sections(
         adjust: [
             ImagePresetPackCore.AdjustEntry(name: "BadFilter", params: ImageAdjustParams(), filterRaw: "nope"),
@@ -40821,7 +40838,7 @@ func testImagePresetPackCore() {
                                             params: ImageAdjustParams(), filterRaw: nil),
         ],
         export: [ImagePresetPackCore.ExportEntry(name: "BadFormat", format: "gif")],
-        text: [ImagePresetPackCore.TextEntry(name: "BadColorText", colorHex: "red")],
+        text: [badText],
         brush: [
             ImagePresetPackCore.BrushEntry(name: "Soft Round", settings: ImageBrushSettings()),
             ImagePresetPackCore.BrushEntry(name: "TooLong\(String(repeating: "b", count: 80))",
@@ -40829,7 +40846,7 @@ func testImagePresetPackCore() {
         ])
     let invalidPlan = ImagePresetPackCore.plan(
         imported: invalidPack, existing: .init(), policy: .rename)
-    let reasons = Set(invalidPlan.issues.map(\.reason))
+    let reasons = Set(invalidPlan.issues.map { $0.reason })
     check("I-11 core：无效条目分类原因",
           reasons == ["invalid-filter", "invalid-value", "invalid-color",
                       "empty-name", "name-too-long", "reserved-name"]
@@ -40915,9 +40932,9 @@ func testImagePresetPackCore() {
           skipAtLimit.counts.skipped == 1 && skipAtLimit.counts.invalid == 0)
 
     let totalExisting = ImagePresetPackCore.Existing(
-        adjust: (0..<100).map { .init(id: UUID(), name: "A\($0)") },
+        adjust: (0..<99).map { .init(id: UUID(), name: "A\($0)") },
         export: (0..<100).map { .init(id: UUID(), name: "E\($0)") },
-        text: (0..<99).map { .init(id: UUID(), name: "T\($0)") })
+        text: (0..<100).map { .init(id: UUID(), name: "T\($0)") })
     let totalImported = ImagePresetPackCore.Sections(adjust: [
         ImagePresetPackCore.AdjustEntry(name: "New A", params: ImageAdjustParams(), filterRaw: nil),
         ImagePresetPackCore.AdjustEntry(name: "New B", params: ImageAdjustParams(), filterRaw: nil),

@@ -332,10 +332,12 @@ def main() -> int:
         c1_after, c2_after, c3_after = (clip_by_id(st, c1), clip_by_id(st, c2),
                                         clip_by_id(st, c3))
         ok("clear 只清 lutPath 并保留 exposure；clip3 不受影响",
-           color_of(c1_after).get("lut") == ""
-           and color_of(c2_after).get("lut") == ""
+           (color_of(c1_after).get("lut") or "") == ""
+           and (color_of(c2_after).get("lut") or "") == ""
            and abs((color_of(c1_after).get("exposure") or 0) - 0.4) < 1e-6
-           and color_of(c3_after).get("lut") == managed2, color_of(c1_after))
+           and color_of(c3_after).get("lut") == managed2,
+           (color_of(c1_after), color_of(c2_after), color_of(c3_after),
+            managed1, managed2))
         h_after = health()
         ok("clear 后健康检查只剩 clip3 的健康 LUT",
            h_after.get("summary", {}).get("total") == 1

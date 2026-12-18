@@ -38930,6 +38930,104 @@ do {
             && ImageProjectBackupHistoryCore.selectEntry(infos, id: "nope") == nil)
 }
 
+
+// ---------- P-11 账号身份观测历史（v0.9.39） ----------
+
+do {
+    let accountA = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    func add(_ entries: [PromotionIdentityHistoryCore.Entry], account: UUID = accountA,
+             binding: String = "hash-a", origin: String = "https://forum.example",
+             at: Date = base, matched: Bool = true, source: String = "discourse-session-and-visible-dom",
+             stableID: String? = "11", code: String = "session-and-dom-matched",
+             id: UUID = UUID()) -> [PromotionIdentityHistoryCore.Entry] {
+        PromotionIdentityHistoryCore.record(entries: entries, accountID: account,
+            bindingHash: binding, origin: origin, checkedAt: at,
+            identityMatched: matched, source: source, stableID: stableID,
+            code: code, uuid: id)
+    }
+    let first = add([])
+    check("P-11 core：首次观测 first/保存字段",
+          first.count == 1 && first[0].changeKind == .first && first[0].identityMatched
+            && first[0].stableID == "11" && first[0].code == "session-and-dom-matched")
+    let firstID = first[0].id
+    let deduped = add(first, at: base.addingTimeInterval(299))
+    check("P-11 core：300s 内相同结果只刷新时间不追加",
+          deduped.count == 1 && deduped[0].id == firstID
+            && deduped[0].checkedAt == base.addingTimeInterval(299))
+    let afterWindow = add(deduped, at: base.addingTimeInterval(300 + 299 + 1))
+    check("P-11 core：超过 300s 相同结果追加 unchanged",
+          afterWindow.count == 2 && afterWindow[0].changeKind == .unchanged)
+    let exactBoundary = add([first[0]], at: base.addingTimeInterval(300))
+    check("P-11 core：300s 边界仍 dedupe", exactBoundary.count == 1)
+    let mismatch = add(exactBoundary, binding: "hash-a", at: base.addingTimeInterval(400),
+                       matched: false, source: "none", stableID: nil,
+                       code: "visible-identity-mismatch")
+    check("P-11 core：未匹配（非 unavailable）→ identity-mismatch",
+          mismatch.count == 2 && mismatch[0].changeKind == .identityMismatch)
+    let unavailable = add(mismatch, at: base.addingTimeInterval(500),
+                          matched: false, source: "none", stableID: nil,
+                          code: "session-identity-unavailable")
+    check("P-11 core：不可用码 → unavailable",
+          unavailable.count == 3 && unavailable[0].changeKind == .unavailable)
+    let recovered = add(unavailable, at: base.addingTimeInterval(600))
+    check("P-11 core：由失败恢复 → recovered",
+          recovered.count == 4 && recovered[0].changeKind == .recovered)
+    let stableChanged = add(recovered, at: base.addingTimeInterval(700), stableID: "33")
+    check("P-11 core：同绑定匹配但 stableID 变化 → stable-id-changed",
+          stableChanged.count == 5 && stableChanged[0].changeKind == .stableIDChanged)
+    let bindingChanged = add(stableChanged, binding: "hash-b", at: base.addingTimeInterval(800),
+                             matched: true, stableID: "33")
+    check("P-11 core：bindingHash 变化优先 → binding-changed",
+          bindingChanged.count == 6 && bindingChanged[0].changeKind == .bindingChanged)
+    let differentCode = add(bindingChanged, binding: "hash-b", at: base.addingTimeInterval(810),
+                            matched: true, stableID: "33", code: "dom-rule-matched")
+    check("P-11 core：相同时间窗口但 code 不同不 dedupe",
+          differentCode.count == 7 && differentCode[0].changeKind == .unchanged)
+
+    var capped: [PromotionIdentityHistoryCore.Entry] = []
+    for i in 0..<25 {
+        capped = add(capped, at: base.addingTimeInterval(Double(i) * 1000))
+    }
+    check("P-11 core：每账号最多 20 条、保留最新",
+          capped.count == 20 && capped.first?.checkedAt == base.addingTimeInterval(24 * 1000)
+            && capped.last?.checkedAt == base.addingTimeInterval(5 * 1000))
+    check("P-11 core：prune 后条目顺序新→旧",
+          zip(capped, capped.dropFirst()).allSatisfy { $0.checkedAt >= $1.checkedAt })
+
+    var total: [PromotionIdentityHistoryCore.Entry] = []
+    for a in 0..<12 {
+        let id = UUID(uuidString: String(format: "33333333-3333-4333-8333-%012d", a))!
+        for i in 0..<20 {
+            total = add(total, account: id, binding: "hash-\(a)", at: base.addingTimeInterval(Double(a * 20 + i) * 1000))
+        }
+    }
+    check("P-11 core：总量最多 200 条",
+          total.count == 200 && Dictionary(grouping: total, by: \.accountID).values.allSatisfy { $0.count <= 20 })
+
+    let clearedOne = PromotionIdentityHistoryCore.clear(capped, accountID: accountA)
+    check("P-11 core：clear 指定账号清空、nil 清空全部",
+          clearedOne.isEmpty && PromotionIdentityHistoryCore.clear(total, accountID: nil).isEmpty)
+    let mixed = total + capped.filter { $0.accountID == accountA }
+    let clearedA = PromotionIdentityHistoryCore.clear(mixed, accountID: accountA)
+    check("P-11 core：clear 指定账号不影响其它账号",
+          clearedA.allSatisfy { $0.accountID != accountA } && clearedA.count == mixed.filter { $0.accountID != accountA }.count)
+
+    let file = PromotionIdentityHistoryCore.HistoryFile(entries: stableChanged)
+    let encoded = try? JSONEncoder().encode(file)
+    let decoded = encoded.flatMap { try? JSONDecoder().decode(PromotionIdentityHistoryCore.HistoryFile.self, from: $0) }
+    check("P-11 core：HistoryFile roundtrip", decoded == file)
+    let raw = "{\"version\":1,\"entries\":[{\"accountID\":\"11111111-1111-4111-8111-111111111111\"}]}"
+    let legacy = try? JSONDecoder().decode(PromotionIdentityHistoryCore.HistoryFile.self, from: Data(raw.utf8))
+    check("P-11 core：缺可选字段可解码、不崩溃",
+          legacy?.version == 1 && legacy?.entries.count == 1
+            && legacy?.entries[0].stableID == nil && legacy?.entries[0].changeKind == .unchanged)
+    let bad = try? JSONDecoder().decode(PromotionIdentityHistoryCore.HistoryFile.self, from: Data("not-json".utf8))
+    check("P-11 core：损坏 JSON 解码失败交由 store 回退", bad == nil)
+    check("P-11 core：Entry Identifiable/Equatable",
+          first[0] == first[0] && first[0].id == firstID)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

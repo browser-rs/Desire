@@ -78,6 +78,9 @@ final class PromotionAccountManagementStore: ObservableObject {
         return nil
     }
 
-    func remove(_ id: UUID) { PromotionStore.shared.removeAccount(id) }
+    func remove(_ id: UUID) {
+        PromotionIdentityHistoryStore.shared.clear(accountID: id)
+        PromotionStore.shared.removeAccount(id)
+    }
     func unbind(_ id: UUID) { PromotionAccountSessionStore.shared.unbind(id) }
 }

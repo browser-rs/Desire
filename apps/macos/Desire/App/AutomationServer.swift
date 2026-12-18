@@ -467,7 +467,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1226,6 +1226,8 @@ final class AutomationServer {
         ep("POST", "/promotion/accounts/manage", "Manage operations account records by exact UUID; list, create/edit, pause/resume, unbind or remove; cookies are retained", params: ["op:list|save|active|unbind|remove", "id?:uuid", "domain?:media|promotion|ecommerce", "platform?:string", "handle?:string", "url?:string", "note?:string", "revision?:Unix seconds", "active?:bool", "query?:string", "includeInactive?:bool"], example: #"-d '{"op":"list"}'"#)
         ep("GET", "/promotion/accounts/sessions", "Device-local account bindings; configured is not identity-verified; never returns cookies or passwords", example: "…/promotion/accounts/sessions")
         ep("POST", "/promotion/accounts/session", "Bind a dedicated account browser container, open its same-origin login/composer page, verify its visible identity (Discourse also checks session user ID), or unbind without deleting cookies", params: ["accountID:uuid", "op:bind|open|verify|unbind|setup", "action?:status|save|open|verify (setup)", "expectedBindingHash?:string", "expectedAccountRevision?:Unix seconds", "composerURL?:https URL", "identitySelector?:CSS", "identityAttribute?:string", "expectedIdentity?:string", "url?:same-origin URL"], example: #"-d '{"accountID":"<uuid>","op":"open"}'"#)
+        ep("GET", "/promotion/accounts/identity-history", "Local metadata-only history of explicit account identity observations (v0.9.39 P-11); newest first, per-account cap 20, total 200; never authorizes publishing/preparation and stores no cookies/HTML/keys", params: ["account?:uuid", "limit?:int (default 50, max 200)"], example: "…/promotion/accounts/identity-history?account=<uuid>")
+        ep("POST", "/promotion/accounts/identity-history/clear", "Clear local identity observation history for one account or all accounts (requires confirm=true); does not change account binding or cookies", params: ["account?:uuid", "confirm:true"], example: #"-d '{"confirm":true}'"#)
         ep("POST", "/promotion/publish/prepare", "Prepare only in a bound account container after exact-origin and visible identity checks; read back fields; NEVER publishes", params: ["id:string", "accountID:uuid", "composerURL?:same-origin URL"], example: #"-d '{"id":"<post-uuid>"}'"#)
         ep("GET", "/promotion/mentions/sources", "Mention-radar sources (search/community URL templates)", example: "…/promotion/mentions/sources")
         ep("POST", "/promotion/mentions/source", "Add/remove/toggle a mention-radar source", params: ["action:add|remove|toggle", "name?:string", "platform?:string", "searchURL?:string (use {query})", "id?:uuid", "enabled?:bool"], example: #"-d '{"action":"add","name":"DuckDuckGo","platform":"Web","searchURL":"https://duckduckgo.com/html/?q={query}"}'"#)
@@ -2572,6 +2574,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionAccountSessions())
             case ("POST", "/promotion/accounts/session"):
                 return try Self.json(await Self.promotionAccountSessionAction(body))
+            case ("GET", "/promotion/accounts/identity-history"):
+                return try Self.json(Self.promotionIdentityHistory(query))
+            case ("POST", "/promotion/accounts/identity-history/clear"):
+                return try Self.json(Self.promotionIdentityHistoryClear(body))
             case ("POST", "/promotion/publish/prepare"):
                 return try Self.json(await Self.promotionPublishPrepare(body))
             case ("GET", "/promotion/mentions/sources"):
@@ -11599,6 +11605,32 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if name == "operationsidentityhistory" {
+            // 账号身份观测历史（v0.9.39 P-11）：固定 4 条历史在 init 备好，离屏直拍。
+            let size = NSSize(width: max(600, width ?? 640), height: max(440, height ?? 500))
+            let host = NSHostingView(
+                rootView: AnyView(PromotionIdentityHistoryFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_operationsidentityhistory_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "memoryprovenance" {
             let convID = UUID(uuidString: "00000000-0000-4000-8000-000000000102")!
             let factID = UUID(uuidString: "00000000-0000-4000-8000-000000000101")!

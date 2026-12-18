@@ -5,6 +5,7 @@ struct PromotionAccountManagementPanel: View {
     @ObservedObject private var accounts = PromotionStore.shared
     @ObservedObject private var sessions = PromotionAccountSessionStore.shared
     @ObservedObject private var identities = PromotionIdentityStore.shared
+    @ObservedObject private var identityHistory = PromotionIdentityHistoryStore.shared
     @ObservedObject private var containers = ContainerStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var creating = false
@@ -12,6 +13,7 @@ struct PromotionAccountManagementPanel: View {
     @State private var configuring: PromotionAccount?
     @State private var deleting: PromotionAccount?
     @State private var unbinding: PromotionAccount?
+    @State private var historyAccount: PromotionAccount?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -38,10 +40,13 @@ struct PromotionAccountManagementPanel: View {
                         PromotionManagedAccountRow(account: account, binding: sessions.session(for: account.id),
                             containerAvailable: sessions.session(for: account.id).map { containers.container(for: $0.containerID) != nil } ?? false,
                             observation: identities.observation(for: account.id), checking: identities.checking.contains(account.id),
+                            historyCount: identityHistory.count(for: account.id),
+                            latestChangeKind: identityHistory.latest(for: account.id)?.changeKind,
                             actions: .init(edit: { editing = account }, session: { configuring = account },
                                 verify: { Task { await identities.verify(account.id) } },
                                 toggleActive: { _ = manager.setActive(account.id, active: !account.isActive) },
-                                unbind: { unbinding = account }, remove: { deleting = account }))
+                                unbind: { unbinding = account }, remove: { deleting = account },
+                                history: { historyAccount = account }))
                     }
                     if accounts.accounts.isEmpty { Text("No operations accounts yet").foregroundStyle(.secondary).padding() }
                     else if manager.rows.isEmpty { Text("No matching accounts").foregroundStyle(.secondary).padding() }
@@ -52,6 +57,7 @@ struct PromotionAccountManagementPanel: View {
             .sheet(isPresented: $creating) { PromotionAccountEditorPanel() }
             .sheet(item: $editing) { PromotionAccountEditorPanel(account: $0) }
             .sheet(item: $configuring) { PromotionAccountSessionSheet(account: $0, onOpened: { dismiss() }) }
+            .sheet(item: $historyAccount) { PromotionIdentityHistorySheet(account: $0) }
             .confirmationDialog("Delete this account record?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button("Delete", role: .destructive) { if let id = deleting?.id { manager.remove(id) }; deleting = nil }
             } message: { Text("The account record and metric history will be removed. Browser cookies and publication receipts are retained.") }

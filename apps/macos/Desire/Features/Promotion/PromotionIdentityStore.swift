@@ -2,8 +2,10 @@ import Combine
 import Foundation
 import WebKit
 
-/// Read-only checks in the bound container. Observations are not persisted and
-/// cannot authorize preparation/publication, which always do their own checks.
+/// Read-only checks in the bound container. Current observations live in memory
+/// and cannot authorize preparation/publication, which always do their own checks.
+/// Persisted metadata-only history is owned by `PromotionIdentityHistoryStore`
+/// (v0.9.39 P-11) and is display-only too.
 @MainActor
 final class PromotionIdentityStore: ObservableObject {
     static let shared = PromotionIdentityStore()
@@ -33,6 +35,7 @@ final class PromotionIdentityStore: ObservableObject {
         defer { checking.remove(accountID) }
         func finish(_ value: PromotionIdentityObservation) -> PromotionIdentityObservation {
             observations[accountID] = value
+            _ = PromotionIdentityHistoryStore.shared.record(value)
             return value
         }
         guard let binding,

@@ -3783,6 +3783,18 @@
           "timeout": 240
         }
       ]
+    },
+    "operations-identity-history": {
+      "what": "账号身份观测历史（v0.9.39 P-11）：verify 记录元数据、changeKind 分类、dedupe、limit/排序、confirm 清理、删账号清理、重启持久化与离屏快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/operations-identity-history-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

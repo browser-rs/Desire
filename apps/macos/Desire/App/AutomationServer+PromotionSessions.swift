@@ -86,6 +86,10 @@ extension AutomationServer {
             if let observation {
                 let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .secondsSince1970
                 if let data = try? encoder.encode(observation), let value = try? JSONSerialization.jsonObject(with: data) { result["observation"] = value }
+                if let entry = PromotionIdentityHistoryStore.shared.latest(for: id) {
+                    result["identityHistory"] = ["id": entry.id.uuidString,
+                                                 "changeKind": entry.changeKind.rawValue]
+                }
             }
             if let tab {
                 result["tabID"] = tab.id.uuidString
@@ -104,6 +108,10 @@ extension AutomationServer {
             let observation = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             var response: [String: Any] = ["ok": value.identityMatched, "observation": observation,
                     "error": value.identityMatched ? "" : "Error: " + value.code]
+            if let entry = PromotionIdentityHistoryStore.shared.latest(for: id) {
+                response["identityHistory"] = ["id": entry.id.uuidString,
+                                               "changeKind": entry.changeKind.rawValue]
+            }
             if let context = AccountExecutionContextService.currentReceipt(accountID: id) {
                 response["contextMode"] = context["mode"] as? String ?? ""
                 response["contextReceipt"] = context
@@ -137,5 +145,74 @@ extension AutomationServer {
         default:
             return ["ok": false, "error": "Error: unknown-session-operation"]
         }
+    }
+}
+
+extension AutomationServer {
+    static func promotionIdentityHistory(_ query: [String: String]) -> [String: Any] {
+        let store = PromotionIdentityHistoryStore.shared
+        let requestedLimit = Int(query["limit"] ?? "") ?? 50
+        let limit = max(1, min(requestedLimit, PromotionIdentityHistoryCore.maxTotalEntries))
+        let accountID: UUID?
+        if let raw = query["account"], !raw.isEmpty {
+            guard let parsed = UUID(uuidString: raw) else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            guard PromotionStore.shared.accounts.contains(where: { $0.id == parsed }) else {
+                return ["ok": false, "code": "account-not-found", "error": "Error: account-not-found"]
+            }
+            accountID = parsed
+        } else {
+            accountID = nil
+        }
+        let current = PromotionAccountSessionStore.shared
+        let all = accountID.map { store.entries(for: $0, limit: limit) }
+            ?? Array(store.entries.prefix(limit))
+        let formatter = ISO8601DateFormatter()
+        let rows: [[String: Any]] = all.map { entry in
+            let binding = accountID == entry.accountID
+                ? current.session(for: entry.accountID).map(PromotionPublicationCore.bindingHash)
+                : current.session(for: entry.accountID).map(PromotionPublicationCore.bindingHash)
+            var row: [String: Any] = [
+                "id": entry.id.uuidString,
+                "accountID": entry.accountID.uuidString,
+                "bindingHash": entry.bindingHash,
+                "origin": entry.origin,
+                "checkedAt": entry.checkedAt.timeIntervalSince1970,
+                "checkedAtISO": formatter.string(from: entry.checkedAt),
+                "identityMatched": entry.identityMatched,
+                "source": entry.source,
+                "code": entry.code,
+                "changeKind": entry.changeKind.rawValue,
+                "currentBinding": binding == entry.bindingHash,
+            ]
+            if let stableID = entry.stableID { row["stableID"] = stableID }
+            return row
+        }
+        var out: [String: Any] = ["ok": true, "count": rows.count, "entries": rows]
+        if let accountID { out["account"] = accountID.uuidString }
+        if let warning = store.loadWarning { out["warning"] = warning }
+        return out
+    }
+
+    static func promotionIdentityHistoryClear(_ body: [String: Any]) -> [String: Any] {
+        guard body["confirm"] as? Bool == true else {
+            return ["ok": false, "code": "confirm-required", "error": "Error: confirm-required"]
+        }
+        let accountID: UUID?
+        if let raw = string(body, "account"), !raw.isEmpty {
+            guard let parsed = UUID(uuidString: raw) else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            guard PromotionStore.shared.accounts.contains(where: { $0.id == parsed }) else {
+                return ["ok": false, "code": "account-not-found", "error": "Error: account-not-found"]
+            }
+            accountID = parsed
+        } else {
+            accountID = nil
+        }
+        let removed = PromotionIdentityHistoryStore.shared.clear(accountID: accountID)
+        let remaining = PromotionIdentityHistoryStore.shared.entries.count
+        return ["ok": true, "removed": removed, "remaining": remaining]
     }
 }

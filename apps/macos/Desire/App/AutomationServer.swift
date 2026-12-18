@@ -683,6 +683,9 @@ final class AutomationServer {
         ep("POST", "/documents/docx/comment/reply", "Reply to an existing DOCX comment (commentsExtended thread); .bak + zip check", params: ["path:string", "commentID:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","commentID":1,"text":"Agreed"}'"#)
         ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
         ep("POST", "/documents/backups", "Read-only list of a .docx/.pptx/.xlsx file's .bak state and up to 3 rotated backup versions (v0.9.39 O-12; each version zip-validated; non-office files return supported:false)", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
+        ep("POST", "/documents/backups/delete", "Delete one rotated .docx/.pptx/.xlsx backup history version (v0.9.40 O-13; requires confirm=true; removes only that history directory, never current file/.bak/other versions)", params: ["path:string", "id:string", "confirm:true"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"id\":\"backup-…\",\"confirm\":true}'"#)
+        ep("POST", "/documents/backups/clear-invalid", "Remove only invalid rotated backup history entries (v0.9.40 O-13; requires confirm=true; valid versions, current file and .bak stay)", params: ["path:string", "confirm:true"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"confirm\":true}'"#)
+        ep("POST", "/documents/backups/export", "Export a valid backup history version to a new .docx/.pptx/.xlsx file (v0.9.40 O-13): streamed copy + zip validation + atomic install; output-exists unless overwrite=true; current file/.bak/history untouched", params: ["path:string", "id:string", "output:string", "overwrite?:bool (default false)"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"id\":\"backup-…\",\"output\":\"/tmp/report-old.docx\"}'"#)
         ep("POST", "/documents/backups/restore", "Restore a rotated .docx/.pptx/.xlsx backup version (v0.9.39 O-12; requires confirm=true): current file becomes .bak, old .bak rotates to history, selected version is zip-validated and atomically kept, failures roll back", params: ["path:string", "id:string", "confirm:true"], example: #"-d '{"path":"/tmp/report.docx","id":"backup-…","confirm":true}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (stable id/name/kind/value/page/options/read-only) plus the export values view (radio = selected state name)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
@@ -5080,6 +5083,21 @@ case ("GET", "/state"):
                     path: Self.string(body, "path") ?? "",
                     backupID: Self.string(body, "id") ?? "",
                     confirm: body["confirm"] as? Bool ?? false))
+            case ("POST", "/documents/backups/delete"):
+                return try Self.json(await OfficeBackupHistoryService.deleteHistory(
+                    path: Self.string(body, "path") ?? "",
+                    backupID: Self.string(body, "id") ?? "",
+                    confirm: body["confirm"] as? Bool ?? false))
+            case ("POST", "/documents/backups/clear-invalid"):
+                return try Self.json(await OfficeBackupHistoryService.clearInvalidHistory(
+                    path: Self.string(body, "path") ?? "",
+                    confirm: body["confirm"] as? Bool ?? false))
+            case ("POST", "/documents/backups/export"):
+                return try Self.json(await OfficeBackupHistoryService.exportHistory(
+                    path: Self.string(body, "path") ?? "",
+                    backupID: Self.string(body, "id") ?? "",
+                    output: Self.string(body, "output") ?? "",
+                    overwrite: body["overwrite"] as? Bool ?? false))
             case ("GET", "/presentation/tables"):
                 var tableQuery = body
                 if let path = Self.string(query, "path") { tableQuery["path"] = path }

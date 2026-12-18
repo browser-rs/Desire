@@ -377,4 +377,284 @@ nonisolated enum OfficeBackupHistoryService {
             task.cancel()
         }
     }
+
+    // MARK: - History management (v0.9.40 O-13)
+
+    private static func failureWith(_ code: String, _ message: String,
+                                    extra: [String: Any] = [:]) -> [String: Any] {
+        var out = failure(code, message)
+        for (key, value) in extra { out[key] = value }
+        return out
+    }
+
+    private static func historyEntryDirectories(target: URL) -> [String: URL] {
+        let fm = FileManager.default
+        let dir = OfficeBackupHistoryCore.historyDirectory(for: target)
+        let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        var result: [String: URL] = [:]
+        for name in names where OfficeBackupHistoryCore.validateEntryID(name) {
+            let url = dir.appendingPathComponent(name, isDirectory: true)
+            guard let attrs = try? fm.attributesOfItem(atPath: url.path),
+                  (attrs[.type] as? FileAttributeType) == .typeDirectory else { continue }
+            result[name] = url
+        }
+        return result
+    }
+
+    private static func deleteHistorySync(path rawPath: String, backupID: String,
+                                          confirm: Bool) -> [String: Any] {
+        guard confirm else {
+            return failure("confirm-required", "confirm=true is required to delete a backup")
+        }
+        guard let path = normalizedPath(rawPath) else {
+            return failure("invalid-input", "path is required")
+        }
+        let target = URL(fileURLWithPath: path)
+        guard OfficeBackupHistoryCore.isSupported(url: target) else {
+            return failure("unsupported-type", "Backup history only supports .docx, .pptx and .xlsx")
+        }
+        guard OfficeBackupHistoryCore.validateEntryID(backupID) else {
+            return failure("invalid-input", "invalid backup id")
+        }
+        let fm = FileManager.default
+        let historyDir = OfficeBackupHistoryCore.historyDirectory(for: target)
+            .standardizedFileURL
+        guard let entryDir = OfficeBackupHistoryCore.entryDirectory(target: target, id: backupID) else {
+            return failure("invalid-input", "invalid backup id")
+        }
+        let entryPath = entryDir.standardizedFileURL.path
+        let historyPath = historyDir.path
+        guard entryPath.hasPrefix(historyPath + "/"),
+              entryDir.standardizedFileURL.deletingLastPathComponent().path == historyPath else {
+            return failure("invalid-input", "invalid backup path")
+        }
+        guard let attrs = try? fm.attributesOfItem(atPath: entryPath) else {
+            return failure("history-not-found", "Backup version not found")
+        }
+        guard (attrs[.type] as? FileAttributeType) == .typeDirectory else {
+            return failure("invalid-input", "backup entry is not a directory")
+        }
+        do {
+            try fm.removeItem(at: entryDir.standardizedFileURL)
+        } catch {
+            return failure("write-failed", "Could not delete the backup version")
+        }
+        let remaining = historyEntryDirectories(target: target).count
+        return [
+            "ok": true,
+            "deleted": true,
+            "historyID": backupID,
+            "removed": 1,
+            "remaining": remaining,
+        ]
+    }
+
+    /// 删除一条历史版本（需 confirm；只删历史目录内该直接子目录，不碰当前文件/.bak）。
+    static func deleteHistory(path rawPath: String, backupID: String,
+                              confirm: Bool) async -> [String: Any] {
+        let task = Task.detached(priority: .userInitiated) {
+            deleteHistorySync(path: rawPath, backupID: backupID, confirm: confirm)
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private static func clearInvalidHistorySync(path rawPath: String,
+                                                confirm: Bool) -> [String: Any] {
+        guard confirm else {
+            return failure("confirm-required", "confirm=true is required to clear invalid backups")
+        }
+        guard let path = normalizedPath(rawPath) else {
+            return failure("invalid-input", "path is required")
+        }
+        let target = URL(fileURLWithPath: path)
+        guard OfficeBackupHistoryCore.isSupported(url: target) else {
+            return failure("unsupported-type", "Backup history only supports .docx, .pptx and .xlsx")
+        }
+        let fm = FileManager.default
+        let dirs = historyEntryDirectories(target: target)
+        let total = dirs.count
+        var invalid: [(String, URL)] = []
+        for (id, url) in dirs {
+            guard let entryFile = OfficeBackupHistoryCore.entryFileURL(target: target, id: id) else {
+                continue
+            }
+            if !isValidOOXML(entryFile) {
+                invalid.append((id, url))
+            }
+        }
+        invalid.sort { $0.0 < $1.0 }
+        var removedIDs: [String] = []
+        for (id, url) in invalid {
+            do {
+                try fm.removeItem(at: url)
+                removedIDs.append(id)
+            } catch {
+                let remaining = total - removedIDs.count
+                return failureWith("write-failed", "Could not clear invalid backups", extra: [
+                    "removed": removedIDs.count,
+                    "removedIDs": removedIDs,
+                    "remaining": remaining,
+                    "invalidRemaining": invalid.count - removedIDs.count,
+                ])
+            }
+        }
+        let remaining = total - removedIDs.count
+        return [
+            "ok": true,
+            "removed": removedIDs.count,
+            "removedIDs": removedIDs,
+            "remaining": remaining,
+            "invalidRemaining": 0,
+        ]
+    }
+
+    /// 清除所有无效历史条目（需 confirm；只碰合法 entryID 的历史子目录，不碰有效条目/当前文件/.bak）。
+    static func clearInvalidHistory(path rawPath: String, confirm: Bool) async -> [String: Any] {
+        let task = Task.detached(priority: .userInitiated) {
+            clearInvalidHistorySync(path: rawPath, confirm: confirm)
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private static func exportHistorySync(path rawPath: String, backupID: String,
+                                          output rawOutput: String,
+                                          overwrite: Bool) -> [String: Any] {
+        guard let path = normalizedPath(rawPath) else {
+            return failure("invalid-input", "path is required")
+        }
+        let target = URL(fileURLWithPath: path)
+        guard OfficeBackupHistoryCore.isSupported(url: target) else {
+            return failure("unsupported-type", "Backup history only supports .docx, .pptx and .xlsx")
+        }
+        guard OfficeBackupHistoryCore.validateEntryID(backupID) else {
+            return failure("invalid-input", "invalid backup id")
+        }
+        let fm = FileManager.default
+        let historyDir = OfficeBackupHistoryCore.historyDirectory(for: target)
+            .standardizedFileURL
+        guard let entryDir = OfficeBackupHistoryCore.entryDirectory(target: target, id: backupID) else {
+            return failure("invalid-input", "invalid backup id")
+        }
+        let entryPath = entryDir.standardizedFileURL.path
+        guard entryPath.hasPrefix(historyDir.path + "/"),
+              entryDir.standardizedFileURL.deletingLastPathComponent().path == historyDir.path,
+              let attrs = try? fm.attributesOfItem(atPath: entryPath) else {
+            return failure("history-not-found", "Backup version not found")
+        }
+        guard (attrs[.type] as? FileAttributeType) == .typeDirectory else {
+            return failure("invalid-input", "backup entry is not a directory")
+        }
+        guard let entryFile = OfficeBackupHistoryCore.entryFileURL(target: target, id: backupID),
+              entryFile.standardizedFileURL.path.hasPrefix(entryPath + "/"),
+              let fileAttrs = try? fm.attributesOfItem(atPath: entryFile.path),
+              (fileAttrs[.type] as? FileAttributeType) == .typeRegular,
+              let sourceSize = fileSize(entryFile) else {
+            return failure("invalid-backup", "Backup file is missing or unreadable")
+        }
+        guard isValidOOXML(entryFile) else {
+            return failure("invalid-backup", "Backup file is corrupted or not a valid OOXML package")
+        }
+        let outputPath: String
+        switch OfficeBackupHistoryCore.validateOutputPath(rawOutput, target: target) {
+        case .failure(let error):
+            return failure(error.rawValue, "The output path must be a new file with the same extension")
+        case .success(let normalized):
+            outputPath = normalized
+        }
+        let outputURL = URL(fileURLWithPath: outputPath)
+        var isDirectory: ObjCBool = false
+        let exists = fm.fileExists(atPath: outputPath, isDirectory: &isDirectory)
+        if exists {
+            if isDirectory.boolValue || isSymlink(outputURL) {
+                return failure("invalid-output", "The output path must be a new file")
+            }
+            if !overwrite { return failure("output-exists", "The output file already exists") }
+        }
+        let parent = outputURL.deletingLastPathComponent()
+        let temp = parent.appendingPathComponent(
+            ".\(outputURL.lastPathComponent).desire-export-\(UUID().uuidString).tmp")
+        guard fm.createFile(atPath: temp.path, contents: nil) else {
+            return failure("write-failed", "Could not stage the exported backup")
+        }
+        do {
+            let input = try FileHandle(forReadingFrom: entryFile)
+            let output = try FileHandle(forWritingTo: temp)
+            do {
+                while let data = try input.read(upToCount: 1_048_576), !data.isEmpty {
+                    try output.write(contentsOf: data)
+                }
+                try output.synchronize()
+                try input.close()
+                try output.close()
+            } catch {
+                try? input.close()
+                try? output.close()
+                try? fm.removeItem(at: temp)
+                return failure("write-failed", "Could not copy the backup version")
+            }
+        } catch {
+            try? fm.removeItem(at: temp)
+            return failure("write-failed", "Could not stage the exported backup")
+        }
+        guard fileSize(temp) == sourceSize, isValidOOXML(temp) else {
+            try? fm.removeItem(at: temp)
+            return failure("write-failed", "Exported backup failed validation")
+        }
+        if fm.fileExists(atPath: outputPath) {
+            guard overwrite else {
+                try? fm.removeItem(at: temp)
+                return failure("output-exists", "The output file already exists")
+            }
+            if isSymlink(outputURL) {
+                try? fm.removeItem(at: temp)
+                return failure("invalid-output", "The output path must be a new file")
+            }
+            do {
+                _ = try fm.replaceItemAt(outputURL, withItemAt: temp)
+            } catch {
+                try? fm.removeItem(at: temp)
+                return failure("write-failed", "Could not replace the output file")
+            }
+        } else {
+            do {
+                try fm.moveItem(at: temp, to: outputURL)
+            } catch {
+                try? fm.removeItem(at: temp)
+                if fm.fileExists(atPath: outputPath) {
+                    return failure("output-exists", "The output file already exists")
+                }
+                return failure("write-failed", "Could not write the exported backup")
+            }
+        }
+        return [
+            "ok": true,
+            "historyID": backupID,
+            "output": outputPath,
+            "filename": outputURL.lastPathComponent,
+            "bytes": sourceSize,
+        ]
+    }
+
+    /// 把有效历史版本另存为新文件（流式复制→回读校验→原子换入；不碰 target/.bak/history）。
+    static func exportHistory(path rawPath: String, backupID: String,
+                              output rawOutput: String,
+                              overwrite: Bool = false) async -> [String: Any] {
+        let task = Task.detached(priority: .userInitiated) {
+            exportHistorySync(path: rawPath, backupID: backupID,
+                              output: rawOutput, overwrite: overwrite)
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
 }

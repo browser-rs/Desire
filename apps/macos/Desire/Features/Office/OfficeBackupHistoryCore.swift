@@ -171,4 +171,58 @@ nonisolated enum OfficeBackupHistoryCore {
         guard backupExists else { return .missing }
         return backupValid ? .valid : .invalid
     }
+
+    // MARK: - History management (v0.9.40 O-13)
+
+    enum OutputFailure: String, Error, Equatable, Sendable {
+        case invalidOutput = "invalid-output"
+        case outputExists = "output-exists"
+    }
+
+    /// 校验历史版本另存输出路径：必须是目标同扩展名的新普通文件路径，
+    /// 不得等于当前文件/.bak、不得位于历史目录内、父目录必须存在且是目录；
+    /// 已存在的目录/符号链接一律 invalid-output（普通文件是否允许覆盖由调用方判断）。
+    static func validateOutputPath(_ raw: String, target: URL) -> Result<String, OutputFailure> {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0"), !trimmed.hasSuffix("/") else {
+            return .failure(.invalidOutput)
+        }
+        let normalized = URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
+            .standardizedFileURL.path
+        let targetPath = target.standardizedFileURL.path
+        let backupPath = backupURL(for: target).standardizedFileURL.path
+        let historyPath = historyDirectory(for: target).standardizedFileURL.path
+        if normalized == targetPath || normalized == backupPath { return .failure(.invalidOutput) }
+        if normalized == historyPath || normalized.hasPrefix(historyPath + "/") {
+            return .failure(.invalidOutput)
+        }
+        let targetExt = target.pathExtension.lowercased()
+        let outputURL = URL(fileURLWithPath: normalized)
+        guard !targetExt.isEmpty,
+              outputURL.pathExtension.lowercased() == targetExt else {
+            return .failure(.invalidOutput)
+        }
+        let fm = FileManager.default
+        if let attrs = try? fm.attributesOfItem(atPath: normalized) {
+            let type = attrs[.type] as? FileAttributeType
+            if type == .typeDirectory || type == .typeSymbolicLink {
+                return .failure(.invalidOutput)
+            }
+        }
+        let parent = outputURL.deletingLastPathComponent()
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: parent.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            return .failure(.invalidOutput)
+        }
+        return .success(normalized)
+    }
+
+    /// 列出可按条目删除的无效历史 ID（仅合法 entryID 且 valid == false，按 ID 排序）。
+    static func invalidIDs(_ entries: [EntryInfo]) -> [String] {
+        entries.filter { !$0.valid && validateEntryID($0.id) }
+            .map(\.id)
+            .sorted()
+    }
 }
+

@@ -40934,6 +40934,91 @@ func testImagePresetPackCore() {
 }
 testImagePresetPackCore()
 
+
+// ---------- 办公备份历史清理与历史版本导出（v0.9.40 O-13） ----------
+
+func testOfficeBackupHistoryManageCore() {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("desire-o13-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let target = root.appendingPathComponent("report.docx")
+    let backup = OfficeBackupHistoryCore.backupURL(for: target)
+    let history = OfficeBackupHistoryCore.historyDirectory(for: target)
+    try? Data("current".utf8).write(to: target)
+    try? Data("backup".utf8).write(to: backup)
+    try? fm.createDirectory(at: history, withIntermediateDirectories: true)
+    let siblingHistory = root.appendingPathComponent(".report.docx.history2")
+    try? fm.createDirectory(at: siblingHistory, withIntermediateDirectories: true)
+    let directoryOutput = root.appendingPathComponent("folder.docx")
+    try? fm.createDirectory(at: directoryOutput, withIntermediateDirectories: true)
+    let existingOutput = root.appendingPathComponent("copy.docx")
+    try? Data("old".utf8).write(to: existingOutput)
+    let symlinkOutput = root.appendingPathComponent("link.docx")
+    try? fm.createSymbolicLink(at: symlinkOutput, withDestinationURL: existingOutput)
+
+    func result(_ raw: String) -> String {
+        switch OfficeBackupHistoryCore.validateOutputPath(raw, target: target) {
+        case .success(let path): return path
+        case .failure(let error): return error.rawValue
+        }
+    }
+    check("O-13 core：合法新输出返回标准化路径",
+          result(root.appendingPathComponent("new.docx").path)
+            == root.appendingPathComponent("new.docx").standardizedFileURL.path)
+    check("O-13 core：已存在普通文件路径返回成功（覆盖由调用方决定）",
+          result(existingOutput.path) == existingOutput.standardizedFileURL.path)
+    check("O-13 core：空/NUL/尾斜杠 → invalid-output",
+          result("") == "invalid-output"
+            && result("   ") == "invalid-output"
+            && result(root.appendingPathComponent("a\u{0}b.docx").path) == "invalid-output"
+            && result(root.appendingPathComponent("slash.docx").path + "/") == "invalid-output")
+    check("O-13 core：target/.bak/历史目录本身 → invalid-output",
+          result(target.path) == "invalid-output"
+            && result(backup.path) == "invalid-output"
+            && result(history.path) == "invalid-output")
+    check("O-13 core：历史目录子路径 → invalid-output",
+          result(history.appendingPathComponent("backup-20261218-154000-1234abcd/copy.docx").path)
+            == "invalid-output")
+    check("O-13 core：前缀相似兄弟目录不误伤",
+          result(siblingHistory.appendingPathComponent("copy.docx").path)
+            == siblingHistory.appendingPathComponent("copy.docx").standardizedFileURL.path)
+    check("O-13 core：扩展不符 → invalid-output，大小写不敏感允许",
+          result(root.appendingPathComponent("copy.pdf").path) == "invalid-output"
+            && result(root.appendingPathComponent("COPY.DOCX").path)
+                == root.appendingPathComponent("COPY.DOCX").standardizedFileURL.path)
+    check("O-13 core：父目录不存在 → invalid-output",
+          result(root.appendingPathComponent("missing/copy.docx").path) == "invalid-output")
+    check("O-13 core：输出是目录/符号链接 → invalid-output",
+          result(directoryOutput.path) == "invalid-output"
+            && result(symlinkOutput.path) == "invalid-output")
+    check("O-13 core：~ 展开后路径合法",
+          !result("~/desire-o13-should-not-create.docx").isEmpty)
+
+    let validID1 = OfficeBackupHistoryCore.entryID(
+        date: Date(timeIntervalSince1970: 1_800_000_000),
+        uuid: UUID(uuidString: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE")!)
+    let validID2 = OfficeBackupHistoryCore.entryID(
+        date: Date(timeIntervalSince1970: 1_800_000_100),
+        uuid: UUID(uuidString: "11111111-2222-4333-8444-555555555555")!)
+    let entries = [
+        OfficeBackupHistoryCore.EntryInfo(id: validID2, savedAt: Date(), valid: false, bytes: 0),
+        OfficeBackupHistoryCore.EntryInfo(id: validID1, savedAt: Date(), valid: false, bytes: 0),
+        OfficeBackupHistoryCore.EntryInfo(id: validID1, savedAt: Date(), valid: true, bytes: 10),
+        OfficeBackupHistoryCore.EntryInfo(id: "../escape", savedAt: Date(), valid: false, bytes: 0),
+    ]
+    let invalid = OfficeBackupHistoryCore.invalidIDs(entries)
+    check("O-13 core：invalidIDs 仅合法 ID 的无效条目且排序",
+          invalid == [validID1, validID2].sorted())
+    check("O-13 core：OutputFailure 错误码",
+          OfficeBackupHistoryCore.OutputFailure.invalidOutput.rawValue == "invalid-output"
+            && OfficeBackupHistoryCore.OutputFailure.outputExists.rawValue == "output-exists")
+    check("O-13 core：entryID/parseDate 仍兼容",
+          OfficeBackupHistoryCore.validateEntryID(validID1)
+            && OfficeBackupHistoryCore.parseDate(validID1) != nil)
+}
+testOfficeBackupHistoryManageCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -3963,6 +3963,18 @@
           "timeout": 240
         }
       ]
+    },
+    "office-backup-history-manage": {
+      "what": "Office 备份历史清理与版本导出（v0.9.40 O-13）：delete/confirm/未知/非法ID、clear-invalid 只清无效、export 有效源/字节一致/路径守卫/output-exists/overwrite、目标与 .bak 不变、restore 仍可用、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-backup-history-manage-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

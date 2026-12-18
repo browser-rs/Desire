@@ -91,3 +91,7 @@ CI（push 触发的构建）不签名，仍用 `CODE_SIGNING_ALLOWED=NO`。
 
 删掉 GitHub secrets 后，release.yml 自动回到 unsigned/adhoc 行为；已安装的旧签名
 证书不影响现有条目（新构建只是重新走一次 ACL 授权）。
+
+2026-12-18 已按此完成 **v0.9.39**（构建 680，tag `v0.9.39` → `8313cfb7`）：双架构包由
+`Apple Development: WenQiang Zhao (FXD98A98Q5)` / Team `F8JZTX6J52` 签名，两架构 Release
+构建零警告，远端资产 digest 与本地校验三方一致。

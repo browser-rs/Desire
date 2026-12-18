@@ -1035,7 +1035,7 @@ DocumentViewer header: [← Back] report.docx      [🕘] [✎] [🛡] [🖨] ..
 
 ## 14. 实施记录（2026-12-18，feat/v0.9.39）
 
-> 状态：八项实现、定向 E2E、相关回归与文档收口已完成；**未合并 main、未推送、未发版**（等用户明确说「发」后再按 `docs/SIGNING.md` 用 Apple Development `~/.config/desire-signing/apple-env.sh` 走 release-gates + release.sh）。收口提交只含文档/CHANGELOG/What's New/本地化与最终检查，不混实现改动。
+> 状态：八项实现、定向 E2E、相关回归与文档收口已完成；2026-12-18 用户说「发」后已合并 main、推送并发布 v0.9.39（tag `v0.9.39` → `8313cfb7` / 构建 680，见 §15）。
 
 ### 14.1 交付与提交
 
@@ -1075,3 +1075,13 @@ DocumentViewer header: [← Back] report.docx      [🕘] [✎] [🛡] [🖨] ..
 ### 14.4 后续候补（不丢弃）
 
 分析/候补文档中未取但合理的候选继续保留在 `ROADMAP-BACKLOG.md`：P-11 全局历史导出、B-10 批量重链、A-10 单档案导出、F-10 历史 diff、W-11 优先级分组、V-11 更多自动重链策略 / Browse 手动选择、I-10 历史保留策略、O-12 历史导出/清理等，后续按证据逐步纳入。
+
+---
+
+## 15. 发版记录（2026-12-18）
+
+- 用户明确说「发」。`feat/v0.9.39`（`2abfc815`）ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.39` 回执提交 **`9844736a`**（`releaseBuild=passed` 增量 Release 零警告、`smoke=passed` 48/48；harness/190/agentEval/perf skipped）；`release/v0.9.39` 冻结提交 **`8313cfb7`**（版本 0.9.39 / 构建 **680**，CHANGELOG/website zh/en/llms/sitemap 同步），已 ff 合回 main 并推送（main=`8313cfb7`）。
+- `scripts/release.sh 0.9.39`（`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`）脚本内 `tests/run.sh` **8747/0**、本地化 **9331** 键、What's New **45** 条最新 0.9.39、`check-rust.sh`（fmt/clippy/test）全过、闸门回执/版本断言通过。
+- `release-local.sh` 用 Apple Development 身份（`5080CCBB…`，Team `F8JZTX6J52`）完成双架构 Release 构建（各 0 警告）与签名/打包/上传回验：arm64 `Desire-v0.9.39-macos-arm64.zip` **75,434,846 B** SHA-256 `475f14f5cb7388191086d8d6e7229f4e303b251b80f6e1c738023a116cd78065`；x86_64 `Desire-v0.9.39-macos-x86_64.zip` **79,183,278 B** SHA-256 `1471bb611bfb34ef5816810fd86c84b786a366ad796616bf597bfb6cd220c783`；`SHASUMS256.txt` **195 B** SHA-256 `21cb8b2988b68b3c2642d97cfe9d7042531417f3cd50881ef4127610441c2faf`；`rollout.json` **35 B** SHA-256 `60f59366bf387a9bb22e345db844dea3e56a18613240e1c40379c1c62c900fcf`。远端 digest 与本地校验三方一致；解包版本/架构/签名通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）。
+- tag `v0.9.39` → `8313cfb767a186a5e5365c2c8ec9132250cf734e`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.39 ；发版后回填 `ROADMAP.md`、`README.md`、`ROADMAP-BACKLOG.md`、`SIGNING.md`、`AGENT-HISTORY.md` 与本稿 §15。
+- 清理：`defaults delete me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`；无残留 dev/fake/测试进程与 8799/8877 监听；未触碰 `/Applications/Desire.app`。

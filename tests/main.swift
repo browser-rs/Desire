@@ -12324,6 +12324,12 @@ func testPopupPolicyCore() {
               && !PopupPolicyCore.countsProbe(setting: false, autoplayNever: false, rule: nil)
               && !PopupPolicyCore.countsProbe(setting: true, autoplayNever: false, rule: .deny)
               && !PopupPolicyCore.countsProbe(setting: true, autoplayNever: true, rule: .allow))
+    check("新窗口分类：仅显式 width/height/x/y 特性才走独立弹窗",
+          !PopupPolicyCore.hasExplicitWindowFeatures(width: false, height: false, x: false, y: false)
+              && PopupPolicyCore.hasExplicitWindowFeatures(width: true, height: false, x: false, y: false)
+              && PopupPolicyCore.hasExplicitWindowFeatures(width: false, height: true, x: false, y: false)
+              && PopupPolicyCore.hasExplicitWindowFeatures(width: false, height: false, x: true, y: false)
+              && PopupPolicyCore.hasExplicitWindowFeatures(width: false, height: false, x: false, y: true))
 }
 testPopupPolicyCore()
 

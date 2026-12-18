@@ -3975,6 +3975,18 @@
           "timeout": 240
         }
       ]
+    },
+    "new-window-policy": {
+      "what": "新窗口分类（v0.9.40 修复）：target=_blank 与无尺寸 window.open 开标签而非独立弹窗；带显式 width/height 的 window.open 仍开真弹窗并保留 opener postMessage/尺寸；window.close 可关闭弹窗",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/new-window-policy-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

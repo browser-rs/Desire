@@ -443,6 +443,10 @@ class BrowserState: ObservableObject {
     /// 本页被拦掉的弹窗次数：站点规则拦的由开窗决策树精确计数，引擎拦的靠页面探针
     /// （`window.open` 返回 null）上报。新文档开始加载时归零。
     @Published var popupBlocks = 0
+    /// 宿主已经把一次无尺寸 `window.open` 转成新标签（返回值只能给页面 null）：
+    /// 页面探针会因此误报“被拦弹窗”，这里在短暂窗口内吃掉对应的一次上报。
+    private var suppressedPopupProbeReports = 0
+    private var popupProbeSuppressionReset: Task<Void, Never>?
     /// 最近一次写给引擎的"无手势放不放行"（没写过 = nil）：值没变就不再写。
     private var appliedGesturelessAllowed: Bool?
 
@@ -467,7 +471,27 @@ class BrowserState: ObservableObject {
 
     /// 页面探针上报：这次 `window.open` 拿到了 null。只有引擎在拦、决策树没在拦时才计数
     /// （站点 deny 时每一次尝试都走决策树，那边已经数过了）。
+    func clearPopupProbeSuppression() {
+        popupProbeSuppressionReset?.cancel()
+        popupProbeSuppressionReset = nil
+        suppressedPopupProbeReports = 0
+    }
+
+    func expectPopupProbeSuppression() {
+        suppressedPopupProbeReports += 1
+        popupProbeSuppressionReset?.cancel()
+        popupProbeSuppressionReset = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            self?.suppressedPopupProbeReports = 0
+        }
+    }
+
     func notePopupProbeReported() {
+        if suppressedPopupProbeReports > 0 {
+            suppressedPopupProbeReports -= 1
+            return
+        }
         guard popupBlocks < PopupPolicyCore.probeReportCap else { return }
         let host = existingWebView?.url?.host ?? ""
         let rule = host.isEmpty ? nil
@@ -2307,6 +2331,7 @@ try {
             parent.state.lastScrollY = 0
             // 弹窗计数是"本页"的（v0.9.21 ①-1）：新文档开始加载就归零。
             parent.state.popupBlocks = 0
+            parent.state.clearPopupProbeSuppression()
             // 只清这个标签页的日志：导航的是它，别的标签页的日志不该被顺手抹掉。
             if parent.devToolsStore.clearConsoleOnNavigate {
                 parent.devToolsStore.clearConsole(tabID: parent.tabID)
@@ -3543,18 +3568,27 @@ try {
                 Log.privacy.info("popup blocked by site rule: \(popupSourceHost, privacy: .public)")
                 return nil
             }
-            // OAuth/SSO 弹窗（v0.7.25 修复）：脚本文档开的窗口必须给**真弹窗**——
-            // 回跳页靠 window.opener.postMessage 交回授权码；转成标签会让
-            // opener 为 null（crates.io "Login with GitHub" 实测永远完不成）。
-            // 普通链接的 target=_blank 保持"转标签"的既有 UX。
-            let scriptOpened = navigationAction.navigationType == .other
-            let sized = windowFeatures.width != nil || windowFeatures.height != nil
-                || windowFeatures.x != nil || windowFeatures.y != nil
-            if scriptOpened || sized {
+            // 只有显式窗口特性（width/height/x/y）才给**真弹窗**——OAuth/SSO
+            // 弹窗靠 window.opener.postMessage 交回授权码（crates.io 的
+            // window.open 带 width/height 实测）。普通 target=_blank 与无尺寸
+            // window.open（Google 结果/广告等）按 Safari/Chrome 默认开新标签：
+            // 此前把所有 navigationType == .other 的脚本文档开窗都变成独立弹窗
+            // 窗口，阅读/搜索链路会被莫名其妙的小窗口打断（v0.9.40 用户反馈）。
+            let hasExplicitFeatures = PopupPolicyCore.hasExplicitWindowFeatures(
+                width: windowFeatures.width != nil,
+                height: windowFeatures.height != nil,
+                x: windowFeatures.x != nil,
+                y: windowFeatures.y != nil)
+            if hasExplicitFeatures {
                 return PopupWindowController.present(configuration: configuration,
                                                      features: windowFeatures)
             }
             if let url = navigationAction.request.url {
+                // 脚本开的无尺寸窗由宿主转标签、返回 nil 会让页面拿到 null；
+                // 探针会把这次 null 当成拦截，短暂吃掉对应上报（不虚增拦截数）。
+                if navigationAction.navigationType == .other {
+                    parent.state.expectPopupProbeSuppression()
+                }
                 // 在后台线程中创建新标签页，然后立即导航
                 Task { @MainActor in
                     parent.onOpenLinkInNewTab?(url)

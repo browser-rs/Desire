@@ -34,7 +34,7 @@ window.__bodyText = '';
 document.getElementById('go').addEventListener('click', function () {
   fetch('/api/data').then(function (r) { return r.text(); }).then(function (t) {
     window.__bodyText = t;
-    window.__openResult = window.open('/popup', '_blank');
+    window.__openResult = window.open('/popup', '_blank', 'width=500,height=600');
   });
 });
 </script></body></html>"""

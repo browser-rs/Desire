@@ -348,10 +348,12 @@ private struct WebAppWebView: NSViewRepresentable {
                 Log.privacy.info("webapp popup blocked by site rule: \(sourceHost, privacy: .public)")
                 return nil
             }
-            let scriptOpened = navigationAction.navigationType == .other
-            let sized = windowFeatures.width != nil || windowFeatures.height != nil
-                || windowFeatures.x != nil || windowFeatures.y != nil
-            if scriptOpened || sized {
+            let hasExplicitFeatures = PopupPolicyCore.hasExplicitWindowFeatures(
+                width: windowFeatures.width != nil,
+                height: windowFeatures.height != nil,
+                x: windowFeatures.x != nil,
+                y: windowFeatures.y != nil)
+            if hasExplicitFeatures {
                 return PopupWindowController.present(configuration: configuration,
                                                      features: windowFeatures)
             }

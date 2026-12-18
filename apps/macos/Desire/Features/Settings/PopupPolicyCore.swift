@@ -20,6 +20,14 @@ nonisolated enum PopupPolicyCore {
         rule == .deny
     }
 
+    /// 只有显式窗口特性（width/height/x/y）才按独立弹窗窗口打开（OAuth/SSO）；
+    /// 普通 `target=_blank` 与无尺寸 `window.open` 走标签页，贴近 Safari/Chrome
+    /// 的默认行为（v0.9.40 用户实测：Google 结果/广告等站点脚本开窗被误当弹窗）。
+    static func hasExplicitWindowFeatures(width: Bool, height: Bool,
+                                          x: Bool, y: Bool) -> Bool {
+        width || height || x || y
+    }
+
     /// 引擎偏好该给什么值：无手势的 `window.open` 放不放行。
     /// - setting：「拦截无用户手势的弹窗」。
     /// - autoplayNever：自动播放「从不」档——创建期一直顺带关掉这个偏好，保持不变。

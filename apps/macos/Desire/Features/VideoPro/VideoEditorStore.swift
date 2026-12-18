@@ -105,8 +105,8 @@ final class VideoEditorStore: ObservableObject {
     }
 
     struct SourceMedia: Identifiable, Equatable {
-        let id = UUID()
-        let url: URL
+        let id: UUID
+        var url: URL
         let duration: Double
         let hasVideo: Bool
         /// 视频素材分辨率（素材池徽标；音频为 nil）。
@@ -119,7 +119,32 @@ final class VideoEditorStore: ObservableObject {
         var isStill: Bool = false
         /// 文件已被移动/删除（v0.9.9 ⑤-1）：不删引用，UI 提示 Relink。
         var isMissing: Bool = false
+        /// 素材文件大小（v0.9.39 V-11）：批量重链同名消歧与校验用；旧工程可 nil。
+        var fileSizeBytes: Int64? = nil
         var name: String { url.lastPathComponent }
+
+        init(id: UUID = UUID(), url: URL, duration: Double, hasVideo: Bool,
+             resolution: CGSize? = nil, displayResolution: CGSize? = nil,
+             frameRate: Double = 0, isStill: Bool = false, isMissing: Bool = false,
+             fileSizeBytes: Int64? = nil) {
+            self.id = id
+            self.url = url
+            self.duration = duration
+            self.hasVideo = hasVideo
+            self.resolution = resolution
+            self.displayResolution = displayResolution
+            self.frameRate = frameRate
+            self.isStill = isStill
+            self.isMissing = isMissing
+            self.fileSizeBytes = fileSizeBytes
+        }
+    }
+
+    /// 文件大小（不存在/读不到 → nil）。
+    nonisolated static func fileSize(at url: URL) -> Int64? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let number = attrs[.size] as? NSNumber else { return nil }
+        return number.int64Value
     }
 
     /// 静态图文件判定（PNG/JPEG/HEIC/TIFF/GIF…；按 UTType）。
@@ -247,6 +272,8 @@ final class VideoEditorStore: ObservableObject {
     private var nowPlayingActive = false
     /// 撤销快照栈（cap 50；redo 不做——剪辑场景撤销到头重做价值有限）。
     private var undoStack: [TimelineCore.Project] = []
+    /// 与 undoStack 同步的素材池快照（v0.9.39 V-11：批量重链一次 undo 恢复旧引用）。
+    private var sourceUndoStack: [[SourceMedia]] = []
 
     /// ObjC 异常现场记录器（一次）：AVFCore 拒绝参数时抛 NSException 后
     /// abort——崩溃报告只有 __cxa_throw 栈没有 reason；装全局 handler 把
@@ -447,6 +474,7 @@ final class VideoEditorStore: ObservableObject {
         selectedClipID = nil
         multiSelection = []
         undoStack = []
+        sourceUndoStack = []
         canUndo = false
         setPlayhead(0)
         rebuildPreview()
@@ -464,13 +492,18 @@ final class VideoEditorStore: ObservableObject {
     private func pushUndo() {
         guard TimelineCore.shouldPushUndo(undoStack, project) else { return }
         undoStack.append(project)
-        if undoStack.count > 50 { undoStack.removeFirst() }
+        sourceUndoStack.append(sources)
+        if undoStack.count > 50 {
+            undoStack.removeFirst()
+            if sourceUndoStack.count > 50 { sourceUndoStack.removeFirst() }
+        }
         canUndo = true
     }
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
         project = previous
+        if let previousSources = sourceUndoStack.popLast() { sources = previousSources }
         selectedClipID = selectedClipID.flatMap { id in
             TimelineCore.clip(project, withID: id) != nil ? id : nil
         }
@@ -842,7 +875,11 @@ final class VideoEditorStore: ObservableObject {
     func finishContinuousEdit(baseline: TimelineCore.Project?) {
         guard let baseline, baseline != project else { return }
         undoStack.append(baseline)
-        if undoStack.count > 50 { undoStack.removeFirst() }
+        sourceUndoStack.append(sources)
+        if undoStack.count > 50 {
+            undoStack.removeFirst()
+            if sourceUndoStack.count > 50 { sourceUndoStack.removeFirst() }
+        }
         canUndo = true
         scheduleDraftSave()
     }
@@ -1124,7 +1161,13 @@ final class VideoEditorStore: ObservableObject {
         let entries = historyEntries
         guard entries.indices.contains(index), !entries[index].isCurrent else { return }
         project = entries[index].project
+        if sourceUndoStack.indices.contains(index) {
+            sources = sourceUndoStack[index]
+        }
         undoStack.removeSubrange(index...)
+        if sourceUndoStack.count > undoStack.count {
+            sourceUndoStack.removeSubrange(undoStack.count...)
+        }
         canUndo = !undoStack.isEmpty
         selectedClipID = nil
         multiSelection = []
@@ -1412,20 +1455,23 @@ final class VideoEditorStore: ObservableObject {
 
     /// 把媒体池快照写进工程（草稿与 .dtl 都带 sources）。
     func syncProjectSources() {
-        project.sources = sources.map { source in
-            TimelineCore.SourceRef(
-                path: source.url.path,
-                displayName: source.name,
-                duration: source.duration,
-                hasVideo: source.hasVideo,
-                width: source.resolution.map { Double($0.width) },
-                height: source.resolution.map { Double($0.height) },
-                displayWidth: source.displayResolution.map { Double($0.width) },
-                displayHeight: source.displayResolution.map { Double($0.height) },
-                frameRate: source.frameRate,
-                isStill: source.isStill,
-                addedAt: Date())
-        }
+        project.sources = sources.map { Self.sourceRef(for: $0) }
+    }
+
+    private static func sourceRef(for source: SourceMedia) -> TimelineCore.SourceRef {
+        TimelineCore.SourceRef(
+            path: source.url.path,
+            displayName: source.name,
+            duration: source.duration,
+            hasVideo: source.hasVideo,
+            width: source.resolution.map { Double($0.width) },
+            height: source.resolution.map { Double($0.height) },
+            displayWidth: source.displayResolution.map { Double($0.width) },
+            displayHeight: source.displayResolution.map { Double($0.height) },
+            frameRate: source.frameRate,
+            isStill: source.isStill,
+            addedAt: Date(),
+            fileSizeBytes: source.fileSizeBytes)
     }
 
     /// 重建媒体池（旧工程/加载）：保留工程里的顺序；缺失文件不丢。
@@ -1433,11 +1479,13 @@ final class VideoEditorStore: ObservableObject {
         sources = refs.map { ref in
             let url = URL(fileURLWithPath: ref.path)
             let missing = !FileManager.default.fileExists(atPath: ref.path)
+            let size = ref.fileSizeBytes ?? (missing ? nil : Self.fileSize(at: url))
             return SourceMedia(
                 url: url, duration: ref.duration, hasVideo: ref.hasVideo,
                 resolution: ref.width.flatMap { w in ref.height.map { CGSize(width: w, height: $0) } },
                 displayResolution: ref.displayWidth.flatMap { w in ref.displayHeight.map { CGSize(width: w, height: $0) } },
-                frameRate: ref.frameRate, isStill: ref.isStill, isMissing: missing)
+                frameRate: ref.frameRate, isStill: ref.isStill, isMissing: missing,
+                fileSizeBytes: size)
         }
     }
 
@@ -1456,11 +1504,13 @@ final class VideoEditorStore: ObservableObject {
         var videoURLs: [URL] = []
         for url in urls {
             if Self.isImageURL(url), let size = Self.imageSize(at: url) {
+                let missing = !FileManager.default.fileExists(atPath: url.path)
                 sources.append(SourceMedia(
                     url: url, duration: Self.defaultStillDuration, hasVideo: true,
                     resolution: size, displayResolution: size,
                     frameRate: 0, isStill: true,
-                    isMissing: !FileManager.default.fileExists(atPath: url.path)))
+                    isMissing: missing,
+                    fileSizeBytes: missing ? nil : Self.fileSize(at: url)))
             } else {
                 videoURLs.append(url)
             }
@@ -1476,22 +1526,43 @@ final class VideoEditorStore: ObservableObject {
         scheduleDraftSave()
     }
 
-    func relinkSource(_ source: SourceMedia, to newURL: URL) {
-        guard let index = sources.firstIndex(where: { $0.id == source.id }) else { return }
-        var updated = project
-        for ti in updated.tracks.indices {
-            for ci in updated.tracks[ti].clips.indices
-            where updated.tracks[ti].clips[ci].sourceURL?.path == source.url.path {
-                updated.tracks[ti].clips[ci].sourceURL = newURL
+    /// 批量重链（v0.9.39 V-11）：保留 source id/顺序与 clip 时间/特效，一次 undo。
+    /// 调用方（Service）已做全量校验；这里只更新工程引用与素材池状态。
+    @discardableResult
+    func applyBatchRelink(_ mappings: [UUID: URL]) -> Int {
+        guard !mappings.isEmpty else { return 0 }
+        var updatedProject = project
+        var updatedSources = sources
+        var applied = 0
+        for (sourceID, newURL) in mappings {
+            guard let index = updatedSources.firstIndex(where: { $0.id == sourceID }) else { continue }
+            let oldPath = updatedSources[index].url.path
+            updatedSources[index].url = newURL
+            updatedSources[index].isMissing = false
+            updatedSources[index].fileSizeBytes = Self.fileSize(at: newURL)
+            for ti in updatedProject.tracks.indices {
+                for ci in updatedProject.tracks[ti].clips.indices
+                where updatedProject.tracks[ti].clips[ci].sourceURL?.path == oldPath {
+                    updatedProject.tracks[ti].clips[ci].sourceURL = newURL
+                }
             }
+            applied += 1
         }
-        project = updated
-        sources[index] = SourceMedia(
-            url: newURL, duration: source.duration, hasVideo: source.hasVideo,
-            resolution: source.resolution, displayResolution: source.displayResolution,
-            frameRate: source.frameRate, isStill: source.isStill, isMissing: false)
-        syncProjectSources()
+        guard applied > 0 else { return 0 }
+        updatedProject.sources = updatedSources.map { Self.sourceRef(for: $0) }
+        pushUndo()
+        sources = updatedSources
+        project = updatedProject
+        selectedClipID = selectedClipID.flatMap { id in
+            TimelineCore.clip(project, withID: id) != nil ? id : nil
+        }
+        rebuildPreview()
         scheduleDraftSave()
+        return applied
+    }
+
+    func relinkSource(_ source: SourceMedia, to newURL: URL) {
+        _ = applyBatchRelink([source.id: newURL])
     }
 
     func addSourceFiles(_ urls: [URL]) {
@@ -1501,7 +1572,8 @@ final class VideoEditorStore: ObservableObject {
                 guard let size = Self.imageSize(at: url) else { continue }
                 sources.append(SourceMedia(url: url, duration: Self.defaultStillDuration,
                                            hasVideo: true, resolution: size,
-                                           displayResolution: size, frameRate: 0, isStill: true))
+                                           displayResolution: size, frameRate: 0, isStill: true,
+                                           fileSizeBytes: Self.fileSize(at: url)))
                 syncProjectSources()
                 scheduleDraftSave()
                 continue
@@ -1523,7 +1595,8 @@ final class VideoEditorStore: ObservableObject {
                                                     hasVideo: videoTrack != nil,
                                                     resolution: resolution,
                                                     displayResolution: geometry?.size,
-                                                    frameRate: geometry?.frameRate ?? 0))
+                                                    frameRate: geometry?.frameRate ?? 0,
+                                                    fileSizeBytes: Self.fileSize(at: url)))
                     self.syncProjectSources()
                     self.scheduleDraftSave()
                     // 代理（v0.8.89）：>1080p 视频自动后台生成（可关；导出仍用原片）。
@@ -1929,6 +2002,7 @@ final class VideoEditorStore: ObservableObject {
         selectedClipID = nil
         multiSelection = []
         undoStack = []
+        sourceUndoStack = []
         canUndo = false
         setPlayhead(0)
         rebuildPreview()
@@ -1948,6 +2022,7 @@ final class VideoEditorStore: ObservableObject {
         selectedClipID = nil
         multiSelection = []
         undoStack = []
+        sourceUndoStack = []
         canUndo = false
         setPlayhead(0)
         rebuildPreview()

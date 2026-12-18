@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -602,6 +602,8 @@ final class AutomationServer {
         ep("POST", "/video/project/pack", "Collect referenced media/LUT files of the targeted VideoPro project into a new self-contained .dtlpack directory (manifest.json/project.dtl/files, streamed copy+SHA, no overwrite, sources untouched)", params: ["output:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"output":"/tmp/demo.dtlpack"}'"#)
         ep("POST", "/video/project/pack/verify", "Read-only verification of a .dtlpack (manifest schema/files, project.dtl hash, packed file sizes and optional streamed SHA-256); never modifies files", params: ["directory:string", "deep?:bool (default true)"], example: #"-d '{"directory":"/tmp/demo.dtlpack","deep":true}'"#)
         ep("POST", "/video/project/pack/open", "Verify a .dtlpack, remap media/LUT references to packed files and load it into the targeted VideoPro editor (does not modify the pack)", params: ["directory:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"directory":"/tmp/demo.dtlpack"}'"#)
+        ep("POST", "/video/project/relink/preview", "Scan a folder for missing VideoPro sources (read-only): matches by filename, then file size/media metadata; returns matched/ambiguous/missing/unreadable rows (folder-not-found/not-directory)", params: ["folder:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"folder":"/Volumes/Backup/ProjectMedia"}'"#)
+        ep("POST", "/video/project/relink/apply", "Apply a batch of confirmed missing-source relinks {mappings:[{id,newPath}]}; validates every mapping first, updates sources and clip references in one undo step, never touches media files", params: ["mappings:[{id:uuid,newPath:string}]", "session?:uuid", "file?:string (project path)"], example: #"-d '{"mappings":[{"id":"…","newPath":"/Volumes/Backup/ProjectMedia/a.mp4"}]}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export + v0.9.32 previewLifecycle ticket counters)", example: "…/video/state")
         ep("POST", "/video/preview/hold", "DEBUG automation gate for preview race tests (v0.9.32 V-02): hold next preview build at stage build|naturalSize, then release:true (10s timeout auto-release; not an Agent tool)", params: ["stage?:build|naturalSize", "release?:bool"], example: #"-d '{"stage":"naturalSize","release":false}'"#)
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
@@ -1708,6 +1710,42 @@ case ("GET", "/state"):
                     return try Self.json(["ok": true, "projectTitle": project.title,
                                           "fileCount": project.sources?.count ?? 0])
                 }
+            case ("POST", "/video/project/relink/preview"):
+                guard let folder = Self.string(body, "folder"), !folder.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                guard let store = VideoEditorStore.resolve(body) else {
+                    return try Self.json(["ok": false, "code": "no-session",
+                                          "error": "Error: no-session"])
+                }
+                let requests = store.sources.filter(\.isMissing).map {
+                    VideoMediaRelinkService.request(for: $0)
+                }
+                let preview = await VideoMediaRelinkService.scan(folder: folder,
+                                                                 requests: requests)
+                return try Self.json(preview)
+            case ("POST", "/video/project/relink/apply"):
+                guard let rawMappings = body["mappings"] as? [[String: Any]],
+                      !rawMappings.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                var mappings: [[String: String]] = []
+                for raw in rawMappings {
+                    guard let id = raw["id"] as? String,
+                          let newPath = raw["newPath"] as? String else {
+                        return try Self.json(["ok": false, "code": "invalid-input",
+                                              "error": "Error: invalid-input"])
+                    }
+                    mappings.append(["id": id, "newPath": newPath])
+                }
+                guard let store = VideoEditorStore.resolve(body) else {
+                    return try Self.json(["ok": false, "code": "no-session",
+                                          "error": "Error: no-session"])
+                }
+                return try Self.json(VideoMediaRelinkService.apply(mappings: mappings,
+                                                                   store: store))
             case ("POST", "/video/preview/hold"):
                 #if DEBUG
                 guard let store = VideoEditorStore.active else {
@@ -13849,6 +13887,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videoprojectpack_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videorelink" {
+            // 缺失素材批量重链预览（v0.9.39 V-11）：固定 matched/ambiguous/missing 夹具在 init 备好。
+            let size = NSSize(width: max(660, width ?? 680), height: max(480, height ?? 500))
+            let host = NSHostingView(
+                rootView: AnyView(VideoRelinkFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videorelink_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

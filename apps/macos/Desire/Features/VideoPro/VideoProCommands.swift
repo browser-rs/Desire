@@ -708,12 +708,17 @@ enum VideoProCommands {
                     case .ready: stateName = "ready"
                     case .failed(let message): stateName = "failed: \(message)"
                     }
-                    return ["path": source.url.path, "name": source.name,
-                            "duration": source.duration,
-                            "missing": source.isMissing,
-                            "width": Int(source.resolution?.width ?? 0),
-                            "height": Int(source.resolution?.height ?? 0),
-                            "proxy": proxy?.path ?? "", "proxyState": stateName]
+                    var row: [String: Any] = ["id": source.id.uuidString,
+                                              "path": source.url.path, "name": source.name,
+                                              "duration": source.duration,
+                                              "missing": source.isMissing,
+                                              "width": Int(source.resolution?.width ?? 0),
+                                              "height": Int(source.resolution?.height ?? 0),
+                                              "proxy": proxy?.path ?? "", "proxyState": stateName]
+                    if let fileSizeBytes = source.fileSizeBytes {
+                        row["fileSizeBytes"] = fileSizeBytes
+                    }
+                    return row
                 },
                 "previewSources": store.lastPreviewSources,
                 "previewLifecycle": store.previewDiagnostics(),

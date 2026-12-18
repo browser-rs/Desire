@@ -393,6 +393,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/VideoChannelExportCore.swift
   apps/macos/Desire/Features/VideoPro/VideoDeliveryVerifyCore.swift
   apps/macos/Desire/Features/VideoPro/VideoProjectPackCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoMediaRelinkCore.swift
   apps/macos/Desire/Features/ImagePro/ImageMemoryBudgetCore.swift
   apps/macos/Desire/Features/Office/PrintPaginationCore.swift
   apps/macos/Desire/Features/Promotion/CampaignAssetCatalogCore.swift

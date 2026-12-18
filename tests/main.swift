@@ -39447,6 +39447,266 @@ do {
             && ImageProjectBackupHistoryCore.selectEntry([good1, bad], id: bad.id) == nil)
 }
 
+// ---------- V-11 VideoPro 缺失素材批量重链（v0.9.39） ----------
+
+do {
+    let sourceID = UUID(uuidString: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")!
+    let requestID = UUID(uuidString: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")!
+    func candidate(_ path: String, kind: VideoMediaRelinkCore.Kind = .video,
+                   size: Int64? = 100, duration: Double? = 2.0,
+                   width: Double? = 320, height: Double? = 180,
+                   readable: Bool = true) -> VideoMediaRelinkCore.Candidate {
+        .init(path: path, name: (path as NSString).lastPathComponent, kind: kind,
+              fileSizeBytes: size, duration: duration, width: width, height: height,
+              readable: readable)
+    }
+    func req(name: String = "clip.mp4", duration: Double = 2.0,
+             hasVideo: Bool = true, isStill: Bool = false,
+             width: Double? = 320, height: Double? = 180,
+             size: Int64? = 100) -> VideoMediaRelinkCore.Request {
+        .init(id: requestID, originalPath: "/old/clip.mp4", displayName: name,
+              duration: duration, hasVideo: hasVideo, isStill: isStill,
+              width: width, height: height, fileSizeBytes: size)
+    }
+    check("V-11 core：normalizeName 取 basename、小写、Unicode 预组合",
+          VideoMediaRelinkCore.normalizeName("/A/B/Clip.MP4") == "clip.mp4"
+            && VideoMediaRelinkCore.normalizeName("Cafe\u{301}.MOV")
+                == VideoMediaRelinkCore.normalizeName("Café.mov")
+            && VideoMediaRelinkCore.normalizeName("  ") == "")
+    let unique = VideoMediaRelinkCore.match(
+        request: req(size: nil), candidates: [candidate("/new/clip.mp4", size: 100)])
+    check("V-11 core：唯一同名（无 size）→ matched same-name",
+          unique.status == .matched && unique.reason == .sameName
+            && unique.candidatePath == "/new/clip.mp4")
+    let uniqueSize = VideoMediaRelinkCore.match(
+        request: req(), candidates: [candidate("/new/clip.mp4", size: 100)])
+    check("V-11 core：唯一同名且 size 相同 → matched same-name+size",
+          uniqueSize.status == .matched && uniqueSize.reason == .sameNameSize)
+    let sizeMismatch = VideoMediaRelinkCore.match(
+        request: req(), candidates: [candidate("/new/clip.mp4", size: 101)])
+    check("V-11 core：唯一同名已知 size 不同 → missing",
+          sizeMismatch.status == .missing && sizeMismatch.candidatePath == nil)
+    let unreadable = VideoMediaRelinkCore.match(
+        request: req(),
+        candidates: [candidate("/new/clip.mp4", readable: false),
+                     candidate("/new2/clip.mp4", readable: false)])
+    check("V-11 core：同名候选全部不可读 → unreadable",
+          unreadable.status == .unreadable && unreadable.candidates.count == 2)
+    let mixedReadable = VideoMediaRelinkCore.match(
+        request: req(),
+        candidates: [candidate("/new/clip.mp4", size: 100, readable: false),
+                     candidate("/new2/clip.mp4", size: 100)])
+    check("V-11 core：不可读候选不遮蔽可读同名候选",
+          mixedReadable.status == .matched && mixedReadable.candidatePath == "/new2/clip.mp4")
+    let sizeFiltered = VideoMediaRelinkCore.match(
+        request: req(),
+        candidates: [candidate("/a/clip.mp4", size: 100),
+                     candidate("/b/clip.mp4", size: 200)])
+    check("V-11 core：多同名按 size 过滤唯一 → matched same-name+size",
+          sizeFiltered.status == .matched && sizeFiltered.reason == .sameNameSize
+            && sizeFiltered.candidatePath == "/a/clip.mp4")
+    let sizeNone = VideoMediaRelinkCore.match(
+        request: req(),
+        candidates: [candidate("/a/clip.mp4", size: 200),
+                     candidate("/b/clip.mp4", size: 300)])
+    check("V-11 core：多同名 size 都不同 → missing",
+          sizeNone.status == .missing)
+    let durationFiltered = VideoMediaRelinkCore.match(
+        request: req(duration: 2.0),
+        candidates: [candidate("/a/clip.mp4", size: 100, duration: 5.0),
+                     candidate("/b/clip.mp4", size: 100, duration: 2.4)])
+    check("V-11 core：多同名按 duration 容差 0.5s 过滤 → same-name+metadata",
+          durationFiltered.status == .matched && durationFiltered.reason == .sameNameMetadata
+            && durationFiltered.candidatePath == "/b/clip.mp4")
+    let durationBoundary = VideoMediaRelinkCore.match(
+        request: req(duration: 2.0),
+        candidates: [candidate("/a/clip.mp4", size: 100, duration: 2.5),
+                     candidate("/b/clip.mp4", size: 100, duration: 2.51)])
+    check("V-11 core：duration 容差边界 0.5 内匹配、超出 ambiguous",
+          durationBoundary.status == .matched && durationBoundary.candidatePath == "/a/clip.mp4")
+    let durationAmbiguous = VideoMediaRelinkCore.match(
+        request: req(duration: 2.0),
+        candidates: [candidate("/a/clip.mp4", size: 100, duration: 2.2),
+                     candidate("/b/clip.mp4", size: 100, duration: 2.3)])
+    check("V-11 core：多同名仍多个 → ambiguous",
+          durationAmbiguous.status == .ambiguous && durationAmbiguous.candidates.count == 2)
+    let geometryFiltered = VideoMediaRelinkCore.match(
+        request: req(width: 320, height: 180),
+        candidates: [candidate("/a/clip.mp4", size: 100, width: 640, height: 360),
+                     candidate("/b/clip.mp4", size: 100, width: 320, height: 180)])
+    check("V-11 core：多同名按宽高过滤唯一",
+          geometryFiltered.status == .matched && geometryFiltered.candidatePath == "/b/clip.mp4"
+            && geometryFiltered.reason == .sameNameMetadata)
+    let kindFiltered = VideoMediaRelinkCore.match(
+        request: req(),
+        candidates: [candidate("/a/clip.mp4", kind: .audio, size: 100),
+                     candidate("/b/clip.mp4", kind: .video, size: 100)])
+    check("V-11 core：多同名按媒体类型过滤",
+          kindFiltered.status == .matched && kindFiltered.candidatePath == "/b/clip.mp4")
+    let wrongKind = VideoMediaRelinkCore.match(
+        request: req(), candidates: [candidate("/a/clip.mp4", kind: .audio, size: 100)])
+    check("V-11 core：唯一同名但类型不符 → missing",
+          wrongKind.status == .missing)
+    let stillRequest = VideoMediaRelinkCore.Request(
+        id: requestID, originalPath: "/old/cover.png", displayName: "cover.png",
+        duration: 3, hasVideo: true, isStill: true, width: 64, height: 64,
+        fileSizeBytes: 10)
+    let stillMatched = VideoMediaRelinkCore.match(
+        request: stillRequest,
+        candidates: [candidate("/a/cover.png", kind: .image, size: 10, duration: nil,
+                              width: 64, height: 64)])
+    check("V-11 core：静态图按 image 类型匹配（忽略 duration）",
+          stillMatched.status == .matched && stillMatched.reason == .sameNameSize)
+    let many = (0..<20).map {
+        candidate(String(format: "/dir%02d/clip.mp4", $0), size: 100, duration: 2.0)
+    }
+    let ambiguousCapped = VideoMediaRelinkCore.match(request: req(), candidates: many)
+    check("V-11 core：ambiguous 候选最多 12 个且按路径排序",
+          ambiguousCapped.status == .ambiguous && ambiguousCapped.candidates.count == 12
+            && ambiguousCapped.candidates.first?.path == "/dir00/clip.mp4"
+            && ambiguousCapped.candidates.last?.path == "/dir11/clip.mp4")
+    let none = VideoMediaRelinkCore.match(request: req(), candidates: [])
+    check("V-11 core：无候选 → missing", none.status == .missing)
+    func sizeOfAny(_ raw: [String: Any]) -> Int64? {
+        if let n = raw["fileSizeBytes"] as? NSNumber { return n.int64Value }
+        return raw["fileSizeBytes"] as? Int64
+    }
+    let candidateJSON = candidate("/a/clip.mp4", size: 100).bridgeJSON
+    let matchJSON = uniqueSize.bridgeJSON
+    check("V-11 core：bridgeJSON 字段/省略空字段",
+          candidateJSON["path"] as? String == "/a/clip.mp4"
+            && sizeOfAny(candidateJSON) == 100
+            && (candidateJSON["duration"] as? Double) == 2.0
+            && matchJSON["status"] as? String == "matched"
+            && matchJSON["reason"] as? String == "same-name+size"
+            && matchJSON["candidatePath"] as? String == "/new/clip.mp4"
+            && (matchJSON["candidates"] as? [[String: Any]])?.isEmpty == true)
+
+    // 整批映射预检
+    let missingSource = VideoMediaRelinkCore.Request(
+        id: sourceID, originalPath: "/old/a.mp4", displayName: "a.mp4",
+        duration: 2, hasVideo: true, isStill: false, width: 320, height: 180,
+        fileSizeBytes: 100)
+    let presentSource = VideoMediaRelinkCore.Request(
+        id: UUID(), originalPath: "/old/b.mp4", displayName: "b.mp4",
+        duration: 2, hasVideo: true, isStill: false, width: 320, height: 180,
+        fileSizeBytes: 100, isMissing: false)
+    func target(_ path: String, exists: Bool = true, regular: Bool = true,
+                symlink: Bool = false, readable: Bool = true,
+                size: Int64? = 100, kind: VideoMediaRelinkCore.Kind = .video)
+        -> VideoMediaRelinkCore.TargetInfo {
+        .init(path: path, exists: exists, isRegularFile: regular, isSymlink: symlink,
+              readable: readable, fileSizeBytes: size, kind: kind)
+    }
+    let goodMap = VideoMediaRelinkCore.Mapping(id: sourceID, newPath: "/new/a.mp4")
+    let otherMissing = VideoMediaRelinkCore.Request(
+        id: UUID(), originalPath: "/old/c.mp4", displayName: "c.mp4",
+        duration: 2, hasVideo: true, isStill: false, width: 320, height: 180,
+        fileSizeBytes: 100)
+    let validOK = VideoMediaRelinkCore.validateMappings(
+        mappings: [goodMap], sources: [missingSource, presentSource],
+        targets: ["/new/a.mp4": target("/new/a.mp4")])
+    let validated = try? validOK.get()
+    check("V-11 core：validateMappings 合法映射返回规范化路径/size/kind",
+          validated?.count == 1 && validated?[0].sourceID == sourceID
+            && validated?[0].oldPath == "/old/a.mp4"
+            && validated?[0].newPath == "/new/a.mp4"
+            && validated?[0].fileSizeBytes == 100 && validated?[0].kind == .video)
+    func validationError(_ mappings: [VideoMediaRelinkCore.Mapping],
+                         sources: [VideoMediaRelinkCore.Request],
+                         targets: [String: VideoMediaRelinkCore.TargetInfo])
+        -> VideoMediaRelinkCore.ApplyError? {
+        if case .failure(let error) = VideoMediaRelinkCore.validateMappings(
+            mappings: mappings, sources: sources, targets: targets) { return error }
+        return nil
+    }
+    check("V-11 core：空映射/空路径 → invalid-input",
+          validationError([], sources: [missingSource], targets: [:]) == .invalidInput
+            && validationError([.init(id: sourceID, newPath: "  ")], sources: [missingSource],
+                               targets: [:]) == .invalidInput)
+    check("V-11 core：不存在/非缺失源 → source-not-found / source-not-missing",
+          validationError([.init(id: UUID(), newPath: "/new/a.mp4")],
+                          sources: [missingSource], targets: [:]) == .sourceNotFound
+            && validationError([.init(id: presentSource.id, newPath: "/new/a.mp4")],
+                               sources: [missingSource, presentSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4")])
+                == .sourceNotMissing)
+    check("V-11 core：重复 source/重复目标路径 → mapping-conflict",
+          validationError([goodMap, goodMap], sources: [missingSource],
+                          targets: ["/new/a.mp4": target("/new/a.mp4")]) == .mappingConflict
+            && validationError([goodMap, .init(id: otherMissing.id, newPath: "/new/a.mp4")],
+                               sources: [missingSource, otherMissing],
+                               targets: ["/new/a.mp4": target("/new/a.mp4")])
+                == .mappingConflict
+            && validationError([goodMap, .init(id: sourceID, newPath: "/new/copy.mp4")],
+                               sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4"),
+                                         "/new/copy.mp4": target("/new/copy.mp4")])
+                == .mappingConflict)
+    check("V-11 core：目标缺失/符号链接/目录/不可读 → candidate-missing/invalid",
+          validationError([goodMap], sources: [missingSource], targets: [:]) == .candidateMissing
+            && validationError([goodMap], sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4", exists: false)])
+                == .candidateMissing
+            && validationError([goodMap], sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4", symlink: true)])
+                == .candidateInvalid
+            && validationError([goodMap], sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4", regular: false)])
+                == .candidateInvalid
+            && validationError([goodMap], sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4", readable: false)])
+                == .candidateInvalid)
+    check("V-11 core：size 不符/nil → size-mismatch；kind 不符/unknown → not-media",
+          validationError([goodMap], sources: [missingSource],
+                          targets: ["/new/a.mp4": target("/new/a.mp4", size: 101)])
+                == .sizeMismatch
+            && validationError([goodMap], sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4", size: nil)])
+                == .sizeMismatch
+            && validationError([goodMap], sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4", kind: .audio)])
+                == .notMedia
+            && validationError([goodMap], sources: [missingSource],
+                               targets: ["/new/a.mp4": target("/new/a.mp4", kind: .unknown)])
+                == .notMedia)
+    check("V-11 core：源 size nil 时跳过大小校验",
+          validationError([goodMap],
+                          sources: [.init(id: sourceID, originalPath: "/old/a.mp4",
+                                          displayName: "a.mp4", duration: 2, hasVideo: true,
+                                          isStill: false, width: 320, height: 180,
+                                          fileSizeBytes: nil)],
+                          targets: ["/new/a.mp4": target("/new/a.mp4", size: nil)]) == nil)
+
+    // SourceRef 兼容：旧工程缺 fileSizeBytes = nil；nil 不编码；有值 roundtrip。
+    let oldJSON = Data("""
+    {"path":"/tmp/a.mp4","displayName":"a.mp4","duration":2,"hasVideo":true,"frameRate":24,"isStill":false}
+    """.utf8)
+    let oldDecoded = try? JSONDecoder().decode(TimelineCore.SourceRef.self, from: oldJSON)
+    check("V-11 core：SourceRef 旧 JSON 缺 fileSizeBytes 解码为 nil",
+          oldDecoded?.path == "/tmp/a.mp4" && oldDecoded?.fileSizeBytes == nil
+            && oldDecoded?.frameRate == 24 && oldDecoded?.addedAt != nil)
+    let nilRef = TimelineCore.SourceRef(
+        path: "/tmp/a.mp4", displayName: "a.mp4", duration: 2, hasVideo: true,
+        addedAt: Date(timeIntervalSince1970: 1_800_000_000), fileSizeBytes: nil)
+    let nilEncoded = (try? JSONEncoder().encode(nilRef)).flatMap {
+        try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+    }
+    check("V-11 core：SourceRef fileSizeBytes=nil 时编码省略键",
+          nilEncoded != nil && nilEncoded?["fileSizeBytes"] == nil)
+    let sizedRef = TimelineCore.SourceRef(
+        path: "/tmp/a.mp4", displayName: "a.mp4", duration: 2, hasVideo: true,
+        width: 320, height: 180, frameRate: 24, isStill: false,
+        addedAt: Date(timeIntervalSince1970: 1_800_000_000), fileSizeBytes: 12_345)
+    let sizedRoundtrip = (try? JSONEncoder().encode(sizedRef)).flatMap {
+        try? JSONDecoder().decode(TimelineCore.SourceRef.self, from: $0)
+    }
+    check("V-11 core：SourceRef fileSizeBytes roundtrip 与旧字段保持",
+          sizedRoundtrip?.fileSizeBytes == 12_345 && sizedRoundtrip?.path == "/tmp/a.mp4"
+            && sizedRoundtrip?.width == 320 && sizedRoundtrip?.frameRate == 24
+            && sizedRoundtrip?.isStill == false)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -31,6 +31,7 @@ struct MultiTrackEditorView: View {
     /// 轨道混音方案面板（v0.9.30 ⑤-1）。
     @State private var showMixSnapshots = false
     @State private var showParity = false
+    @State private var showBulkRelink = false
     @State private var showChannelExport = false
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
@@ -119,6 +120,9 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showParity) {
             VideoParitySheet(store: store)
+        }
+        .sheet(isPresented: $showBulkRelink) {
+            VideoBulkRelinkSheet(store: store)
         }
         .sheet(isPresented: $showMixSnapshots) {
             VideoMixSnapshotsSheet(store: store)
@@ -553,6 +557,16 @@ struct MultiTrackEditorView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 10))
                     .frame(width: 130)
+                if store.sources.contains(where: \.isMissing) {
+                    let missingCount = store.sources.filter(\.isMissing).count
+                    Button(String(format: String(localized: "Relink Missing (%lld)…"), missingCount)) {
+                        showBulkRelink = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .accessibilityIdentifier("video.relink.open")
+                    .help(String(localized: "Scan a folder for moved media files"))
+                }
                 ScrollView([.horizontal]) {
                     HStack(spacing: 6) {
                         ForEach(filteredSources) { source in

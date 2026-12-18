@@ -3760,6 +3760,18 @@
         }
       ]
     },
+    "video-project-relink": {
+      "what": "VideoPro 缺失素材批量重链：扫描同名/大小/元数据消歧预览（matched/ambiguous/missing/unreadable、隐藏/超深）、全量校验错误码与原子性、批量应用更新 sources/clip 引用并保留 source id/顺序/片段效果（一次 undo）、源素材不变、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-project-relink-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "image-project-history": {
       "what": ".desimage 多代备份历史：5 次保存轮换 .bak/history 3 份、backups/audit 计数与只读、指定恢复 confirm/旧版目标/.bak 保留/条目保留、损坏 invalid、未知 id、快照",
       "checks": [

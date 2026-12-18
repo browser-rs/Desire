@@ -585,6 +585,65 @@ nonisolated enum TimelineCore {
         var frameRate: Double = 0
         var isStill: Bool = false
         var addedAt: Date = Date()
+        /// 素材文件大小（v0.9.39 V-11）：旧工程缺键 nil；nil 时不编码保持旧输出。
+        var fileSizeBytes: Int64? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case path, displayName, duration, hasVideo
+            case width, height, displayWidth, displayHeight
+            case frameRate, isStill, addedAt, fileSizeBytes
+        }
+
+        init(path: String, displayName: String, duration: Double, hasVideo: Bool,
+             width: Double? = nil, height: Double? = nil,
+             displayWidth: Double? = nil, displayHeight: Double? = nil,
+             frameRate: Double = 0, isStill: Bool = false,
+             addedAt: Date = Date(), fileSizeBytes: Int64? = nil) {
+            self.path = path
+            self.displayName = displayName
+            self.duration = duration
+            self.hasVideo = hasVideo
+            self.width = width
+            self.height = height
+            self.displayWidth = displayWidth
+            self.displayHeight = displayHeight
+            self.frameRate = frameRate
+            self.isStill = isStill
+            self.addedAt = addedAt
+            self.fileSizeBytes = fileSizeBytes
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            path = try c.decode(String.self, forKey: .path)
+            displayName = try c.decode(String.self, forKey: .displayName)
+            duration = try c.decode(Double.self, forKey: .duration)
+            hasVideo = try c.decode(Bool.self, forKey: .hasVideo)
+            width = try c.decodeIfPresent(Double.self, forKey: .width)
+            height = try c.decodeIfPresent(Double.self, forKey: .height)
+            displayWidth = try c.decodeIfPresent(Double.self, forKey: .displayWidth)
+            displayHeight = try c.decodeIfPresent(Double.self, forKey: .displayHeight)
+            frameRate = try c.decodeIfPresent(Double.self, forKey: .frameRate) ?? 0
+            isStill = try c.decodeIfPresent(Bool.self, forKey: .isStill) ?? false
+            addedAt = try c.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
+            fileSizeBytes = try c.decodeIfPresent(Int64.self, forKey: .fileSizeBytes)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(path, forKey: .path)
+            try c.encode(displayName, forKey: .displayName)
+            try c.encode(duration, forKey: .duration)
+            try c.encode(hasVideo, forKey: .hasVideo)
+            try c.encodeIfPresent(width, forKey: .width)
+            try c.encodeIfPresent(height, forKey: .height)
+            try c.encodeIfPresent(displayWidth, forKey: .displayWidth)
+            try c.encodeIfPresent(displayHeight, forKey: .displayHeight)
+            try c.encode(frameRate, forKey: .frameRate)
+            try c.encode(isStill, forKey: .isStill)
+            try c.encode(addedAt, forKey: .addedAt)
+            try c.encodeIfPresent(fileSizeBytes, forKey: .fileSizeBytes)
+        }
     }
 
     struct Project: Codable, Equatable {

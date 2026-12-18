@@ -791,10 +791,10 @@ final class AutomationServer {
         ep("GET", "/skills/contracts", "Read-only skill contract diagnostics (undeclared placeholders, unknown declared tools, missing companion files, trigger conflicts, risk patterns); never returns skill bodies or writes", params: ["name?:string"], example: "…/skills/contracts")
         ep("POST", "/skills/candidates/adopt", "Adopt one candidate by id: draft → written as a new skill; patch → applied in place to the named skill with the previous version backed up under skill-backups/", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/skills/candidates/discard", "Dismiss one candidate by id", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
-        ep("GET", "/skills/versions", "Skill version history (v0.9.25 ②-1): snapshots newest first (kept latest 10), current flag", params: ["name:string"], example: "…/skills/versions?name=my-skill")
-        ep("GET", "/skills/versions/diff", "Line diff between a saved skill version and the current SKILL.md", params: ["name:string", "id:string"], example: "…/skills/versions/diff?name=my-skill&id=20261215-010203-456.md")
-        ep("POST", "/skills/versions/restore", "Restore a skill version (backs up current first, reloads skills; directory skills touch SKILL.md only)", params: ["name:string", "id:string"], example: #"-d '{"name":"my-skill","id":"20261215-010203-456.md"}'"#)
-        ep("POST", "/skills/versions/snapshot", "Snapshot the current skill content now (history/E2E helper)", params: ["name:string"], example: #"-d '{"name":"my-skill"}'"#)
+        ep("GET", "/skills/versions", "Skill version history (v0.9.38 A-09): legacy .md and directory tree snapshots newest first (latest 10), kind/fileCount/current flags", params: ["name:string"], example: "…/skills/versions?name=my-skill")
+        ep("GET", "/skills/versions/diff", "SKILL.md line diff plus tree file changes (added/removed/changed) between a saved skill version and current", params: ["name:string", "id:string"], example: "…/skills/versions/diff?name=my-skill&id=20261215-010203-456.md")
+        ep("POST", "/skills/versions/restore", "Restore a skill version (backs up current first, reloads skills; tree versions replace the whole directory atomically, legacy .md writes SKILL.md only)", params: ["name:string", "id:string"], example: #"-d '{"name":"my-skill","id":"20261215-010203-456.md"}'"#)
+        ep("POST", "/skills/versions/snapshot", "Snapshot the current skill now (directory skill => full tree including companion files; single md => legacy snapshot)", params: ["name:string"], example: #"-d '{"name":"my-skill"}'"#)
         ep("POST", "/skills/import/preview", "Read-only skill package preview: path/size/link checks, proposed name, SkillContract diagnostics and risk summaries; writes nothing", params: ["path:string (zip/.skill/dir/.md)"], example: #"-d '{"path":"/tmp/example.skill"}'"#)
         ep("POST", "/skills/import/restore-last", "Restore the latest complete import backup for a skill atomically (backs up/replaces current target)", params: ["name:string"], example: #"-d '{"name":"my-skill"}'"#)
         ep("POST", "/skills/distill", "Distill a SKILL.md draft from the live conversation (one bypass model call); save=true writes it", params: ["save?:bool", "window?:string"], example: #"-d '{"save":true}'"#)
@@ -8284,7 +8284,7 @@ case ("GET", "/state"):
                 return try Self.json(Self.writeSkillFile(
                     path: Self.string(body, "path") ?? "", content: (body["content"] as? String) ?? ""))
             case ("POST", "/skills/file/delete"):
-                return try Self.json(["ok": SkillStore.removeSyncedFile(Self.string(body, "path") ?? "")])
+                return try Self.json(Self.deleteSkillFile(path: Self.string(body, "path") ?? ""))
             case ("GET", "/skills/versions"):
                 return try Self.json(Self.skillVersions(name: Self.string(query, "name") ?? ""))
             case ("GET", "/skills/versions/diff"):
@@ -14106,6 +14106,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_competitorhistory_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "skillhistory" {
+            // 技能版本历史夹具（v0.9.38 A-09）：固定 tree/legacy 文件变更展示，离屏直拍。
+            let size = NSSize(width: max(560, width ?? 700), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(SkillHistoryFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_skillhistory_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

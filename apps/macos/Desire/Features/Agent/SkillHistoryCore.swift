@@ -15,6 +15,12 @@ nonisolated enum SkillHistoryCore {
         case emptyContent = "skill content is empty"
         case skillNotFound = "skill not found"
         case writeFailed = "could not write skill file"
+        case unsafeEntry = "unsafe-entry"
+        case tooManyFiles = "too-many-files"
+        case tooLarge = "package-too-large"
+        case backupFailed = "backup-failed"
+        case restoreFailed = "restore-failed"
+        case verifyFailed = "verify-failed"
     }
 
     /// 文件系统安全的名字（保留中文/字母数字/._-；其余换 '-'；去首尾点/空白）。

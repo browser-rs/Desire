@@ -359,6 +359,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/VideoAnimationExportCore.swift
   apps/macos/Desire/Features/Settings/SiteSettingsOverviewCore.swift
   apps/macos/Desire/Features/Agent/SkillHistoryCore.swift
+  apps/macos/Desire/Features/Agent/SkillTreeHistoryCore.swift
   apps/macos/Desire/Features/Agent/TaskRunHistoryCore.swift
   apps/macos/Desire/Features/Browsing/PageEditLedgerCore.swift
   apps/macos/Desire/Features/Browsing/CrashRecoveryCore.swift

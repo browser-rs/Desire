@@ -693,6 +693,10 @@ curl -s -X POST $B/documents/pdf/preflight -d '{"path":"/tmp/report.pdf"}'
 ```bash
 # B-09 下载完整性基线核验（只读文件；无 hash 基线时可显式记录）
 curl -s -X POST $B/downloads/verify -d '{"id":"<uuid>","recordBaseline":false}'
+# A-09 技能整树历史：目录技能（含 companion 文件）每步快照、diff 含文件变更、恢复替换整目录
+curl -s "$B/skills/versions?name=my-skill"
+curl -s "$B/skills/versions/diff?name=my-skill&id=tree-…"
+curl -s -X POST $B/skills/versions/restore -d '{"name":"my-skill","id":"tree-…"}'
 ```
 
-**v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容。
+**v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容；A-09 目录技能使用 `tree-history`（manifest+files/，≤200 文件/4MB 单文件/16MB/10 版，恢复先备份当前树），旧 `.md` 历史保持可读且恢复只写 `SKILL.md`。

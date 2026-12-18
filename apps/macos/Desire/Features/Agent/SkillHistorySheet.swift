@@ -10,7 +10,7 @@ struct SkillHistorySheet: View {
     @State private var versions: [SkillHistoryStore.Version] = []
     @State private var currentID: String?
     @State private var selectedID: String?
-    @State private var diff: SkillHistoryCore.DiffResult?
+    @State private var diffOutcome: SkillHistoryStore.DiffOutcome?
     @State private var note: String?
     @State private var confirmRestore = false
 
@@ -48,7 +48,9 @@ struct SkillHistorySheet: View {
             Button(String(localized: "Restore"), role: .destructive) { restoreSelected() }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
-            Text(String(localized: "Replace the current skill with this version? The current content is saved as a snapshot first."))
+            Text(selectedVersion?.kind == .tree
+                 ? String(localized: "Replace the entire skill directory (including companion files) with this version? The current state is saved as a snapshot first.")
+                 : String(localized: "Replace the current skill with this version? The current content is saved as a snapshot first."))
         }
         .accessibilityIdentifier("skill.history.sheet")
     }
@@ -88,9 +90,15 @@ struct SkillHistorySheet: View {
                                         .foregroundStyle(.green)
                                 }
                             }
-                            Text(String(localized: "\(version.bytes) bytes"))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
+                            if version.kind == .tree {
+                                Text(String(localized: "\(version.fileCount) files · \(version.bytes) bytes"))
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text(String(localized: "\(version.bytes) bytes"))
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(7)
@@ -114,7 +122,7 @@ struct SkillHistorySheet: View {
                 if let selected = versions.first(where: { $0.id == selectedID }) {
                     Text(Self.format(selected.savedAt))
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    if let diff {
+                    if let diff = diffOutcome?.diff {
                         Text(String(localized: "+\(diff.added) -\(diff.removed)"))
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(.secondary)
@@ -134,7 +142,36 @@ struct SkillHistorySheet: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             Divider()
-            if let diff {
+            if let outcome = diffOutcome, !outcome.files.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(localized: "Files"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(outcome.files.enumerated()), id: \.offset) { _, change in
+                                HStack(spacing: 6) {
+                                    Text(change.kind.rawValue)
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(change.kind == .removed ? Color.red
+                                                         : (change.kind == .added ? Color.green : Color.orange))
+                                        .frame(width: 54, alignment: .leading)
+                                    Text(change.path)
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 120)
+                    .accessibilityIdentifier("skill.history.files")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                Divider()
+            }
+            if let diff = diffOutcome?.diff {
                 ScrollView([.vertical, .horizontal]) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
@@ -195,15 +232,13 @@ struct SkillHistorySheet: View {
         .padding(.vertical, 9)
     }
 
+    private var selectedVersion: SkillHistoryStore.Version? {
+        versions.first(where: { $0.id == selectedID })
+    }
+
     private func reload() {
         versions = history.versions(for: skillName)
-        if let current = history.currentContent(for: skillName) {
-            currentID = versions.first(where: {
-                (try? String(contentsOfFile: $0.path, encoding: .utf8)) == current
-            })?.id
-        } else {
-            currentID = nil
-        }
+        currentID = versions.first(where: { history.isCurrent($0) })?.id
         if selectedID == nil || !versions.contains(where: { $0.id == selectedID }) {
             selectedID = versions.first?.id
         }
@@ -211,8 +246,8 @@ struct SkillHistorySheet: View {
     }
 
     private func updateDiff() {
-        guard let selectedID else { diff = nil; return }
-        diff = history.diff(skillName: skillName, versionID: selectedID)?.diff
+        guard let selectedID else { diffOutcome = nil; return }
+        diffOutcome = history.diff(skillName: skillName, versionID: selectedID)
     }
 
     private func restoreSelected() {

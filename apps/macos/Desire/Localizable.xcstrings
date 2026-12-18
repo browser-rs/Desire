@@ -190561,6 +190561,52 @@
           }
         }
       }
+    },
+    "%lld files · %lld bytes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files · %lld bytes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个文件 · %lld 字节"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個檔案 · %lld 位元組"
+          }
+        }
+      }
+    },
+    "Replace the entire skill directory (including companion files) with this version? The current state is saved as a snapshot first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the entire skill directory (including companion files) with this version? The current state is saved as a snapshot first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用此版本替换整个技能目录（包括配套文件）？当前状态会先保存为快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用此版本取代整個技能目錄（包括配套檔案）？目前狀態會先儲存為快照。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -38589,6 +38589,84 @@ do {
             observation: .present(bytes: 10, sha256: digestA)) == .sizeOnly)
 }
 
+// ---------- 技能目录整树版本历史（v0.9.38 A-09） ----------
+
+do {
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    let uuid = UUID(uuidString: "12345678-1234-4234-8234-123456789ABC")!
+    let id = SkillTreeHistoryCore.versionID(date: date, uuid: uuid)
+    check("A-09 core：versionID 格式/校验/时间解析",
+          id.hasPrefix("tree-") && id.hasSuffix("12345678")
+            && SkillTreeHistoryCore.validateVersionID(id)
+            && SkillTreeHistoryCore.parseVersionDate(id) == date
+            && !SkillTreeHistoryCore.validateVersionID("20261218-000000-000.md")
+            && !SkillTreeHistoryCore.validateVersionID("tree-bad")
+            && !SkillTreeHistoryCore.validateVersionID("tree-20261218-000000-000-zzzzzzzz"))
+
+    check("A-09 core：路径安全校验",
+          SkillTreeHistoryCore.validateRelativePath("SKILL.md")
+            && SkillTreeHistoryCore.validateRelativePath("references/a.md")
+            && !SkillTreeHistoryCore.validateRelativePath("../x")
+            && !SkillTreeHistoryCore.validateRelativePath("/abs")
+            && !SkillTreeHistoryCore.validateRelativePath("a/../b")
+            && !SkillTreeHistoryCore.validateRelativePath("a//b")
+            && !SkillTreeHistoryCore.validateRelativePath("a\\b"))
+
+    let a = SkillTreeHistoryCore.FileEntry(
+        path: "SKILL.md", bytes: 3, sha256: SkillTreeHistoryCore.sha256Hex(Data("abc".utf8)))
+    let b = SkillTreeHistoryCore.FileEntry(
+        path: "notes.txt", bytes: 2, sha256: SkillTreeHistoryCore.sha256Hex(Data("hi".utf8)))
+    let hashAB = SkillTreeHistoryCore.contentHash(files: [b, a])
+    check("A-09 core：contentHash 与输入顺序无关且稳定",
+          hashAB == SkillTreeHistoryCore.contentHash(files: [a, b])
+            && hashAB.count == 64)
+
+    let validManifest = SkillTreeHistoryCore.Manifest(
+        schemaVersion: 1, skillName: "demo", savedAt: date,
+        files: [a], contentSHA256: SkillTreeHistoryCore.contentHash(files: [a]))
+    check("A-09 core：合法 manifest 校验通过",
+          SkillTreeHistoryCore.validateManifest(validManifest) == nil)
+    var badSchema = validManifest; badSchema.schemaVersion = 2
+    var badHash = validManifest; badHash.contentSHA256 = String(repeating: "0", count: 64)
+    var badPath = validManifest; badPath.files = [
+        .init(path: "../x", bytes: 1, sha256: String(repeating: "a", count: 64))
+    ]; badPath.contentSHA256 = SkillTreeHistoryCore.contentHash(files: badPath.files)
+    var dupFiles = validManifest; dupFiles.files = [a, a]
+    dupFiles.contentSHA256 = SkillTreeHistoryCore.contentHash(files: dupFiles.files)
+    let hugeEntry = SkillTreeHistoryCore.FileEntry(
+        path: "big.bin", bytes: SkillTreeHistoryCore.maxFileBytes + 1,
+        sha256: String(repeating: "a", count: 64))
+    var huge = validManifest; huge.files = [hugeEntry]
+    huge.contentSHA256 = SkillTreeHistoryCore.contentHash(files: huge.files)
+    check("A-09 core：manifest 拒绝错误 schema/哈希/路径/重复/超大",
+          SkillTreeHistoryCore.validateManifest(badSchema) == "unsupported-schema"
+            && SkillTreeHistoryCore.validateManifest(badHash) == "hash-mismatch"
+            && SkillTreeHistoryCore.validateManifest(badPath) == "unsafe-entry"
+            && SkillTreeHistoryCore.validateManifest(dupFiles) == "invalid-manifest"
+            && SkillTreeHistoryCore.validateManifest(huge) == "package-too-large")
+
+    let changed = SkillTreeHistoryCore.FileEntry(
+        path: "SKILL.md", bytes: 4, sha256: SkillTreeHistoryCore.sha256Hex(Data("abcd".utf8)))
+    let added = SkillTreeHistoryCore.FileEntry(
+        path: "new.txt", bytes: 1, sha256: SkillTreeHistoryCore.sha256Hex(Data("n".utf8)))
+    let changes = SkillTreeHistoryCore.diffFiles(previous: [a, b], current: [changed, added])
+    func change(_ path: String) -> SkillTreeHistoryCore.FileChange? {
+        changes.first(where: { $0.path == path })
+    }
+    check("A-09 core：diffFiles 分类 added/changed/removed",
+          changes.count == 3
+            && change("notes.txt")?.kind == .removed
+            && change("SKILL.md")?.kind == .changed
+            && change("SKILL.md")?.oldBytes == 3 && change("SKILL.md")?.newBytes == 4
+            && change("new.txt")?.kind == .added
+            && change("notes.txt")?.oldSHA256 == b.sha256)
+
+    let entries = (0..<12).map { (id: "v\($0)", date: date.addingTimeInterval(Double($0))) }
+    let pruned = SkillTreeHistoryCore.pruned(entries)
+    check("A-09 core：pruned 只淘汰最旧超过 10 的版本",
+          pruned.count == 2 && Set(pruned) == Set(["v0", "v1"]))
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -3711,6 +3711,18 @@
           "timeout": 180
         }
       ]
+    },
+    "skill-tree-history": {
+      "what": "技能目录整树版本：companion 变化 tree 快照、fileCount/current、文件级 diff、整目录恢复与恢复前快照、删除后快照、损坏 manifest 跳过、legacy 兼容",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/skill-tree-history-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

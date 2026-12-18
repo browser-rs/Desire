@@ -92,7 +92,7 @@ def main() -> int:
         ok("被淘汰的最旧版本不再在列表",
            first_id not in [v.get("id") for v in versions3], str([v.get("id") for v in versions3[:2]]))
 
-        # 目录技能：只版本化 SKILL.md，附属文件不进入历史、恢复不动附属文件
+        # 目录技能：v0.9.38 A-09 起整树快照（含 companion 文件），恢复替换整目录
         dw = call("POST", "/skills/file/write",
                   {"path": f"{dirname}/SKILL.md", "content": skill_content(dirname, 1)})
         nw = call("POST", "/skills/file/write",
@@ -100,16 +100,19 @@ def main() -> int:
         dw2 = call("POST", "/skills/file/write",
                    {"path": f"{dirname}/SKILL.md", "content": skill_content(dirname, 2)})
         dv = call("GET", f"/skills/versions?name={dirname}").get("versions") or []
-        ok("目录技能只对 SKILL.md 记版本（notes.txt 不计）",
-           dw.get("ok") and nw.get("ok") and dw2.get("ok") and len(dv) == 2, str(dv))
+        ok("目录技能整树版本包含 SKILL.md 与 companion 变化",
+           dw.get("ok") and nw.get("ok") and dw2.get("ok") and len(dv) == 3
+           and all(v.get("kind") == "tree" for v in dv)
+           and dv[0].get("fileCount") == 2 and dv[-1].get("fileCount") == 1, str(dv))
         old_id = dv[-1]["id"]
         rr = call("POST", "/skills/versions/restore", {"name": dirname, "id": old_id})
         dbody = call("GET", f"/skills/file?path={urllib.parse.quote(dirname + '/SKILL.md')}").get("content", "")
-        notes = call("GET", f"/skills/file?path={urllib.parse.quote(dirname + '/notes.txt')}").get("content", "")
-        ok("目录技能恢复只改 SKILL.md、附属文件保留",
-           rr.get("ok") is True and "body line 1" in dbody and notes == "companion-notes",
-           f"{rr} notes={notes}")
-        ok("中间版本 SKILL.md 未破坏", "body line 2" in dbody or "body line 1" in dbody)
+        notes_resp = call("GET", f"/skills/file?path={urllib.parse.quote(dirname + '/notes.txt')}")
+        ok("目录技能恢复旧树：SKILL.md 回旧版、旧版不存在的 companion 被移除",
+           rr.get("ok") is True and "body line 1" in dbody
+           and "no such file" in (notes_resp.get("error") or ""),
+           f"{rr} notes={notes_resp}")
+        ok("旧版 SKILL.md 内容正确", "body line 2" not in dbody)
 
         # 清理（技能与运行；历史保留在隔离实例）
         call("POST", "/skills/delete", {"name": name})

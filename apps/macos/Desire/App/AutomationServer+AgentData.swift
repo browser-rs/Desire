@@ -2507,16 +2507,15 @@ extension AutomationServer {
     static func skillVersions(name: String) -> [String: Any] {
         guard !name.isEmpty else { return ["error": "name required"] }
         let store = SkillHistoryStore.shared
-        let current = store.currentContent(for: name)
         var markedCurrent = false
         let rows: [[String: Any]] = store.versions(for: name).map { v in
-            let content = try? String(contentsOfFile: v.path, encoding: .utf8)
-            let isCurrent = !markedCurrent && current != nil && content == current
+            let isCurrent = !markedCurrent && store.isCurrent(v)
             if isCurrent { markedCurrent = true }
             return ["id": v.id, "name": name,
                     "savedAt": v.savedAt.timeIntervalSince1970,
                     "savedAtISO": ISO8601DateFormatter().string(from: v.savedAt),
                     "bytes": v.bytes, "sha256": v.sha256,
+                    "kind": v.kind.rawValue, "fileCount": v.fileCount,
                     "current": isCurrent]
         }
         return ["ok": true, "name": name, "versions": rows]
@@ -2534,6 +2533,9 @@ extension AutomationServer {
             return row
         }
         return ["ok": true, "name": name, "id": id,
+                "kind": result.version.kind.rawValue,
+                "fileCount": result.version.fileCount,
+                "files": result.files.map(\.bridgeJSON),
                 "added": result.diff.added, "removed": result.diff.removed,
                 "truncated": result.diff.truncated, "diff": lines]
     }
@@ -2541,22 +2543,42 @@ extension AutomationServer {
     static func skillVersionRestore(name: String, id: String) -> [String: Any] {
         switch SkillHistoryStore.shared.restore(skillName: name, versionID: id) {
         case .success(let version):
-            return ["ok": true, "name": name,
-                    "backedUp": true,
-                    "version": version.map { ["id": $0.id, "savedAt": $0.savedAt.timeIntervalSince1970] } ?? [:]]
+            var payload: [String: Any] = ["ok": true, "name": name, "backedUp": true]
+            if let version {
+                payload["kind"] = version.kind.rawValue
+                payload["version"] = [
+                    "id": version.id, "savedAt": version.savedAt.timeIntervalSince1970,
+                    "kind": version.kind.rawValue, "fileCount": version.fileCount,
+                    "bytes": version.bytes, "sha256": version.sha256,
+                ]
+            } else {
+                payload["version"] = [:]
+            }
+            return payload
         case .failure(let failure):
             return ["ok": false, "error": failure.rawValue]
         }
     }
 
     static func skillVersionSnapshot(name: String) -> [String: Any] {
-        guard let content = SkillHistoryStore.shared.currentContent(for: name) else {
-            return ["error": "skill not found"]
-        }
-        guard let version = SkillHistoryStore.shared.snapshot(skillName: name, content: content) else {
+        guard let version = SkillHistoryStore.shared.snapshotCurrent(skillName: name) else {
             return ["error": "snapshot failed"]
         }
-        return ["ok": true, "name": name, "id": version.id]
+        return ["ok": true, "name": name, "id": version.id,
+                "kind": version.kind.rawValue, "fileCount": version.fileCount,
+                "bytes": version.bytes, "sha256": version.sha256]
+    }
+
+    static func deleteSkillFile(path: String) -> [String: Any] {
+        guard SkillSync.isSafeRelativePath(path) else { return ["ok": false] }
+        // 删除前先保存当前树（若属于目录技能），删除并 reload 后再记删除后的树。
+        _ = SkillHistoryStore.shared.snapshotAfterPathMutation(relativePath: path)
+        let ok = SkillStore.removeSyncedFile(path)
+        SkillStore.shared.reload()
+        if ok {
+            _ = SkillHistoryStore.shared.snapshotAfterPathMutation(relativePath: path)
+        }
+        return ["ok": ok]
     }
 
     static func listSkills() throws -> [String: Any] {

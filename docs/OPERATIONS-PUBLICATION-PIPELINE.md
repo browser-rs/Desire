@@ -78,6 +78,13 @@ HTTP 2xx、创建对象返回ID、桥`ok=true`均不等于verified。新桥单�
 - `GET /promotion/publications`列本机尝试/状态/证据，原始正文不在列表桥回显；本地审阅UI使用冻结正文。
 - `POST /promotion/publication op=plan|reconcile|approve-fixture`；最后一项仅为hermetic-loopback测试。
 
+### 本机发布节奏护栏（v0.9.41 P-13）
+
+`GET/POST /promotion/cadence` 与账号管理行“Publishing Cadence…”提供账号级本机策略：滚动24小时/7天上限与最小间隔（分钟）。策略只存 `storage/promotion.cadence.local.json`（accountID/整数/时间，不进同步域、不含正文或密钥），未配置时零行为变化；只限制本机创建审阅与真实审批提交，不冒充平台配额、不自动发布、不改平台请求。
+- 计数状态：`submitting`、`pendingModeration`、`outcomeUnknown`、`verified`；`needsApproval/rejected/invalidated` 不计数。`approveAndSubmit` 进入 `.submitting` 同一事务写 `submittedAt`；旧 journal 无此字段回退 `updatedAt/createdAt`，未来时间归一到 `now`。
+- `create` 在同内容复用/未决检查后、journal 上限前重读判定；被拦返回 `code` 与 `cadence` 预览，不 append/persist。`approveAndSubmit` 在锁内重读、`approvalError`/快照校验通过后再次判定；被拦置 `invalidated` + code、落盘、零页面打开、零POST；策略未配置时行为同旧版。
+- 配置损坏 fail-closed 为 `cadence-config-unreadable`，需显式 `reset-config confirm=true`（或覆盖写入合法策略）恢复；预览/桥不返回正文。`PromotionPublicationSheet` 展示节奏摘要并在不允许时禁用创建/审批；账号管理行提供 `PromotionCadenceSheet` 配置与清除。
+
 ## 7. 测试设计
 
 Core覆盖hash字段边界、分类/长度、审阅过期/倒退时钟、已用审批、重启协调、错误作者/正文/分类/私信/首帖、缺字段兼容和未来状态fail-closed。

@@ -19,6 +19,7 @@ nonisolated struct PromotionPublicationAttempt: Codable, Equatable, Identifiable
     let createdAt: Date
     var state: State
     var updatedAt: Date
+    var submittedAt: Date?
     var code: String?
     var approvedUntil: Date?
     var ledger: SideEffectLedgerEntry?
@@ -29,7 +30,7 @@ nonisolated struct PromotionPublicationAttempt: Codable, Equatable, Identifiable
 
     private enum CodingKeys: String, CodingKey {
         case id, accountID, postID, origin, username, title, body, categoryID, bindingHash, contentHash
-        case createdAt, state, updatedAt, code, approvedUntil, ledger, remotePostID, remoteTopicID, verifiedURL, jobID
+        case createdAt, state, updatedAt, submittedAt, code, approvedUntil, ledger, remotePostID, remoteTopicID, verifiedURL, jobID
     }
 
     init(id: UUID = UUID(), accountID: UUID, postID: UUID, origin: String, username: String,
@@ -39,6 +40,7 @@ nonisolated struct PromotionPublicationAttempt: Codable, Equatable, Identifiable
         self.origin = origin; self.username = username; self.title = title; self.body = body
         self.categoryID = categoryID; self.bindingHash = bindingHash; self.contentHash = contentHash
         self.createdAt = createdAt; self.updatedAt = createdAt; self.state = .needsApproval
+        self.submittedAt = nil
     }
 
     init(from decoder: Decoder) throws {
@@ -56,6 +58,7 @@ nonisolated struct PromotionPublicationAttempt: Codable, Equatable, Identifiable
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         state = State(rawValue: try c.decode(String.self, forKey: .state)) ?? .outcomeUnknown
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        submittedAt = try c.decodeIfPresent(Date.self, forKey: .submittedAt)
         code = try c.decodeIfPresent(String.self, forKey: .code)
         approvedUntil = try c.decodeIfPresent(Date.self, forKey: .approvedUntil)
         ledger = try c.decodeIfPresent(SideEffectLedgerEntry.self, forKey: .ledger)
@@ -63,5 +66,30 @@ nonisolated struct PromotionPublicationAttempt: Codable, Equatable, Identifiable
         remoteTopicID = try c.decodeIfPresent(Int.self, forKey: .remoteTopicID)
         verifiedURL = try c.decodeIfPresent(String.self, forKey: .verifiedURL)
         jobID = try c.decodeIfPresent(UUID.self, forKey: .jobID)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(accountID, forKey: .accountID)
+        try c.encode(postID, forKey: .postID)
+        try c.encode(origin, forKey: .origin)
+        try c.encode(username, forKey: .username)
+        try c.encode(title, forKey: .title)
+        try c.encode(body, forKey: .body)
+        try c.encode(categoryID, forKey: .categoryID)
+        try c.encode(bindingHash, forKey: .bindingHash)
+        try c.encode(contentHash, forKey: .contentHash)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(state, forKey: .state)
+        try c.encode(updatedAt, forKey: .updatedAt)
+        try c.encodeIfPresent(submittedAt, forKey: .submittedAt)
+        try c.encodeIfPresent(code, forKey: .code)
+        try c.encodeIfPresent(approvedUntil, forKey: .approvedUntil)
+        try c.encodeIfPresent(ledger, forKey: .ledger)
+        try c.encodeIfPresent(remotePostID, forKey: .remotePostID)
+        try c.encodeIfPresent(remoteTopicID, forKey: .remoteTopicID)
+        try c.encodeIfPresent(verifiedURL, forKey: .verifiedURL)
+        try c.encodeIfPresent(jobID, forKey: .jobID)
     }
 }

@@ -32727,6 +32727,185 @@ func testPromotionPublication() {
     }
 }
 testPromotionPublication()
+
+// ---------- 运营发布节奏护栏 Core（v0.9.41 P-13）----------
+func testPromotionCadenceCore() {
+    let core = PromotionCadenceCore.self
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let accountA = UUID(uuidString: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA")!
+    let accountB = UUID(uuidString: "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB")!
+
+    let validMin = core.Policy(maxPer24Hours: 1, maxPer7Days: 1, minIntervalMinutes: 0)
+    let validMax = core.Policy(maxPer24Hours: 50, maxPer7Days: 200, minIntervalMinutes: 1440)
+    check("cadence: validate accepts range boundaries",
+          core.validate(validMin) == nil && core.validate(validMax) == nil)
+    check("cadence: validate rejects max24 out of range",
+          core.validate(.init(maxPer24Hours: 0, maxPer7Days: 1, minIntervalMinutes: 0)) == "max-per-24-out-of-range"
+            && core.validate(.init(maxPer24Hours: 51, maxPer7Days: 200, minIntervalMinutes: 0)) == "max-per-24-out-of-range")
+    check("cadence: validate rejects max7 out of range",
+          core.validate(.init(maxPer24Hours: 1, maxPer7Days: 0, minIntervalMinutes: 0)) == "max-per-7-out-of-range"
+            && core.validate(.init(maxPer24Hours: 1, maxPer7Days: 201, minIntervalMinutes: 0)) == "max-per-7-out-of-range")
+    check("cadence: validate rejects weekly below daily",
+          core.validate(.init(maxPer24Hours: 5, maxPer7Days: 4, minIntervalMinutes: 0)) == "max-per-7-below-max-24")
+    check("cadence: validate rejects interval out of range",
+          core.validate(.init(maxPer24Hours: 5, maxPer7Days: 20, minIntervalMinutes: -1)) == "min-interval-out-of-range"
+            && core.validate(.init(maxPer24Hours: 5, maxPer7Days: 20, minIntervalMinutes: 1441)) == "min-interval-out-of-range")
+
+    check("cadence: counted states are conservative publish states only",
+          core.isCountedState("submitting") && core.isCountedState("pendingModeration")
+            && core.isCountedState("outcomeUnknown") && core.isCountedState("verified")
+            && !core.isCountedState("needsApproval") && !core.isCountedState("rejected")
+            && !core.isCountedState("invalidated"))
+    check("cadence: verified is case-insensitive", core.isCountedState("VERIFIED"))
+
+    func fact(_ state: String = "verified", id: UUID = accountA,
+              submitted: Date? = nil, created: Date = now, updated: Date? = nil) -> PromotionCadenceCore.AttemptFact {
+        .init(accountID: id, state: state, submittedAt: submitted, createdAt: created, updatedAt: updated)
+    }
+    let explicit = fact(submitted: now.addingTimeInterval(-120), created: now.addingTimeInterval(-3600),
+                        updated: now.addingTimeInterval(-100))
+    check("cadence: explicit submittedAt wins over row timestamps",
+          core.effectiveSubmittedAt(explicit, now: now) == now.addingTimeInterval(-120))
+    let legacyUpdated = fact(submitted: nil, created: now.addingTimeInterval(-3600),
+                             updated: now.addingTimeInterval(-600))
+    check("cadence: legacy attempt falls back to updatedAt",
+          core.effectiveSubmittedAt(legacyUpdated, now: now) == now.addingTimeInterval(-600))
+    let legacyCreated = fact(submitted: nil, created: now.addingTimeInterval(-3600), updated: nil)
+    check("cadence: legacy attempt falls back to createdAt",
+          core.effectiveSubmittedAt(legacyCreated, now: now) == now.addingTimeInterval(-3600))
+    let future = fact(submitted: now.addingTimeInterval(900))
+    check("cadence: future timestamp clamps to now",
+          core.effectiveSubmittedAt(future, now: now) == now)
+    let notPublic = fact("rejected", submitted: now.addingTimeInterval(-10))
+    check("cadence: non-public states do not consume quota",
+          core.effectiveSubmittedAt(notPublic, now: now) == nil)
+    check("cadence: legacy missing state does not count",
+          core.effectiveSubmittedAt(fact("needsApproval", submitted: now), now: now) == nil)
+
+    let noPolicy = core.evaluate(policy: nil, facts: [], accountID: accountA, now: now)
+    check("cadence: unconfigured policy allows and reports zero usage",
+          noPolicy.allowed && noPolicy.blockedBy.isEmpty && noPolicy.used24h == 0 && noPolicy.used7d == 0
+            && noPolicy.remaining24h == nil && noPolicy.remaining7d == nil && noPolicy.nextAllowedAt == nil)
+
+    let policy = core.Policy(maxPer24Hours: 5, maxPer7Days: 20, minIntervalMinutes: 30)
+    let empty = core.evaluate(policy: policy, facts: [], accountID: accountA, now: now)
+    check("cadence: empty history reports full remaining quota",
+          empty.allowed && empty.used24h == 0 && empty.used7d == 0
+            && empty.remaining24h == 5 && empty.remaining7d == 20 && empty.nextAllowedAt == nil)
+
+    let edgeOlder = fact(submitted: now.addingTimeInterval(-core.dayWindow))
+    let edgeInside = fact(submitted: now.addingTimeInterval(-core.dayWindow + 1))
+    let dayEdge = core.evaluate(policy: policy, facts: [edgeOlder, edgeInside], accountID: accountA, now: now)
+    check("cadence: rolling 24h window is right-open at cutoff",
+          dayEdge.used24h == 1 && dayEdge.used7d == 2 && dayEdge.allowed)
+    let weekOlder = fact(submitted: now.addingTimeInterval(-core.weekWindow))
+    let weekInside = fact(submitted: now.addingTimeInterval(-core.weekWindow + 1))
+    let weekEdge = core.evaluate(policy: policy, facts: [weekOlder, weekInside], accountID: accountA, now: now)
+    check("cadence: rolling 7d window is right-open at cutoff",
+          weekEdge.used24h == 0 && weekEdge.used7d == 1 && weekEdge.allowed)
+
+    let otherAccount = fact(id: accountB, submitted: now.addingTimeInterval(-10))
+    let isolated = core.evaluate(policy: policy, facts: [otherAccount], accountID: accountA, now: now)
+    check("cadence: accounts are isolated", isolated.used24h == 0 && isolated.used7d == 0 && isolated.allowed)
+
+    let mixedStates = [
+        fact("needsApproval", submitted: now.addingTimeInterval(-5)),
+        fact("rejected", submitted: now.addingTimeInterval(-4)),
+        fact("invalidated", submitted: now.addingTimeInterval(-3)),
+        fact("pendingModeration", submitted: now.addingTimeInterval(-2)),
+        fact("outcomeUnknown", submitted: now.addingTimeInterval(-1)),
+    ]
+    let mixed = core.evaluate(policy: core.Policy(maxPer24Hours: 5, maxPer7Days: 20, minIntervalMinutes: 0),
+                              facts: mixedStates, accountID: accountA, now: now)
+    check("cadence: only public states count", mixed.used24h == 2 && mixed.used7d == 2 && mixed.allowed)
+
+    let twoPolicy = core.Policy(maxPer24Hours: 2, maxPer7Days: 20, minIntervalMinutes: 0)
+    let twoEvents = [fact(submitted: now.addingTimeInterval(-7200)),
+                     fact(submitted: now.addingTimeInterval(-3600))]
+    let dailyAtLimit = core.evaluate(policy: twoPolicy, facts: twoEvents, accountID: accountA, now: now)
+    check("cadence: daily limit blocks at exact cap with zero remaining",
+          !dailyAtLimit.allowed && dailyAtLimit.blockedBy == ["cadence-daily-limit"]
+            && dailyAtLimit.used24h == 2 && dailyAtLimit.remaining24h == 0
+            && dailyAtLimit.nextAllowedAt == now.addingTimeInterval(-7200 + core.dayWindow))
+    let threeEvents = twoEvents + [fact(submitted: now.addingTimeInterval(-1800))]
+    let dailyOver = core.evaluate(policy: twoPolicy, facts: threeEvents, accountID: accountA, now: now)
+    check("cadence: daily next release uses oldest excess event index",
+          dailyOver.used24h == 3 && dailyOver.remaining24h == 0
+            && dailyOver.nextAllowedAt == now.addingTimeInterval(-3600 + core.dayWindow))
+
+    let weekPolicy = core.Policy(maxPer24Hours: 1, maxPer7Days: 2, minIntervalMinutes: 0)
+    let oldWeekEvents = [fact(submitted: now.addingTimeInterval(-5 * 86400)),
+                         fact(submitted: now.addingTimeInterval(-2 * 86400))]
+    let weekly = core.evaluate(policy: weekPolicy, facts: oldWeekEvents, accountID: accountA, now: now)
+    check("cadence: weekly limit blocks independently of 24h count",
+          !weekly.allowed && weekly.blockedBy == ["cadence-weekly-limit"] && weekly.used24h == 0 && weekly.used7d == 2
+            && weekly.remaining7d == 0
+            && weekly.nextAllowedAt == now.addingTimeInterval(-5 * 86400 + core.weekWindow))
+    let weeklyOver = core.evaluate(policy: weekPolicy, facts: oldWeekEvents + [fact(submitted: now.addingTimeInterval(-86400))],
+                                   accountID: accountA, now: now)
+    check("cadence: weekly next release uses oldest excess event index",
+          weeklyOver.nextAllowedAt == now.addingTimeInterval(-2 * 86400 + core.weekWindow))
+
+    let intervalPolicy = core.Policy(maxPer24Hours: 5, maxPer7Days: 20, minIntervalMinutes: 30)
+    let recent = fact(submitted: now.addingTimeInterval(-600))
+    let interval = core.evaluate(policy: intervalPolicy, facts: [recent], accountID: accountA, now: now)
+    check("cadence: minimum interval blocks before elapsed",
+          !interval.allowed && interval.blockedBy == ["cadence-interval"] && interval.used24h == 1
+            && interval.remaining24h == 4 && interval.nextAllowedAt == now.addingTimeInterval(-600 + 1800))
+    let exactInterval = core.evaluate(policy: intervalPolicy, facts: [fact(submitted: now.addingTimeInterval(-1800))],
+                                      accountID: accountA, now: now)
+    check("cadence: interval boundary at exact elapsed is allowed",
+          exactInterval.allowed && exactInterval.blockedBy.isEmpty && exactInterval.nextAllowedAt == nil)
+    let futureInterval = core.evaluate(policy: intervalPolicy, facts: [future], accountID: accountA, now: now)
+    check("cadence: future timestamp is counted at now and blocks full interval",
+          !futureInterval.allowed && futureInterval.used24h == 1
+            && futureInterval.nextAllowedAt == now.addingTimeInterval(1800))
+
+    let multiEvents = [
+        fact(submitted: now.addingTimeInterval(-86340)),
+        fact(submitted: now.addingTimeInterval(-1800)),
+        fact(submitted: now.addingTimeInterval(-1200)),
+        fact(submitted: now.addingTimeInterval(-900)),
+        fact(submitted: now.addingTimeInterval(-300)),
+    ]
+    let multi = core.evaluate(policy: intervalPolicy, facts: multiEvents, accountID: accountA, now: now)
+    check("cadence: multiple violations keep stable order",
+          multi.blockedBy == ["cadence-daily-limit", "cadence-interval"] && multi.used24h == 5
+            && multi.used7d == 5 && multi.remaining24h == 0)
+    check("cadence: next allowed is the latest release across violations",
+          multi.nextAllowedAt == now.addingTimeInterval(1800 - 300))
+
+    let futureEvent = fact(submitted: now.addingTimeInterval(120),
+                           created: now.addingTimeInterval(-100))
+    let unconfiguredUsage = core.evaluate(policy: nil, facts: [futureEvent], accountID: accountA, now: now)
+    check("cadence: unconfigured policy still reports usage but never blocks",
+          unconfiguredUsage.allowed && unconfiguredUsage.used24h == 1 && unconfiguredUsage.used7d == 1
+            && unconfiguredUsage.lastSubmittedAt == now && unconfiguredUsage.nextAllowedAt == nil)
+
+    var attempt = PromotionPublicationAttempt(
+        accountID: accountA, postID: UUID(), origin: "https://forum.example", username: "alpha",
+        title: "T", body: "B", categoryID: 1, bindingHash: "bh", contentHash: "ch", createdAt: now)
+    attempt.state = .submitting
+    attempt.submittedAt = now
+    let encoded = (try? JSONEncoder().encode(attempt)).flatMap {
+        try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+    }
+    check("cadence: submittedAt is encoded for new attempts", encoded?["submittedAt"] != nil)
+    let roundtrip = (try? JSONEncoder().encode(attempt)).flatMap {
+        try? JSONDecoder().decode(PromotionPublicationAttempt.self, from: $0)
+    }
+    check("cadence: attempt submittedAt roundtrips", roundtrip?.submittedAt == now)
+    if var oldJSON = encoded {
+        oldJSON.removeValue(forKey: "submittedAt")
+        let old = (try? JSONSerialization.data(withJSONObject: oldJSON)).flatMap {
+            try? JSONDecoder().decode(PromotionPublicationAttempt.self, from: $0)
+        }
+        check("cadence: legacy journal without submittedAt decodes", old != nil && old?.submittedAt == nil)
+    } else {
+        check("cadence: legacy journal without submittedAt decodes", false)
+    }
+}
+testPromotionCadenceCore()
 // ---------- WorkflowInputsCore 类型化参数（v0.9.30 ③-1）----------
 
 func testWorkflowInputTypedCore() {

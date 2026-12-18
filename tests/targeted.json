@@ -3333,6 +3333,18 @@
         }
       ]
     },
+    "promotion-cadence": {
+      "what": "运营发布节奏护栏（P-13）：本机策略 CRUD、滚动 24h/7d/间隔、创建/审批双闸门与零 POST、损坏配置 fail-closed/reset、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-cadence-e2e.py"
+          ],
+          "timeout": 360
+        }
+      ]
+    },
     "promotion-agent": {
       "what": "E98真实Agent轮次：账号准备、审阅状态、只读回执核对、拒绝自批/改绑与解绑失效（后台）",
       "checks": [

@@ -5,6 +5,7 @@ struct PromotionManagedAccountRow: View {
     struct Actions {
         let edit: () -> Void
         let session: () -> Void
+        let cadence: () -> Void
         let verify: () -> Void
         let toggleActive: () -> Void
         let unbind: () -> Void
@@ -59,6 +60,8 @@ struct PromotionManagedAccountRow: View {
             }
             HStack {
                 Button("Account Browser Session", action: actions.session)
+                Button(String(localized: "Publishing Cadence…"), action: actions.cadence)
+                    .accessibilityIdentifier("promotion.cadence.open")
                 Button("Check Account Identity", action: actions.verify)
                     .disabled(!account.isActive || binding == nil || !containerAvailable || checking)
                 Button(historyCount > 0 ? String(format: String(localized: "Identity History (%lld)"), historyCount) : String(localized: "Show Identity History"),

@@ -554,12 +554,17 @@ curl -s -X POST $B/whiteboard/export -d '{"format":"board","dir":"/tmp/out"}'
 
 ### 运营发布审阅与回执（OPS-2）
 
-`GET /promotion/publications`：本机不可变发布尝试，含state/publicationVerified/contentHash/ledgerStatus及对象ID；ok不是公开成功。
+`GET /promotion/publications`：本机不可变发布尝试，含state/publicationVerified/contentHash/ledgerStatus及对象ID；ok不是公开成功。新尝试含可选submittedAt（Unix秒/submittedAtISO）；旧journal无该字段可正常解码。
 
 `POST /promotion/publication`：
 - `op=plan, postID, accountID, categoryID`：仅Discourse新主题，生成五分钟内有效的冻结审阅，不发请求；
 - `op=reconcile, attemptID, candidatePostID?`：只读核对unknown/审核中对象，不重发；
 - `op=approve-fixture, attemptID, reviewedHash`：只允许封闭实例和loopback目标，供全自动测试。真实动作只能通过本地审阅UI批准，不是模型工具或通用远程审批接口。
+- 若被本机发布节奏护栏拦截，失败响应额外含`code`（`cadence-*`）与`cadence`预览（同GET预览结构）；审批前策略变严时尝试置`invalidated`、写盘、零页面打开、零POST；创建被拦不追加尝试、不落盘。
+
+`GET /promotion/cadence?accountID=<uuid>`：运营发布节奏护栏本地预览（v0.9.41 P-13）。返回`{ok,accountID,configured,configUnreadable,allowed,code?,policy?:{maxPer24Hours,maxPer7Days,minIntervalMinutes,updatedAt?},usage:{used24h,used7d,remaining24h?,remaining7d?,lastSubmittedAt?,lastSubmittedAtISO?,nextAllowedAt?,nextAllowedAtISO?,nextAllowedInSeconds?,blockedBy:[...]}}`。滚动窗口按`(now-24h,now]`与`(now-7d,now]`；仅`submitting/pendingModeration/outcomeUnknown/verified`计数，未知/审核中保守占用；旧尝试无`submittedAt`回退`updatedAt/createdAt`；未来时间归一到`now`。`blockedBy`稳定顺序：`cadence-daily-limit`→`cadence-weekly-limit`→`cadence-interval`；`cadence-config-unreadable`为损坏配置 fail-closed。缺失accountID返回`account-id-required`，未知账号`account-not-found`。不返回帖子正文/标题或平台信息；只是本机护栏，不是平台限流。
+
+`POST /promotion/cadence`：`{action:"set"|"clear"|"reset-config", accountID?, maxPer24Hours?, maxPer7Days?, minIntervalMinutes?, confirm?}`。`set`范围：24h 1–50、7d 1–200且≥24h、间隔0–1440分钟；成功返回预览+`ok:true`并写本地文件`storage/promotion.cadence.local.json`（不进同步域）；`clear`移除本账号策略；`reset-config`必须`confirm:true`，用于重写损坏配置为空。所有失败统一`{ok:false,code,error:"Error: <code>",message}`；错误码：`invalid-input`、`account-id-required`、`account-not-found`、`invalid-cadence-policy`（附`reason`）、`confirm-required`、`write-failed`、`cadence-config-unreadable`、`cadence-daily-limit`、`cadence-weekly-limit`、`cadence-interval`。策略文件损坏时除`reset-config`（及显式`set`修复）外所有发布入口 fail-closed。
 
 详见`OPERATIONS-PUBLICATION-PIPELINE.md`；状态verified要求独立帖子回读和匿名主题可见性，不接受手工published标记作为证据。
 

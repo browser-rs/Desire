@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1253,6 +1253,8 @@ final class AutomationServer {
         ep("POST", "/promotion/campaign/asset", "Add a LOCAL image file to a campaign asset directory: copies, generates channel variants, writes manifest (with .bak) and appends assets without replacing old paths; no remote fetch", params: ["campaignID:uuid", "sourcePath:string", "sourceKind?:manual|context-menu|agent-tool", "sourceURL?:string", "pageURL?:string", "pageTitle?:string", "licenseNote?:string", "channelSlugs?:[string]"], example: #"-d '{"campaignID":"<uuid>","sourcePath":"/tmp/image.png","channelSlugs":["x"]}'"#)
         ep("GET", "/promotion/publications", "Durable local publication attempts, receipt status and side-effect ledger; manual published flags are not evidence", example: "…/promotion/publications")
         ep("POST", "/promotion/publication", "Create an immutable Discourse topic review or reconcile by read-only GET. approve-fixture is restricted to hermetic loopback; real approval is local UI only", params: ["op:plan|reconcile|approve-fixture", "postID?:uuid", "accountID?:uuid", "categoryID?:int", "attemptID?:uuid", "reviewedHash?:string", "candidatePostID?:int"], example: #"-d '{"op":"plan","postID":"<uuid>","accountID":"<uuid>","categoryID":1}'"#)
+        ep("GET", "/promotion/cadence", "Local per-account publishing cadence guard (v0.9.41 P-13): rolling 24h/7d counts, remaining quota, blockedBy and nextAllowedAt; never a platform rate limit and never includes post text", params: ["accountID:uuid"], example: "…/promotion/cadence?accountID=<uuid>")
+        ep("POST", "/promotion/cadence", "Set/clear a local per-account publishing cadence policy or reset an unreadable cadence config (reset requires confirm=true); never publishes or syncs", params: ["action:set|clear|reset-config", "accountID?:uuid", "maxPer24Hours?:int 1-50", "maxPer7Days?:int 1-200 (>= maxPer24Hours)", "minIntervalMinutes?:int 0-1440", "confirm?:bool (reset-config)"], example: #"-d '{"action":"set","accountID":"<uuid>","maxPer24Hours":5,"maxPer7Days":20,"minIntervalMinutes":30}'"#)
         ep("POST", "/promotion/accounts/manage", "Manage operations account records by exact UUID; list, create/edit, pause/resume, unbind or remove; cookies are retained", params: ["op:list|save|active|unbind|remove", "id?:uuid", "domain?:media|promotion|ecommerce", "platform?:string", "handle?:string", "url?:string", "note?:string", "revision?:Unix seconds", "active?:bool", "query?:string", "includeInactive?:bool"], example: #"-d '{"op":"list"}'"#)
         ep("GET", "/promotion/accounts/sessions", "Device-local account bindings; configured is not identity-verified; never returns cookies or passwords", example: "…/promotion/accounts/sessions")
         ep("POST", "/promotion/accounts/session", "Bind a dedicated account browser container, open its same-origin login/composer page, verify its visible identity (Discourse also checks session user ID), or unbind without deleting cookies", params: ["accountID:uuid", "op:bind|open|verify|unbind|setup", "action?:status|save|open|verify (setup)", "expectedBindingHash?:string", "expectedAccountRevision?:Unix seconds", "composerURL?:https URL", "identitySelector?:CSS", "identityAttribute?:string", "expectedIdentity?:string", "url?:same-origin URL"], example: #"-d '{"accountID":"<uuid>","op":"open"}'"#)
@@ -2679,6 +2681,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionPublicationState())
             case ("POST", "/promotion/publication"):
                 return try Self.json(await Self.promotionPublicationAction(body))
+            case ("GET", "/promotion/cadence"):
+                return try Self.json(Self.promotionCadenceState(query))
+            case ("POST", "/promotion/cadence"):
+                return try Self.json(Self.promotionCadenceAction(body))
             case ("POST", "/promotion/accounts/manage"):
                 return try Self.json(Self.promotionAccountManage(body))
             case ("GET", "/promotion/accounts/sessions"):
@@ -14189,6 +14195,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_campaignassets_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "promotioncadence" {
+            // 运营发布节奏护栏（v0.9.41 P-13）：固定策略/用量在 init 备好，离屏直拍。
+            let size = NSSize(width: max(620, width ?? 720), height: max(420, height ?? 560))
+            let host = NSHostingView(
+                rootView: AnyView(PromotionCadenceFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_promotioncadence_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

@@ -27,6 +27,15 @@
   宿主转标签时短暂吃掉页面探针的 null 上报，避免虚增“已拦截弹窗”。诊断手法：
   `/execute` 读 `window.opener` + 页面 outerHTML（空文档 + URL 有值 = 弹窗被转标签
   的典型现场）。
+- **运营发布节奏护栏是本地策略，不是平台限流（2026-12-19 v0.9.41 P-13）**：
+  `PromotionCadenceCore/Store/Service` 按 accountID 本机保存 24h/7d/最小间隔（独立
+  `storage/promotion.cadence.local.json`，不进同步域、不含正文/密钥）；窗口按滚动时间
+  `(now-window, now]`，仅 `submitting/pendingModeration/outcomeUnknown/verified` 计数，
+  旧 attempt 无 `submittedAt` 回退 `updatedAt/createdAt`，`attempt` 在进入 `.submitting`
+  同一事务写 `submittedAt`；`create` 与 `approveAndSubmit` 双闸门重读最新 attempts，
+  approve 被拦置 `invalidated` 且零页面/POST；未配置策略零行为变化；损坏配置 fail-closed
+  `cadence-config-unreadable`，需 `reset-config confirm=true`（或显式合法 set）恢复；UI/桥
+  只展示本地 preview/用量，不冒充平台配额、不自动发布、不改平台请求。
 - **Web App 窗口用系统原生标题栏，别自绘浏览器式工具条（2026-12-19 用户实测反馈）**：
   `WindowGroup(id: "webapp")` 不要再挂 `.windowStyle(.hiddenTitleBar)` + 自绘
   chrome——系统红绿灯仍占着标题栏那一条，自绘工具条会落在它下面，叠成

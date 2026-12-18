@@ -199862,6 +199862,1087 @@
           }
         }
       }
+    },
+    "Account ID is required.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account ID is required."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供账号 ID。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要提供帳號 ID。"
+          }
+        }
+      }
+    },
+    "Account not found.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account not found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到该账号。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到該帳號。"
+          }
+        }
+      }
+    },
+    "Allowed state": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed state"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允許狀態"
+          }
+        }
+      }
+    },
+    "Blocked state": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked state"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阻止状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "封鎖狀態"
+          }
+        }
+      }
+    },
+    "Cadence config unreadable — reset required": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadence config unreadable — reset required"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取发布节奏配置 — 需要重置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取發布節奏設定 — 需要重設"
+          }
+        }
+      }
+    },
+    "Cadence configuration unreadable": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadence configuration unreadable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布节奏配置无法读取"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布節奏設定無法讀取"
+          }
+        }
+      }
+    },
+    "Cadence limit cleared.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadence limit cleared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除发布节奏限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除發布節奏限制。"
+          }
+        }
+      }
+    },
+    "Cadence limit saved.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadence limit saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存发布节奏限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存發布節奏限制。"
+          }
+        }
+      }
+    },
+    "Cadence: %lld/%lld in 24h · %lld/%lld in 7d": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadence: %lld/%lld in 24h · %lld/%lld in 7d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布节奏：24 小时内 %lld/%lld · 7 天内 %lld/%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布節奏：24 小時內 %lld/%lld · 7 天內 %lld/%lld"
+          }
+        }
+      }
+    },
+    "Clear Limit": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除限制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除限制"
+          }
+        }
+      }
+    },
+    "Could not clear cadence limit.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not clear cadence limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法清除发布节奏限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法清除發布節奏限制。"
+          }
+        }
+      }
+    },
+    "Could not reset cadence configuration.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not reset cadence configuration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法重置发布节奏配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重設發布節奏設定。"
+          }
+        }
+      }
+    },
+    "Could not save cadence limit.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save cadence limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存发布节奏限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存發布節奏限制。"
+          }
+        }
+      }
+    },
+    "Could not save the cadence policy.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the cadence policy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存节奏策略。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存節奏策略。"
+          }
+        }
+      }
+    },
+    "Daily publishing limit reached in the past 24 hours.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily publishing limit reached in the past 24 hours."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过去 24 小时已达到每日发布上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去 24 小時已達到每日發布上限。"
+          }
+        }
+      }
+    },
+    "Enter whole numbers for cadence limits.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter whole numbers for cadence limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入整数形式的节奏限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入整數形式的節奏限制。"
+          }
+        }
+      }
+    },
+    "Invalid cadence input.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid cadence input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的节奏输入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效的節奏輸入。"
+          }
+        }
+      }
+    },
+    "Invalid cadence policy.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid cadence policy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的节奏策略。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效的節奏策略。"
+          }
+        }
+      }
+    },
+    "Last submitted": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last submitted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次提交"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次提交"
+          }
+        }
+      }
+    },
+    "Limit publishing rhythm": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit publishing rhythm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限制发布节奏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限制發布節奏"
+          }
+        }
+      }
+    },
+    "Local guard only — not a platform rate limit. It does not change platform limits or publish posts.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local guard only — not a platform rate limit. It does not change platform limits or publish posts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅本地护栏 — 不是平台限流。它不会更改平台限制或发布帖子。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅本機護欄 — 不是平台限流。它不會變更平台限制或發布貼文。"
+          }
+        }
+      }
+    },
+    "Local policy only. Does not publish posts or change platform limits.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local policy only. Does not publish posts or change platform limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅本机策略。不会发布帖子或更改平台限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅本機策略。不會發布貼文或變更平台限制。"
+          }
+        }
+      }
+    },
+    "Max in past 24 hours": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max in past 24 hours"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过去 24 小时上限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去 24 小時上限"
+          }
+        }
+      }
+    },
+    "Max in past 7 days": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max in past 7 days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过去 7 天上限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去 7 天上限"
+          }
+        }
+      }
+    },
+    "Max per 24 hours must be 1–50.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max per 24 hours must be 1–50."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 24 小时上限必须在 1–50 之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 24 小時上限必須在 1–50 之間。"
+          }
+        }
+      }
+    },
+    "Max per 7 days must be 1–200.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max per 7 days must be 1–200."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 7 天上限必须在 1–200 之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 7 天上限必須在 1–200 之間。"
+          }
+        }
+      }
+    },
+    "Minimum interval (minutes)": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum interval (minutes)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小间隔（分钟）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小間隔（分鐘）"
+          }
+        }
+      }
+    },
+    "Minimum interval between publications has not elapsed.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum interval between publications has not elapsed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两次发布之间的最小间隔尚未结束。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩次發布之間的最小間隔尚未結束。"
+          }
+        }
+      }
+    },
+    "Minimum interval must be 0–1440 minutes.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum interval must be 0–1440 minutes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小间隔必须在 0–1440 分钟之间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小間隔必須在 0–1440 分鐘之間。"
+          }
+        }
+      }
+    },
+    "Next allowed": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next allowed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次可发布"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次可發布"
+          }
+        }
+      }
+    },
+    "Next allowed %@": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next allowed %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次可发布 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次可發布 %@"
+          }
+        }
+      }
+    },
+    "No cadence limit · Used %lld in 24h · %lld in 7d": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cadence limit · Used %lld in 24h · %lld in 7d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未设置节奏限制 · 24 小时内已用 %lld · 7 天内已用 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未設定節奏限制 · 24 小時內已用 %lld · 7 天內已用 %lld"
+          }
+        }
+      }
+    },
+    "No local cadence limit configured.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No local cadence limit configured."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置本机发布节奏限制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未設定本機發布節奏限制。"
+          }
+        }
+      }
+    },
+    "Policy %lld/24h · %lld/7d · %lld min interval": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Policy %lld/24h · %lld/7d · %lld min interval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "策略 %lld/24h · %lld/7d · 最小间隔 %lld 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "策略 %lld/24h · %lld/7d · 最小間隔 %lld 分鐘"
+          }
+        }
+      }
+    },
+    "Publishing Cadence": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publishing Cadence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布节奏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布節奏"
+          }
+        }
+      }
+    },
+    "Publishing Cadence · Local preview": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publishing Cadence · Local preview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布节奏 · 本地预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布節奏 · 本機預覽"
+          }
+        }
+      }
+    },
+    "Publishing Cadence…": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publishing Cadence…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布节奏…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布節奏…"
+          }
+        }
+      }
+    },
+    "Reset Cadence Configuration": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Cadence Configuration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置节奏配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設節奏設定"
+          }
+        }
+      }
+    },
+    "Reset cadence configuration?": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset cadence configuration?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置发布节奏配置？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設發布節奏設定？"
+          }
+        }
+      }
+    },
+    "Reset completed.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset completed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置完成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設完成。"
+          }
+        }
+      }
+    },
+    "The 7-day limit must be at least the 24-hour limit.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 7-day limit must be at least the 24-hour limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天上限不得低于 24 小时上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天上限不得低於 24 小時上限。"
+          }
+        }
+      }
+    },
+    "The cadence configuration is unreadable. Reset it to continue.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cadence configuration is unreadable. Reset it to continue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布节奏配置无法读取。请重置后继续。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布節奏設定無法讀取。請重設後繼續。"
+          }
+        }
+      }
+    },
+    "The local cadence guard allows this submission now.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local cadence guard allows this submission now."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机发布节奏护栏当前允许此次提交。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機發布節奏護欄目前允許此次提交。"
+          }
+        }
+      }
+    },
+    "This clears the unreadable local cadence policy for every account. It does not change accounts, sessions or published posts.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This clears the unreadable local cadence policy for every account. It does not change accounts, sessions or published posts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会清除所有账号无法读取的本机发布节奏策略。它不会更改账号、会话或已发布的帖子。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這會清除所有帳號無法讀取的本機發布節奏策略。它不會變更帳號、工作階段或已發布的貼文。"
+          }
+        }
+      }
+    },
+    "Used %lld / %lld in 24h · %lld / %lld in 7d": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used %lld / %lld in 24h · %lld / %lld in 7d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 小时内已用 %lld / %lld · 7 天内已用 %lld / %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 小時內已用 %lld / %lld · 7 天內已用 %lld / %lld"
+          }
+        }
+      }
+    },
+    "Used %lld in 24h · %lld in 7d": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used %lld in 24h · %lld in 7d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 小时内已用 %lld · 7 天内已用 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 小時內已用 %lld · 7 天內已用 %lld"
+          }
+        }
+      }
+    },
+    "Weekly publishing limit reached in the past 7 days.": {
+      "comment": "Publishing cadence (v0.9.41 P-13)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly publishing limit reached in the past 7 days."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过去 7 天已达到每周发布上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去 7 天已達到每週發布上限。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -8,6 +8,7 @@ final class PromotionPublicationStore: ObservableObject {
     @Published private(set) var attempts: [PromotionPublicationAttempt] = []
     @Published private(set) var isWorking = false
     @Published private(set) var lastError: String?
+    @Published private(set) var lastCadenceBlock: [String: Any]?
     private var journalUnavailable = false
     private let journal: PromotionPublicationJournal
     private static var journalURL: URL {
@@ -58,6 +59,7 @@ final class PromotionPublicationStore: ObservableObject {
                 throw PromotionPublicationJournal.Failure.unlocked
             }
             lastError = nil
+            lastCadenceBlock = nil
             return true
         } catch {
             journalUnavailable = true
@@ -90,22 +92,30 @@ final class PromotionPublicationStore: ObservableObject {
         let hash = PromotionPublicationCore.contentHash(accountID: accountID, postID: postID,
             origin: origin, username: account.handle, title: post.title, body: post.body,
             categoryID: categoryID, bindingHash: bindingHash)
+        var expireReviewAt: Int?
         if let previousIndex = attempts.lastIndex(where: { $0.accountID == accountID && $0.postID == postID && $0.contentHash == hash }) {
             let previous = attempts[previousIndex]
             if previous.state == .needsApproval,
                PromotionPublicationCore.approvalError(previous, reviewedHash: hash) == nil { return previous }
             if [.verified, .submitting, .outcomeUnknown, .pendingModeration].contains(previous.state) { return previous }
             // Explicitly creating a new review can refresh an expired/rejected
-            // plan, but never reuses its approval or call ID.
-            if previous.state == .needsApproval {
-                attempts[previousIndex].state = .invalidated
-                attempts[previousIndex].code = "review-expired"
-            }
+            // plan, but never reuses its approval or call ID. Apply the
+            // invalidation only after every new gate passes (no partial write).
+            if previous.state == .needsApproval { expireReviewAt = previousIndex }
         }
         guard !attempts.contains(where: {
             $0.postID == postID && $0.accountID == accountID && [.submitting, .outcomeUnknown, .pendingModeration].contains($0.state)
         }) else { fail("unresolved-publication-exists"); return nil }
+        if let blocked = PromotionCadenceService.block(accountID: accountID) {
+            lastError = "Error: \(blocked.code)"
+            lastCadenceBlock = blocked.payload
+            return nil
+        }
         guard attempts.count < PromotionPublicationCore.maxAttempts else { fail("publication-journal-full"); return nil }
+        if let index = expireReviewAt {
+            attempts[index].state = .invalidated
+            attempts[index].code = "review-expired"
+        }
         let attempt = PromotionPublicationAttempt(accountID: accountID, postID: postID, origin: origin,
             username: account.handle, title: post.title, body: post.body, categoryID: categoryID,
             bindingHash: bindingHash, contentHash: hash)
@@ -140,6 +150,10 @@ final class PromotionPublicationStore: ObservableObject {
             a.state = .invalidated; a.code = "review-snapshot-changed"; a.updatedAt = Date()
             attempts[index] = a; _ = await persist(); fail("review-snapshot-changed"); return
         }
+        if let blocked = PromotionCadenceService.block(accountID: a.accountID) {
+            await invalidateForCadence(index: index, a, blocked: blocked)
+            return
+        }
         guard let manager = TabSessionCoordinator.shared.activeTabManager,
               let tab = PromotionAccountSessionStore.shared.open(accountID: a.accountID, url: a.origin + "/") else {
             fail("account-session-unavailable"); return
@@ -153,8 +167,13 @@ final class PromotionPublicationStore: ObservableObject {
             a.state = .invalidated; a.code = "review-snapshot-changed-or-expired"
             attempts[index] = a; _ = await persist(); fail(a.code!); return
         }
-        a.approvedUntil = Date().addingTimeInterval(PromotionPublicationCore.approvalSeconds)
-        a.state = .submitting; a.updatedAt = Date()
+        if let blocked = PromotionCadenceService.block(accountID: a.accountID) {
+            await invalidateForCadence(index: index, a, blocked: blocked)
+            return
+        }
+        let startedAt = Date()
+        a.approvedUntil = startedAt.addingTimeInterval(PromotionPublicationCore.approvalSeconds)
+        a.state = .submitting; a.updatedAt = startedAt; a.submittedAt = startedAt
         a.ledger = SideEffectLedgerCore.started(callID: a.id.uuidString,
             tool: "discourse-topic-publication", args: a.contentHash)
         a.jobID = JobStore.shared.start(title: String(localized: "Discourse publication"), kind: .publish,
@@ -196,6 +215,19 @@ final class PromotionPublicationStore: ObservableObject {
         }
         reflectVerifiedPost(a)
         finishJob(a)
+    }
+
+    /// 审批前节奏策略变严/配额耗尽：置 invalidated 并落盘，零页面打开、零 POST。
+    private func invalidateForCadence(index: Int, _ attempt: PromotionPublicationAttempt,
+                                      blocked: (code: String, payload: [String: Any])) async {
+        var a = attempt
+        a.state = .invalidated
+        a.code = blocked.code
+        a.updatedAt = Date()
+        attempts[index] = a
+        _ = await persist()
+        lastCadenceBlock = blocked.payload
+        lastError = "Error: \(blocked.code)"
     }
 
     /// Read-only reconciliation. Never repeats POST, even when the original

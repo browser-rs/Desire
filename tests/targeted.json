@@ -3831,6 +3831,18 @@
           "timeout": 240
         }
       ]
+    },
+    "resident-queue-order": {
+      "what": "待跑队列手动排序（v0.9.39 W-11）：simulate 条目 top/up/down/bottom、priority 0..N-1、非法方向/不存在、claim/running 拒绝、重启顺序持久化与离屏快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-queue-order-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

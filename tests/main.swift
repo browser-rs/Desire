@@ -39323,6 +39323,78 @@ do {
             && DPPAdapterHistoryCore.Reason.preRestore.rawValue == "pre-restore")
 }
 
+
+// ---------- W-11 待跑队列手动排序（v0.9.39） ----------
+
+do {
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let a = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let b = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
+    let c = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+    let items = [
+        ResidentQueueOrderCore.Item(id: c, priority: 2, enqueuedAt: base.addingTimeInterval(2)),
+        ResidentQueueOrderCore.Item(id: a, priority: 0, enqueuedAt: base.addingTimeInterval(1)),
+        ResidentQueueOrderCore.Item(id: b, priority: 1, enqueuedAt: base.addingTimeInterval(1)),
+    ]
+    let ordered = ResidentQueueOrderCore.ordered(items)
+    check("W-11 core：ordered 按 priority/enqueuedAt/id 排序",
+          ordered.map(\.id) == [a, b, c])
+    let samePriority = [
+        ResidentQueueOrderCore.Item(id: c, priority: 0, enqueuedAt: base.addingTimeInterval(2)),
+        ResidentQueueOrderCore.Item(id: a, priority: 0, enqueuedAt: base.addingTimeInterval(1)),
+        ResidentQueueOrderCore.Item(id: b, priority: 0, enqueuedAt: base.addingTimeInterval(2)),
+    ]
+    check("W-11 core：同 priority 按 enqueuedAt 再按 id",
+          ResidentQueueOrderCore.ordered(samePriority).map(\.id) == [a, b, c])
+    func ids(_ r: Result<[UUID: Int], ResidentQueueOrderCore.MoveError>) -> [UUID] {
+        guard case .success(let map) = r else { return [] }
+        return map.sorted { $0.value < $1.value }.map(\.key)
+    }
+    let top = ResidentQueueOrderCore.moved(items, id: c, direction: .top)
+    let topMap = try? top.get()
+    check("W-11 core：top 把末位置顶且 priority 连续 0..N-1",
+          ids(top) == [c, a, b] && topMap?[a] == 1 && topMap?[b] == 2 && topMap?[c] == 0)
+    check("W-11 core：bottom 把首位置底",
+          ids(ResidentQueueOrderCore.moved(items, id: a, direction: .bottom)) == [b, c, a])
+    check("W-11 core：up 把中间项上移",
+          ids(ResidentQueueOrderCore.moved(items, id: b, direction: .up)) == [b, a, c])
+    check("W-11 core：up 首个 no-op / bottom 末位 no-op",
+          ids(ResidentQueueOrderCore.moved(items, id: a, direction: .up)) == [a, b, c]
+            && ids(ResidentQueueOrderCore.moved(items, id: c, direction: .bottom)) == [a, b, c])
+    check("W-11 core：down 把中间项下移",
+          ids(ResidentQueueOrderCore.moved(items, id: b, direction: .down)) == [a, c, b])
+    check("W-11 core：不存在条目 → entry-not-found",
+          { if case .failure(let e) = ResidentQueueOrderCore.moved(items, id: UUID(), direction: .up) { return e == .entryNotFound }; return false }())
+    check("W-11 core：denied 映射返回 entry-running / claim-active",
+          { if case .failure(let e) = ResidentQueueOrderCore.moved(items, id: b, direction: .up, denied: [b: .entryRunning]) { return e == .entryRunning }; return false }()
+            && { if case .failure(let e) = ResidentQueueOrderCore.moved(items, id: b, direction: .up, denied: [b: .claimActive]) { return e == .claimActive }; return false }())
+
+    let missingID = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
+    let waiters = [
+        ResidentQueueOrderCore.WaiterKey(id: UUID(), queueID: nil, seq: 0),
+        ResidentQueueOrderCore.WaiterKey(id: UUID(), queueID: c, seq: 1),
+        ResidentQueueOrderCore.WaiterKey(id: UUID(), queueID: a, seq: 2),
+        ResidentQueueOrderCore.WaiterKey(id: UUID(), queueID: missingID, seq: 3),
+        ResidentQueueOrderCore.WaiterKey(id: UUID(), queueID: c, seq: 4),
+    ]
+    let wake = ResidentQueueOrderCore.wakeOrder(waiters, entries: items)
+    check("W-11 core：wakeOrder 已删条目最前、队列按 order、同位置按 seq、无 queueID 最后",
+          wake.map(\.seq) == [3, 2, 1, 4, 0])
+    let emptyWake = ResidentQueueOrderCore.wakeOrder([], entries: items)
+    check("W-11 core：空等待者安全", emptyWake.isEmpty)
+    let reverseItems = [
+        ResidentQueueOrderCore.Item(id: a, priority: 5, enqueuedAt: base),
+        ResidentQueueOrderCore.Item(id: b, priority: 1, enqueuedAt: base),
+        ResidentQueueOrderCore.Item(id: c, priority: 3, enqueuedAt: base),
+    ]
+    let wake2 = ResidentQueueOrderCore.wakeOrder([
+        .init(id: UUID(), queueID: a, seq: 0),
+        .init(id: UUID(), queueID: c, seq: 1),
+        .init(id: UUID(), queueID: b, seq: 2),
+    ], entries: reverseItems)
+    check("W-11 core：wakeOrder 按 priority 而非等待者注册顺序", wake2.map(\.seq) == [2, 1, 0])
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

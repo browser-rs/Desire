@@ -19,6 +19,25 @@ extension AutomationServer {
         return ["ok": true, "paused": ResidentQueueStore.shared.isPaused]
     }
 
+    static func residentQueueReorder(_ body: [String: Any]) -> [String: Any] {
+        guard let rawID = string(body, "id"), let id = UUID(uuidString: rawID),
+              let rawDirection = string(body, "direction"),
+              let direction = ResidentQueueOrderCore.MoveDirection(rawValue: rawDirection.lowercased()) else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let store = ResidentQueueStore.shared
+        switch store.reorder(id: id, direction: direction) {
+        case .success:
+            var out = residentQueuePayload()
+            out["id"] = id.uuidString
+            out["direction"] = direction.rawValue
+            return out
+        case .failure(let error):
+            return ["ok": false, "code": error.rawValue,
+                    "error": "Error: \(error.rawValue)"]
+        }
+    }
+
     static func residentQueueCancel(_ body: [String: Any]) -> [String: Any] {
         guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
             return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]

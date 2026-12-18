@@ -163,6 +163,37 @@ final class ResidentQueueStore: ObservableObject {
         FileManager.default.fileExists(atPath: claimURL(id).path)
     }
 
+    /// 手动重排（v0.9.39 W-11）：仅无 claim/非 running 条目可移动；重写当前顺序
+    /// 的连续 priority（0..N-1），持久化并保持精确可见顺序。
+    func reorder(id: UUID, direction: ResidentQueueOrderCore.MoveDirection) -> Result<Void, ResidentQueueOrderCore.MoveError> {
+        guard entries.contains(where: { $0.id == id }) else {
+            return .failure(.entryNotFound)
+        }
+        let claim = self.claim(for: id)
+        let decision = ResidentQueueControlCore.cancelDecision(
+            claim: claim, now: Date(), bootID: ResidentJobStore.shared.bootID)
+        var denied: [UUID: ResidentQueueOrderCore.MoveError] = [:]
+        if case .denied(let code) = decision {
+            denied[id] = code == "entry-running" ? .entryRunning : .claimActive
+        }
+        let items = entries.map {
+            ResidentQueueOrderCore.Item(id: $0.id, priority: $0.priority,
+                                       enqueuedAt: $0.enqueuedAt)
+        }
+        switch ResidentQueueOrderCore.moved(items, id: id, direction: direction, denied: denied) {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let priorities):
+            entries = entries.map { entry in
+                var updated = entry
+                if let priority = priorities[entry.id] { updated.priority = priority }
+                return updated
+            }
+            persist()
+            return .success(())
+        }
+    }
+
     /// 队列顺序：priority 小优先，同优先级按入队时间（与 `ResidentQueueCore` 一致）。
     func ordered() -> [Entry] {
         entries.sorted {

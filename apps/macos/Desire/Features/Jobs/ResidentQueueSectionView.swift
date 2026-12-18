@@ -8,6 +8,7 @@ struct ResidentQueueRowsView: View {
     var onCancel: ((UUID) -> Void)? = nil
     var onClear: (() -> Void)? = nil
     var onTogglePause: ((Bool) -> Void)? = nil
+    var onReorder: ((UUID, ResidentQueueOrderCore.MoveDirection) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -88,6 +89,23 @@ struct ResidentQueueRowsView: View {
                 Text(stale && state != "running" ? String(localized: "stale") : state)
                     .font(.system(size: 9, design: .monospaced))
                     .foregroundStyle(stale ? Color.orange : Color.secondary)
+            }
+            if let onReorder, let id, cancellable {
+                Menu {
+                    Button(String(localized: "Move to Top")) { onReorder(id, .top) }
+                    Button(String(localized: "Move Up")) { onReorder(id, .up) }
+                    Button(String(localized: "Move Down")) { onReorder(id, .down) }
+                    Button(String(localized: "Move to Bottom")) { onReorder(id, .bottom) }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(String(localized: "Reorder queued run"))
+                .accessibilityIdentifier("jobs.queue.reorder.\(id.uuidString)")
             }
             if let onCancel, let id {
                 Button(String(localized: "Cancel")) { onCancel(id) }

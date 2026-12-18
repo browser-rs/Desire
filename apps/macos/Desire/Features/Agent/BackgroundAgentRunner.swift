@@ -114,10 +114,22 @@ final class BackgroundAgentRunner: ObservableObject {
         let paused = ResidentQueueStore.shared.isPaused
         let enabled = isEnabled
         let capacity = max(1, maxConcurrent)
+        let queueEntries = ResidentQueueStore.shared.entries.map {
+            ResidentQueueOrderCore.Item(id: $0.id, priority: $0.priority,
+                                       enqueuedAt: $0.enqueuedAt)
+        }
+        let waiterByID = Dictionary(uniqueKeysWithValues: waiters.map { ($0.id, $0) })
+        let sortedKeys = ResidentQueueOrderCore.wakeOrder(
+            waiters.enumerated().map { index, waiter in
+                ResidentQueueOrderCore.WaiterKey(id: waiter.id,
+                                                queueID: waiter.queueID,
+                                                seq: index)
+            }, entries: queueEntries)
         var remaining: [QueueWaiter] = []
         var resume: [(CheckedContinuation<Bool, Never>, Bool)] = []
         var resumeStartCount = 0
-        for waiter in waiters {
+        for key in sortedKeys {
+            guard let waiter = waiterByID[key.id] else { continue }
             if let queueID = waiter.queueID,
                !ResidentQueueStore.shared.entries.contains(where: { $0.id == queueID }) {
                 resume.append((waiter.continuation, false))

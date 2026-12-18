@@ -235,6 +235,7 @@ SOURCES=(
   apps/macos/Desire/Features/Jobs/ResidentQueueCore.swift
   apps/macos/Desire/Features/Jobs/ResidentQueueTakeoverCore.swift
   apps/macos/Desire/Features/Jobs/ResidentQueueControlCore.swift
+  apps/macos/Desire/Features/Jobs/ResidentQueueOrderCore.swift
   apps/macos/Desire/Features/Promotion/Playbook.swift
   apps/macos/Desire/Features/Promotion/PlaybookTemplate.swift
   apps/macos/Desire/Features/Jobs/JobAdapter.swift

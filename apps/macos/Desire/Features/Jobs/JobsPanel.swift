@@ -146,6 +146,14 @@ struct JobsPanel: View {
                     onTogglePause: { paused in
                         queueStore.setPaused(paused)
                         queueNote = nil
+                    },
+                    onReorder: { id, direction in
+                        switch queueStore.reorder(id: id, direction: direction) {
+                        case .success:
+                            queueNote = nil
+                        case .failure(let error):
+                            queueNote = error.rawValue
+                        }
                     })
                 if let queueNote {
                     Text(queueNote)

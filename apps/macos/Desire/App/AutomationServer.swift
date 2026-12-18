@@ -455,6 +455,7 @@ final class AutomationServer {
         ep("GET", "/resident/queue", "Waiting queue rows (ordered, state/claim/stale, no prompt text) + capacity", example: "…/resident/queue")
         ep("POST", "/resident/queue/cancel", "Cancel one waiting queue entry when unclaimed or stale; running entries and active foreign claims are rejected", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/resident/queue/pause", "Pause/resume starting queued resident runs (v0.9.38 W-10); paused entries stay queued, running jobs continue, resumed queue wakes waiters", params: ["paused:bool"], example: #"-d '{"paused":true}'"#)
+        ep("POST", "/resident/queue/reorder", "Move a queued resident entry to top/up/down/bottom (v0.9.39 W-11); only unclaimed non-running entries can move; priorities are rewritten to the visible order and waiters wake by queue order", params: ["id:uuid", "direction:top|up|down|bottom"], example: #"-d '{"id":"<uuid>","direction":"top"}'"#)
         ep("GET", "/resident/away-summary", "What ran while you were away: running/needs approval/completed/failed + dead letters; titles and tool digests only", example: "…/resident/away-summary")
         ep("POST", "/resident/queue/debug", "DEBUG/closed-instance queue takeover evidence: status/writeClaim/claim/markRunning/complete/release with ownerPID/bootID/state/ageSeconds (no prompt text in response)", params: ["action:string", "id?:uuid", "ownerPID?:int", "bootID?:string", "state?:queued|claimed|running|done|expired", "ageSeconds?:number"], example: #"-d '{"action":"claim","id":"<uuid>"}'"#)
         ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
@@ -467,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -6835,6 +6836,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.residentQueueCancel(body))
             case ("POST", "/resident/queue/pause"):
                 return try Self.json(Self.residentQueuePause(body))
+            case ("POST", "/resident/queue/reorder"):
+                return try Self.json(Self.residentQueueReorder(body))
             #if DEBUG
             case ("POST", "/resident/queue/debug"):
                 return try Self.json(Self.residentQueueDebug(body))
@@ -11677,6 +11680,32 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if name == "residentqueueorder" {
+            // 待跑队列手动排序（v0.9.39 W-11）：固定排序菜单夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 640), height: max(250, height ?? 340))
+            let host = NSHostingView(
+                rootView: AnyView(ResidentQueueOrderFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_residentqueueorder_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "dppadapterhistory" {
             // DPP 适配包版本历史（v0.9.39 F-10）：固定 3 条快照夹具在 init 备好，离屏直拍。
             let size = NSSize(width: max(600, width ?? 640), height: max(430, height ?? 480))

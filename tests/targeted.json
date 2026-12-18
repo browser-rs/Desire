@@ -3951,6 +3951,18 @@
           "timeout": 240
         }
       ]
+    },
+    "image-preset-pack": {
+      "what": "ImagePro 统一预设迁移包（v0.9.40 I-11）：四类导出/回读/哨兵隔离、sections/overwrite、preview 只读冲突与无效/重复/规范化、prepare rename/skip/replace、confirm/pack-changed/schema/1MB、持久化与文档不变、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-preset-pack-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

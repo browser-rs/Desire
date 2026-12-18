@@ -46,6 +46,7 @@ struct ImageEditorView: View {
     @State private var showCanvasSize = false
     @State private var showBatchEXIFSheet = false
     @State private var showProjectAuditSheet = false
+    @State private var showPresetLibrary = false
     @State private var exportReportContext: ImageExportReportContext?
     @State private var showImageSize = false
     @State private var sizeWidth = ""
@@ -148,6 +149,9 @@ struct ImageEditorView: View {
             ImageProjectAuditSheet(
                 initialPath: session.projectURL?.path ?? session.fileURL?.path ?? "",
                 onClose: { showProjectAuditSheet = false })
+        }
+        .sheet(isPresented: $showPresetLibrary) {
+            ImagePresetLibrarySheet()
         }
         .sheet(isPresented: $showCanvasSize) {
             sizeSheet(title: String(localized: "Canvas Size")) {
@@ -415,6 +419,8 @@ struct ImageEditorView: View {
                 Button(String(localized: "Batch EXIF / Privacy…")) { showBatchEXIFSheet = true }
                 Button(String(localized: "Project Health…")) { showProjectAuditSheet = true }
                     .accessibilityIdentifier("image.project.health")
+                Button(String(localized: "Preset Library…")) { showPresetLibrary = true }
+                    .accessibilityIdentifier("image.presetLibrary")
                 Button(String(localized: "Save Project…")) { saveProjectFromPanel() }
                 Button(String(localized: "Open Project…")) { openProjectFromPanel() }
                 Toggle(String(localized: "Show Grid"), isOn: $session.showGrid)

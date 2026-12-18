@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -590,6 +590,9 @@ final class AutomationServer {
         ep("POST", "/image/project/backups/delete", "Delete one .desimage history backup entry (v0.9.39 I-10; requires confirm=true; never touches current project or .bak)", params: ["path:string", "backupID:string", "confirm:true"], example: #"-d '{"path":"/tmp/demo.desimage","backupID":"backup-…","confirm":true}'"#)
         ep("POST", "/image/project/backups/clear-invalid", "Remove only invalid .desimage history entries (v0.9.39 I-10; requires confirm=true; valid versions and current project/.bak stay)", params: ["path:string", "confirm:true"], example: #"-d '{"path":"/tmp/demo.desimage","confirm":true}'"#)
         ep("POST", "/image/project/backups/export", "Save a valid .desimage history version as a new project copy (v0.9.39 I-10; read-only on current project/.bak/history; output-exists unless overwrite=true)", params: ["path:string", "backupID:string", "output:string", "overwrite?:bool (default false)"], example: #"-d '{"path":"/tmp/demo.desimage","backupID":"backup-…","output":"/tmp/copy.desimage"}'"#)
+        ep("POST", "/image/presets/export", "Export ImagePro adjust/export/text/brush presets as a unified desire-image-presets/1 JSON pack (v0.9.40 I-11); values only, no images/layers/document content; rejects existing output unless overwrite=true", params: ["path:string", "sections?:[adjust|export|text|brush]", "overwrite?:bool (default false)"], example: #"-d '{\"path\":\"/tmp/presets.json\"}'"#)
+        ep("POST", "/image/presets/import/preview", "Read-only validation/conflict preview for an ImagePro preset pack (v0.9.40 I-11): normalized/valid/invalid items and rename/skip/replace conflict outcomes; never writes stores", params: ["path:string", "conflictPolicy?:rename|skip|replace"], example: #"-d '{\"path\":\"/tmp/presets.json\",\"conflictPolicy\":\"rename\"}'"#)
+        ep("POST", "/image/presets/import/apply", "Apply a validated ImagePro preset pack to the four preset stores (v0.9.40 I-11): invalid items skipped, replace requires confirm=true and preserves existing IDs, optional expectedSHA256 prevents changed packs; document/layers untouched", params: ["path:string", "conflictPolicy?:rename|skip|replace", "confirm?:bool", "expectedSHA256?:string"], example: #"-d '{\"path\":\"/tmp/presets.json\",\"conflictPolicy\":\"rename\"}'"#)
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
         ep("GET", "/videopro/transcribe/pack", "Speech language pack status (installed/supported/unsupported) for a language (v0.8.95)", params: ["language?:string"], example: "…/videopro/transcribe/pack?language=zh-CN")
@@ -1554,6 +1557,12 @@ case ("GET", "/state"):
                     return try Self.json(["ok": false, "code": error.code,
                                           "error": error.message])
                 }
+            case ("POST", "/image/presets/export"):
+                return try Self.json(Self.imagePresetsExportPayload(body))
+            case ("POST", "/image/presets/import/preview"):
+                return try Self.json(Self.imagePresetsPreviewPayload(body))
+            case ("POST", "/image/presets/import/apply"):
+                return try Self.json(Self.imagePresetsApplyPayload(body))
             case ("POST", "/image/edit"):
                 // ImagePro 命令 API（UI/Agent/桥共用）。坐标 = 图片像素。
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
@@ -14669,6 +14678,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_imageprojecthistorymanage_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imagepresetpack" {
+            // ImagePro 预设迁移包（v0.9.40 I-11）：固定预览/冲突/无效夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(680, width ?? 760), height: max(520, height ?? 640))
+            let host = NSHostingView(
+                rootView: AnyView(ImagePresetPackFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imagepresetpack_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

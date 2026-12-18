@@ -41,4 +41,9 @@ final class ImageTextPresetStore: ObservableObject {
     func delete(name: String) {
         presets.removeAll { $0.name.lowercased() == name.lowercased() }
     }
+
+    /// 统一迁移包导入：全量校验/计划完成后一次赋值（一次持久化）。
+    func applyImported(_ next: [ImageTextPreset]) {
+        presets = next
+    }
 }

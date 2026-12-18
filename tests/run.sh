@@ -177,6 +177,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageEditorPasteCore.swift
   apps/macos/Desire/Features/ImagePro/ImageTextPreset.swift
   apps/macos/Desire/Features/ImagePro/ImageTextPresetCore.swift
+  apps/macos/Desire/Features/ImagePro/ImagePresetPackCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DesireProtocol.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPEventCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapter.swift

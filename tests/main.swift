@@ -40690,6 +40690,250 @@ func testVideoLUTHealthCore() {
 }
 testVideoLUTHealthCore()
 
+
+// ---------- ImagePro 统一预设迁移包（v0.9.40 I-11） ----------
+
+func testImagePresetPackCore() {
+    var params = ImageAdjustParams()
+    params.brightness = 9
+    params.contrast = 0.01
+    var textEntry = ImagePresetPackCore.TextEntry(name: "Caption")
+    textEntry.fontSize = 9999
+    textEntry.colorHex = "#fff"
+    var brushSettings = ImageBrushSettings()
+    brushSettings.size = 999
+    let sections = ImagePresetPackCore.Sections(
+        adjust: [ImagePresetPackCore.AdjustEntry(
+            name: " Warm ", params: params,
+            filterRaw: ImageFilterPreset.none.rawValue.uppercased())],
+        export: [ImagePresetPackCore.ExportEntry(
+            name: "Web", format: "PNG", quality: 2.5, scale: 0.01,
+            profile: "sRGB", bitDepth: 8, dpi: -5, outputSharpen: 3)],
+        text: [textEntry],
+        brush: [ImagePresetPackCore.BrushEntry(name: " Ink ", settings: brushSettings)])
+    let encoded = ImagePresetPackCore.encodePack(
+        sections, exportedAt: Date(timeIntervalSince1970: 1_700_000_000), appVersion: "0.9.40")
+    check("I-11 core：encode 生成 schema/exportedAt/presets",
+          encoded != nil)
+    guard let encoded else { return }
+    let hash = ImagePresetPackCore.sha256Hex(encoded)
+    check("I-11 core：SHA-256 为 64 位十六进制", hash.count == 64
+          && hash.allSatisfy { $0.isHexDigit })
+    switch ImagePresetPackCore.decodePack(encoded) {
+    case .success(let pack):
+        check("I-11 core：encode/decode 四类往返字段不丢",
+              pack.schema == "desire-image-presets/1"
+                && pack.appVersion == "0.9.40"
+                && pack.presets.adjust.count == 1 && pack.presets.export.count == 1
+                && pack.presets.text.count == 1 && pack.presets.brush.count == 1
+                && pack.presets.adjust[0].params.brightness == 9
+                && pack.presets.export[0].format == "PNG"
+                && pack.presets.text[0].name == "Caption"
+                && pack.presets.brush[0].settings.size == 999)
+    case .failure(let error):
+        check("I-11 core：encode/decode 四类往返字段不丢", false)
+        print("decode error: \(error)")
+    }
+    let missingSections = Data("{\"schema\":\"desire-image-presets/1\",\"exportedAt\":\"2026-01-01T00:00:00Z\",\"presets\":{}}".utf8)
+    if case .success(let pack) = ImagePresetPackCore.decodePack(missingSections) {
+        check("I-11 core：缺失 section 按空数组",
+              pack.presets.adjust.isEmpty && pack.presets.export.isEmpty
+                && pack.presets.text.isEmpty && pack.presets.brush.isEmpty)
+    } else {
+        check("I-11 core：缺失 section 按空数组", false)
+    }
+    let badJSON = Data("not json".utf8)
+    if case .failure(let error) = ImagePresetPackCore.decodePack(badJSON) {
+        check("I-11 core：坏 JSON → invalid-pack", error == .invalidPack)
+    } else { check("I-11 core：坏 JSON → invalid-pack", false) }
+    let noPresets = Data("{\"schema\":\"desire-image-presets/1\",\"exportedAt\":\"x\"}".utf8)
+    if case .failure(let error) = ImagePresetPackCore.decodePack(noPresets) {
+        check("I-11 core：缺 presets → invalid-pack", error == .invalidPack)
+    } else { check("I-11 core：缺 presets → invalid-pack", false) }
+    let wrongSchema = Data("{\"schema\":\"desire-image-presets/9\",\"exportedAt\":\"x\",\"presets\":{}}".utf8)
+    if case .failure(let error) = ImagePresetPackCore.decodePack(wrongSchema) {
+        check("I-11 core：未知 schema → unsupported-schema", error == .unsupportedSchema)
+    } else { check("I-11 core：未知 schema → unsupported-schema", false) }
+    let big = Data(repeating: 0x20, count: ImagePresetPackCore.maxFileBytes + 1)
+    if case .failure(let error) = ImagePresetPackCore.decodePack(big) {
+        check("I-11 core：超过 1MB → file-too-large", error == .fileTooLarge)
+    } else { check("I-11 core：超过 1MB → file-too-large", false) }
+
+    let tooManyAdjust = (0..<101).map {
+        ImagePresetPackCore.AdjustEntry(name: "A\($0)", params: ImageAdjustParams(), filterRaw: nil)
+    }
+    if let data = ImagePresetPackCore.encodePack(ImagePresetPackCore.Sections(adjust: tooManyAdjust)),
+       case .failure(let error) = ImagePresetPackCore.decodePack(data) {
+        check("I-11 core：单类超 100 → too-many-items", error == .tooManyItems)
+    } else { check("I-11 core：单类超 100 → too-many-items", false) }
+    let maxAcross = ImagePresetPackCore.Sections(
+        adjust: (0..<100).map { .init(name: "A\($0)", params: ImageAdjustParams(), filterRaw: nil) },
+        export: (0..<100).map { .init(name: "E\($0)") },
+        text: (0..<100).map { ImagePresetPackCore.TextEntry(name: "T\($0)") },
+        brush: (0..<50).map {
+            ImagePresetPackCore.BrushEntry(name: "B\($0)", settings: ImageBrushSettings())
+        })
+    if let data = ImagePresetPackCore.encodePack(maxAcross),
+       case .failure(let error) = ImagePresetPackCore.decodePack(data) {
+        check("I-11 core：总计超 300 → too-many-items", error == .tooManyItems)
+    } else { check("I-11 core：总计超 300 → too-many-items", false) }
+
+    let normalized = ImagePresetPackCore.plan(
+        imported: sections, existing: .init(), policy: .rename)
+    check("I-11 core：四类规范化计数与名称 trim",
+          normalized.issues.isEmpty && normalized.counts.valid == 4
+            && normalized.counts.normalized == 4
+            && normalized.items.map(\.finalName) == ["Warm", "Web", "Caption", "Ink"])
+    if let first = normalized.items.first, case .adjust(let entry)? = first.payload {
+        check("I-11 core：adjust clamp + filter 小写规范化",
+              entry.params.brightness == 0.3 && entry.params.contrast == 0.5
+                && entry.filterRaw == ImageFilterPreset.none.rawValue)
+    } else { check("I-11 core：adjust clamp + filter 小写规范化", false) }
+    if normalized.items.count == 4, case .export(let entry)? = normalized.items[1].payload {
+        check("I-11 core：export 枚举小写/数值 clamp",
+              entry.format == "png" && entry.profile == "srgb"
+                && entry.quality == 1 && entry.scale == 0.1
+                && entry.dpi == 0 && entry.outputSharpen == 1)
+    } else { check("I-11 core：export 枚举小写/数值 clamp", false) }
+    if normalized.items.count == 4, case .text(let entry)? = normalized.items[2].payload {
+        check("I-11 core：text 数值 clamp", entry.fontSize == 400 && entry.colorHex == "#fff")
+    } else { check("I-11 core：text 数值 clamp", false) }
+    if normalized.items.count == 4, case .brush(let entry)? = normalized.items[3].payload {
+        check("I-11 core：brush clamp", entry.settings.size == 300)
+    } else { check("I-11 core：brush clamp", false) }
+
+    var badParams = ImageAdjustParams()
+    badParams.curvePoints = (0..<17).map { _ in
+        ImageAdjustParams.CurvePoint(x: 0.5, y: 0.5)
+    }
+    var badStop = ImageAdjustParams.GradientMapStop(position: 0, colorHex: "#ZZZ")
+    let invalidPack = ImagePresetPackCore.Sections(
+        adjust: [
+            ImagePresetPackCore.AdjustEntry(name: "BadFilter", params: ImageAdjustParams(), filterRaw: "nope"),
+            ImagePresetPackCore.AdjustEntry(name: "TooManyCurves", params: badParams, filterRaw: nil),
+            ImagePresetPackCore.AdjustEntry(name: "BadColor", params: {
+                var p = ImageAdjustParams()
+                p.gradientMapStops = [badStop]
+                return p
+            }(), filterRaw: nil),
+            ImagePresetPackCore.AdjustEntry(name: "   ", params: ImageAdjustParams(), filterRaw: nil),
+            ImagePresetPackCore.AdjustEntry(name: String(repeating: "x", count: 81),
+                                            params: ImageAdjustParams(), filterRaw: nil),
+        ],
+        export: [ImagePresetPackCore.ExportEntry(name: "BadFormat", format: "gif")],
+        text: [ImagePresetPackCore.TextEntry(name: "BadColorText", colorHex: "red")],
+        brush: [
+            ImagePresetPackCore.BrushEntry(name: "Soft Round", settings: ImageBrushSettings()),
+            ImagePresetPackCore.BrushEntry(name: "TooLong\(String(repeating: "b", count: 80))",
+                                           settings: ImageBrushSettings()),
+        ])
+    let invalidPlan = ImagePresetPackCore.plan(
+        imported: invalidPack, existing: .init(), policy: .rename)
+    let reasons = Set(invalidPlan.issues.map(\.reason))
+    check("I-11 core：无效条目分类原因",
+          reasons == ["invalid-filter", "invalid-value", "invalid-color",
+                      "empty-name", "name-too-long", "reserved-name"]
+            && invalidPlan.counts.valid == 1 && invalidPlan.counts.invalid == 8)
+    check("I-11 core：hex 颜色校验", ImagePresetPackCore.isHexColor("#abc")
+          && ImagePresetPackCore.isHexColor("#AABBCC")
+          && ImagePresetPackCore.isHexColor("#11223344")
+          && !ImagePresetPackCore.isHexColor("#12")
+          && !ImagePresetPackCore.isHexColor("AABBCC"))
+
+    let existingID = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let existing = ImagePresetPackCore.Existing(
+        adjust: [.init(id: existingID, name: "Look"),
+                 .init(id: UUID(), name: "Look (Imported)")])
+    let conflicts = ImagePresetPackCore.Sections(
+        adjust: [ImagePresetPackCore.AdjustEntry(name: "look", params: ImageAdjustParams(), filterRaw: nil)],
+        export: [ImagePresetPackCore.ExportEntry(name: "Web")],
+        text: [ImagePresetPackCore.TextEntry(name: "Web")])
+    let renamePlan = ImagePresetPackCore.plan(imported: conflicts, existing: existing, policy: .rename)
+    check("I-11 core：rename 冲突生成 Imported 2 且新条目",
+          renamePlan.items.first?.finalName == "look (Imported 2)"
+            && renamePlan.items.first?.action == "add"
+            && renamePlan.items.first?.existingID == nil
+            && renamePlan.conflicts.count == 1
+            && renamePlan.conflicts.first?.action == "rename")
+    let skipPlan = ImagePresetPackCore.plan(imported: conflicts, existing: existing, policy: .skip)
+    check("I-11 core：skip 保留冲突项为 skip/nil payload",
+          skipPlan.items.first?.action == "skip"
+            && skipPlan.items.first?.payload == nil
+            && skipPlan.items.first?.existingID == existingID
+            && skipPlan.counts.skipped == 1 && skipPlan.counts.added == 2)
+    let replacePlan = ImagePresetPackCore.plan(imported: conflicts, existing: existing, policy: .replace)
+    if let first = replacePlan.items.first, case .adjust(let entry)? = first.payload {
+        check("I-11 core：replace 保留 existingID 且最终名用导入名",
+              first.action == "replace" && first.existingID == existingID
+                && first.finalName == "look" && entry.name == "look"
+                && replacePlan.conflicts.first?.action == "replace")
+    } else { check("I-11 core：replace 保留 existingID 且最终名用导入名", false) }
+
+    let dupSections = ImagePresetPackCore.Sections(export: [
+        ImagePresetPackCore.ExportEntry(name: "Same"),
+        ImagePresetPackCore.ExportEntry(name: "same"),
+    ])
+    let dupPlan = ImagePresetPackCore.plan(imported: dupSections, existing: .init(), policy: .rename)
+    check("I-11 core：输入内部重名后者 duplicate-name",
+          dupPlan.counts.valid == 1 && dupPlan.counts.invalid == 1
+            && dupPlan.issues.first?.reason == "duplicate-name")
+
+    let longName = String(repeating: "n", count: 80)
+    let longPlan = ImagePresetPackCore.plan(
+        imported: ImagePresetPackCore.Sections(adjust: [
+            .init(name: longName, params: ImageAdjustParams(), filterRaw: nil),
+        ]), existing: .init(adjust: [.init(id: UUID(), name: longName)]), policy: .rename)
+    check("I-11 core：rename 超长截断后不超过 80 字符",
+          longPlan.items.first?.finalName.count == 80
+            && longPlan.items.first?.finalName.hasSuffix(" (Imported)") == true)
+
+    let fullBrushNames = (0..<ImagePresetPackCore.maxBrush).map {
+        ImagePresetPackCore.ExistingName(id: UUID(), name: "Existing \($0)")
+    }
+    let fullBrushExisting = ImagePresetPackCore.Existing(brush: fullBrushNames)
+    let extraBrush = ImagePresetPackCore.Sections(brush: [
+        ImagePresetPackCore.BrushEntry(name: "New One", settings: ImageBrushSettings()),
+        ImagePresetPackCore.BrushEntry(name: "New Two", settings: ImageBrushSettings()),
+    ])
+    let limitBrush = ImagePresetPackCore.plan(
+        imported: extraBrush, existing: fullBrushExisting, policy: .rename)
+    check("I-11 core：brush 达上限后 add → limit-reached",
+          limitBrush.counts.added == 0 && limitBrush.counts.invalid == 2
+            && limitBrush.issues.allSatisfy { $0.reason == "limit-reached" })
+    let replaceAtLimit = ImagePresetPackCore.plan(
+        imported: ImagePresetPackCore.Sections(brush: [
+            ImagePresetPackCore.BrushEntry(name: "Existing 0", settings: ImageBrushSettings()),
+        ]), existing: fullBrushExisting, policy: .replace)
+    check("I-11 core：brush 达上限 replace 不占容量、允许",
+          replaceAtLimit.counts.replaced == 1 && replaceAtLimit.counts.invalid == 0
+            && replaceAtLimit.items.first?.action == "replace")
+    let skipAtLimit = ImagePresetPackCore.plan(
+        imported: ImagePresetPackCore.Sections(brush: [
+            ImagePresetPackCore.BrushEntry(name: "Existing 0", settings: ImageBrushSettings()),
+        ]), existing: fullBrushExisting, policy: .skip)
+    check("I-11 core：brush 达上限 skip 不占容量",
+          skipAtLimit.counts.skipped == 1 && skipAtLimit.counts.invalid == 0)
+
+    let totalExisting = ImagePresetPackCore.Existing(
+        adjust: (0..<100).map { .init(id: UUID(), name: "A\($0)") },
+        export: (0..<100).map { .init(id: UUID(), name: "E\($0)") },
+        text: (0..<99).map { .init(id: UUID(), name: "T\($0)") })
+    let totalImported = ImagePresetPackCore.Sections(adjust: [
+        ImagePresetPackCore.AdjustEntry(name: "New A", params: ImageAdjustParams(), filterRaw: nil),
+        ImagePresetPackCore.AdjustEntry(name: "New B", params: ImageAdjustParams(), filterRaw: nil),
+    ])
+    let totalPlan = ImagePresetPackCore.plan(
+        imported: totalImported, existing: totalExisting, policy: .rename)
+    check("I-11 core：总计 300 上限阻断后续 add",
+          totalPlan.counts.added == 1 && totalPlan.counts.invalid == 1
+            && totalPlan.issues.first?.reason == "limit-reached")
+
+    let ordered = ImagePresetPackCore.plan(imported: sections, existing: .init(), policy: .rename)
+    check("I-11 core：计划按 adjust/export/text/brush 顺序",
+          ordered.items.map(\.section) == [.adjust, .export, .text, .brush])
+}
+testImagePresetPackCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

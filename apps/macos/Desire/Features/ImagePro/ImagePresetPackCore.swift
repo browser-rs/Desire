@@ -32,6 +32,10 @@ nonisolated enum ImagePresetPackCore {
         case tooManyItems = "too-many-items"
     }
 
+    private struct NormalizeFailure: Error {
+        let reason: String
+    }
+
     struct AdjustEntry: Codable, Equatable, Sendable {
         var name: String
         var params: ImageAdjustParams
@@ -246,23 +250,23 @@ nonisolated enum ImagePresetPackCore {
     }
 
     private static func normalizeAdjust(_ entry: AdjustEntry, name: String)
-        -> Result<(AdjustEntry, Bool), String> {
+        -> Result<(AdjustEntry, Bool), NormalizeFailure> {
         var params = entry.params
         params = ImageAdjustParams.clamped(params)
         if params.curvePoints.count > maxCurvePoints || params.curveRed.count > maxCurvePoints
             || params.curveGreen.count > maxCurvePoints || params.curveBlue.count > maxCurvePoints
             || params.gradientMapStops.count > maxGradientStops
             || params.hslBands.count > maxHSLBands {
-            return .failure("invalid-value")
+            return .failure(NormalizeFailure(reason: "invalid-value"))
         }
         for stop in params.gradientMapStops where !isHexColor(stop.colorHex) {
-            return .failure("invalid-color")
+            return .failure(NormalizeFailure(reason: "invalid-color"))
         }
         let filter = entry.filterRaw?.trimmingCharacters(in: .whitespacesAndNewlines)
         var filterRaw: String?
         if let filter, !filter.isEmpty {
             guard let preset = ImageFilterPreset(rawValue: filter.lowercased()) else {
-                return .failure("invalid-filter")
+                return .failure(NormalizeFailure(reason: "invalid-filter"))
             }
             filterRaw = preset.rawValue
         }
@@ -272,14 +276,14 @@ nonisolated enum ImagePresetPackCore {
     }
 
     private static func normalizeExport(_ entry: ExportEntry, name: String)
-        -> Result<(ExportEntry, Bool), String> {
+        -> Result<(ExportEntry, Bool), NormalizeFailure> {
         let formats: Set<String> = ["png", "jpg", "webp", "heic", "tiff", "psd", "ora"]
         let profiles: Set<String> = ["preserve", "srgb", "p3", "adobe"]
         let format = entry.format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let profile = entry.profile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard formats.contains(format), profiles.contains(profile),
               [0, 8, 16].contains(entry.bitDepth) else {
-            return .failure("invalid-value")
+            return .failure(NormalizeFailure(reason: "invalid-value"))
         }
         var out = entry
         out.name = name
@@ -294,24 +298,24 @@ nonisolated enum ImagePresetPackCore {
     }
 
     private static func normalizeText(_ entry: TextEntry, name: String)
-        -> Result<(TextEntry, Bool), String> {
+        -> Result<(TextEntry, Bool), NormalizeFailure> {
         var out = entry
         out.name = name
-        if let font = entry.fontName, font.count > 200 { return .failure("invalid-value") }
+        if let font = entry.fontName, font.count > 200 { return .failure(NormalizeFailure(reason: "invalid-value")) }
         let weight = entry.weight.trimmingCharacters(in: .whitespacesAndNewlines)
         let alignment = entry.alignment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !weight.isEmpty, weight.count <= 32,
               !alignment.isEmpty, alignment.count <= 32 else {
-            return .failure("invalid-value")
+            return .failure(NormalizeFailure(reason: "invalid-value"))
         }
         out.weight = weight
         out.alignment = alignment
         guard isHexColor(entry.colorHex), isHexColor(entry.strokeColorHex) else {
-            return .failure("invalid-color")
+            return .failure(NormalizeFailure(reason: "invalid-color"))
         }
         if let background = entry.backgroundHex, !background.isEmpty,
            !isHexColor(background) {
-            return .failure("invalid-color")
+            return .failure(NormalizeFailure(reason: "invalid-color"))
         }
         out.fontSize = entry.fontSize.clamped(4, 400)
         out.lineSpacing = entry.lineSpacing.clamped(0.5, 4)
@@ -323,12 +327,12 @@ nonisolated enum ImagePresetPackCore {
     }
 
     private static func normalizeBrush(_ entry: BrushEntry, name: String)
-        -> Result<(BrushEntry, Bool), String> {
+        -> Result<(BrushEntry, Bool), NormalizeFailure> {
         let trimmed = ImageBrushPresetCore.normalizedName(name)
-        guard !trimmed.isEmpty else { return .failure("empty-name") }
-        guard trimmed.count <= maxNameLength else { return .failure("name-too-long") }
+        guard !trimmed.isEmpty else { return .failure(NormalizeFailure(reason: "empty-name")) }
+        guard trimmed.count <= maxNameLength else { return .failure(NormalizeFailure(reason: "name-too-long")) }
         guard !ImageBrushPresetCore.isReservedName(trimmed) else {
-            return .failure("reserved-name")
+            return .failure(NormalizeFailure(reason: "reserved-name"))
         }
         let out = BrushEntry(name: trimmed, settings: entry.settings.clamped)
         let changed = out != entry || trimmed != entry.name
@@ -343,7 +347,7 @@ nonisolated enum ImagePresetPackCore {
         var issues: [ItemIssue] = []
         var conflicts: [Conflict] = []
         var counts = Counts()
-        var existingNames: [Section: [String: ExistingName]] = [
+        let existingNames: [Section: [String: ExistingName]] = [
             .adjust: dictionary(existing.adjust),
             .export: dictionary(existing.export),
             .text: dictionary(existing.text),
@@ -352,7 +356,7 @@ nonisolated enum ImagePresetPackCore {
         let maxBySection: [Section: Int] = [
             .adjust: maxAdjust, .export: maxExport, .text: maxText, .brush: maxBrush,
         ]
-        var existingCounts: [Section: Int] = [
+        let existingCounts: [Section: Int] = [
             .adjust: existing.adjust.count, .export: existing.export.count,
             .text: existing.text.count, .brush: existing.brush.count,
         ]
@@ -386,8 +390,8 @@ nonisolated enum ImagePresetPackCore {
                     }
                     let normalizedResult = normalizeAdjust(raw, name: name)
                     guard case .success(let (normalized, changed)) = normalizedResult else {
-                        if case .failure(let reason) = normalizedResult {
-                            recordIssue(section, index, name, reason)
+                        if case .failure(let failure) = normalizedResult {
+                            recordIssue(section, index, name, failure.reason)
                         }
                         continue
                     }
@@ -415,8 +419,8 @@ nonisolated enum ImagePresetPackCore {
                     }
                     let normalizedResult = normalizeExport(raw, name: name)
                     guard case .success(let (normalized, changed)) = normalizedResult else {
-                        if case .failure(let reason) = normalizedResult {
-                            recordIssue(section, index, name, reason)
+                        if case .failure(let failure) = normalizedResult {
+                            recordIssue(section, index, name, failure.reason)
                         }
                         continue
                     }
@@ -444,8 +448,8 @@ nonisolated enum ImagePresetPackCore {
                     }
                     let normalizedResult = normalizeText(raw, name: name)
                     guard case .success(let (normalized, changed)) = normalizedResult else {
-                        if case .failure(let reason) = normalizedResult {
-                            recordIssue(section, index, name, reason)
+                        if case .failure(let failure) = normalizedResult {
+                            recordIssue(section, index, name, failure.reason)
                         }
                         continue
                     }
@@ -472,8 +476,8 @@ nonisolated enum ImagePresetPackCore {
                     }
                     let normalizedResult = normalizeBrush(raw, name: display)
                     guard case .success(let (normalized, changed)) = normalizedResult else {
-                        if case .failure(let reason) = normalizedResult {
-                            recordIssue(section, index, display, reason)
+                        if case .failure(let failure) = normalizedResult {
+                            recordIssue(section, index, display, failure.reason)
                         }
                         continue
                     }
@@ -561,10 +565,11 @@ nonisolated enum ImagePresetPackCore {
             occupied.insert(finalName.lowercased())
         }
         if existingMatch != nil {
+            let conflictAction = policy == .rename ? "rename" : action
             conflicts.append(Conflict(
                 section: section, name: name,
                 existingName: existingMatch?.name ?? name,
-                action: action, finalName: finalName))
+                action: conflictAction, finalName: finalName))
         }
         if normalizedChanged { counts.normalized += 1 }
         var payloadValue: Payload?

@@ -137,7 +137,7 @@ struct ImagePresetLibrarySheet: View {
 
     private var exportSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Export Presets"))
+            Text(String(localized: "Presets to Export"))
                 .font(.system(size: 12, weight: .semibold))
             VStack(alignment: .leading, spacing: 6) {
                 Toggle(String(localized: "Adjust"), isOn: $exportAdjust)
@@ -427,7 +427,7 @@ struct ImagePresetPackFixtureView: View {
             Divider()
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(String(localized: "Export Presets"))
+                    Text(String(localized: "Presets to Export"))
                         .font(.system(size: 12, weight: .semibold))
                     ForEach(Array([("Adjust", true), ("Export", true), ("Text", true), ("Brush", false)].enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 6) {

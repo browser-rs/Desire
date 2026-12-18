@@ -198920,29 +198920,6 @@
         }
       }
     },
-    "Export Presets": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export Presets"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出预设"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯出預設"
-          }
-        }
-      }
-    },
     "Choose which preset types to include. Existing files are never overwritten without confirmation.": {
       "extractionState": "manual",
       "localizations": {
@@ -199675,6 +199652,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "操作失敗：%@"
+          }
+        }
+      }
+    },
+    "Presets to Export": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presets to Export"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要导出的预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要匯出的預設"
           }
         }
       }

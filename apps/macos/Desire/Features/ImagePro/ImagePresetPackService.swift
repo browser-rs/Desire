@@ -119,33 +119,37 @@ enum ImagePresetPackService {
         return values?.isSymbolicLink ?? false
     }
 
+    private struct PackReadError: Error {
+        let code: String
+    }
+
     private static func readPack(path raw: String)
-        -> Result<(Data, ImagePresetPackCore.Pack), String> {
+        -> Result<(Data, ImagePresetPackCore.Pack), PackReadError> {
         guard let path = normalizedPath(raw) else {
-            return .failure("invalid-input")
+            return .failure(PackReadError(code: "invalid-input"))
         }
         let url = URL(fileURLWithPath: path)
         var isDirectory: ObjCBool = false
         guard fm.fileExists(atPath: path, isDirectory: &isDirectory),
               !isDirectory.boolValue, !isSymlink(url) else {
-            return .failure("invalid-input")
+            return .failure(PackReadError(code: "invalid-input"))
         }
         if let attrs = try? fm.attributesOfItem(atPath: path),
            let size = attrs[.size] as? NSNumber,
            size.intValue > ImagePresetPackCore.maxFileBytes {
-            return .failure("file-too-large")
+            return .failure(PackReadError(code: "file-too-large"))
         }
         guard let data = try? Data(contentsOf: url) else {
-            return .failure("invalid-input")
+            return .failure(PackReadError(code: "invalid-input"))
         }
         guard data.count <= ImagePresetPackCore.maxFileBytes else {
-            return .failure("file-too-large")
+            return .failure(PackReadError(code: "file-too-large"))
         }
         switch ImagePresetPackCore.decodePack(data) {
         case .success(let pack):
             return .success((data, pack))
         case .failure(let error):
-            return .failure(error.rawValue)
+            return .failure(PackReadError(code: error.rawValue))
         }
     }
 
@@ -227,8 +231,8 @@ enum ImagePresetPackService {
         -> [String: Any] {
         guard let policy = parsePolicy(rawPolicy) else { return failure("invalid-input") }
         switch readPack(path: raw) {
-        case .failure(let code):
-            return failure(code)
+        case .failure(let error):
+            return failure(error.code)
         case .success(let (data, pack)):
             let packHash = ImagePresetPackCore.sha256Hex(data)
             let plan = ImagePresetPackCore.plan(
@@ -307,8 +311,8 @@ enum ImagePresetPackService {
         guard let policy = parsePolicy(rawPolicy) else { return failure("invalid-input") }
         if policy == .replace && !confirm { return failure("confirm-required") }
         switch readPack(path: raw) {
-        case .failure(let code):
-            return failure(code)
+        case .failure(let error):
+            return failure(error.code)
         case .success(let (data, pack)):
             let packHash = ImagePresetPackCore.sha256Hex(data)
             if let expected = expectedSHA256?

@@ -534,6 +534,7 @@ private struct TabPillView: View {
     let onHidePreview: () -> Void
     
     @State private var isHovering = false
+    @State private var isCloseHovering = false
     @State private var hoverTimer: Timer?
     @State private var pillFrame: CGRect = .zero
 
@@ -606,14 +607,25 @@ private struct TabPillView: View {
             }
             Button(action: { actions.closeTab(index) }) {
                 Image(systemName: "xmark")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(isCloseHovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .frame(width: 16, height: 16)
+                    .background(
+                        Circle()
+                            .fill(Color.primary.opacity(isCloseHovering ? 0.16 : 0.08))
+                    )
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { hovering in isCloseHovering = hovering }
             .opacity(showClose ? 1 : 0)
             .scaleEffect(showClose ? 1 : 0.6)
             .allowsHitTesting(showClose)
             .animation(.controlSpring, value: showClose)
+            .onChange(of: showClose) { _, shown in
+                if !shown { isCloseHovering = false }
+            }
         }
         .padding(.horizontal, 10)
         .frame(height: 26)

@@ -38,6 +38,10 @@ struct SelectionInPlaceCard: View {
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                 Spacer()
+                if model.phase == .streaming {
+                    ProgressView()
+                        .controlSize(.small)
+                }
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .medium))
@@ -84,12 +88,9 @@ struct SelectionInPlaceCard: View {
             if model.mode == .rewrite {
                 rewriteFooter
             }
-            HStack(spacing: 6) {
-                if model.phase == .streaming {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
+            // 固定宽度卡片里一行放不下 6 个动作按钮：用 FlowRow 换行并让每个
+            // 标签保持完整宽度，不能靠 HStack 压缩成「本…」「相…」。
+            FlowRow(spacing: 6) {
                 if model.mode != .rewrite {
                     cardButton("本机翻译", "bolt") { model.runLocal(model.sourceText) }
                 }
@@ -194,6 +195,8 @@ struct SelectionInPlaceCard: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.system(size: 10.5))
+                .lineLimit(1)
+                .fixedSize()
         }
         .buttonStyle(.bordered)
         .controlSize(.small)

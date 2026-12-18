@@ -827,7 +827,7 @@ struct SelectedTabContent: View {
                                 selectionInPlaceCard()
                                 .offset(
                                     x: min(max(anchor.x * tab.browser.pageZoom, 8), max(geo.size.width - 356, 8)),
-                                    y: min(max(anchor.y * tab.browser.pageZoom + 10, 8), max(geo.size.height - 300, 8))
+                                    y: min(max(anchor.y * tab.browser.pageZoom + 10, 8), max(geo.size.height - 336, 8))
                                 )
                             }
                         }

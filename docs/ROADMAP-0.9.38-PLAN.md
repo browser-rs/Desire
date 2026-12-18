@@ -1,6 +1,6 @@
 # v0.9.38 规划稿（2026-12-18）—— 带得走 · 核得清 · 改得稳
 
-> **状态**：**已实现，待发版（等用户明确说「发」）**。基线：`main` / `6a7dc7be`（v0.9.37 已发版，tag `v0.9.37` → `bf2ce175` / 构建 **678**）；八项已按默认 D1–D11 在 `feat/v0.9.38` 分支逐项提交并完成本地验证（实现提交与验证数字见 §14），尚未合并 main/推送/发版；v0.9.38 起发布签名按 [SIGNING.md](SIGNING.md) 切 Apple Development（Team `F8JZTX6J52`），发版前先做 37→38 真实升级回放，再走既有闸门。
+> **状态**：**已发版**（2026-12-18，tag `v0.9.38` → `ef6a0519` / 构建 **679**；本机 Apple Development 签名双架构构建上传，闸门回执 `90e04344`、冒烟 48/48；发版记录见 §15）。基线：`main` / `6a7dc7be`（v0.9.37 已发版，tag `v0.9.37` → `bf2ce175` / 构建 **678**）；八项按默认 D1–D11 在 `feat/v0.9.38` 逐项提交并完成本地验证（实现提交与验证数字见 §14），37→38 签名过渡真实回放 15/15。
 > **主题**：八个产品主题全部覆盖，每主题一项：**⑧ 运营 P-10（P0 旗舰，交付包独立核验）+ ① 浏览器 B-09（下载文件完整性基线核验）+ ② Agent A-09（技能目录整树版本快照与回滚）+ ③ 融合 F-09（Studio 本地执行回执脱敏审核包）+ ④ 自动化 W-10（待跑队列暂停/恢复与取消等待者）+ ⑤ VideoPro V-10（工程素材自包含收集包 `.dtlpack`）+ ⑥ ImagePro I-09（`.desimage` 多代备份历史与指定恢复）+ ⑦ 办公 O-11（源版本冲突保护全写入口覆盖）**。
 > **参考文档定位**：`docs/ROADMAP-BACKLOG.md`、v0.9.37 规划稿 §13.3、`docs/ANALYSIS-*-2026-12-16.md`、`docs/OPERATIONS-*.md`、`docs/SIGNING.md` 仅作**取项与方向辅助参考**，不是事实结论或固定范围；所有现状按 2026-12-18 当前 `main` 源码复核（见 §13），分析报告原文不改写、后续只在报告末追加结论链接；未取合理候选保留在 `ROADMAP-BACKLOG.md`。
 > **范围守卫**：不新增同步域（全部为本机文件/本机偏好/本机队列，不碰同步模型与后端白名单）；不新增 Agent 工具名（`toolDefs` 保持 351，不改 `agent-eval` 用例数）；不新增 Rust 提取器（⑬ desire-tools 本版无，保留 `scripts/check-rust.sh`）；不重写 Agent 回合、DB/队列引擎、WebKit/Office/VideoPro/ImagePro 底层引擎；不触碰 `/Applications/Desire.app`、不重开 App Sandbox、不要求前台/系统授权/守屏；不做真实平台 L3/L4、不登录真实账号、不自动发布/回复/私信；不伪造“已验证”或“无缺失”。
@@ -918,7 +918,7 @@ History (3)
 
 ## 14. 实施与验证记录（2026-12-18，按默认 D1–D11 完成，待发版）
 
-> **状态**：八项全部实施并完成本地定向验证；分支 `feat/v0.9.38`（基线 `main` `6a7dc7be`，规划提交 `44bcf1c7`）。未合并 main、未推送、未跑给用户的 release 闸门、未发版；等用户明确说「发」后按 D11 切 `DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`（Apple Development，Team `F8JZTX6J52`）并完成 37→38 回放与闸门。
+> **状态**：实施阶段记录（发版见 §15）；八项全部实施并完成本地定向验证，分支 `feat/v0.9.38`（基线 `main` `6a7dc7be`，规划提交 `44bcf1c7`），后续已 ff 合并 main 并以 `DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`（Apple Development，Team `F8JZTX6J52`）完成回放、闸门与发版。
 
 ### 14.1 逐项提交与实际检查
 
@@ -947,3 +947,14 @@ History (3)
 - **实际检查数 vs 规划目标**：部分新 E2E 实际断言数低于 §10.1 规划预估（P-10 14、W-10 8、I-09 15、O-11 11），但覆盖矩阵要求的场景并通过；设计稿保留原预估、以本节实际数字为准。
 - **过程修正**：`tests/run.sh` 在拆分提交时一度丢失可执行位，已在逐项提交重建时恢复为 `100755`；`AutomationServer.swift` 的 `/panel/snapshot` 快照名文档行在收口提交补齐；P-10 的 `Verify Pack…` 与 `Verify Pack` 本地化符号冲突改为 `Choose Pack Folder` 面板标题后消除。
 - **未做/待用户「发」**：未推送 `feat/v0.9.38`、未合并 main、未跑 `release-gates.sh` / `release.sh`、未做真实 37→38 回放与 Apple 签名发布；保留候选与不做项见 §12.3，后续按需纳入。
+
+---
+
+## 15. 发版记录（2026-12-18）
+
+- 用户明确说「发」。`feat/v0.9.38`（`b86c78a7`）已 ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.38` 回执提交 **`90e04344`**（测试提交 `b86c78a7`；`releaseBuild=passed` 增量 Release 构建通过、1 处（日志计 2 行）非阻塞警告 `DownloadVerificationService.swift:78` main actor 隔离 `chunkSize`；`smoke=passed` 48/48；harness/190/agentEval/perf skipped）。
+- **37→38 签名过渡回放（发布前）**：真实 v0.9.37 自签 Release 资产解包后在封闭实例 + 假 feed 中运行，临时 Apple-signed v0.9.38 副本作新包，`POST /update/install` 成功替换并重启；**15/15** 通过，应用日志命中 `apple-team-transition`，安装包 `TeamIdentifier=F8JZTX6J52`，未触碰 `/Applications/Desire.app`。
+- `scripts/release.sh 0.9.38`（`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`）创建并推送 `release/v0.9.38`，冻结提交 **`ef6a0519`**（版本 0.9.38 / 构建 **679**，CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **8617/0**、本地化 9184 键、What's New 44 条最新 0.9.38、`scripts/check-rust.sh`（fmt/clippy/test）全过、闸门回执/版本同步断言通过。
+- `release-local.sh` 使用 Apple Development 身份（identity SHA-1 `5080CCBB…`，Team `F8JZTX6J52`）完成 arm64/x86_64 Release 构建、签名、打包、上传与回验：arm64 `Desire-v0.9.38-macos-arm64.zip` **74,839,688 B** SHA-256 `650e13c1734dc1758be08f836f136855f748a14004acc4588bf74311003347c2`；x86_64 `Desire-v0.9.38-macos-x86_64.zip` **78,522,556 B** SHA-256 `2546f149a9c2f95575b277b72351dd22adfa300111ec74a323c9ebe320236f3f`；`SHASUMS256.txt` **195 B** SHA-256 `e1149d109f2885f1854ef5d2093cf25db32272fa4b3da31f54f8cfabefc8cafc`；`rollout.json` **35 B** SHA-256 `d2cb785696ded0ebb4f0d407d3392aec4389df5ef58a2b21541a7ae3b18eb930`。远端 digest 与本地/本地校验三方一致；arm64/x86_64 解包版本/架构通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构/签名已校验）；两架构 `codesign --verify --deep --strict` 通过，证书 `Apple Development: WenQiang Zhao (FXD98A98Q5)` / Team `F8JZTX6J52`；两架构 Release 各有 1 处（日志 2 行）非阻塞警告：`DownloadVerificationService.swift:78` main actor 隔离 `chunkSize`，后续可清；差量包未构建（可选）。
+- tag `v0.9.38` → `ef6a05199f5cda00a09c679ae540adcb69237cc8`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.38 ；`release/v0.9.38` 已 ff 合回 main 并推送（main = `ef6a0519`）；发版后回填本稿 §15、`ROADMAP.md`、`ROADMAP-BACKLOG.md`、`README.md`、`SIGNING.md` 与 `AGENT-HISTORY.md`。
+- 清理测试痕迹：`defaults delete me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`；无残留 dev/fake/测试进程与 8799/8877 监听；未触碰 `/Applications/Desire.app`。

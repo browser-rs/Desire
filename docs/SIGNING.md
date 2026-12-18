@@ -38,6 +38,10 @@ Gatekeeper 现状（非 notarized 仍需手动放行安装）。
    之后 Keychain partition 命中 `teamid:F8JZTX6J52`（既有条目已含该分区），
    不再每次更新弹登录密码；证书续期由同 Team 规则接受（首次 ACL 变更仍可能
    需授权一次）。未装 v0.9.37 的旧版仍需先经过自签过渡版或手动重装一次。
+   2026-12-18 已按此完成 **v0.9.38**（构建 679，tag `v0.9.38` → `ef6a0519`）：双架构包由
+   `Apple Development: WenQiang Zhao (FXD98A98Q5)` / Team `F8JZTX6J52` 签名；发布前用真实
+   v0.9.37 自签资产 + 临时 Apple-signed v0.9.38 副本做封闭实例假 feed 回放，15/15 通过并
+   命中 `apple-team-transition`。
 
 ## 一次性生成 + 上传 secrets
 

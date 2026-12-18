@@ -496,4 +496,131 @@ enum ImageProjectPackageService {
                 "source": "history", "historyID": backupID,
                 "backupPath": backup.path, "state": "restored", "path": target.path]
     }
+
+    // MARK: - Backup history management (v0.9.39 I-10)
+
+    private static func historyFailure(_ code: String, _ extra: [String: Any] = [:]) -> [String: Any] {
+        var out: [String: Any] = ["ok": false, "code": code, "error": "Error: \(code)"]
+        for (key, value) in extra { out[key] = value }
+        return out
+    }
+
+    static func deleteHistory(path rawPath: String, backupID: String,
+                              confirm: Bool) -> [String: Any] {
+        let target = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
+            .standardizedFileURL
+        guard ImageProjectBackupHistoryCore.validateEntryID(backupID) else {
+            return historyFailure("invalid-input")
+        }
+        guard confirm else { return historyFailure("confirm-required") }
+        guard let entry = ImageProjectBackupHistoryCore.entryURL(target: target, id: backupID) else {
+            return historyFailure("invalid-input")
+        }
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: entry.path, isDirectory: &isDir), isDir.boolValue else {
+            return historyFailure("history-not-found")
+        }
+        do {
+            try fm.removeItem(at: entry)
+        } catch {
+            return historyFailure("delete-failed", ["message": error.localizedDescription])
+        }
+        let remaining = historyEntries(for: target).count
+        return ["ok": true, "deleted": backupID, "remaining": remaining]
+    }
+
+    static func clearInvalidHistory(path rawPath: String, confirm: Bool) -> [String: Any] {
+        let target = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
+            .standardizedFileURL
+        guard confirm else { return historyFailure("confirm-required") }
+        let entries = historyEntries(for: target)
+        let invalid = ImageProjectBackupHistoryCore.invalidEntries(entries)
+        let fm = FileManager.default
+        var removed = 0
+        for entry in invalid {
+            guard let url = ImageProjectBackupHistoryCore.entryURL(target: target, id: entry.id) else {
+                continue
+            }
+            do {
+                try fm.removeItem(at: url)
+                removed += 1
+            } catch {
+                return historyFailure("delete-failed", [
+                    "removed": removed, "message": error.localizedDescription,
+                ])
+            }
+        }
+        return ["ok": true, "removed": removed, "kept": entries.count - removed,
+                "remaining": entries.count - removed]
+    }
+
+    static func exportHistory(path rawPath: String, backupID: String,
+                              output rawOutput: String, overwrite: Bool = false) async -> [String: Any] {
+        let fm = FileManager.default
+        let target = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
+            .standardizedFileURL
+        guard ImageProjectBackupHistoryCore.validateEntryID(backupID) else {
+            return historyFailure("invalid-input")
+        }
+        guard let entry = ImageProjectBackupHistoryCore.entryURL(target: target, id: backupID) else {
+            return historyFailure("invalid-input")
+        }
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: entry.path, isDirectory: &isDir), isDir.boolValue else {
+            return historyFailure("history-not-found")
+        }
+        guard inspectPackage(entry, exact: false).valid else {
+            return historyFailure("invalid-backup")
+        }
+        let backup = ImageProjectSaveCore.backupURL(for: target)
+        let historyDir = ImageProjectBackupHistoryCore.historyDirectory(for: target)
+        if let invalid = ImageProjectBackupHistoryCore.validateOutputPath(
+            target: target, backup: backup, historyDirectory: historyDir, output: rawOutput) {
+            return historyFailure(invalid)
+        }
+        let trimmed = rawOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let output = URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
+            .standardizedFileURL
+        let parent = output.deletingLastPathComponent()
+        guard fm.fileExists(atPath: parent.path, isDirectory: &isDir), isDir.boolValue else {
+            return historyFailure("invalid-input")
+        }
+        if fm.fileExists(atPath: output.path) && !overwrite {
+            return historyFailure("output-exists")
+        }
+        let summary = packageSummary(entry)
+        let temp = parent.appendingPathComponent(".desire-history-export-\(UUID().uuidString)",
+                                                 isDirectory: true)
+        let copied: Bool = await Task.detached(priority: .utility) {
+            do {
+                try FileManager.default.copyItem(at: entry, to: temp)
+                return true
+            } catch {
+                try? FileManager.default.removeItem(at: temp)
+                return false
+            }
+        }.value
+        guard copied else { return historyFailure("copy-failed") }
+        guard inspectPackage(temp, exact: false).valid else {
+            try? fm.removeItem(at: temp)
+            return historyFailure("copy-failed")
+        }
+        do {
+            if fm.fileExists(atPath: output.path) {
+                _ = try fm.replaceItemAt(output, withItemAt: temp)
+            } else {
+                try fm.moveItem(at: temp, to: output)
+            }
+        } catch {
+            try? fm.removeItem(at: temp)
+            return historyFailure("write-failed", ["message": error.localizedDescription])
+        }
+        var out: [String: Any] = ["ok": true, "output": output.path,
+                                  "bytes": summary.bytes ?? 0,
+                                  "fileCount": summary.fileCount ?? 0]
+        if let layers = summary.layerCount { out["layerCount"] = layers }
+        return out
+    }
+
 }

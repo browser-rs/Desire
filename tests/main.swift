@@ -39395,6 +39395,58 @@ do {
     check("W-11 core：wakeOrder 按 priority 而非等待者注册顺序", wake2.map(\.seq) == [2, 1, 0])
 }
 
+
+// ---------- I-10 ImagePro 备份历史管理（v0.9.39） ----------
+
+do {
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let good1 = ImageProjectBackupHistoryCore.EntryInfo(
+        id: "backup-20261218-150000-000-1234abcd", savedAt: base,
+        valid: true, bytes: 1000, fileCount: 3, layerCount: 2)
+    let good2 = ImageProjectBackupHistoryCore.EntryInfo(
+        id: "backup-20261218-140000-000-1234abcd", savedAt: base.addingTimeInterval(-3600),
+        valid: true, bytes: 2000, fileCount: 4, layerCount: 2)
+    let bad = ImageProjectBackupHistoryCore.EntryInfo(
+        id: "backup-20261218-130000-000-1234abcd", savedAt: base.addingTimeInterval(-7200),
+        valid: false, bytes: nil, fileCount: nil, layerCount: nil)
+    let summary = ImageProjectBackupHistoryCore.summary([good1, good2, bad])
+    check("I-10 core：summary 统计有效/无效/有效总字节",
+          summary.validCount == 2 && summary.invalidCount == 1 && summary.totalBytes == 3000)
+    check("I-10 core：invalidEntries 只返回无效条目",
+          ImageProjectBackupHistoryCore.invalidEntries([good1, bad, good2]).map(\.id) == [bad.id])
+    check("I-10 core：canDelete 仅合法且存在 id",
+          ImageProjectBackupHistoryCore.canDelete([good1, bad], id: good1.id)
+            && ImageProjectBackupHistoryCore.canDelete([good1, bad], id: bad.id)
+            && !ImageProjectBackupHistoryCore.canDelete([good1], id: "not-an-id")
+            && !ImageProjectBackupHistoryCore.canDelete([good1], id: good2.id))
+    let target = URL(fileURLWithPath: "/tmp/demo.desimage")
+    let backup = URL(fileURLWithPath: "/tmp/demo.desimage.bak")
+    let historyDir = ImageProjectBackupHistoryCore.historyDirectory(for: target)
+    check("I-10 core：validateOutputPath 拒绝 target/.bak/历史目录内/空",
+          ImageProjectBackupHistoryCore.validateOutputPath(target: target, backup: backup,
+                                                          historyDirectory: historyDir, output: target.path) == "invalid-output"
+            && ImageProjectBackupHistoryCore.validateOutputPath(target: target, backup: backup,
+                    historyDirectory: historyDir, output: backup.path) == "invalid-output"
+            && ImageProjectBackupHistoryCore.validateOutputPath(target: target, backup: backup,
+                    historyDirectory: historyDir, output: historyDir.appendingPathComponent("x").path) == "invalid-output"
+            && ImageProjectBackupHistoryCore.validateOutputPath(target: target, backup: backup,
+                    historyDirectory: historyDir, output: "") == "invalid-input"
+            && ImageProjectBackupHistoryCore.validateOutputPath(target: target, backup: backup,
+                    historyDirectory: historyDir, output: "/tmp/ok\u{0}x") == "invalid-input")
+    check("I-10 core：validateOutputPath 允许正常新输出路径",
+          ImageProjectBackupHistoryCore.validateOutputPath(target: target, backup: backup,
+              historyDirectory: historyDir, output: "/tmp/copy.desimage") == nil
+            && ImageProjectBackupHistoryCore.validateOutputPath(target: target, backup: backup,
+                historyDirectory: historyDir, output: "~/copy.desimage") == nil)
+    check("I-10 core：summary 空列表/全无效",
+          ImageProjectBackupHistoryCore.summary([]) == .init(validCount: 0, invalidCount: 0, totalBytes: 0)
+            && ImageProjectBackupHistoryCore.summary([bad]) == .init(validCount: 0, invalidCount: 1, totalBytes: 0))
+    check("I-10 core：既有 entryID/selectEntry/pruned 语义保持",
+          ImageProjectBackupHistoryCore.validateEntryID(good1.id)
+            && ImageProjectBackupHistoryCore.selectEntry([good1, bad], id: good1.id)?.bytes == 1000
+            && ImageProjectBackupHistoryCore.selectEntry([good1, bad], id: bad.id) == nil)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

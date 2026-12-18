@@ -81,4 +81,41 @@ nonisolated enum ImageProjectBackupHistoryCore {
     static func selectEntry(_ entries: [EntryInfo], id: String) -> EntryInfo? {
         entries.first(where: { $0.id == id && $0.valid })
     }
+
+    struct Summary: Equatable, Sendable {
+        var validCount: Int
+        var invalidCount: Int
+        var totalBytes: Int64
+    }
+
+    static func summary(_ entries: [EntryInfo]) -> Summary {
+        let valid = entries.filter(\.valid)
+        let total = valid.reduce(Int64(0)) { $0 + Int64($1.bytes ?? 0) }
+        return Summary(validCount: valid.count, invalidCount: entries.count - valid.count,
+                       totalBytes: total)
+    }
+
+    static func invalidEntries(_ entries: [EntryInfo]) -> [EntryInfo] {
+        entries.filter { !$0.valid }
+    }
+
+    static func canDelete(_ entries: [EntryInfo], id: String) -> Bool {
+        validateEntryID(id) && entries.contains { $0.id == id }
+    }
+
+    /// 检查历史版本另存输出路径：不能是当前工程/.bak，也不能落在历史目录内。
+    static func validateOutputPath(target: URL, backup: URL, historyDirectory: URL,
+                                   output raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else { return "invalid-input" }
+        let output = URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
+            .standardizedFileURL
+        let t = target.standardizedFileURL.path
+        let b = backup.standardizedFileURL.path
+        let h = historyDirectory.standardizedFileURL.path
+        let o = output.path
+        if o == t || o == b { return "invalid-output" }
+        if o == h || o.hasPrefix(h + "/") { return "invalid-output" }
+        return nil
+    }
 }

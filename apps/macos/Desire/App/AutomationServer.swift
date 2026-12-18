@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -584,6 +584,9 @@ final class AutomationServer {
         ep("POST", "/image/project/collect", "Collect linked smart sources into a NEW .desimage package (source untouched); blocks missing/unreadable/over-limit, requires acceptChanged=true for changed linked sources, readback verifies", params: ["path:string", "output:string", "acceptChanged?:bool"], example: #"-d '{"path":"/tmp/demo.desimage","output":"/tmp/demo-packed.desimage"}'"#)
         ep("POST", "/image/project/recover", "Restore a .desimage project from its .bak backup when the target is missing/corrupt (requires confirm=true; corrupt target kept as .corrupt-*) or from a multi-generation history backupID (v0.9.38 I-09; current target preserved as .bak)", params: ["path:string", "confirm?:bool", "backupID?:string"], example: #"-d '{"path":"/tmp/demo.desimage","confirm":true}'"#)
         ep("POST", "/image/project/backups", "Read-only list of .desimage multi-generation backup history entries (hidden .<name>.history; up to 3 valid entries; never modifies project or backups)", params: ["path:string"], example: #"-d '{"path":"/tmp/demo.desimage"}'"#)
+        ep("POST", "/image/project/backups/delete", "Delete one .desimage history backup entry (v0.9.39 I-10; requires confirm=true; never touches current project or .bak)", params: ["path:string", "backupID:string", "confirm:true"], example: #"-d '{"path":"/tmp/demo.desimage","backupID":"backup-…","confirm":true}'"#)
+        ep("POST", "/image/project/backups/clear-invalid", "Remove only invalid .desimage history entries (v0.9.39 I-10; requires confirm=true; valid versions and current project/.bak stay)", params: ["path:string", "confirm:true"], example: #"-d '{"path":"/tmp/demo.desimage","confirm":true}'"#)
+        ep("POST", "/image/project/backups/export", "Save a valid .desimage history version as a new project copy (v0.9.39 I-10; read-only on current project/.bak/history; output-exists unless overwrite=true)", params: ["path:string", "backupID:string", "output:string", "overwrite?:bool (default false)"], example: #"-d '{"path":"/tmp/demo.desimage","backupID":"backup-…","output":"/tmp/copy.desimage"}'"#)
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
         ep("GET", "/videopro/transcribe/pack", "Speech language pack status (installed/supported/unsupported) for a language (v0.8.95)", params: ["language?:string"], example: "…/videopro/transcribe/pack?language=zh-CN")
@@ -1550,6 +1553,31 @@ case ("GET", "/state"):
                                           "error": "Error: invalid-input"])
                 }
                 return try Self.json(ImageProjectPackageService.backupHistory(path: path))
+            case ("POST", "/image/project/backups/delete"):
+                guard let path = Self.string(body, "path"), !path.isEmpty,
+                      let backupID = Self.string(body, "backupID"), !backupID.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(ImageProjectPackageService.deleteHistory(
+                    path: path, backupID: backupID, confirm: (body["confirm"] as? Bool) ?? false))
+            case ("POST", "/image/project/backups/clear-invalid"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(ImageProjectPackageService.clearInvalidHistory(
+                    path: path, confirm: (body["confirm"] as? Bool) ?? false))
+            case ("POST", "/image/project/backups/export"):
+                guard let path = Self.string(body, "path"), !path.isEmpty,
+                      let backupID = Self.string(body, "backupID"), !backupID.isEmpty,
+                      let output = Self.string(body, "output"), !output.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(await ImageProjectPackageService.exportHistory(
+                    path: path, backupID: backupID, output: output,
+                    overwrite: (body["overwrite"] as? Bool) ?? false))
             case ("POST", "/image/project/audit"):
                 guard let path = Self.string(body, "path"), !path.isEmpty else {
                     return try Self.json(["ok": false, "code": "invalid-input",
@@ -14335,6 +14363,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_downloadverify_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imageprojecthistorymanage" {
+            // ImagePro 备份历史管理（v0.9.39 I-10）：固定有效/无效历史与按钮夹具，离屏直拍。
+            let size = NSSize(width: max(560, width ?? 680), height: max(360, height ?? 480))
+            let host = NSHostingView(
+                rootView: AnyView(ImageProjectHistoryManageFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageprojecthistorymanage_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

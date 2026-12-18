@@ -3843,6 +3843,18 @@
           "timeout": 180
         }
       ]
+    },
+    "image-project-history-manage": {
+      "what": "ImagePro 备份历史管理（v0.9.39 I-10）：delete 单条/confirm/不存在、clearInvalid 只清无效、export 有效历史另存/回读/output-exists/overwrite/invalid-output、目标与 .bak 不变、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-project-history-manage-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

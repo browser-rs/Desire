@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// ImagePro 工程健康 Sheet（v0.9.36 I-07）：只读审计 + 显式收集为新工程包。
 struct ImageProjectAuditSheet: View {
@@ -15,6 +16,10 @@ struct ImageProjectAuditSheet: View {
     @State private var historyInvalidCount = 0
     @State private var pendingHistoryID: String?
     @State private var showHistoryRestore = false
+    @State private var pendingDeleteHistoryID: String?
+    @State private var showDeleteHistoryConfirm = false
+    @State private var showClearInvalidConfirm = false
+    @State private var exportingHistoryID: String?
 
     init(initialPath: String, onClose: @escaping () -> Void = {}) {
         self.initialPath = initialPath
@@ -111,19 +116,33 @@ struct ImageProjectAuditSheet: View {
                 }
                 if !history.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(String(format: String(localized: "Backup history (%lld)"), history.count))
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        if historyInvalidCount > 0 {
-                            Text(String(format: String(localized: "%lld invalid backup(s)"), historyInvalidCount))
+                        let validCount = history.filter { ($0["valid"] as? Bool) == true }.count
+                        let invalidCount = history.count - validCount
+                        let totalBytes = history.reduce(Int64(0)) { partial, entry in
+                            partial + Int64((entry["bytes"] as? Int) ?? 0)
+                        }
+                        HStack(spacing: 8) {
+                            Text(String(format: String(localized: "Backup history (%lld)"), history.count))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text(String(format: String(localized: "Valid %lld · Invalid %lld · %@"),
+                                        validCount, invalidCount,
+                                        ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)))
                                 .font(.system(size: 9.5))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if invalidCount > 0 {
+                                Button(String(localized: "Clear Invalid")) { showClearInvalidConfirm = true }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                    .accessibilityIdentifier("image.project.history.clearInvalid")
+                            }
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             ForEach(Array(history.enumerated()), id: \.offset) { _, entry in
                                 let id = entry["id"] as? String ?? ""
                                 let valid = entry["valid"] as? Bool ?? false
-                                HStack(spacing: 8) {
+                                HStack(spacing: 6) {
                                     Text(Self.historyDate(entry["savedAt"]))
                                         .font(.system(size: 10, design: .monospaced))
                                     if let bytes = entry["bytes"] as? Int, let files = entry["fileCount"] as? Int {
@@ -139,12 +158,28 @@ struct ImageProjectAuditSheet: View {
                                         .buttonStyle(.bordered)
                                         .controlSize(.mini)
                                         .accessibilityIdentifier("image.project.history.restore.\(id)")
+                                        Button(String(localized: "Save Copy…")) { exportHistory(id) }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.mini)
+                                            .disabled(exportingHistoryID != nil)
+                                            .accessibilityIdentifier("image.project.history.export.\(id)")
                                     } else {
                                         Text(String(localized: "Invalid backup"))
                                             .font(.system(size: 9.5))
                                             .foregroundStyle(.orange)
                                     }
                                     Spacer(minLength: 0)
+                                    Button {
+                                        pendingDeleteHistoryID = id
+                                        showDeleteHistoryConfirm = true
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.red.opacity(0.7))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(String(localized: "Delete history version"))
+                                    .accessibilityIdentifier("image.project.history.delete.\(id)")
                                 }
                             }
                         }
@@ -179,6 +214,21 @@ struct ImageProjectAuditSheet: View {
         } message: {
             Text(String(localized: "The current project is kept as the .bak backup; the selected history version becomes the project."))
         }
+        .alert(String(localized: "Delete this history version?"), isPresented: $showDeleteHistoryConfirm) {
+            Button(String(localized: "Delete"), role: .destructive) {
+                if let id = pendingDeleteHistoryID { deleteHistory(id) }
+                pendingDeleteHistoryID = nil
+            }
+            Button(String(localized: "Cancel"), role: .cancel) { pendingDeleteHistoryID = nil }
+        } message: {
+            Text(String(localized: "The selected history version is removed; the current project and .bak are not touched."))
+        }
+        .alert(String(localized: "Clear invalid history?"), isPresented: $showClearInvalidConfirm) {
+            Button(String(localized: "Clear Invalid"), role: .destructive) { clearInvalidHistory() }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "Only invalid history entries are removed; valid versions and the current project are kept."))
+        }
         .accessibilityIdentifier("image.projectAudit.sheet")
     }
 
@@ -188,6 +238,58 @@ struct ImageProjectAuditSheet: View {
         let historyPayload = ImageProjectPackageService.backupHistory(path: path)
         history = historyPayload["history"] as? [[String: Any]] ?? []
         historyInvalidCount = historyPayload["invalidHistoryCount"] as? Int ?? 0
+    }
+
+    private func deleteHistory(_ id: String) {
+        let result = ImageProjectPackageService.deleteHistory(
+            path: path, backupID: id, confirm: true)
+        let text = result["ok"] as? Bool == true
+            ? String(localized: "Deleted history version")
+            : String(format: String(localized: "Delete history version failed: %@"),
+                     (result["code"] as? String) ?? "failed")
+        runAudit()
+        message = text
+    }
+
+    private func clearInvalidHistory() {
+        let result = ImageProjectPackageService.clearInvalidHistory(path: path, confirm: true)
+        let text: String
+        if result["ok"] as? Bool == true {
+            let removed = result["removed"] as? Int ?? 0
+            text = removed == 0 ? String(localized: "No invalid history entries to remove")
+                : String(format: String(localized: "Cleared %lld invalid backup(s)"), removed)
+        } else {
+            text = String(format: String(localized: "Clear failed: %@"),
+                          (result["code"] as? String) ?? "failed")
+        }
+        runAudit()
+        message = text
+    }
+
+    private func exportHistory(_ id: String) {
+        guard exportingHistoryID == nil else { return }
+        let base = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Save History Version As")
+        panel.nameFieldStringValue = "\(base)-\(id).desimage"
+        if let type = UTType(filenameExtension: "desimage") { panel.allowedContentTypes = [type] }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        exportingHistoryID = id
+        Task { @MainActor in
+            let result = await ImageProjectPackageService.exportHistory(
+                path: path, backupID: id, output: url.path, overwrite: true)
+            exportingHistoryID = nil
+            let text: String
+            if result["ok"] as? Bool == true {
+                text = String(format: String(localized: "Exported history version to %@"),
+                              (result["output"] as? String) ?? url.path)
+            } else {
+                text = String(format: String(localized: "Export history version failed: %@"),
+                              (result["code"] as? String) ?? "failed")
+            }
+            runAudit()
+            message = text
+        }
     }
 
     private func restoreHistory(_ id: String) {

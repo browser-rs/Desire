@@ -2045,9 +2045,11 @@ struct MCPServersSection: View {
     @State private var guardsServerID: UUID?
     @State private var editingServerID: UUID?
     @State private var logServerID: UUID?
+    @State private var inventoryServerName: String?
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var store = MCPStore.shared
+    @ObservedObject private var inventoryStore = MCPToolInventoryStore.shared
     @State private var newName = ""
     @State private var newURL = ""
     @State private var newToken = ""
@@ -2178,6 +2180,28 @@ struct MCPServersSection: View {
                         }
                         SettingsRowDivider()
                     }
+
+                    let inventoryPending = inventoryStore.pendingCount(for: server.id)
+                    HStack(spacing: 6) {
+                        Button {
+                            inventoryServerName = server.name
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "list.bullet.rectangle")
+                                    .font(.system(size: 9))
+                                Text(inventoryPending > 0
+                                     ? String(format: String(localized: "Tool Changes (%lld)"),
+                                              Int64(inventoryPending))
+                                     : String(localized: "Tool Inventory…"))
+                                    .font(.caption2)
+                            }
+                            .foregroundStyle(inventoryPending > 0 ? Color.orange : appAccent)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("mcp.inventory.open.\(server.id.uuidString)")
+                        Spacer()
+                    }
+                    .padding(.bottom, 4)
 
                     if server.isStdio {
                         HStack(spacing: 6) {
@@ -2484,6 +2508,14 @@ struct MCPServersSection: View {
             if let id = logServerID,
                let server = store.servers.first(where: { $0.id == id }) {
                 MCPLogSheet(store: store, server: server) { logServerID = nil }
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { inventoryServerName != nil },
+            set: { if !$0 { inventoryServerName = nil } }
+        )) {
+            if let name = inventoryServerName {
+                MCPToolInventorySheet(serverName: name)
             }
         }
     }

@@ -40118,6 +40118,166 @@ func testDownloadLibraryCore() {
 }
 testDownloadLibraryCore()
 
+// ---------- MCP 工具清单基线与变更审查（v0.9.40 A-11） ----------
+
+func testMCPToolInventoryCore() {
+    let baseDate = Date(timeIntervalSince1970: 1_800_000_000)
+    let schemaA = #"{"type":"object","properties":{"path":{"type":"string"}}}"#
+    let schemaAReordered = #"{"properties":{"path":{"type":"string"}},"type":"object"}"#
+    let schemaB = #"{"type":"object","required":["path"],"properties":{"path":{"type":"string"}}}"#
+    let inputRead = MCPToolInventoryCore.Input(
+        name: "readDoc", description: "read docs", schemaJSON: schemaA,
+        readOnlyHint: true, destructiveHint: false)
+    let snapshot = MCPToolInventoryCore.makeSnapshot(
+        inputs: [inputRead,
+                 MCPToolInventoryCore.Input(name: "writeDoc", description: "write docs",
+                                            schemaJSON: "{}", readOnlyHint: nil,
+                                            destructiveHint: nil),
+                 MCPToolInventoryCore.Input(name: "search", description: "search",
+                                            schemaJSON: schemaA, readOnlyHint: true,
+                                            destructiveHint: nil)],
+        capturedAt: baseDate)
+    check("A-11 core：快照按名称排序并按工具数统计",
+          snapshot.tools.map(\.name) == ["readDoc", "search", "writeDoc"]
+            && snapshot.tools.count == 3 && !snapshot.truncated)
+    let readRecord = snapshot.tools.first { $0.name == "readDoc" }
+    let writeRecord = snapshot.tools.first { $0.name == "writeDoc" }
+    check("A-11 core：风险注解派生 readonly/sideEffect/dangerous",
+          readRecord?.annotationRisk == "readonly"
+            && snapshot.tools.first { $0.name == "search" }?.annotationRisk == "readonly"
+            && writeRecord?.annotationRisk == "dangerous")
+    check("A-11 core：schema 规范化摘要对键序/空白不敏感",
+          MCPToolInventoryCore.canonicalJSONDigest(schemaA)
+            == MCPToolInventoryCore.canonicalJSONDigest(schemaAReordered)
+            && MCPToolInventoryCore.canonicalJSONDigest(schemaA)
+            != MCPToolInventoryCore.canonicalJSONDigest(schemaB))
+    check("A-11 core：描述摘要变化才变",
+          MCPToolInventoryCore.descriptionDigest("a") == MCPToolInventoryCore.descriptionDigest("a")
+            && MCPToolInventoryCore.descriptionDigest("a") != MCPToolInventoryCore.descriptionDigest("b"))
+    let sideEffect = MCPToolInventoryCore.annotationRisk(readOnlyHint: false, destructiveHint: false)
+    check("A-11 core：只读 false + destructive false → sideEffect",
+          sideEffect == "sideEffect")
+    check("A-11 core：readOnly true 优先 → readonly",
+          MCPToolInventoryCore.annotationRisk(readOnlyHint: true, destructiveHint: true) == "readonly")
+    check("A-11 core：无注解 → dangerous",
+          MCPToolInventoryCore.annotationRisk(readOnlyHint: nil, destructiveHint: true) == "dangerous")
+
+    let duplicateSnapshot = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "dup", description: "first", schemaJSON: "{}"),
+        MCPToolInventoryCore.Input(name: "dup", description: "second", schemaJSON: schemaB),
+        MCPToolInventoryCore.Input(name: "   ", description: "ignored", schemaJSON: "{}"),
+    ])
+    check("A-11 core：重名保留首个、空名忽略",
+          duplicateSnapshot.tools.count == 1
+            && duplicateSnapshot.tools[0].descriptionDigest
+                == MCPToolInventoryCore.descriptionDigest("first"))
+    let longName = String(repeating: "x", count: 140)
+    let overlong = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: longName, description: "long", schemaJSON: "{}"),
+        MCPToolInventoryCore.Input(name: "ok", description: "ok", schemaJSON: "{}"),
+    ])
+    check("A-11 core：超长名称跳过并标 truncated",
+          overlong.truncated && overlong.tools.map(\.name) == ["ok"])
+    let manyInputs = (0..<270).map {
+        MCPToolInventoryCore.Input(name: String(format: "tool%03d", $0),
+                                   description: "d", schemaJSON: "{}")
+    }
+    let capped = MCPToolInventoryCore.makeSnapshot(inputs: manyInputs)
+    check("A-11 core：工具超过 256 截断并保留排序前缀",
+          capped.truncated && capped.tools.count == 256
+            && capped.tools.first?.name == "tool000"
+            && capped.tools.last?.name == "tool255")
+
+    let nilDiff = MCPToolInventoryCore.diff(baseline: nil, latest: snapshot)
+    check("A-11 core：无基线 diff 无变更",
+          !nilDiff.baselinePresent && nilDiff.changes.isEmpty
+            && nilDiff.counts == .init() && !nilDiff.truncated)
+    let sameDiff = MCPToolInventoryCore.diff(baseline: snapshot, latest: snapshot)
+    check("A-11 core：相同快照零变更",
+          sameDiff.baselinePresent && sameDiff.changes.isEmpty
+            && sameDiff.counts.added == 0 && sameDiff.counts.removed == 0)
+
+    let next = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "readDoc", description: "read docs changed",
+                                   schemaJSON: schemaB, readOnlyHint: true,
+                                   destructiveHint: false),
+        MCPToolInventoryCore.Input(name: "writeDoc", description: "write docs",
+                                   schemaJSON: "{}", readOnlyHint: nil,
+                                   destructiveHint: nil),
+        MCPToolInventoryCore.Input(name: "search", description: "search",
+                                   schemaJSON: schemaA, readOnlyHint: false,
+                                   destructiveHint: false),
+        MCPToolInventoryCore.Input(name: "newTool", description: "new tool",
+                                   schemaJSON: "{}", readOnlyHint: false,
+                                   destructiveHint: false),
+    ], capturedAt: baseDate.addingTimeInterval(60))
+    let diff = MCPToolInventoryCore.diff(baseline: snapshot, latest: next)
+    let byTool = Dictionary(uniqueKeysWithValues: diff.changes.map { ($0.tool, $0) })
+    check("A-11 core：新增工具识别",
+          byTool["newTool"]?.kinds == ["added"]
+            && diff.counts.added == 1 && byTool["newTool"]?.toRisk == "sideEffect")
+    let readChange = byTool["readDoc"]
+    check("A-11 core：schema + 描述同时变化合并为一条",
+          readChange?.kinds == ["schema-changed", "description-changed"]
+            && diff.counts.schemaChanged == 1 && diff.counts.descriptionChanged == 1)
+    let searchChange = byTool["search"]
+    check("A-11 core：风险降低（readonly → sideEffect）",
+          searchChange?.kinds == ["risk-changed"]
+            && searchChange?.fromRisk == "readonly" && searchChange?.toRisk == "sideEffect"
+            && searchChange?.riskDirection == "decreased" && diff.counts.riskChanged == 1)
+    // 移除一个工具
+    let removalBase = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "gone", description: "g", schemaJSON: "{}"),
+        MCPToolInventoryCore.Input(name: "keep", description: "k", schemaJSON: "{}"),
+    ], capturedAt: baseDate)
+    let removalNext = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "keep", description: "k", schemaJSON: "{}"),
+    ], capturedAt: baseDate)
+    let removal = MCPToolInventoryCore.diff(baseline: removalBase, latest: removalNext)
+    check("A-11 core：移除工具识别",
+          removal.changes.count == 1 && removal.changes[0].tool == "gone"
+            && removal.changes[0].kinds == ["removed"] && removal.counts.removed == 1)
+    // 注解变化但风险等级相同 → risk-changed/changed
+    let hintBase = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "x", description: "x", schemaJSON: "{}",
+                                   readOnlyHint: true, destructiveHint: false),
+    ], capturedAt: baseDate)
+    let hintNext = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "x", description: "x", schemaJSON: "{}",
+                                   readOnlyHint: true, destructiveHint: true),
+    ], capturedAt: baseDate)
+    let hintDiff = MCPToolInventoryCore.diff(baseline: hintBase, latest: hintNext)
+    check("A-11 core：注解变化但等级不变 → risk-changed/changed",
+          hintDiff.changes.count == 1
+            && hintDiff.changes[0].kinds == ["risk-changed"]
+            && hintDiff.changes[0].riskDirection == "changed"
+            && hintDiff.counts.riskIncreased == 0)
+    // 风险升级
+    let riskyNext = MCPToolInventoryCore.makeSnapshot(inputs: [
+        MCPToolInventoryCore.Input(name: "x", description: "x", schemaJSON: "{}",
+                                   readOnlyHint: nil, destructiveHint: nil),
+    ], capturedAt: baseDate)
+    let riskyDiff = MCPToolInventoryCore.diff(baseline: hintBase, latest: riskyNext)
+    check("A-11 core：风险升级方向 increased",
+          riskyDiff.changes.first?.riskDirection == "increased"
+            && riskyDiff.counts.riskIncreased == 1
+            && riskyDiff.changes.first?.fromRisk == "readonly"
+            && riskyDiff.changes.first?.toRisk == "dangerous")
+    let record = MCPToolInventoryCore.Record(
+        serverID: UUID(), serverName: "s", baseline: snapshot, latest: next,
+        baselineCapturedAt: baseDate, latestCapturedAt: baseDate.addingTimeInterval(60))
+    let file = MCPToolInventoryCore.File(version: 1, records: [record])
+    let encoded = try? JSONEncoder().encode(file)
+    let decoded = encoded.flatMap { try? JSONDecoder().decode(MCPToolInventoryCore.File.self, from: $0) }
+    check("A-11 core：File/Record Codable 往返",
+          decoded == file && decoded?.version == 1
+            && decoded?.records.first?.baseline?.tools.count == 3)
+    check("A-11 core：riskRank 顺序 readonly < sideEffect < dangerous",
+          MCPToolInventoryCore.riskRank("readonly") < MCPToolInventoryCore.riskRank("sideEffect")
+            && MCPToolInventoryCore.riskRank("sideEffect") < MCPToolInventoryCore.riskRank("dangerous"))
+}
+testMCPToolInventoryCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

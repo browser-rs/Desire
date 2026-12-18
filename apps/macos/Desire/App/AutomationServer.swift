@@ -468,7 +468,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncalendarconflicts|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1200,6 +1200,8 @@ final class AutomationServer {
         ep("POST", "/mcp/resource", "Read an MCP resource via the workbench: URI must belong to that server's cached list; returns text + truncated flag (60,000 chars cap); Error: prefix on failure", params: ["server:string", "uri:string"], example: #"-d '{"server":"local","uri":"file:///tmp/readme.txt"}'"#)
         ep("POST", "/mcp/catalog/refresh", "Re-fetch prompts/list + resources/list for an MCP server (replaces cache on success, keeps old cache on failure) and return the refreshed catalog", params: ["server:string"], example: #"-d '{"server":"local"}'"#)
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
+        ep("GET", "/mcp/inventory", "MCP tool inventory baseline and changes (v0.9.40 A-11): per-server tool count, baseline/latest timestamps and added/removed/schema/description/risk changes; digests only, never tool descriptions or secrets", params: ["server?:string"], example: "…/mcp/inventory?server=local")
+        ep("POST", "/mcp/inventory/accept", "Accept a server's current MCP tool table as the new comparison baseline (v0.9.40 A-11; requires confirm=true); does not enable/disable tools or change approvals", params: ["server:string", "confirm:true"], example: #"-d '{"server":"local","confirm":true}'"#)
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)
         ep("POST", "/mcp/tools", "Enable or disable one tool of an MCP server (disabled tools leave the tool list and the prompt)", params: ["name:string", "tool:string", "enabled:bool"], example: #"-d '{"name":"remote","tool":"deleteRepo","enabled":false}'"#)
         ep("POST", "/mcp/approval", "Force every tool on a server to ask for approval (overrides tool annotations)", params: ["name:string", "require:bool"], example: #"-d '{"name":"remote","require":true}'"#)
@@ -6306,6 +6308,10 @@ case ("GET", "/state"):
                 case .failure(let failure):
                     return try Self.json(["ok": false, "error": failure.message])
                 }
+            case ("GET", "/mcp/inventory"):
+                return try Self.json(Self.mcpInventoryPayload(query))
+            case ("POST", "/mcp/inventory/accept"):
+                return try Self.json(Self.mcpInventoryAcceptPayload(body))
             case ("GET", "/mcp"):
                 let store = MCPStore.shared
                 let servers = store.servers.map { server -> [String: Any] in
@@ -12988,6 +12994,33 @@ case ("GET", "/state"):
             return ["path": path, "pages": 2,
                     "visualChanged": visualReport.summary.changed,
                     "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "mcptoolinventory" {
+            // MCP 工具清单审查（v0.9.40 A-11）：固定 added/removed/schema/description/risk-increased 夹具在 init 备好。
+            let size = NSSize(width: max(600, width ?? 720), height: max(420, height ?? 560))
+            let host = NSHostingView(
+                rootView: AnyView(MCPToolInventoryFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = StorageRoot.directory.appendingPathComponent("mcptoolinventory-panel.png").path
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "mcpcatalog" {
             // MCP 提示与资源工作台（v0.9.28 ②-1）：夹具 prompt 参数 + resource 列表，不联网。

@@ -2354,6 +2354,18 @@
         }
       ]
     },
+    "mcp-tool-inventory": {
+      "what": "MCP 工具清单快照与变更审查（v0.9.40 A-11）：基线建立/新增移除/schema/描述/风险升级、禁用不误报、accept 确认与清零、摘要不含原文、无快照/未知错误、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/mcp-tool-inventory-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
     "text-zoom": {
       "what": "网页纯文本缩放（v0.9.28 ①-1）：textScale=150/90 只缩放文字不改图片/布局、动态节点、min+scale 组合、100 还原、站点隔离、桥/总览/快照",
       "checks": [

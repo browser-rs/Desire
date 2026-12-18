@@ -510,6 +510,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PlanModeCore.swift
   apps/macos/Desire/Features/Agent/ImageBatchPlan.swift
   apps/macos/Desire/Features/MCP/MCPToolRisk.swift
+  apps/macos/Desire/Features/MCP/MCPToolInventoryCore.swift
   apps/macos/Desire/Features/MCP/MCPOAuthCore.swift
   apps/macos/Desire/Features/MCP/MCPContentCore.swift
   apps/macos/Desire/Features/MCP/MCPCatalogCore.swift

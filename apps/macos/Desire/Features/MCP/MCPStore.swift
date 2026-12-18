@@ -206,6 +206,7 @@ class MCPStore: ObservableObject {
         serverPrompts[id] = nil
         serverResources[id] = nil
         cachedTools[id] = nil
+        MCPToolInventoryStore.shared.remove(serverID: id)
         rebuildTools()
         save()
     }
@@ -230,6 +231,11 @@ class MCPStore: ObservableObject {
     /// Raw tool names exposed by a connected server (settings disclosure).
     func toolNames(for id: UUID) -> [String] {
         (cachedTools[id] ?? []).map(\.name)
+    }
+
+    /// Last cached tool table of a server (for inventory/bridge summary).
+    func allTools(for id: UUID) -> [MCPTool] {
+        cachedTools[id] ?? []
     }
 
     func updateAuthToken(_ token: String, for id: UUID) {
@@ -454,6 +460,13 @@ class MCPStore: ObservableObject {
         }
     }
 
+    private func setCachedTools(_ tools: [MCPTool]?, for server: MCPServer) {
+        cachedTools[server.id] = tools
+        if let tools {
+            MCPToolInventoryStore.shared.observe(server: server, tools: tools)
+        }
+    }
+
     private func refreshTools(for server: MCPServer) async {
         if var connection = connections[server.id] {
             let tools: [MCPTool]
@@ -464,13 +477,13 @@ class MCPStore: ObservableObject {
                 return
             }
             connections[server.id] = connection
-            cachedTools[server.id] = tools
+            setCachedTools(tools, for: server)
             statuses[server.id] = "ready · \(tools.count) tools"
             rebuildTools()
             Log.ai.info("MCP server \(server.name, privacy: .public) tools refreshed — \(tools.count)")
         } else if let stdio = stdioConnections[server.id] {
             guard let tools = try? await stdio.listTools() else { return }
-            cachedTools[server.id] = tools
+            setCachedTools(tools, for: server)
             statuses[server.id] = "ready · \(tools.count) tools"
             rebuildTools()
             Log.ai.info("MCP server \(server.name, privacy: .public) tools refreshed — \(tools.count)")
@@ -679,7 +692,7 @@ class MCPStore: ObservableObject {
             oauthRequiredServerIDs.remove(server.id)
             if oauth != nil { oauthServerIDs.insert(server.id) }
             connections[server.id] = connection
-            cachedTools[server.id] = tools
+            setCachedTools(tools, for: server)
             statuses[server.id] = "ready · \(tools.count) tools"
             startEventStream(for: server, connection: connection)
             rebuildTools()
@@ -694,7 +707,7 @@ class MCPStore: ObservableObject {
             connections[server.id] = nil
             eventStreams[server.id]?.stop()
             eventStreams[server.id] = nil
-            cachedTools[server.id] = nil
+            setCachedTools(nil, for: server)
             statuses[server.id] = "failed: \(error.localizedDescription)"
             rebuildTools()
             Log.ai.error("MCP server \(server.name, privacy: .public) failed: \(error.localizedDescription)")
@@ -722,7 +735,7 @@ class MCPStore: ObservableObject {
                 self?.handleServerMessage(message, server: server)
             }
             stdioConnections[server.id] = connection
-            cachedTools[server.id] = tools
+            setCachedTools(tools, for: server)
             statuses[server.id] = "ready · \(tools.count) tools"
             rebuildTools()
             // prompts/resources 尽力拉取（同 HTTP 分支）。
@@ -732,7 +745,7 @@ class MCPStore: ObservableObject {
         } catch {
             stdioConnections[server.id]?.terminate()
             stdioConnections[server.id] = nil
-            cachedTools[server.id] = nil
+            setCachedTools(nil, for: server)
             let stderr = (try? MCPStdioConnection(
                 serverName: server.name, argv: argv, env: server.env,
                 inheritEnvironment: server.inheritsAppEnvironment))?.lastStderr ?? ""

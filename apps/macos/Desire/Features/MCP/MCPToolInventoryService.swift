@@ -54,8 +54,16 @@ enum MCPToolInventoryService {
             "counts": counts,
             "changes": changes,
         ]
-        out["baselineAt"] = record?.baselineCapturedAt?.timeIntervalSince1970 ?? NSNull()
-        out["latestAt"] = record?.latestCapturedAt?.timeIntervalSince1970 ?? NSNull()
+        if let baseline = record?.baselineCapturedAt?.timeIntervalSince1970 {
+            out["baselineAt"] = baseline
+        } else {
+            out["baselineAt"] = NSNull()
+        }
+        if let latest = record?.latestCapturedAt?.timeIntervalSince1970 {
+            out["latestAt"] = latest
+        } else {
+            out["latestAt"] = NSNull()
+        }
         return out
     }
 
@@ -94,13 +102,17 @@ enum MCPToolInventoryService {
             "serverID": server.id.uuidString,
             "cleared": true,
             "pending": false,
-            "baselineAt": result["baselineAt"] ?? NSNull(),
             "counts": [
                 "added": 0, "removed": 0, "schemaChanged": 0,
                 "descriptionChanged": 0, "riskChanged": 0, "riskIncreased": 0,
             ],
             "changes": [],
         ]
+        if let baseline = result["baselineAt"] {
+            out["baselineAt"] = baseline
+        } else {
+            out["baselineAt"] = NSNull()
+        }
         if let warning = MCPToolInventoryStore.shared.loadWarning {
             out["loadWarning"] = warning
         }

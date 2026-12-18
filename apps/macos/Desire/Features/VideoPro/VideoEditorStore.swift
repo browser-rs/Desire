@@ -1914,6 +1914,11 @@ final class VideoEditorStore: ObservableObject {
     func loadProject(from url: URL) {
         guard let data = try? Data(contentsOf: url),
               let loaded = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) else { return }
+        loadProjectSnapshot(loaded)
+    }
+
+    /// 载入工程快照（.dtl 或已映射到包内素材的 .dtlpack；v0.9.38 V-10）。
+    func loadProjectSnapshot(_ loaded: TimelineCore.Project) {
         player.pause()
         project = loaded
         if let refs = loaded.sources {
@@ -1927,6 +1932,13 @@ final class VideoEditorStore: ObservableObject {
         canUndo = false
         setPlayhead(0)
         rebuildPreview()
+    }
+
+    /// 打开自包含工程包：载入映射后的工程并清掉旧草稿归属（不写包内文件）。
+    func loadProjectPack(_ loaded: TimelineCore.Project) {
+        loadProjectSnapshot(loaded)
+        noteProjectFile(nil)
+        pendingDraftNotice = false
     }
 
     func newProject() {

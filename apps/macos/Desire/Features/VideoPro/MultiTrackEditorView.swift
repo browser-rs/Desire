@@ -247,6 +247,12 @@ struct MultiTrackEditorView: View {
                     sideButton(String(localized: "Save Project…"), icon: "square.and.arrow.down") {
                         saveProject()
                     }
+                    sideButton(String(localized: "Export Project Pack…"), icon: "shippingbox") {
+                        exportProjectPack()
+                    }
+                    sideButton(String(localized: "Open Project Pack…"), icon: "shippingbox.fill") {
+                        openProjectPack()
+                    }
                 }
 
                 sideSection(String(localized: "Media")) {
@@ -1444,6 +1450,70 @@ struct MultiTrackEditorView: View {
         if let type = UTType(filenameExtension: "dtl") { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         store.loadProject(from: url)
+    }
+
+    /// 导出工程素材自包含包（v0.9.38 V-10）：在大文件 IO 前先在主线程取工程快照并编码。
+    private func exportProjectPack() {
+        store.syncProjectSources()
+        guard let data = try? JSONEncoder().encode(store.project) else {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Could not export project pack")
+            alert.informativeText = String(localized: "Project could not be encoded")
+            alert.runModal()
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(store.project.title).dtlpack"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { @MainActor in
+            let result = await Task.detached(priority: .userInitiated) {
+                VideoProjectPackService.collect(projectData: data, output: url.path)
+            }.value
+            let alert = NSAlert()
+            if result["ok"] as? Bool == true {
+                alert.messageText = String(localized: "Project pack exported")
+                let count = result["fileCount"] as? Int ?? 0
+                let total = result["totalBytes"] as? Int64 ?? 0
+                alert.informativeText = String(
+                    format: String(localized: "Packed %lld file(s) · %@"),
+                    count, ByteCountFormatter.string(fromByteCount: total, countStyle: .file))
+            } else {
+                alert.messageText = String(localized: "Could not export project pack")
+                alert.informativeText = (result["message"] as? String)
+                    ?? (result["error"] as? String) ?? String(localized: "Export failed")
+            }
+            alert.runModal()
+        }
+    }
+
+    /// 打开 `.dtlpack`：校验并把素材引用映射到包内文件后载入编辑器。
+    private func openProjectPack() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { @MainActor in
+            let loaded = await Task.detached(priority: .userInitiated) {
+                VideoProjectPackService.loadProjectData(directory: url.path)
+            }.value
+            let alert = NSAlert()
+            switch loaded {
+            case .success(let data):
+                if let project = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+                    store.loadProjectPack(project)
+                    alert.messageText = String(localized: "Opened project pack")
+                    alert.informativeText = url.lastPathComponent
+                } else {
+                    alert.messageText = String(localized: "Could not open project pack")
+                    alert.informativeText = String(localized: "Mapped project could not be decoded")
+                }
+            case .failure(let error):
+                alert.messageText = String(localized: "Could not open project pack")
+                alert.informativeText = "\(error.code): \(error.message)"
+            }
+            alert.runModal()
+        }
     }
 }
 

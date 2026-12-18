@@ -38769,6 +38769,128 @@ do {
             .init(isPaused: false, isEnabled: true, runningCount: 0, maxConcurrent: 1)) == .start)
 }
 
+// ---------- VideoPro 工程自包含收集包（v0.9.38 V-10） ----------
+
+do {
+    let video = URL(fileURLWithPath: "/tmp/desire-vpack/a.mp4")
+    let clipURL = URL(fileURLWithPath: "/tmp/desire-vpack/b.mp4")
+    let lut = "/tmp/desire-vpack/look.cube"
+    let angle = "/tmp/desire-vpack/c.mp4"
+    var project = TimelineCore.Project(title: "Pack Test")
+    project.sources = [TimelineCore.SourceRef(
+        path: video.path, displayName: "a.mp4", duration: 1, hasVideo: true)]
+    var clip = TimelineCore.Clip(start: 0, duration: 1, sourceURL: clipURL, label: "b")
+    clip.colorGrade = TimelineCore.ColorGrade(lutPath: lut, lutIntensity: 1)
+    project.tracks[1].clips.append(clip)
+    project.multicam = MulticamCore.Group(
+        angles: [.init(sourcePath: angle, label: "A")], cuts: [], frameRate: 30)
+    let refs = VideoProjectPackCore.gatherReferences(project: project)
+    check("V-10 core：收集 sources/clip/LUT/multicam 并排序去重",
+          refs.count == 4
+            && Set(refs.map(\.originalPath)) == Set([
+                video.standardizedFileURL.path, clipURL.standardizedFileURL.path,
+                URL(fileURLWithPath: lut).standardizedFileURL.path, URL(fileURLWithPath: angle).standardizedFileURL.path])
+            && refs.first(where: { $0.originalPath.hasSuffix("look.cube") })?.kind == "lut"
+            && refs.first(where: { $0.originalPath.hasSuffix("a.mp4") })?.kind == "media")
+
+    let digest = VideoProjectPackCore.sha256Hex(Data("video-bytes".utf8))
+    let packed = VideoProjectPackCore.packedPath(sha256: digest, originalPath: "/tmp/X.MP4")
+    let packedBad = VideoProjectPackCore.packedPath(sha256: digest, originalPath: "/tmp/X.weird-ext_!")
+    check("V-10 core：packedPath 内容寻址与扩展名清洗/校验",
+          packed == "files/\(digest).mp4" && VideoProjectPackCore.validatePackedPath(packed)
+            && packedBad == "files/\(digest).bin"
+            && !VideoProjectPackCore.validatePackedPath("files/../x.mp4")
+            && !VideoProjectPackCore.validatePackedPath("files/xyz.mp4")
+            && !VideoProjectPackCore.validatePackedPath("/files/\(digest).mp4")
+            && !VideoProjectPackCore.validatePackedPath("files/\(digest)"))
+
+    let fA = VideoProjectPackCore.PackedFile(
+        kind: "media", originalPath: video.standardizedFileURL.path,
+        packedPath: packed, bytes: 11, sha256: digest)
+    let fB = VideoProjectPackCore.PackedFile(
+        kind: "lut", originalPath: URL(fileURLWithPath: lut).standardizedFileURL.path,
+        packedPath: packed, bytes: 11, sha256: digest)
+    let projectData = try! JSONEncoder().encode(project)
+    let pSHA = VideoProjectPackCore.sha256Hex(projectData)
+    let allFiles = refs.map { ref in
+        VideoProjectPackCore.PackedFile(
+            kind: ref.kind, originalPath: ref.originalPath,
+            packedPath: packed, bytes: 11, sha256: digest)
+    }
+    let manifest = VideoProjectPackCore.Manifest(
+        schema: VideoProjectPackCore.schema, createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+        appVersion: "test", projectTitle: project.title, projectSHA256: pSHA,
+        totalBytes: 11, files: allFiles)
+    check("V-10 core：manifest 校验通过且编解码往返",
+          VideoProjectPackCore.validateManifest(manifest) == nil
+            && VideoProjectPackCore.decodeManifest(VideoProjectPackCore.encodeManifest(manifest) ?? Data()) == manifest)
+    var badTotal = manifest; badTotal.totalBytes = 99
+    var badSchema = manifest; badSchema.schema = "video-project-pack/99"
+    var dupOriginal = manifest; dupOriginal.files = [fA, fA]
+    check("V-10 core：manifest 拒绝坏 schema/总量/重复原路径",
+          VideoProjectPackCore.validateManifest(badSchema) == "unsupported-schema"
+            && VideoProjectPackCore.validateManifest(badTotal) == "manifest-invalid"
+            && VideoProjectPackCore.validateManifest(dupOriginal) == "invalid-manifest-entry")
+
+    // remap：所有引用都被映射到包内绝对路径；缺引用返回 nil。
+    let mapped = VideoProjectPackCore.remap(
+        project: project, manifest: manifest, packRoot: URL(fileURLWithPath: "/tmp/desire-vpack-pack"))
+    check("V-10 core：remap 映射 sources/clip/LUT/multicam 到包内路径",
+          mapped?.sources?.first?.path.hasPrefix("/tmp/desire-vpack-pack/files/") == true
+            && mapped?.tracks[1].clips.first?.sourceURL?.path.hasPrefix("/tmp/desire-vpack-pack/files/") == true
+            && mapped?.tracks[1].clips.first?.colorGrade?.lutPath.hasPrefix("/tmp/desire-vpack-pack/files/") == true
+            && mapped?.multicam?.angles.first?.sourcePath.hasPrefix("/tmp/desire-vpack-pack/files/") == true
+            && mapped?.title == project.title)
+    let partial = VideoProjectPackCore.Manifest(
+        schema: manifest.schema, createdAt: manifest.createdAt, appVersion: manifest.appVersion,
+        projectTitle: manifest.projectTitle, projectSHA256: manifest.projectSHA256,
+        totalBytes: 11, files: [fA])
+    check("V-10 core：引用缺失时 remap 返回 nil（不部分改写）",
+          VideoProjectPackCore.remap(project: project, manifest: partial,
+                                     packRoot: URL(fileURLWithPath: "/tmp/desire-vpack-pack")) == nil)
+
+    let observations: [String: VideoProjectPackCore.FileObservation] = [
+        packed: .init(exists: true, bytes: 11, sha256: digest, unsafe: false)
+    ]
+    let okReport = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: projectData, observations: observations, deep: true)
+    check("V-10 core：合法 pack 核验通过", okReport.ok && okReport.errorCount == 0 && okReport.checkedFiles == 4)
+    let missing = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: projectData, observations: [:], deep: true)
+    check("V-10 core：缺 packed 文件 → missing-file",
+          !missing.ok && missing.missingCount == 4
+            && missing.issues.contains { $0.code == "missing-file" })
+    let sizeBad = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: projectData,
+        observations: [packed: .init(exists: true, bytes: 10, sha256: digest, unsafe: false)], deep: true)
+    check("V-10 core：字节数不符 → size-mismatch",
+          !sizeBad.ok && sizeBad.sizeMismatchCount == 4)
+    let hashBad = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: projectData,
+        observations: [packed: .init(exists: true, bytes: 11, sha256: String(repeating: "0", count: 64), unsafe: false)],
+        deep: true)
+    check("V-10 core：哈希不符 → hash-mismatch",
+          !hashBad.ok && hashBad.hashMismatchCount == 4)
+    let unsafeObs = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: projectData,
+        observations: [packed: .init(exists: true, bytes: 11, sha256: digest, unsafe: true)], deep: true)
+    check("V-10 core：符号链接/越界 observation → unsafe-path",
+          !unsafeObs.ok && unsafeObs.unsafePathCount == 4)
+    let projectBad = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: Data("other-project".utf8),
+        observations: observations, deep: true)
+    check("V-10 core：project.dtl 哈希不符 → project-mismatch",
+          !projectBad.ok && projectBad.issues.contains { $0.code == "project-mismatch" })
+    let shallow = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: projectData,
+        observations: [packed: .init(exists: true, bytes: 11, sha256: nil, unsafe: false)], deep: false)
+    check("V-10 core：deep=false 跳过哈希只查存在/字节", shallow.ok)
+    let extra = VideoProjectPackCore.verify(
+        manifest: manifest, projectData: projectData, observations: observations,
+        deep: true, extraPaths: ["files/extra.bin"])
+    check("V-10 core：额外文件仅 warning", extra.ok && extra.warningCount == 1)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

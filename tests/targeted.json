@@ -3747,6 +3747,18 @@
           "timeout": 180
         }
       ]
+    },
+    "video-project-pack": {
+      "what": "VideoPro 工程自包含收集包：真实视频/图片/LUT 打包 manifest/project.dtl/files、verify deep/浅层/篡改/缺失/越界/output-exists、缺媒体阻断、移走源后 open 映射、源不变/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-project-pack-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

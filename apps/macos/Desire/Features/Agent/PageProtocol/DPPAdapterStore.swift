@@ -409,6 +409,12 @@ final class DPPAdapterStore: ObservableObject {
         adapter.packageHash = preview.packageHash
         let enriched = try JSONEncoder().encode(adapter)
         let target = Self.directory.appendingPathComponent("\(adapter.name).json")
+        if preview.isUpdate, FileManager.default.fileExists(atPath: target.path) {
+            if case .failure(let error) = DPPAdapterHistoryStore.snapshotBeforeReplace(
+                adapterName: adapter.name, target: target, reason: .update) {
+                throw ImportError.backupFailed(error.rawValue)
+            }
+        }
         try enriched.write(to: target, options: .atomic)
         if disableIfNew && !preview.isUpdate {
             // URL 导入默认禁用（v0.9.7 ⑩）：远程包先过用户目，显式启用才参与解析。
@@ -513,6 +519,12 @@ final class DPPAdapterStore: ObservableObject {
         }
         let data = try JSONEncoder().encode(adapter)
         let target = Self.directory.appendingPathComponent("\(name).json")
+        if FileManager.default.fileExists(atPath: target.path) {
+            if case .failure(let error) = DPPAdapterHistoryStore.snapshotBeforeReplace(
+                adapterName: name, target: target, reason: .draftReplace) {
+                throw ImportError.backupFailed(error.rawValue)
+            }
+        }
         try data.write(to: target, options: .atomic)
         disabled.insert(name)
         AppPrefs.defaults.set(Array(disabled).sorted(), forKey: Self.disabledKey)
@@ -525,6 +537,22 @@ final class DPPAdapterStore: ObservableObject {
         }
         disabled.remove(name)
         AppPrefs.defaults.set(Array(disabled).sorted(), forKey: Self.disabledKey)
+        DPPAdapterHistoryStore.removeAll(adapterName: name)
+        reload()
+    }
+
+    func fileNameForAdapter(_ name: String) -> String? {
+        fileNames[name]
+    }
+
+    /// 用历史快照字节恢复适配器：写入原文件名、默认禁用、清自动停用/失败计数后重载。
+    func replaceWithRestoredAdapter(data: Data, adapterName: String) throws {
+        let file = fileNames[adapterName] ?? "\(adapterName).json"
+        let target = Self.directory.appendingPathComponent(file)
+        try data.write(to: target, options: .atomic)
+        disabled.insert(adapterName)
+        AppPrefs.defaults.set(Array(disabled).sorted(), forKey: Self.disabledKey)
+        clearAutoDisabled(adapterName)
         reload()
     }
 
@@ -566,6 +594,7 @@ final class DPPAdapterStore: ObservableObject {
         case invalidSignature
         case untrustedKey(String)
         case versionPinned(name: String, pinned: Int, incoming: Int?)
+        case backupFailed(String)
 
         var errorDescription: String? {
             switch self {
@@ -583,6 +612,8 @@ final class DPPAdapterStore: ObservableObject {
                 "Adapter is signed by an untrusted key (\(fingerprint)). Trust the publisher key first."
             case .versionPinned(let name, let pinned, let incoming):
                 "Adapter '\(name)' is pinned at version \(pinned); incoming version \(incoming.map(String.init) ?? "unknown") would not update it."
+            case .backupFailed(let detail):
+                "Could not save adapter history before replacing: \(detail)"
             }
         }
 

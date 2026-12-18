@@ -467,7 +467,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1359,6 +1359,8 @@ final class AutomationServer {
         ep("POST", "/dpp/adapters/toggle", "Enable/disable an adapter by name", params: ["name:string", "enabled:bool"], example: #"-d '{"name":"juejin","enabled":false}'"#)
         ep("POST", "/dpp/adapters/remove", "Delete an adapter package", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
         ep("POST", "/dpp/adapters/export", "Export an adapter as shareable JSON (local provenance and telemetry stripped); path defaults to Downloads", params: ["name:string", "path?:string"], example: #"-d '{"name":"demo","path":"/tmp/demo.json"}'"#)
+        ep("GET", "/dpp/adapters/history", "List saved pre-update/pre-restore snapshots for an adapter (v0.9.39 F-10; max 8, newest first, valid/invalid marked)", params: ["name:string"], example: "…/dpp/adapters/history?name=demo")
+        ep("POST", "/dpp/adapters/history/restore", "Restore an adapter snapshot (v0.9.39 F-10; requires confirm=true, verifies manifest/hash/decode/pin, snapshots current version first, leaves adapter disabled until enabled)", params: ["name:string", "id:string", "confirm:true"], example: #"-d '{"name":"demo","id":"backup-…","confirm":true}'"#)
         ep("GET", "/agent/approvals", "Pending tool approval (the card waiting in the panel) or a snapshot recovered after a restart", example: "…/agent/approvals")
         ep("POST", "/agent/approvals/resolve", "Resolve the pending approval from outside the panel (agent full-loop E2E without a human click); allowTurn batches the same tool + site + argument shape for the rest of this turn", params: ["decision:string(allowOnce|allowTurn|alwaysAllow|deny|recoveredAllow|recoveredDeny)"], example: #"-d '{"decision":"allowTurn"}'"#)
         ep("GET", "/agent/action-ledger", "Recent destructive click confirmations (time/tool/target/phrase/decision; memory only, no page text)", example: "…/agent/action-ledger")
@@ -3629,6 +3631,19 @@ case ("GET", "/state"):
                 }
                 DPPAdapterStore.shared.remove(name)
                 return try Self.json(["ok": true, "name": name])
+            case ("GET", "/dpp/adapters/history"):
+                guard let name = Self.string(query, "name"), !name.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input", "error": "Error: invalid-input"])
+                }
+                return try Self.json(DPPAdapterHistoryStore.history(adapterName: name))
+            case ("POST", "/dpp/adapters/history/restore"):
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let id = Self.string(body, "id"), !id.isEmpty else {
+                    return try Self.json(["ok": false, "code": "invalid-input", "error": "Error: invalid-input"])
+                }
+                let confirm = (body["confirm"] as? Bool) ?? false
+                return try Self.json(DPPAdapterHistoryStore.restore(
+                    adapterName: name, entryID: id, confirm: confirm))
             case ("POST", "/dpp/adapters/export"):
                 // 可分享的包（v0.8.79 批 3）：规则与协议体照旧，本地溯源与遥测
                 // （实测画像/修订史/最近命中失败）不随包走。path 省略 → 下载目录。
@@ -11662,6 +11677,32 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if name == "dppadapterhistory" {
+            // DPP 适配包版本历史（v0.9.39 F-10）：固定 3 条快照夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(600, width ?? 640), height: max(430, height ?? 480))
+            let host = NSHostingView(
+                rootView: AnyView(DPPAdapterHistoryFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppadapterhistory_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "modelprofileimport" {
             // 模型服务档案迁移包导入预览（v0.9.39 A-10）：固定 2 项预览在 init 备好，离屏直拍。
             let size = NSSize(width: max(620, width ?? 660), height: max(430, height ?? 470))
@@ -15567,6 +15608,11 @@ case ("GET", "/state"):
     /// 可展示确认后再带 `confirmUpdate:true` 重试。
     static func dppImportErrorPayload(_ error: Error) -> [String: Any] {
         var payload: [String: Any] = ["error": error.localizedDescription]
+        if let importError = error as? DPPAdapterStore.ImportError,
+           case .backupFailed(let detail) = importError {
+            payload["code"] = "backup-failed"
+            payload["detail"] = detail
+        }
         if let importError = error as? DPPAdapterStore.ImportError,
            let preview = importError.confirmationPreview {
             payload["needsConfirmation"] = true

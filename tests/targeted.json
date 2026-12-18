@@ -3819,6 +3819,18 @@
           "timeout": 180
         }
       ]
+    },
+    "dpp-adapter-history": {
+      "what": "DPP 适配包版本历史与回滚（v0.9.39 F-10）：覆盖前快照/列表、confirm/无效/pin 校验、回滚后默认禁用、pre-restore 快照、draft 覆盖快照、remove 清历史与离屏快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-history-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

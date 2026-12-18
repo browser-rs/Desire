@@ -39247,6 +39247,82 @@ do {
 }
 
 
+// ---------- F-10 DPP 适配包历史（v0.9.39） ----------
+
+do {
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    let uuid = UUID(uuidString: "12345678-1234-4234-8234-123456789ABC")!
+    let id = DPPAdapterHistoryCore.entryID(date: date, uuid: uuid)
+    check("F-10 core：entryID 格式/校验/日期解析",
+          id.hasPrefix("backup-") && id.hasSuffix("12345678") && id.count == 35
+            && DPPAdapterHistoryCore.validateEntryID(id)
+            && DPPAdapterHistoryCore.parseDate(id) == date
+            && !DPPAdapterHistoryCore.validateEntryID("backup-bad")
+            && !DPPAdapterHistoryCore.validateEntryID("../" + id))
+    check("F-10 core：validName 拒绝空/路径/点/trailing space",
+          DPPAdapterHistoryCore.validName("demo-adapter")
+            && !DPPAdapterHistoryCore.validName("")
+            && !DPPAdapterHistoryCore.validName("a/b")
+            && !DPPAdapterHistoryCore.validName("a\\b")
+            && !DPPAdapterHistoryCore.validName("..")
+            && !DPPAdapterHistoryCore.validName(" demo"))
+    let entries = (0..<11).map { i in
+        (id: "backup-\(i)", date: date.addingTimeInterval(Double(i)))
+    }
+    let pruned = DPPAdapterHistoryCore.pruned(entries)
+    check("F-10 core：pruned 保留最近 8 份、返回最旧 3 个",
+          pruned.count == 3 && Set(pruned) == Set(["backup-0", "backup-1", "backup-2"]))
+    check("F-10 core：pruned 按日期先旧后新",
+          pruned == ["backup-0", "backup-1", "backup-2"])
+    check("F-10 core：不足 8 份不剪枝",
+          DPPAdapterHistoryCore.pruned(Array(entries.prefix(8))).isEmpty)
+    let digest = DPPAdapterHistoryCore.sha256Hex(Data("abc".utf8))
+    check("F-10 core：sha256Hex 已知向量与 normalizedDigest",
+          digest == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            && DPPAdapterHistoryCore.normalizedDigest(digest.uppercased()) == digest
+            && DPPAdapterHistoryCore.normalizedDigest("bad") == nil)
+    let manifest = DPPAdapterHistoryCore.Manifest(
+        adapterName: "demo", savedAt: date, reason: .update, adapterVersion: 2,
+        packageHash: digest, bytes: 123, sourceFile: "demo.json")
+    check("F-10 core：manifest 校验通过", DPPAdapterHistoryCore.validateManifest(manifest) == nil)
+    var badManifest = manifest; badManifest.schemaVersion = 99
+    check("F-10 core：manifest schema 错拒绝",
+          DPPAdapterHistoryCore.validateManifest(badManifest) == "unsupported-schema")
+    badManifest = manifest; badManifest.adapterName = "bad/name"
+    check("F-10 core：manifest 非法名称拒绝",
+          DPPAdapterHistoryCore.validateManifest(badManifest) == "invalid-name")
+    badManifest = manifest; badManifest.packageHash = "xyz"
+    check("F-10 core：manifest 摘要非法拒绝",
+          DPPAdapterHistoryCore.validateManifest(badManifest) == "invalid-digest")
+    badManifest = manifest; badManifest.bytes = DPPAdapterHistoryCore.maxEntryBytes + 1
+    check("F-10 core：manifest 字节超限拒绝",
+          DPPAdapterHistoryCore.validateManifest(badManifest) == "invalid-size")
+    badManifest = manifest; badManifest.adapterVersion = 0
+    check("F-10 core：manifest 版本非法拒绝",
+          DPPAdapterHistoryCore.validateManifest(badManifest) == "invalid-version")
+    // secondsSince1970 roundtrip（Store 使用同一编解码器）
+    let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+    let dec = JSONDecoder(); dec.dateDecodingStrategy = .secondsSince1970
+    let round = (try? enc.encode(manifest)).flatMap { try? dec.decode(DPPAdapterHistoryCore.Manifest.self, from: $0) }
+    check("F-10 core：manifest 编解码 roundtrip", round == manifest)
+    let missingOptional = Data("{\"adapterName\":\"demo\",\"savedAt\":0,\"reason\":\"update\",\"packageHash\":\"\(digest)\",\"bytes\":12,\"sourceFile\":\"demo.json\"}".utf8)
+    let decodedMissing = try? dec.decode(DPPAdapterHistoryCore.Manifest.self, from: missingOptional)
+    check("F-10 core：manifest 缺 adapterVersion 可解码为 nil",
+          decodedMissing?.adapterVersion == nil && decodedMissing?.adapterName == "demo")
+    let info = DPPAdapterHistoryCore.EntryInfo(
+        id: id, savedAt: date, reason: "update", adapterVersion: nil,
+        bytes: 12, packageHash: digest, valid: false, invalidReason: "hash-mismatch")
+    let json = info.bridgeJSON
+    check("F-10 core：EntryInfo bridgeJSON 字段完整/省略 nil",
+          json["id"] as? String == id && json["valid"] as? Bool == false
+            && json["invalidReason"] as? String == "hash-mismatch"
+            && json["version"] == nil && json["savedAtISO"] as? String != nil)
+    check("F-10 core：Reason rawValue 稳定",
+          DPPAdapterHistoryCore.Reason.update.rawValue == "update"
+            && DPPAdapterHistoryCore.Reason.draftReplace.rawValue == "draft-replace"
+            && DPPAdapterHistoryCore.Reason.preRestore.rawValue == "pre-restore")
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -3795,6 +3795,18 @@
           "timeout": 240
         }
       ]
+    },
+    "download-relink": {
+      "what": "下载重新定位（v0.9.39 B-10）：缺失 completed 行按新路径重链、无 hash sizeOnly/有 hash verified、错误大小/哈希/路径/dir/symlink 零修改、replace、持久化与快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/download-relink-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

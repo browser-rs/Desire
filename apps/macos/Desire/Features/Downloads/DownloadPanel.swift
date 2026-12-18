@@ -748,6 +748,8 @@ private struct DownloadRow: View {
     /// 本地检查 sheet（v0.9.17 ①-1）。
     @State private var inspectRequest: InspectionRequest?
     @State private var verifyRequest: VerificationRequest?
+    @State private var relinkError: String?
+    @State private var relinking = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
@@ -785,8 +787,10 @@ private struct DownloadRow: View {
 
             actions
                 .padding(.top, 1)
-                .opacity(isHovering || item.state == .failed ? 1 : 0)
-                .allowsHitTesting(isHovering || item.state == .failed)
+                .opacity(isHovering || item.state == .failed
+                         || (item.state == .completed && store.missingFiles.contains(item.id)) ? 1 : 0)
+                .allowsHitTesting(isHovering || item.state == .failed
+                                  || (item.state == .completed && store.missingFiles.contains(item.id)))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
@@ -822,6 +826,14 @@ private struct DownloadRow: View {
                 },
                 revealURL: request.url)
         }
+        .alert(String(localized: "Could not relink file"), isPresented: Binding(
+            get: { relinkError != nil },
+            set: { if !$0 { relinkError = nil } }
+        )) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(relinkError ?? "")
+        }
     }
 
     /// 另存为（v0.8.11）：NSSavePanel 选落点（默认同名），移动文件；
@@ -840,6 +852,27 @@ private struct DownloadRow: View {
             }
         } catch {
             Log.downloads.error("save-as move failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// 选择移动/改名后的文件并校验基线后重链（v0.9.39 B-10）。
+    private func locateFile(_ item: DownloadItem) {
+        guard !relinking else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Choose the moved or renamed file")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        relinking = true
+        Task { @MainActor in
+            let outcome = await DownloadRelinkService.relink(
+                id: item.id, path: url.path, replace: false, store: store)
+            relinking = false
+            if !outcome.ok {
+                relinkError = (outcome.bridgeJSON["message"] as? String)
+                    ?? outcome.code ?? String(localized: "Could not relink file")
+            }
         }
     }
 
@@ -1019,7 +1052,18 @@ private struct DownloadRow: View {
             case .completed:
                 // 同上：读后台扫描缓存，渲染路径零 IO。
                 if store.missingFiles.contains(item.id) {
-                    // 文件已被本地删除：Open/Finder 是空操作——给"重新下载"。
+                    // 文件已被本地删除：可重新定位，也可重新下载。
+                    if relinking {
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(width: 24, height: 22)
+                            .accessibilityIdentifier("downloads.relink.progress")
+                    } else {
+                        rowButton("folder.badge.plus", help: "Locate File…", tint: appAccent) {
+                            locateFile(item)
+                        }
+                        .accessibilityIdentifier("downloads.row.locate.\(item.id.uuidString)")
+                    }
                     rowButton("arrow.clockwise", help: "Download Again", tint: appAccent) {
                         store.redownload(item)
                     }
@@ -1072,6 +1116,10 @@ private struct DownloadRow: View {
         case .inProgress, .paused:
             Button("Resume") { store.resume(id: item.id) }
         case .completed:
+            if store.missingFiles.contains(item.id) {
+                Button(String(localized: "Locate File…")) { locateFile(item) }
+                Divider()
+            }
             Button("Open") { store.openFile(item) }
             Button("Show in Finder") { store.revealInFinder(item) }
             Button(String(localized: "Verify File…")) {

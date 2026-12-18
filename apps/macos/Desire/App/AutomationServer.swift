@@ -467,13 +467,14 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|residentqueue|residentqueuepaused|researchbriefevidence|promotionreadiness|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|downloadhistory|downloadverify|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageobjectmatrix|officepreflight|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
         ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private + v0.9.31 recoveryPhase/keepsPartialBytes/resumableAfterRestart/canResume/pendingResume/hasResumeData/resumeUnavailable", example: "…/downloads")
         ep("POST", "/downloads/inspect", "Inspect a downloaded file locally: size/SHA-256, codesign, notarization, quarantine and zip members; never uploads or opens it", params: ["path:string"], example: #"-d '{"path":"/tmp/installer.dmg"}'"#)
         ep("POST", "/downloads/verify", "Verify a completed download against its recorded byte/hash baseline using a streamed SHA-256 (v0.9.38 B-09); optional recordBaseline only records a SHA-256 when none exists and never changes the file", params: ["id:uuid", "recordBaseline?:bool"], example: #"-d '{"id":"<uuid>","recordBaseline":false}'"#)
+        ep("POST", "/downloads/relink", "Relink a completed download whose file moved or was renamed (v0.9.39 B-10): validates target and recorded byte/SHA-256 baseline, updates history fileURL/filename without modifying the file", params: ["id:uuid", "path:string", "replace?:bool (default false)"], example: #"-d '{"id":"<uuid>","path":"/Users/me/Downloads/moved.zip"}'"#)
         ep("GET", "/downloads/history", "Per-site download history derived from persisted batches (success/failure, bytes, average speed, engines)", example: "…/downloads/history")
         ep("POST", "/downloads/remove", "Remove a row from the list (file on disk untouched)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/downloads/limit", "Set a per-download speed limit in bytes/s (0 = unlimited; applies live to engine downloads)", params: ["id:uuid", "bytesPerSecond:int"], example: #"-d '{"id":"…","bytesPerSecond":100000}'"#)
@@ -6231,6 +6232,8 @@ case ("GET", "/state"):
                 }
             case ("POST", "/downloads/verify"):
                 return try Self.json(await Self.downloadsVerify(body))
+            case ("POST", "/downloads/relink"):
+                return try Self.json(await Self.downloadsRelink(body))
             case ("GET", "/downloads/history"):
                 return try Self.json(Self.downloadHistoryReport())
             case ("GET", "/downloads/rules"):
@@ -11405,6 +11408,22 @@ case ("GET", "/state"):
         return outcome.bridgeJSON
     }
 
+    static func downloadsRelink(_ body: [String: Any]) async -> [String: Any] {
+        guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
+              let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        guard let store = DownloadStore.live else {
+            return ["ok": false, "code": "store-unavailable", "error": "Error: store-unavailable"]
+        }
+        let replace = (body["replace"] as? Bool) ?? false
+        let outcome = await DownloadRelinkService.relink(
+            id: id, path: path, replace: replace, store: store)
+        var out = outcome.bridgeJSON
+        out["id"] = id.uuidString
+        return out
+    }
+
     static func scheduledDownloads() throws -> [String: Any] {
         ["items": DownloadScheduler.shared.items.map(scheduledDict)]
     }
@@ -14130,6 +14149,32 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_pdfpreflight_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "downloadrelink" {
+            // 下载文件重新定位（v0.9.39 B-10）：固定缺失行夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 640), height: max(180, height ?? 260))
+            let host = NSHostingView(
+                rootView: AnyView(DownloadRelinkFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_downloadrelink_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

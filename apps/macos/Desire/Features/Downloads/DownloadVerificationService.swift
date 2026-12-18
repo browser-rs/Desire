@@ -11,7 +11,7 @@ import os
 enum DownloadVerificationService {
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "me.siwi.Desire",
                                     category: "download-verify")
-    private static let chunkSize = 1_048_576
+    nonisolated private static let chunkSize = 1_048_576
 
     struct Outcome: Equatable, Sendable {
         var ok: Bool
@@ -52,13 +52,13 @@ enum DownloadVerificationService {
         }
     }
 
-    private enum Probe: Sendable {
+    enum Probe: Sendable {
         case missing
         case unreadable
         case present(bytes: Int64, sha256: String)
     }
 
-    private static func probe(path: String) async -> Probe {
+    static func probe(path: String) async -> Probe {
         await Task.detached(priority: .utility) { () -> Probe in
             let fm = FileManager.default
             let url = URL(fileURLWithPath: path)

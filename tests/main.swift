@@ -39028,6 +39028,85 @@ do {
           first[0] == first[0] && first[0].id == firstID)
 }
 
+
+// ---------- B-10 下载文件重新定位（v0.9.39） ----------
+
+do {
+    let sha = String(repeating: "a", count: 64)
+    check("B-10 core：normalizePath 展开 ~/标准化/拒绝空与 NUL",
+          DownloadRelinkCore.normalizePath("  ") == nil
+            && DownloadRelinkCore.normalizePath("/tmp/a/../b.bin") == "/tmp/b.bin"
+            && DownloadRelinkCore.normalizePath("bad\u{0}path") == nil
+            && DownloadRelinkCore.normalizePath("~/x.bin")?.hasSuffix("/x.bin") == true)
+    check("B-10 core：filename 取最后一段",
+          DownloadRelinkCore.filename(for: "/tmp/dir/moved.zip") == "moved.zip")
+    let missing = DownloadRelinkCore.Target()
+    let file = DownloadRelinkCore.Target(exists: true, isDirectory: false, isSymlink: false, isReadable: true)
+    let dir = DownloadRelinkCore.Target(exists: true, isDirectory: true, isReadable: true)
+    let link = DownloadRelinkCore.Target(exists: true, isDirectory: false, isSymlink: true, isReadable: false)
+    let unreadable = DownloadRelinkCore.Target(exists: true, isDirectory: false, isReadable: false)
+    func fails(_ r: Result<Void, DownloadRelinkCore.Failure>, _ f: DownloadRelinkCore.Failure) -> Bool {
+        if case .failure(let got) = r { return got == f }
+        return false
+    }
+    check("B-10 core：旧文件仍存在且未 replace → file-still-present",
+          fails(DownloadRelinkCore.validateTarget(oldFilePresent: true, replace: false, pathInUse: false, target: file), .fileStillPresent))
+    check("B-10 core：replace=true 允许旧文件存在",
+          (try? DownloadRelinkCore.validateTarget(oldFilePresent: true, replace: true, pathInUse: false, target: file).get()) != nil)
+    check("B-10 core：目标被其它条目占用 → path-in-use",
+          fails(DownloadRelinkCore.validateTarget(oldFilePresent: false, replace: false, pathInUse: true, target: file), .pathInUse))
+    check("B-10 core：目标不存在/目录/符号链接/不可读分别报错",
+          fails(DownloadRelinkCore.validateTarget(oldFilePresent: false, replace: false, pathInUse: false, target: missing), .targetMissing)
+            && fails(DownloadRelinkCore.validateTarget(oldFilePresent: false, replace: false, pathInUse: false, target: dir), .notRegularFile)
+            && fails(DownloadRelinkCore.validateTarget(oldFilePresent: false, replace: false, pathInUse: false, target: link), .notRegularFile)
+            && fails(DownloadRelinkCore.validateTarget(oldFilePresent: false, replace: false, pathInUse: false, target: unreadable), .unreadable))
+
+    let hashBaseline = DownloadVerificationCore.Baseline(bytes: 10, sha256: sha)
+    func state(_ r: Result<DownloadVerificationCore.State, DownloadRelinkCore.Failure>) -> DownloadVerificationCore.State? {
+        if case .success(let v) = r { return v }; return nil
+    }
+    func failCode(_ r: Result<DownloadVerificationCore.State, DownloadRelinkCore.Failure>) -> DownloadRelinkCore.Failure? {
+        if case .failure(let f) = r { return f }; return nil
+    }
+    check("B-10 core：有 hash 且字节+hash 一致 → verified",
+          state(DownloadRelinkCore.evaluate(baseline: hashBaseline,
+                observation: .present(bytes: 10, sha256: sha))) == .verified)
+    check("B-10 core：有 hash 字节不同 → size-mismatch",
+          failCode(DownloadRelinkCore.evaluate(baseline: hashBaseline,
+                observation: .present(bytes: 9, sha256: sha))) == .sizeMismatch)
+    check("B-10 core：有 hash 字节同哈希异 → digest-mismatch",
+          failCode(DownloadRelinkCore.evaluate(baseline: hashBaseline,
+                observation: .present(bytes: 10, sha256: String(repeating: "b", count: 64)))) == .digestMismatch)
+    let sizeBaseline = DownloadVerificationCore.Baseline(bytes: 10, sha256: nil)
+    check("B-10 core：无 hash 字节匹配 → sizeOnly",
+          state(DownloadRelinkCore.evaluate(baseline: sizeBaseline,
+                observation: .present(bytes: 10, sha256: nil))) == .sizeOnly)
+    check("B-10 core：无 hash 字节不符 → size-mismatch",
+          failCode(DownloadRelinkCore.evaluate(baseline: sizeBaseline,
+                observation: .present(bytes: 11, sha256: nil))) == .sizeMismatch)
+    check("B-10 core：无基线 → noBaseline、缺观测/不可读报错",
+          state(DownloadRelinkCore.evaluate(baseline: .init(bytes: nil, sha256: nil),
+                observation: .present(bytes: 10, sha256: nil))) == .noBaseline
+            && failCode(DownloadRelinkCore.evaluate(baseline: sizeBaseline, observation: nil)) == .targetMissing
+            && failCode(DownloadRelinkCore.evaluate(baseline: sizeBaseline, observation: .unreadable)) == .unreadable)
+    let plan = DownloadRelinkCore.plan(path: "/tmp/a/../moved.bin", baseline: sizeBaseline,
+                                       observation: .present(bytes: 10, sha256: nil),
+                                       oldFilePresent: false, replace: false, pathInUse: false, target: file)
+    check("B-10 core：plan 成功返回标准化路径/新文件名/state",
+          (try? plan.get())?.normalizedPath == "/tmp/moved.bin"
+            && (try? plan.get())?.filename == "moved.bin"
+            && (try? plan.get())?.state == .sizeOnly)
+    check("B-10 core：plan 失败传播目标错误与 invalid-input",
+          (try? DownloadRelinkCore.plan(path: " ", baseline: sizeBaseline, observation: nil,
+                oldFilePresent: false, replace: false, pathInUse: false, target: file).get()) == nil)
+    let baseline = DownloadRelinkCore.baseline(downloadedBytes: 0, totalBytes: 42, sha256: sha.uppercased())
+    check("B-10 core：baseline 回落 totalBytes 且摘要归一化",
+          baseline.bytes == 42 && baseline.sha256 == sha)
+    check("B-10 core：bytes=0/total=0 基线为空",
+          DownloadRelinkCore.baseline(downloadedBytes: 0, totalBytes: 0, sha256: "bad").bytes == nil
+            && DownloadRelinkCore.baseline(downloadedBytes: 0, totalBytes: 0, sha256: "bad").sha256 == nil)
+}
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

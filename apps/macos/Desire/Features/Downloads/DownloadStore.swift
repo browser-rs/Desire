@@ -1168,6 +1168,19 @@ class DownloadStore: ObservableObject {
                                 isPrivate: item.isPrivate)
     }
 
+    /// 重新定位已完成下载（v0.9.39 B-10）：只更新 fileURL/filename 并持久化，不改文件。
+    @discardableResult
+    func applyRelink(id: UUID, newURL: URL) -> Bool {
+        guard let index = downloads.firstIndex(where: { $0.id == id }),
+              downloads[index].state == .completed else { return false }
+        let standardized = newURL.standardizedFileURL
+        downloads[index].fileURL = standardized
+        downloads[index].filename = standardized.lastPathComponent
+        missingFiles.remove(id)
+        saveHistory()
+        return true
+    }
+
     /// 完成行对应的本地文件是否还在（用户会清理 Downloads——面板要如实反映）。
     func fileExists(_ item: DownloadItem) -> Bool {
         guard let url = item.fileURL else { return false }

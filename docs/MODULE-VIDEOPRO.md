@@ -190,3 +190,10 @@
 - 输出为全新目录 `<name>.dtlpack`：`manifest.json`（`video-project-pack/1`）+ `project.dtl` + `files/<sha256>.<ext>`（素材与 LUT 内容寻址，重复内容只存一份）。
 - 收集范围 = 工程 `sources` + 所有 clip `sourceURL` + 所有非空 `colorGrade.lutPath`；缺失/不可读阻断（`missing-media`/`unreadable-media`），不做静默跳过；复制前检查目标卷可用空间（总量 + 64MB 余量，`insufficient-space`）。
 - 先写临时目录并回读校验后改名；不覆盖已有输出，不修改源素材/原工程。打开 pack 时把引用映射到包内文件，不改写包；新增 `/video/project/pack|verify|open`，定向检查 `video-project-pack`。
+
+## 缺失素材批量重链（v0.9.39 V-11）
+
+- `TimelineCore.SourceRef` 与 `VideoEditorStore.SourceMedia` 新增 Optional `fileSizeBytes: Int64?`（手写 `decodeIfPresent`/`encodeIfPresent`，旧工程缺键为 nil，nil 不编码保持旧工程字节输出）；`SourceMedia` 现在保留稳定 `id` 并允许更新 `url`/`isMissing`/`fileSizeBytes`。
+- 新增 Foundation-only `VideoMediaRelinkCore` 与 `VideoMediaRelinkService`：选文件夹递归扫描（≤4 层、≤3000 个普通文件，跳过隐藏项与符号链接，截断时 `truncated:true`）；按小写 basename（Unicode 预组合）匹配，同名多候选按记录大小过滤，仍多则按媒体类型/时长容差 0.5s/宽高过滤；唯一才 `matched`（`same-name+size`/`same-name+metadata`/`same-name`），否则 `ambiguous`（最多 12 候选）/`missing`/`unreadable`；预览只读、不写工程或素材。
+- 应用只接受预览确认的 `{id,newPath}` 映射并先全量校验（源存在且缺失、目标普通文件非符号链接且可读、类型兼容、有记录大小时大小一致、无重复映射），任一失败整批拒绝零修改；成功后更新 `sources` 与所有引用旧路径的 clip `sourceURL`，保留 source id/顺序及片段时长/速度/音量/淡入淡出/转场等效果，整批一次 undo + 草稿保存；不移动、不复制、不修改素材文件，不做整视频哈希。
+- 新增 `POST /video/project/relink/preview|apply`、素材池 `Relink Missing (N)…` 按钮、`VideoBulkRelinkSheet` 与 `videorelink` 快照；错误码：`invalid-input`、`no-session`、`folder-not-found`、`not-directory`、`cancelled`、`source-not-found`、`source-not-missing`、`candidate-missing`、`candidate-invalid`、`size-mismatch`、`not-media`、`mapping-conflict`。定向检查 `video-project-relink`。

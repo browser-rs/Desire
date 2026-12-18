@@ -712,3 +712,35 @@ curl -s -X POST $B/image/project/recover -d '{"path":"/tmp/demo.desimage","backu
 ```
 
 **v0.9.38 边界速记**：P-10 独立只读核验已导出 pack，不改文件；B-09 校验/记录基线不改下载文件，仅在无 hash 基线时允许显式记录，旧 `HistoryItem` 无 `sha256` 兼容；A-09 目录技能使用 `tree-history`（manifest+files/，≤200 文件/4MB 单文件/16MB/10 版，恢复先备份当前树），旧 `.md` 历史保持可读且恢复只写 `SKILL.md`；F-09 审核包固定 `receipts.json`+`receipts.md`+`manifest.json`，白名单键构造、`platformVerified=false`、不覆盖已有目录；W-10 `paused` 持久化在本机偏好，暂停不影响运行中作业/不删队列，取消条目会让等待者返回 `queue-cancelled`；V-10 `.dtlpack` 只写新目录、内容寻址存素材/LUT，源缺失阻断，open 映射到包内文件且不改包；I-09 固定 `.bak` 语义保留，旧 `.bak` 轮换进 `.<name>.history`（最多 3 份），指定恢复需 `confirm=true`，当前目标进 `.bak`、选中历史条目保留；O-11 的 DOCX revisions/comment/reply/delete 与 PPTX crop-image/comments-delete 桥端点同样支持 `expectedSha256`（过期返回 `source-changed`），UI 侧 `DocxRevisionPanel`/`PPTXCropSheet`/`PresentationViewerView` 删除批注统一接 `OfficeSourceSnapshot` + `OfficeSourceConflictSheet`（重载/另存副本/取消）。
+
+## v0.9.39 新增面（速查）
+
+```bash
+B=http://127.0.0.1:8799
+# P-11 运营账号身份观测历史（只读时间线；清理需 confirm）
+curl -s "$B/promotion/accounts/identity-history?account=<uuid>&limit=50"
+curl -s -X POST $B/promotion/accounts/identity-history/clear -d '{"account":"<uuid>","confirm":true}'
+# B-10 已完成下载重新定位并继承基线
+curl -s -X POST $B/downloads/relink -d '{"id":"<uuid>","path":"/Users/me/Downloads/moved.zip"}'
+# A-10 模型服务档案迁移包
+curl -s -X POST $B/ai/profiles/export -d '{"path":"/tmp/model-profiles.json"}'
+curl -s -X POST $B/ai/profiles/import/preview -d '{"path":"/tmp/model-profiles.json"}'
+curl -s -X POST $B/ai/profiles/import/apply -d '{"path":"/tmp/model-profiles.json","conflictPolicy":"rename"}'
+# F-10 DPP 适配包历史快照与回滚
+curl -s "$B/dpp/adapters/history?name=demo"
+curl -s -X POST $B/dpp/adapters/history/restore -d '{"name":"demo","id":"backup-…","confirm":true}'
+# W-11 待跑队列手动排序
+curl -s -X POST $B/resident/queue/reorder -d '{"id":"<uuid>","direction":"top"}'
+# V-11 VideoPro 缺失素材批量重链
+curl -s -X POST $B/video/project/relink/preview -d '{"folder":"/Volumes/Backup/ProjectMedia"}'
+curl -s -X POST $B/video/project/relink/apply -d '{"mappings":[{"id":"<uuid>","newPath":"/Volumes/Backup/ProjectMedia/a.mp4"}]}'
+# I-10 ImagePro 备份历史清理/另存
+curl -s -X POST $B/image/project/backups/delete -d '{"path":"/tmp/demo.desimage","backupID":"backup-…","confirm":true}'
+curl -s -X POST $B/image/project/backups/clear-invalid -d '{"path":"/tmp/demo.desimage","confirm":true}'
+curl -s -X POST $B/image/project/backups/export -d '{"path":"/tmp/demo.desimage","backupID":"backup-…","output":"/tmp/copy.desimage"}'
+# O-12 办公文档多代备份历史与恢复
+curl -s -X POST $B/documents/backups -d '{"path":"/tmp/report.docx"}'
+curl -s -X POST $B/documents/backups/restore -d '{"path":"/tmp/report.docx","id":"backup-…","confirm":true}'
+```
+
+**v0.9.39 边界速记**：P-11 历史只在本机、只收显式 verify 的脱敏元数据（不存 cookie/HTML/密钥、不参与授权），每账号 20 条/全局 200 条、300s 去重，删账号一并清理；B-10 只处理 completed 且文件缺失的下载，目标校验/有 hash 时流式 SHA-256 不符零修改，只更新历史引用不移动文件；A-10 迁移包不含 API Key/Keychain 引用/敏感请求头，导入只追加新档案（rename/skip）不改 active、不覆盖已有档案；F-10 覆盖前快照失败阻止替换，历史最多 8 份，回滚需 `confirm=true` 且校验 manifest/hash/decode/name/pin，先存 pre-restore 快照并默认禁用，删除适配器清历史；W-11 仅无 claim 的可取消条目可重排，重写 0..N-1 priority 持久化，运行/占用拒绝，等待者按队列顺序唤醒；V-11 仅同名匹配（跳过隐藏/符号链接，depth≤4/≤3000 文件），唯一匹配才自动选，预览只读，apply 全量校验失败零修改，保留 source id/顺序与片段时间/效果并一次 undo，不改素材；I-10 只允许操作历史目录，delete/clear 需 `confirm=true`，export 只读复制并校验、不碰当前/.bak；O-12 仅 `.docx/.pptx/.xlsx` 轮换历史（最多 3 份，`.bak` 永远上一版），restore 需 `confirm=true`、先 zip 校验/快照当前/临时副本原子替换并保留选中条目，写失败 rollback，JSON/CSV/TSV 保持旧 `.bak` 行为。快照：`operationsidentityhistory`、`downloadrelink`、`modelprofileimport`、`dppadapterhistory`、`residentqueueorder`、`videorelink`、`imageprojecthistorymanage`、`officebackuphistory`。

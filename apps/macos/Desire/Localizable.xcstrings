@@ -194756,6 +194756,190 @@
           }
         }
       }
+    },
+    "Account identity history you can audit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account identity history you can audit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可审计的账号身份历史"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可稽核的帳號身分歷史"
+          }
+        }
+      }
+    },
+    "Every identity check for a managed operations account is recorded locally with its change kind and binding, shown in a read-only timeline and cleared when the account is removed — history never authorizes anything or stores cookies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every identity check for a managed operations account is recorded locally with its change kind and binding, shown in a read-only timeline and cleared when the account is removed — history never authorizes anything or stores cookies."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次受管运营账号的身份核验都会在本机记录变更类型与绑定，可在只读时间线里回看，账号删除时一并清理——历史不参与授权，也不保存 Cookie。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次受管營運帳號的身分驗證都會在本機記錄變更類型與綁定，可在唯讀時間軸中回看，帳號移除時一併清理——歷史不參與授權，也不儲存 Cookie。"
+          }
+        }
+      }
+    },
+    "Relink downloads and move model profiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relink downloads and move model profiles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新定位下载与迁移模型档案"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新定位下載與遷移模型設定"
+          }
+        }
+      }
+    },
+    "Point a deleted download at its moved file while inheriting its verification baseline, and export or import portable model service profiles without API keys, with preview and rename-or-skip conflict handling.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point a deleted download at its moved file while inheriting its verification baseline, and export or import portable model service profiles without API keys, with preview and rename-or-skip conflict handling."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把被移走的已完成下载重新定位并继承原有核验基线；模型服务档案可导出/导入为不含 API 密钥的迁移包，导入前预览并可选重命名或跳过冲突。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將被移走的完成下載重新定位並繼承原有驗證基準；模型服務設定可匯出/匯入為不含 API 金鑰的遷移包，匯入前預覽並可選擇重新命名或略過衝突。"
+          }
+        }
+      }
+    },
+    "Preview, reorder and roll back safely": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview, reorder and roll back safely"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全地预览、排序与回滚"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全地預覽、排序與還原"
+          }
+        }
+      }
+    },
+    "Batch-relink missing video media from a scanned folder with size and metadata disambiguation and one undo; snapshot DPP adapters before replacement and restore older versions; reorder queued background runs and wake waiters in the new order.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batch-relink missing video media from a scanned folder with size and metadata disambiguation and one undo; snapshot DPP adapters before replacement and restore older versions; reorder queued background runs and wake waiters in the new order."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择文件夹扫描并按大小/元数据消歧批量重链缺失视频素材，支持一次撤销；DPP 适配包覆盖前自动留快照并可恢复旧版本；后台待跑队列可手动排序并按新顺序唤醒等待者。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇資料夾掃描並依大小/中繼資料消歧批次重新連結缺少影片素材，支援一次復原；DPP 適配套件覆寫前自動保留快照並可還原舊版本；背景待跑佇列可手動排序並依新順序喚醒等待者。"
+          }
+        }
+      }
+    },
+    "More Office and ImagePro recoverability": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More Office and ImagePro recoverability"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更完整的办公与 ImagePro 可恢复性"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更完整的辦公與 ImagePro 可復原性"
+          }
+        }
+      }
+    },
+    "Office documents keep three rotated backup versions beside the fixed .bak with validated restore from the viewer, tools and bridge; project backup history can delete single or invalid entries and save old versions as copies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Office documents keep three rotated backup versions beside the fixed .bak with validated restore from the viewer, tools and bridge; project backup history can delete single or invalid entries and save old versions as copies."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "办公文档在固定 .bak 之外保留最近 3 份轮换备份，可从查看器、工具或桥校验后恢复；工程备份历史可删除单条或清理无效条目，并把旧版本另存为副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辦公文件在固定 .bak 之外保留最近 3 份輪替備份，可從檢視器、工具或橋驗證後還原；專案備份歷史可刪除單筆或清理無效項目，並將舊版本另存為副本。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

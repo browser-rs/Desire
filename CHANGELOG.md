@@ -1,3 +1,16 @@
+## [Unreleased]
+### Added
+
+- **运营账号身份观测历史与变更审计（v0.9.39 P-11，P0 旗舰）**：新增 Foundation-only `PromotionIdentityHistoryCore` 与 `PromotionIdentityHistoryStore`，每次显式身份核验记录脱敏元数据（binding hash/来源/匹配结果/稳定 ID/changeKind），同账号 300 秒去重并按账号 20 条/全局 200 条裁剪；历史只读展示、不授权、不存 cookie/HTML/密钥，删除账号时清理；新增 `GET /promotion/accounts/identity-history`、`POST /promotion/accounts/identity-history/clear`、账号行历史入口/时间线 Sheet 与 `operationsidentityhistory` 快照；`operations-identity-history` E2E。
+- **下载文件重新定位与基线继承（v0.9.39 B-10）**：新增 Foundation-only `DownloadRelinkCore` 与 `DownloadRelinkService`，已完成但缺失的下载可从 Download 面板选择新位置，校验目标存在/非符号链接/大小/有 hash 时流式 SHA-256 与基线，成功后更新 fileURL/filename 并继承基线，失败零修改；新增 `POST /downloads/relink`、`downloadrelink` 快照；`download-relink` E2E。
+- **模型服务档案迁移包（v0.9.39 A-10）**：新增 `ModelProfilePortableCore`/`ModelProfilePortableService` 与 `desire-model-profiles/1` 文件格式，导出非内置档案时剥离敏感请求头（Authorization/Cookie/API key 等）且不含 Keychain 密钥；导入先只读预览 schema/大小/冲突，可重命名或跳过，只追加新档案不改活动档案；新增 `POST /ai/profiles/export|import/preview|import/apply`、设置页导入/导出入口与 `modelprofileimport` Sheet/快照；`model-profile-portable` E2E。
+- **DPP 适配包更新前快照与回滚（v0.9.39 F-10）**：新增 `DPPAdapterHistoryCore`/`DPPAdapterHistoryStore`，覆盖更新或草稿替换前把旧适配包快照到 `dpp-adapter-history/<name>/<entryID>/{manifest.json,adapter.json}`（最多 8 份，失败 abort 写入），校验 manifest/hash/大小/名称/pin 后可确认回滚；回滚先保存当前版本为 pre-restore 快照，恢复后默认禁用需显式启用，删除适配器清理历史；新增 `GET /dpp/adapters/history`、`POST /dpp/adapters/history/restore`、设置页历史 Sheet/`dppadapterhistory` 快照；`dpp-adapter-history` E2E。
+- **待跑队列手动排序与优先级唤醒（v0.9.39 W-11）**：新增 `ResidentQueueOrderCore`，待跑队列支持置顶/上移/下移/置底并重写连续 priority 持久化（仅无 claim 的可取消条目可移动）；`wakeQueueWaiters` 按队列新顺序唤醒等待者，保留已删条目优先与原有取消/暂停/resume 语义；新增 `POST /resident/queue/reorder`、Jobs 队列排序菜单与 `residentqueueorder` 快照；`resident-queue-order` E2E。
+- **VideoPro 缺失素材批量重链预检与应用（v0.9.39 V-11）**：新增 `VideoMediaRelinkCore`/`VideoMediaRelinkService` 与 `SourceRef/SourceMedia` Optional `fileSizeBytes` 持久化（旧工程缺键 nil 兼容）；选文件夹递归扫描（≤4 层/≤3000 文件，跳过隐藏与符号链接）按同名+大小+媒体类型/时长/宽高消歧，返回 matched/ambiguous/missing/unreadable 且预览只读；应用前全量校验（源缺失状态/目标类型/大小/冲突）后一次更新 sources 与所有 clip `sourceURL`、保留 source id/顺序/片段效果并支持一次 undo；新增 `POST /video/project/relink/preview|apply`、素材池 `Relink Missing` 按钮/Sheet 与 `videorelink` 快照；`video-project-relink` E2E。
+- **ImagePro 备份历史清理与历史版本另存（v0.9.39 I-10）**：扩展 `ImageProjectBackupHistoryCore` 与 `ImageProjectPackageService`，审计 Sheet 显示有效/无效/占用统计，支持确认删除单条历史、清理无效条目（保留有效与当前/.bak）、把有效历史版本复制校验后另存为副本（不覆盖已有输出、不碰当前/.bak）；新增 `POST /image/project/backups/delete|clear-invalid|export`、`imageprojecthistorymanage` 快照；`image-project-history-manage` E2E。
+- **办公文档多代保存备份历史与恢复（v0.9.39 O-12）**：新增 `OfficeBackupHistoryCore`/`OfficeBackupHistoryService`，`.docx/.pptx/.xlsx` 全部原位写入点统一经 `beginBackup`/`commitBackup`/`rollbackBackup`，旧 `.bak` 轮换进隐藏 `.<name>.history/backup-<UTC>-<uuid8>/<name>`（保留最近 3 份，`.bak` 始终为上一版），写入失败回滚恢复原 `.bak`/历史；`list` 以 `unzip -t` 校验 `.bak` 与历史并标 invalid，`restore` 需 `confirm=true`、先校验并快照当前、临时副本原子替换、失败回滚、选中条目保留；新增 `POST /documents/backups`、`POST /documents/backups/restore`、docx/pptx/xlsx 查看器 Backup History 入口/Sheet 与 `officebackuphistory` 快照；非支持扩展保持旧 `.bak` 行为；`office-backup-history` E2E。
+
+
 ## [v0.9.38] - 2026-12-18
 ### Added
 

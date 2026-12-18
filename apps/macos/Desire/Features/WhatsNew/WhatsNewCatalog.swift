@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.39", highlights: [
+            .init(icon: "person.crop.circle.badge.checkmark",
+                  title: String(localized: "Account identity history you can audit"),
+                  detail: String(localized: "Every identity check for a managed operations account is recorded locally with its change kind and binding, shown in a read-only timeline and cleared when the account is removed — history never authorizes anything or stores cookies.")),
+            .init(icon: "arrow.triangle.2.circlepath",
+                  title: String(localized: "Relink downloads and move model profiles"),
+                  detail: String(localized: "Point a deleted download at its moved file while inheriting its verification baseline, and export or import portable model service profiles without API keys, with preview and rename-or-skip conflict handling.")),
+            .init(icon: "externaldrive.badge.timemachine",
+                  title: String(localized: "Preview, reorder and roll back safely"),
+                  detail: String(localized: "Batch-relink missing video media from a scanned folder with size and metadata disambiguation and one undo; snapshot DPP adapters before replacement and restore older versions; reorder queued background runs and wake waiters in the new order.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "More Office and ImagePro recoverability"),
+                  detail: String(localized: "Office documents keep three rotated backup versions beside the fixed .bak with validated restore from the viewer, tools and bridge; project backup history can delete single or invalid entries and save old versions as copies.")),
+        ]),
         .init(version: "0.9.38", highlights: [
             .init(icon: "checkmark.seal",
                   title: String(localized: "Verify report packs after delivery"),

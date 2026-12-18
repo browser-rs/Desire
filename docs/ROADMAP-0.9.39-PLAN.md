@@ -1030,3 +1030,48 @@ DocumentViewer header: [← Back] report.docx      [🕘] [✎] [🛡] [🖨] ..
   - **I-10**：`ImageProjectBackupHistoryCore.swift:8-84`（id/prune/select）；`ImageProjectPackageService.swift:320-500`（list/recover/recoverHistory）；`ImageProjectAuditSheet.swift:110-150,173-203`（历史列表/仅恢复）；`AutomationServer.swift:583,1537-1543`（recover/backups）。
   - **O-12**：各 `.bak` 写入点（`DocxParagraphEditorView.swift:286-288,304-306,384-395`、`DocxRevisionPanel.swift:320-325`、`PresentationTextEditorSheet.swift:301-305`、`PPTXCommentPatcher.swift:208-217`、`PresentationImageCropper.swift:101-110`、`PresentationViewerView.swift:631-633`、`SpreadsheetViewerView.swift:292-295`、`AutomationServer+Office.swift:414,460,523,558,598,632,662,705,805`、`BrowserToolProvider+DOMTools.swift:4962,5031,5077,5130,5198,5301`、`SpreadsheetXLSXWriter.swift:649,721`）；`OfficeSourceVersionIO.swift:169-172` 另存副本 .bak；无统一历史/恢复。
 - **本规划稿只新增 `docs/ROADMAP-0.9.39-PLAN.md` 并更新 `docs/ROADMAP.md`/`docs/ROADMAP-BACKLOG.md`/`docs/README.md` 的规划状态；未改产品代码、未构建、未跑测试、未发版、未推送。下一步等用户确认范围或说「按默认开始」。**
+
+---
+
+## 14. 实施记录（2026-12-18，feat/v0.9.39）
+
+> 状态：八项实现、定向 E2E、相关回归与文档收口已完成；**未合并 main、未推送、未发版**（等用户明确说「发」后再按 `docs/SIGNING.md` 用 Apple Development `~/.config/desire-signing/apple-env.sh` 走 release-gates + release.sh）。收口提交只含文档/CHANGELOG/What's New/本地化与最终检查，不混实现改动。
+
+### 14.1 交付与提交
+
+- 分支基线：`main` `6d9b0ef7`（v0.9.38 已发版）；规划提交 `561dc29c`。
+- 八项独立提交（按实现顺序）：
+  - P-11 `b8a3dbfd`：`PromotionIdentityHistoryCore/Store/Sheet` + verify 记录/清理/桥/快照；`operations-identity-history` **29/29**。
+  - B-10 `c77b2632`：`DownloadRelinkCore/Service` + Download 面板 `Locate File…` + 桥/快照；`download-relink` **23/23**。
+  - A-10 `f664e70f`：`ModelProfilePortableCore/Service/Sheet` + 设置导入/导出/桥/快照；`model-profile-portable` **19/19**。
+  - F-10 `45931818`：`DPPAdapterHistoryCore/Store/Sheet` + persist/saveDraft 快照/回滚/桥/快照；`dpp-adapter-history` **20/20**。
+  - W-11 `405588ae`：`ResidentQueueOrderCore` + 队列排序/持久化/`wakeQueueWaiters`/UI/桥/快照；`resident-queue-order` **15/15**。
+  - I-10 `b0f4a5e8`：`ImageProjectBackupHistoryCore` 扩展 + delete/clear-invalid/export + Audit Sheet/桥/快照；`image-project-history-manage` **17/17**。
+  - V-11 `494e2677`：`VideoMediaRelinkCore/Service/Sheet` + `SourceRef/SourceMedia.fileSizeBytes` Optional + `applyBatchRelink` 一次 undo + 桥/快照；`video-project-relink` **32/32**。
+  - O-12 `7f1c1a2a`：`OfficeBackupHistoryCore/Service/Sheet` + 全部 Office 原位写入口事务化 + 查看器入口/桥/快照；`office-backup-history` **17/17**。
+- 收口提交（CHANGELOG `[Unreleased]` / What's New 0.9.39 / 本地化 / docs 回填 / 本稿 §14）见 `feat/v0.9.39` 顶部 docs commit。
+
+### 14.2 验证矩阵（实测）
+
+| 条目 | Harness（实际） | 定向 E2E（实际） | 相关回归（实际） |
+|---|---|---|---|
+| P-11 | `PromotionIdentityHistoryCore` 用例通过（全套 harness 8747/0） | `operations-identity-history` 29/29 | 既有 promotion 相关已在此前回归（本次收口复跑静态门） |
+| B-10 | `DownloadRelinkCore` 用例通过 | `download-relink` 23/23 | 既有下载面在 B-10 落地时核对；静态门通过 |
+| A-10 | `ModelProfilePortableCore` 用例通过 | `model-profile-portable` 19/19 | 既有模型档案面在 A-10 落地时核对；静态门通过 |
+| F-10 | `DPPAdapterHistoryCore` 用例通过 | `dpp-adapter-history` 20/20 | 既有 DPP 适配面在 F-10 落地时核对；静态门通过 |
+| W-11 | `ResidentQueueOrderCore` 用例通过 | `resident-queue-order` 15/15 | 既有队列面在 W-11 落地时核对；静态门通过 |
+| V-11 | `VideoMediaRelinkCore` 用例通过 | `video-project-relink` 32/32 | `video-media-pool`、`video-project-pack`、`video-channel-export`、`video-delivery-verify`、`video-parity` 全过（5/5） |
+| I-10 | `ImageProjectBackupHistoryCore` 扩展用例通过 | `image-project-history-manage` 17/17 | 既有 I-09 审计/历史面在 I-10 落地时核对；静态门通过 |
+| O-12 | `OfficeBackupHistoryCore` 17 项用例通过 | `office-backup-history` 17/17 | `docx-edit`、`docx-paragraph-ops`、`docx-revisions`、`docx-comment`、`docx-parts`、`docx-textbox`、`pptx-edit`、`pptx-comments`、`pptx-image-crop`、`pptx-table`、`pptx-slide-order`、`xlsx-structure`、`spreadsheet-writeback`、`office-source-conflict`、`office-conflict-coverage`、`office-preservation` 全过（16/16） |
+
+- 收口时：`bash tests/run.sh` **8747/0**、本地化 **9331** 键三语齐全、What's New **45** 条最新 0.9.39（`--require 0.9.39` 通过）、约定/格式/路由/定向静态门全过；Debug 构建（`CODE_SIGNING_ALLOWED=NO`）**0 警告**通过（最终收口改动后复建）。
+- 未跑：release-gates / Release 双架构构建 / 发版脚本；未推远端。
+
+### 14.3 偏差与边界记录
+
+- P-11 历史只读展示、不参与授权；不改共享账号/会话语义。B-10 只重链 completed 缺失行、只改历史引用；有 hash 时必须 verified，大小仅做等值校验。A-10 只导出非内置档案（默认）；导入只追加不覆盖。F-10 回滚后默认禁用；`saveDraft` 也做覆盖前快照。W-11 重写 priority 为连续 0..N-1，不保留原始数值分组。V-11 仅同名匹配，不跨名模糊；apply 保留 source id/顺序与片段效果；扫描 depth≤4/≤3000。I-10 不提供删除固定 `.bak`；export 不覆盖已有输出除非显式 overwrite。O-12 仅 `.docx/.pptx/.xlsx` 建历史；JSON/CSV/TSV 保持旧 `.bak` 行为；`OfficeSourceVersionIO.saveCopy` 的输出备份也走 helper（临时 work 备份清理），`SpreadsheetXLSXWriter.updateStructure/patchConditional` 内部事务化，避免双备份。
+- 测试环境：全部定向 E2E 后台/封闭实例、`--no-activate`；未触碰 `/Applications/Desire.app`；结束清理测试目录与 `me.siwi.Desire.automation`。
+
+### 14.4 后续候补（不丢弃）
+
+分析/候补文档中未取但合理的候选继续保留在 `ROADMAP-BACKLOG.md`：P-11 全局历史导出、B-10 批量重链、A-10 单档案导出、F-10 历史 diff、W-11 优先级分组、V-11 更多自动重链策略 / Browse 手动选择、I-10 历史保留策略、O-12 历史导出/清理等，后续按证据逐步纳入。

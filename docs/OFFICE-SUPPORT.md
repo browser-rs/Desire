@@ -109,3 +109,10 @@ v0.9.30 起 XLSX 冻结窗格四区已在查看器实际显示（v0.9.24 起查�
 `/documents/spreadsheet/structure` 与界面入口并存；不再只有桥）。v0.9.19 的其他边界保留：
 跨行合并只画锚点行、组合/复杂表等仍有局部只读提示；DOCX 浮动图片可列出/替换但查看器不显示；
 替换只覆盖 `word/document.xml` 正文（页眉/页脚图片不在此列）。
+
+## 办公文档多代备份历史（v0.9.39 O-12）
+
+- 支持范围仅 `.docx/.pptx/.xlsx` 的原位写入：旧 `.bak` 在写入前轮换进同目录隐藏 `.<name>.history/backup-<UTC yyyyMMdd-HHmmss-SSS>-<uuid8>/<original-name>`（最多保留最近 3 份；`.bak` 始终是上一版本）。首次保存只创建 `.bak`；第 2 次起产生历史；最旧条目在成功保存后裁剪。
+- 全部写入入口统一走 `OfficeBackupHistoryService.beginBackup` / `commitBackup` / `rollbackBackup`：DOCX 段落/表格/修订/批注/格式与保存、PPTX 文字/表格/批注/裁剪/结构操作、XLSX 单元格保存/结构写回/条件格式、桥端点、Agent `editDocument` 与另存副本。写入失败或补丁被拒绝时回滚恢复保存前 `.bak`/历史；源文件冲突检查仍先于备份，冲突不写也不轮换。
+- 桥 `POST /documents/backups` 只读列出 `.bak` 状态（available/valid/bytes）与历史条目（每条 `unzip -t` 校验，损坏条目标 `valid:false` 但不删除）；`POST /documents/backups/restore` 需 `confirm=true` + 历史 `id`，先校验所选条目，再快照当前文件（当前进 `.bak`、旧 `.bak` 进历史），临时副本校验后原子替换目标；失败回滚，选中历史条目保留（裁剪时受保护）。错误码：`invalid-input`、`unsupported-type`、`confirm-required`、`history-not-found`、`invalid-backup`、`backup-failed`、`backup-history-failed`、`write-failed`、`restore-failed`。
+- 查看器入口：DOCX（DocumentViewerView）、PPTX（PresentationViewerView）、XLSX（SpreadsheetViewerView）头部的「Backup History」按钮/Sheet（确认恢复、成功/失败提示、离屏快照 `officebackuphistory`）；恢复后刷新当前查看器。非支持扩展（JSON/CSV/TSV 等）保持原有 `.bak` 行为且不建历史；历史不影响补丁器/ZIP 校验语义，也不执行文档内容。定向检查 `office-backup-history`。

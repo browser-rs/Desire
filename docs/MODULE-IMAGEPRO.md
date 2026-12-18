@@ -51,3 +51,9 @@
 - 固定 `.bak` 与 `recover(confirm:true)` 语义不变；成功保存时把旧 `.bak` 轮换进同父目录隐藏目录 `.<targetName>.history/`（最多保留 3 份，当前 `.bak` 之外），失败时回滚目标与 `.bak`。
 - `backupHistory` 列出历史版本并标注损坏条目（不崩溃、不改历史）；指定恢复需 `confirm:true` + `backupID`，先复制并校验到临时目录，再原子换入，当前目标保留为 `.bak`，失败回滚。
 - 桥 `POST /image/project/backups`、`POST /image/project/recover` 可选 `backupID`；审计 Sheet 展示历史与恢复入口；定向检查 `image-project-history`。
+
+## 备份历史清理与历史版本另存（v0.9.39 I-10）
+
+- 承接 I-09：`ImageProjectBackupHistoryCore` 增加 `Summary`（有效/无效/有效总字节）、`invalidEntries`、`canDelete` 与另存路径校验；`ImageProjectPackageService` 增加 `deleteHistory`（需 `confirm=true`，只删 `.<name>.history` 内指定条目，不碰当前/.bak）、`clearInvalidHistory`（只清理无效条目并返回 removed/kept/remaining）与 `exportHistory`（校验条目有效、output 不能是当前/.bak/历史目录内、输出父目录存在、已存在需 `overwrite=true`；后台复制到隐藏临时文件并回读校验后原子移动，返回 bytes/fileCount/layerCount）。
+- 审计 Sheet 显示历史统计（Valid/Invalid/总占用），增加单条删除（确认弹窗）、`Clear Invalid`（确认弹窗）、`Save Copy…`（NSSavePanel，后台另存并刷新列表/提示结果）；工具提示与确认弹窗三语本地化。
+- 桥 `POST /image/project/backups/delete`、`/backups/clear-invalid`、`/backups/export`；新增 `imageprojecthistorymanage` 快照；定向检查 `image-project-history-manage`；错误码含 `invalid-input`、`confirm-required`、`history-not-found`、`invalid-output`、`output-exists`、`write-failed`。

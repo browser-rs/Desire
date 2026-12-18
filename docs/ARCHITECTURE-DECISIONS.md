@@ -976,3 +976,14 @@
 - **可观测**：`/metrics` 有延迟直方图（`desire_api_request_duration_ms_bucket/_sum/_count`）
   与 `desire_api_ws_connections`；WS 每用户 8 条上限、60s 重验证。访问日志在 `jwt_auth`
   里补 `user_id`（`request_context` 在外层拿不到 claims）。
+
+## v0.9.39 新增决策与边界（2026-12-18）
+
+- **P-11 身份观测历史只读展示、不参与授权**：`PromotionIdentityHistoryCore` 只接受白名单元数据并在显式 verify 后记录；同账号 300s 去重、每账号 20/全局 200 裁剪；损坏历史回退空并保留 `loadWarning`；删除账号清历史；不存 cookie/HTML/密钥，不改变身份核验或发布判定。
+- **B-10 下载重链先校验后改记录**：只处理已完成且文件缺失的条目；目标存在/非符号链接/非目录/可读，有 hash 时流式 SHA-256 必须匹配，大小不持久化新基线；基线失败零修改；只改历史 fileURL/filename，不移动文件；同路径占用需 `replace=true`。
+- **A-10 迁移包不含秘密且导入只追加**：`desire-model-profiles/1` 白名单字段；导出默认排除内置档案，header 敏感键全部剥离，Keychain/API Key 永不写出；导入预览只读，apply 创建新 id/keychainAccount，冲突 `rename`/`skip`，不改 active、不覆盖现有档案；不新增同步域。
+- **F-10 适配包覆盖前快照失败即中止**：persist（更新）与 saveDraft 在目标存在时先写 `dpp-adapter-history/<safeName>/<entryID>/{manifest,adapter.json}`（最多 8 份，manifest 用 `.secondsSince1970` 同一编解码器）；快照失败抛 `backup-failed` 阻写；回滚校验 manifest/hash/大小/decode/name/pin，先快照当前为 pre-restore，恢复后禁用需显式启用；删除适配器清历史。
+- **W-11 队列排序改 priority 不改锁定与唤醒语义**：只有可取消且无 claim 的条目可 top/up/down/bottom；重写连续 priority 持久化；waiters 唤醒按队列当前位置（已删条目仍优先，随后 queued 按新顺序，无 queueID 靠后，同位置按 seq）；运行/占用拒绝；暂停/取消/resume/接管真值表不变。
+- **V-11 批量重链只做同名匹配与一次提交**：SourceRef/SourceMedia 新增 Optional `fileSizeBytes`（旧工程 nil 兼容、nil 不编码）；扫描跳过隐藏/符号链接，depth≤4/数量≤3000，同名多候选按大小→类型/时长 0.5s/宽高过滤，多个仍 ambiguous 由用户选择；apply 全量校验失败零修改，source id/顺序与片段效果保留、一次 undo；不改素材文件、不做全量哈希。
+- **I-10 备份历史操作只动历史目录**：delete/clear 需 confirm；export 输出路径不得落入当前/.bak/历史目录，已存在需覆盖确认；临时隐藏副本校验后原子落位；invalid 条目不可 export/restore；当前工程与 `.bak` 始终不动。
+- **O-12 办公备份事务统一到 begin/commit/rollback**：`.docx/.pptx/.xlsx` 全部原位写入口在覆盖前轮换旧 `.bak` 到隐藏 `.<name>.history`（最多 3 份），失败回滚恢复原 `.bak`/历史；restore 先 zip 校验/快照当前/临时副本原子替换，选中条目保留；非支持扩展保持旧 `.bak` 不建历史；历史与固定 `.bak` 不参与同步。

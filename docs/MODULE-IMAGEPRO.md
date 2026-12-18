@@ -57,3 +57,12 @@
 - 承接 I-09：`ImageProjectBackupHistoryCore` 增加 `Summary`（有效/无效/有效总字节）、`invalidEntries`、`canDelete` 与另存路径校验；`ImageProjectPackageService` 增加 `deleteHistory`（需 `confirm=true`，只删 `.<name>.history` 内指定条目，不碰当前/.bak）、`clearInvalidHistory`（只清理无效条目并返回 removed/kept/remaining）与 `exportHistory`（校验条目有效、output 不能是当前/.bak/历史目录内、输出父目录存在、已存在需 `overwrite=true`；后台复制到隐藏临时文件并回读校验后原子移动，返回 bytes/fileCount/layerCount）。
 - 审计 Sheet 显示历史统计（Valid/Invalid/总占用），增加单条删除（确认弹窗）、`Clear Invalid`（确认弹窗）、`Save Copy…`（NSSavePanel，后台另存并刷新列表/提示结果）；工具提示与确认弹窗三语本地化。
 - 桥 `POST /image/project/backups/delete`、`/backups/clear-invalid`、`/backups/export`；新增 `imageprojecthistorymanage` 快照；定向检查 `image-project-history-manage`；错误码含 `invalid-input`、`confirm-required`、`history-not-found`、`invalid-output`、`output-exists`、`write-failed`。
+
+
+## 图像预设库统一迁移包（v0.9.40 I-11）
+
+- `ImagePresetPackCore`（Foundation-only 进 harness）+ `ImagePresetPackService` 统一打包调整/导出/文字/画笔四类预设为 `desire-image-presets/1` JSON：顶层 `{schema, exportedAt, appVersion?, presets}`，只含预设值；文件 ≤1MB、名称 trim 后 1–80 字符、adjust/export/text 各 ≤100、brush ≤50、总计 ≤300；错误码 `invalid-pack`/`unsupported-schema`/`file-too-large`/`too-many-items`。
+- 预览逐项规范化：adjust 用 `ImageAdjustParams.clamped` 并限制曲线 16/渐变停靠 8/HSL 8、未知 filter 为 `invalid-filter`；export 校验 format/profile 枚举与 bitDepth、数值 clamp；text 校验颜色与数值范围；brush 用 `ImageBrushPresetCore.normalizedName/isReservedName` + `ImageBrushSettings.clamped`；无效条目列 `{section,index,name,reason}` 不导入，输入内部同名后者 `duplicate-name`。
+- 冲突策略：`rename`（默认，追加 ` (Imported)`/` (Imported 2)`…并在 80 字符内截断基础名，新 UUID）、`skip`、`replace`（需 `confirm:true`，保留现有条目 ID 原地更新，不覆盖内置画笔）；按上限计算，失败/超限条目不半写。
+- Service：`POST /image/presets/export`（可 `sections` 选择、默认拒绝覆盖已有文件除非 `overwrite:true`、原子写）、`POST /image/presets/import/preview`（只读，返回 `packHash`/counts/valid/invalid/conflicts/existingBefore）、`POST /image/presets/import/apply`（`expectedSHA256` 不符 `pack-changed`）；只写四个既有预设 Store 键（每 Store 一次赋值），不改文档/图层/撤销栈；旧单类 `/image/edit` 命令保持独立。
+- UI：`ImageEditorView` 主菜单「Preset Library…」打开 `ImagePresetLibrarySheet`（四类计数、导出勾选、Choose Pack、预览摘要/冲突/无效、策略选择、Replace 确认、成功/错误消息），`ImagePresetPackFixtureView` 快照 `imagepresetpack`；定向检查 `image-preset-pack`。

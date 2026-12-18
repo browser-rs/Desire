@@ -744,3 +744,42 @@ curl -s -X POST $B/documents/backups/restore -d '{"path":"/tmp/report.docx","id"
 ```
 
 **v0.9.39 边界速记**：P-11 历史只在本机、只收显式 verify 的脱敏元数据（不存 cookie/HTML/密钥、不参与授权），每账号 20 条/全局 200 条、300s 去重，删账号一并清理；B-10 只处理 completed 且文件缺失的下载，目标校验/有 hash 时流式 SHA-256 不符零修改，只更新历史引用不移动文件；A-10 迁移包不含 API Key/Keychain 引用/敏感请求头，导入只追加新档案（rename/skip）不改 active、不覆盖已有档案；F-10 覆盖前快照失败阻止替换，历史最多 8 份，回滚需 `confirm=true` 且校验 manifest/hash/decode/name/pin，先存 pre-restore 快照并默认禁用，删除适配器清历史；W-11 仅无 claim 的可取消条目可重排，重写 0..N-1 priority 持久化，运行/占用拒绝，等待者按队列顺序唤醒；V-11 仅同名匹配（跳过隐藏/符号链接，depth≤4/≤3000 文件），唯一匹配才自动选，预览只读，apply 全量校验失败零修改，保留 source id/顺序与片段时间/效果并一次 undo，不改素材；I-10 只允许操作历史目录，delete/clear 需 `confirm=true`，export 只读复制并校验、不碰当前/.bak；O-12 仅 `.docx/.pptx/.xlsx` 轮换历史（最多 3 份，`.bak` 永远上一版），restore 需 `confirm=true`、先 zip 校验/快照当前/临时副本原子替换并保留选中条目，写失败 rollback，JSON/CSV/TSV 保持旧 `.bak` 行为。快照：`operationsidentityhistory`、`downloadrelink`、`modelprofileimport`、`dppadapterhistory`、`residentqueueorder`、`videorelink`、`imageprojecthistorymanage`、`officebackuphistory`。
+
+
+## v0.9.40 新增面（速查）
+
+```bash
+B=http://127.0.0.1:8799
+# P-12 运营日历冲突预检与批量改期（只改草稿；应用需 confirm）
+curl -s "$B/promotion/calendar/conflicts"
+curl -s -X POST $B/promotion/calendar/reschedule/preview -d '{"postIDs":["<uuid>"],"maxShiftDays":14}'
+curl -s -X POST $B/promotion/calendar/reschedule/apply -d '{"proposals":[{"postID":"<uuid>","plannedFor":"2026-12-22"}],"confirm":true}'
+# B-11 下载库批量重链与失效记录清理
+curl -s -X POST $B/downloads/library/preview -d '{"folder":"/Users/me/Backup"}'
+curl -s -X POST $B/downloads/library/apply -d '{"mappings":[{"id":"<uuid>","path":"/Users/me/Backup/a.zip"}]}'
+curl -s -X POST $B/downloads/library/clear-missing -d '{"confirm":true}'
+# A-11 MCP 工具清单基线与变更审查
+curl -s "$B/mcp/inventory?server=demo"
+curl -s -X POST $B/mcp/inventory/accept -d '{"server":"demo","confirm":true}'
+# F-11 DPP 适配包历史差异（只读）
+curl -s "$B/dpp/adapters/history/diff?name=demo&id=backup-…&base=current"
+# W-12 定时任务运行历史导出与保留清理
+curl -s -X POST $B/agent/tasks/runs/export -d '{"path":"/tmp/runs.json","name":"nightly","includeContent":false}'
+curl -s -X POST $B/agent/tasks/runs/cleanup/preview -d '{"olderThanDays":90,"keepLatestPerTask":1}'
+curl -s -X POST $B/agent/tasks/runs/cleanup -d '{"olderThanDays":90,"keepLatestPerTask":1,"confirm":true}'
+# V-12 VideoPro 工程 LUT 体检、重链与清除
+curl -s "$B/video/project/luts/health"
+curl -s -X POST $B/video/project/luts/relink/preview -d '{"folder":"/Volumes/Backup/LUTs"}'
+curl -s -X POST $B/video/project/luts/relink/apply -d '{"mappings":[{"fromPath":"/missing/look.cube","newPath":"/Volumes/Backup/LUTs/look.cube"}]}'
+curl -s -X POST $B/video/project/luts/clear -d '{"paths":["/missing/look.cube"],"confirm":true}'
+# I-11 ImagePro 统一预设迁移包
+curl -s -X POST $B/image/presets/export -d '{"path":"/tmp/presets.json"}'
+curl -s -X POST $B/image/presets/import/preview -d '{"path":"/tmp/presets.json","conflictPolicy":"rename"}'
+curl -s -X POST $B/image/presets/import/apply -d '{"path":"/tmp/presets.json","conflictPolicy":"replace","confirm":true,"expectedSHA256":"<packHash>"}'
+# O-13 Office 备份历史清理/另存
+curl -s -X POST $B/documents/backups/delete -d '{"path":"/tmp/report.docx","id":"backup-…","confirm":true}'
+curl -s -X POST $B/documents/backups/clear-invalid -d '{"path":"/tmp/report.docx","confirm":true}'
+curl -s -X POST $B/documents/backups/export -d '{"path":"/tmp/report.docx","id":"backup-…","output":"/tmp/report-old.docx"}'
+```
+
+**v0.9.40 边界速记**：P-12 只读冲突报告（≤200 条）与改期预览零写入，apply 需 `confirm:true` 且只改草稿 `plannedFor/updatedAt`，剩余冲突零容忍整批拒绝，不发布不改状态；B-11 扫描限 4 层/3000 文件且只处理 completed 非无痕缺失行，apply 全量复核失败零修改、只更新历史引用，clear 需 `confirm:true` 且绝不删文件；A-11 只存工具名/schema/描述摘要/注解风险（不存原文/密钥），首次连接建基线、连接失败不覆盖，accept 需 `confirm:true` 只推进基线不改工具启用/审批；F-11 只读 diff 忽略时间戳、sourceURL 仅 changed 布尔，每区 50/总 200 截断，不执行/不恢复；W-12 清理只删终态且 `finishedAt` 非空记录并保留每任务最新 N 条，`remainingCount`/`protectedCount` 按全部 runs 统计，导出默认仅元数据、可选内容脱敏截断 4000 字符、默认不覆盖；V-12 只读体检/预览，apply 仅非 ok 引用全量校验后受管复制并一次 undo，clear 需 `confirm:true` 只清非 ok 引用，源文件不删改；I-11 包 ≤1MB/≤300 条且只含四类预设值，默认 `rename`，`replace` 需 `confirm:true` 且保留 ID，`expectedSHA256` 防止预览后变化，默认拒覆盖；O-13 仅 `.docx/.pptx/.xlsx`，输出不能是当前文件/`.bak`/历史目录且须同扩展名，默认 `output-exists` 仅 `overwrite:true` 替换，delete/clear-invalid 需 `confirm:true`，临时文件失败清理。快照：`promotioncalendarconflicts`、`downloadlibrary`、`mcptoolinventory`、`dppadapterhistorydiff`、`taskrunarchive`、`videoluthealth`、`imagepresetpack`。

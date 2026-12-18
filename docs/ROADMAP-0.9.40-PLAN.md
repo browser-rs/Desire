@@ -1142,3 +1142,50 @@
   - **I-11**：`ImageProPresetStore.swift:5-50`；`ImageExportPresetStore.swift:5-38`；`ImageTextPreset.swift:5-20`、`ImageTextPresetStore.swift:6-40`、`ImageTextPresetCore.swift:5+`；`ImageBrushPreset.swift:5-12`、`ImageBrushPresetCore.swift:6-66`、`ImageBrushPresetStore.swift:7-35`；`ImageAdjustParams.clamped`（`ImageEditPipelineCore.swift:8-150`）；`ImageEditorCommands.swift:747-905,1780-1845,1880-1925`；`ImageEditorView.swift:674-708,1072-1091,1508-1672`；无统一 pack/preview。
   - **O-13**：`OfficeBackupHistoryCore.swift:7-171`；`OfficeBackupHistoryService.swift:9-376`（begin/commit/rollback/list/restore，无 delete/clear/export）；`OfficeBackupHistorySheet.swift:4-235,264-305`；`AutomationServer.swift:675-676,5034-5038,14580`；无管理端点/按钮。
 - **本规划稿只新增 `docs/ROADMAP-0.9.40-PLAN.md` 并更新 `docs/ROADMAP.md`/`docs/ROADMAP-BACKLOG.md`/`docs/README.md` 的规划状态；未改产品代码、未构建、未跑测试、未发版、未推送。下一步等用户确认范围或说「按默认开始」。**
+
+
+---
+
+## 14. 实施记录（2026-12-19，feat/v0.9.40）
+
+> 状态：八项实现、定向 E2E、相关回归、harness、Debug 构建与文档收口已完成；**未合并 main、未推送、未跑 release 闸门、未发版**（等用户明确说「发」后按 `docs/SIGNING.md` 用 Apple Development 发版）。
+
+### 14.1 交付与提交
+
+- 分支基线：`main` `e1df77a1`（v0.9.39 已发版）；规划提交 `d733b35d`（`docs/ROADMAP-0.9.40-PLAN.md` + 索引）。
+- 八项独立提交（按实现顺序）：
+  - P-12 `51672cc7`：`PromotionCalendarConflictsCore/Service/Sheet` + 8 类规则/排序截断/建议避让/全量校验/确认应用 + `PromotionStore.applyCalendarReschedule` + 桥/快照；`promotion-calendar-conflicts` **33/33**。
+  - B-11 `8a7de814`：`DownloadLibraryCore/Service` + 目录扫描/多候选消歧/基线复核/批量原子重链/clear-missing + Sheet/桥/快照；`download-library-repair` **28/28**。
+  - A-11 `208f750d`：`MCPToolInventoryCore/Store/Service/Sheet` + `MCPStore.setCachedTools` 全写入点接线/摘要基线/变更审查/accept 确认 + 桥/快照；`mcp-tool-inventory` **25/25**。
+  - F-11 `7c4eef26`：`DPPAdapterHistoryDiffCore/Service/Sheet` + 历史只读快照 diff/风险 flags/截断 + Compare 入口/桥/快照；`dpp-adapter-history-diff` **25/25**。
+  - W-12 `bc280f0c`：`TaskRunArchiveCore/Service/Sheet` + 元数据/脱敏内容导出（原子/不覆盖）+ cleanup preview/confirm + `AgentScheduler.removeRunRecords` + 桥/快照；`task-run-archive` **27/27**。
+  - V-12 `1774ab2a`：`VideoLUTHealthCore/Service/Sheet` + 健康分类/去 hash8 逻辑名匹配/受管导入/全量校验一次 commit+undo/clear + 调色检查器提示/桥/快照；`video-lut-health` **36/36**。
+  - I-11 `d998e791`：`ImagePresetPackCore/Service` + `desire-image-presets/1` 四类预设包/规范化/无效原因/冲突 rename/skip/replace/packHash + `ImagePresetLibrarySheet` + 四 Store import helper + 桥/快照；`image-preset-pack` **25/25**。
+  - O-13 `886f7663`：`OfficeBackupHistoryCore/Service` 扩展 + delete/clear-invalid/export（路径守卫/流式复制/回读校验/原子换入）+ History Sheet 按钮/确认 + 桥；`office-backup-history-manage` **18/18**。
+- 验证期修复提交：`8c9f51f6`（A-11 可空基线时间戳）、`59c2434b`（F-11 嵌套 `DesireProtocol.ProtocolAction` 类型限定）、`94d5729e`（I-11 `Result` 错误类型/冲突 action/本地化键冲突）、`804f8720`（harness/E2E 夹具与契约期望对齐）。
+- 收口提交（CHANGELOG `[Unreleased]` 8 条 / What's New 0.9.40 / 本地化 / docs 回填 / 本稿 §14）见 `feat/v0.9.40` 顶部 docs commit。
+
+### 14.2 验证矩阵（实测）
+
+| 条目 | Harness（实际） | 定向 E2E（实际） | 相关回归（实际） |
+|---|---|---|---|
+| P-12 | `PromotionCalendarConflictsCore` 用例通过（全套 8900/0） | `promotion-calendar-conflicts` 33/33 | `promotion-readiness`、`promotion-sessions`、`promotion-accounts` 均通过 |
+| B-11 | `DownloadLibraryCore` 18 项通过 | `download-library-repair` 28/28 | `download-relink` 23/23、`download-integrity` 14/14 通过 |
+| A-11 | `MCPToolInventoryCore` 21 项通过 | `mcp-tool-inventory` 25/25 | `mcp-edit`、`mcp-catalog`、`mcp-reverse`（18/18）通过 |
+| F-11 | `DPPAdapterHistoryDiffCore` 用例通过 | `dpp-adapter-history-diff` 25/25 | `dpp-adapter-history` 20/20、`dpp-adapter` 28/28 通过 |
+| W-12 | `TaskRunArchiveCore` 用例通过 | `task-run-archive` 27/27 | `task-run-history` 13/13 通过 |
+| V-12 | `VideoLUTHealthCore` 证明用例通过 | `video-lut-health` 36/36 | `video-project-relink` 32/32、`video-project-pack` 20/20、`video-lut-export` 17/17 通过 |
+| I-11 | `ImagePresetPackCore` 用例通过 | `image-preset-pack` 25/25 | `image-brush-preset` 12/12、`image-export-integrity` 16/16、`image-filter-stack` 25/25、`image-batch-retry` 20/20 通过 |
+| O-13 | `OfficeBackupHistoryCore` 扩展用例通过 | `office-backup-history-manage` 18/18 | `office-backup-history` 17/17、`office-conflict-coverage` 11/11、`office-source-conflict` 17/17、`docx-edit` 30/30、`pptx-edit` 27/27、`spreadsheet-writeback` 27/27 通过 |
+
+- 收口时：`bash tests/run.sh` **8900/0**（本地化 **9545** 键三语齐全、What's New **46** 条最新 **0.9.40**、routes/conventions/targeted/ignored/action-surface 等静态门全过）；Debug 构建（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug build CODE_SIGNING_ALLOWED=NO`）`** BUILD SUCCEEDED **` **0 警告**。
+- 未跑：release-gates / Release 双架构构建 / `release.sh` / 190 / agent-eval / perf（按需，等用户说「发」后执行）；未推远端。
+
+### 14.3 偏差与边界记录
+
+- I-11 Core 在 Foundation-only/harness 边界内用只含预设字段值的 DTO（不含 `id/createdAt`）编码/解码；add 分配新 UUID，replace 保留现有 ID，旧 `/image/edit` 单类命令与内置画笔不变；名称截断、重复/无效/上限条目只跳过不半写。V-12 clear 会把仅剩 LUT 且其它调色全中性的 `colorGrade` 规范化为 nil（等价于无调色），有 exposure/其它字段时保留；整批一次 commit/undo。W-12 cleanup `remainingCount = runs.count - removedCount`、`protectedCount` 统计所有不满足过滤/终态条件的运行（按规划契约，不是按任务过滤后的子集）；导出默认仅元数据，内容可选脱敏+截断。A-11 只存摘要/风险不存描述或 schema 原文，连接失败不覆盖已有快照。F-11 不输出 sourceURL 原文仅 changed 布尔，忽略时间戳，不调用 restore。P-12 只改草稿 `plannedFor/updatedAt`，不发布不改状态。B-11 不写/不删下载文件，clear 只删 completed 非无痕缺失行且需确认。O-13 仅 `.docx/.pptx/.xlsx`，输出不能等于当前文件/`.bak`/历史目录，默认 `output-exists`，临时文件失败清理，不碰当前文档/`.bak`/其它条目。
+- 测试环境：全部定向 E2E 后台/封闭实例、`--no-activate`；未触碰 `/Applications/Desire.app`；清理测试目录、假 MCP 进程与 `me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`。
+
+### 14.4 后续候补（不丢弃）
+
+分析/候补文档中未取但合理的候选继续保留在 `docs/ROADMAP-BACKLOG.md`：P-12 更丰富的运营日历联动/批量撤销、B-11 多目录扫描与更高上限、A-11 工具描述差异高亮与导出、F-11 一键跳转 F-10 Restore、W-12 CSV/Markdown 导出与定时归档、V-12 未引用 LUT 目录体检、I-11 旧单类预设包升级与选择导出、O-13 批量另存/历史容量策略等，后续按真实样本与证据逐步纳入后续迭代。

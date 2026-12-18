@@ -199678,6 +199678,190 @@
           }
         }
       }
+    },
+    "Catch schedule conflicts before publishing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catch schedule conflicts before publishing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布前先发现日程冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發佈前先發現日程衝突"
+          }
+        }
+      }
+    },
+    "Review MCP tool changes and DPP differences": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review MCP tool changes and DPP differences"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审查 MCP 工具变更与 DPP 差异"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審查 MCP 工具變更與 DPP 差異"
+          }
+        }
+      }
+    },
+    "Archive runs and repair LUT references": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive runs and repair LUT references"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档运行记录并修复 LUT 引用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歸檔執行記錄並修復 LUT 引用"
+          }
+        }
+      }
+    },
+    "Move image presets and clean Office backups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move image presets and clean Office backups"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "迁移图像预设并清理 Office 备份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遷移圖像預設並清理 Office 備份"
+          }
+        }
+      }
+    },
+    "A read-only calendar check lists date, overlap and readiness clashes across draft and scheduled posts, suggests bounded reschedules and applies confirmed changes only to drafts. The download library can also batch-relink missing completed downloads from a folder and clear stale missing rows without touching files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A read-only calendar check lists date, overlap and readiness clashes across draft and scheduled posts, suggests bounded reschedules and applies confirmed changes only to drafts. The download library can also batch-relink missing completed downloads from a folder and clear stale missing rows without touching files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读日历检查会列出草稿与已排期帖子之间的日期、重叠与就绪冲突，给出有界的改期建议，并在确认后只修改草稿。下载库也可以从文件夹批量重链缺失的已完成下载，并在不触碰文件的情况下清理失效的缺失记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唯讀行事曆檢查會列出草稿與已排期貼文之間的日期、重疊與就緒衝突，提供有界的改期建議，並在確認後只修改草稿。下載庫也可以從檔案夾批次重新連結缺失的已完成下載，並在不觸碰檔案的情況下清理失效的缺失記錄。"
+          }
+        }
+      }
+    },
+    "MCP servers keep a summarized tool inventory baseline and show added, removed, schema, description and risk changes before you accept a new baseline. Adapter history compares versions with risk flags and read-only diffs without executing or restoring anything.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP servers keep a summarized tool inventory baseline and show added, removed, schema, description and risk changes before you accept a new baseline. Adapter history compares versions with risk flags and read-only diffs without executing or restoring anything."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 服务器会保留精简的工具清单基线，并在你确认新基线前显示新增、移除、schema、描述与风险变化。适配包历史可带风险标记和只读差异比较版本，不执行或恢复任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 伺服器會保留精簡的工具清單基線，並在你確認新基線前顯示新增、移除、schema、描述與風險變化。適配包歷史可帶風險標記和唯讀差異比較版本，不執行或還原任何內容。"
+          }
+        }
+      }
+    },
+    "Scheduled task runs can be exported as metadata JSON or with redacted, truncated content, and old terminal runs can be cleaned with a preview and confirmation. VideoPro checks project LUT health, relinks missing files from a folder into managed storage, and clears unhealthy references in one undo step.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled task runs can be exported as metadata JSON or with redacted, truncated content, and old terminal runs can be cleaned with a preview and confirmation. VideoPro checks project LUT health, relinks missing files from a folder into managed storage, and clears unhealthy references in one undo step."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时任务运行记录可导出为元数据 JSON，或附带脱敏、截断后的内容；旧终态记录可在预览并确认后清理。VideoPro 可体检工程 LUT 健康状态，从文件夹把缺失文件重链到受管存储，并通过一次撤销清除不健康的引用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程任務執行記錄可匯出為中繼資料 JSON，或附帶脫敏、截斷後的內容；舊終態記錄可在預覽並確認後清理。VideoPro 可檢查專案 LUT 健康狀態，從檔案夾把缺失檔案重新連結到受管儲存，並透過一次復原清除不健康的引用。"
+          }
+        }
+      }
+    },
+    "ImagePro packs adjust, export, text and brush presets into one validated JSON file with conflict previews and rename, skip or replace policies. Office backup history can export an older version to a new file, delete single entries and clear only invalid versions while leaving the document and .bak untouched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro packs adjust, export, text and brush presets into one validated JSON file with conflict previews and rename, skip or replace policies. Office backup history can export an older version to a new file, delete single entries and clear only invalid versions while leaving the document and .bak untouched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 可将调整、导出、文字与画笔预设打包为一个经过校验的 JSON 文件，支持冲突预览以及重命名、跳过或替换策略。Office 备份历史可将旧版本另存为新文件、删除单条记录，并只清理无效版本，同时保持当前文档与 .bak 不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 可將調整、匯出、文字與筆刷預設打包為一個經過校驗的 JSON 檔案，支援衝突預覽以及重新命名、略過或替換策略。Office 備份歷史可將舊版本另存為新檔案、刪除單筆記錄，並只清理無效版本，同時保持目前文件與 .bak 不變。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

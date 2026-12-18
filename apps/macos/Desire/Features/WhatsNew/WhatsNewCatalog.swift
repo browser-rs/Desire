@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.40", highlights: [
+            .init(icon: "calendar",
+                  title: String(localized: "Catch schedule conflicts before publishing"),
+                  detail: String(localized: "A read-only calendar check lists date, overlap and readiness clashes across draft and scheduled posts, suggests bounded reschedules and applies confirmed changes only to drafts. The download library can also batch-relink missing completed downloads from a folder and clear stale missing rows without touching files.")),
+            .init(icon: "puzzlepiece.extension",
+                  title: String(localized: "Review MCP tool changes and DPP differences"),
+                  detail: String(localized: "MCP servers keep a summarized tool inventory baseline and show added, removed, schema, description and risk changes before you accept a new baseline. Adapter history compares versions with risk flags and read-only diffs without executing or restoring anything.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "Archive runs and repair LUT references"),
+                  detail: String(localized: "Scheduled task runs can be exported as metadata JSON or with redacted, truncated content, and old terminal runs can be cleaned with a preview and confirmation. VideoPro checks project LUT health, relinks missing files from a folder into managed storage, and clears unhealthy references in one undo step.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Move image presets and clean Office backups"),
+                  detail: String(localized: "ImagePro packs adjust, export, text and brush presets into one validated JSON file with conflict previews and rename, skip or replace policies. Office backup history can export an older version to a new file, delete single entries and clear only invalid versions while leaving the document and .bak untouched.")),
+        ]),
         .init(version: "0.9.39", highlights: [
             .init(icon: "person.crop.circle.badge.checkmark",
                   title: String(localized: "Account identity history you can audit"),

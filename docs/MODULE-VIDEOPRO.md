@@ -197,3 +197,11 @@
 - 新增 Foundation-only `VideoMediaRelinkCore` 与 `VideoMediaRelinkService`：选文件夹递归扫描（≤4 层、≤3000 个普通文件，跳过隐藏项与符号链接，截断时 `truncated:true`）；按小写 basename（Unicode 预组合）匹配，同名多候选按记录大小过滤，仍多则按媒体类型/时长容差 0.5s/宽高过滤；唯一才 `matched`（`same-name+size`/`same-name+metadata`/`same-name`），否则 `ambiguous`（最多 12 候选）/`missing`/`unreadable`；预览只读、不写工程或素材。
 - 应用只接受预览确认的 `{id,newPath}` 映射并先全量校验（源存在且缺失、目标普通文件非符号链接且可读、类型兼容、有记录大小时大小一致、无重复映射），任一失败整批拒绝零修改；成功后更新 `sources` 与所有引用旧路径的 clip `sourceURL`，保留 source id/顺序及片段时长/速度/音量/淡入淡出/转场等效果，整批一次 undo + 草稿保存；不移动、不复制、不修改素材文件，不做整视频哈希。
 - 新增 `POST /video/project/relink/preview|apply`、素材池 `Relink Missing (N)…` 按钮、`VideoBulkRelinkSheet` 与 `videorelink` 快照；错误码：`invalid-input`、`no-session`、`folder-not-found`、`not-directory`、`cancelled`、`source-not-found`、`source-not-missing`、`candidate-missing`、`candidate-invalid`、`size-mismatch`、`not-media`、`mapping-conflict`。定向检查 `video-project-relink`。
+
+
+## 工程 LUT 体检与缺失 LUT 重链（v0.9.40 V-12）
+
+- 新增 `VideoLUTHealthCore`（Foundation-only）与 `VideoLUTHealthService`：扫描工程片段 `colorGrade.lutPath` 去重分组，按 `ColorGrading.loadLUT` 判 `ok/missing/unreadable/invalid` 并返回 `pathKey/rawPath/clipIDs/title/dimension` 摘要；最多 256 引用，只读不改工程。
+- 重链预览扫描所选文件夹（≤4 层、≤3000 文件、跳过隐藏/符号链接），按完整文件名或去掉 8 位 hex 前缀的逻辑名匹配有效 `.cube` 候选；唯一匹配 `matched`、多候选 `ambiguous`（最多 8 个）供 UI 选择、无候选 `missing`、坏候选 `invalid`；预览零写入。
+- 应用只接受非 `ok` 引用映射并全量校验（候选存在/非符号链接/可解析/无冲突），导入受管目录 `ColorGrading.importLUT`，保留各片段其余调色与 `lutIntensity`，整批一次 commit/一步 undo，源文件不移动不删除；Clear 需 `confirm:true` 只清非 `ok` 引用的 `lutPath` 并复位强度（仅剩 LUT 的中性 grade 归一为 nil），一次 commit/undo。
+- 桥 `GET /video/project/luts/health`、`POST /video/project/luts/relink/preview|apply`、`POST /video/project/luts/clear`；调色检查器显示缺失/无效提示与「Project LUT Health…」入口，`VideoLUTHealthSheet` + `videoluthealth` 快照；定向检查 `video-lut-health`。错误码：`invalid-input`、`no-session`、`folder-not-found`、`not-directory`、`candidate-missing`、`candidate-invalid`、`mapping-conflict`、`lut-not-found`、`lut-ok`、`confirm-required`。

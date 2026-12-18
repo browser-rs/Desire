@@ -1,3 +1,16 @@
+## [Unreleased]
+### Added
+
+- **运营日历冲突预检与批量改期（v0.9.40 P-12，P0 旗舰）**：新增 Foundation-only `PromotionCalendarConflictsCore` 与 `PromotionCalendarConflictService`，只读扫描草稿/已排期/运行手册等 8 类冲突并按严重度排序（最多 200 条），生成有界改期建议；仅经预览与 `confirm:true` 更新草稿的 `plannedFor`/`updatedAt`，不改状态、不发布，冲突未清零整批拒绝。新增 `GET /promotion/calendar/conflicts`、`POST /promotion/calendar/reschedule/preview|apply`、日历冲突徽标/Sheet 与 `promotioncalendarconflicts` 快照；`promotion-calendar-conflicts` E2E。
+- **下载库批量重链与失效记录清理（v0.9.40 B-11）**：新增 `DownloadLibraryCore/Service`，从选定文件夹递归扫描（≤4 层、≤3000 文件）匹配缺失的已完成下载，按唯一/多候选/缺失/无效分类，复用大小与哈希基线校验；应用前全量复核并整批更新历史引用，不改/不删下载文件；清理缺失记录需 `confirm:true` 且只删非无痕缺失行。新增 `POST /downloads/library/preview|apply|clear-missing`、下载面板 Repair Sheet 与 `downloadlibrary` 快照；`download-library-repair` E2E。
+- **MCP 工具清单快照与变更审查（v0.9.40 A-11）**：新增 `MCPToolInventoryCore/Store/Service`，在 `MCPStore` 成功连接/刷新工具表时记录工具名、schema/描述摘要与注解派生风险（不存原文/密钥），首次建立基线、后续列出新增/移除/schema/描述/风险变化与风险升降方向；`accept` 需 `confirm:true` 且不改变工具启用或审批配置。新增 `GET /mcp/inventory`、`POST /mcp/inventory/accept`、设置页徽标/Sheet 与 `mcptoolinventory` 快照；`mcp-tool-inventory` E2E。
+- **DPP 适配包历史差异与回滚预检（v0.9.40 F-11）**：新增 Foundation-only `DPPAdapterHistoryDiffCore` 与只读 `DPPAdapterHistoryDiffService`，比较当前适配器或两份历史快照的 metadata/hosts/pathPrefixes/协议集合/actions/ignore/download 规则并输出风险标记，忽略时间戳且 sourceURL 仅记录是否变化；每分区最多 50 条、总计 200 条并标注截断，不执行/不恢复/不修改任何配置。新增 `GET /dpp/adapters/history/diff`、历史行 Compare 入口/Diff Sheet 与 `dppadapterhistorydiff` 快照；`dpp-adapter-history-diff` E2E。
+- **定时任务运行历史导出与保留清理（v0.9.40 W-12）**：新增 `TaskRunArchiveCore/Service`，支持按任务/状态/时间筛选导出 `desire-task-runs/1` JSON（默认仅元数据，可选内容先脱敏并截断到 4000 字符），输出默认拒绝覆盖并要求原子写；清理先预览再 `confirm:true`，只处理终态且已结束的记录并保护每任务最新 N 条及 queued/运行中记录，不改任务定义/调度/预算。新增 `POST /agent/tasks/runs/export|cleanup/preview|cleanup`、运行历史导出/清理 Sheet 与 `taskrunarchive` 快照；`task-run-archive` E2E。
+- **VideoPro LUT 体检与缺失 LUT 重链（v0.9.40 V-12）**：新增 `VideoLUTHealthCore/Service`，扫描工程引用 LUT 并分类 ok/missing/unreadable/invalid；选文件夹按完整或去 hash8 前缀逻辑名匹配候选并校验 `.cube`，支持多候选选择；应用前全量校验并导入受管目录，保留各片段其余调色与 LUT intensity，整批一次 commit/undo，绝不改动或删除源 LUT 文件；Clear 需 `confirm:true` 且只清非健康引用。新增 `GET /video/project/luts/health`、`POST /video/project/luts/relink/preview|apply|clear`、调色检查器健康提示/Sheet 与 `videoluthealth` 快照；`video-lut-health` E2E。
+- **ImagePro 图像预设库统一迁移包（v0.9.40 I-11）**：新增 Foundation-only `ImagePresetPackCore` 与 `ImagePresetPackService`，以 `desire-image-presets/1` JSON 包统一导出/导入调整、导出、文字与画笔四类预设（≤1MB、名称 1–80 字符、各类与总计上限），仅包含预设字段，不含图片/图层/路径/文本；预览逐项规范化并列出无效原因/重复名/冲突，导入支持 `rename`（默认）/`skip`/`replace`（需 `confirm:true` 且保留现有 ID），`packHash` 防止预览后文件变化，默认不覆盖已有输出且原子写。新增 `POST /image/presets/export|import/preview|import/apply`、Preset Library Sheet 与 `imagepresetpack` 快照；`image-preset-pack` E2E。
+- **Office 备份历史清理与历史版本导出（v0.9.40 O-13）**：扩展 `OfficeBackupHistoryCore/Service`，支持单条删除（需 `confirm:true`）、只清无效历史条目（`unzip -t` 判定）与有效历史版本另存新文件；输出必须同扩展名且不能是当前文件、`.bak` 或历史目录内，目录/符号链接/缺父目录拒绝，普通文件默认 `output-exists` 仅 `overwrite:true` 覆盖；后台流式复制到同目录临时文件、回读校验后原子换入，失败清理且不触碰当前文档/`.bak`/历史。新增 `POST /documents/backups/delete|clear-invalid|export`、历史 Sheet 导出/删除/Clear Invalid 按钮与消息；`office-backup-history-manage` E2E。
+
+
 ## [v0.9.39] - 2026-12-18
 ### Added
 

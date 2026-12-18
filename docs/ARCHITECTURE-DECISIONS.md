@@ -987,3 +987,36 @@
 - **V-11 批量重链只做同名匹配与一次提交**：SourceRef/SourceMedia 新增 Optional `fileSizeBytes`（旧工程 nil 兼容、nil 不编码）；扫描跳过隐藏/符号链接，depth≤4/数量≤3000，同名多候选按大小→类型/时长 0.5s/宽高过滤，多个仍 ambiguous 由用户选择；apply 全量校验失败零修改，source id/顺序与片段效果保留、一次 undo；不改素材文件、不做全量哈希。
 - **I-10 备份历史操作只动历史目录**：delete/clear 需 confirm；export 输出路径不得落入当前/.bak/历史目录，已存在需覆盖确认；临时隐藏副本校验后原子落位；invalid 条目不可 export/restore；当前工程与 `.bak` 始终不动。
 - **O-12 办公备份事务统一到 begin/commit/rollback**：`.docx/.pptx/.xlsx` 全部原位写入口在覆盖前轮换旧 `.bak` 到隐藏 `.<name>.history`（最多 3 份），失败回滚恢复原 `.bak`/历史；restore 先 zip 校验/快照当前/临时副本原子替换，选中条目保留；非支持扩展保持旧 `.bak` 不建历史；历史与固定 `.bak` 不参与同步。
+
+
+## v0.9.40 边界与决策（2026-12-19）
+
+### 运营日历冲突预检与批量改期（P-12）
+
+- 冲突规则集中在 Foundation-only `PromotionCalendarConflictsCore`（8 类：date/overlap/readiness/campaign/runbook/duplicate/platform/window 等，按严重度排序、最多 200 条），只读报告与预览不写状态；改期建议最多顺延 `maxShiftDays`（1…30，默认 14）且每天草稿上限 5，无可用日期返回 `no-slot` 不静默。
+- 应用只更新 draft 帖子的 `plannedFor`/`updatedAt`，一次 persist；不改状态、不发布、不删帖。应用前全量校验，任何剩余冲突/非法提案整批拒绝零变更；`confirm:true` 必需。桥三端点 + 日历冲突徽标/Sheet。
+
+### 下载库批量重链与失效记录清理（B-11）
+
+- 扫描所选文件夹递归 ≤4 层/≤3000 普通文件（跳过隐藏/符号链接），按 basename 匹配缺失 completed 非无痕记录；用记录字节基线 + `DownloadRelinkCore.plan`/probe 验证唯一候选，多候选 `ambiguous` 由用户选择。
+- 应用为只读文件系统操作：对当前路径/目标/哈希/大小/占用做全量复核，失败零修改；成功更新历史引用并一次持久化，不移动/不写入/不删除下载文件。清缺失记录必须 `confirm:true`，仅删 completed 非无痕且仍缺失的行，不动进行中或有文件的行。
+
+### MCP 工具清单基线与变更审查（A-11）
+
+- `MCPToolInventoryStore` 只持久化服务器 ID/名、工具名、schema/描述 SHA-256 摘要与注解派生风险/提示位，不保存描述/schema 原文、token 或密钥；schema 摘要先解析 JSON 再 `.sortedKeys` 重编码，避免键序/空白误报。
+- `MCPStore.setCachedTools` 是全部成功工具表写入的统一 hook（connect/stdio/refresh），首次观察即基线，后续只更新 latest；连接失败 nil 不覆盖。`accept` 需 `confirm:true`，只把 latest 设为基线，不改工具启用/禁用或审批配置；删除服务器清理记录；损坏文件回退空并标 `loadWarning`。
+
+### DPP 适配包历史差异与回滚预检（F-11）
+
+- `DPPAdapterHistoryDiffService` 只读读取当前适配器与 F-10 历史快照（`validSnapshot` 校验 manifest/decode/name）；`DPPAdapterHistoryDiffCore` 比较 metadata/version/opsVersion/logins/notes/packageHash、hosts/pathPrefixes/ignore、协议标量与字典/actions/download 规则，忽略时间戳，sourceURL 只暴露 changed 布尔，输出风险 flags。
+- 每分区最多 50 条、总计 200 条（`truncated` 标记）；不执行适配器、不联网、不调用 restore/import、不修改任何配置。桥 `GET /dpp/adapters/history/diff` + Compare Sheet。
+
+### 定时任务运行历史导出与保留清理（W-12）
+
+- 导出 JSON `desire-task-runs/1` 默认只含元数据；`includeContent:true` 才带 prompt/context/output，经 `JobLogRedactor` 脱敏并截断到 4000 字符（`contentTruncated`）；error 始终脱敏截断到 500；先校验父目录/输出存在性，默认拒绝覆盖，临时/原子写。
+- 清理只针对终态且 `finishedAt != nil` 的记录；按过滤条件选候选，每任务保留 `keepLatestPerTask` 最新 N 条（`keptLatestCount`），`remainingCount = runs.count - removedCount`、`protectedCount` 为全部 runs 中不满足基础条件的数量（非按任务筛选子集）；需 `confirm:true`，只删 runs 并保存一次，不改任务定义/调度/预算。
+
+### 图像预设迁移包（I-11）与 LUT 重链（V-12）边界
+
+- I-11 包只含四类预设字段值（不含图片/图层/路径/文本），在 1MB/300 条上限内全量校验；add 新 UUID、replace 保留现有 ID、内置画笔名保留不可替换；只写四个既有预设键且每 Store 一次赋值，不改文档/图层/撤销栈；旧 `/image/edit` 单类命令不变。
+- V-12 仅检查工程引用的 LUT，不扫描未引用目录；预览/apply 只接受非 ok 引用并全量校验，受管导入保留其余调色，一次 commit/undo；clear 只清非健康引用的 `lutPath` 并复位强度（其余全中性时 grade 归一 nil），不改/不删源 LUT 文件。

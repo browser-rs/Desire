@@ -113,7 +113,6 @@ struct DesireApp: App {
                 EmptyView()
             }
         }
-        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .restorationBehavior(.disabled)
     }

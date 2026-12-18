@@ -4,62 +4,31 @@ import Security
 import SwiftUI
 import WebKit
 
-/// App Mode 窗口（v0.8.0）：无地址栏/标签栏的最小 chrome，独立或共享登录。
+/// App Mode 窗口（v0.8.0）：无地址栏/标签栏的最小窗口，独立或共享登录。
+///
+/// 窗口 chrome 只保留系统原生标题栏（红绿灯 + 页面标题），不再自绘
+/// 浏览器式工具条——布局与 Chrome 安装的 Web App 一致。返回/前进/刷新
+/// 走触控板手势与菜单快捷键（⌘[ / ⌘] / ⌘R），由 `handleCommand` 接住。
 struct WebAppWindowView: View {
     let appID: UUID
     @Environment(\.dismissWindow) private var dismissWindow
     @ObservedObject private var store = WebAppStore.shared
     @ObservedObject private var windows = WebAppWindowRegistry.shared
     @State private var title = ""
-    @State private var canGoBack = false
-    @State private var canGoForward = false
-    @State private var reloadToken = 0
-    @State private var currentURL: String?
-    /// standalone/fullscreen 时 chrome 默认隐藏；顶部悬停临时显示。
-    @State private var revealChrome = false
-
-    private func chromeMode(_ app: WebApp) -> PWADisplayCore.ChromeMode {
-        PWADisplayCore.chromeMode(display: app.manifestDisplay)
-    }
-
-    private var chromeVisible: Bool {
-        guard let app = store.app(id: appID) else { return false }
-        return chromeMode(app) != .hidden || revealChrome
-    }
 
     var body: some View {
         if let app = store.app(id: appID) {
-            let mode = chromeMode(app)
             let background = PWADisplayCore.backgroundColor(
                 themeColor: app.themeColor, backgroundColor: app.backgroundColor)
-            VStack(spacing: 0) {
-                if mode != .hidden || revealChrome {
-                    chrome(for: app, mode: mode)
-                }
-                WebAppWebView(
-                    app: app,
-                    dataStore: store.dataStore(for: app),
-                    title: $title,
-                    canGoBack: $canGoBack,
-                    canGoForward: $canGoForward,
-                    currentURL: $currentURL,
-                    reloadToken: reloadToken
-                )
-            }
+            WebAppWebView(
+                app: app,
+                dataStore: store.dataStore(for: app),
+                title: $title
+            )
             .frame(minWidth: 520, minHeight: 380)
             .background(background.flatMap { Color(hex: $0) }
                         ?? Color(nsColor: .windowBackgroundColor))
-            .overlay(alignment: .top) {
-                if mode == .hidden, !revealChrome {
-                    Color.clear
-                        .frame(height: 10)
-                        .contentShape(Rectangle())
-                        .onHover { inside in
-                            if inside { revealChrome = true }
-                        }
-                }
-            }
-            .navigationTitle(app.name)
+            .navigationTitle(title.isEmpty ? app.name : title)
             .overlay {
                 if let warning = windows.warning(for: appID) {
                     SafeBrowsingWarningView(warning: warning) {
@@ -68,6 +37,9 @@ struct WebAppWindowView: View {
                         windows.resolveWarning(for: appID, proceed: true)
                     }
                 }
+            }
+            .onReceive(CommandBus.shared.publisher) { command in
+                handleCommand(command)
             }
             .onAppear { WebAppWindowRegistry.shared.noteOpened(appID) }
             .onDisappear { WebAppWindowRegistry.shared.noteClosed(appID) }
@@ -86,69 +58,35 @@ struct WebAppWindowView: View {
         }
     }
 
-    private func chrome(for app: WebApp,
-                        mode: PWADisplayCore.ChromeMode) -> some View {
-        HStack(spacing: 8) {
-            Button { post(.goBack) } label: {
-                Image(systemName: "chevron.left")
-            }
-            .disabled(!canGoBack)
-            if mode == .full {
-                Button { post(.goForward) } label: {
-                    Image(systemName: "chevron.right")
-                }
-                .disabled(!canGoForward)
-                Button { reloadToken += 1 } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-            }
-            Text(title.isEmpty ? app.name : title)
-                .font(.system(size: 12.5, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if mode == .full {
-                Button {
-                    if let url = URL(string: currentURL ?? app.resumeURL ?? app.startURL) {
-                        NSWorkspace.shared.open(url)
-                    }
-                } label: {
-                    Image(systemName: "safari")
-                }
-                .help("Open the current page in the default browser")
-            }
-            Button { NSApp.keyWindow?.close() } label: {
-                Image(systemName: "xmark")
-            }
-            .help("Close")
-        }
-        .buttonStyle(.plain)
-        .font(.system(size: 12))
-        .padding(.leading, 78)
-        .padding(.trailing, 12)
-        .frame(height: mode == .minimal ? 32 : 38)
-        .background(.bar)
-        .overlay(alignment: .bottom) {
-            Divider()
-        }
-        .onHover { inside in
-            if !inside { revealChrome = false }
+    /// 菜单快捷键落到当前 key 的 Web App 窗口（主窗口的 ContentView 有各自
+    /// 的 key 守卫，不会误作用到别的窗口）。
+    private func handleCommand(_ command: BrowserCommand) {
+        guard let webView = WebAppWindowRegistry.shared.webView(for: appID),
+              let window = webView.window,
+              window === NSApp.keyWindow else { return }
+        switch command {
+        case .goBack:
+            if webView.canGoBack { webView.goBack() }
+        case .goForward:
+            if webView.canGoForward { webView.goForward() }
+        case .reload:
+            if webView.url != nil { webView.reload() }
+        case .forceReload:
+            if webView.url != nil { webView.reloadFromOrigin() }
+        case .stopLoading:
+            webView.stopLoading()
+        case .zoomIn:
+            webView.pageZoom = min(3, webView.pageZoom + 0.1)
+        case .zoomOut:
+            webView.pageZoom = max(0.5, webView.pageZoom - 0.1)
+        case .actualSize:
+            webView.pageZoom = 1
+        case .closeTab, .closeWindow:
+            window.performClose(nil)
+        default:
+            break
         }
     }
-
-    private func post(_ action: WebAppNavigationAction) {
-        NotificationCenter.default.post(name: .webAppNavigate, object: nil,
-                                        userInfo: ["appID": appID, "action": action.rawValue])
-    }
-}
-
-enum WebAppNavigationAction: String {
-    case goBack
-    case goForward
-}
-
-extension Notification.Name {
-    static let webAppNavigate = Notification.Name("desire.webApp.navigate")
 }
 
 /// 最小 WKWebView 封装：App Mode 复用主浏览器的 UA / 内容过滤 / 内置脚本。
@@ -159,10 +97,6 @@ private struct WebAppWebView: NSViewRepresentable {
     let app: WebApp
     let dataStore: WKWebsiteDataStore
     @Binding var title: String
-    @Binding var canGoBack: Bool
-    @Binding var canGoForward: Bool
-    @Binding var currentURL: String?
-    let reloadToken: Int
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -220,18 +154,12 @@ private struct WebAppWebView: NSViewRepresentable {
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         context.coordinator.parent = self
-        if context.coordinator.lastReloadToken != reloadToken {
-            context.coordinator.lastReloadToken = reloadToken
-            if webView.url != nil { webView.reload() }
-        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         var parent: WebAppWebView
         weak var webView: WKWebView?
-        var lastReloadToken = 0
         private var observations: [NSKeyValueObservation] = []
-        private var navObserver: NSObjectProtocol?
 
         private struct DownloadInfo {
             let id: UUID
@@ -255,20 +183,6 @@ private struct WebAppWebView: NSViewRepresentable {
         init(_ parent: WebAppWebView) {
             self.parent = parent
             super.init()
-            navObserver = NotificationCenter.default.addObserver(
-                forName: .webAppNavigate, object: nil, queue: .main
-            ) { [weak self] note in
-                guard let self,
-                      let appID = note.userInfo?["appID"] as? UUID,
-                      appID == self.parent.app.id,
-                      let raw = note.userInfo?["action"] as? String,
-                      let action = WebAppNavigationAction(rawValue: raw),
-                      let webView = self.webView else { return }
-                switch action {
-                case .goBack: if webView.canGoBack { webView.goBack() }
-                case .goForward: if webView.canGoForward { webView.goForward() }
-                }
-            }
             // 弹窗策略的输入变了（设置开关 / 站点弹窗规则）：重新同步引擎偏好，不用重开。
             popupPolicyObserver = NotificationCenter.default.addObserver(
                 forName: .popupPolicyChanged, object: nil, queue: .main
@@ -293,14 +207,6 @@ private struct WebAppWebView: NSViewRepresentable {
         }
 
         func observeNavigation(_ webView: WKWebView) {
-            observations.append(webView.observe(\.canGoBack, options: [.new]) { [weak self] wv, _ in
-                let value = wv.canGoBack
-                Task { @MainActor [weak self] in self?.parent.canGoBack = value }
-            })
-            observations.append(webView.observe(\.canGoForward, options: [.new]) { [weak self] wv, _ in
-                let value = wv.canGoForward
-                Task { @MainActor [weak self] in self?.parent.canGoForward = value }
-            })
             observations.append(webView.observe(\.title, options: [.new]) { [weak self] wv, _ in
                 let value = wv.title
                 Task { @MainActor [weak self] in
@@ -312,17 +218,11 @@ private struct WebAppWebView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             parent.title = webView.title ?? parent.app.name
-            parent.canGoBack = webView.canGoBack
-            parent.canGoForward = webView.canGoForward
-            parent.currentURL = webView.url?.absoluteString
             WebAppStore.shared.recordVisit(id: parent.app.id,
                                            url: webView.url?.absoluteString)
         }
 
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-            parent.canGoBack = webView.canGoBack
-            parent.canGoForward = webView.canGoForward
-            parent.currentURL = webView.url?.absoluteString
             syncPopupPreference(webView)
         }
 
@@ -761,7 +661,6 @@ private struct WebAppWebView: NSViewRepresentable {
         deinit {
             observations.forEach { $0.invalidate() }
             frameObservers.forEach { NotificationCenter.default.removeObserver($0) }
-            if let navObserver { NotificationCenter.default.removeObserver(navObserver) }
             if let popupPolicyObserver { NotificationCenter.default.removeObserver(popupPolicyObserver) }
         }
     }

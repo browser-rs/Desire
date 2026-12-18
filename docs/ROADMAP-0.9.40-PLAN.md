@@ -1,6 +1,6 @@
 # v0.9.40 规划稿（2026-12-19）—— 查得明 · 理得净 · 搬得稳
 
-> **状态**：**实施完成、发版中**（2026-12-19 用户确认「发」）。基线：`main` / `e1df77a1`（v0.9.39 已发版，tag `v0.9.39` → `8313cfb7` / 构建 **680**；闸门回执 `9844736a`，harness **8747/0**，本地化 **9331** 键，What's New **45** 条最新 0.9.39）。实现与验证见 §14/§14.5：八主题八项 + 用户反馈修复（新窗口分类、休眠唤醒静默重载、标签关闭 hover、设置页懒加载、划词就地卡按钮换行、Web App 原生标题栏），harness **8901/0**、本地化 **9545** 键、What's New **46** 条最新 **0.9.40**、Debug 0 警告；发版沿用 Apple Development 签名（Team `F8JZTX6J52`，`~/.config/desire-signing/apple-env.sh`），按 `release-gates.sh` + `release.sh` 本地双架构流程。
+> **状态**：**已发版**（2026-12-19，用户确认「发」）。基线：`main` / `e1df77a1`（v0.9.39 已发版，tag `v0.9.39` → `8313cfb7` / 构建 **680**；闸门回执 `9844736a`，harness **8747/0**，本地化 **9331** 键，What's New **45** 条最新 0.9.39）。本轮实现与验证见 §14/§14.5：八主题八项 + 用户反馈修复（新窗口分类、休眠唤醒静默重载、标签关闭 hover、设置页懒加载、划词就地卡按钮换行、Web App 原生标题栏），harness **8901/0**、本地化 **9545** 键、What's New **46** 条最新 **0.9.40**、Debug 0 警告；已按 Apple Development 签名（Team `F8JZTX6J52`，`~/.config/desire-signing/apple-env.sh`）发布：tag `v0.9.40` → `310bcc46` / 构建 **681**，闸门回执 `016121a2`，`release/v0.9.40` 已合回 main；双架构 Release 各 0 警告，详见 §15。
 > **主题**：八个产品主题全部覆盖，每主题一项：**⑧ 运营 P-12（P0 旗舰，运营日历冲突预检与批量改期）+ ① 浏览器 B-11（下载库批量重链与失效记录清理）+ ② Agent A-11（MCP 工具清单快照与变更审查）+ ③ 融合 F-11（DPP 适配包历史差异与回滚预检）+ ④ 自动化 W-12（定时任务运行历史导出与保留清理）+ ⑤ VideoPro V-12（LUT 体检与缺失 LUT 重链）+ ⑥ ImagePro I-11（图像预设库统一迁移包）+ ⑦ 办公 O-13（办公备份历史清理与历史版本导出）**。
 > **参考文档定位**：`docs/ROADMAP-BACKLOG.md`、`docs/ANALYSIS-*-2026-12-16.md`、`docs/OPERATIONS-*.md`、`docs/OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md` 仅作**取项与方向辅助参考**，不是事实结论或固定范围。所有现状按 2026-12-19 当前 `main`（v0.9.39 已发版）源码重新 grep/读实现复核（见 §13）；分析报告原文不改写，后续只在报告末追加结论链接。未取合理候选继续保留在 `ROADMAP-BACKLOG.md`，后续迭代逐步完善。
 > **范围守卫**：不新增同步域（全部为本机文件/本机偏好/本机历史，不碰同步模型与后端白名单）；不新增 Agent 工具名（`toolDefs` 保持 351，不改 `agent-eval` 用例数）；不新增 Rust 提取器（⑬ desire-tools 本版无，保留 `scripts/check-rust.sh`）；不重写 Agent 回合、WebKit、Office/VideoPro/ImagePro 底层补丁/合成/渲染/导出引擎；不修改源文件/源素材/源 LUT/源预设之外的任何用户文件（重链/导出只写历史引用或新产物，清理由显式 confirm 保护）；不自动发布/回复/登录真实账号；不触碰 `/Applications/Desire.app`、不重开 App Sandbox、不要求前台/系统授权/守屏；不伪造“已验证”或“平台已核验”。
@@ -1148,7 +1148,7 @@
 
 ## 14. 实施记录（2026-12-19，feat/v0.9.40）
 
-> 状态：八项实现、定向 E2E、相关回归、harness、Debug 构建与文档收口已完成；**未合并 main、未推送、未跑 release 闸门、未发版**（等用户明确说「发」后按 `docs/SIGNING.md` 用 Apple Development 发版）。
+> 状态：八项实现、定向 E2E、相关回归、harness、Debug 构建与文档收口已完成；2026-12-19 用户说「发」后已合并 main、推送并发布 v0.9.40（tag `v0.9.40` → `310bcc46` / 构建 681，见 §15）。
 
 ### 14.1 交付与提交
 
@@ -1200,3 +1200,13 @@
 - 复验：`bash tests/run.sh` **8901/0**（本地化 9545 键、What's New 46 条最新 0.9.40、全部静态门过）；Debug 构建 `** BUILD SUCCEEDED **` 0 警告；`popup-block` 20/20、`new-window-policy` 7/7、`network-monitor-gesture` 5/5、`tab-restore-safety` 12/12、`tab-restore-forward` 16/16、`tab-close-pinned` 8/8 通过；未推送/未发版。
 - `6ac91660` `fix(selection): wrap in-place card actions so labels stay legible`：划词翻译/解释就地卡固定 340pt 宽下 6 个动作按钮被压缩成单字省略号，底部改为 `FlowRow` 自动换行 + 标签 `lineLimit(1).fixedSize()`，进度指示移入标题行，悬浮避让改为 `height - 336`；封闭实例中文选词“with TRAE”触发翻译卡实测 6 个按钮完整显示两行（AX 全标签、整窗截图目视），Debug 构建 0 警告。
 - `46e5af24` `fix(webapps): replace custom header with native titlebar`：Web App 窗口去掉 `.hiddenTitleBar` + 自绘浏览器式工具条（会形成红绿灯在上、返回到关闭在下的双层头），只保留原生标题栏（红绿灯 + 页面标题），返回/前进/刷新/缩放/关闭由 `CommandBus`（仅 key 的 Web App 窗口）与触控板手势承担；`webapp-window` 27/27、`webapp-manifest` 11/11；封闭实例截图目视确认，Debug 构建 0 警告。
+
+---
+
+## 15. 发版记录（2026-12-19）
+
+- 用户明确说「发」。`feat/v0.9.40`（`74ab664d`）ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.40` 回执提交 **`016121a2`**（针对提交 `74ab664d`：`releaseBuild=passed` 增量 Release 零警告、`smoke=passed` 48/48；harness/190/agentEval/perf skipped）；`release/v0.9.40` 冻结提交 **`310bcc46`**（版本 0.9.40 / 构建 **681**，CHANGELOG/website zh/en/llms/sitemap 同步），已 ff 合回 main 并推送（发布时 main=`310bcc46`）。
+- `scripts/release.sh 0.9.40`（`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`）脚本内 `tests/run.sh` **8901/0**、本地化 **9545** 键、What's New **46** 条最新 0.9.40、`check-rust.sh`（fmt/clippy/test）全过、闸门回执/版本断言通过。
+- `release-local.sh` 用 Apple Development 身份（`5080CCBB…`，Team `F8JZTX6J52`）完成双架构 Release 构建（各 0 警告）与签名/打包/上传回验：arm64 `Desire-v0.9.40-macos-arm64.zip` **76,404,130 B** SHA-256 `a0c9a1dee00cb4dde82971e25be2b7f287280d6c66ee6c31a576aa61d0cdc6a7`；x86_64 `Desire-v0.9.40-macos-x86_64.zip` **80,240,172 B** SHA-256 `f2792b1e4abc0949c42739e4d5ae1e94a51c4abeaf640dbb292c8eb3491e4d42`；`SHASUMS256.txt` **195 B** SHA-256 `da21b802064230dfdb716dd1a3bfc88e8c405a1c8d2837f3accab79e4acf73df`；`rollout.json` **35 B** SHA-256 `fa3f225bb9af55bc18172320f8f40eb6f4886ffbc494ffa8c6dee18dc9a66d14`。远端 digest 与本地校验三方一致；解包版本/架构/签名通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）。
+- tag `v0.9.40` → `310bcc46340419a7efaf8b74f9bc8a7c15589fc1`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.40 ；发版后回填 `ROADMAP.md`、`README.md`、`ROADMAP-BACKLOG.md`、`SIGNING.md`、`AGENT-HISTORY.md` 与本稿 §15。
+- 清理：`defaults delete me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`；无残留 dev/fake/测试进程与 8799/8877 监听；未触碰 `/Applications/Desire.app`。

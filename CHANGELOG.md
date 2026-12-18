@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.40] - 2026-12-19
 ### Fixed
 
 - **修复 Google 等搜索/普通网页点击被误开成独立弹窗窗口**：新窗口分类原先把所有 `navigationType == .other` 的脚本文档开窗都交给 `PopupWindowController`；现在只有 `windowFeatures` 显式声明尺寸/位置（OAuth/SSO）才开真弹窗，普通 `target=_blank` 与无尺寸 `window.open`（Google 搜索结果/广告等）统一转新标签；宿主转标签时不再把页面探针的 null 回报虚增为拦截计数，带尺寸弹窗仍保留 `window.opener` postMessage 与 `window.close()`。

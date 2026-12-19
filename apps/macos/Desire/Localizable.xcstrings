@@ -216893,6 +216893,227 @@
           }
         }
       }
+    },
+    "Checking media…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查媒体…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在檢查媒體…"
+          }
+        }
+      }
+    },
+    "Choose a media file to replace the clip source.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择用于替换片段源媒体的文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇用於替換片段來源媒體的檔案。"
+          }
+        }
+      }
+    },
+    "Keep the clip's timing and edits; only the source media changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留片段的时间与编辑，只更换源媒体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留片段的時間與編輯，只更換來源媒體。"
+          }
+        }
+      }
+    },
+    "New source:": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新源："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新來源："
+          }
+        }
+      }
+    },
+    "Preserved editing: position/timing, speed, fades, volume, grade + LUT, keyframes, mask, audio FX, transitions, blend, crop, link": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留的编辑：位置/时长、速度、淡入淡出、音量、调色 + LUT、关键帧、遮罩、音频 FX、转场、混合、裁切、链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留的編輯：位置/時長、速度、淡入淡出、音量、調色 + LUT、關鍵影格、遮罩、音訊 FX、轉場、混合、裁切、連結"
+          }
+        }
+      }
+    },
+    "Preserved:": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留："
+          }
+        }
+      }
+    },
+    "Replace Media": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换媒体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替換媒體"
+          }
+        }
+      }
+    },
+    "Replace Media…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换媒体…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替換媒體…"
+          }
+        }
+      }
+    },
+    "Required span:": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所需跨度："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所需跨度："
+          }
+        }
+      }
+    },
+    "Source replaced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已替换源媒体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已替換來源媒體。"
+          }
+        }
+      }
+    },
+    "Still image — no duration limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静态图像 — 无时长限制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靜態影像 — 無時長限制"
+          }
+        }
+      }
+    },
+    "Use new file name as clip label": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用新文件名作为片段标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用新檔名作為片段標籤"
+          }
+        }
+      }
+    },
+    "Will clear (source-derived):": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将清空（源派生）："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將清空（來源衍生）："
+          }
+        }
+      }
     }
   },
   "version": "1.0"

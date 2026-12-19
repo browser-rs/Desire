@@ -2080,6 +2080,13 @@ private struct TrackGainPopover: View {
     }
 }
 
+private struct ClipReplaceTarget: Identifiable {
+    let id = UUID()
+    let clipID: UUID
+    let trackKind: TimelineCore.TrackKind
+    let path: String
+}
+
 private struct TimelineClipView: View {
     @ObservedObject var store: VideoEditorStore
     let track: TimelineCore.Track
@@ -2089,6 +2096,7 @@ private struct TimelineClipView: View {
 
     @State private var dragOffset: Double = 0
     @State private var trimDelta: Double = 0
+    @State private var replaceTarget: ClipReplaceTarget?
     /// 正在拖的裁边（-1 左缘 / 1 右缘 / 0 无）——决定预览从哪端伸缩。
     @State private var trimmingSide: CGFloat = 0
     /// 音频波形（整源 400 桶 + 源时长；后台采样，绘图时按片段源区间切片）。
@@ -2250,6 +2258,12 @@ private struct TimelineClipView: View {
             if clip.linkID != nil {
                 Button(String(localized: "Unlink")) { store.unlinkClip(clip.id) }
             }
+            if clip.sourceURL != nil {
+                Button(String(localized: "Replace Media…")) {
+                    chooseReplacementMedia()
+                }
+                .accessibilityIdentifier("video.clip.replace")
+            }
             if track.kind == .video, clip.sourceURL != nil {
                 Button(String(localized: "Detach Audio")) { store.detachAudio(of: clip.id) }
             }
@@ -2286,6 +2300,22 @@ private struct TimelineClipView: View {
             }
         }
         .gesture(moveGesture)
+        .sheet(item: $replaceTarget) { target in
+            VideoClipReplaceSheet(store: store, clipID: target.clipID,
+                                  trackKind: target.trackKind, path: target.path)
+        }
+    }
+
+    private func chooseReplacementMedia() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = VideoClipReplaceCopy.allowedContentTypes(for: track.kind)
+        panel.message = String(localized: "Choose Media…")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        replaceTarget = ClipReplaceTarget(clipID: clip.id, trackKind: track.kind,
+                                          path: url.path)
     }
 
     /// 转场重叠区可视化 + 左手柄（拖动改时长）。

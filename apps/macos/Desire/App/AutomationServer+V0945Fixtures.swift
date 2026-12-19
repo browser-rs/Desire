@@ -15,6 +15,9 @@ extension AutomationServer {
         case "pdfpageinsert":
             view = AnyView(PDFPageInsertFixtureView())
             defaultSize = NSSize(width: 560, height: 360)
+        case "videoclipreplace":
+            view = AnyView(VideoClipReplaceFixtureView())
+            defaultSize = NSSize(width: 700, height: 560)
         default:
             view = nil
             defaultSize = .zero

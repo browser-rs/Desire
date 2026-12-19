@@ -4419,6 +4419,18 @@
           "timeout": 300
         }
       ]
+    },
+    "video-clip-replace": {
+      "what": "VideoPro 替换片段素材保留时间/特效（v0.9.45 V-17）：保留字段清单/源派生清理、源长度/类型/同源拒绝、一次 commit 一步 undo、导出帧颜色验证、源只读与项目管理兼容、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-clip-replace-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

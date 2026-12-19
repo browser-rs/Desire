@@ -1642,6 +1642,52 @@ final class VideoEditorStore: ObservableObject {
         _ = applyBatchRelink([source.id: newURL])
     }
 
+    enum ReplaceSourceOutcome: Equatable {
+        case replaced(sourceAdded: Bool)
+        case clipNotFound
+        case rejected
+    }
+
+    /// 单片段替换素材（v0.9.45 V-17）：只改该 clip 的源相关字段，按需把新源
+    /// **追加**进素材池（不删旧源/不改源文件），片段与素材池同一次 commit/一步 undo。
+    @discardableResult
+    func replaceSource(of clipID: UUID, newClip: TimelineCore.Clip,
+                       addingSource newSource: SourceMedia?) -> ReplaceSourceOutcome {
+        guard let (track, existing) = TimelineCore.clip(project, withID: clipID),
+              existing.id == newClip.id else { return .clipNotFound }
+        guard let next = TimelineCore.upsertClip(project, trackID: track.id,
+                                                 clip: newClip) else {
+            return .rejected
+        }
+        var updatedSources = sources
+        var sourceAdded = false
+        if let newSource {
+            let newPath = newSource.url.standardizedFileURL.path
+            if let index = updatedSources.firstIndex(where: {
+                $0.url.standardizedFileURL.path == newPath
+            }) {
+                if updatedSources[index].isMissing {
+                    updatedSources[index].isMissing = false
+                    updatedSources[index].fileSizeBytes = newSource.fileSizeBytes
+                }
+            } else {
+                updatedSources.append(newSource)
+                sourceAdded = true
+            }
+        }
+        var updatedProject = next
+        updatedProject.sources = updatedSources.map { Self.sourceRef(for: $0) }
+        pushUndo()
+        sources = updatedSources
+        project = updatedProject
+        selectedClipID = selectedClipID.flatMap { id in
+            TimelineCore.clip(project, withID: id) != nil ? id : nil
+        }
+        rebuildPreview()
+        scheduleDraftSave()
+        return .replaced(sourceAdded: sourceAdded)
+    }
+
     func addSourceFiles(_ urls: [URL]) {
         for url in urls where !sources.contains(where: { $0.url == url }) {
             if Self.isImageURL(url) {

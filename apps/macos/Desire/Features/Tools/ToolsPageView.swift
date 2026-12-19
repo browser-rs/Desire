@@ -267,21 +267,26 @@ struct ToolsPageView: View {
     @ViewBuilder
     private var content: some View {
         if let selected {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    detailHeader(selected)
-                    toolView(selected)
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35),
-                                          lineWidth: 0.5))
+            if selected == .apiDebug {
+                APIDebugView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        detailHeader(selected)
+                        toolView(selected)
+                            .padding(18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35),
+                                              lineWidth: 0.5))
+                    }
+                    .padding(24)
+                    .frame(maxWidth: detailWidth(selected), alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .padding(24)
-                .frame(maxWidth: detailWidth(selected), alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
             }
         } else {
             homeGrid
@@ -293,7 +298,8 @@ struct ToolsPageView: View {
         switch tool {
         case .videoEditor, .audioEditor,
              .batchRename, .archive, .batchTools,
-             .json, .csvJSON, .structuredData, .diff, .markdown, .xml:
+             .json, .csvJSON, .structuredData, .diff, .markdown, .xml,
+             .apiDebug:
             return Layout.wideMaxWidth
         default:
             return Layout.formMaxWidth
@@ -444,6 +450,7 @@ struct ToolsPageView: View {
         case .officeBatch: OfficeBatchToolView()
         case .archive: ArchiveToolView()
         case .pipeline: ToolboxPipelineToolView()
+        case .apiDebug: APIDebugView()
         }
     }
 

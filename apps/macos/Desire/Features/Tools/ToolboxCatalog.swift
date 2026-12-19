@@ -86,6 +86,8 @@ enum ToolID: String, CaseIterable, Identifiable {
     case batchTools
     // 流水线（v0.8.38 A5）
     case pipeline
+    /// API 调试面板（v0.9.44）：HTTP / SSE / WebSocket + AI。
+    case apiDebug
 
     var id: String { rawValue }
 
@@ -106,6 +108,7 @@ enum ToolID: String, CaseIterable, Identifiable {
         case .morse, .dataURI, .width, .csvJSON: return .codec
         case .diff, .xml, .sql, .urlParse, .cidr, .httpStatus, .mime, .userAgent, .cron: return .dev
         case .pipeline: return .dev
+        case .apiDebug: return .dev
         case .aes, .hmac, .fileHash, .idCard, .luhn: return .security
         case .roman, .excelColumn, .crc32, .sha3, .base58: return .codec
         case .regexReplace, .markdown, .ascii, .lorem, .httpHeaders: return .dev
@@ -203,6 +206,7 @@ enum ToolID: String, CaseIterable, Identifiable {
         case .batchTools: return String(localized: "Batch Tools")
         case .archive: return String(localized: "Archive")
         case .pipeline: return String(localized: "Pipeline")
+        case .apiDebug: return String(localized: "API Debugger")
         }
     }
 
@@ -294,6 +298,7 @@ enum ToolID: String, CaseIterable, Identifiable {
         case .batchTools: return String(localized: "Run regex replace, hashing or encoding conversion across many files; every run lands in Jobs with per-file results")
         case .archive: return String(localized: "Create ZIP/TAR.GZ archives or extract them with zip-slip protection")
         case .pipeline: return String(localized: "Chain text tools into one reusable flow, with each step feeding the next")
+        case .apiDebug: return String(localized: "Test HTTP, SSE and WebSocket APIs with collections, environments, and AI assistance")
         }
     }
 
@@ -385,6 +390,7 @@ enum ToolID: String, CaseIterable, Identifiable {
         case .batchTools: return "square.stack.3d.up"
         case .archive: return "archivebox"
         case .pipeline: return "point.topleft.down.to.point.bottomright.curvepath"
+        case .apiDebug: return "network"
         }
     }
 
@@ -478,6 +484,7 @@ enum ToolID: String, CaseIterable, Identifiable {
         case .batchTools: keywords = ["批量", "正则", "替换", "哈希", "编码", "转换", "batch", "regex", "hash", "encoding"]
         case .archive: keywords = ["压缩", "解压", "zip", "tar", "gz", "归档", "archive"]
         case .pipeline: keywords = ["流水线", "管道", "多步", "批量", "pipeline", "chain", "workflow"]
+        case .apiDebug: keywords = ["api", "接口", "调试", "测试", "请求", "响应", "postman", "apifox", "http", "sse", "websocket", "ws", "curl", "rest", "graphql"]
         }
         return ([rawValue, title, subtitle] + keywords).joined(separator: " ")
     }

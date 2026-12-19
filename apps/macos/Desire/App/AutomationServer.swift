@@ -1093,6 +1093,19 @@ final class AutomationServer {
         ep("POST", "/ads/block", "Hide elements on this host now and on future loads (+ optional request blocks)", params: ["selectors:[string]", "urlPattern?:string", "requests?:[string]", "index?:int"], example: #"-d '{"selectors":["[id=\"banner\"]"]}'"#)
         ep("GET", "/toolbox/catalog", "Programmatic Toolbox tools (name, summary, arguments)", example: "…/toolbox/catalog")
         ep("POST", "/toolbox/run", "Run a pure Toolbox utility (no file/network access)", params: ["tool:string", "args?:object"], example: #"-d '{"tool":"base64","args":{"text":"hi"}}'"#)
+        ep("GET", "/api-debug/state", "API Debugger state: draft request, HTTP response, SSE/WS stream items, saved collections, history, environments (secrets omitted)", example: "…/api-debug/state")
+        ep("POST", "/api-debug/request", "Set the API Debugger draft request (HTTP/SSE/WebSocket; headers/body/auth/timeout)", params: ["protocol?:http|sse|websocket", "method?:get|post|put|patch|delete|head|options", "url?:string", "headers?:[{name,value,enabled}]", "bodyMode?:none|json|text|form", "body?:string", "formFields?:[{name,value,enabled}]", "authType?:none|bearer|basic|apiKey", "authToken?:string", "authUsername?:string", "authPassword?:string", "apiKeyName?:string", "apiKeyValue?:string", "apiKeyLocation?:header|query", "timeoutSeconds?:number"], example: #"-d '{"protocol":"http","method":"post","url":"http://127.0.0.1:8799/state"}'"#)
+        ep("POST", "/api-debug/send", "Send the HTTP draft request (resolves environment templates; records history; returns response status/headers/body/duration)", example: "-d '{}'")
+        ep("POST", "/api-debug/sse/start", "Connect the SSE draft request and stream events into state.streamItems", example: "-d '{}'")
+        ep("POST", "/api-debug/ws/connect", "Connect the WebSocket draft request", example: "-d '{}'")
+        ep("POST", "/api-debug/ws/send", "Send a text message on the connected WebSocket", params: ["message:string"], example: #"-d '{"message":"hello"}'"#)
+        ep("POST", "/api-debug/stop", "Stop the active SSE/WebSocket stream", example: "-d '{}'")
+        ep("POST", "/api-debug/save", "Save current draft into Collections", params: ["name?:string"], example: #"-d '{"name":"Health check"}'"#)
+        ep("POST", "/api-debug/saved/delete", "Delete one saved request", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
+        ep("POST", "/api-debug/history/clear", "Clear request history", example: "-d '{}'")
+        ep("POST", "/api-debug/environment", "Create/update and activate an environment with variables (plus {{$timestamp}} etc.)", params: ["name:string", "variables?:{name:value}"], example: #"-d '{"name":"Local","variables":{"baseUrl":"http://127.0.0.1:8799"}}'"#)
+        ep("POST", "/api-debug/ai/generate", "AI: generate an API request draft from natural language or cURL (uses active Agent model)", params: ["prompt:string"], example: #"-d '{"prompt":"GET /state"}'"#)
+        ep("POST", "/api-debug/ai/explain", "AI: explain the current draft request/response/stream (uses active Agent model)", example: "-d '{}'")
         ep("GET", "/media/exports", "Background media exports (downloadMedia) with state (each job carries its download plan: facts → method, plus the speed probe)", example: "…/media/exports")
         ep("GET", "/media/probe", "Assess a media/stream URL without downloading (read-only): facts, the method the built-in engine will use and why, measured single- vs multi-connection speed of the first segments, ETA", params: ["url:string", "connections?:int (1-32)"], example: "…/media/probe?url=https%3A%2F%2Fexample.com%2Fa%2Findex.m3u8")
         ep("POST", "/media/exports/cancel", "Cancel a running media export", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
@@ -7970,6 +7983,35 @@ case ("GET", "/state"):
                 }
                 let output = ToolboxRuntimeCore.run(tool: tool, args: toolArguments)
                 return try Self.json(["tool": tool, "ok": output.ok, "text": output.text])
+            case ("GET", "/api-debug/state"):
+                return try Self.json(Self.apiDebugState())
+            case ("POST", "/api-debug/request"):
+                return try Self.json(Self.apiDebugSetRequest(body))
+            case ("POST", "/api-debug/send"):
+                let output = await Self.apiDebugSend()
+                return try Self.json(output)
+            case ("POST", "/api-debug/sse/start"):
+                return try Self.json(Self.apiDebugStartSSE())
+            case ("POST", "/api-debug/ws/connect"):
+                return try Self.json(Self.apiDebugWSConnect())
+            case ("POST", "/api-debug/ws/send"):
+                return try Self.json(Self.apiDebugWSSend(body))
+            case ("POST", "/api-debug/stop"):
+                return try Self.json(Self.apiDebugStop())
+            case ("POST", "/api-debug/save"):
+                return try Self.json(Self.apiDebugSave(body))
+            case ("POST", "/api-debug/saved/delete"):
+                return try Self.json(Self.apiDebugDeleteSaved(body))
+            case ("POST", "/api-debug/history/clear"):
+                return try Self.json(Self.apiDebugClearHistory())
+            case ("POST", "/api-debug/environment"):
+                return try Self.json(Self.apiDebugEnvironment(body))
+            case ("POST", "/api-debug/ai/generate"):
+                let output = await Self.apiDebugAIGenerate(body)
+                return try Self.json(output)
+            case ("POST", "/api-debug/ai/explain"):
+                let output = await Self.apiDebugAIExplain()
+                return try Self.json(output)
             case ("GET", "/media/exports"):
                 return try Self.json(Self.mediaExports())
             case ("GET", "/media/probe"):

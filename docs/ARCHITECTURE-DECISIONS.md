@@ -1081,3 +1081,7 @@
 - `PromotionPublicationAuditCore`（Foundation-only）只从已保存 attempts 派生白名单 `Entry`（无 title/body/cookie/header/key 字段），origin 仅保留 scheme://host[:port]，verifiedURL 去凭据/查询/fragment 并截 512；`periodStart <= createdAt < periodEnd`、区间 ≤366 天、最多 100 条、稳定排序；`makeAudit/auditJSON/auditMarkdown/makeManifest/verify` 均可独立测试。
 - `PromotionPublicationAuditService` 导出仅在父目录创建 `.PublicationAudit-*.tmp-*`，写 audit.json/audit.md/manifest.json 后逐文件回读 + verify，再原子改名为新 `PublicationAudit-<UTC>/`；已有目录 `output-exists`、无 attempts `no-attempts`、失败清理临时；`verify` 只读目录/常规文件/非 symlink，非法字段/哈希/缺文件/计数/排序均报 issue，额外文件仅 warning `extra-files`。不触发发布动作、不改 attempts/ledger/账号。
 
+### 过滤订阅历史与回滚事务（B-13）
+
+- 历史仅保存 raw ABP 文本 + `VersionMeta`（`StorageRoot/filter-history/<listID>/<entryID>/{meta.json,rules.txt}`），每列表 3 代、单版本 8MB、总量预算 64MB；`FilterListStore.fetchAndCompile` 在覆盖旧 raw 前先捕获 `update` 快照（失败则 `history-write-failed` 且不覆盖）；`restoreHistory` 先校验 confirm/entry，取消进行中的更新并推进 generation，以临时 probe identifier 编译候选；成功后保存当前 raw 为 `before-rollback`，写旧 raw 并用 canonical identifier 编译/安装；编译失败恢复旧 raw（best-effort）且保留旧 active。历史目录损坏条目标 invalid，不删除其它有效版本；清理历史不动当前 raw/canonical/controller。
+

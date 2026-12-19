@@ -4083,6 +4083,18 @@
           "timeout": 300
         }
       ]
+    },
+    "filter-list-history": {
+      "what": "过滤订阅更新历史与回滚（v0.9.42 B-13）：更新快照/3 代裁剪、history 脱敏、diff、restore confirm/before-rollback/编译成功、clear confirm 保留活动列表、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/filter-list-history-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

@@ -677,6 +677,7 @@ struct FilterListsSection: View {
     @State private var alertText: String?
     @State private var pendingRemove: FilterListStore.ListState?
     @State private var manifestSheet: ManifestSheet?
+    @State private var historyList: FilterListStore.ListState?
 
     init(store: FilterListStore,
          previewLists: [FilterListStore.ListState]? = nil) {
@@ -757,6 +758,9 @@ struct FilterListsSection: View {
                                 .toggleStyle(.switch)
                                 .controlSize(.small)
                                 .accessibilityLabel(Text(list.name))
+                                if previewLists == nil {
+                                    historyButton(list)
+                                }
                                 Button {
                                     pendingRemove = list
                                 } label: {
@@ -771,15 +775,25 @@ struct FilterListsSection: View {
                             }
                         }
                     } else {
-                        SettingsToggleRow(
+                        SettingsRow(
                             list.name,
                             subtitle: statusLine(for: list),
-                            systemImage: "list.bullet.rectangle",
-                            isOn: Binding(
-                                get: { list.isEnabled },
-                                set: { store.setEnabled($0, for: list.id) }
-                            )
-                        )
+                            systemImage: "list.bullet.rectangle"
+                        ) {
+                            HStack(spacing: 8) {
+                                if previewLists == nil {
+                                    historyButton(list)
+                                }
+                                Toggle("", isOn: Binding(
+                                    get: { list.isEnabled },
+                                    set: { store.setEnabled($0, for: list.id) }
+                                ))
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .accessibilityLabel(Text(list.name))
+                            }
+                        }
                     }
                     SettingsRowDivider()
                 }
@@ -805,6 +819,9 @@ struct FilterListsSection: View {
         }
         .sheet(isPresented: $showAddURL) {
             AddCustomFilterURLSheet()
+        }
+        .sheet(item: $historyList) { list in
+            FilterListHistorySheet(listID: list.id, listName: list.name)
         }
         .sheet(item: $manifestSheet) { sheet in
             switch sheet {
@@ -850,6 +867,21 @@ struct FilterListsSection: View {
         } message: {
             Text(String(localized: "This removes the list and its compiled rules."))
         }
+    }
+
+    @ViewBuilder
+    private func historyButton(_ list: FilterListStore.ListState) -> some View {
+        Button {
+            historyList = list
+        } label: {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 22)
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "Filter List History"))
+        .accessibilityIdentifier("filters.history.\(list.id)")
     }
 
     private func importLocalFile() {

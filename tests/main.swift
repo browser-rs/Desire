@@ -42150,6 +42150,75 @@ func testPromotionPublicationAuditCore() {
 }
 testPromotionPublicationAuditCore()
 
+// ---------- 过滤订阅更新历史（v0.9.42 B-13） ----------
+
+func testFilterListHistoryCore() {
+    let date = Date(timeIntervalSince1970: 1_780_100_000)
+    let uid = UUID(uuidString: "ABCDEF12-3456-4789-8ABC-DEF123456789")!
+    let updateID = FilterListHistoryCore.makeID(reason: "update", now: date, uuid: uid)
+    let rollbackID = FilterListHistoryCore.makeID(
+        reason: "before-rollback", now: date, uuid: uid)
+    check("B-13: update/before-rollback IDs valid with prefix",
+          FilterListHistoryCore.validID(updateID) && updateID.hasPrefix("backup-")
+            && FilterListHistoryCore.validID(rollbackID)
+            && rollbackID.hasPrefix("before-rollback-")
+            && FilterListHistoryCore.parseID(updateID) != nil
+            && FilterListHistoryCore.parseID(rollbackID) != nil)
+    check("B-13: invalid IDs/list IDs rejected",
+          !FilterListHistoryCore.validID("../escape")
+            && !FilterListHistoryCore.validID("backup-20261399-999999-deadbeef")
+            && !FilterListHistoryCore.validID("backup-20261219-100000-zzzzzzzz")
+            && FilterListHistoryCore.validListID("custom-list_1")
+            && !FilterListHistoryCore.validListID("../escape")
+            && !FilterListHistoryCore.validListID("bad id"))
+    let raw = "! Title\n[Adblock Plus 2.0]\n||ads.example^$script\n@@||ok.example^\n\n||ads.example^$script\n"
+    let stats = FilterListHistoryCore.rawStats(raw)
+    eq("B-13: ruleLines filters comments/headers/blanks", FilterListHistoryCore.ruleLines(raw).count, 3)
+    eq("B-13: rawStats bytes/rules", stats.bytes, raw.utf8.count)
+    eq("B-13: rawStats rule lines", stats.ruleLineCount, 3)
+    let diff = FilterListHistoryCore.diff(
+        current: "||ads.example^\n||new.example^\n", version: "||ads.example^\n||old.example^\n")
+    eq("B-13 diff: added", diff.addedRules, 1)
+    eq("B-13 diff: removed", diff.removedRules, 1)
+    eq("B-13 diff: unchanged", diff.unchangedRules, 1)
+    check("B-13 diff: samples", diff.sampleAdded == ["||new.example^"]
+            && diff.sampleRemoved == ["||old.example^"] && !diff.truncated)
+    let manyCurrent = (1...45).map { "||rule\($0).example^" }.joined(separator: "\n")
+    let manyDiff = FilterListHistoryCore.diff(current: manyCurrent, version: "")
+    check("B-13 diff: truncation capped sample", manyDiff.truncated
+            && manyDiff.sampleAdded.count == FilterListHistoryCore.maxSampleLines)
+    let rawData = Data(raw.utf8)
+    let meta = FilterListHistoryCore.VersionMeta(
+        id: updateID, capturedAt: date, reason: "update", sourceHost: "example.com",
+        bytes: rawData.count, lineCount: stats.lineCount,
+        ruleLineCount: stats.ruleLineCount,
+        sha256: FilterListHistoryCore.sha256Hex(rawData), ruleCount: 3)
+    check("B-13: validate meta true for matching raw",
+          FilterListHistoryCore.validate(meta: meta, rawData: rawData))
+    check("B-13: validate rejects tampered raw",
+          !FilterListHistoryCore.validate(meta: meta, rawData: Data((raw + "x").utf8)))
+    if let encoded = FilterListHistoryCore.metaJSON(meta),
+       let decoded = FilterListHistoryCore.decodeMeta(encoded) {
+        eq("B-13: meta JSON roundtrip", decoded, meta)
+    } else { check("B-13: meta JSON roundtrip", false) }
+    var metas: [FilterListHistoryCore.VersionMeta] = []
+    for index in 0..<5 {
+        let d = date.addingTimeInterval(Double(index) * 60)
+        var m = meta
+        m.id = FilterListHistoryCore.makeID(
+            reason: "update", now: d,
+            uuid: UUID(uuidString: "00000000-0000-4000-8000-00000000000\(index)")!)
+        m.capturedAt = d
+        metas.append(m)
+    }
+    let kept = FilterListHistoryCore.prune(metas)
+    check("B-13: prune keeps newest 3", kept.count == 3
+            && kept.first?.id == metas[4].id && !kept.contains(where: { $0.id == metas[0].id }))
+    eq("B-13: failure raw codes",
+       FilterListHistoryCore.RestoreError.confirmRequired.rawValue, "confirm-required")
+}
+testFilterListHistoryCore()
+
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

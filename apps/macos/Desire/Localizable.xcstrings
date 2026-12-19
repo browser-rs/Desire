@@ -204325,6 +204325,23 @@
         }
       }
     },
+    "%@ · %lld rules · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld 条规则 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld 條規則 · %@"
+          }
+        }
+      }
+    },
     "%lld attempts · verified %lld · unknown %lld · pending %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -204338,6 +204355,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "共 %lld 次嘗試 · 已驗證 %lld · 未知 %lld · 待定 %lld"
+          }
+        }
+      }
+    },
+    "%lld saved version(s)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存 %lld 个版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存 %lld 個版本"
+          }
+        }
+      }
+    },
+    "+ /ads/banner/*": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ /ads/banner/*"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ /ads/banner/*"
+          }
+        }
+      }
+    },
+    "+%lld / −%lld rule lines · %lld unchanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld / −%lld 条规则 · %lld 条未变"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld / −%lld 條規則 · %lld 條未變"
           }
         }
       }
@@ -204393,6 +204461,57 @@
         }
       }
     },
+    "Clear saved filter list history?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除已保存的过滤列表历史？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除已儲存的過濾列表歷史？"
+          }
+        }
+      }
+    },
+    "Current: %lld rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前：%lld 条规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當前：%lld 條規則"
+          }
+        }
+      }
+    },
+    "EasyList China": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EasyList China"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EasyList China"
+          }
+        }
+      }
+    },
     "Exported %lld attempts · %lld files · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -204423,6 +204542,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "導出的包絕不包含帖子標題、正文、Cookie、請求頭或密鑰。"
+          }
+        }
+      }
+    },
+    "Filter List History": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过滤列表历史"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過濾列表歷史"
+          }
+        }
+      }
+    },
+    "Invalid history entry": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的历史条目"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效的歷史條目"
           }
         }
       }
@@ -204461,6 +204614,23 @@
         }
       }
     },
+    "No saved versions yet. The next list update keeps the previous rules here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无已保存版本。下次列表更新会在此保留先前的规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無已儲存版本。下次列表更新會在此保留先前的規則。"
+          }
+        }
+      }
+    },
     "Publication Audit": {
       "extractionState": "manual",
       "localizations": {
@@ -204478,6 +204648,176 @@
         }
       }
     },
+    "Removed %lld saved version(s).": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 个已保存版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 個已儲存版本。"
+          }
+        }
+      }
+    },
+    "Restore This Version…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复此版本…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復此版本…"
+          }
+        }
+      }
+    },
+    "Restore Version": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復版本"
+          }
+        }
+      }
+    },
+    "Restore this filter list version?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复此过滤列表版本？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復此過濾列表版本？"
+          }
+        }
+      }
+    },
+    "Restored version with %lld rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复版本，共 %lld 条规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢復版本，共 %lld 條規則。"
+          }
+        }
+      }
+    },
+    "Sample truncated; only the first rule lines are shown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例已截断；仅显示最前面的规则行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例已截斷；僅顯示最前面的規則行。"
+          }
+        }
+      }
+    },
+    "Selected: %@ · %@ · %lld bytes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选择：%@ · %@ · %lld 字节"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選擇：%@ · %@ · %lld 字節"
+          }
+        }
+      }
+    },
+    "The current rules are saved as a before-rollback history entry first. If compilation fails, the current list stays active.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前规则会先保存为回滚前历史条目。若编译失败，当前列表保持生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當前規則會先儲存為回滾前歷史條目。若編譯失敗，當前列表保持生效。"
+          }
+        }
+      }
+    },
+    "This removes only saved history versions for this list. The active filter list and rules stay untouched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这仅移除此列表已保存的历史版本。当前生效的过滤列表和规则保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這僅移除此列表已儲存的歷史版本。當前生效的過濾列表和規則保持不變。"
+          }
+        }
+      }
+    },
+    "This saved version is invalid or corrupted and cannot be restored.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此已保存版本无效或已损坏，无法恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此已儲存版本無效或已損壞，無法恢復。"
+          }
+        }
+      }
+    },
     "rejected %lld · invalidated %lld · needs approval %lld · ledger unknown %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -204491,6 +204831,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "已拒絕 %lld · 已失效 %lld · 需審批 %lld · 台賬未知 %lld"
+          }
+        }
+      }
+    },
+    "updated %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新 %@"
+          }
+        }
+      }
+    },
+    "− ##.sponsored-box": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "− ##.sponsored-box"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "− ##.sponsored-box"
           }
         }
       }

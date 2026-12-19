@@ -76,6 +76,8 @@ class FilterListStore: ObservableObject {
     /// One in-flight update task PER list — a single handle would let
     /// refreshing one list cancel the other's download mid-flight.
     private var updateTasks: [String: Task<Void, Never>] = [:]
+    /// v0.9.42 B-13：更新/回滚代次；回滚或新刷新递增以丢弃迟到更新。
+    private var updateGeneration: [String: Int] = [:]
     /// v0.9.30 ①-1：订阅清单预览计划（仅内存，10 分钟过期）与最近已应用摘要。
     private struct StoredManifestPlan {
         let entries: [FilterListManifestCore.Entry]
@@ -235,13 +237,19 @@ class FilterListStore: ObservableObject {
         lists[i].isUpdating = true
         lists[i].errorText = nil
         updateTasks[id]?.cancel()
+        let generation = (updateGeneration[id] ?? 0) + 1
+        updateGeneration[id] = generation
         updateTasks[id] = Task { [weak self] in
             if isLocal {
-                await self?.updateLocalList(id: id)
+                await self?.updateLocalList(id: id, generation: generation)
             } else {
-                await self?.updateList(id: id, sourceURL: sourceURL)
+                await self?.updateList(id: id, sourceURL: sourceURL, generation: generation)
             }
         }
+    }
+
+    private func isCurrentUpdate(_ id: String, _ generation: Int) -> Bool {
+        !Task.isCancelled && updateGeneration[id] == generation
     }
 
     func updateIfNeeded() {
@@ -280,7 +288,9 @@ class FilterListStore: ObservableObject {
                                sourceURL: validatedURL, isEnabled: true, isUpdating: true,
                                customKind: .url))
         manifestRevision &+= 1
-        await updateList(id: id, sourceURL: validatedURL)
+        let generation = (updateGeneration[id] ?? 0) + 1
+        updateGeneration[id] = generation
+        await updateList(id: id, sourceURL: validatedURL, generation: generation)
         let updated = lists.first(where: { $0.id == id })
         let compiledOK = updated?.errorText == nil && (updated?.ruleCount ?? 0) > 0
         return FilterListCore.AddResult(
@@ -325,7 +335,9 @@ class FilterListStore: ObservableObject {
                                sourceURL: rawFileURL(id), isEnabled: true, isUpdating: true,
                                customKind: .local))
         manifestRevision &+= 1
-        await updateLocalList(id: id)
+        let generation = (updateGeneration[id] ?? 0) + 1
+        updateGeneration[id] = generation
+        await updateLocalList(id: id, generation: generation)
         let updated = lists.first(where: { $0.id == id })
         let compiledOK = updated?.errorText == nil && (updated?.ruleCount ?? 0) > 0
         return FilterListCore.AddResult(
@@ -551,7 +563,7 @@ class FilterListStore: ObservableObject {
         DiskStore.save(customDefinitions, key: customKey)
     }
 
-    private func updateLocalList(id: String) async {
+    private func updateLocalList(id: String, generation: Int) async {
         guard let data = try? Data(contentsOf: rawFileURL(id)),
               let text = String(data: data, encoding: .utf8) else {
             if let i = lists.firstIndex(where: { $0.id == id }) {
@@ -561,12 +573,14 @@ class FilterListStore: ObservableObject {
             return
         }
         guard let result = await compile(id: id, abp: text) else {
-            if let i = lists.firstIndex(where: { $0.id == id }) {
+            if isCurrentUpdate(id, generation),
+               let i = lists.firstIndex(where: { $0.id == id }) {
                 lists[i].isUpdating = false
                 lists[i].errorText = "Compilation failed"
             }
             return
         }
+        guard isCurrentUpdate(id, generation) else { return }
         install(id: id, compiled: result.list, lastUpdated: Date(),
                 ruleCount: result.count, distribute: true)
         markMeta(id: id, lastUpdated: Date(), ruleCount: result.count)
@@ -579,7 +593,7 @@ class FilterListStore: ObservableObject {
 
     // MARK: - Update pipeline
 
-    private func updateList(id: String, sourceURL: URL) async {
+    private func updateList(id: String, sourceURL: URL, generation: Int) async {
         // 主源 + 镜像按序尝试（主源被墙/宕机/劫持成 HTML 时自动落镜像）。
         var candidates = [sourceURL]
         if let def = lists.first(where: { $0.id == id }) {
@@ -587,27 +601,31 @@ class FilterListStore: ObservableObject {
         }
         for candidate in candidates {
             do {
-                if let result = try await fetchAndCompile(id: id, from: candidate) {
+                if let result = try await fetchAndCompile(id: id, from: candidate, generation: generation) {
+                    guard isCurrentUpdate(id, generation) else { return }
                     install(id: id, compiled: result.compiled,
                             lastUpdated: Date(), ruleCount: result.count,
                             distribute: true)
                     await MainActor.run { [weak self] in
-                        guard let i = self?.lists.firstIndex(where: { $0.id == id }) else { return }
-                        self?.lists[i].isUpdating = false
-                        self?.lists[i].errorText = nil
+                        guard let self, self.isCurrentUpdate(id, generation),
+                              let i = self.lists.firstIndex(where: { $0.id == id }) else { return }
+                        self.lists[i].isUpdating = false
+                        self.lists[i].errorText = nil
                     }
                     Log.contentBlocking.info("filter list \(id, privacy: .public) updated from mirror/primary — \(result.count) rules")
                     return
                 }
             } catch {
+                if !isCurrentUpdate(id, generation) { return }
                 Log.app.error("filter list update failed from \(candidate.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 continue
             }
         }
         await MainActor.run { [weak self] in
-            guard let i = self?.lists.firstIndex(where: { $0.id == id }) else { return }
-            self?.lists[i].isUpdating = false
-            self?.lists[i].errorText = "All sources failed (primary + mirrors)"
+            guard let self, self.isCurrentUpdate(id, generation),
+                  let i = self.lists.firstIndex(where: { $0.id == id }) else { return }
+            self.lists[i].isUpdating = false
+            self.lists[i].errorText = "All sources failed (primary + mirrors)"
         }
     }
 
@@ -616,7 +634,7 @@ class FilterListStore: ObservableObject {
         let count: Int
     }
 
-    private func fetchAndCompile(id: String, from sourceURL: URL) async throws -> FetchResult? {
+    private func fetchAndCompile(id: String, from sourceURL: URL, generation: Int) async throws -> FetchResult? {
         do {
             var request = URLRequest(url: sourceURL)
             request.timeoutInterval = 30
@@ -634,9 +652,26 @@ class FilterListStore: ObservableObject {
                               userInfo: [NSLocalizedDescriptionKey: "Source returned an HTML page, not a rule list"])
             }
 
+            guard isCurrentUpdate(id, generation) else { return nil }
             guard let result = await compile(id: id, abp: abp) else {
                 throw NSError(domain: "FilterList", code: 2,
                               userInfo: [NSLocalizedDescriptionKey: "Compilation failed"])
+            }
+            guard isCurrentUpdate(id, generation) else { return nil }
+            // v0.9.42 B-13：覆盖旧 raw 前保存历史（同内容不重复）；失败则不改 raw。
+            if let oldData = try? Data(contentsOf: rawFileURL(id)),
+               !oldData.isEmpty, oldData != Data(abp.utf8) {
+                let oldRuleCount = lists.first(where: { $0.id == id })?.ruleCount
+                let host = sourceURL.host ?? ""
+                let captured = await Task.detached(priority: .utility) {
+                    FilterListHistoryService.capture(
+                        listID: id, rawData: oldData, reason: "update",
+                        sourceHost: host, ruleCount: oldRuleCount)
+                }.value
+                if case .failure = captured {
+                    throw NSError(domain: "FilterListHistory", code: 10,
+                                  userInfo: [NSLocalizedDescriptionKey: "history-write-failed"])
+                }
             }
             try? abp.write(to: rawFileURL(id), atomically: true, encoding: .utf8)
             markMeta(id: id, lastUpdated: Date(), ruleCount: result.count)
@@ -725,11 +760,15 @@ class FilterListStore: ObservableObject {
     }
 
     private func compile(id: String, abp: String) async -> (list: WKContentRuleList, count: Int)? {
+        await compileWithIdentifier(Self.ruleListIdentifier(id), abp: abp, logName: id)
+    }
+
+    private func compileWithIdentifier(_ identifier: String, abp: String,
+                                       logName: String) async -> (list: WKContentRuleList, count: Int)? {
         guard let store = Self.ruleListStore() else {
-            Log.contentBlocking.error("filter list \(id, privacy: .public) compile skipped: no content-rule store")
+            Log.contentBlocking.error("filter list \(logName, privacy: .public) compile skipped: no content-rule store")
             return nil
         }
-        let identifier = Self.ruleListIdentifier(id)
         await removeStoredList(identifier)
         if let result = await attempt(store: store, identifier: identifier, abp: abp, includeHiding: true) {
             return (result.list, result.ruleCount)
@@ -742,10 +781,10 @@ class FilterListStore: ObservableObject {
         await removeStoredList(identifier)
         let (kept, dropped) = await sanitize(store: store, identifier: identifier, text: abp)
         guard !dropped.isEmpty else { return nil }
-        Log.contentBlocking.error("filter list \(id, privacy: .public) dropped \(dropped.count, privacy: .public) unsupported rule(s); first: \(dropped.prefix(3).joined(separator: " | "), privacy: .public)")
+        Log.contentBlocking.error("filter list \(logName, privacy: .public) dropped \(dropped.count, privacy: .public) unsupported rule(s); first: \(dropped.prefix(3).joined(separator: " | "), privacy: .public)")
         await removeStoredList(identifier)
         guard let result = await attempt(store: store, identifier: identifier, abp: kept, includeHiding: true) else {
-            Log.contentBlocking.error("filter list \(id, privacy: .public) still fails after dropping \(dropped.count, privacy: .public) rule(s)")
+            Log.contentBlocking.error("filter list \(logName, privacy: .public) still fails after dropping \(dropped.count, privacy: .public) rule(s)")
             return nil
         }
         return (result.list, result.ruleCount)
@@ -787,6 +826,97 @@ class FilterListStore: ObservableObject {
             addedRuleLists[key] = added
             for entry in matched { controller.remove(entry.list) }
         }
+    }
+
+    // MARK: - 历史回滚（v0.9.42 B-13）
+
+    /// 确认回滚：先 probe 编译历史文本，再保存当前为 before-rollback，
+    /// 写旧 raw + canonical 重编译 + install；失败不换 active、不丢旧 raw。
+    func restoreHistory(id: String, entryID: String, confirm: Bool,
+                        now: Date = Date()) async -> Result<FilterListHistoryCore.RestoreReceipt, FilterListHistoryCore.RestoreError> {
+        guard confirm else { return .failure(.confirmRequired) }
+        guard FilterListHistoryCore.validID(entryID) else { return .failure(.invalidInput) }
+        guard let listIndex = lists.firstIndex(where: { $0.id == id }) else {
+            return .failure(.listNotFound)
+        }
+        let stored = await Task.detached(priority: .utility) {
+            FilterListHistoryService.version(listID: id, entryID: entryID)
+        }.value
+        guard let stored else { return .failure(.historyNotFound) }
+        guard stored.valid, let meta = stored.meta, let oldData = stored.data,
+              let oldText = String(data: oldData, encoding: .utf8) else {
+            return .failure(.invalidHistory)
+        }
+        updateTasks[id]?.cancel()
+        updateTasks[id] = nil
+        let generation = (updateGeneration[id] ?? 0) + 1
+        updateGeneration[id] = generation
+
+        let probeID = "filterlist-\(id)-restore-\(UUID().uuidString.prefix(8).lowercased())"
+        let probe = await compileWithIdentifier(probeID, abp: oldText, logName: "\(id)-restore-probe")
+        await removeStoredList(probeID)
+        guard probe != nil else { return .failure(.compileFailed) }
+
+        let currentData = try? Data(contentsOf: rawFileURL(id))
+        var beforeID: String?
+        var beforeCreated = false
+        if let currentData, !currentData.isEmpty, currentData != oldData {
+            let host = lists[listIndex].sourceURL.host ?? ""
+            let ruleCount = lists[listIndex].ruleCount
+            let captured = await Task.detached(priority: .utility) {
+                FilterListHistoryService.capture(
+                    listID: id, rawData: currentData, reason: "before-rollback",
+                    sourceHost: host, ruleCount: ruleCount)
+            }.value
+            switch captured {
+            case .success(let result):
+                beforeID = result.meta.id
+                beforeCreated = result.created
+            case .failure:
+                return .failure(.historyWriteFailed)
+            }
+        }
+        do {
+            try oldData.write(to: rawFileURL(id), options: .atomic)
+        } catch {
+            if let beforeID, beforeCreated {
+                FilterListHistoryService.removeEntry(listID: id, entryID: beforeID)
+            }
+            return .failure(.writeFailed)
+        }
+        guard let result = await compile(id: id, abp: oldText) else {
+            if let currentData, !currentData.isEmpty {
+                try? currentData.write(to: rawFileURL(id), options: .atomic)
+                if let currentText = String(data: currentData, encoding: .utf8),
+                   let current = await compile(id: id, abp: currentText) {
+                    install(id: id, compiled: current.list, lastUpdated: nil,
+                            ruleCount: current.count, distribute: true)
+                }
+            } else {
+                try? FileManager.default.removeItem(at: rawFileURL(id))
+            }
+            return .failure(.rollbackFailed)
+        }
+        install(id: id, compiled: result.list, lastUpdated: now,
+                ruleCount: result.count, distribute: true)
+        markMeta(id: id, lastUpdated: now, ruleCount: result.count)
+        if let i = lists.firstIndex(where: { $0.id == id }) {
+            lists[i].isUpdating = false
+            lists[i].errorText = nil
+            lists[i].ruleCount = result.count
+            lists[i].lastUpdated = now
+        }
+        Log.contentBlocking.info("filter list \(id, privacy: .public) restored history \(entryID, privacy: .public) — \(result.count, privacy: .public) rules")
+        return .success(FilterListHistoryCore.RestoreReceipt(
+            id: id, entryID: meta.id, ruleCount: result.count,
+            restoredAt: now, historyEntryID: beforeID))
+    }
+
+    /// 当前读取原始规则文本（v0.9.42 B-13 历史 diff / 接口只读，不触发缓存写入）。
+    func rawText(for id: String) -> String? {
+        guard !id.isEmpty, !id.contains("/"), !id.contains("..") else { return nil }
+        guard let data = try? Data(contentsOf: rawFileURL(id)) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     // MARK: - Helpers

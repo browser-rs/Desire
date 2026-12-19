@@ -469,7 +469,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|filterlisthistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1039,6 +1039,10 @@ final class AutomationServer {
         ep("POST", "/filters/custom", "Add a custom filter list from a URL (http/https), a local .txt/.abp file path, or inline abp text (exactly one of url/path/abp); validation failure returns ok=false, compile failure keeps the definition with ok=true, compiled=false, error", params: ["name?:string", "url?:string", "path?:string", "abp?:string"], example: #"-d '{"name":"Company Rules","url":"http://127.0.0.1:8080/rules.txt"}'"#)
         ep("POST", "/filters/custom/remove", "Remove a custom filter list (only its compiled rules + cached file; built-ins rejected)", params: ["id:string"], example: #"-d '{"id":"custom-…"}'"#)
         ep("GET", "/filters/manifest", "Export URL subscription manifest (v0.9.30 ①-1): schemaVersion=1 subscriptions [{name,url,enabled}] for built-in + custom URL lists only; omits local lists (omittedLocalCount) and never includes cache/timestamps/compiled rules/ids/paths", example: "…/filters/manifest")
+        ep("GET", "/filters/history", "Filter list update history metadata (v0.9.42 B-13): per-list up to 3 versions, valid/invalid rows and current raw stats; read-only, no rule text", params: ["id:string"], example: "…/filters/history?id=custom-…")
+        ep("GET", "/filters/history/diff", "Read-only rule diff between a saved filter history version and current raw rules (v0.9.42 B-13): added/removed/unchanged counts + bounded samples", params: ["id:string", "entryID:string"], example: "…/filters/history/diff?id=custom-…&entryID=update-20261219-100000-…")
+        ep("POST", "/filters/history/restore", "Restore a filter list to a saved history version (v0.9.42 B-13; confirm=true): probe-compiles, snapshots current before-rollback, cancels in-flight update; source files untouched except list's raw/canonical", params: ["id:string", "entryID:string", "confirm:true"], example: #"-d '{"id":"custom-…","entryID":"update-…","confirm":true}'"#)
+        ep("POST", "/filters/history/clear", "Delete all saved history versions for one filter list (v0.9.42 B-13; confirm=true); active raw/compiled list is kept", params: ["id:string", "confirm:true"], example: #"-d '{"id":"custom-…","confirm":true}'"#)
         ep("POST", "/filters/manifest", "Preview/apply a filter subscription manifest (v0.9.30 ①-1): op=preview (+manifest object, text/json or path; ≤100 entries/256KB) returns planID/digest/expiresAt/baseRevision/entries classifications without writing or fetching; op=apply (+planID, selectedEntryIDs, enableImported?, digest?) imports selected new entries as disabled definitions atomically (stale-plan on config/digest/expiry; invalid/alreadyApplied selections rejected; enableImported only enables newly added entries whose source enabled=true)", params: ["op:preview|apply", "manifest?:object", "text?/json?:string", "path?:string", "planID?:string", "selectedEntryIDs?:[string]", "enableImported?:bool", "digest?:string"], example: #"-d '{"op":"preview","manifest":{"schemaVersion":1,"subscriptions":[{"name":"Rules","url":"https://example.com/rules.txt","enabled":true}]}}'"#)
         ep("POST", "/filters/toggle", "Enable or disable any filter list (built-in or custom)", params: ["id:string", "enabled:bool"], example: #"-d '{"id":"custom-…","enabled":false}'"#)
         ep("GET", "/safebrowsing", "Phishing protection (Safe Browsing): enabled, health (off|notReady|ready|stale), per-source snapshots, whitelist, lastWarning. POST actions: refresh | enable | disable | fixture {domains:[registered domains], ageDays?} | clearFixture | proceed {domain} | clearWarnings | check {url} → verdict | revoke {domain}", example: #"-d '{"action":"fixture","domains":["bad.co.uk"]}'"#)
@@ -7770,6 +7774,14 @@ case ("GET", "/state"):
                 return try Self.json(Self.filterLists())
             case ("GET", "/filters/manifest"):
                 return try Self.json(Self.filterListManifestExport())
+            case ("GET", "/filters/history"):
+                return try Self.json(Self.filterHistoryPayload(query))
+            case ("GET", "/filters/history/diff"):
+                return try Self.json(Self.filterHistoryDiffPayload(query))
+            case ("POST", "/filters/history/restore"):
+                return try Self.json(await Self.filterHistoryRestore(body))
+            case ("POST", "/filters/history/clear"):
+                return try Self.json(Self.filterHistoryClear(body))
             case ("POST", "/filters/manifest"):
                 return try Self.json(await Self.filterListManifest(body: body))
             case ("POST", "/filters/custom"):
@@ -15498,6 +15510,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_promotionpublicationaudit_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "filterlisthistory" {
+            // v0.9.42 固定夹具：数据 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 720), height: max(360, height ?? 560))
+            let host = NSHostingView(
+                rootView: AnyView(FilterListHistoryFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_filterlisthistory_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

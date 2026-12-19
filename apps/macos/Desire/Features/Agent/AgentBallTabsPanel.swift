@@ -93,8 +93,7 @@ struct AgentBallTabsPanel: View {
     }
 
     private func tabRow(_ tab: BallOpenModeCore.TabItem) -> some View {
-        let highlighted = tab.isActive || hoveredID == tab.id
-        return Button {
+        Button {
             state.selectBallTab(tab.id)
         } label: {
             HStack(spacing: 8) {

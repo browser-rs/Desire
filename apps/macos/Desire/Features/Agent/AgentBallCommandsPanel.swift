@@ -12,7 +12,7 @@ struct AgentBallCommandsPanel: View {
         let items = CommandPalette.catalog.map { entry in
             BallOpenModeCore.CommandItem(
                 id: entry.row.id, title: entry.row.title,
-                category: entry.row.subtitle ?? "", icon: entry.icon)
+                category: entry.row.subtitle, icon: entry.icon)
         }
         return BallOpenModeCore.orderedCommands(items, recents: CommandPalette.recentCommandIDs())
     }

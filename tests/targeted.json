@@ -4251,6 +4251,15 @@
           "timeout": 300
         }
       ]
+    },
+    "api-debug": {
+      "what": "API 调试面板（v0.9.44 新模块）：Postman/Apifox 式工作台——环境变量、HTTP/SSE/WebSocket、Collections/History、cURL 导入导出、AI 生成/解读",
+      "checks": [
+        {
+          "run": ["python3", "tests/api-debug-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

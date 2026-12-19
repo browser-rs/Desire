@@ -45217,6 +45217,7 @@ func testPDFCleanupCore() {
             && (try? JSONSerialization.data(withJSONObject: emptyBridge)) != nil)
 }
 testPDFCleanupCore()
+testAPIDebugCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

@@ -788,6 +788,10 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/ProxyCacheCleanupCore.swift
   apps/macos/Desire/Features/ImagePro/ImageTemplateCore.swift
   apps/macos/Desire/Features/Browsing/PDFCleanupCore.swift
+  apps/macos/Desire/Features/APIDebug/APIDebugModels.swift
+  apps/macos/Desire/Features/APIDebug/APIDebugCore.swift
+  apps/macos/Desire/Features/APIDebug/APIDebugAICore.swift
+  tests/api_debug_harness.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

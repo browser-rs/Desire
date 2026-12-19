@@ -217301,6 +217301,261 @@
           }
         }
       }
+    },
+    "%@ — %@ (attempts %lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@（尝试 %lld 次）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@（嘗試 %lld 次）"
+          }
+        }
+      }
+    },
+    "%lld done · %lld failed · %lld pending · %lld cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 已完成 · %lld 失败 · %lld 待处理 · %lld 已取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 已完成 · %lld 失敗 · %lld 待處理 · %lld 已取消"
+          }
+        }
+      }
+    },
+    "A video batch retry is already running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有视频批量重试正在运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有影片批次重試正在執行。"
+          }
+        }
+      }
+    },
+    "Cancellation requested for the video batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已请求取消视频批量任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已要求取消影片批次工作。"
+          }
+        }
+      }
+    },
+    "Could not create output folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建输出文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法建立輸出檔案夾"
+          }
+        }
+      }
+    },
+    "No manifest exists for that video batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该视频批量任务没有 manifest。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該影片批次工作沒有 manifest。"
+          }
+        }
+      }
+    },
+    "No video batch job with that id.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到该 ID 的视频批量任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到該 ID 的影片批次工作。"
+          }
+        }
+      }
+    },
+    "Only failed items will be retried. Finished outputs will not be re-encoded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只会重试失败项，已完成的输出不会重新编码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只會重試失敗項目，已完成的輸出不會重新編碼。"
+          }
+        }
+      }
+    },
+    "That job is not a video batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该任务不是视频批量任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該工作不是影片批次工作。"
+          }
+        }
+      }
+    },
+    "That video batch is still running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该视频批量任务仍在运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該影片批次工作仍在執行。"
+          }
+        }
+      }
+    },
+    "The source folder for that video batch is missing or invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该视频批量任务的源文件夹不存在或无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該影片批次工作的來源檔案夾不存在或無效。"
+          }
+        }
+      }
+    },
+    "The video batch manifest contains an unsafe path.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频批量 manifest 包含不安全的路径。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片批次 manifest 包含不安全的路徑。"
+          }
+        }
+      }
+    },
+    "The video batch manifest does not match its output folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频批量 manifest 与输出文件夹不匹配。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片批次 manifest 與輸出檔案夾不相符。"
+          }
+        }
+      }
+    },
+    "The video batch manifest is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频批量 manifest 无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片批次 manifest 無效。"
+          }
+        }
+      }
+    },
+    "Video batch merge cannot be retried; run a new batch instead.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频批量合并无法重试，请重新发起批量任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片批次合併無法重試，請重新發起批次工作。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

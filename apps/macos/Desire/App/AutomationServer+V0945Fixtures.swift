@@ -9,6 +9,9 @@ extension AutomationServer {
         if name == "browsingdataclear" {
             return await browsingDataClearSnapshot(name: name, width: width, height: height)
         }
+        if name == "videobatchdetail" {
+            return await videoBatchSnapshot(name: name, width: width, height: height)
+        }
         let view: AnyView?
         let defaultSize: NSSize
         switch name {

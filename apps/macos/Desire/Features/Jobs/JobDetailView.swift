@@ -15,6 +15,8 @@ struct JobDetailView: View {
     @State private var imageBatchMessage: String?
     @State private var officeBatchView: OfficeBatchStore.ManifestView?
     @State private var officeBatchMessage: String?
+    @State private var videoBatchView: VideoBatchStore.ManifestView?
+    @State private var videoBatchMessage: String?
 
     private var job: JobRecord? {
         jobs.allJobs.first { $0.id == jobID }
@@ -109,6 +111,27 @@ struct JobDetailView: View {
                         onRetry: retryOfficeBatch)
                     if let officeBatchMessage {
                         Text(officeBatchMessage)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                if job.source == "videoBatch", let videoBatchView {
+                    VideoBatchSummaryView(
+                        summary: videoBatchView.summary,
+                        mode: videoBatchView.mode,
+                        outputDirectoryName: videoBatchView.outputDirectoryName,
+                        outputDir: videoBatchView.outputDir,
+                        manifestPath: videoBatchView.manifestRelativePath,
+                        failedItems: videoBatchView.failedItems,
+                        canRetry: !job.state.isActive
+                            && videoBatchView.mode != .concat
+                            && videoBatchView.summary.failed > 0,
+                        isRunning: job.state.isActive,
+                        progress: job.progress,
+                        onRetry: retryVideoBatch)
+                    if let videoBatchMessage {
+                        Text(videoBatchMessage)
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -221,6 +244,7 @@ struct JobDetailView: View {
         .task(id: job?.state) {
             reloadImageBatchManifest()
             reloadOfficeBatchManifest()
+            reloadVideoBatchManifest()
         }
         .task(id: jobID) {
             reloadLog()
@@ -244,6 +268,28 @@ struct JobDetailView: View {
             officeBatchView = view
         case .failure:
             officeBatchView = nil
+        }
+    }
+
+    private func reloadVideoBatchManifest() {
+        guard let job, job.source == "videoBatch" else {
+            videoBatchView = nil
+            return
+        }
+        switch VideoBatchStore.shared.manifestView(jobID: jobID) {
+        case .success(let view):
+            videoBatchView = view
+        case .failure:
+            videoBatchView = nil
+        }
+    }
+
+    private func retryVideoBatch() {
+        switch VideoBatchStore.shared.retryFailed(jobID: jobID) {
+        case .success(let outcome):
+            videoBatchMessage = String(localized: "Retry started as job \(outcome.jobID.uuidString).")
+        case .failure(let error):
+            videoBatchMessage = error.message
         }
     }
 

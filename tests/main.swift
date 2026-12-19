@@ -45230,6 +45230,7 @@ testV0945PromotionBusinessPack()
 testV0945PDFPageInsert()
 testV0945VideoClipReplace()
 testV0945BrowsingDataClear()
+testV0945VideoBatchManifest()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

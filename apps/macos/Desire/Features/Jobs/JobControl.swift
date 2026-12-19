@@ -32,6 +32,14 @@ enum JobControl {
             }
             return .success(String(localized: "Cancellation requested for the office batch."))
         }
+        if job.source == "videoBatch" {
+            guard job.state == .running,
+                  VideoBatchStore.shared.cancel(jobID: id) else {
+                return .failure(CommandLaunchError(
+                    String(localized: "That batch is not running (state: \(job.state.label))")))
+            }
+            return .success(String(localized: "Cancellation requested for the video batch."))
+        }
         let external = job.externalID ?? ""
         if job.source == "batchTool" {
             guard BatchToolStore.shared.jobID == id else {

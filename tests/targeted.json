@@ -4443,6 +4443,18 @@
           "timeout": 300
         }
       ]
+    },
+    "video-batch-retry": {
+      "what": "视频批量逐项 manifest/失败补跑/取消（v0.9.45 W-17）：逐项状态/错误码/attempts、只重试失败项且旧成功输出 hash+mtime 不变、concat 拒绝、文件间取消保留已完成、manifest 原子/.bak/相对路径、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-batch-retry-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

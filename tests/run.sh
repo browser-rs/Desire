@@ -803,6 +803,8 @@ SOURCES=(
   tests/v0945_video_clip_replace_harness.swift
   apps/macos/Desire/Features/Privacy/BrowsingDataClearCore.swift
   tests/v0945_browsing_data_clear_harness.swift
+  apps/macos/Desire/Features/VideoPro/VideoBatchManifestCore.swift
+  tests/v0945_video_batch_manifest_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

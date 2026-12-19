@@ -218576,6 +218576,91 @@
           }
         }
       }
+    },
+    "Layered Crash Draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分层崩溃草稿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分層崩潰草稿"
+          }
+        }
+      }
+    },
+    "Recovered %lld layers from draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从草稿恢复 %lld 个图层"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從草稿恢復 %lld 個圖層"
+          }
+        }
+      }
+    },
+    "Recovered flattened draft (layers unavailable)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从草稿恢复拍平副本（图层不可用）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從草稿恢復扁平化副本（圖層不可用）"
+          }
+        }
+      }
+    },
+    "Structured draft keeps layers, masks, text, shapes, adjustments and crop. The source file is never modified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结构化草稿会保留图层、蒙版、文字、形状、调整与裁切。源文件永不被修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結構化草稿會保留圖層、遮罩、文字、形狀、調整與裁切。來源檔案永遠不會被修改。"
+          }
+        }
+      }
+    },
+    "Damaged or oversized drafts fall back to the flattened pixel draft.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "损坏或超限的草稿会回退到拍平的像素草稿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "損壞或超出上限的草稿會回退到扁平化的像素草稿。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

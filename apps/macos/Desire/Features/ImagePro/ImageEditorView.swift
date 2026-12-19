@@ -240,6 +240,9 @@ struct ImageEditorView: View {
         }
         .onAppear { session.activate() }
         .onDisappear { session.removeKeyMonitor() }
+        .onChange(of: document.revision) { _, _ in
+            session.scheduleDraftSave()
+        }
         .onAppear {
             if inspectors.isEmpty { inspectors = [.layers] }
         }

@@ -767,6 +767,23 @@ final class ImageEditorDocument: ObservableObject {
         revision += 1
     }
 
+    /// 从结构化崩溃草稿恢复（v0.9.45 I-16）：复用工程恢复路径保留图层/蒙版/
+    /// 文字/形状/调整/滤镜/crop，但草稿是未保存的修改——恢复后必须标脏，且
+    /// 可选保留源图锚点供"还原全部"使用（不改变 `.desimage` 的恢复语义）。
+    func restoreProjectForDraft(manifest: ImageEditorProjectManifest,
+                                bitmaps: [UUID: CGImage],
+                                masks: [UUID: CGImage],
+                                groups: [UUID: LayerGroup],
+                                originalImage: CGImage? = nil,
+                                originalName: String? = nil) {
+        restoreProject(manifest: manifest, bitmaps: bitmaps, masks: masks, groups: groups)
+        if let originalImage {
+            self.originalImage = originalImage
+            self.originalName = originalName ?? "Background"
+        }
+        isDirty = true
+    }
+
     /// 路径文字（v0.9.4 件 6-2）：形状层 → 几何快照。形状不存在/不是椭圆或
     /// 矩形时清掉附着，文字回退锚点（渲染层无需再查图层）。
     private func resolvedPathSpec(_ spec: ImageTextSpec) -> ImageTextSpec {
@@ -2448,8 +2465,15 @@ final class ImageEditorDocument: ObservableObject {
         let base = ImageEditorLayer(id: UUID(), name: name)
         layers = [base]
         bitmaps = [base.id: image]
+        masks = [:]
+        groups = [:]
         activeLayerID = base.id
+        selectedLayerIDs = [base.id]
         selection = ImageEditorSelection()
+        cropRect = nil
+        frameSequence = nil
+        frameDelays = nil
+        suggestedFrameAnimationDuration = nil
         undoStack.removeAll()
         redoStack.removeAll()
         historyTitles = []
@@ -2457,6 +2481,7 @@ final class ImageEditorDocument: ObservableObject {
         previewAdjust = nil
         previewFilter = nil
         compositeCache = nil
+        displayCache = nil
         isDirty = false
         originalImage = image
         originalName = name

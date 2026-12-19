@@ -809,6 +809,8 @@ SOURCES=(
   tests/v0945_memory_import_plan_harness.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPStudioDraftCore.swift
   tests/v0945_dpp_studio_draft_harness.swift
+  apps/macos/Desire/Features/ImagePro/ImageEditorDraftCore.swift
+  tests/v0945_image_layered_draft_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

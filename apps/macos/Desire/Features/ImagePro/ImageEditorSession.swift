@@ -145,7 +145,47 @@ final class ImageEditorSession: ObservableObject {
 
     private var noteToken = 0
     private var draftTask: Task<Void, Never>?
-    var draftSourceKey: String { fileURL?.path ?? "untitled" }
+    /// 草稿键（v0.9.45 I-16）：文件路径 / 工程包路径 / 每会话唯一的未命名键。
+    /// 两个未命名会话不再共用旧的 `"untitled"`；旧全局像素草稿只作一次性迁移回退。
+    var draftSourceKey: String {
+        if let fileURL { return fileURL.path }
+        if let projectURL { return projectURL.path }
+        return "untitled-\(id.uuidString)"
+    }
+
+    private enum PendingDraftNotice {
+        case structured(layers: Int)
+        case legacyFallback
+    }
+
+    nonisolated struct DraftRestoreOutcome: Equatable, Sendable {
+        var ok: Bool
+        var structured: Bool
+        var legacy: Bool
+        var layers: Int
+        var kind: String
+        var code: String?
+
+        var bridgeJSON: [String: Any] {
+            var out: [String: Any] = [
+                "ok": ok,
+                "structured": structured,
+                "legacy": legacy,
+                "layers": layers,
+                "kind": kind,
+            ]
+            if let code {
+                out["code"] = code
+                if !ok { out["error"] = "Error: \(code)" }
+            }
+            return out
+        }
+    }
+
+    private var pendingDraftNotice: PendingDraftNotice?
+    private(set) var lastDraftSaveOutcome: ImageEditorDraft.SaveOutcome?
+    private(set) var lastDraftRestoreOutcome: DraftRestoreOutcome?
+    private(set) var lastDraftNoticeCode: String?
 
     // 修饰笔画期间的常驻上下文：戳记直接画进来，避免整图重建。
     var liveRetouchContext: CGContext?
@@ -208,12 +248,27 @@ final class ImageEditorSession: ObservableObject {
         } else if let image = ImageTransforms.load(from: fileURL) {
             // 未保存草稿优先：编辑器视图随标签切换销毁（SelectedTabContent 只挂
             // 当前标签），切回来时若无草稿恢复，3 秒防抖之前的修改就静默丢了。
-            // 保存与 Revert 都清草稿，草稿存在 = 有从未落盘的修改。
-            if let draft = ImageEditorDraft.load(for: fileURL.path) {
-                document = ImageEditorDocument(image: draft, name: resolved)
-                pendingDraftNotice = true
-            } else {
+            // v0.9.45 I-16：结构化草稿优先（完整图层/蒙版/文字/形状/调整/裁切），
+            // 损坏/超限/缺失时回退旧像素草稿；两者均无则正常打开源文件。
+            switch ImageEditorDraft.loadDraft(for: fileURL.path) {
+            case .structured(let draft):
+                let base = ImageEditorDocument(image: image, name: resolved)
+                base.restoreProjectForDraft(
+                    manifest: draft.envelope.manifest,
+                    bitmaps: draft.bitmaps, masks: draft.masks,
+                    groups: Self.layerGroups(from: draft.envelope.manifest),
+                    originalImage: image, originalName: resolved)
+                document = base
+                pendingDraftNotice = .structured(
+                    layers: draft.envelope.manifest.layers.count)
+            case .legacy(let draftImage, _):
+                document = ImageEditorDocument(image: draftImage, name: resolved)
+                pendingDraftNotice = .legacyFallback
+                lastDraftNoticeCode = ImageEditorDraftCore.Failure
+                    .draftFallbackPixel.rawValue
+            case .none(let code):
                 document = ImageEditorDocument(image: image, name: resolved)
+                if let code { lastDraftNoticeCode = code }
             }
         } else {
             document = ImageEditorDocument(
@@ -232,6 +287,12 @@ final class ImageEditorSession: ObservableObject {
             ?? ImageEditorRaster.transparent(size: CGSize(width: 800, height: 600))!
         document = ImageEditorDocument(image: background, name: name)
         Self.registry.add(self)
+        if let migrated = ImageEditorDraft.migrateLegacyUntitled(to: draftSourceKey) {
+            installLegacyDraft(migrated)
+            pendingDraftNotice = .legacyFallback
+            lastDraftNoticeCode = ImageEditorDraftCore.Failure
+                .draftFallbackPixel.rawValue
+        }
     }
 
     var isUntitled: Bool { fileURL == nil }
@@ -243,9 +304,7 @@ final class ImageEditorSession: ObservableObject {
     func loadFile(_ url: URL) -> Bool {
         if fileURL?.standardizedFileURL == url.standardizedFileURL { return true }
         if url.pathExtension.lowercased() == "ora" {
-            if document.isDirty, let composite = document.displayComposite() {
-                _ = ImageEditorDraft.save(composite, for: draftSourceKey)
-            }
+            persistCurrentDraftIfNeeded()
             draftTask?.cancel()
             do {
                 let loaded = try OpenRasterIO.load(url: url)
@@ -256,6 +315,8 @@ final class ImageEditorSession: ObservableObject {
                 fileURL = url
                 displayName = url.lastPathComponent
                 downsampledFrom = nil
+                pendingDraftNotice = nil
+                lastDraftNoticeCode = nil
                 canvas.updateContent(display: document.canvasSize,
                                      base: document.canvasSize, ops: [])
                 canvas.recomputeFit()
@@ -278,44 +339,90 @@ final class ImageEditorSession: ObservableObject {
                     break
                 case .image(let image, nil):
                     // 用户选了原图：目标若有未落盘草稿仍优先（与同步路径同一语义）。
-                    if let draft = ImageEditorDraft.load(for: url.path) {
-                        adopt(draft, from: url, hadDraft: true, downsampledFrom: nil)
-                    } else if let image {
-                        adopt(image, from: url, hadDraft: false, downsampledFrom: nil)
+                    guard let image else { break }
+                    switch ImageEditorDraft.loadDraft(for: url.path) {
+                    case .structured(let draft):
+                        adoptStructuredDraft(draft, from: url, originalImage: image,
+                                             downsampledFrom: nil)
+                    case .legacy(let draftImage, _):
+                        adopt(image: draftImage, from: url,
+                              draftNotice: .legacyFallback, downsampledFrom: nil)
+                    case .none(let code):
+                        adopt(image: image, from: url, draftNotice: nil,
+                              downsampledFrom: nil)
+                        if let code { lastDraftNoticeCode = code }
                     }
                 case .image(let image, let downsampledFrom):
-                    if let image { adopt(image, from: url, hadDraft: false, downsampledFrom: downsampledFrom) }
+                    if let image {
+                        adopt(image: image, from: url, draftNotice: nil,
+                              downsampledFrom: downsampledFrom)
+                    }
                 }
             }
             return true
         }
-        let draft = ImageEditorDraft.load(for: url.path)
-        guard let image = draft ?? ImageTransforms.load(from: url) else {
-            flash(String(localized: "Could not load this image."))
-            return false
+        switch ImageEditorDraft.loadDraft(for: url.path) {
+        case .structured(let draft):
+            adoptStructuredDraft(draft, from: url, originalImage: nil,
+                                 downsampledFrom: nil)
+        case .legacy(let draftImage, _):
+            adopt(image: draftImage, from: url, draftNotice: .legacyFallback,
+                  downsampledFrom: nil)
+        case .none(let code):
+            guard let image = ImageTransforms.load(from: url) else {
+                flash(String(localized: "Could not load this image."))
+                return false
+            }
+            adopt(image: image, from: url, draftNotice: nil, downsampledFrom: nil)
+            if let code { lastDraftNoticeCode = code }
         }
-        adopt(image, from: url, hadDraft: draft != nil, downsampledFrom: nil)
         return true
     }
 
     /// 换文档的公共段：存当前草稿、换内容、复位画布。
-    private func adopt(_ image: CGImage, from url: URL, hadDraft: Bool, downsampledFrom: String?) {
-        if document.isDirty, let composite = document.displayComposite() {
-            _ = ImageEditorDraft.save(composite, for: draftSourceKey)
-        }
+    private func adopt(_ image: CGImage, from url: URL,
+                       draftNotice: PendingDraftNotice?, downsampledFrom: String?) {
+        persistCurrentDraftIfNeeded()
         draftTask?.cancel()
-        pendingDraftNotice = hadDraft
+        pendingDraftNotice = nil
         let name = url.lastPathComponent
         document.reset(image: image, name: name)
         fileURL = url
+        projectURL = nil
         displayName = name
         self.downsampledFrom = downsampledFrom
         canvas.updateContent(display: document.canvasSize,
                              base: document.canvasSize, ops: [])
         canvas.recomputeFit()
-        flash(downsampledFrom.map {
-            String(format: String(localized: "Loaded %@ — a smaller copy (the original is %@)"), name, $0)
-        } ?? String(localized: "Loaded \(name)"))
+        if let draftNotice {
+            if case .legacyFallback = draftNotice {
+                lastDraftNoticeCode = ImageEditorDraftCore.Failure
+                    .draftFallbackPixel.rawValue
+            }
+            flashDraftNotice(draftNotice)
+        } else {
+            flash(downsampledFrom.map {
+                String(format: String(localized: "Loaded %@ — a smaller copy (the original is %@)"), name, $0)
+            } ?? String(localized: "Loaded \(name)"))
+        }
+    }
+
+    /// 换到带结构化草稿的文档：在主 actor 用工程恢复路径完整还原。
+    private func adoptStructuredDraft(_ draft: ImageEditorDraft.StructuredDraft,
+                                      from url: URL, originalImage: CGImage?,
+                                      downsampledFrom: String?) {
+        persistCurrentDraftIfNeeded()
+        draftTask?.cancel()
+        pendingDraftNotice = nil
+        lastDraftNoticeCode = nil
+        let name = url.lastPathComponent
+        installStructuredDraft(draft, originalImage: originalImage, originalName: nil)
+        fileURL = url
+        projectURL = nil
+        displayName = name
+        self.downsampledFrom = downsampledFrom
+        flashDraftNotice(.structured(
+            layers: draft.envelope.manifest.layers.count))
     }
 
     /// 新建文档（模板）：重置当前编辑器内容。普通尺寸当场生效；大图先过护栏
@@ -349,23 +456,33 @@ final class ImageEditorSession: ObservableObject {
     @discardableResult
     private func installBlankDocument(size: CGSize, name: String) -> Bool {
         guard let blank = ImageEditorRaster.transparent(size: size) else { return false }
+        let previousKey = draftSourceKey
+        let newKey = "untitled-\(id.uuidString)"
+        if document.isDirty, previousKey != newKey {
+            _ = saveDraftSynchronously()
+        }
+        draftTask?.cancel()
         document.reset(image: blank, name: name)
         fileURL = nil
+        projectURL = nil
         displayName = name
         downsampledFrom = nil
+        // 新的未命名文档从干净状态开始：不继承该会话此前的未命名草稿。
+        ImageEditorDraft.remove(for: newKey)
+        pendingDraftNotice = nil
+        lastDraftNoticeCode = nil
+        lastDraftSaveOutcome = nil
+        lastDraftRestoreOutcome = nil
         canvas.updateContent(display: size, base: size, ops: [])
         canvas.recomputeFit()
         flash(String(localized: "New document created"))
         return true
     }
 
-    /// init 里发现草稿时置位，activate（真正显示）时提示一次。
-    private var pendingDraftNotice = false
-
     deinit {
         // 生命周期观测（2026-11-07 会话路由排障）：标签关闭后会话必须能释放，
         // 否则弱注册表里留下"可被 AI 寻址的幽灵编辑器"。
-        let path = fileURL?.path ?? "untitled"
+        let path = fileURL?.path ?? projectURL?.path ?? "untitled-\(id.uuidString)"
         Logger(subsystem: "me.siwi.Desire", category: "app").info(
             "imagepro session deinit \(path, privacy: .public)")
     }
@@ -389,9 +506,9 @@ final class ImageEditorSession: ObservableObject {
         // 创建点挪到路由层后，init 注册即可覆盖后台标签的未激活会话。
         ImageEditorSession.registry.add(self)
         prewarmDisplayPrescaleIfNeeded()
-        if pendingDraftNotice {
-            pendingDraftNotice = false
-            flash(String(localized: "Recovered unsaved changes from draft"))
+        if let notice = pendingDraftNotice {
+            pendingDraftNotice = nil
+            flashDraftNotice(notice)
         }
         installKeyMonitor()
     }
@@ -577,7 +694,7 @@ final class ImageEditorSession: ObservableObject {
                     .appendingPathExtension(ImageEditorProjectManifest.packageExtension)
                 _ = writeProjectPackage(to: sidecar)
             }
-            ImageEditorDraft.remove(for: draftSourceKey)
+            clearDraftState(for: [draftSourceKey])
             document.markSaved()
             flash(String(localized: "Saved"))
             return true
@@ -597,11 +714,12 @@ final class ImageEditorSession: ObservableObject {
 
     /// v0.9.37 I-08：原子保存并返回结构化结果（供桥/UI 回执）。
     func saveProjectOutcome(to url: URL) -> ImageProjectPackageService.SaveOutcome {
+        let previousKey = draftSourceKey
         let outcome = saveProjectPackage(to: url)
         if outcome.ok {
             projectURL = url
             document.markSaved()
-            ImageEditorDraft.remove(for: draftSourceKey)
+            clearDraftState(for: [previousKey, draftSourceKey])
             flash(String(localized: "Project saved"))
         } else {
             flash(String(localized: "Project save failed: \(outcome.code ?? "save-failed")"))
@@ -609,9 +727,41 @@ final class ImageEditorSession: ObservableObject {
         return outcome
     }
 
-    /// 打开工程包（整体替换文档，历史清空）。
+    /// 打开工程包（整体替换文档，历史清空）。工程路径若有崩溃草稿，优先恢复草稿
+    /// （结构化完整还原；损坏/缺失回退旧像素），工程文件本身只读不动。
     @discardableResult
     func openProject(from url: URL) -> Bool {
+        let targetKey = url.path
+        switch ImageEditorDraft.loadDraft(for: targetKey) {
+        case .structured(let draft):
+            if draftSourceKey != targetKey { persistCurrentDraftIfNeeded() }
+            draftTask?.cancel()
+            installStructuredDraft(draft, originalImage: nil, originalName: nil)
+            projectURL = url
+            fileURL = nil
+            displayName = url.deletingPathExtension().lastPathComponent
+            pendingDraftNotice = nil
+            lastDraftNoticeCode = nil
+            flashDraftNotice(.structured(
+                layers: draft.envelope.manifest.layers.count))
+            return true
+        case .legacy(let image, _):
+            if draftSourceKey != targetKey { persistCurrentDraftIfNeeded() }
+            draftTask?.cancel()
+            installLegacyDraft(image)
+            projectURL = url
+            fileURL = nil
+            displayName = url.deletingPathExtension().lastPathComponent
+            pendingDraftNotice = nil
+            lastDraftNoticeCode = ImageEditorDraftCore.Failure
+                .draftFallbackPixel.rawValue
+            flashDraftNotice(.legacyFallback)
+            return true
+        case .none(let code):
+            if draftSourceKey != targetKey { persistCurrentDraftIfNeeded() }
+            draftTask?.cancel()
+            if let code { lastDraftNoticeCode = code }
+        }
         do {
             let manifestURL = url.appendingPathComponent(
                 ImageEditorProjectManifest.FileLayout.manifest)
@@ -642,17 +792,13 @@ final class ImageEditorSession: ObservableObject {
                     }
                 }
             }
-            var groups: [UUID: ImageEditorDocument.LayerGroup] = [:]
-            for group in manifest.groups {
-                groups[group.id] = ImageEditorDocument.LayerGroup(
-                    id: group.id, name: group.name,
-                    isCollapsed: group.collapsed, isVisible: group.visible)
-            }
             document.restoreProject(manifest: manifest, bitmaps: bitmaps,
-                                    masks: masks, groups: groups)
+                                    masks: masks, groups: Self.layerGroups(from: manifest))
             projectURL = url
             fileURL = nil
             displayName = url.deletingPathExtension().lastPathComponent
+            pendingDraftNotice = nil
+            lastDraftNoticeCode = nil
             canvas.updateContent(display: document.canvasSize,
                                  base: document.canvasSize, ops: [])
             canvas.recomputeFit()
@@ -740,6 +886,17 @@ final class ImageEditorSession: ObservableObject {
             activeLayerID: document.activeLayerID,
             layers: records,
             groups: groups)
+    }
+
+    private static func layerGroups(from manifest: ImageEditorProjectManifest)
+        -> [UUID: ImageEditorDocument.LayerGroup] {
+        var groups: [UUID: ImageEditorDocument.LayerGroup] = [:]
+        for group in manifest.groups {
+            groups[group.id] = ImageEditorDocument.LayerGroup(
+                id: group.id, name: group.name,
+                isCollapsed: group.collapsed, isVisible: group.visible)
+        }
+        return groups
     }
 
     // MARK: - 选区精修（v0.8.88 批 1）
@@ -981,7 +1138,120 @@ final class ImageEditorSession: ObservableObject {
         document.setBitmapLive(id, image)
     }
 
-    /// 编辑后 3s 防抖写草稿（崩溃/强杀后可恢复）。
+    // MARK: - 草稿（v0.9.45 I-16：结构化 + 旧像素回退）
+
+    private func captureDraftSnapshot(maxSide: CGFloat = 4096) -> ImageEditorDraft.Snapshot {
+        let manifest = currentProjectManifest()
+        var bitmaps: [UUID: CGImage] = [:]
+        var masks: [UUID: CGImage] = [:]
+        for layer in document.layers {
+            if !layer.isAdjustment, let bitmap = document.bitmap(for: layer.id) {
+                bitmaps[layer.id] = bitmap
+            }
+            if layer.hasMask, let mask = document.mask(for: layer.id) {
+                masks[layer.id] = mask
+            }
+        }
+        let flattened = document.displayComposite(maxSide: maxSide)
+        return ImageEditorDraft.Snapshot(
+            sourceKey: draftSourceKey, savedAt: Date(), manifest: manifest,
+            bitmaps: bitmaps, masks: masks, flattened: flattened)
+    }
+
+    /// 桥/显式保存：在主 actor 捕获完整快照，再 detached 写结构化草稿（失败回退像素）。
+    func saveDraftNow() async -> ImageEditorDraft.SaveOutcome {
+        draftTask?.cancel()
+        let snapshot = captureDraftSnapshot()
+        let outcome = await Task.detached(priority: .utility) {
+            ImageEditorDraft.save(snapshot: snapshot)
+        }.value
+        lastDraftSaveOutcome = outcome
+        lastDraftNoticeCode = outcome.code
+        return outcome
+    }
+
+    /// 同步保存（切换文档/新建文档前保留未落盘修改）。
+    @discardableResult
+    private func saveDraftSynchronously() -> ImageEditorDraft.SaveOutcome {
+        let snapshot = captureDraftSnapshot()
+        let outcome = ImageEditorDraft.save(snapshot: snapshot)
+        lastDraftSaveOutcome = outcome
+        lastDraftNoticeCode = outcome.code
+        return outcome
+    }
+
+    private func persistCurrentDraftIfNeeded() {
+        guard document.isDirty else { return }
+        _ = saveDraftSynchronously()
+    }
+
+    private func clearDraftState(for keys: [String]) {
+        draftTask?.cancel()
+        for key in Set(keys) where !key.isEmpty {
+            ImageEditorDraft.remove(for: key)
+        }
+        pendingDraftNotice = nil
+        lastDraftNoticeCode = nil
+        lastDraftSaveOutcome = nil
+        lastDraftRestoreOutcome = nil
+    }
+
+    /// 当前草稿状态（`/image/edit action:"draft" op:"status"` 同源）。
+    func draftStatus() -> ImageEditorDraft.Status {
+        ImageEditorDraft.status(for: draftSourceKey)
+    }
+
+    /// 放弃草稿：清除结构化 + 旧像素两代并复位恢复提示（不动文档像素）。
+    func discardDraft() {
+        clearDraftState(for: [draftSourceKey])
+    }
+
+    private func flashDraftNotice(_ notice: PendingDraftNotice) {
+        switch notice {
+        case .structured(let layers):
+            flash(String(format: String(localized: "Recovered %lld layers from draft"),
+                         Int64(layers)))
+        case .legacyFallback:
+            lastDraftNoticeCode = ImageEditorDraftCore.Failure
+                .draftFallbackPixel.rawValue
+            flash(String(localized: "Recovered flattened draft (layers unavailable)"))
+        }
+    }
+
+    private func installStructuredDraft(_ draft: ImageEditorDraft.StructuredDraft,
+                                        originalImage: CGImage?,
+                                        originalName: String?) {
+        document.restoreProjectForDraft(
+            manifest: draft.envelope.manifest,
+            bitmaps: draft.bitmaps, masks: draft.masks,
+            groups: Self.layerGroups(from: draft.envelope.manifest),
+            originalImage: originalImage, originalName: originalName)
+        canvas.updateContent(display: document.canvasSize,
+                             base: document.canvasSize, ops: [])
+        canvas.recomputeFit()
+    }
+
+    private func installLegacyDraft(_ image: CGImage) {
+        document.reset(image: image, name: displayName)
+        canvas.updateContent(display: CGSize(width: image.width, height: image.height),
+                             base: CGSize(width: image.width, height: image.height), ops: [])
+        canvas.recomputeFit()
+    }
+
+    private func loadDraftForRestore() -> ImageEditorDraft.DraftLoad {
+        let loaded = ImageEditorDraft.loadDraft(for: draftSourceKey)
+        if case .none(let code) = loaded, code == nil,
+           fileURL == nil, projectURL == nil,
+           let migrated = ImageEditorDraft.migrateLegacyUntitled(to: draftSourceKey) {
+            let fallback = ImageEditorDraftCore.Failure.draftFallbackPixel.rawValue
+            lastDraftNoticeCode = fallback
+            return .legacy(migrated, code: fallback)
+        }
+        return loaded
+    }
+
+    /// 编辑后 3s 防抖写草稿（崩溃/强杀后可恢复）：主 actor 捕获 manifest +
+    /// 图层/蒙版位图 + 显示级 flatten 回退图，detached 写结构化草稿。
     ///
     /// 草稿用**显示级**合成（4096 内）：flattened() 全分辨率在 96MP 上
     /// ~600ms 且跑在主线程——连续作画时防抖 Task 每次醒来都把下一笔卡住
@@ -996,29 +1266,57 @@ final class ImageEditorSession: ObservableObject {
         let large = pixels > 50_000_000
         let delay: Duration = large ? .seconds(20) : .seconds(3)
         let draftSide: CGFloat = large ? 1024 : 4096
-        draftTask = Task { @MainActor in
+        draftTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, document.isDirty,
-                  let image = document.displayComposite(maxSide: draftSide) else { return }
-            // 草稿编码（PNG + 写盘）放后台：96MP 显示图编码在主线程实测
-            // 100ms+，会把随后的笔画请求压在队列里（IMGPROF 实测）。
-            let key = draftSourceKey
-            Task.detached(priority: .utility) {
-                _ = ImageEditorDraft.save(image, for: key)
-            }
+            guard let self, !Task.isCancelled, self.document.isDirty else { return }
+            let snapshot = self.captureDraftSnapshot(maxSide: draftSide)
+            let outcome = await Task.detached(priority: .utility) {
+                ImageEditorDraft.save(snapshot: snapshot)
+            }.value
+            guard !Task.isCancelled else { return }
+            self.lastDraftSaveOutcome = outcome
+            self.lastDraftNoticeCode = outcome.code
         }
     }
 
-    /// 恢复草稿（仅像素）。
+    /// 恢复草稿的结果版（结构化 → restoreProject；坏/缺 → 旧像素 reset + 提示）。
+    func restoreDraftOutcome() -> DraftRestoreOutcome {
+        draftTask?.cancel()
+        switch loadDraftForRestore() {
+        case .structured(let draft):
+            installStructuredDraft(draft, originalImage: nil, originalName: nil)
+            let layers = document.layers.count
+            let outcome = DraftRestoreOutcome(
+                ok: true, structured: true, legacy: false, layers: layers,
+                kind: ImageEditorDraftCore.DraftKind.structured.rawValue, code: nil)
+            lastDraftRestoreOutcome = outcome
+            lastDraftNoticeCode = nil
+            flash(String(format: String(localized: "Recovered %lld layers from draft"),
+                         Int64(layers)))
+            return outcome
+        case .legacy(let image, let code):
+            installLegacyDraft(image)
+            let outcome = DraftRestoreOutcome(
+                ok: true, structured: false, legacy: true, layers: 1,
+                kind: ImageEditorDraftCore.DraftKind.pixel.rawValue, code: code)
+            lastDraftRestoreOutcome = outcome
+            lastDraftNoticeCode = code
+            flash(String(localized: "Recovered flattened draft (layers unavailable)"))
+            return outcome
+        case .none(let code):
+            let outcome = DraftRestoreOutcome(
+                ok: false, structured: false, legacy: false, layers: 0,
+                kind: ImageEditorDraftCore.DraftKind.none.rawValue, code: code)
+            lastDraftRestoreOutcome = outcome
+            lastDraftNoticeCode = code
+            return outcome
+        }
+    }
+
+    /// 恢复草稿（兼容旧调用；返回是否恢复成功）。
     @discardableResult
     func restoreDraft() -> Bool {
-        guard let image = ImageEditorDraft.load(for: draftSourceKey) else { return false }
-        document.reset(image: image, name: displayName)
-        canvas.updateContent(display: CGSize(width: image.width, height: image.height),
-                             base: CGSize(width: image.width, height: image.height), ops: [])
-        canvas.recomputeFit()
-        flash(String(localized: "Recovered from draft"))
-        return true
+        restoreDraftOutcome().ok
     }
 
     /// 放弃未保存修改，重新从磁盘加载（文件不存在返回 false）。
@@ -1026,8 +1324,8 @@ final class ImageEditorSession: ObservableObject {
     func revertToSaved() -> Bool {
         guard let fileURL, let image = ImageTransforms.load(from: fileURL) else { return false }
         // Revert = 用户明确放弃未保存修改：草稿必须清掉，否则下次打开
-        // 又被自动恢复回来（等于 Revert 无效）。
-        ImageEditorDraft.remove(for: draftSourceKey)
+        // 又被自动恢复回来（等于 Revert 无效）。结构化 + 旧像素两代一起清。
+        clearDraftState(for: [draftSourceKey])
         document.reset(image: image, name: displayName)
         canvas.updateContent(display: CGSize(width: image.width, height: image.height),
                              base: CGSize(width: image.width, height: image.height),
@@ -1045,11 +1343,13 @@ final class ImageEditorSession: ObservableObject {
         panel.allowedContentTypes = []
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         guard let output = document.flattened(over: nil) else { return false }
+        let previousKey = draftSourceKey
         do {
             try ImageTransforms.save(output, to: url)
             fileURL = url
             displayName = url.lastPathComponent
             document.markSaved()
+            clearDraftState(for: [previousKey, url.path])
             flash(String(localized: "Saved"))
             return true
         } catch {

@@ -1265,24 +1265,20 @@ enum ImageEditorCommands {
                 let saved = session.saveInPlace()
                 return ["ok": saved, "path": session.fileURL?.path ?? ""]
             case "draft":
+                // v0.9.45 I-16：save 走结构化崩溃草稿（失败回退像素）；restore 优先
+                // 结构化完整还原、坏/超限回退旧像素；status/discard 兼容旧键并追加
+                // structured/legacy/layers/kind/bytes 等。
                 let op = (body["op"] as? String)?.lowercased() ?? "status"
                 switch op {
                 case "save":
-                    guard let image = document.flattened(over: nil) else {
-                        return ["error": "nothing to save"]
-                    }
-                    return ["ok": ImageEditorDraft.save(image, for: session.draftSourceKey)]
+                    return (await session.saveDraftNow()).bridgeJSON
                 case "restore":
-                    return ["ok": session.restoreDraft()]
+                    return session.restoreDraftOutcome().bridgeJSON
                 case "discard":
-                    ImageEditorDraft.remove(for: session.draftSourceKey)
-                    return ["ok": true]
+                    session.discardDraft()
+                    return session.draftStatus().bridgeJSON
                 default:
-                    return ["ok": true,
-                            "exists": ImageEditorDraft.exists(for: session.draftSourceKey),
-                            "modified": ImageEditorDraft.modified(for: session.draftSourceKey)?
-                                .timeIntervalSince1970 ?? 0,
-                            "path": ImageEditorDraft.url(for: session.draftSourceKey).path]
+                    return session.draftStatus().bridgeJSON
                 }
             case "revert":
                 return ["ok": session.revertToSaved()]

@@ -4479,6 +4479,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-layered-draft": {
+      "what": "ImagePro 分层崩溃草稿与按文档隔离草稿键（v0.9.45 I-16）：结构化管理/图层/蒙版/遮罩/调整/裁切恢复、旧像素回退与损坏跳过、保存/放弃清两代、未命名会话隔离、工程只读、快照 imagelayereddraft",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-layered-draft-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

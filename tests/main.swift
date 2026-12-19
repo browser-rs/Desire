@@ -41348,6 +41348,101 @@ func testVideoLUTHealthCore() {
 }
 testVideoLUTHealthCore()
 
+// ---------- VideoPro 工程保存校验与备份历史 Core（v0.9.41 V-13）----------
+func testVideoProjectSaveCore() {
+    let core = VideoProjectSaveCore.self
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("desire-v13-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+
+    func failure(_ raw: String) -> String? {
+        switch core.validateTarget(raw) {
+        case .success: return nil
+        case .failure(let error): return error.rawValue
+        }
+    }
+    check("video save: empty/NUL path rejected invalid-path",
+          failure("") == "invalid-path" && failure("a\u{0}.dtl") == "invalid-path")
+    check("video save: non-dtl extension rejected",
+          failure(root.appendingPathComponent("a.json").path) == "invalid-extension"
+            && failure(root.appendingPathComponent("A.DTL").path) == nil)
+    check("video save: missing parent rejected",
+          failure(root.appendingPathComponent("missing/a.dtl").path) == "invalid-path")
+    let validURL = root.appendingPathComponent("project.dtl")
+    check("video save: valid target accepted standardized",
+          (try? core.validateTarget(validURL.path).get()) == validURL.standardizedFileURL)
+    let dirTarget = root.appendingPathComponent("folder.dtl")
+    try? fm.createDirectory(at: dirTarget, withIntermediateDirectories: true)
+    check("video save: directory target rejected", failure(dirTarget.path) == "invalid-path")
+    let linkTarget = root.appendingPathComponent("link.dtl")
+    let linkSource = root.appendingPathComponent("source.dtl")
+    try? Data("{}".utf8).write(to: linkSource)
+    try? fm.createSymbolicLink(at: linkTarget, withDestinationURL: linkSource)
+    check("video save: symlink target rejected", failure(linkTarget.path) == "invalid-path")
+
+    let project = TimelineCore.Project(title: "V13 Project")
+    let encoded = core.encodeValidated(project)
+    if case .success(let pair) = encoded {
+        check("video save: encode validates roundtrip and sha",
+              !pair.data.isEmpty && pair.sha.count == 64)
+        check("video save: encoded data decodes to same project",
+              (try? core.decodeValidate(pair.data).get()) == project
+                && core.sha256Hex(pair.data) == pair.sha)
+    } else {
+        check("video save: encode validates roundtrip and sha", false)
+        check("video save: encoded data decodes to same project", false)
+    }
+    check("video save: corrupt data rejected target-corrupt",
+          { if case .failure(let error) = core.decodeValidate(Data("not json".utf8)) {
+              return error == .targetCorrupt
+            }
+            return false
+          }())
+    check("video save: oversized data rejected too-large",
+          { if case .failure(let error) = core.decodeValidate(
+              Data(repeating: 0x20, count: core.maxProjectBytes + 1)) {
+              return error == .tooLarge
+            }
+            return false
+          }())
+
+    let backup = core.backupURL(for: validURL)
+    check("video save: backup path is .dtl.bak",
+          backup.lastPathComponent == "project.dtl.bak")
+    let historyDir = core.historyDirectory(for: validURL)
+    check("video save: history dir hidden beside target",
+          historyDir.lastPathComponent == ".project.dtl.history"
+            && historyDir.deletingLastPathComponent().path == root.standardizedFileURL.path)
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let stamp = core.stamp(for: base)
+    check("video save: stamp format is UTC yyyyMMdd-HHmmss",
+          stamp.count == 15 && core.parseHistoryID("backup-\(stamp)-abc.dtl") == base
+            && core.parseHistoryID("pre-restore-\(stamp)-def") == base)
+    check("video save: invalid history id parse nil",
+          core.parseHistoryID("not-a-history-id.dtl") == nil)
+
+    func entry(_ id: String, _ seconds: TimeInterval) -> VideoProjectSaveCore.HistoryEntry {
+        .init(id: id, savedAt: base.addingTimeInterval(seconds), bytes: 10,
+              sha256: "sha-\(id)", reason: "save", valid: true)
+    }
+    let entries = [entry("a", -100), entry("b", -10), entry("c", -50), entry("d", -5)]
+    check("video save: history prunes to newest three",
+          core.pruned(entries).map(\.id) == ["d", "b", "c"])
+    check("video save: history keep zero empty",
+          core.pruned(entries, keep: 0).isEmpty)
+    let ids = ["backup-\(stamp)-1111", "backup-20261218-000000-2222",
+               "pre-restore-\(stamp)-3333", "bad"]
+    check("video save: pruneOrder oldest first with invalid first",
+          core.pruneOrder(ids).last == "pre-restore-\(stamp)-3333"
+            && core.pruneOrder(ids).first == "bad")
+    check("video save: error raw values stable",
+          core.SaveError.targetCorrupt.rawValue == "target-corrupt"
+            && core.SaveError.verificationFailed.rawValue == "verification-failed"
+            && core.SaveError.confirmRequired.rawValue == "confirm-required"
+            && core.SaveError.invalidBackup.rawValue == "invalid-backup")
+}
+testVideoProjectSaveCore()
 
 // ---------- ImagePro 统一预设迁移包（v0.9.40 I-11） ----------
 

@@ -2028,11 +2028,43 @@ final class VideoEditorStore: ObservableObject {
 
     // MARK: - 工程存开
 
-    func saveProject(to url: URL) {
+    @discardableResult
+    func saveProject(to url: URL, allowReplaceCorrupt: Bool = false)
+        -> Result<VideoProjectSaveCore.Receipt, VideoProjectSaveCore.SaveError> {
         syncProjectSources()
-        if let data = try? JSONEncoder().encode(project) {
-            try? data.write(to: url, options: .atomic)
+        let target = url.standardizedFileURL
+        let result = VideoProjectSaveService.save(
+            target: target.path, project: project,
+            allowReplaceCorrupt: allowReplaceCorrupt)
+        if case .success = result {
+            let previousKey = draftSourceKey
+            noteProjectFile(target)
+            VideoEditorDraft.remove(for: draftSourceKey)
+            if previousKey != draftSourceKey {
+                VideoEditorDraft.remove(for: previousKey)
+            }
+            pendingDraftNotice = false
         }
+        return result
+    }
+
+    @discardableResult
+    func restoreProjectBackup(target: URL, entryID: String, confirm: Bool = true)
+        -> Result<VideoProjectSaveService.RestoreResult, VideoProjectSaveCore.SaveError> {
+        let targetURL = target.standardizedFileURL
+        let result = VideoProjectSaveService.restore(
+            target: targetURL.path, entryID: entryID, confirm: confirm)
+        if case .success(let restored) = result {
+            let previousKey = draftSourceKey
+            loadProjectSnapshot(restored.project)
+            noteProjectFile(targetURL)
+            VideoEditorDraft.remove(for: draftSourceKey)
+            if previousKey != draftSourceKey {
+                VideoEditorDraft.remove(for: previousKey)
+            }
+            pendingDraftNotice = false
+        }
+        return result
     }
 
     func loadProject(from url: URL) {

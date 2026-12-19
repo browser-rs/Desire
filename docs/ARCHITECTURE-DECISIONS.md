@@ -51,6 +51,8 @@
   `DPPSelectorHealthCore/Store` 存本机 `StorageRoot/dpp/selector-health.json`（每适配器 ≤10 条、30 天、≤256KB，原子写+.bak）；只保存 path/role/selector/state/count/visibleCount/errorCode 与 host/pageState，不存页面文本、输入值、rect、URL query、错误原文；只在预览指纹与已安装适配器完全一致时记录；替换/恢复/删除适配器清空该适配器证据；文件损坏 `corrupt-selector-health` 只告警不阻断预览；旧记录在新指纹下标 stale 不作 fresh。
 - **待跑队列 pending 同源去重/来源上限不改变全局队列语义（2026-12-19 v0.9.41 W-13）**：
   `ResidentQueueDedupeCore` 对仍在 pending 的条目先按 dedupeKey 去重（`duplicate-queued` 优先），再全局 50 上限（`queue-full`），再同 sourceKey pending ≥5（`source-queue-limit`）；取消/出队后重入；`Entry` 可选 sourceKey/dedupeKey 手写 Codable 兼容旧 JSON；`BackgroundAgentRunner` 对 scheduled/event/background 默认生成来源键与 SHA-256 请求键（不含 prompt 明文），interactive 默认无键；桥/UI 不回显 prompt，运行中由租约/幂等键保护而非 pending 去重。
+- **VideoPro `.dtl` 保存走临时文件校验+`.bak`/3 代历史事务，损坏目标默认拒绝（2026-12-19 v0.9.41 V-13）**：
+  `VideoProjectSaveCore/Service` 编码回读→临时文件回读→旧 `.bak` 轮入隐藏 `.<name>.history/`（3 代）→旧目标写 `.bak`→原子替换→替换后回读/失败回滚；目标损坏默认 `target-corrupt` 零写，`allowReplaceCorrupt=true` 才保留旧损坏字节为 `.bak` 并 warning；restore 需 confirm，先存 `pre-restore`，再校验备份/写回/加载打开编辑器；只碰 `.dtl`/`.bak`/历史目录，不改素材；保存成功才清草稿，失败保留草稿。
 - **Web App 窗口用系统原生标题栏，别自绘浏览器式工具条（2026-12-19 用户实测反馈）**：
   `WindowGroup(id: "webapp")` 不要再挂 `.windowStyle(.hiddenTitleBar)` + 自绘
   chrome——系统红绿灯仍占着标题栏那一条，自绘工具条会落在它下面，叠成

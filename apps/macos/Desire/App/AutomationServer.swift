@@ -469,7 +469,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -615,6 +615,8 @@ final class AutomationServer {
         ep("POST", "/video/project/luts/relink/preview", "Read-only scan of a folder for unhealthy project LUT references (v0.9.40 V-12): matches full or hash8-stripped .cube filename, parses candidates, returns matched/ambiguous/missing/invalid", params: ["folder:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"folder\":\"/Volumes/Backup/LUTs\"}'"#)
         ep("POST", "/video/project/luts/relink/apply", "Apply confirmed LUT reference relinks (v0.9.40 V-12): validates every mapping and candidate, imports into managed VideoProLUTs, updates all referencing clips in one undo step; source files untouched", params: ["mappings:[{fromPath:string,newPath:string}]", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"mappings\":[{\"fromPath\":\"/missing/look.cube\",\"newPath\":\"/Backup/look.cube\"}]}'"#)
         ep("POST", "/video/project/luts/clear", "Clear selected unhealthy LUT references from clips (v0.9.40 V-12; requires confirm=true); only clears lutPath and resets intensity, preserves other grade fields, one undo, never deletes files", params: ["paths:[string]", "confirm:true", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"paths\":[\"/missing/look.cube\"],\"confirm\":true}'"#)
+        ep("POST", "/video/project/backups", "List .bak and latest 3 project save history entries for a .dtl target (v0.9.41 V-13; valid/invalid marked; read-only, no project content)", params: ["target:string"], example: #"-d '{"target":"/tmp/project.dtl"}'"#)
+        ep("POST", "/video/project/backups/restore", "Restore .bak or a history generation for a .dtl target (v0.9.41 V-13; requires confirm=true, saves pre-restore entry, reloads matching open editor, clears draft)", params: ["target:string", "entryID:string (bak|<history id>)", "confirm:true"], example: #"-d '{"target":"/tmp/project.dtl","entryID":"bak","confirm":true}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export + v0.9.32 previewLifecycle ticket counters)", example: "…/video/state")
         ep("POST", "/video/preview/hold", "DEBUG automation gate for preview race tests (v0.9.32 V-02): hold next preview build at stage build|naturalSize, then release:true (10s timeout auto-release; not an Agent tool)", params: ["stage?:build|naturalSize", "release?:bool"], example: #"-d '{"stage":"naturalSize","release":false}'"#)
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
@@ -1793,6 +1795,10 @@ case ("GET", "/state"):
                 return try Self.json(await Self.videoProjectLUTsApplyPayload(body))
             case ("POST", "/video/project/luts/clear"):
                 return try Self.json(await Self.videoProjectLUTsClearPayload(body))
+            case ("POST", "/video/project/backups"):
+                return try Self.json(Self.videoProjectBackupsPayload(body))
+            case ("POST", "/video/project/backups/restore"):
+                return try Self.json(Self.videoProjectBackupRestore(body))
             case ("POST", "/video/preview/hold"):
                 #if DEBUG
                 guard let store = VideoEditorStore.active else {
@@ -14132,6 +14138,33 @@ case ("GET", "/state"):
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "status": "changed", "outputWidth": 100,
                     "outputHeight": 74, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videoprojectbackups" {
+            // VideoPro 工程保存历史/恢复（v0.9.41 V-13）：固定备份列表夹具，离屏直拍。
+            let size = NSSize(width: max(580, width ?? 660), height: max(420, height ?? 500))
+            let host = NSHostingView(
+                rootView: AnyView(VideoProjectBackupsFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videoprojectbackups_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "videoprojectpack" {
             // VideoPro 工程收集包夹具（v0.9.38 V-10）：固定 manifest/文件列表离屏直拍。

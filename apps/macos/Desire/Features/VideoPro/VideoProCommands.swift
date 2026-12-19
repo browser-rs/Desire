@@ -525,19 +525,22 @@ enum VideoProCommands {
                     return ["error": "save needs path (.dtl)"]
                 }
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-                store.syncProjectSources()
-                let data = try JSONEncoder().encode(store.project)
-                try data.write(to: url)
-                let previousKey = store.draftSourceKey
-                store.noteProjectFile(url)   // 先换键，再清草稿
-                VideoEditorDraft.remove(for: store.draftSourceKey)
-                if previousKey != store.draftSourceKey {
-                    // 未命名工程另存为文件：旧 untitled 草稿已落盘为正式工程，
-                    // 留着会让下次新开编辑器弹假"未保存修改"。
-                    VideoEditorDraft.remove(for: previousKey)
+                let allowReplaceCorrupt = (body["allowReplaceCorrupt"] as? Bool) ?? false
+                switch store.saveProject(to: url, allowReplaceCorrupt: allowReplaceCorrupt) {
+                case .success(let receipt):
+                    var out: [String: Any] = [
+                        "ok": true, "path": url.path,
+                        "bytes": receipt.bytes, "sha256": receipt.sha256,
+                        "warnings": receipt.warnings,
+                    ]
+                    if let backup = receipt.backupPath { out["backup"] = backup }
+                    if let history = receipt.historyID { out["history"] = history }
+                    return out
+                case .failure(let error):
+                    return ["ok": false, "code": error.rawValue,
+                            "error": "Error: \(error.rawValue)",
+                            "message": VideoProjectSaveService.message(for: error)]
                 }
-                store.pendingDraftNotice = false
-                return ["ok": true, "path": url.path]
             case "relink":
                 guard let from = body["from"] as? String, !from.isEmpty,
                       let to = body["to"] as? String, !to.isEmpty else {

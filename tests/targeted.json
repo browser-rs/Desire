@@ -4035,6 +4035,18 @@
           "timeout": 240
         }
       ]
+    },
+    "video-project-save-history": {
+      "what": "VideoPro 工程保存校验与备份历史（v0.9.41 V-13）：临时写+回读、.bak 与 3 代历史轮换、损坏目标保护/allowReplaceCorrupt、恢复 pre-restore/加载编辑器、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-project-save-history-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

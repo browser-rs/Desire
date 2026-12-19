@@ -33,6 +33,7 @@ struct MultiTrackEditorView: View {
     @State private var showParity = false
     @State private var showBulkRelink = false
     @State private var showChannelExport = false
+    @State private var showProjectBackups = false
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
@@ -132,6 +133,11 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showFrameSequenceSheet) {
             FrameSequenceSheet(store: store)
+        }
+        .sheet(isPresented: $showProjectBackups) {
+            if let url = store.projectFileURL {
+                VideoProjectBackupsSheet(targetPath: url.path)
+            }
         }
         .sheet(item: $renamingMarker) { marker in
             VStack(alignment: .leading, spacing: 12) {
@@ -250,6 +256,9 @@ struct MultiTrackEditorView: View {
                     }
                     sideButton(String(localized: "Save Project…"), icon: "square.and.arrow.down") {
                         saveProject()
+                    }
+                    sideButton(String(localized: "Project Backups…"), icon: "clock.arrow.circlepath") {
+                        openProjectBackups()
                     }
                     sideButton(String(localized: "Export Project Pack…"), icon: "shippingbox") {
                         exportProjectPack()
@@ -1455,7 +1464,41 @@ struct MultiTrackEditorView: View {
         panel.nameFieldStringValue = "\(store.project.title).dtl"
         if let type = UTType(filenameExtension: "dtl") { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        store.saveProject(to: url)
+        presentSaveResult(store.saveProject(to: url), target: url, allowReplaceCorrupt: false)
+    }
+
+    private func presentSaveResult(_ result: Result<VideoProjectSaveCore.Receipt, VideoProjectSaveCore.SaveError>,
+                                  target: URL, allowReplaceCorrupt: Bool) {
+        switch result {
+        case .success:
+            return
+        case .failure(.targetCorrupt) where !allowReplaceCorrupt:
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Replace corrupted project?")
+            alert.informativeText = String(localized: "The existing project file is corrupted. Replacing keeps the old bytes as a .bak backup first.")
+            alert.addButton(withTitle: String(localized: "Replace Corrupted Project"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            if alert.runModal() == .alertFirstButtonReturn {
+                presentSaveResult(store.saveProject(to: target, allowReplaceCorrupt: true),
+                                  target: target, allowReplaceCorrupt: true)
+            }
+        case .failure(let error):
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Could not save project")
+            alert.informativeText = "\(error.rawValue): \(VideoProjectSaveService.message(for: error))"
+            alert.runModal()
+        }
+    }
+
+    private func openProjectBackups() {
+        guard store.projectFileURL != nil else {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Save the project first")
+            alert.informativeText = String(localized: "Project backups are available after the project has been saved to a .dtl file.")
+            alert.runModal()
+            return
+        }
+        showProjectBackups = true
     }
 
     private func openProject() {

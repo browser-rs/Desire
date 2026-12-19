@@ -202231,6 +202231,673 @@
           }
         }
       }
+    },
+    "Backup restored.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup restored."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已還原備份。"
+          }
+        }
+      }
+    },
+    "Backups are local copies of the .dtl project file. Media files are never modified.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backups are local copies of the .dtl project file. Media files are never modified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份是 .dtl 工程文件的本机副本，媒体文件绝不会被修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份是 .dtl 專案檔案的本機副本，媒體檔案絕不會被修改。"
+          }
+        }
+      }
+    },
+    "Before Restore": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before Restore"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原前"
+          }
+        }
+      }
+    },
+    "Could not encode the project.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not encode the project."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法编码工程。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法編碼專案。"
+          }
+        }
+      }
+    },
+    "Could not restore the project backup.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not restore the project backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复工程备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法還原專案備份。"
+          }
+        }
+      }
+    },
+    "Could not save project": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save project"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存工程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存專案"
+          }
+        }
+      }
+    },
+    "Could not write the project file.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the project file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入工程文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入專案檔案。"
+          }
+        }
+      }
+    },
+    "History keeps the previous .bak and the latest 3 generations.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History keeps the previous .bak and the latest 3 generations."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史保留上一版 .bak 和最近 3 代版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歷史保留上一版 .bak 與最近 3 代版本。"
+          }
+        }
+      }
+    },
+    "Invalid project backup input.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid project backup input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的工程备份输入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效的專案備份輸入。"
+          }
+        }
+      }
+    },
+    "No project backups yet.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No project backups yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无工程备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無專案備份。"
+          }
+        }
+      }
+    },
+    "Previous Save (.bak)": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Save (.bak)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一版保存（.bak）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一版儲存（.bak）"
+          }
+        }
+      }
+    },
+    "Project Backups": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project Backups"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程备份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案備份"
+          }
+        }
+      }
+    },
+    "Project Backups…": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project Backups…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程备份…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案備份…"
+          }
+        }
+      }
+    },
+    "Project backups are available after the project has been saved to a .dtl file.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project backups are available after the project has been saved to a .dtl file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程保存为 .dtl 文件后才可使用工程备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案儲存為 .dtl 檔案後才可使用專案備份。"
+          }
+        }
+      }
+    },
+    "Project files must use the .dtl extension.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project files must use the .dtl extension."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程文件必须使用 .dtl 扩展名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案檔案必須使用 .dtl 副檔名。"
+          }
+        }
+      }
+    },
+    "Project verification failed after writing.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project verification failed after writing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入后工程验证失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "寫入後專案驗證失敗。"
+          }
+        }
+      }
+    },
+    "Replace Corrupted Project": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace Corrupted Project"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换损坏的工程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取代損壞的專案"
+          }
+        }
+      }
+    },
+    "Replace corrupted project?": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace corrupted project?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换损坏的工程？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取代損壞的專案？"
+          }
+        }
+      }
+    },
+    "Restore Backup": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复备份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原備份"
+          }
+        }
+      }
+    },
+    "Restore project backup?": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore project backup?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复工程备份？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原專案備份？"
+          }
+        }
+      }
+    },
+    "Save the project first": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the project first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先保存工程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先儲存專案"
+          }
+        }
+      }
+    },
+    "Saved Generation": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Generation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存版本"
+          }
+        }
+      }
+    },
+    "The existing project file is corrupted. Replacing keeps the old bytes as a .bak backup first.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The existing project file is corrupted. Replacing keeps the old bytes as a .bak backup first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现有工程文件已损坏。替换前会先将旧字节保留为 .bak 备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現有專案檔案已損壞。取代前會先將舊位元組保留為 .bak 備份。"
+          }
+        }
+      }
+    },
+    "The project backup is invalid or corrupted.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project backup is invalid or corrupted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程备份无效或已损坏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案備份無效或已損壞。"
+          }
+        }
+      }
+    },
+    "The project backup was not found.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project backup was not found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到工程备份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到專案備份。"
+          }
+        }
+      }
+    },
+    "The project is larger than the 64 MB limit.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project is larger than the 64 MB limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程超过 64 MB 上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案超過 64 MB 上限。"
+          }
+        }
+      }
+    },
+    "The project path is invalid or not writable.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project path is invalid or not writable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程路径无效或不可写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案路徑無效或不可寫入。"
+          }
+        }
+      }
+    },
+    "The target project file is corrupted. Confirm replacement to keep a copy.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The target project file is corrupted. Confirm replacement to keep a copy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标工程文件已损坏，请确认替换以保留副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標專案檔案已損壞，請確認取代以保留副本。"
+          }
+        }
+      }
+    },
+    "This replaces the current project file. The current version is saved as a pre-restore history entry first. Media files are never modified.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This replaces the current project file. The current version is saved as a pre-restore history entry first. Media files are never modified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会替换当前工程文件。当前版本会先保存为恢复前历史条目。媒体文件绝不会被修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這會取代目前專案檔案。目前版本會先儲存為還原前歷史項目。媒體檔案絕不會被修改。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

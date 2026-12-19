@@ -20,6 +20,7 @@ struct AgentCapabilitiesView: View {
     @State private var showApprovalClearConfirm = false
     @State private var historyDeniedOnly = false
     @State private var showHistoryClearConfirm = false
+    @State private var showApprovalAudit = false
     /// 工具开关（v0.9.21 ②-1）：「已禁用」筛选片；待确认的关闭（askUser / useTools）。
     @State private var showDisabledOnly = false
     @State private var pendingDisable: String?
@@ -89,6 +90,9 @@ struct AgentCapabilitiesView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $showSitePolicy) {
             ToolSitePolicySheet(toolName: sitePolicyToolName)
+        }
+        .sheet(isPresented: $showApprovalAudit) {
+            ApprovalHistoryAuditSheet()
         }
     }
 
@@ -653,6 +657,13 @@ struct AgentCapabilitiesView: View {
                         .toggleStyle(.checkbox)
                         .font(.system(size: 10.5))
                     Spacer()
+                    Button(String(localized: "Export Audit Pack…")) {
+                        showApprovalAudit = true
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tint)
+                    .accessibilityIdentifier("agent.approval.audit.open")
                     Button(String(localized: "Clear")) { showHistoryClearConfirm = true }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))

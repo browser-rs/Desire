@@ -37,6 +37,7 @@ struct PluginPanel: View {
         case install(PendingInstall)
         case permissions(Plugin)
         case editor(Plugin)
+        case history(Plugin)
         case catalog
 
         var id: String {
@@ -44,6 +45,7 @@ struct PluginPanel: View {
             case .install(let pending): "install-\(pending.id.uuidString)"
             case .permissions(let plugin): "permissions-\(plugin.id.uuidString)"
             case .editor(let plugin): "editor-\(plugin.id.uuidString)"
+            case .history(let plugin): "history-\(plugin.id.uuidString)"
             case .catalog: "catalog"
             }
         }
@@ -91,6 +93,8 @@ struct PluginPanel: View {
                                       onClose: { activeSheet = nil })
             case .editor(let plugin):
                 PluginEditor(plugin: plugin, store: store)
+            case .history(let plugin):
+                PluginHistorySheet(plugin: plugin, store: store)
             case .catalog:
                 PluginCatalogSheet(catalog: catalog, store: store)
             }
@@ -292,6 +296,17 @@ struct PluginPanel: View {
             }
 
             Button {
+                activeSheet = .history(plugin)
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "History"))
+            .accessibilityLabel(String(localized: "History"))
+            .accessibilityIdentifier("plugin.history.open.\(plugin.id.uuidString)")
+
+            Button {
                 activeSheet = .editor(plugin)
             } label: {
                 Image(systemName: "pencil")
@@ -355,6 +370,7 @@ private struct PluginEditor: View {
     @ObservedObject var store: PluginStore
     @State private var urlPatternsText: String
     @State private var excludePatternsText: String
+    @State private var errorText: String?
     @Environment(\.dismiss) private var dismiss
 
     init(plugin: Plugin, store: PluginStore) {
@@ -381,10 +397,28 @@ private struct PluginEditor: View {
                         .components(separatedBy: "\n")
                         .map { $0.trimmingCharacters(in: .whitespaces) }
                         .filter { !$0.isEmpty }
+                    if let current = store.plugins.first(where: { $0.id == editablePlugin.id }) {
+                        // v0.9.43 B-14：手动保存覆盖前先捕获当前版本；失败不关闭
+                        // 编辑器、不调用 store.update。
+                        if case .failure(let failure) = PluginHistoryService.shared.capture(
+                            plugin: current, reason: .edit) {
+                            errorText = "Error: \(failure.rawValue)"
+                            return
+                        }
+                    }
+                    errorText = nil
                     store.update(editablePlugin)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+            }
+
+            if let errorText {
+                Text(errorText)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("plugin.history.save.error")
             }
 
             HStack(spacing: 8) {

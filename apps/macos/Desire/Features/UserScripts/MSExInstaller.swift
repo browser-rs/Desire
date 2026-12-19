@@ -13,6 +13,13 @@ import os
 enum MSExInstaller {
     struct InstallResult {
         let plugin: Plugin
+        /// 更新前捕获的旧版本历史条目（新装为 nil）。
+        let historyEntryID: String?
+
+        init(plugin: Plugin, historyEntryID: String? = nil) {
+            self.plugin = plugin
+            self.historyEntryID = historyEntryID
+        }
     }
 
     /// 安装来源与完整性上下文（v0.9.7 件 ①-2）。`trustConfirmed` = 用户已在
@@ -362,6 +369,7 @@ enum MSExInstaller {
         // 同名重装 = 更新（替换旧条目；沿用旧 id —— storage 按 id
         // 命名空间，换 id 会孤儿化已存数据）。
         var resultPlugin = plugin
+        var historyEntryID: String?
         if let existing = store.plugins.first(where: { $0.name == resolvedName }) {
             // 包内容变了、又没有有效签名、用户也没在确认页勾选信任 → 拒绝更新。
             // 旧条目没有哈希（本版之前装的）不在此列，避免升级即锁死。
@@ -370,7 +378,15 @@ enum MSExInstaller {
                !source.signatureVerified, !source.trustConfirmed {
                 throw MSExError.updateRequiresConfirmation
             }
-            // 包资源目录随 uuid 复用——importPackage 先清旧再拷（= 更新）。
+            // v0.9.43 B-14：覆盖资源/插件前先捕获旧版本；失败中止覆盖，旧
+            // 插件与旧资源目录保持原样。
+            switch PluginHistoryService.shared.capture(plugin: existing, reason: .update) {
+            case .success(let entryID):
+                historyEntryID = entryID
+            case .failure:
+                throw MSExError.historyWriteFailed
+            }
+            // 包资源目录随 uuid 复用——importPackage 校验大小后临时目录原子替换。
             let resourcesPath = try? PluginResources.importPackage(
                 from: extractDir, pluginID: existing.id)
             let mergedIconPNG: Data? = iconPNG ?? existing.iconPNG
@@ -421,7 +437,7 @@ enum MSExInstaller {
         // **返回实际入库的插件**（更新分支 id = 旧条目）——此前返回新构造
         // 对象，同名重装时桥/调用方拿到的是从未入库的 id（实测 E2E 探针
         // 全打空）。
-        return InstallResult(plugin: resultPlugin)
+        return InstallResult(plugin: resultPlugin, historyEntryID: historyEntryID)
     }
 
     // MARK: - manifest i18n（__MSG_key__）
@@ -634,7 +650,16 @@ enum MSExInstaller {
             sourceKind: source.kind,
             sourceURL: sourceURL ?? source.url)
         var result = base
+        var historyEntryID: String?
         if let existing = store.plugins.first(where: { $0.name == pkg.name }) {
+            // v0.9.43 B-14：Safari 扩展包更新同一捕获点；失败抛
+            // history-write-failed，旧插件/资源不变。
+            switch PluginHistoryService.shared.capture(plugin: existing, reason: .update) {
+            case .success(let entryID):
+                historyEntryID = entryID
+            case .failure:
+                throw MSExError.historyWriteFailed
+            }
             let resourcesPath = try? PluginResources.importPackage(
                 from: dir, pluginID: existing.id)
             let mergedIconPNG: Data? = iconPNG ?? existing.iconPNG
@@ -673,7 +698,7 @@ enum MSExInstaller {
             result = fresh
         }
         Log.userScripts.info("safari package installed: \(pkg.name, privacy: .public)")
-        return InstallResult(plugin: result)
+        return InstallResult(plugin: result, historyEntryID: historyEntryID)
     }
 
     enum MSExError: LocalizedError {
@@ -685,6 +710,7 @@ enum MSExInstaller {
         case updateRequiresConfirmation
         case unsignedCatalogEntry
         case badCatalogSignature
+        case historyWriteFailed
 
         var errorDescription: String? {
             switch self {
@@ -700,6 +726,8 @@ enum MSExInstaller {
                 "Catalog downloads must be signed (sha256 + signature + public key)."
             case .badCatalogSignature:
                 "Package signature is invalid — the download may have been tampered with."
+            case .historyWriteFailed:
+                "\(String(localized: "Couldn't save the previous extension version before updating. The installed extension and its resources are unchanged.")) (history-write-failed)"
             }
         }
     }

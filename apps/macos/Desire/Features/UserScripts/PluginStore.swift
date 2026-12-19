@@ -150,6 +150,9 @@ class PluginStore: ObservableObject {
         PluginResources.discard(plugin.resourcesPath)
         // DNR 规则集（动态/静态/会话）一并清理。
         PluginDNRStore.shared.removeAll(pluginID: plugin.id)
+        // v0.9.43 B-14：历史随插件清理，避免不可达快照复活已卸载扩展；
+        // 清理失败只记日志，不影响删除语义。
+        PluginHistoryService.shared.removeAll(for: plugin.id)
     }
 
     /// 工具栏固定切换（0.2.17 Chrome 式扩展面板）。

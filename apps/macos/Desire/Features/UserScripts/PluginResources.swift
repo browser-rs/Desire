@@ -29,19 +29,46 @@ enum PluginResources {
     }
 
     /// 包目录拷进资源区，返回目录名（即 `Plugin.resourcesPath`，持久化在
-    /// Plugin 上）。同名重装沿用同一 uuid——先清旧目录再拷（= 更新语义）。
+    /// Plugin 上）。同名重装沿用同一 uuid——先校验大小再临时目录拷贝 + 原子
+    /// 替换/回滚（= 更新语义）；失败时旧资源目录保持原样（v0.9.43 B-14）。
     static func importPackage(from sourceDir: URL, pluginID: UUID) throws -> String {
         let fm = FileManager.default
         try fm.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
         let target = baseDirectory.appendingPathComponent(pluginID.uuidString, isDirectory: true)
-        if fm.fileExists(atPath: target.path) {
-            try fm.removeItem(at: target)
-        }
         let bytes = try directorySize(sourceDir)
         guard bytes <= sizeCapBytes else {
             throw ResourcesError.tooLarge(bytes)
         }
-        try fm.copyItem(at: sourceDir, to: target)
+        let temp = baseDirectory.appendingPathComponent(
+            ".import-\(UUID().uuidString)", isDirectory: true)
+        let backup = baseDirectory.appendingPathComponent(
+            ".backup-\(UUID().uuidString)", isDirectory: true)
+        let hadOld = fm.fileExists(atPath: target.path)
+        do {
+            try fm.copyItem(at: sourceDir, to: temp)
+            if hadOld {
+                try fm.moveItem(at: target, to: backup)
+            }
+            do {
+                try fm.moveItem(at: temp, to: target)
+            } catch {
+                if hadOld, fm.fileExists(atPath: backup.path),
+                   !fm.fileExists(atPath: target.path) {
+                    try? fm.moveItem(at: backup, to: target)
+                }
+                throw error
+            }
+            if hadOld {
+                try? fm.removeItem(at: backup)
+            }
+        } catch {
+            try? fm.removeItem(at: temp)
+            if hadOld, fm.fileExists(atPath: backup.path),
+               !fm.fileExists(atPath: target.path) {
+                try? fm.moveItem(at: backup, to: target)
+            }
+            throw error
+        }
         // i18n 表缓存随重装失效（同目录名复用）。
         PluginI18N.invalidate(resourcesPath: pluginID.uuidString)
         return pluginID.uuidString

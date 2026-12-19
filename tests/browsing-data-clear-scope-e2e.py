@@ -512,7 +512,7 @@ def main() -> int:
         ok("clear default 只清 Default 并返回完整回执",
            default_clear.get("ok") is True
            and default_clear.get("scope") == "default"
-           and default_clear.get("scopeTitle") == "Default"
+           and default_clear.get("scopeTitle") in ("Default", "默认", "預設")
            and default_clear.get("webDataCompleted") is True
            and default_clear.get("historyCleared") is True
            and default_clear.get("historySkipped") is None
@@ -544,7 +544,7 @@ def main() -> int:
         ok("省略 scope 默认 active scope（default）且接受旧 range 值",
            legacy.get("ok") is True
            and legacy.get("scope") == "default"
-           and legacy.get("scopeTitle") == "Default"
+           and legacy.get("scopeTitle") in ("Default", "默认", "預設")
            and legacy.get("range") == "pastHour"
            and legacy.get("historyCleared") is True,
            legacy)

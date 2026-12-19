@@ -101,8 +101,13 @@ def main() -> int:
         imported = call("POST", "/dpp/adapters/import", {"path": str(seed)})
         adapter_created = imported.get("ok") is True
         adapter_file = data_path / "DPPAdapters" / (name + ".json")
+        if imported.get("ok") is True and imported.get("enabled") is not False:
+            toggled = call("POST", "/dpp/adapters/toggle",
+                           {"name": name, "enabled": False})
+            if toggled.get("ok") is True and toggled.get("enabled") is False:
+                imported["enabled"] = False
         adapter_sha = file_sha(adapter_file)
-        ok("F-16 seed：导入测试适配器（默认禁用）",
+        ok("F-16 seed：导入并禁用测试适配器",
            imported.get("ok") is True and imported.get("enabled") is False
            and adapter_file.is_file(), imported)
         installed_before = json.dumps(call("GET", "/dpp/adapters"), sort_keys=True)

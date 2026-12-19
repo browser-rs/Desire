@@ -66,6 +66,12 @@ def clip_by_id(st, clip_id):
     return next((c for c in (st.get("clips") or []) if c.get("id") == clip_id), None)
 
 
+def same_clip(a, b):
+    """Compare clip editing state; `selected` is transient UI selection, not edit state."""
+    strip = lambda c: {k: v for k, v in (c or {}).items() if k != "selected"}
+    return a is not None and b is not None and strip(a) == strip(b)
+
+
 def make_video(path, color, duration=4.0, with_audio=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
@@ -227,9 +233,10 @@ def main():
         image.write_bytes(png_bytes(64, 36, (20, 190, 40)))
         corrupt.write_bytes(b"this is not a playable mp4 container")
         notes.write_text("not media", encoding="utf-8")
+        # .cube standard order: red varies fastest, then green, then blue.
         lut.write_text(
             'TITLE "identity"\nLUT_3D_SIZE 2\n'
-            "0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n",
+            "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n",
             encoding="utf-8")
         ok("V-17 fixture: red/blue/extra/av/short/audio/image/corrupt/lut created",
            all([made_red, made_blue, made_extra, made_av, made_short,
@@ -351,7 +358,7 @@ def main():
            and "reversed" not in preserved and "deflicker" not in preserved,
            preview)
         ok("V-17 preview: read-only (clip and undo unchanged)",
-           clip_by_id(st_after_preview, main_id) == before
+           same_clip(clip_by_id(st_after_preview, main_id), before)
            and st_after_preview.get("canUndo") == before_can_undo
            and len(st_after_preview.get("sources") or [])
            == len(st.get("sources") or []),
@@ -364,7 +371,7 @@ def main():
         ok("V-17 apply without confirm rejected confirm-required zero write",
            refused.get("ok") is False and refused.get("code") == "confirm-required"
            and refused.get("error") == "Error: confirm-required"
-           and clip_by_id(st_refused, main_id) == before
+           and same_clip(clip_by_id(st_refused, main_id), before)
            and st_refused.get("canUndo") == before_can_undo, refused)
 
         # ---- apply with confirm ----
@@ -401,7 +408,7 @@ def main():
            applied_frame_res.get("ok") is True
            and applied_rgb[2] > applied_rgb[0] + 40
            and applied_rgb[2] > applied_rgb[1] + 20,
-           (applied_frame_res, applied_rgb))
+           (applied_rgb, applied_frame_res.get("ok"), applied_frame_res.get("error")))
 
         saved_blue = work / "after-blue.dtl"
         save_blue = vedit({"action": "save", "path": str(saved_blue)})
@@ -428,11 +435,11 @@ def main():
         after_undo = clip_by_id(st_undo, main_id)
         undo_frame_res, undo_rgb = frame_rgb(work / "after-undo.png")
         ok("V-17 undo: one step restores clip edits and red source",
-           undo.get("ok") is True and after_undo == before
+           undo.get("ok") is True and same_clip(after_undo, before)
            and undo_frame_res.get("ok") is True
            and undo_rgb[0] > undo_rgb[2] + 40
            and undo_rgb[0] > undo_rgb[1] + 20,
-           (undo, after_undo == before, undo_rgb))
+           (undo, same_clip(after_undo, before), undo_rgb))
 
         # ---- error / guard surface (all zero-write) ----
         preview_short = call("POST", "/video/project/clips/replace/preview",
@@ -440,19 +447,19 @@ def main():
         ok("V-17 short source: preview source-too-short zero write",
            preview_short.get("ok") is False
            and preview_short.get("code") == "source-too-short"
-           and clip_by_id(state(), main_id) == before, preview_short)
+           and same_clip(clip_by_id(state(), main_id), before), preview_short)
         apply_short = call("POST", "/video/project/clips/replace/apply",
                            {"clip": main_id, "path": str(short), "confirm": True})
         ok("V-17 short source: apply rejected zero write",
            apply_short.get("ok") is False
            and apply_short.get("code") == "source-too-short"
-           and clip_by_id(state(), main_id) == before, apply_short)
+           and same_clip(clip_by_id(state(), main_id), before), apply_short)
 
         same = call("POST", "/video/project/clips/replace/preview",
                     {"clip": main_id, "path": str(work) + "/./" + red.name})
         ok("V-17 same source normalized rejected same-source",
            same.get("ok") is False and same.get("code") == "same-source"
-           and clip_by_id(state(), main_id) == before, same)
+           and same_clip(clip_by_id(state(), main_id), before), same)
 
         missing = call("POST", "/video/project/clips/replace/preview",
                        {"clip": main_id, "path": str(work / "missing.mp4")})
@@ -596,7 +603,7 @@ def main():
            (image_apply, image_clip, image_rgb))
         vedit({"action": "undo"})
         ok("V-17 video→still undo restores red video clip",
-           clip_by_id(state(), main_id) == before)
+           same_clip(clip_by_id(state(), main_id), before))
 
         # ---- final apply + save/load + project pack retain replacement ----
         final_apply = call("POST", "/video/project/clips/replace/apply",
@@ -620,7 +627,9 @@ def main():
            and loaded_clip.get("color") == before.get("color")
            and load_frame_res.get("ok") is True
            and load_rgb[2] > load_rgb[0] + 40,
-           (load_res, loaded_clip, load_rgb))
+           (load_rgb, load_res, {k: (before.get(k), (loaded_clip or {}).get(k))
+            for k in ("speed", "speedRampTo", "keyframes", "mask", "color")
+            if (loaded_clip or {}).get(k) != before.get(k)}))
 
         pack = work / "replaced.dtlpack"
         packed = call("POST", "/video/project/pack", {"output": str(pack)})
@@ -651,7 +660,7 @@ def main():
                .startswith(str(pack / "files") + "/")
                and pack_frame_res.get("ok") is True
                and pack_rgb[2] > pack_rgb[0] + 40,
-               (opened_pack, pack_clip, pack_rgb))
+               (pack_rgb, opened_pack, str(((pack_clip or {}).get("color") or {}).get("lut") or "")))
 
         snap = call("GET", "/panel/snapshot?name=videoclipreplace")
         snap_path = pathlib.Path(snap.get("path") or "")

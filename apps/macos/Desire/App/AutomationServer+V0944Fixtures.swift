@@ -9,6 +9,9 @@ extension AutomationServer {
         if name == "videoexportpresetpack" {
             return await videoExportPresetPackSnapshot(name: name, width: width, height: height)
         }
+        if name == "filterlistcleanup" {
+            return await filterListCleanupSnapshot(name: name, width: width, height: height)
+        }
         let view: AnyView?
         let defaultSize: NSSize
         switch name {

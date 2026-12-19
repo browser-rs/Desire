@@ -793,6 +793,8 @@ SOURCES=(
   tests/v0944_workflow_config_history_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionReplyTemplateCore.swift
   tests/v0944_promotion_reply_templates_harness.swift
+  apps/macos/Desire/Features/ContentBlocking/FilterListCleanupCore.swift
+  tests/v0944_filter_list_cleanup_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

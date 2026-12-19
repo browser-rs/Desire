@@ -4332,6 +4332,15 @@
           "timeout": 300
         }
       ]
+    },
+    "filter-list-cleanup": {
+      "what": "过滤订阅规则清洗预览与安全另存（v0.9.44 B-15）：分类/选项白名单/上限/样本、预览零写、原子另存 .txt 与备份回滚、另存新自定义列表保持原表与历史不变、快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/filter-list-cleanup-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

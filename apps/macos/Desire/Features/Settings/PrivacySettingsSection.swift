@@ -678,6 +678,7 @@ struct FilterListsSection: View {
     @State private var pendingRemove: FilterListStore.ListState?
     @State private var manifestSheet: ManifestSheet?
     @State private var historyList: FilterListStore.ListState?
+    @State private var cleanupList: FilterListStore.ListState?
 
     init(store: FilterListStore,
          previewLists: [FilterListStore.ListState]? = nil) {
@@ -760,6 +761,7 @@ struct FilterListsSection: View {
                                 .accessibilityLabel(Text(list.name))
                                 if previewLists == nil {
                                     historyButton(list)
+                                    cleanupButton(list)
                                 }
                                 Button {
                                     pendingRemove = list
@@ -783,6 +785,7 @@ struct FilterListsSection: View {
                             HStack(spacing: 8) {
                                 if previewLists == nil {
                                     historyButton(list)
+                                    cleanupButton(list)
                                 }
                                 Toggle("", isOn: Binding(
                                     get: { list.isEnabled },
@@ -822,6 +825,9 @@ struct FilterListsSection: View {
         }
         .sheet(item: $historyList) { list in
             FilterListHistorySheet(listID: list.id, listName: list.name)
+        }
+        .sheet(item: $cleanupList) { list in
+            FilterListCleanupSheet(source: .list(id: list.id))
         }
         .sheet(item: $manifestSheet) { sheet in
             switch sheet {
@@ -882,6 +888,22 @@ struct FilterListsSection: View {
         .buttonStyle(.plain)
         .help(String(localized: "Filter List History"))
         .accessibilityIdentifier("filters.history.\(list.id)")
+    }
+
+    @ViewBuilder
+    private func cleanupButton(_ list: FilterListStore.ListState) -> some View {
+        Button {
+            cleanupList = list
+        } label: {
+            Image(systemName: "wand.and.stars")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 22)
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "Clean Up Rules…"))
+        .accessibilityLabel(Text(String(localized: "Clean Up Rules…")))
+        .accessibilityIdentifier("filters.cleanup.\(list.id)")
     }
 
     private func importLocalFile() {

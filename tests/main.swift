@@ -45225,6 +45225,7 @@ testV0944VideoExportPresetPack()
 testV0944ImageBatchEXIFRetry()
 testV0944WorkflowConfigHistory()
 testV0944PromotionReplyTemplates()
+testV0944FilterListCleanup()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

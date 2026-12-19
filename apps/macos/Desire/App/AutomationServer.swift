@@ -471,7 +471,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|imageprojectcompact|officecleanup|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|promotionpostrevisions|pluginhistory|approvalhistoryaudit|dppstudiorepair|taskconfighistory|videoproxycleanup|imagetemplatelibrary|pdfcleanup|officefullcleanup|dppselectorcandidates|skilleffectreport|videoexportpresetpack|imagebatchexifretry|workflowconfighistory|promotionreplytemplates|filterlistcleanup|promotionbusinesspack|pdfpageinsert|videoclipreplace|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|imageprojectcompact|officecleanup|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|promotionpostrevisions|pluginhistory|approvalhistoryaudit|dppstudiorepair|taskconfighistory|videoproxycleanup|imagetemplatelibrary|pdfcleanup|officefullcleanup|dppselectorcandidates|skilleffectreport|videoexportpresetpack|imagebatchexifretry|workflowconfighistory|promotionreplytemplates|filterlistcleanup|promotionbusinesspack|pdfpageinsert|videoclipreplace|browsingdataclear|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1298,7 +1298,7 @@ final class AutomationServer {
         ep("POST", "/page/edits/redo", "Redo (or re-apply after navigation) the most recent page edit batches", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
         ep("POST", "/page/edits/clear", "Clear the page edit ledger and both journals for a tab", params: ["index?:int"], example: "-d '{\"index\":0}'")
         ep("POST", "/privacy/clear-site", "Delete all website data for one host (cookies, storage, cache; subdomains included)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
-        ep("POST", "/privacy/clear", "Clear browsing data in a time range (range: pastHour|pastDay|pastWeek|allTime); each type defaults to true", params: ["range?:string", "cookies?:bool", "cache?:bool", "storage?:bool", "history?:bool"], example: #"-d '{"range":"pastDay","history":true}'"#)
+        ep("POST", "/privacy/clear", "Clear browsing data in a time range (range: pastHour|pastDay|pastWeek|allTime alias lastHour|today|lastWeek|allTime; each type defaults to true) scoped to optional default|profile:<uuid>|container:<uuid>|webapp:<uuid> (v0.9.45 B-16; omitted = active profile/default). Deleted/unknown scopes fail closed without fallback; history only for default/profile (container/WebApp skipped), shared-session warning; returns additive scope/scopeTitle/webDataCompleted/historyCleared/historySkipped/warnings", params: ["range?:string", "cookies?:bool", "cache?:bool", "storage?:bool", "history?:bool", "scope?:default|profile:<uuid>|container:<uuid>|webapp:<uuid>"], example: #"-d '{"scope":"profile:<uuid>","range":"allTime","history":true}'"#)
         ep("POST", "/settings/https-only", "Toggle strict HTTPS-only mode (failed upgrades no longer fall back to HTTP); applies to new webviews", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/privacy/site-data", "Website data records with their data types", example: "…/privacy/site-data")
         ep("GET", "/privacy/cookie-policy", "Cookie policy + third-party cookie rule status (v0.9.7)", example: "…/privacy/cookie-policy")
@@ -6300,35 +6300,7 @@ case ("GET", "/state"):
                 let removed = await SiteDataManager.removeAll(forHost: host)
                 return try Self.json(["ok": true, "host": host, "removed": removed])
             case ("POST", "/privacy/clear"):
-                let range = Self.string(body, "range").flatMap(PermissionMatrix.ClearRange.init(rawValue:)) ?? .allTime
-                let since = range.since() ?? Date.distantPast
-                var types = Set<String>()
-                if body["cookies"] as? Bool ?? true { types.insert(WKWebsiteDataTypeCookies) }
-                if body["cache"] as? Bool ?? true {
-                    types.insert(WKWebsiteDataTypeDiskCache)
-                    types.insert(WKWebsiteDataTypeMemoryCache)
-                }
-                if body["storage"] as? Bool ?? true {
-                    types.insert(WKWebsiteDataTypeLocalStorage)
-                    types.insert(WKWebsiteDataTypeSessionStorage)
-                    types.insert(WKWebsiteDataTypeIndexedDBDatabases)
-                    types.insert(WKWebsiteDataTypeWebSQLDatabases)
-                }
-                if !types.isEmpty {
-                    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: since) {
-                            continuation.resume()
-                        }
-                    }
-                }
-                var historyRemoved = 0
-                if body["history"] as? Bool ?? true, let history = AppState.live?.historyStore {
-                    let before = history.entries.count
-                    if let since = range.since() { history.removeAll(after: since) } else { history.clearAll() }
-                    historyRemoved = before - history.entries.count
-                }
-                return try Self.json(["ok": true, "range": range.rawValue,
-                                      "types": types.sorted(), "historyRemoved": historyRemoved])
+                return try Self.json(await Self.privacyClearScoped(body))
             case ("POST", "/settings/https-only"):
                 guard let enabled = body["enabled"] as? Bool else {
                     return try Self.json(["error": "missing enabled"])

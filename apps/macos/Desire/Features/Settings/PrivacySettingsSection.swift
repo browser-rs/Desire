@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
@@ -12,13 +13,6 @@ struct PrivacySettingsStoreSection: View {
     @ObservedObject var videoAdBlocker: VideoAdBlocker
     @ObservedObject private var clearOnQuit = ClearOnQuitStore.shared
 
-    @State private var showClearConfirm = false
-    @State private var clearCookies = true
-    @State private var clearCache = true
-    @State private var clearStorage = true
-    @State private var clearHistory = true
-    /// 清除范围（v0.8.80）：默认全部时间（与旧行为一致）。
-    @State private var clearRange: PermissionMatrix.ClearRange = .allTime
     /// 历史自动保留天数（v0.8.81 批 2；0 = 永久）。
     @AppStorage("historyRetentionDays", store: AppPrefs.defaults) private var historyRetentionDays = 0
     /// 首次进入隐私分区的一句引导（v0.8.83）。
@@ -254,82 +248,7 @@ struct PrivacySettingsStoreSection: View {
 
             // MARK: - Clear Data
 
-            SettingsSection(
-                title: "Clear Browsing Data",
-                subtitle: "Pick what to remove. This action cannot be undone.",
-                icon: "trash"
-            ) {
-                VStack(spacing: 0) {
-                    // 时间范围（v0.8.80）：过去 1 小时 / 24 小时 / 7 天 / 全部。
-                    HStack(spacing: 8) {
-                        Image(systemName: "clock")
-                            .foregroundStyle(.secondary)
-                        Text("Time Range")
-                        Spacer()
-                        Picker("", selection: $clearRange) {
-                            Text("Past Hour").tag(PermissionMatrix.ClearRange.pastHour)
-                            Text("Past 24 Hours").tag(PermissionMatrix.ClearRange.pastDay)
-                            Text("Past 7 Days").tag(PermissionMatrix.ClearRange.pastWeek)
-                            Text("All Time").tag(PermissionMatrix.ClearRange.allTime)
-                        }
-                        .labelsHidden()
-                        .frame(width: 150)
-                    }
-                    SettingsRowDivider()
-
-                    SettingsToggleRow(
-                        "Cookies",
-                        subtitle: "Sign-out state for every site.",
-                        systemImage: "tray.full",
-                        isOn: $clearCookies
-                    )
-                    SettingsRowDivider()
-
-                    SettingsToggleRow(
-                        "Cache",
-                        subtitle: "Speed up repeat visits.",
-                        systemImage: "bolt.slash",
-                        isOn: $clearCache
-                    )
-                    SettingsRowDivider()
-
-                    SettingsToggleRow(
-                        "Local Storage",
-                        subtitle: "LocalStorage, SessionStorage, IndexedDB, WebSQL.",
-                        systemImage: "internaldrive",
-                        isOn: $clearStorage
-                    )
-                    SettingsRowDivider()
-
-                    SettingsToggleRow(
-                        "Browsing History",
-                        subtitle: "All entries in the history list.",
-                        systemImage: "clock.arrow.circlepath",
-                        isOn: $clearHistory
-                    )
-                    SettingsRowDivider()
-
-                    HStack {
-                        Spacer()
-                        Button {
-                            showClearConfirm = true
-                        } label: {
-                            Text("Clear Now")
-                                .font(.system(size: 12, weight: .medium))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 6)
-                                .background(
-                                    Capsule().fill(Color.red.opacity(0.14))
-                                )
-                                .foregroundStyle(.red)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!(clearCookies || clearCache || clearStorage || clearHistory))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                }
-            }
+            ClearBrowsingDataSection(historyStore: historyStore)
 
             // 退出时自动清除（v0.9.22 ①-2）：退出前执行；被强杀/超时则下次启动补清。
             SettingsSection(
@@ -351,12 +270,6 @@ struct PrivacySettingsStoreSection: View {
                     }
                 }
             }
-        }
-        .alert("Clear Browsing Data", isPresented: $showClearConfirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Clear", role: .destructive) { clearBrowsingData() }
-        } message: {
-            Text("Selected browsing data will be cleared. This action cannot be undone.")
         }
         .sheet(isPresented: $showPrivacyScope) {
             PrivacyScopeSheet()
@@ -383,29 +296,329 @@ struct PrivacySettingsStoreSection: View {
         }
     }
 
-    private func clearBrowsingData() {
-        var types = Set<String>()
-        if clearCookies { types.insert(WKWebsiteDataTypeCookies) }
-        if clearCache {
-            types.insert(WKWebsiteDataTypeDiskCache)
-            types.insert(WKWebsiteDataTypeMemoryCache)
+}
+
+// MARK: - Clear Browsing Data (v0.9.45 B-16)
+
+private extension Notification.Name {
+    static let browsingDataCleared = Notification.Name("desire.browsingDataCleared")
+}
+
+/// Settings → Privacy → Clear Browsing Data：按目标作用域（Default / Profile /
+/// Container / Web App）解析 WebKit store，历史只跟随 Default/Profile 清除；
+/// 容器/WebApp 明确跳过，共享会话与超时均如实提示，不静默回落 Default。
+private struct ClearBrowsingDataSection: View {
+    @ObservedObject var historyStore: HistoryStore
+    @ObservedObject private var profileStore = ProfileStore.shared
+    @ObservedObject private var containerStore = ContainerStore.shared
+    @ObservedObject private var webAppStore = WebAppStore.shared
+    @ObservedObject private var service = BrowsingDataClearService.shared
+
+    @State private var clearScope: BrowsingDataClearCore.Scope
+    @State private var clearCookies = true
+    @State private var clearCache = true
+    @State private var clearStorage = true
+    @State private var clearHistory = true
+    @State private var clearRange: BrowsingDataClearCore.Range = .allTime
+    @State private var showClearConfirm = false
+    @State private var resultMessage: String?
+    @State private var resultIsWarning = false
+
+    init(historyStore: HistoryStore) {
+        self.historyStore = historyStore
+        let active = ProfileStore.shared.activeProfileID
+        if let active, ProfileStore.shared.profile(for: active) != nil {
+            _clearScope = State(initialValue: .profile(active))
+        } else {
+            _clearScope = State(initialValue: .defaultStore)
         }
-        if clearStorage {
-            types.insert(WKWebsiteDataTypeLocalStorage)
-            types.insert(WKWebsiteDataTypeSessionStorage)
-            types.insert(WKWebsiteDataTypeIndexedDBDatabases)
-            types.insert(WKWebsiteDataTypeWebSQLDatabases)
+    }
+
+    private var availableScopes: [BrowsingDataClearCore.Scope] {
+        var scopes: [BrowsingDataClearCore.Scope] = [.defaultStore]
+        scopes += profileStore.profiles.map { .profile($0.id) }
+        scopes += containerStore.containers.map { .container($0.id) }
+        scopes += webAppStore.apps.map { .webApp($0.id) }
+        return scopes
+    }
+
+    private var scopeTitle: String {
+        BrowsingDataClearService.scopeTitle(for: clearScope)
+    }
+
+    private var scopeIsAvailable: Bool {
+        availableScopes.contains(clearScope)
+    }
+
+    private var isHistoryCapable: Bool {
+        clearScope.isHistoryCapable
+    }
+
+    private var sharesSession: Bool {
+        guard case .webApp(let id) = clearScope else { return false }
+        return webAppStore.app(id: id)?.shareSession == true
+    }
+
+    private var hasSelection: Bool {
+        clearCookies || clearCache || clearStorage || (clearHistory && isHistoryCapable)
+    }
+
+    private var canClear: Bool {
+        scopeIsAvailable && hasSelection && !service.isClearing
+    }
+
+    private var confirmationTitle: String {
+        String(format: String(localized: "Clear %@"), scopeTitle)
+    }
+
+    private var selectedTypeLabels: [String] {
+        var labels: [String] = []
+        if clearCookies { labels.append(String(localized: "Cookies")) }
+        if clearCache { labels.append(String(localized: "Cache")) }
+        if clearStorage { labels.append(String(localized: "Local Storage")) }
+        if clearHistory && isHistoryCapable {
+            labels.append(String(localized: "Browsing History"))
         }
-        let since = clearRange.since() ?? .distantPast
-        if !types.isEmpty {
-            WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: since) { }
+        return labels
+    }
+
+    private var confirmationMessage: String {
+        var lines: [String] = [
+            String(localized: "Selected browsing data will be cleared. This action cannot be undone."),
+        ]
+        let labels = selectedTypeLabels
+        if !labels.isEmpty {
+            lines.append(String(format: String(localized: "Will clear: %@"),
+                                labels.joined(separator: " · ")))
         }
-        if clearHistory {
-            if let since = clearRange.since() {
-                historyStore.removeAll(after: since)
-            } else {
-                historyStore.clearAll()
+        if !isHistoryCapable {
+            lines.append(String(localized: "History is not kept separately for this scope."))
+        } else if !clearHistory {
+            lines.append(String(localized: "Browsing history will not be cleared."))
+        }
+        if sharesSession {
+            lines.append(String(localized: "This Web App shares the Default session; clearing it also removes Default session data."))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    var body: some View {
+        SettingsSection(
+            title: "Clear Browsing Data",
+            subtitle: "Pick what to remove. This action cannot be undone.",
+            icon: "trash"
+        ) {
+            VStack(spacing: 0) {
+                SettingsRow(
+                    String(localized: "Scope"),
+                    subtitle: String(localized: "Which browser store to inspect and clear"),
+                    systemImage: "square.stack.3d.up"
+                ) {
+                    Picker("", selection: $clearScope) {
+                        ForEach(availableScopes, id: \.self) { item in
+                            Text(BrowsingDataClearService.scopeTitle(for: item)).tag(item)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .frame(maxWidth: 240)
+                    .accessibilityIdentifier("privacy.clear.scope")
+                    .accessibilityLabel(Text(String(localized: "Scope")))
+                }
+                SettingsRowDivider()
+
+                if !scopeIsAvailable {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text(String(localized: "Scope is no longer available."))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    SettingsRowDivider()
+                }
+
+                SettingsRow(
+                    String(localized: "Time Range"),
+                    systemImage: "clock"
+                ) {
+                    Picker("", selection: $clearRange) {
+                        Text(String(localized: "Past Hour")).tag(BrowsingDataClearCore.Range.lastHour)
+                        Text(String(localized: "Today")).tag(BrowsingDataClearCore.Range.today)
+                        Text(String(localized: "Past 7 Days")).tag(BrowsingDataClearCore.Range.lastWeek)
+                        Text(String(localized: "All Time")).tag(BrowsingDataClearCore.Range.allTime)
+                    }
+                    .labelsHidden()
+                    .frame(width: 150)
+                }
+                SettingsRowDivider()
+
+                SettingsToggleRow(
+                    String(localized: "Cookies"),
+                    subtitle: String(localized: "Sign-out state for every site."),
+                    systemImage: "tray.full",
+                    isOn: $clearCookies
+                )
+                SettingsRowDivider()
+
+                SettingsToggleRow(
+                    String(localized: "Cache"),
+                    subtitle: String(localized: "Speed up repeat visits."),
+                    systemImage: "bolt.slash",
+                    isOn: $clearCache
+                )
+                SettingsRowDivider()
+
+                SettingsToggleRow(
+                    String(localized: "Local Storage"),
+                    subtitle: String(localized: "LocalStorage, SessionStorage, IndexedDB, WebSQL."),
+                    systemImage: "internaldrive",
+                    isOn: $clearStorage
+                )
+                SettingsRowDivider()
+
+                SettingsRow(
+                    String(localized: "Browsing History"),
+                    subtitle: String(localized: "All entries in the history list."),
+                    systemImage: "clock.arrow.circlepath"
+                ) {
+                    Toggle("", isOn: Binding(
+                        get: { clearHistory && isHistoryCapable },
+                        set: { newValue in
+                            guard isHistoryCapable else { return }
+                            clearHistory = newValue
+                        }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .disabled(!isHistoryCapable)
+                        .accessibilityLabel(Text(String(localized: "Browsing History")))
+                        .accessibilityIdentifier("privacy.clear.history")
+                        .help(isHistoryCapable
+                            ? ""
+                            : String(localized: "History is not kept separately for this scope."))
+                } footer: {
+                    if !isHistoryCapable {
+                        Text(String(localized: "History is not kept separately for this scope."))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("privacy.clear.history.help")
+                    }
+                }
+                SettingsRowDivider()
+
+                if sharesSession {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text(String(localized: "This Web App shares the Default session; clearing it also removes Default session data."))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("privacy.clear.sharedSessionWarning")
+                    SettingsRowDivider()
+                }
+
+                if let resultMessage {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: resultIsWarning
+                            ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(resultIsWarning ? .orange : Color.green)
+                        Text(resultMessage)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("privacy.clear.result")
+                    SettingsRowDivider()
+                }
+
+                HStack(spacing: 10) {
+                    Spacer()
+                    Button {
+                        resultMessage = nil
+                        showClearConfirm = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            if service.isClearing {
+                                ProgressView().controlSize(.small)
+                            }
+                            Text(service.isClearing
+                                ? String(localized: "Clearing…")
+                                : String(localized: "Clear Now"))
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule().fill(Color.red.opacity(0.14))
+                        )
+                        .foregroundStyle(.red)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canClear)
+                    .accessibilityIdentifier("privacy.clear.confirm")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
+        }
+        .alert(confirmationTitle, isPresented: $showClearConfirm) {
+            Button(String(localized: "Cancel"), role: .cancel) {}
+            Button(confirmationTitle, role: .destructive) {
+                Task { await performClear() }
+            }
+            .accessibilityIdentifier("privacy.clear.alert.confirm")
+        } message: {
+            Text(confirmationMessage)
+        }
+    }
+
+    private func performClear() async {
+        let request = BrowsingDataClearCore.Request(
+            scope: clearScope,
+            cookies: clearCookies,
+            cache: clearCache,
+            storage: clearStorage,
+            history: clearHistory && isHistoryCapable,
+            range: clearRange)
+        let outcome = await service.clear(
+            request, activeProfileID: ProfileStore.shared.activeProfileID)
+        switch outcome {
+        case .failure(let error):
+            resultIsWarning = true
+            switch error {
+            case .scopeUnavailable:
+                resultMessage = String(localized: "Scope is no longer available.")
+            case .nothingSelected:
+                resultMessage = String(localized: "Select at least one item to clear.")
+            case .clearBusy:
+                resultMessage = String(localized: "A clear operation is already in progress.")
+            case .invalidScope:
+                resultMessage = String(localized: "Scope is no longer available.")
+            }
+        case .success(let receipt):
+            if !receipt.webDataCompleted {
+                resultIsWarning = true
+                resultMessage = String(localized: "Web data clear timed out; some data may still be removing")
+            } else {
+                resultIsWarning = false
+                resultMessage = String(localized: "Clear complete")
+            }
+            NotificationCenter.default.post(name: .browsingDataCleared, object: nil)
         }
     }
 }
@@ -495,6 +708,9 @@ private struct SiteDataSection: View {
         }
         .onAppear(perform: loadRecords)
         .onChange(of: scope) { _, _ in loadRecords() }
+        .onReceive(NotificationCenter.default.publisher(for: .browsingDataCleared)) { _ in
+            loadRecords()
+        }
     }
 
     private func siteRow(_ record: WKWebsiteDataRecord) -> some View {

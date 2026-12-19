@@ -45229,6 +45229,7 @@ testV0944FilterListCleanup()
 testV0945PromotionBusinessPack()
 testV0945PDFPageInsert()
 testV0945VideoClipReplace()
+testV0945BrowsingDataClear()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

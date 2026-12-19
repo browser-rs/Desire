@@ -6,6 +6,9 @@ import SwiftUI
 extension AutomationServer {
     static func v0945FixtureSnapshot(name: String, width: CGFloat?,
                                      height: CGFloat?) async -> [String: Any]? {
+        if name == "browsingdataclear" {
+            return await browsingDataClearSnapshot(name: name, width: width, height: height)
+        }
         let view: AnyView?
         let defaultSize: NSSize
         switch name {

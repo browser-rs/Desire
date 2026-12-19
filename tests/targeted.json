@@ -4431,6 +4431,18 @@
           "timeout": 300
         }
       ]
+    },
+    "browsing-data-clear-scope": {
+      "what": "清除浏览数据按作用域与失败关闭（v0.9.45 B-16）：default/profile/container/webapp 隔离、缺失/已删 scope fail-closed 不回落、容器/WebApp 历史跳过、共享会话警告、WebKit 超时诚实、AX/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/browsing-data-clear-scope-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

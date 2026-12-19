@@ -21,6 +21,7 @@ struct DocumentViewerView: View {
     @State private var flashNote: String?
     @State private var showParagraphEditor = false
     @State private var showPreflight = false
+    @State private var showMetadata = false
     @State private var showBackupHistory = false
     /// docx 内嵌图片（v0.9.19 ⑦-2）：查看器临时目录 / HTML 基准 URL / 图片数。
     @State private var htmlBaseURL: URL?
@@ -69,6 +70,9 @@ struct DocumentViewerView: View {
         .sheet(isPresented: $showPreflight) {
             OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
         }
+        .sheet(isPresented: $showMetadata) {
+            OfficeMetadataSheet(path: fileURL.path)
+        }
         .sheet(isPresented: $showBackupHistory) {
             OfficeBackupHistorySheet(targetURL: fileURL, onRestored: { load() })
         }
@@ -116,6 +120,13 @@ struct DocumentViewerView: View {
                 .foregroundStyle(.secondary)
                 .help(String(localized: "Compatibility preflight"))
                 .accessibilityIdentifier("office.preflight.open")
+                Button { showMetadata = true } label: {
+                    Image(systemName: "text.badge.checkmark")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Document Properties…"))
+                .accessibilityIdentifier("office.metadata.open")
                 Button { showBackupHistory = true } label: {
                     Image(systemName: "clock.arrow.circlepath")
                 }

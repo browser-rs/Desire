@@ -4059,6 +4059,18 @@
           "timeout": 240
         }
       ]
+    },
+    "office-metadata-sanitize": {
+      "what": "办公文档属性预览与脱敏副本（v0.9.41 O-14）：core/app/custom 解析、桥隐藏自定义值、输出新文件/正文宏保留/属性清理、rels+Content_Types、路径守卫与快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-metadata-sanitize-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

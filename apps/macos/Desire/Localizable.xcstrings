@@ -202278,6 +202278,29 @@
         }
       }
     },
+    "A document metadata part is larger than 256 KB.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A document metadata part is larger than 256 KB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档元数据部件超过 256 KB。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件元資料元件超過 256 KB。"
+          }
+        }
+      }
+    },
     "A layer is missing from the current document.": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202297,6 +202320,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前文件中缺少某個圖層。"
+          }
+        }
+      }
+    },
+    "A metadata part is malformed and cannot be sanitized safely.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A metadata part is malformed and cannot be sanitized safely."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元数据部件格式错误，无法安全脱敏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中繼資料元件格式錯誤，無法安全去識別化。"
           }
         }
       }
@@ -202577,6 +202623,29 @@
         }
       }
     },
+    "Could not sanitize the document.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not sanitize the document."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法脱敏文档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法去識別化文件。"
+          }
+        }
+      }
+    },
     "Could not save project": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202619,6 +202688,167 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法寫入專案檔案。"
+          }
+        }
+      }
+    },
+    "Could not write the sanitized copy.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the sanitized copy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入脱敏副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入去識別化副本。"
+          }
+        }
+      }
+    },
+    "Custom document properties detected (values hidden).": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom document properties detected (values hidden)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到自定义文档属性（值已隐藏）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到自訂文件屬性（值已隱藏）。"
+          }
+        }
+      }
+    },
+    "Custom properties (%lld) — values hidden": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom properties (%lld) — values hidden"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义属性（%lld）— 值已隐藏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自訂屬性（%lld）— 值已隱藏"
+          }
+        }
+      }
+    },
+    "Digital signatures will not verify after sanitizing.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digital signatures will not verify after sanitizing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脱敏后数字签名将无法通过验证。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去識別化後數位簽章將無法通過驗證。"
+          }
+        }
+      }
+    },
+    "Document Properties": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document Properties"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档属性"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件屬性"
+          }
+        }
+      }
+    },
+    "Document Properties…": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document Properties…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档属性…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件屬性…"
+          }
+        }
+      }
+    },
+    "Document metadata only — body, comments, revisions and macros are untouched.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document metadata only — body, comments, revisions and macros are untouched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅处理文档元数据 — 正文、批注、修订和宏均不改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅處理文件元資料 — 本文、註解、修訂與巨集均不變更。"
           }
         }
       }
@@ -202669,6 +202899,29 @@
         }
       }
     },
+    "Invalid document metadata input.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid document metadata input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的文档元数据输入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效的文件元資料輸入。"
+          }
+        }
+      }
+    },
     "Invalid project backup input.": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202692,6 +202945,98 @@
         }
       }
     },
+    "Keep subject": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep subject"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留主题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留主旨"
+          }
+        }
+      }
+    },
+    "Keep title": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep title"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留标题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留標題"
+          }
+        }
+      }
+    },
+    "Legacy or encrypted Office files are not supported.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legacy or encrypted Office files are not supported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持旧版或加密的 Office 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援舊版或加密的 Office 檔案。"
+          }
+        }
+      }
+    },
+    "Macros are preserved (never executed).": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macros are preserved (never executed)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宏会被保留（绝不执行）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "巨集會被保留（絕不執行）。"
+          }
+        }
+      }
+    },
     "Match linked smart-object sources in one folder by name, dimensions and hash. Media files are never modified.": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202711,6 +203056,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "在一個資料夾中依檔名、尺寸與雜湊比對連結的智慧型物件來源。媒體檔案絕不會被修改。"
+          }
+        }
+      }
+    },
+    "More than 64 custom properties; extra names truncated.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than 64 custom properties; extra names truncated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义属性超过 64 个，多余名称已截断。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自訂屬性超過 64 個，多餘名稱已截斷。"
+          }
+        }
+      }
+    },
+    "No document metadata loaded.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No document metadata loaded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未加载文档元数据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未載入文件元資料。"
           }
         }
       }
@@ -202761,6 +203152,29 @@
         }
       }
     },
+    "No personal metadata found": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No personal metadata found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未发现个人元数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未發現個人元資料"
+          }
+        }
+      }
+    },
     "No project backups yet.": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202780,6 +203194,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚無專案備份。"
+          }
+        }
+      }
+    },
+    "Only .docx, .pptx and .xlsx documents are supported.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only .docx, .pptx and .xlsx documents are supported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支持 .docx、.pptx 和 .xlsx 文档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅支援 .docx、.pptx 與 .xlsx 文件。"
+          }
+        }
+      }
+    },
+    "Personal metadata found": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal metadata found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现个人元数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發現個人元資料"
           }
         }
       }
@@ -203037,6 +203497,29 @@
         }
       }
     },
+    "Replace existing file?": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace existing file?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换已有文件？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取代現有檔案？"
+          }
+        }
+      }
+    },
     "Restore Backup": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -203106,6 +203589,52 @@
         }
       }
     },
+    "Sanitized copy verification failed.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sanitized copy verification failed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脱敏副本验证失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去識別化副本驗證失敗。"
+          }
+        }
+      }
+    },
+    "Save Sanitized Copy…": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Sanitized Copy…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存脱敏副本…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存去識別化副本…"
+          }
+        }
+      }
+    },
     "Save the project first": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -203148,6 +203677,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存版本"
+          }
+        }
+      }
+    },
+    "Saved sanitized copy · %lld fields removed · %lld custom properties removed": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved sanitized copy · %lld fields removed · %lld custom properties removed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存脱敏副本 · 已移除 %lld 个字段 · %lld 个自定义属性"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存去識別化副本 · 已移除 %lld 個欄位 · %lld 個自訂屬性"
+          }
+        }
+      }
+    },
+    "Saved sanitized copy · 6 fields removed · 2 custom properties removed": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved sanitized copy · 6 fields removed · 2 custom properties removed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存脱敏副本 · 已移除 6 个字段 · 2 个自定义属性"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存去識別化副本 · 已移除 6 個欄位 · 2 個自訂屬性"
           }
         }
       }
@@ -203198,6 +203773,52 @@
         }
       }
     },
+    "The Office package is invalid or unreadable.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Office package is invalid or unreadable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Office 包无效或无法读取。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Office 套件無效或無法讀取。"
+          }
+        }
+      }
+    },
+    "The document was not found.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The document was not found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到文档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到文件。"
+          }
+        }
+      }
+    },
     "The existing project file is corrupted. Replacing keeps the old bytes as a .bak backup first.": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -203217,6 +203838,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "現有專案檔案已損壞。取代前會先將舊位元組保留為 .bak 備份。"
+          }
+        }
+      }
+    },
+    "The output file already exists. Replace it with the sanitized copy?": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The output file already exists. Replace it with the sanitized copy?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件已存在，是否用脱敏副本替换？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出檔案已存在，是否以去識別化副本取代？"
+          }
+        }
+      }
+    },
+    "The output path is invalid or not allowed.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The output path is invalid or not allowed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出路径无效或不被允许。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出路徑無效或不被允許。"
           }
         }
       }
@@ -203401,6 +204068,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "所選來源檔案無法讀取或已變更。"
+          }
+        }
+      }
+    },
+    "The source file is never modified. Digital signatures will not verify after sanitizing.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source file is never modified. Digital signatures will not verify after sanitizing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源文件绝不会被修改。脱敏后数字签名将无法通过验证。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源檔案絕不會被修改。去識別化後數位簽章將無法通過驗證。"
           }
         }
       }

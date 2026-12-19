@@ -469,7 +469,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -692,6 +692,8 @@ final class AutomationServer {
         ep("POST", "/documents/backups/clear-invalid", "Remove only invalid rotated backup history entries (v0.9.40 O-13; requires confirm=true; valid versions, current file and .bak stay)", params: ["path:string", "confirm:true"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"confirm\":true}'"#)
         ep("POST", "/documents/backups/export", "Export a valid backup history version to a new .docx/.pptx/.xlsx file (v0.9.40 O-13): streamed copy + zip validation + atomic install; output-exists unless overwrite=true; current file/.bak/history untouched", params: ["path:string", "id:string", "output:string", "overwrite?:bool (default false)"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"id\":\"backup-…\",\"output\":\"/tmp/report-old.docx\"}'"#)
         ep("POST", "/documents/backups/restore", "Restore a rotated .docx/.pptx/.xlsx backup version (v0.9.39 O-12; requires confirm=true): current file becomes .bak, old .bak rotates to history, selected version is zip-validated and atomically kept, failures roll back", params: ["path:string", "id:string", "confirm:true"], example: #"-d '{"path":"/tmp/report.docx","id":"backup-…","confirm":true}'"#)
+        ep("POST", "/documents/metadata/inspect", "Read-only Office document metadata preview (v0.9.41 O-14): docProps core/app fields + custom property names only (no custom values), warnings; never writes source", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
+        ep("POST", "/documents/metadata/sanitize", "Save a sanitized copy of a .docx/.pptx/.xlsx (v0.9.41 O-14): clears personal core/app fields + removes custom-properties part/rels/Content-Type, keeps body/comments/revisions/macros, verifies copy; source untouched; output-exists unless overwrite=true", params: ["path:string", "output:string", "overwrite?:bool", "keepTitle?:bool", "keepSubject?:bool"], example: #"-d '{"path":"/tmp/report.docx","output":"/tmp/report-sanitized.docx"}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (stable id/name/kind/value/page/options/read-only) plus the export values view (radio = selected state name)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
@@ -5135,6 +5137,10 @@ case ("GET", "/state"):
                     backupID: Self.string(body, "id") ?? "",
                     output: Self.string(body, "output") ?? "",
                     overwrite: body["overwrite"] as? Bool ?? false))
+            case ("POST", "/documents/metadata/inspect"):
+                return try Self.json(Self.officeMetadataInspect(body))
+            case ("POST", "/documents/metadata/sanitize"):
+                return try Self.json(Self.officeMetadataSanitize(body))
             case ("GET", "/presentation/tables"):
                 var tableQuery = body
                 if let path = Self.string(query, "path") { tableQuery["path"] = path }
@@ -15027,6 +15033,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_imageprojecthealth_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "officemetadata" {
+            // 办公文档属性预览与脱敏副本（v0.9.41 O-14）：固定夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(620, width ?? 700), height: max(420, height ?? 560))
+            let host = NSHostingView(
+                rootView: AnyView(OfficeMetadataFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_officemetadata_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

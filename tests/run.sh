@@ -91,6 +91,7 @@ SOURCES=(
   apps/macos/Desire/Features/Office/OfficeBackupHistoryCore.swift
   apps/macos/Desire/Features/Office/OfficeBackupHistoryService.swift
   apps/macos/Desire/Features/Office/OfficePreflightCore.swift
+  apps/macos/Desire/Features/Office/OfficeMetadataCore.swift
   apps/macos/Desire/Features/Browsing/PDFPreflightCore.swift
   apps/macos/Desire/Features/VideoPro/AudioDSPCore.swift
   apps/macos/Desire/Features/ImagePro/LayerStackCore.swift

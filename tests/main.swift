@@ -41814,6 +41814,155 @@ func testImageSourceRelinkCore() {
 }
 testImageSourceRelinkCore()
 
+// ---------- 办公文档属性预览与脱敏 Core（v0.9.41 O-14）----------
+func testOfficeMetadataCore() {
+    let core = OfficeMetadataCore.self
+    let coreXML = """
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+      xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
+      <dc:title>Quarterly &amp; Report</dc:title>
+      <dc:subject>Finance</dc:subject>
+      <dc:creator>Alice Author</dc:creator>
+      <cp:lastModifiedBy>Bob Editor</cp:lastModifiedBy>
+      <dcterms:created xsi:type="dcterms:W3CDTF">2026-12-18T10:00:00Z</dcterms:created>
+      <dcterms:modified>2026-12-19T02:10:00Z</dcterms:modified>
+      <cp:revision>12</cp:revision>
+      <cp:keywords>internal,secret</cp:keywords>
+      <dc:description>\(String(repeating: "x", count: 200))</dc:description>
+    </cp:coreProperties>
+    """
+    let parsedCore = core.parseCore(coreXML, kind: "docx")
+    let fields = Dictionary(uniqueKeysWithValues: parsedCore.fields.map { ($0.key, $0) })
+    check("office metadata: core fields parsed with entities",
+          fields["creator"]?.present == true && fields["creator"]?.valuePreview == "Alice Author"
+            && fields["title"]?.valuePreview == "Quarterly & Report"
+            && fields["lastModifiedBy"]?.valuePreview == "Bob Editor"
+            && fields["created"]?.present == true && fields["revision"]?.valuePreview == "12")
+    check("office metadata: long value preview bounded",
+          (fields["description"]?.valuePreview.count ?? 0) <= core.maxPreviewChars
+            && fields["description"]?.valuePreview.hasSuffix("…") == true)
+    check("office metadata: missing fields marked absent",
+          fields["category"]?.present == false && fields["contentStatus"]?.present == false)
+    let appXML = """
+    <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+      <Application>Microsoft Office Word</Application>
+      <Company>Internal Co</Company><Manager>Carol Manager</Manager>
+      <HyperlinkBase>https://intranet/</HyperlinkBase><Template>secret.dotx</Template>
+    </Properties>
+    """
+    let parsedApp = core.parseApp(appXML)
+    let appFields = Dictionary(uniqueKeysWithValues: parsedApp.fields.map { ($0.key, $0) })
+    check("office metadata: app fields parsed",
+          appFields["company"]?.valuePreview == "Internal Co"
+            && appFields["manager"]?.valuePreview == "Carol Manager"
+            && appFields["hyperlinkBase"]?.valuePreview == "https://intranet/"
+            && appFields["template"]?.valuePreview == "secret.dotx"
+            && !parsedApp.fields.contains { $0.key == "application" })
+    let customXML = """
+    <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"
+      xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
+      <property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="project"><vt:lpwstr>SecretProjectValue</vt:lpwstr></property>
+      <property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="customer&amp;Code"><vt:lpwstr>42</vt:lpwstr></property>
+    </Properties>
+    """
+    let parsedCustom = core.parseCustom(customXML)
+    check("office metadata: custom properties names/lengths without values",
+          parsedCustom.properties.map(\.name) == ["project", "customer&Code"]
+            && parsedCustom.properties.first?.valueLength == 18
+            && !String(describing: parsedCustom).contains("SecretProjectValue"))
+    let manyCustom = (0..<70).map {
+        "<property name=\"p\($0)\"><vt:lpwstr>v</vt:lpwstr></property>"
+    }.joined()
+    let truncatedCustom = core.parseCustom("<Properties>\(manyCustom)</Properties>")
+    check("office metadata: custom cap 64 with warning",
+          truncatedCustom.properties.count == core.maxCustomProperties
+            && truncatedCustom.warnings.contains("custom-truncated"))
+    check("office metadata: malformed core warns",
+          core.parseCore("<core><creator>x</core>", kind: "docx").warnings.contains("malformed-core")
+            && core.parseCustom("not xml").warnings.contains("malformed-custom"))
+
+    let cleanedCore = core.sanitizeCoreXML(coreXML, kind: "docx",
+                                           options: .init(keepTitle: true, keepSubject: true))
+    check("office metadata: sanitize core strips personal fields, keeps title/subject",
+          !cleanedCore.contains("Alice Author") && !cleanedCore.contains("Bob Editor")
+            && !cleanedCore.contains("internal,secret") && cleanedCore.contains("Quarterly &amp; Report")
+            && cleanedCore.contains("<dc:subject>Finance</dc:subject>")
+            && cleanedCore.contains("coreProperties"))
+    let strippedTitle = core.sanitizeCoreXML(coreXML, kind: "docx",
+                                             options: .init(keepTitle: false, keepSubject: false))
+    check("office metadata: sanitize options drop title/subject",
+          !strippedTitle.contains("Quarterly") && !strippedTitle.contains("Finance"))
+    let cleanedApp = core.sanitizeAppXML(appXML)
+    check("office metadata: sanitize app strips four fields, keeps application",
+          !cleanedApp.contains("Internal Co") && !cleanedApp.contains("Carol Manager")
+            && !cleanedApp.contains("intranet") && !cleanedApp.contains("secret.dotx")
+            && cleanedApp.contains("Microsoft Office Word"))
+    check("office metadata: stripElements handles self-closing and namespace prefixes",
+          core.stripElements("<a><dc:creator/><cp:keywords>k</cp:keywords><x>y</x></a>",
+                             tags: ["creator", "keywords"]) == "<a><x>y</x></a>")
+    let personalFields = parsedCore.fields + parsedApp.fields
+    check("office metadata: personal metadata detection",
+          core.hasPersonalMetadata(fields: personalFields, customProperties: [])
+            && core.hasPersonalMetadata(fields: [], customProperties: parsedCustom.properties)
+            && !core.hasPersonalMetadata(fields: [
+                .init(key: "title", label: "title", valuePreview: "T", present: true),
+                .init(key: "subject", label: "subject", valuePreview: "S", present: true),
+            ], customProperties: []))
+
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("desire-o14-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let source = root.appendingPathComponent("report.docx")
+    try? Data("source".utf8).write(to: source)
+    func outputError(_ output: URL, overwrite: Bool = false) -> String? {
+        switch core.validateOutput(source: source, output: output, overwrite: overwrite) {
+        case .success: return nil
+        case .failure(let error): return error.rawValue
+        }
+    }
+    let good = root.appendingPathComponent("report-clean.docx")
+    check("office metadata: valid sibling output accepted",
+          outputError(good) == nil
+            && (try? core.validateOutput(source: source, output: good, overwrite: false).get()) == good.standardizedFileURL)
+    check("office metadata: source/output same or wrong extension rejected",
+          outputError(source) == "invalid-output"
+            && outputError(root.appendingPathComponent("report-clean.pdf")) == "invalid-output")
+    check("office metadata: .bak and history dir rejected",
+          outputError(root.appendingPathComponent("report.docx.bak")) == "invalid-output"
+            && outputError(root.appendingPathComponent("report-clean.bak")) == "invalid-output"
+            && outputError(root.appendingPathComponent(".report.docx.history/report.docx")) == "invalid-output")
+    check("office metadata: missing parent rejected",
+          outputError(root.appendingPathComponent("missing/report-clean.docx")) == "invalid-output")
+    let folderOutput = root.appendingPathComponent("folder.docx")
+    try? fm.createDirectory(at: folderOutput, withIntermediateDirectories: true)
+    check("office metadata: directory output rejected",
+          outputError(folderOutput) == "invalid-output")
+    let linkOutput = root.appendingPathComponent("link.docx")
+    try? fm.createSymbolicLink(at: linkOutput, withDestinationURL: source)
+    check("office metadata: symlink output rejected",
+          outputError(linkOutput) == "invalid-output")
+    try? Data("old".utf8).write(to: good)
+    check("office metadata: existing output requires overwrite",
+          outputError(good) == "output-exists"
+            && outputError(good, overwrite: true) == nil)
+    let legacy = root.appendingPathComponent("old.doc")
+    try? Data("x".utf8).write(to: legacy)
+    check("office metadata: unsupported source extension rejected",
+          { if case .failure(let error) = core.validateOutput(
+              source: legacy, output: root.appendingPathComponent("old-clean.doc"), overwrite: false) {
+              return error == .unsupportedType
+            }
+            return false
+          }())
+    check("office metadata: error raw values stable",
+          core.Error.encryptedOrLegacy.rawValue == "encrypted-or-legacy-format"
+            && core.Error.metadataTooLarge.rawValue == "metadata-too-large"
+            && core.Error.verificationFailed.rawValue == "verification-failed")
+}
+testOfficeMetadataCore()
+
 // ---------- 办公备份历史清理与历史版本导出（v0.9.40 O-13） ----------
 
 func testOfficeBackupHistoryManageCore() {

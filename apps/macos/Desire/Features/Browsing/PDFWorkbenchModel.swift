@@ -879,4 +879,13 @@ final class PDFWorkbenchRegistry {
         self.model = model
         self.fileURL = fileURL
     }
+
+    /// 关闭 PDF 标签时清掉指向该文件的登记（模型仍被视图状态短暂保留时
+    /// `/pdf/pages` 也应立即报告 no-open-pdf）。
+    func unregister(fileURL: URL) {
+        let target = fileURL.standardizedFileURL.path
+        guard self.fileURL?.standardizedFileURL.path == target else { return }
+        model = nil
+        self.fileURL = nil
+    }
 }

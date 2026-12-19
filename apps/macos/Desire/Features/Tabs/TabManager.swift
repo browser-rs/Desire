@@ -1067,6 +1067,10 @@ class TabManager: ObservableObject {
     /// promptly under tab churn. Without this the webview is only freed
     /// when the `Tab` itself deinits, which can lag behind close.
     private func tearDown(_ tab: Tab) {
+        // PDF 工作台登记随标签关闭立即失效（/pdf/pages → no-open-pdf）。
+        if let pdfURL = tab.browser.pdfViewerURL {
+            PDFWorkbenchRegistry.shared.unregister(fileURL: pdfURL)
+        }
         // 关标签（含关其他/左右）同步清标签组成员（v0.9.2 件 2）：此前只有
         // 跨窗口移动会摘除，关掉的标签继续计入组内。
         AppState.live?.tabGroupStore.removeTabFromAll(tab.id)

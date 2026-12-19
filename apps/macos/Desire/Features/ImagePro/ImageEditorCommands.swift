@@ -577,17 +577,37 @@ enum ImageEditorCommands {
                         "smart": document.layers.first(where: { $0.id == layerID })?.isSmartObject ?? false]
             case "template":
                 let name = (body["name"] as? String)?.lowercased() ?? ""
-                guard let template = ImageEditorTemplate.all.first(where: {
+                // 内置模板保持原路径；未命中再看自定义模板（UUID 或名称）。
+                if let template = ImageEditorTemplate.all.first(where: {
                     $0.id == name || $0.name.lowercased().contains(name)
-                }), name.isEmpty == false else {
-                    return ["error": "unknown template '\(name)'. Options: "
-                        + ImageEditorTemplate.all.map(\.id).joined(separator: ", ")]
+                }), name.isEmpty == false {
+                    // 大图护栏（v0.8.91 件 14）：大画布先过确认框，被拒/取消如实回。
+                    guard await session.makeNewDocument(size: template.size, name: template.name) else {
+                        return ["ok": false, "cancelled": true]
+                    }
+                    return ["ok": true, "width": template.width, "height": template.height]
                 }
-                // 大图护栏（v0.8.91 件 14）：大画布先过确认框，被拒/取消如实回。
-                guard await session.makeNewDocument(size: template.size, name: template.name) else {
-                    return ["ok": false, "cancelled": true]
+                if name.isEmpty == false {
+                    let query = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let custom = ImageTemplateStore.shared.templates.first(where: {
+                        $0.id.uuidString.lowercased() == query
+                            || $0.name.lowercased() == query
+                    }) {
+                        return await ImageTemplateService.applyTemplateToNewDocument(
+                            custom, session: session)
+                    }
                 }
-                return ["ok": true, "width": template.width, "height": template.height]
+                return ["error": "unknown template '\(name)'. Options: "
+                    + ImageEditorTemplate.all.map(\.id).joined(separator: ", ")]
+            case "savetemplate":
+                guard let rawName = body["name"] as? String else {
+                    return ["error": "savetemplate needs name"]
+                }
+                let saved = ImageTemplateService.captureCurrentDocument(
+                    session: session, name: rawName)
+                if saved["ok"] as? Bool == true { return saved }
+                let code = saved["code"] as? String ?? "invalid-template"
+                return ["error": "Error: \(code)", "code": code]
             case "newdoc":
                 let w = Self.number(body["width"]) ?? 1280
                 let h = Self.number(body["height"]) ?? 720
@@ -2031,31 +2051,46 @@ enum ImageEditorCommands {
     }
 
     private static func fill(body: [String: Any], document: ImageEditorDocument) throws -> [String: Any] {
-        guard let bitmap = document.activeBitmap else { return ["error": "No active layer"] }
-        guard let hex = body["color"] as? String,
-              let color = ImageEditorRaster.color(from: hex) else {
+        guard document.activeBitmap != nil else { return ["error": "No active layer"] }
+        guard let hex = body["color"] as? String else {
             return ["error": "fill needs color (hex)"]
         }
         let rect = Self.rect(body["rect"])
             ?? CGRect(origin: .zero, size: document.canvasSize)
+        if let error = fillActiveLayer(document, colorHex: hex, rect: rect) {
+            return ["error": error]
+        }
+        return ["ok": true]
+    }
+
+    /// 复用填充路径（v0.9.43 I-14）：模板背景色与 `fill` 命令同一文档 API。
+    /// 返回 nil = 成功；非 nil = 错误文案。
+    @discardableResult
+    static func fillActiveLayer(_ document: ImageEditorDocument, colorHex: String,
+                                rect: CGRect? = nil, title: String = "Fill") -> String? {
+        guard let bitmap = document.activeBitmap else { return "No active layer" }
+        guard let color = ImageEditorRaster.color(from: colorHex) else {
+            return "fill needs color (hex)"
+        }
+        let target = rect ?? CGRect(origin: .zero, size: document.canvasSize)
         guard let ctx = ImageEditorRaster.drawingContext(bitmap) else {
-            return ["error": "fill failed"]
+            return "fill failed"
         }
         let offset = document.activeLayerOffset
         if offset != .zero {
             ctx.translateBy(x: -offset.width, y: -offset.height)
         }
         ctx.setFillColor(color)
-        ctx.fill(rect)
-        guard let filled = ctx.makeImage() else { return ["error": "fill failed"] }
+        ctx.fill(target)
+        guard let filled = ctx.makeImage() else { return "fill failed" }
         var output = filled
         if let mask = document.selectionMaskImage(),
            let blended = ImageEditorRaster.maskedBlend(base: bitmap, effect: filled,
                                                        mask: mask) {
             output = blended
         }
-        document.replaceActiveBitmap(output, title: "Fill")
-        return ["ok": true]
+        document.replaceActiveBitmap(output, title: title)
+        return nil
     }
 
     private static func mosaic(body: [String: Any], document: ImageEditorDocument) throws -> [String: Any] {
@@ -2702,7 +2737,7 @@ enum ImageEditorCommands {
         "shape", "shapeboolean", "text", "fill", "mosaic", "setclonesample", "gradient",
         "retouch", "dumpsubject", "cutout", "mask", "vectormask",
         "extractframe", "place",
-        "template", "newdoc", "canvassize", "crop", "resize", "rotate",
+        "template", "savetemplate", "newdoc", "canvassize", "crop", "resize", "rotate",
         "move", "flip", "select", "preview", "cancelpreview", "adjust",
         "filter", "layer", "undo", "redo", "save", "draft", "revert",
         "restoreall", "histogram", "lookimage", "contentfill", "copy", "paste",

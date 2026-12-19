@@ -39,6 +39,7 @@ struct ImageEditorView: View {
     @State private var showSaveTextPreset = false
     @State private var textPresetName = ""
     @ObservedObject private var brushPresets = ImageBrushPresetStore.shared
+    @ObservedObject private var templateStore = ImageTemplateStore.shared
     @State private var showSaveBrushPreset = false
     @State private var brushPresetName = ""
     @State private var brushPresetToDelete: ImageBrushPreset?
@@ -48,11 +49,13 @@ struct ImageEditorView: View {
     @State private var showProjectAuditSheet = false
     @State private var showSourceRelinkSheet = false
     @State private var showPresetLibrary = false
+    @State private var showTemplateLibrary = false
     @State private var exportReportContext: ImageExportReportContext?
     @State private var showImageSize = false
     @State private var sizeWidth = ""
     @State private var sizeHeight = ""
     @State private var pendingTemplate: ImageEditorTemplate?
+    @State private var pendingCustomTemplate: ImageTemplateCore.Template?
     @State private var showDiscardAlert = false
     @State private var aiPrompt = ""
     @Environment(\.appAccent) private var appAccent
@@ -158,6 +161,9 @@ struct ImageEditorView: View {
         .sheet(isPresented: $showPresetLibrary) {
             ImagePresetLibrarySheet()
         }
+        .sheet(isPresented: $showTemplateLibrary) {
+            ImageTemplateLibrarySheet(session: session)
+        }
         .sheet(isPresented: $showCanvasSize) {
             sizeSheet(title: String(localized: "Canvas Size")) {
                 session.document.resizeCanvas(to: CGSize(width: CGFloat(Int(sizeWidth) ?? 0),
@@ -181,10 +187,15 @@ struct ImageEditorView: View {
             })
         }
         .alert(String(localized: "Discard unsaved changes?"), isPresented: $showDiscardAlert) {
-            Button(String(localized: "Cancel"), role: .cancel) { pendingTemplate = nil }
+            Button(String(localized: "Cancel"), role: .cancel) {
+                pendingTemplate = nil
+                pendingCustomTemplate = nil
+            }
             Button(String(localized: "Discard"), role: .destructive) {
                 if let template = pendingTemplate { newDocument(template) }
+                if let custom = pendingCustomTemplate { applyCustomTemplate(custom) }
                 pendingTemplate = nil
+                pendingCustomTemplate = nil
             }
         }
         .alert(String(localized: "Save Text Preset"), isPresented: $showSaveTextPreset) {
@@ -332,6 +343,7 @@ struct ImageEditorView: View {
                     ForEach(ImageEditorTemplate.all) { template in
                         Button(template.name) {
                             if session.document.isDirty {
+                                pendingCustomTemplate = nil
                                 pendingTemplate = template
                                 showDiscardAlert = true
                             } else {
@@ -340,10 +352,51 @@ struct ImageEditorView: View {
                         }
                     }
                 }
+                Section(String(localized: "Custom Templates")) {
+                    if templateStore.templates.isEmpty {
+                        Text(String(localized: "No templates yet."))
+                    } else {
+                        ForEach(templateStore.templates) { template in
+                            Button {
+                                if session.document.isDirty {
+                                    pendingTemplate = nil
+                                    pendingCustomTemplate = template
+                                    showDiscardAlert = true
+                                } else {
+                                    applyCustomTemplate(template)
+                                }
+                            } label: {
+                                Text(verbatim: "\(template.name) (\(template.width)×\(template.height))")
+                            }
+                        }
+                    }
+                    Button(String(localized: "Save Current as Template…")) {
+                        showTemplateLibrary = true
+                    }
+                        .accessibilityIdentifier("image.templates.saveCurrent")
+                    Button(String(localized: "Manage Templates…")) {
+                        showTemplateLibrary = true
+                    }
+                        .accessibilityIdentifier("image.templates.manage")
+                }
                 Section(String(localized: "Canvas Size")) {
                     ForEach(ImageEditorTemplate.all) { template in
                         Button(template.name) {
                             session.document.resizeCanvas(to: template.size)
+                        }
+                    }
+                    ForEach(templateStore.templates) { template in
+                        Button {
+                            let size = CGSize(width: CGFloat(template.width), height: CGFloat(template.height))
+                            let pixels = template.width * template.height
+                            Task { @MainActor in
+                                guard await LargeImageGuard.allowsCanvas(pixels: pixels) else {
+                                    return
+                                }
+                                session.document.resizeCanvas(to: size)
+                            }
+                        } label: {
+                            Text(verbatim: "\(template.name) (\(template.width)×\(template.height))")
                         }
                     }
                     Button(String(localized: "Custom Canvas Size…")) {
@@ -1316,6 +1369,21 @@ struct ImageEditorView: View {
 
     private func newDocument(_ template: ImageEditorTemplate) {
         session.newDocument(size: template.size, name: template.name)
+    }
+
+    private func applyCustomTemplate(_ template: ImageTemplateCore.Template) {
+        let applied = template
+        Task { @MainActor in
+            let result = await ImageTemplateService.applyTemplateToNewDocument(
+                applied, session: session)
+            if result["ok"] as? Bool == true {
+                return
+            }
+            if result["cancelled"] as? Bool == true { return }
+            if let error = result["error"] as? String {
+                session.flash(error)
+            }
+        }
     }
 
     private func sizeSheet(title: String, apply: @escaping () -> Void) -> some View {

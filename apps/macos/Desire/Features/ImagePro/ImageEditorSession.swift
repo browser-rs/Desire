@@ -336,6 +336,16 @@ final class ImageEditorSession: ObservableObject {
         return installBlankDocument(size: size, name: name)
     }
 
+    /// 模板应用路径（v0.9.43 I-14）：Service 已先过护栏，避免大图确认框弹两次。
+    @discardableResult
+    func makeNewDocument(size: CGSize, name: String, guardChecked: Bool) async -> Bool {
+        if !guardChecked {
+            guard await LargeImageGuard.allowsCanvas(
+                pixels: Int(size.width) * Int(size.height)) else { return false }
+        }
+        return installBlankDocument(size: size, name: name)
+    }
+
     @discardableResult
     private func installBlankDocument(size: CGSize, name: String) -> Bool {
         guard let blank = ImageEditorRaster.transparent(size: size) else { return false }

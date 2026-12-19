@@ -4107,6 +4107,18 @@
           "timeout": 300
         }
       ]
+    },
+    "dpp-adapter-checkup": {
+      "what": "DPP 选择器健康回归对比与审核包（v0.9.42 F-13）：两次快照 diff 回归/恢复、export 包、verify篡改/缺文件/坏JSON/forbidden、脱敏/冲突/快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-checkup-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

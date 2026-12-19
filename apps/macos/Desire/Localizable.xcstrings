@@ -204359,6 +204359,23 @@
         }
       }
     },
+    "%lld saved health snapshot(s) · read-only": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存 %lld 个健康快照 · 只读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存 %lld 個健康快照 · 只讀"
+          }
+        }
+      }
+    },
     "%lld saved version(s)": {
       "extractionState": "manual",
       "localizations": {
@@ -204427,6 +204444,23 @@
         }
       }
     },
+    "Adapter Checkup": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适配器健康检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適配器健康檢查"
+          }
+        }
+      }
+    },
     "All Accounts": {
       "extractionState": "manual",
       "localizations": {
@@ -204474,6 +204508,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "審計包已驗證"
+          }
+        }
+      }
+    },
+    "Change list truncated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变更列表已截断。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變更列表已截斷。"
           }
         }
       }
@@ -204529,6 +204580,40 @@
         }
       }
     },
+    "Checkup Pack Invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "健康检查包无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "健康檢查包無效"
+          }
+        }
+      }
+    },
+    "Checkup Pack Verified": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "健康检查包已验证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "健康檢查包已驗證"
+          }
+        }
+      }
+    },
     "Clear saved filter list history?": {
       "extractionState": "manual",
       "localizations": {
@@ -204563,6 +204648,23 @@
         }
       }
     },
+    "ERROR  regressed · visible → missing   views.list.details (.job-detail)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ERROR  退化 · visible → missing   views.list.details (.job-detail)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ERROR  退化 · visible → missing   views.list.details (.job-detail)"
+          }
+        }
+      }
+    },
     "EasyList China": {
       "extractionState": "manual",
       "localizations": {
@@ -204576,6 +204678,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "EasyList China"
+          }
+        }
+      }
+    },
+    "Export Checkup Pack…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出健康检查包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出健康檢查包…"
+          }
+        }
+      }
+    },
+    "Exported %@ · %lld health snapshot(s) · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %@ · %lld 个健康快照 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已導出 %@ · %lld 個健康快照 · %@"
           }
         }
       }
@@ -204631,6 +204767,23 @@
         }
       }
     },
+    "INFO   improved · missing → visible   views.list.fields.dup (.duplicate)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "INFO   已恢复 · missing → visible   views.list.fields.dup (.duplicate)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "INFO   已恢復 · missing → visible   views.list.fields.dup (.duplicate)"
+          }
+        }
+      }
+    },
     "Invalid history entry": {
       "extractionState": "manual",
       "localizations": {
@@ -204661,6 +204814,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型服務健康"
+          }
+        }
+      }
+    },
+    "New missing %lld · invalid %lld · ambiguous %lld · visible Δ %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增缺失 %lld · 无效 %lld · 歧义 %lld · 可见变化 Δ %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增缺失 %lld · 無效 %lld · 歧義 %lld · 可見變化 Δ %lld"
+          }
+        }
+      }
+    },
+    "No comparable health snapshots yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无可比较的健康快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫無可比較的健康快照。"
           }
         }
       }
@@ -204716,6 +204903,23 @@
         }
       }
     },
+    "No regression comparison: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无退化对比：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無退化對比：%@"
+          }
+        }
+      }
+    },
     "No saved versions yet. The next list update keeps the previous rules here.": {
       "extractionState": "manual",
       "localizations": {
@@ -204733,6 +204937,23 @@
         }
       }
     },
+    "No selector changes between these snapshots.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这两个快照之间没有选择器变更。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這兩個快照之間沒有選擇器變更。"
+          }
+        }
+      }
+    },
     "Publication Audit": {
       "extractionState": "manual",
       "localizations": {
@@ -204746,6 +204967,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "發佈審計"
+          }
+        }
+      }
+    },
+    "Regressed %lld · improved %lld · appeared %lld · disappeared %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退化 %lld · 恢复 %lld · 出现 %lld · 消失 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退化 %lld · 恢復 %lld · 出現 %lld · 消失 %lld"
           }
         }
       }
@@ -204933,6 +205171,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "此已儲存版本無效或已損壞，無法恢復。"
+          }
+        }
+      }
+    },
+    "all paths": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有路径"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有路徑"
+          }
+        }
+      }
+    },
+    "example.com · /compose · 2 saved health snapshot(s) · read-only": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "example.com · /compose · 2 个已保存健康快照 · 只读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "example.com · /compose · 2 個已儲存健康快照 · 只讀"
           }
         }
       }

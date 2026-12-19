@@ -1089,3 +1089,8 @@
 
 - `ModelProfileHealthCore` 指纹只含格式/端点/模型/header 名（排序）/keychain 账号/hasKey 的长度前缀哈希；结果不存端点/密钥/header 值/响应正文。`ModelProfileHealthService` 单飞（checking guard）、批量 ≤32、并发 3、timeout 1–30s（默认 8s 钳制），通过非交互 Keychain 读取；无 key/坏配置不发请求并归 `missing-key`/`invalid-config`；`AIConnectivity.probeChatOutcome` 与 `probeChat` 共用请求构造，200 流首行即 ok；结果持久化 `StorageRoot/model-health.json`（≤64 条/128KB，损坏告警）；不改 active/fallback/bypass/profiles/Keychain。
 
+### DPP 健康回归对比与审核包（F-13）
+
+- `DPPSelectorHealthDiffCore` 按 target path 对齐两份脱敏快照，状态严重度排序 visible<hidden<ambiguous<missing<invalid，输出 appeared/disappeared/regressed/improved/changed 及新增 missing/invalid/ambiguous/recovered/visibleDelta，最多 200 行 truncated；指纹变化单独标记；不记录页面值/rect/query/原文。
+- `DPPAdapterCheckupCore/Service` 导出 `adapter.json`（sourceURL/loginURL 去查询凭据）、validation 摘要、最多 10 条 health、可选 diff、`checkup.json/md` 与 manifest（≤4MB，schema 固定）；临时写+回读 verify 后 rename，不覆盖已有；verify 只读校验文件/哈希/计数/schema/forbidden 字段，不安装/执行/改 health/history。
+

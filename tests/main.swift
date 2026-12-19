@@ -42302,6 +42302,121 @@ func testModelProfileHealthCore() {
 }
 testModelProfileHealthCore()
 
+// ---------- DPP 选择器健康回归/审核包（v0.9.42 F-13） ----------
+
+func testDPPSelectorHealthDiffAndCheckupCore() {
+    func target(_ path: String, _ state: String, count: Int, visible: Int,
+                role: String = "item", selector: String = ".card") -> DPPSelectorHealthCore.TargetEvidence {
+        .init(path: path, role: role, selector: selector, state: state,
+              count: count, visibleCount: visible,
+              errorCode: state == "invalid" ? "selector-error" : nil)
+    }
+    func snapshot(id: UUID, fingerprint: String, targets: [DPPSelectorHealthCore.TargetEvidence],
+                  capturedAt: Date, name: String = "demo") -> DPPSelectorHealthCore.Snapshot {
+        .init(id: id, adapterName: name, fingerprint: fingerprint,
+              capturedAt: capturedAt, pageHost: "example.com",
+              pageState: "ready", hostMatched: true, pathMatched: true,
+              protocolValid: true, targets: targets,
+              counts: DPPSelectorHealthCore.counts(targets), truncated: false)
+    }
+    let bID = UUID(uuidString: "AAAA0000-0000-4000-8000-000000000001")!
+    let cID = UUID(uuidString: "AAAA0000-0000-4000-8000-000000000002")!
+    let baseTargets = [
+        target("views.list.item", "visible", count: 3, visible: 3, selector: ".job-card"),
+        target("views.list.missing", "missing", count: 0, visible: 0),
+        target("views.list.item", "hidden", count: 2, visible: 0),
+        target("views.gone", "visible", count: 1, visible: 1),
+        target("views.same", "visible", count: 2, visible: 2),
+        target("views.changed", "hidden", count: 1, visible: 0),
+    ]
+    let currentTargets = [
+        target("views.list.item", "missing", count: 0, visible: 0),
+        target("views.list.missing", "visible", count: 1, visible: 1),
+        target("views.list.item", "hidden", count: 4, visible: 0),
+        target("views.appeared", "ambiguous", count: 2, visible: 0),
+        target("views.same", "visible", count: 2, visible: 2),
+        target("views.changed", "hidden", count: 2, visible: 0),
+    ]
+    let base = snapshot(id: bID, fingerprint: "fp-old", targets: baseTargets, capturedAt: Date(timeIntervalSince1970: 100))
+    let cur = snapshot(id: cID, fingerprint: "fp-new", targets: currentTargets, capturedAt: Date(timeIntervalSince1970: 200))
+    let report = DPPSelectorHealthDiffCore.compare(adapterName: "demo", baseline: base, current: cur)
+    check("F-13 diff: counts regressed/improved/appeared/disappeared/changed",
+          report.summary.regressed == 1 && report.summary.improved == 1
+            && report.summary.appeared == 1 && report.summary.disappeared == 1
+            && report.summary.changed == 1)
+    check("F-13 diff: new missing/ambiguous and recovered",
+          report.summary.newMissing == 1 && report.summary.newAmbiguous == 1
+            && report.summary.recovered == 1 && report.summary.visibleDelta == -1)
+    check("F-13 diff: fingerprint changed + bounded changes",
+          report.fingerprintChanged && report.changes.count == 5
+            && report.changes.contains { $0.direction == "regressed" && $0.severity == "error" })
+    let json = (try? JSONSerialization.data(withJSONObject: report.bridgeJSON))
+        .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    check("F-13 diff bridge JSON has summary and no page text",
+          json.contains("\"newMissing\"") && !json.contains("SECRET"))
+    check("F-13 severity order",
+          DPPSelectorHealthDiffCore.severity(of: "visible") < DPPSelectorHealthDiffCore.severity(of: "missing")
+            && DPPSelectorHealthDiffCore.severity(of: "invalid") == 4
+            && DPPSelectorHealthDiffCore.severity(of: "unknown") == -1)
+
+    var adapter = DPPAdapter(
+        name: "demo", hosts: ["example.com"], pathPrefixes: ["/posts/"],
+        protocolBody: DesireProtocol(), notes: "checkup demo",
+        sourceURL: "https://user:pass@example.com/adapter.json?token=SECRET-ADAPTER",
+        installedAt: Date(timeIntervalSince1970: 90),
+        loginURL: "https://example.com/login?next=SECRET-NEXT")
+    adapter.version = 2
+    let validation = DPPStudioValidationCore.validate(
+        protocol: DesireProtocol(), name: "demo",
+        hosts: ["example.com"], pathPrefixes: ["/posts/"])
+    let checkup = DPPAdapterCheckupCore.makeCheckup(
+        adapter: adapter, validation: validation, health: [base, cur], diff: report,
+        now: Date(timeIntervalSince1970: 300))
+    check("F-13 checkup: sanitized adapter URLs",
+          !(checkup.adapter.sourceURL ?? "").contains("SECRET")
+            && !(checkup.adapter.loginURL ?? "").contains("SECRET")
+            && (checkup.adapter.sourceURL ?? "").hasPrefix("https://example.com/adapter.json"))
+    check("F-13 checkup: summary carries states and diff",
+          checkup.summary.hasDiff && checkup.summary.healthCount == 2
+            && checkup.summary.regressions == 1)
+    guard let adapterData = DPPAdapterCheckupCore.adapterJSON(checkup.adapter),
+          let checkupData = DPPAdapterCheckupCore.checkupJSON(checkup),
+          let mdData = DPPAdapterCheckupCore.markdown(checkup),
+          let manifest = DPPAdapterCheckupCore.makeManifest(
+            adapterData: adapterData, checkupData: checkupData,
+            markdownData: mdData, checkup: checkup,
+            now: Date(timeIntervalSince1970: 300)),
+          let manifestData = DPPAdapterCheckupCore.manifestJSON(manifest) else {
+        check("F-13 checkup: pack encodes", false)
+        return
+    }
+    let verify = DPPAdapterCheckupCore.verify(
+        manifestData: manifestData, adapterData: adapterData,
+        checkupData: checkupData, markdownData: mdData)
+    check("F-13 checkup verify ok", verify.ok && verify.issues.isEmpty)
+    var tampered = checkupData
+    if let first = tampered.first { tampered[0] = first == 0x7B ? 0x20 : first &+ 1 }
+    let bad = DPPAdapterCheckupCore.verify(
+        manifestData: manifestData, adapterData: adapterData,
+        checkupData: tampered, markdownData: mdData)
+    check("F-13 checkup verify tampered rejected",
+          !bad.ok && bad.issues.contains { $0.code == "sha-mismatch" || $0.code == "bytes-mismatch" })
+    if let obj = try? JSONSerialization.jsonObject(with: checkupData) as? [String: Any] {
+        var forged = obj
+        forged["pageHTML"] = "<div>SECRET</div>"
+        let forgedData = try? JSONSerialization.data(withJSONObject: forged)
+        let forbidden = DPPAdapterCheckupCore.verify(
+            manifestData: manifestData, adapterData: adapterData,
+            checkupData: forgedData, markdownData: mdData)
+        check("F-13 checkup verify forbidden key rejected",
+              !forbidden.ok && forbidden.issues.contains { $0.code == "forbidden-field" })
+    } else { check("F-13 checkup verify forbidden key rejected", false) }
+    check("F-13 schema constants",
+          DPPAdapterCheckupCore.schema == "dpp-adapter-checkup/1"
+            && DPPAdapterCheckupCore.packSchema == "dpp-adapter-checkup-pack/1")
+}
+testDPPSelectorHealthDiffAndCheckupCore()
+
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

@@ -7,6 +7,7 @@ struct DPPSelectorHealthSheet: View {
     @ObservedObject private var adapters = DPPAdapterStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingClear = false
+    @State private var showCheckup = false
 
     private var entries: [DPPSelectorHealthCore.Snapshot] {
         store.entries(for: adapterName)
@@ -74,6 +75,12 @@ struct DPPSelectorHealthSheet: View {
                 Text(String(localized: "History is local metadata only and never authorizes actions."))
                     .font(.caption2).foregroundStyle(.tertiary)
                 Spacer()
+                Button(String(localized: "Adapter Checkup")) {
+                    showCheckup = true
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+                .disabled(adapters.adapters.first(where: { $0.name == adapterName }) == nil)
+                .accessibilityIdentifier("dpp.selectorHealth.checkup")
                 Button(String(localized: "Clear Evidence…"), role: .destructive) {
                     confirmingClear = true
                 }
@@ -86,6 +93,9 @@ struct DPPSelectorHealthSheet: View {
         .frame(width: 700, height: 580)
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityIdentifier("dpp.selectorHealth.sheet")
+        .sheet(isPresented: $showCheckup) {
+            DPPAdapterCheckupSheet(adapterName: adapterName)
+        }
         .confirmationDialog(String(localized: "Clear selector health evidence?"),
                             isPresented: $confirmingClear) {
             Button(String(localized: "Clear Evidence"), role: .destructive) {

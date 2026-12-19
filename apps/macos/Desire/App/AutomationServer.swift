@@ -469,7 +469,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|filterlisthistory|modelprofilehealth|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1414,6 +1414,9 @@ final class AutomationServer {
         ep("GET", "/dpp/adapters/history/diff", "Read-only diff between an adapter history snapshot and current adapter or another snapshot (v0.9.40 F-11): metadata/hosts/prefixes/protocol/actions/download changes plus risk flags; never executes or mutates anything", params: ["name:string", "id:string", "base?:current|<history id>"], example: "…/dpp/adapters/history/diff?name=demo&id=backup-…")
         ep("POST", "/dpp/adapters/history/restore", "Restore an adapter snapshot (v0.9.39 F-10; requires confirm=true, verifies manifest/hash/decode/pin, snapshots current version first, leaves adapter disabled until enabled)", params: ["name:string", "id:string", "confirm:true"], example: #"-d '{"name":"demo","id":"backup-…","confirm":true}'"#)
         ep("GET", "/dpp/adapters/selector-health", "Read-only sanitized selector health snapshots from explicit Studio previews (v0.9.41 F-12): per-adapter latest 10, fresh/stale against installed fingerprint; never returns page text/values/rects/URL queries", params: ["name?:string", "limit?:int"], example: "…/dpp/adapters/selector-health?name=demo")
+        ep("GET", "/dpp/adapters/selector-health/diff", "Read-only selector health regression diff (v0.9.42 F-13): baseline/current snapshots by stable target path; appeared/disappeared/regressed/improved/changed and counts", params: ["name:string", "baseline?:uuid", "current?:uuid"], example: "…/dpp/adapters/selector-health/diff?name=demo")
+        ep("POST", "/dpp/adapters/checkup/export", "Export a self-contained DPP adapter checkup pack (v0.9.42 F-13) under directory: adapter.json/checkup.json/checkup.md/manifest.json; sanitized, bounded, never overwrites", params: ["name:string", "directory:string", "baselineID?:uuid", "currentID?:uuid"], example: #"-d '{"name":"demo","directory":"/tmp/checkups"}'"#)
+        ep("POST", "/dpp/adapters/checkup/verify", "Read-only verification of a DPP adapter checkup pack (v0.9.42 F-13): manifest/files/schema/forbidden keys/consistency; never installs or executes", params: ["path:string"], example: #"-d '{"path":"/tmp/checkups/DPPAdapterCheckup-demo-…"}'"#)
         ep("POST", "/dpp/adapters/selector-health/clear", "Clear saved selector health evidence for one adapter (requires confirm=true); does not delete adapter or adapter history", params: ["name:string", "confirm:true"], example: #"-d '{"name":"demo","confirm":true}'"#)
         ep("GET", "/agent/approvals", "Pending tool approval (the card waiting in the panel) or a snapshot recovered after a restart", example: "…/agent/approvals")
         ep("POST", "/agent/approvals/resolve", "Resolve the pending approval from outside the panel (agent full-loop E2E without a human click); allowTurn batches the same tool + site + argument shape for the rest of this turn", params: ["decision:string(allowOnce|allowTurn|alwaysAllow|deny|recoveredAllow|recoveredDeny)"], example: #"-d '{"decision":"allowTurn"}'"#)
@@ -3803,6 +3806,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.dppSelectorHealthPayload(query))
             case ("POST", "/dpp/adapters/selector-health/clear"):
                 return try Self.json(Self.dppSelectorHealthClear(body))
+            case ("GET", "/dpp/adapters/selector-health/diff"):
+                return try Self.json(Self.dppSelectorHealthDiffPayload(query))
+            case ("POST", "/dpp/adapters/checkup/export"):
+                return try Self.json(Self.dppAdapterCheckupExport(body))
+            case ("POST", "/dpp/adapters/checkup/verify"):
+                return try Self.json(Self.dppAdapterCheckupVerify(body))
             case ("POST", "/dpp/adapters/export"):
                 // 可分享的包（v0.8.79 批 3）：规则与协议体照旧，本地溯源与遥测
                 // （实测画像/修订史/最近命中失败）不随包走。path 省略 → 下载目录。
@@ -15570,6 +15579,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_modelprofilehealth_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "dppadaptercheckup" {
+            // v0.9.42 固定夹具：数据 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 760), height: max(360, height ?? 600))
+            let host = NSHostingView(
+                rootView: AnyView(DPPAdapterCheckupFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_dppadaptercheckup_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

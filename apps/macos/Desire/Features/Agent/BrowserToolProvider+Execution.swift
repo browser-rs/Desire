@@ -488,7 +488,7 @@ extension BrowserToolProvider {
                 command.merge(object) { _, new in new }
             }
             guard VideoEditorStore.active != nil else {
-                return Self.fail("No video editor is open. Ask the user to open VideoPro (desire://tools/videoEditor) first, or use editTimeline for offline rendering.")
+                return Self.fail("No video editor is open. Ask the user to open VideoPro (desire://videopro) first, or use editTimeline for offline rendering.")
             }
             let result = await VideoProCommands.apply(command)
             if let error = result["error"] as? String { return Self.fail(error) }

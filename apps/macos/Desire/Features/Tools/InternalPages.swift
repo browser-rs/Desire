@@ -14,6 +14,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
     case newtab
     case fallback
     case apiDebug = "apidebug"
+    case videoPro = "videopro"
     case settings
     case history
     case bookmarks
@@ -32,7 +33,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
 
     /// 首页/索引里展示的顺序（fallback 不列）。
     static let all: [InternalPageKind] = [
-        .tools, .apiDebug, .books, .about, .newtab, .settings, .search, .agent,
+        .tools, .apiDebug, .videoPro, .books, .about, .newtab, .settings, .search, .agent,
         .history, .bookmarks, .downloads, .passwords, .plugins,
         .whiteboard, .whatsnew, .sync, .research, .artifacts, .performance,
         .capabilities,
@@ -40,7 +41,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
 
     var isRenderedInTab: Bool {
         switch self {
-        case .tools, .apiDebug, .books, .about, .newtab, .fallback, .research, .performance,
+        case .tools, .apiDebug, .videoPro, .books, .about, .newtab, .fallback, .research, .performance,
              .capabilities: return true
         default: return false
         }
@@ -50,6 +51,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
         switch self {
         case .tools: return String(localized: "Toolbox")
         case .apiDebug: return String(localized: "API Debugger")
+        case .videoPro: return String(localized: "VideoPro")
         case .books: return String(localized: "Books")
         case .about: return String(localized: "About Desire")
         case .newtab: return String(localized: "New Tab")
@@ -75,6 +77,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
         switch self {
         case .tools: return "wrench.and.screwdriver.fill"
         case .apiDebug: return "network"
+        case .videoPro: return "film.stack"
         case .books: return "books.vertical"
         case .about: return "info.circle"
         case .newtab: return "plus.square.on.square"
@@ -158,6 +161,9 @@ enum InternalPages {
         case .apiDebug:
             guard let tab else { return }
             showInTab(.apiDebug, in: tab, urlString: destination.urlString)
+        case .videoPro:
+            guard let tab else { return }
+            showInTab(.videoPro, in: tab, urlString: destination.urlString)
         case .research:
             guard let tab else { return }
             showInTab(.research, in: tab, urlString: destination.urlString)
@@ -269,6 +275,12 @@ enum InternalPages {
                       urlString: InternalPages.destination(for: .apiDebug).urlString)
             return
         }
+        // Legacy VideoPro toolbox URL: redirect to the standalone page but keep
+        // the historical tab URL string for existing automations/regressions.
+        if destination.param?.lowercased() == "videoeditor" {
+            showInTab(.videoPro, in: tab, urlString: "desire://tools/videoEditor")
+            return
+        }
         tab.browser.closeAllViewers()
         tab.isOnNewTabPage = false
         tab.isOnToolsPage = true
@@ -290,6 +302,9 @@ enum InternalPages {
         tab.browser.closeAllViewers()
         tab.isOnToolsPage = false
         tab.toolsPageSelection = nil
+        if page == .videoPro {
+            tab.browser.ensureVideoProStore()
+        }
         tab.browser.internalPage = page
         tab.isOnNewTabPage = false
         tab.urlString = urlString

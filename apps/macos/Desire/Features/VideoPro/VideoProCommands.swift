@@ -19,7 +19,7 @@ enum VideoProCommands {
         // `addTab(url: "desire://…")` 只建标签、不开内页——内页要经 InternalPages 路由
         //（桥 /new-tab 也是加完标签再 open）。此前直接 addTab，编辑器永远不登记：
         // 没开编辑器时"在 VideoPro 里打开"静默等满 6 秒什么都不发生（E70 首跑抓到）。
-        guard let destination = InternalPages.parse("desire://tools/videoEditor") else { return nil }
+        guard let destination = InternalPages.parse("desire://videopro") else { return nil }
         InternalPages.openAnywhere(destination)
         for _ in 0..<24 {
             try? await Task.sleep(for: .milliseconds(250))
@@ -35,7 +35,7 @@ enum VideoProCommands {
         guard let store = explicitStore ?? VideoEditorStore.resolve(body) else {
             return ["error": VideoEditorStore.hasExplicitTarget(body)
                     ? "No video editor session matches the given session/file. GET /video/state lists sessions."
-                    : "No video editor is open. Open VideoPro (desire://tools/videoEditor) first."]
+                    : "No video editor is open. Open VideoPro (desire://videopro) first."]
         }
         guard let action = (body["action"] as? String)?.lowercased(), !action.isEmpty else {
             return ["error": "Missing action"]

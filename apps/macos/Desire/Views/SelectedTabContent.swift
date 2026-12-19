@@ -627,7 +627,6 @@ struct SelectedTabContent: View {
         Group {
             if tab.isOnToolsPage {
                 ToolsPageView(initialTool: tab.toolsPageSelection,
-                              videoProStore: tab.browser.videoProStore,
                               onOpenInternal: { destination in
                                   InternalPages.open(destination, in: tab)
                               })
@@ -700,6 +699,15 @@ struct SelectedTabContent: View {
                 ResearchBriefsPage()
             } else if tab.browser.internalPage == .apiDebug {
                 APIDebugView()
+            } else if tab.browser.internalPage == .videoPro {
+                if let store = tab.browser.videoProStore {
+                    VideoEditorToolView(videoProStore: store)
+                } else {
+                    Text(String(localized: "Reopen the video editor from the toolbox."))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if tab.browser.internalPage == .about {
                 AboutPageView(onOpen: { destination in
                     InternalPages.open(destination, in: tab)

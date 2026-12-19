@@ -7,9 +7,7 @@ import SwiftUI
 struct ToolsPageView: View {
     @Environment(\.appAccent) private var appAccent: Color
     var initialTool: String? = nil
-    /// 标签级 VideoPro 会话（InternalPages 打开工具时创建；切走标签不丢）。
-    var videoProStore: VideoEditorStore? = nil
-    /// 打开独立内置页（API 调试面板是整页全屏工作台，不嵌在工具箱内）。
+    /// 打开独立内置页（API 调试 / VideoPro 是整页全屏工作台，不嵌在工具箱内）。
     var onOpenInternal: ((InternalDestination) -> Void)? = nil
 
     /// 大屏布局（v0.8.33）：详情与首页各自限宽并**居中**——此前两者都
@@ -31,12 +29,11 @@ struct ToolsPageView: View {
     @ObservedObject private var handoff = ToolboxHandoff.shared
     @State private var showQuickSwitcher = false
 
-    init(initialTool: String? = nil, videoProStore: VideoEditorStore? = nil,
+    init(initialTool: String? = nil,
          onOpenInternal: ((InternalDestination) -> Void)? = nil) {
         self.initialTool = initialTool
-        self.videoProStore = videoProStore
         self.onOpenInternal = onOpenInternal
-        if let id = Self.match(initialTool), id != .apiDebug {
+        if let id = Self.match(initialTool), id != .apiDebug, id != .videoEditor {
             _selected = State(initialValue: id)
         } else {
             _selected = State(initialValue: nil)
@@ -59,17 +56,8 @@ struct ToolsPageView: View {
     }
 
     var body: some View {
-        Group {
-            // VideoPro 是编辑器而不是表单：独占标签内容区（不再套工具箱的
-            // 侧栏/标题卡/内边距），工具动作收进编辑器自己的可折叠侧栏。
-            if selected == .videoEditor, let videoProStore {
-                VideoEditorToolView(videoProStore: videoProStore,
-                                    onExit: { selected = nil })
-            } else {
-                // 原生 NSSplitView：拖动由 AppKit 处理，SwiftUI 不随每帧重建。
-                ToolboxSplitView(sidebar: sidebar, content: content)
-            }
-        }
+        // 原生 NSSplitView：拖动由 AppKit 处理，SwiftUI 不随每帧重建。
+        ToolboxSplitView(sidebar: sidebar, content: content)
         .onAppear {
             if let id = Self.match(initialTool) { select(id) }
         }
@@ -409,17 +397,7 @@ struct ToolsPageView: View {
         case .discount: DiscountToolView()
         case .billSplit: BillSplitToolView()
         case .barcode: BarcodeToolView()
-        case .videoEditor:
-            if let videoProStore {
-                VideoEditorToolView(videoProStore: videoProStore)
-            } else {
-                // 只有"工具页不是经 InternalPages 打开"才会到这里（正常路径
-                // 一进工具页就已建标签级会话）。
-                Text(String(localized: "Reopen the video editor from the toolbox."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+        case .videoEditor: EmptyView()
         case .audioEditor: AudioEditorToolView()
         case .mediaConvert: MediaConvertToolView(mode: .convert)
         case .videoGIF: MediaConvertToolView(mode: .gif)
@@ -504,8 +482,8 @@ struct ToolsPageView: View {
 
     private func select(_ tool: ToolID) {
         usage.record(tool.rawValue)
-        if tool == .apiDebug {
-            onOpenInternal?(InternalPages.destination(for: .apiDebug))
+        if tool == .apiDebug || tool == .videoEditor {
+            onOpenInternal?(InternalPages.destination(for: tool == .apiDebug ? .apiDebug : .videoPro))
             return
         }
         selected = tool

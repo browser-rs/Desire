@@ -204376,6 +204376,23 @@
         }
       }
     },
+    "%lld service(s)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个服务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個服務"
+          }
+        }
+      }
+    },
     "+ /ads/banner/*": {
       "extractionState": "manual",
       "localizations": {
@@ -204457,6 +204474,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "審計包已驗證"
+          }
+        }
+      }
+    },
+    "Check Services…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查服务…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查服務…"
+          }
+        }
+      }
+    },
+    "Checks connectivity only. Never switches services, saves keys or shows response bodies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅检查连通性。不会切换服务、保存密钥或显示响应内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅檢查連通性。不會切換服務、儲存密鑰或顯示響應內容。"
+          }
+        }
+      }
+    },
+    "Checks run only when you press Check All; results are stored locally without keys or response content.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在您按下“全部检查”时运行；结果保存在本地，不含密钥或响应内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅在您按下“全部檢查”時運行；結果儲存在本地，不含密鑰或響應內容。"
           }
         }
       }
@@ -204580,6 +204648,23 @@
         }
       }
     },
+    "Model Service Health": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型服务健康"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型服務健康"
+          }
+        }
+      }
+    },
     "No issues found.": {
       "extractionState": "manual",
       "localizations": {
@@ -204593,6 +204678,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "未發現問題。"
+          }
+        }
+      }
+    },
+    "No model services configured.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置模型服务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置模型服務。"
           }
         }
       }
@@ -204746,6 +204848,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "示例已截斷；僅顯示最前面的規則行。"
+          }
+        }
+      }
+    },
+    "Saved health file warning: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存健康文件警告：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存健康文件警告：%@"
           }
         }
       }

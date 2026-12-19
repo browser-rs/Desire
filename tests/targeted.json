@@ -4095,6 +4095,18 @@
           "timeout": 300
         }
       ]
+    },
+    "model-profile-health": {
+      "what": "模型档案健康检查（v0.9.42 A-13）：未检查/显式 check/200流-401-500-超时/无key不发请求、不泄露密钥或正文、stale/持久化/错误码/不变性、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/model-profile-health-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

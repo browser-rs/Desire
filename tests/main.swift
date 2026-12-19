@@ -42219,6 +42219,89 @@ func testFilterListHistoryCore() {
 }
 testFilterListHistoryCore()
 
+// ---------- 模型档案健康检查（v0.9.42 A-13） ----------
+
+func testModelProfileHealthCore() {
+    let pid = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    let endpoint = "https://api.example.com/v1/chat/completions?token=SECRET"
+    let p = AIProviderProfile(
+        id: pid, name: "Primary", endpoint: endpoint, model: "gpt-x",
+        headers: ["X-Tenant": "SECRET-VALUE", "Authorization": "Bearer SECRET"],
+        apiFormat: .openai)
+    let fp1 = ModelProfileHealthCore.fingerprint(profile: p, hasKey: true)
+    var renamed = p
+    renamed.name = "Renamed"
+    renamed.headers = ["X-Tenant": "OTHER-VALUE", "Authorization": "Bearer OTHER"]
+    let fp2 = ModelProfileHealthCore.fingerprint(profile: renamed, hasKey: true)
+    eq("A-13 fingerprint: name/header value changes do not change", fp2, fp1)
+    var moved = p
+    moved.endpoint = "https://other.example.com/v1/chat/completions"
+    check("A-13 fingerprint: endpoint/hasKey change fingerprint",
+          ModelProfileHealthCore.fingerprint(profile: moved, hasKey: true) != fp1
+            && ModelProfileHealthCore.fingerprint(profile: p, hasKey: false) != fp1)
+    let duplicateProfile = AIProviderProfile(
+        name: "Duplicate", endpoint: endpoint, model: "gpt-x")
+    let issues = ModelProfileHealthCore.configIssues(
+        profile: p, hasKey: false, allProfiles: [p, duplicateProfile])
+    let codes = Set(issues.map(\.code))
+    check("A-13 issues: missing-key/reserved-header/duplicate-endpoint",
+          codes.contains("missing-key") && codes.contains("reserved-header")
+            && codes.contains("duplicate-endpoint"))
+    let invalid = AIProviderProfile(name: "Invalid", endpoint: "ftp://bad", model: "")
+    let invalidCodes = Set(ModelProfileHealthCore.configIssues(
+        profile: invalid, hasKey: true).map(\.code))
+    check("A-13 issues: invalid-endpoint/missing-model",
+          invalidCodes.contains("invalid-endpoint") && invalidCodes.contains("missing-model"))
+    eq("A-13 classify: 200", ModelProfileHealthCore.classify(httpStatus: 200), .ok)
+    eq("A-13 classify: 401", ModelProfileHealthCore.classify(httpStatus: 401), .unauthorized)
+    eq("A-13 classify: 403", ModelProfileHealthCore.classify(httpStatus: 403), .unauthorized)
+    eq("A-13 classify: 404", ModelProfileHealthCore.classify(httpStatus: 404), .notFound)
+    eq("A-13 classify: 429", ModelProfileHealthCore.classify(httpStatus: 429), .rateLimited)
+    eq("A-13 classify: 503", ModelProfileHealthCore.classify(httpStatus: 503), .serverError)
+    eq("A-13 classify: 418", ModelProfileHealthCore.classify(httpStatus: 418), .httpError)
+    eq("A-13 classify timeout", ModelProfileHealthCore.classify(failure: .timeout), .timeout)
+    eq("A-13 classify network", ModelProfileHealthCore.classify(failure: .network), .networkError)
+    eq("A-13 classify invalid response",
+       ModelProfileHealthCore.classify(failure: .invalidResponse), .invalidResponse)
+    let now = Date(timeIntervalSince1970: 1_780_200_000)
+    var snaps: [ModelProfileHealthCore.ProfileSnapshot] = []
+    for i in 0..<3 {
+        snaps.append(.init(
+            profileID: UUID(uuidString: "22222222-2222-4222-8222-22222222222\(i)")!,
+            fingerprint: "fp\(i)", hasKey: i != 1,
+            category: i == 0 ? .ok : (i == 1 ? .missingKey : .serverError),
+            httpStatus: i == 2 ? 500 : nil, latencyMs: i == 0 ? 12 : nil,
+            checkedAt: now.addingTimeInterval(Double(i))))
+    }
+    let pruned = ModelProfileHealthCore.prune(snaps, existingIDs: [snaps[0].profileID, snaps[1].profileID])
+    check("A-13 prune: removes deleted profiles and keeps newest",
+          pruned.count == 2 && !pruned.contains(where: { $0.profileID == snaps[2].profileID }))
+    let file = ModelProfileHealthCore.File(version: 1, profiles: snaps)
+    if let data = ModelProfileHealthCore.encode(file),
+       let decoded = ModelProfileHealthCore.decode(data) {
+        check("A-13 file roundtrip bounds", decoded == file && data.count <= ModelProfileHealthCore.maxFileBytes)
+    } else { check("A-13 file roundtrip bounds", false) }
+    let summary = ModelProfileHealthCore.summary(snaps)
+    check("A-13 summary counts", summary["ok"] == 1 && summary["missing-key"] == 1
+            && summary["server-error"] == 1)
+    let staleSnap = ModelProfileHealthCore.ProfileSnapshot(
+        profileID: pid, fingerprint: "old-fingerprint", hasKey: true, category: .ok,
+        httpStatus: 200, latencyMs: 4, checkedAt: now)
+    let bridged = ModelProfileHealthCore.bridgeJSON(
+        snapshot: staleSnap, profile: p, hasKey: true, activeID: pid,
+        fallbackID: nil, bypassID: nil, now: now)
+    let bridgeText = (try? JSONSerialization.data(withJSONObject: bridged))
+        .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    check("A-13 bridge: stale/active roles and no secrets",
+          (bridged["stale"] as? Bool) == true && (bridged["active"] as? Bool) == true
+            && (bridged["host"] as? String) == "api.example.com"
+            && !bridgeText.contains("SECRET") && !bridgeText.contains("token"))
+    check("A-13 limits", ModelProfileHealthCore.maxCheckProfiles == 32
+            && ModelProfileHealthCore.maxConcurrent == 3
+            && ModelProfileHealthCore.timeoutRange == 1...30)
+}
+testModelProfileHealthCore()
+
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

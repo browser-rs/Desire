@@ -60,6 +60,20 @@ nonisolated enum AIConnectivity {
     /// HTTP 200 后收到第一行即 Connected；非 200 回显错误原文。
     /// 这样生成慢/非流式路径排队的网关不会被误报超时——真不可达
     /// （连接失败、超时收不到任何字节）仍然如实报 Failed。
+    struct ProbeOutcome: Sendable {
+        enum Failure: String, Sendable, Equatable {
+            case invalidEndpoint = "invalid-endpoint"
+            case timeout
+            case network
+            case invalidResponse = "invalid-response"
+        }
+        var httpStatus: Int?
+        var latencyMs: Int
+        var failure: Failure?
+        var detail: String?
+        var errorMessage: String?
+    }
+
     static func probeChat(
         endpoint: String,
         model: String,
@@ -69,6 +83,34 @@ nonisolated enum AIConnectivity {
         extraHeaders: [String: String] = [:],
         anthropic: Bool = false
     ) async -> String {
+        let outcome = await probeChatOutcome(
+            endpoint: endpoint, model: model, apiKey: apiKey, timeout: timeout,
+            opencodeSessionHeader: opencodeSessionHeader, extraHeaders: extraHeaders,
+            anthropic: anthropic)
+        if outcome.failure == .invalidEndpoint { return "Invalid endpoint" }
+        if let status = outcome.httpStatus, status != 200 {
+            return "HTTP \(status): \(outcome.detail ?? "")"
+        }
+        if outcome.failure != nil {
+            if outcome.failure == .invalidResponse { return "Failed: invalid response" }
+            return "Failed: \(outcome.errorMessage ?? "invalid response")"
+        }
+        return "Connected ✓"
+    }
+
+    /// 结构化探针（v0.9.42 A-13）：与 `probeChat` 共用同一请求构造与流式首行判通语义；
+    /// 健康检查只取状态/分类/延迟，不保存 `detail`/`errorMessage`。
+    static func probeChatOutcome(
+        endpoint: String,
+        model: String,
+        apiKey: String?,
+        timeout: TimeInterval,
+        opencodeSessionHeader: Bool = false,
+        extraHeaders: [String: String] = [:],
+        anthropic: Bool = false
+    ) async -> ProbeOutcome {
+        let started = Date()
+        func elapsed() -> Int { Int(max(0, Date().timeIntervalSince(started) * 1000)) }
         // 端点宽容补全，与两条聊天路径（AgentService / AnthropicProvider）同一 DX。
         let urlStr: String
         if anthropic {
@@ -80,7 +122,10 @@ nonisolated enum AIConnectivity {
         } else {
             urlStr = endpoint.hasSuffix("/chat/completions") ? endpoint : endpoint + "/chat/completions"
         }
-        guard let url = URL(string: urlStr) else { return "Invalid endpoint" }
+        guard let url = URL(string: urlStr) else {
+            return ProbeOutcome(httpStatus: nil, latencyMs: 0,
+                                failure: .invalidEndpoint, detail: nil, errorMessage: nil)
+        }
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -93,7 +138,6 @@ nonisolated enum AIConnectivity {
             "max_tokens": 10,
         ]
         if anthropic {
-            // Anthropic Messages：key 走 x-api-key，max_tokens 必填。
             if let apiKey, !apiKey.isEmpty {
                 req.setValue(apiKey, forHTTPHeaderField: "x-api-key")
             }
@@ -106,8 +150,6 @@ nonisolated enum AIConnectivity {
             AppPrefs.defaults.set(sid, forKey: "aiOpencodeSessionID")
             req.setValue(sid, forHTTPHeaderField: "x-opencode-session")
         }
-        // 档案自定义请求头，过滤规则与聊天路径一致：空名跳过，
-        // 不覆盖鉴权/类型/版本头（Anthropic 侧多挡 x-api-key / anthropic-version）。
         for (name, value) in extraHeaders {
             let header = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !header.isEmpty else { continue }
@@ -120,9 +162,11 @@ nonisolated enum AIConnectivity {
 
         do {
             let (bytes, response) = try await ProxyEnvironment.session.bytes(for: req)
-            guard let http = response as? HTTPURLResponse else { return "Failed: invalid response" }
+            guard let http = response as? HTTPURLResponse else {
+                return ProbeOutcome(httpStatus: nil, latencyMs: elapsed(),
+                                    failure: .invalidResponse, detail: nil, errorMessage: nil)
+            }
             if http.statusCode != 200 {
-                // 错误原文回显；body 读不到（空/断流）也要把状态码报出去。
                 var data = Data()
                 do {
                     for try await b in bytes {
@@ -131,15 +175,24 @@ nonisolated enum AIConnectivity {
                     }
                 } catch {}
                 let text = String(data: data, encoding: .utf8)?.prefix(200) ?? ""
-                return "HTTP \(http.statusCode): \(text)"
+                return ProbeOutcome(httpStatus: http.statusCode, latencyMs: elapsed(),
+                                    failure: nil, detail: String(text), errorMessage: nil)
             }
-            // 流式 200：收到第一行就算通（bytes 离开作用域，底层传输随之终止），
-            // 不等整个生成——判定的是"能不能聊"，不是"生成要多久"。
             var iterator = bytes.lines.makeAsyncIterator()
             _ = try await iterator.next()
-            return "Connected ✓"
+            return ProbeOutcome(httpStatus: http.statusCode, latencyMs: elapsed(),
+                                failure: nil, detail: nil, errorMessage: nil)
         } catch {
-            return "Failed: \(error.localizedDescription)"
+            let failure: ProbeOutcome.Failure
+            if let urlError = error as? URLError, urlError.code == .timedOut {
+                failure = .timeout
+            } else {
+                failure = .network
+            }
+            return ProbeOutcome(httpStatus: nil, latencyMs: elapsed(),
+                                failure: failure, detail: nil,
+                                errorMessage: error.localizedDescription)
         }
     }
+
 }

@@ -770,6 +770,7 @@ SOURCES=(
   apps/macos/Desire/Features/DevTools/InspectorAccess.swift
   apps/macos/Desire/Features/Promotion/PromotionPublicationAuditCore.swift
   apps/macos/Desire/Features/ContentBlocking/FilterListHistoryCore.swift
+  apps/macos/Desire/Features/Agent/ModelProfileHealthCore.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

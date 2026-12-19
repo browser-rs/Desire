@@ -1085,3 +1085,7 @@
 
 - 历史仅保存 raw ABP 文本 + `VersionMeta`（`StorageRoot/filter-history/<listID>/<entryID>/{meta.json,rules.txt}`），每列表 3 代、单版本 8MB、总量预算 64MB；`FilterListStore.fetchAndCompile` 在覆盖旧 raw 前先捕获 `update` 快照（失败则 `history-write-failed` 且不覆盖）；`restoreHistory` 先校验 confirm/entry，取消进行中的更新并推进 generation，以临时 probe identifier 编译候选；成功后保存当前 raw 为 `before-rollback`，写旧 raw 并用 canonical identifier 编译/安装；编译失败恢复旧 raw（best-effort）且保留旧 active。历史目录损坏条目标 invalid，不删除其它有效版本；清理历史不动当前 raw/canonical/controller。
 
+### 模型档案非密钥健康检查（A-13）
+
+- `ModelProfileHealthCore` 指纹只含格式/端点/模型/header 名（排序）/keychain 账号/hasKey 的长度前缀哈希；结果不存端点/密钥/header 值/响应正文。`ModelProfileHealthService` 单飞（checking guard）、批量 ≤32、并发 3、timeout 1–30s（默认 8s 钳制），通过非交互 Keychain 读取；无 key/坏配置不发请求并归 `missing-key`/`invalid-config`；`AIConnectivity.probeChatOutcome` 与 `probeChat` 共用请求构造，200 流首行即 ok；结果持久化 `StorageRoot/model-health.json`（≤64 条/128KB，损坏告警）；不改 active/fallback/bypass/profiles/Keychain。
+

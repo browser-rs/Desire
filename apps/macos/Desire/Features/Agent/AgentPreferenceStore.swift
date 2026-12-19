@@ -441,6 +441,7 @@ class AgentPreferenceStore: ObservableObject {
         guard let profile = profiles.first(where: { $0.id == id }), !profile.isBuiltin else { return false }
         keychainDelete(account: profile.keychainAccount)
         profiles.removeAll { $0.id == id }
+        ModelProfileHealthStore.shared.remove(profileID: id)
         noteRemovedProfile(ModelProfileSyncItem.recordKey(id))
         if activeProfileID == id { activeProfileID = profiles.first?.id }
         refreshKeyState()

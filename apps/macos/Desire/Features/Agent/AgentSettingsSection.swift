@@ -81,6 +81,7 @@ struct AgentSettingsSection: View {
     @State private var newPriceModel = ""
     @State private var profileImportRequest: ProfileImportRequest?
     @State private var profileNotice: String?
+    @State private var showModelHealth = false
 
     private struct ProfileImportRequest: Identifiable {
         let id = UUID()
@@ -1399,10 +1400,15 @@ struct AgentSettingsSection: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .accessibilityIdentifier("agent.profiles.export")
+                    Button(String(localized: "Check Services…")) { showModelHealth = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("agent.profiles.health")
                     Spacer()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
+                .sheet(isPresented: $showModelHealth) { ModelProfileHealthSheet(store: store) }
                 .sheet(item: $profileImportRequest) { request in
                     ModelProfileImportSheet(
                         fileName: request.url.lastPathComponent,

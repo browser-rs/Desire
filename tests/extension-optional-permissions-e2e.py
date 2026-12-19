@@ -76,12 +76,10 @@ def storage_probe(plugin_id, timeout=6):
     deadline = time.time() + timeout
     call("POST", "/plugins/bg-eval", {
         "id": plugin_id, "js": "window.__optResult = null; 'cleared'"})
-    call("POST", "/plugins/bg-eval", {
-        "id": plugin_id,
-        "js": ("chrome.storage.local.get(null, function(result){"
-               " window.__optResult = { ok: !chrome.runtime.lastError,"
-               " error: chrome.runtime.lastError ? chrome.runtime.lastError.message : null,"
-               " hasStorage: typeof chrome.storage !== 'undefined' }; }); 'started'")})
+    start_js = ("chrome.storage.local.get(null, function(result){"
+                " window.__optResult = { ok: !chrome.runtime.lastError,"
+                " error: chrome.runtime.lastError ? chrome.runtime.lastError.message : null,"
+                " hasStorage: typeof chrome.storage !== 'undefined' }; }); 'started'")
     while time.time() < deadline:
         raw = call("POST", "/plugins/bg-eval", {
             "id": plugin_id, "js": "JSON.stringify(window.__optResult || null)"}).get("result")
@@ -91,6 +89,9 @@ def storage_probe(plugin_id, timeout=6):
             parsed = None
         if parsed is not None:
             return parsed
+        # 新装插件刚出现在 /plugins 时 background webview 可能还在加载；
+        # 初始探针若落在空页上会被丢弃，这里在每次轮询重新起一次。
+        call("POST", "/plugins/bg-eval", {"id": plugin_id, "js": start_js})
         time.sleep(.2)
     return None
 

@@ -120,6 +120,8 @@ class AddressSuggestionsModel: ObservableObject {
         let pages: [(triggers: [String], url: String, title: String)] = [
             (["tools", "工具箱", "toolbox", "desire://tools", "desire://tool"], "desire://tools",
              String(localized: "Toolbox")),
+            (["apidebug", "api debugger", "api 调试", "接口调试", "postman", "desire://apidebug"],
+             "desire://apidebug", String(localized: "API Debugger")),
             (["settings", "设置", "偏好设置", "desire://settings"], "desire://settings",
              String(localized: "Settings")),
             (["history", "历史", "desire://history"], "desire://history",

@@ -16,47 +16,15 @@ struct APIDebugView: View {
         GeometryReader { geo in
             let compact = geo.size.width < 960
             let aiVisible = aiManual ?? !compact
-            let sidebarWidth: CGFloat = compact ? 196 : 224
             VStack(spacing: 0) {
                 topBar(compact: compact, aiVisible: aiVisible)
                 Divider()
-                HStack(spacing: 0) {
-                    APIDebugSidebarView(
-                        store: store,
-                        onNew: { store.newRequest() },
-                        onImportCurl: { showCurlSheet = true })
-                        .frame(width: sidebarWidth)
-                    Divider()
-                    VStack(spacing: 0) {
-                        APIDebugRequestEditorView(store: store)
-                            .frame(maxHeight: 318)
-                        Divider()
-                        APIDebugResponseView(store: store)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                APIDebugSplitView(
+                    store: store,
+                    showAI: aiVisible,
+                    onNew: { store.newRequest() },
+                    onImportCurl: { showCurlSheet = true })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if !compact, aiVisible {
-                        Divider()
-                        APIDebugAIPanelView(store: store)
-                            .frame(width: 286)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .trailing) {
-                    if compact, aiVisible {
-                        APIDebugAIPanelView(store: store)
-                            .frame(width: min(300, max(248, geo.size.width - 48)))
-                            .frame(maxHeight: .infinity)
-                            .background(Color(nsColor: .windowBackgroundColor))
-                            .overlay(alignment: .leading) {
-                                Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.5))
-                                    .frame(width: 1)
-                            }
-                            .shadow(color: .black.opacity(0.20), radius: 12, x: -3)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                            .accessibilityIdentifier("apiDebug.aiPanel.overlay")
-                    }
-                }
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))

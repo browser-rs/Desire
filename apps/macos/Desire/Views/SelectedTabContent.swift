@@ -627,7 +627,10 @@ struct SelectedTabContent: View {
         Group {
             if tab.isOnToolsPage {
                 ToolsPageView(initialTool: tab.toolsPageSelection,
-                              videoProStore: tab.browser.videoProStore)
+                              videoProStore: tab.browser.videoProStore,
+                              onOpenInternal: { destination in
+                                  InternalPages.open(destination, in: tab)
+                              })
             } else if let bookID = tab.browser.ebookViewerBookID {
                 if let book = EbookLibraryStore.shared.book(id: bookID) {
                     Group {
@@ -695,6 +698,8 @@ struct SelectedTabContent: View {
                 PerformancePage()
             } else if tab.browser.internalPage == .research {
                 ResearchBriefsPage()
+            } else if tab.browser.internalPage == .apiDebug {
+                APIDebugView()
             } else if tab.browser.internalPage == .about {
                 AboutPageView(onOpen: { destination in
                     InternalPages.open(destination, in: tab)

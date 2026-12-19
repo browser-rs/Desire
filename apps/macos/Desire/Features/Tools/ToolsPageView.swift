@@ -9,6 +9,8 @@ struct ToolsPageView: View {
     var initialTool: String? = nil
     /// 标签级 VideoPro 会话（InternalPages 打开工具时创建；切走标签不丢）。
     var videoProStore: VideoEditorStore? = nil
+    /// 打开独立内置页（API 调试面板是整页全屏工作台，不嵌在工具箱内）。
+    var onOpenInternal: ((InternalDestination) -> Void)? = nil
 
     /// 大屏布局（v0.8.33）：详情与首页各自限宽并**居中**——此前两者都
     /// 靠左（maxWidth 900/940 + alignment .leading），2560pt 窗口右侧留下
@@ -29,10 +31,12 @@ struct ToolsPageView: View {
     @ObservedObject private var handoff = ToolboxHandoff.shared
     @State private var showQuickSwitcher = false
 
-    init(initialTool: String? = nil, videoProStore: VideoEditorStore? = nil) {
+    init(initialTool: String? = nil, videoProStore: VideoEditorStore? = nil,
+         onOpenInternal: ((InternalDestination) -> Void)? = nil) {
         self.initialTool = initialTool
         self.videoProStore = videoProStore
-        if let id = Self.match(initialTool) {
+        self.onOpenInternal = onOpenInternal
+        if let id = Self.match(initialTool), id != .apiDebug {
             _selected = State(initialValue: id)
         } else {
             _selected = State(initialValue: nil)
@@ -267,26 +271,21 @@ struct ToolsPageView: View {
     @ViewBuilder
     private var content: some View {
         if let selected {
-            if selected == .apiDebug {
-                APIDebugView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        detailHeader(selected)
-                        toolView(selected)
-                            .padding(18)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35),
-                                              lineWidth: 0.5))
-                    }
-                    .padding(24)
-                    .frame(maxWidth: detailWidth(selected), alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .center)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    detailHeader(selected)
+                    toolView(selected)
+                        .padding(18)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35),
+                                          lineWidth: 0.5))
                 }
+                .padding(24)
+                .frame(maxWidth: detailWidth(selected), alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
         } else {
             homeGrid
@@ -298,8 +297,7 @@ struct ToolsPageView: View {
         switch tool {
         case .videoEditor, .audioEditor,
              .batchRename, .archive, .batchTools,
-             .json, .csvJSON, .structuredData, .diff, .markdown, .xml,
-             .apiDebug:
+             .json, .csvJSON, .structuredData, .diff, .markdown, .xml:
             return Layout.wideMaxWidth
         default:
             return Layout.formMaxWidth
@@ -450,7 +448,7 @@ struct ToolsPageView: View {
         case .officeBatch: OfficeBatchToolView()
         case .archive: ArchiveToolView()
         case .pipeline: ToolboxPipelineToolView()
-        case .apiDebug: APIDebugView()
+        case .apiDebug: EmptyView()
         }
     }
 
@@ -505,8 +503,12 @@ struct ToolsPageView: View {
     }
 
     private func select(_ tool: ToolID) {
-        selected = tool
         usage.record(tool.rawValue)
+        if tool == .apiDebug {
+            onOpenInternal?(InternalPages.destination(for: .apiDebug))
+            return
+        }
+        selected = tool
     }
 }
 

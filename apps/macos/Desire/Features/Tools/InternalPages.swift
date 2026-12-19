@@ -13,6 +13,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
     case about
     case newtab
     case fallback
+    case apiDebug = "apidebug"
     case settings
     case history
     case bookmarks
@@ -31,7 +32,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
 
     /// 首页/索引里展示的顺序（fallback 不列）。
     static let all: [InternalPageKind] = [
-        .tools, .books, .about, .newtab, .settings, .search, .agent,
+        .tools, .apiDebug, .books, .about, .newtab, .settings, .search, .agent,
         .history, .bookmarks, .downloads, .passwords, .plugins,
         .whiteboard, .whatsnew, .sync, .research, .artifacts, .performance,
         .capabilities,
@@ -39,7 +40,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
 
     var isRenderedInTab: Bool {
         switch self {
-        case .tools, .books, .about, .newtab, .fallback, .research, .performance,
+        case .tools, .apiDebug, .books, .about, .newtab, .fallback, .research, .performance,
              .capabilities: return true
         default: return false
         }
@@ -48,6 +49,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
     var title: String {
         switch self {
         case .tools: return String(localized: "Toolbox")
+        case .apiDebug: return String(localized: "API Debugger")
         case .books: return String(localized: "Books")
         case .about: return String(localized: "About Desire")
         case .newtab: return String(localized: "New Tab")
@@ -72,6 +74,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
     var icon: String {
         switch self {
         case .tools: return "wrench.and.screwdriver.fill"
+        case .apiDebug: return "network"
         case .books: return "books.vertical"
         case .about: return "info.circle"
         case .newtab: return "plus.square.on.square"
@@ -152,6 +155,9 @@ enum InternalPages {
         case .about, .fallback:
             guard let tab else { return }
             showInTab(destination.page, in: tab, urlString: destination.urlString)
+        case .apiDebug:
+            guard let tab else { return }
+            showInTab(.apiDebug, in: tab, urlString: destination.urlString)
         case .research:
             guard let tab else { return }
             showInTab(.research, in: tab, urlString: destination.urlString)
@@ -257,6 +263,12 @@ enum InternalPages {
     // MARK: - 私有
 
     private static func openTools(_ destination: InternalDestination, in tab: Tab) {
+        // API Debugger is its own full-tab workspace (not embedded in Toolbox).
+        if destination.param?.lowercased() == "apidebug" {
+            showInTab(.apiDebug, in: tab,
+                      urlString: InternalPages.destination(for: .apiDebug).urlString)
+            return
+        }
         tab.browser.closeAllViewers()
         tab.isOnNewTabPage = false
         tab.isOnToolsPage = true

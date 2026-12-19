@@ -4143,6 +4143,18 @@
           "timeout": 300
         }
       ]
+    },
+    "image-project-compact": {
+      "what": "ImagePro .desimage 工程整理副本（v0.9.42 I-13）：preview 孤儿/字节只读、apply 仅复制期望文件并 exact 校验、源不变、覆盖回滚、缺失/符号链接/坏 manifest/超限守卫、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-project-compact-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

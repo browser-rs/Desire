@@ -1103,3 +1103,8 @@
 - `VideoMixTransferCore` 包 schema `desire-video-mix/1` 仅含方案名 + 便携轨道（name/kind/order/muted/solo/gainDB），≤1MB/12 方案/128 轨；不含媒体路径/片段/UUID；decode 严格校验 schema/重复名/增益范围。`makePlan` 按名称唯一匹配、空名同 kind 序号提案、多候选 ambiguous、无匹配 unmatched；plan 10 分钟过期并绑定目标工程轨道签名（track id/kind/name）。
 - `VideoMixTransferService` 仅存内存计划（最多 8）；apply 校验过期/签名/映射/类型/重复目标/容量，冲突策略 rename（唯一后缀）/skip（零改动）/replace（需 confirmReplace，保留现有 snapshot ID），一次 `VideoEditorStore.commit`（一步 undo），不修改当前轨道混音；失败零改动。
 
+### `.desimage` 整理副本（I-13）
+
+- `ImageProjectCompactCore` 以 `ImageProjectSaveCore.expectedSet` 为白名单，只接受 ≤5000 文件/≤2GB/无 symlink/无缺文件/无缺失 manifest 的包；orphan 统计全量字节、列最多 200；输出必须是源外新/可覆盖的 `.desimage` 目录路径，拒绝隐藏/历史/符号链接/缺父目录/缺扩展；已有目录无 overwrite 返回 `output-exists`，非目录文件始终 `invalid-output`。
+- `ImageProjectCompactService` 在后台复制 manifest 与期望层/蒙版（1MB 分块 + 每文件 SHA-256/大小回读），复用 `ImageProjectPackageService.inspectPackage(exact:true)` + 图像可解码校验；临时目录验证通过后原子安装；覆盖时先隐藏备份旧目录，装新失败/验证失败恢复旧目录并清理临时，成功删备份；源包只读不改。
+

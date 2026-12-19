@@ -42615,6 +42615,134 @@ func testVideoMixTransferCore() {
 }
 testVideoMixTransferCore()
 
+// ---------- .desimage 工程整理副本（v0.9.42 I-13） ----------
+
+func testImageProjectCompactCore() {
+    let layerID = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
+    var layer = ImageEditorProjectManifest.LayerRecord(id: layerID, name: "Layer")
+    layer.hasBitmap = true
+    layer.hasMask = true
+    var adjustment = ImageEditorProjectManifest.LayerRecord(id: UUID(), name: "Adjust")
+    adjustment.hasBitmap = false
+    adjustment.isAdjustment = true
+    adjustment.hasMask = false
+    let manifest = ImageEditorProjectManifest(
+        canvasWidth: 100, canvasHeight: 80, activeLayerID: layerID,
+        layers: [layer, adjustment], groups: [])
+    let expected = ImageProjectSaveCore.expectedSet(for: manifest).files
+    check("I-13 expected set includes manifest/layer/mask only",
+          expected == ["manifest.json",
+                       ImageEditorProjectManifest.FileLayout.layer(layerID),
+                       ImageEditorProjectManifest.FileLayout.mask(layerID)])
+    var present: [String: Int64] = [:]
+    for key in expected { present[key] = 10 }
+    present["layers/old.png"] = 100
+    present["junk.tmp"] = 7
+    if case .success(let scan) = ImageProjectCompactCore.scan(
+        manifest: manifest, presentFiles: present, symlinks: []) {
+        check("I-13 scan: kept sorted, orphans counted/bytes",
+              scan.keptFiles == expected.sorted()
+                && scan.orphanCount == 2 && scan.orphanBytes == 107
+                && scan.orphanFiles == ["junk.tmp", "layers/old.png"]
+                && scan.totalBytes == Int64(expected.count * 10 + 107)
+                && !scan.alreadyCompact && !scan.truncated)
+    } else { check("I-13 scan: success", false) }
+    if case .success(let compact) = ImageProjectCompactCore.scan(
+        manifest: manifest, presentFiles: present.filter { expected.contains($0.key) },
+        symlinks: []) {
+        check("I-13 scan: already compact", compact.alreadyCompact && compact.orphanCount == 0)
+    } else { check("I-13 scan: compact", false) }
+    check("I-13 scan: missing file rejected", {
+        if case .failure(.missingFiles) = ImageProjectCompactCore.scan(
+            manifest: manifest, presentFiles: ["manifest.json": 10], symlinks: []) { return true }
+        return false
+    }())
+    check("I-13 scan: any symlink rejected", {
+        if case .failure(.symlinkRejected) = ImageProjectCompactCore.scan(
+            manifest: manifest, presentFiles: present, symlinks: ["layers/old.png"]) { return true }
+        return false
+    }())
+    var manyPresent = present
+    for i in 0..<205 { manyPresent["orphan-\(i).bin"] = 1 }
+    if case .success(let manyScan) = ImageProjectCompactCore.scan(
+        manifest: manifest, presentFiles: manyPresent, symlinks: []) {
+        check("I-13 scan: orphan list truncated to 200",
+              manyScan.orphanCount == 207 && manyScan.orphanFiles.count == 200
+                && manyScan.truncated && manyScan.orphanBytes == 107 + 205)
+    } else { check("I-13 scan: truncated scan", false) }
+    var tooMany = present
+    for i in 0..<5000 { tooMany["x/\(i)"] = 0 }
+    check("I-13 scan: >5000 files rejected", {
+        if case .failure(.tooLarge) = ImageProjectCompactCore.scan(
+            manifest: manifest, presentFiles: tooMany, symlinks: []) { return true }
+        return false
+    }())
+    var huge = present
+    huge["big.bin"] = ImageProjectCompactCore.maxTotalBytes
+    check("I-13 scan: >2GB rejected", {
+        if case .failure(.tooLarge) = ImageProjectCompactCore.scan(
+            manifest: manifest, presentFiles: huge, symlinks: []) { return true }
+        return false
+    }())
+    check("I-13 safeRelativePath rejects traversal/absolute",
+          ImageProjectCompactCore.safeRelativePath("layers/a.png") != nil
+            && ImageProjectCompactCore.safeRelativePath("../escape.png") == nil
+            && ImageProjectCompactCore.safeRelativePath("/abs.png") == nil
+            && ImageProjectCompactCore.safeRelativePath("a//b") == nil
+            && ImageProjectCompactCore.safeRelativePath("") == nil)
+
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("desire-i13-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let source = root.appendingPathComponent("Poster.desimage", isDirectory: true)
+    try? fm.createDirectory(at: source, withIntermediateDirectories: true)
+    let validOut = root.appendingPathComponent("Poster-compact.desimage", isDirectory: true)
+    func result(_ out: URL, overwrite: Bool = false) -> Result<URL, ImageProjectCompactCore.Failure> {
+        ImageProjectCompactCore.validateOutput(source: source, output: out, overwrite: overwrite)
+    }
+    check("I-13 output: valid new path",
+          { if case .success(let url) = result(validOut) { return url == validOut.standardizedFileURL }
+            return false }())
+    check("I-13 output: same source rejected",
+          { if case .failure(.invalidOutput) = result(source) { return true }; return false }())
+    check("I-13 output: inside source rejected",
+          { if case .failure(.invalidOutput) = result(source.appendingPathComponent("sub.desimage")) {
+              return true }; return false }())
+    check("I-13 output: wrong extension/hidden rejected",
+          { if case .failure(.invalidOutput) = result(root.appendingPathComponent("x.zip")),
+               case .failure(.invalidOutput) = result(root.appendingPathComponent(".x.desimage")) {
+              return true }; return false }())
+    check("I-13 output: missing parent rejected",
+          { if case .failure(.invalidOutput) = result(root.appendingPathComponent("no/p.desimage")) {
+              return true }; return false }())
+    try? fm.createDirectory(at: validOut, withIntermediateDirectories: true)
+    check("I-13 output: existing dir needs overwrite",
+          { if case .failure(.outputExists) = result(validOut),
+               case .success = result(validOut, overwrite: true) { return true }; return false }())
+    let fileOut = root.appendingPathComponent("file.desimage")
+    try? Data("x".utf8).write(to: fileOut)
+    check("I-13 output: existing file always invalid",
+          { if case .failure(.invalidOutput) = result(fileOut, overwrite: true) { return true }
+            return false }())
+    let linkOut = root.appendingPathComponent("link.desimage")
+    try? fm.createSymbolicLink(at: linkOut, withDestinationURL: validOut)
+    check("I-13 output: symlink output invalid",
+          { if case .failure(.invalidOutput) = result(linkOut, overwrite: true) { return true }
+            return false }())
+    let linkParent = root.appendingPathComponent("linkparent")
+    try? fm.createSymbolicLink(at: linkParent, withDestinationURL: root)
+    check("I-13 output: symlink parent invalid",
+          { if case .failure(.invalidOutput) = result(linkParent.appendingPathComponent("p.desimage")) {
+              return true }; return false }())
+    let historyDir = root.appendingPathComponent(".Poster.desimage.history")
+    try? fm.createDirectory(at: historyDir, withIntermediateDirectories: true)
+    check("I-13 output: history dir invalid",
+          { if case .failure(.invalidOutput) = result(historyDir.appendingPathComponent("p.desimage")) {
+              return true }; return false }())
+}
+testImageProjectCompactCore()
+
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

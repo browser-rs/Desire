@@ -32,14 +32,14 @@ enum ImageProjectPackageService {
         }
     }
 
-    private static func isSymlink(_ url: URL) -> Bool {
+    private nonisolated static func isSymlink(_ url: URL) -> Bool {
         if (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil {
             return true
         }
         return (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
     }
 
-    private static func relativeFiles(in root: URL) -> Set<String> {
+    private nonisolated static func relativeFiles(in root: URL) -> Set<String> {
         let fm = FileManager.default
         guard fm.fileExists(atPath: root.path) else { return [] }
         let base = root.resolvingSymlinksInPath().standardizedFileURL
@@ -58,7 +58,8 @@ enum ImageProjectPackageService {
         return out
     }
 
-    private static func inspectPackage(_ root: URL, exact: Bool) -> (valid: Bool, code: String?) {
+    /// 供保存与整理副本共用：校验 manifest/期望集合/位图与蒙版可解码。
+    nonisolated static func inspectPackage(_ root: URL, exact: Bool) -> (valid: Bool, code: String?) {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else {

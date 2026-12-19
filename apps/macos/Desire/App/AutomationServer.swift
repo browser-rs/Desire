@@ -471,7 +471,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|imageprojectcompact|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -587,6 +587,8 @@ final class AutomationServer {
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/memory-estimate", "Read-only image memory budget range and assumptions (8/16-bit, layers, masks, selection, history); thresholds unchanged, no pixels decoded", params: ["width:int", "height:int", "layers?:int", "bitsPerComponent?:8|16", "masks?:int", "hasSelection?:bool", "historySteps?:int", "exportBuffer?:bool"], example: #"-d '{"width":8000,"height":6000,"layers":3,"bitsPerComponent":16,"masks":1,"hasSelection":true}'"#)
         ep("POST", "/image/project/audit", "Read-only .desimage project health audit: manifest/page files, embedded/linked smart sources, missing/changed/unreadable/over-limit diagnostics; zero writes", params: ["path:string"], example: #"-d '{"path":"/tmp/demo.desimage"}'"#)
+        ep("POST", "/image/project/compact/preview", "Read-only .desimage compact preview (v0.9.42 I-13): referenced vs orphan regular files, bytes, symlink/missing/too-large checks; never writes", params: ["path:string"], example: #"-d '{"path":"/tmp/demo.desimage"}'"#)
+        ep("POST", "/image/project/compact/apply", "Save a compact copy of a .desimage project (v0.9.42 I-13): copies only manifest + referenced layers/masks, exact-verifies output, source untouched; existing output needs overwrite", params: ["path:string", "output:string", "overwrite?:bool"], example: #"-d '{"path":"/tmp/demo.desimage","output":"/tmp/demo-compact.desimage"}'"#)
         ep("POST", "/image/project/sources/relink/preview", "Scan a folder for linked smart-object sources that need attention (v0.9.41 I-12; read-only): matches by same name + dimensions + hash, returns matched/changed/ambiguous/missing/invalid/unreadable rows with candidates and a 10-minute plan", params: ["folder:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"folder\":\"/Volumes/Backup/Images\"}'"#)
         ep("POST", "/image/project/sources/relink/apply", "Apply confirmed linked-source relinks (v0.9.41 I-12): validates plan/mappings/candidates, requires acceptChanged for changed content, updates all selected layers in one undoable edit; media files untouched", params: ["planID:uuid", "mappings:[{layerID:uuid,path:string}]", "acceptChanged?:bool", "session?:uuid", "file?:string"], example: #"-d '{\"planID\":\"<plan>\",\"mappings\":[{\"layerID\":\"<uuid>\",\"path\":\"/Volumes/Backup/Images/hero.png\"}]}'"#)
         ep("POST", "/image/project/collect", "Collect linked smart sources into a NEW .desimage package (source untouched); blocks missing/unreadable/over-limit, requires acceptChanged=true for changed linked sources, readback verifies", params: ["path:string", "output:string", "acceptChanged?:bool"], example: #"-d '{"path":"/tmp/demo.desimage","output":"/tmp/demo-packed.desimage"}'"#)
@@ -1648,6 +1650,10 @@ case ("GET", "/state"):
                                           "error": "Error: missing path"])
                 }
                 return try Self.json(ImageProjectAuditService.audit(path: path))
+            case ("POST", "/image/project/compact/preview"):
+                return try Self.json(await Self.imageProjectCompactPreview(body))
+            case ("POST", "/image/project/compact/apply"):
+                return try Self.json(await Self.imageProjectCompactApply(body))
             case ("POST", "/image/project/sources/relink/preview"):
                 return try Self.json(Self.imageSourceRelinkPreview(body))
             case ("POST", "/image/project/sources/relink/apply"):
@@ -15675,6 +15681,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_videomixpack_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "imageprojectcompact" {
+            // v0.9.42 固定夹具：数据 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 680), height: max(360, height ?? 520))
+            let host = NSHostingView(
+                rootView: AnyView(ImageProjectCompactFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imageprojectcompact_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

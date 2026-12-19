@@ -72,3 +72,9 @@
 - 新增 Foundation-only `ImageSourceRelinkCore` + `ImageSourceRelinkService` + `ImageSourceRelinkSheet`：对打开工程内 `linked/missing` 且无 textSpec/shapeSpec 的图层，扫描单个文件夹（≤4 层、≤3000 文件、跳过隐藏与符号链接，allow png/jpg/jpeg/tif/tiff/webp/bmp/gif）按同名（大小写不敏感、Unicode 预组合）+ 尺寸 + SHA-256 分类 matched/changed/ambiguous/invalid/unreadable/missing/unsupportedLayer；每行最多 8 候选、总行 ≤200、plan 10 分钟过期，不返回图像字节。
 - `POST /image/project/sources/relink/preview` 只读扫描；`POST .../apply` 只接受预览候选与映射，重读文件校验候选未被改动（`candidate-changed`）与尺寸/可读性，`changed` 需 `acceptChanged=true`；全量校验通过后调用 `ImageEditorDocument.applySourceRelinkBatch` 一次性更新所有图层来源/像素、只推一步 undo、保留变换/效果/蒙版，源文件只读不写。
 - 审计 Sheet 与编辑器入口 `Relink Linked Sources…` 打开 `ImageSourceRelinkSheet`；`imagesourcerelink` 快照；错误码 `invalid-input`、`editor-not-open`、`folder-not-found`、`not-directory`、`plan-not-found`、`plan-expired`、`candidate-changed`、`changed-not-accepted`、`unsupported-layer`、`dimension-mismatch`、`candidate-not-in-plan`、`file-unreadable`；定向检查 `image-source-relink` 21/21。
+
+## `.desimage` 工程整理副本（v0.9.42 I-13）
+
+- 新增 `ImageProjectCompactCore.swift`（Foundation-only，进 harness）、`ImageProjectCompactService.swift`、`ImageProjectCompactSheet.swift`：按 `expectedSet` 统计期望层/蒙版与孤儿普通文件（≤5000 文件/≤2GB，任意包内 symlink 拒绝，缺失期望文件拒绝，孤儿列最多 200 + 全量字节）；复用 `ImageProjectPackageService.inspectPackage(exact:true)`（已改为 nonisolated 共享 helper）与 `ImageTransforms.load` 解码校验。
+- 预览 `POST /image/project/compact/preview` 只读；应用 `POST /image/project/compact/apply` 后台复制 manifest 与期望文件（流式 copy + SHA-256/大小回读）到同父临时目录，exact 校验通过后原子安装；覆盖已有输出目录先移备份，失败/验证失败恢复旧输出，成功删除备份并清理临时；源文件字节与 mtime 不变。输出路径拒绝等于源/源内/非 `.desimage`/隐藏/历史/符号链接/缺父目录，已有文件目录规则与 `overwrite` 语义见 BRIDGE。
+- `ImageProjectAuditSheet` 新增 `Compact Copy…` 入口打开 `ImageProjectCompactSheet`（预览统计/孤儿列表/保存面板/覆盖确认/结果），`ImageProjectCompactFixtureView` 快照 `imageprojectcompact`；定向检查 `image-project-compact`。

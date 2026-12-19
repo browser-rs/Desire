@@ -21,6 +21,7 @@ struct ImageProjectAuditSheet: View {
     @State private var showDeleteHistoryConfirm = false
     @State private var showClearInvalidConfirm = false
     @State private var exportingHistoryID: String?
+    @State private var showCompact = false
 
     init(initialPath: String, onClose: @escaping () -> Void = {},
          onSourceRelink: (() -> Void)? = nil) {
@@ -49,6 +50,11 @@ struct ImageProjectAuditSheet: View {
                         .controlSize(.small)
                         .accessibilityIdentifier("image.sourceRelink.open")
                 }
+                Button(String(localized: "Compact Copy")) { showCompact = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(path.isEmpty)
+                    .accessibilityIdentifier("image.compact.open")
                 Button(String(localized: "Close")) { onClose() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -237,6 +243,9 @@ struct ImageProjectAuditSheet: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "Only invalid history entries are removed; valid versions and the current project are kept."))
+        }
+        .sheet(isPresented: $showCompact) {
+            ImageProjectCompactSheet(path: path)
         }
         .accessibilityIdentifier("image.projectAudit.sheet")
     }

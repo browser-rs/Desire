@@ -204529,6 +204529,23 @@
         }
       }
     },
+    "An output package already exists at this path. It is replaced only after the new copy verifies; the old output is restored on failure.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此路径已存在输出包。仅在新副本校验通过后才会替换；失败时将恢复旧输出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此路徑已存在輸出包。僅在新副本校驗通過後才會替換；失敗時將恢復舊輸出。"
+          }
+        }
+      }
+    },
     "Apply Mix Snapshots": {
       "extractionState": "manual",
       "localizations": {
@@ -204780,6 +204797,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除已儲存的過濾列表歷史？"
+          }
+        }
+      }
+    },
+    "Compact Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理副本"
+          }
+        }
+      }
+    },
+    "Compact copy failed: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理副本失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理副本失敗：%@"
+          }
+        }
+      }
+    },
+    "Compact output will keep manifest + referenced layers/masks. Source files are never changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理输出将保留 manifest 及被引用的图层/蒙版。源文件永不更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理輸出將保留 manifest 及被引用的圖層/蒙版。來源檔案永不更改。"
           }
         }
       }
@@ -205056,6 +205124,40 @@
         }
       }
     },
+    "Keep manifest and referenced layers/masks in a new .desimage package without changing the source": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅保留 manifest 及被引用的图层/蒙版到新的 .desimage 包，不更改源文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅保留 manifest 及被引用的圖層/蒙版到新的 .desimage 包，不更改來源檔案"
+          }
+        }
+      }
+    },
+    "Layers: %lld · Kept files: %lld · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图层：%lld · 保留文件：%lld · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖層：%lld · 保留文件：%lld · %@"
+          }
+        }
+      }
+    },
     "Model Service Health": {
       "extractionState": "manual",
       "localizations": {
@@ -205294,6 +205396,40 @@
         }
       }
     },
+    "Orphans: %lld files · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "孤儿文件：%lld 个 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "孤兒文件：%lld 個 · %@"
+          }
+        }
+      }
+    },
+    "Package is already compact (no orphan files).": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包已是整理状态（没有孤儿文件）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包已是整理狀態（沒有孤兒文件）。"
+          }
+        }
+      }
+    },
     "Pausing a source blocks new enqueues and waits for that source without stopping running jobs or other sources.": {
       "extractionState": "manual",
       "localizations": {
@@ -205307,6 +205443,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "暫停來源會阻止新入隊並掛起該來源的等待項，但不會停止運行中的任務或其他來源。"
+          }
+        }
+      }
+    },
+    "Preview failed: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽失敗：%@"
           }
         }
       }
@@ -205375,6 +205528,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已移除 %lld 個；保留 %lld 個運行中和 %lld 個已認領（%@）"
+          }
+        }
+      }
+    },
+    "Replace existing output?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换已有输出？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替換已有輸出？"
           }
         }
       }
@@ -205481,6 +205651,40 @@
         }
       }
     },
+    "Save Compact Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存整理副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存整理副本"
+          }
+        }
+      }
+    },
+    "Saved compact copy to %@ · %lld files · %@ · removed %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存整理副本至 %@ · %lld 个文件 · %@ · 已移除 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存整理副本至 %@ · %lld 個文件 · %@ · 已移除 %lld"
+          }
+        }
+      }
+    },
     "Saved health file warning: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -205511,6 +205715,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已選擇：%@ · %@ · %lld 字節"
+          }
+        }
+      }
+    },
+    "Showing first %lld of %lld orphan files": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示前 %lld 个孤儿文件，共 %lld 个"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示前 %lld 個孤兒文件，共 %lld 個"
           }
         }
       }

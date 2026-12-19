@@ -4407,6 +4407,18 @@
           "timeout": 300
         }
       ]
+    },
+    "pdf-insert-pages": {
+      "what": "PDF 工作台插入/追加另一份 PDF 页面并可撤销（v0.9.45 O-18）：PageRangeParser/1-based at/300/2000/100MB、加密锁定同源拒绝、workbench 插入/undo/保存后独立回读、临时源与目标保护、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-insert-pages-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

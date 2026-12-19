@@ -46,10 +46,19 @@ struct PDFViewerView: View {
     @State private var showPreflight = false
     /// 清理副本 Sheet（v0.9.43 O-16）。
     @State private var showCleanup = false
+    /// 插入页面 Sheet（v0.9.45 O-18）。
+    @State private var insertRequest: PDFPageInsertRequest?
 
     struct PDFCompareRequest: Identifiable {
         let id = UUID()
         let url: URL
+    }
+
+    struct PDFPageInsertRequest: Identifiable {
+        let id = UUID()
+        let model: PDFWorkbenchModel
+        let sourceURL: URL
+        let clickedPageIndex: Int
     }
 
     enum SecuritySheet: String, Identifiable {
@@ -111,6 +120,11 @@ struct PDFViewerView: View {
             if let model, let source = model.fileURL {
                 PDFCleanupSheet(path: source.path)
             }
+        }
+        .sheet(item: $insertRequest) { request in
+            PDFPageInsertSheet(model: request.model,
+                               sourceURL: request.sourceURL,
+                               clickedPageIndex: request.clickedPageIndex)
         }
         .sheet(item: $redactionReport) { context in
             PDFRedactionReportSheet(context: context, onReveal: {
@@ -811,11 +825,16 @@ struct PDFViewerView: View {
         }
     }
 
-    /// 缩略图右键：旋转 / 提取本页 / 上下移动 / 删除。
+    /// 缩略图右键：旋转 / 提取本页 / 插入其他 PDF 页面 / 上下移动 / 删除。
     private func pageMenu(_ model: PDFWorkbenchModel, index: Int) -> some View {
         Group {
             Button(String(localized: "Rotate 90°")) { model.rotatePage(index) }
             Button(String(localized: "Extract page as PDF…")) { extractPage(model, index: index) }
+            Divider()
+            Button(String(localized: "Insert Pages from PDF…")) {
+                pickInsertPDF(model, index: index)
+            }
+            .accessibilityIdentifier("pdf.page.insert")
             Button(String(localized: "Move up")) {
                 if index > 0 { model.movePage(from: index, to: index - 1) }
             }
@@ -827,6 +846,22 @@ struct PDFViewerView: View {
             Divider()
             Button(String(localized: "Delete page"), role: .destructive) { model.deletePage(index) }
                 .disabled(model.pageCount <= 1)
+        }
+    }
+
+    /// 选另一份本地 PDF 后打开插入 Sheet（v0.9.45 O-18）；不直接改文件。
+    private func pickInsertPDF(_ model: PDFWorkbenchModel, index: Int) {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Insert Pages from PDF…")
+        panel.allowedContentTypes = [.pdf]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            insertRequest = PDFPageInsertRequest(model: model,
+                                                 sourceURL: url,
+                                                 clickedPageIndex: index)
         }
     }
 

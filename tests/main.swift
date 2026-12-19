@@ -45227,6 +45227,7 @@ testV0944WorkflowConfigHistory()
 testV0944PromotionReplyTemplates()
 testV0944FilterListCleanup()
 testV0945PromotionBusinessPack()
+testV0945PDFPageInsert()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

@@ -797,6 +797,8 @@ SOURCES=(
   tests/v0944_filter_list_cleanup_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionBusinessPackCore.swift
   tests/v0945_promotion_business_pack_harness.swift
+  apps/macos/Desire/Features/Browsing/PDFPageInsertCore.swift
+  tests/v0945_pdf_page_insert_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

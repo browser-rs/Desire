@@ -12,6 +12,9 @@ extension AutomationServer {
         case "promotionbusinesspack":
             view = AnyView(PromotionBusinessPackFixtureView())
             defaultSize = NSSize(width: 760, height: 600)
+        case "pdfpageinsert":
+            view = AnyView(PDFPageInsertFixtureView())
+            defaultSize = NSSize(width: 560, height: 360)
         default:
             view = nil
             defaultSize = .zero

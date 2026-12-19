@@ -625,7 +625,10 @@ final class PDFWorkbenchModel: ObservableObject {
         case deleted(page: PDFPage, index: Int)
         case moved(from: Int, to: Int)
         case rotated(page: PDFPage, previousRotation: Int)
-        case inserted(page: PDFPage, index: Int)
+        /// v0.9.45 O-18：一次插入的连续页段；保留源文档强引用直到撤销/模型释放。
+        case insertedPages(count: Int, index: Int, source: PDFDocument,
+                           previousPageIndex: Int, previousDirty: Bool,
+                           previousStatusNote: String?)
     }
     private var pageUndoStack: [PageOp] = []
     var canUndoPage: Bool { !pageUndoStack.isEmpty }
@@ -668,8 +671,70 @@ final class PDFWorkbenchModel: ObservableObject {
         return out.write(to: url)
     }
 
-    func undoPageOperation() {
-        guard let op = pageUndoStack.popLast() else { return }
+    /// 把另一份 PDF 的指定页（0-based，按顺序）插入到 0-based 槽位（v0.9.45 O-18）。
+    /// 仅修改内存文档；源文档被 undo 记录强引用保留。失败（越界/超上限/页缺失）零改。
+    @discardableResult
+    func insertPages(from source: PDFDocument, indices: [Int], at insertionIndex: Int) -> Int? {
+        guard source !== document, !indices.isEmpty else { return nil }
+        let targetCount = document.pageCount
+        guard insertionIndex >= 0, insertionIndex <= targetCount else { return nil }
+        guard indices.count <= PDFPageInsertCore.maxSelectedPages else { return nil }
+        guard targetCount + indices.count <= PDFPageInsertCore.maxPagesPerDocument else { return nil }
+        var pages: [PDFPage] = []
+        pages.reserveCapacity(indices.count)
+        for sourceIndex in indices {
+            guard sourceIndex >= 0, sourceIndex < source.pageCount,
+                  let page = source.page(at: sourceIndex) else { return nil }
+            pages.append(page)
+        }
+        let previousPageIndex = pageIndex
+        let previousDirty = hasUnsavedChanges
+        let previousStatusNote = statusNote
+        for (offset, page) in pages.enumerated() {
+            document.insert(page, at: insertionIndex + offset)
+        }
+        let inserted = pages.count
+        pageIndex = PDFPageInsertCore.adjustedPageIndex(
+            current: previousPageIndex, insertionIndex: insertionIndex,
+            insertedCount: inserted, newPageCount: document.pageCount)
+        pageUndoStack.append(.insertedPages(
+            count: inserted, index: insertionIndex, source: source,
+            previousPageIndex: previousPageIndex, previousDirty: previousDirty,
+            previousStatusNote: previousStatusNote))
+        invalidateThumbnails(after: insertionIndex)
+        markChanged()
+        flash(String(localized: "Inserted \(inserted) page(s)"))
+        return inserted
+    }
+
+    /// 保存失败时回滚最近一次插入（v0.9.45 O-18）：只接受栈顶的 `insertedPages`，
+    /// 移除页段并恢复插入前的页码/脏标记/提示，保持"零变化"。
+    @discardableResult
+    func rollbackLastInsertedPages() -> Bool {
+        guard let last = pageUndoStack.last else { return false }
+        guard case .insertedPages(let count, let index, _, let previousPageIndex,
+                                  let previousDirty, let previousStatusNote) = last else {
+            return false
+        }
+        guard let range = PDFPageInsertCore.undoRange(
+            pageCount: document.pageCount, count: count, index: index) else {
+            return false
+        }
+        for pageNumber in range.reversed() {
+            document.removePage(at: pageNumber)
+        }
+        pageUndoStack.removeLast()
+        pageIndex = min(max(previousPageIndex, 0), max(0, document.pageCount - 1))
+        hasUnsavedChanges = previousDirty
+        annotationCount = Self.totalAnnotations(of: document)
+        invalidateThumbnails(after: index)
+        statusNote = previousStatusNote
+        return true
+    }
+
+    @discardableResult
+    func undoPageOperation() -> Bool {
+        guard let op = pageUndoStack.popLast() else { return false }
         switch op {
         case .deleted(let page, let index):
             document.insert(page, at: min(index, document.pageCount))
@@ -681,12 +746,21 @@ final class PDFWorkbenchModel: ObservableObject {
             }
         case .rotated(let page, let previousRotation):
             page.rotation = previousRotation
-        case .inserted(let page, let index):
-            document.removePage(at: index)
-            _ = page
+        case .insertedPages(let count, let index, _, _, _, _):
+            guard let range = PDFPageInsertCore.undoRange(
+                pageCount: document.pageCount, count: count, index: index) else {
+                return false
+            }
+            for pageNumber in range.reversed() {
+                document.removePage(at: pageNumber)
+            }
+            pageIndex = PDFPageInsertCore.pageIndexAfterRemoval(
+                current: pageIndex, range: range,
+                remainingPageCount: document.pageCount)
         }
         invalidateThumbnails()
         markChanged()
+        return true
     }
 
     private func invalidateThumbnails(after index: Int? = nil) {

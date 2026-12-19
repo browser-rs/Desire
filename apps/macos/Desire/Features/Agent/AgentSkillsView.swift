@@ -26,6 +26,8 @@ struct AgentSkillsView: View {
     @State private var varsSkill: SkillStore.Skill?
     /// 技能 Gallery（v0.8.19 旗舰）。
     @State private var showGallery = false
+    /// 技能使用效果报告（v0.9.44 A-15）。
+    @State private var showEffectReport = false
     @State private var varValues: [String: String] = [:]
 
     @State private var searchText = ""
@@ -176,6 +178,9 @@ struct AgentSkillsView: View {
         }
         .sheet(isPresented: $showGallery) {
             SkillGallerySheet()
+        }
+        .sheet(isPresented: $showEffectReport) {
+            SkillEffectReportSheet()
         }
         .sheet(item: $importRequest) { request in
             SkillImportPreviewSheet(
@@ -341,6 +346,18 @@ struct AgentSkillsView: View {
             }
             .buttonStyle(.plain)
             .help(String(localized: "Skill Gallery"))
+
+            Button {
+                showEffectReport = true
+            } label: {
+                Image(systemName: "chart.bar.doc.horizontal")
+                    .font(.system(size: 12))
+                    .frame(width: 26, height: 24)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Effect Report…"))
+            .accessibilityLabel(String(localized: "Effect Report…"))
+            .accessibilityIdentifier("skills.effectReport.open")
 
             Button {
                 store.reload()

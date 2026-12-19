@@ -15,6 +15,9 @@ extension AutomationServer {
         case "dppselectorcandidates":
             view = AnyView(DPPSelectorCandidateFixtureView())
             defaultSize = NSSize(width: 760, height: 620)
+        case "skilleffectreport":
+            view = AnyView(SkillEffectReportFixtureView())
+            defaultSize = NSSize(width: 760, height: 620)
         default:
             view = nil
             defaultSize = .zero

@@ -4287,6 +4287,15 @@
           "timeout": 300
         }
       ]
+    },
+    "skill-effect-report": {
+      "what": "技能使用效果报告与本地导出（v0.9.44 A-15）：样本阈值/健康排序、白名单不含 triggers/原文/会话 ID、report.json/md/manifest 导出与只读核验、快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/skill-effect-report-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

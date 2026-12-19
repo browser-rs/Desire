@@ -45220,6 +45220,7 @@ testPDFCleanupCore()
 testAPIDebugCore()
 testV0944OfficeFullCleanup()
 testV0944DPPSelectorCandidates()
+testV0944SkillEffectReport()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

@@ -501,7 +501,7 @@ struct AgentBallOverlay: View {
     private func panelWidth(for mode: BallOpenMode) -> CGFloat {
         switch mode {
         case .hub: hubWidth
-        case .webApps: 292
+        case .webApps: 336
         case .tabs: 316
         case .quickSearch: 336
         case .commands: 320
@@ -511,7 +511,7 @@ struct AgentBallOverlay: View {
     private var modePanelMaxHeight: CGFloat {
         switch state.openMode {
         case .hub: .greatestFiniteMagnitude
-        case .webApps: 340
+        case .webApps: 420
         case .tabs: 380
         case .quickSearch: 220
         case .commands: 360
@@ -521,7 +521,7 @@ struct AgentBallOverlay: View {
     private func estimatedPanelHeight(for mode: BallOpenMode) -> CGFloat {
         switch mode {
         case .hub: hubHeight
-        case .webApps: 220
+        case .webApps: 280
         case .tabs: 260
         case .quickSearch: 160
         case .commands: 280

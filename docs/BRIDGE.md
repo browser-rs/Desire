@@ -856,7 +856,7 @@ curl -s -X POST "$B/webapps/manifest/restore" -d '{"id":"<uuid>","entryID":"<ent
 
 ## API 调试面板（新模块）
 
-`Features/APIDebug`（`desire://tools/apidebug`，Postman/Apifox 风格）：本地 Collections / History / Environments 经 `AppPrefs` 持久化（`apiDebug.*` 键，不可见密钥不在 `GET /api-debug/state` 的 request 摘要回显）。请求支持 HTTP / SSE / WebSocket，环境变量 `{{baseUrl}}` 等与内置 `{{$timestamp}}`、`{{$isoTimestamp}}`、`{{$guid}}` 在发送前解析；`Authorization`/Cookie 等敏感头在 AI 解读上下文中脱敏。
+`Features/APIDebug`（独立全屏内置页 `desire://apidebug`，工具箱条目 `desire://tools/apidebug` 会重定向；Postman/Apifox 风格）：本地 Collections / History / Environments 经 `AppPrefs` 持久化（`apiDebug.*` 键，不可见密钥不在 `GET /api-debug/state` 的 request 摘要回显）。请求支持 HTTP / SSE / WebSocket，环境变量 `{{baseUrl}}` 等与内置 `{{$timestamp}}`、`{{$isoTimestamp}}`、`{{$guid}}` 在发送前解析；`Authorization`/Cookie 等敏感头在 AI 解读上下文中脱敏。
 
 - `GET /api-debug/state`：当前草稿请求摘要、HTTP 响应（status/headers/body/isBinary/truncated/sizeBytes/durationMs）、SSE/WS `streamItems`（kind/text/timestamp）、isSending/isStreaming/streamConnected/error、saved/history/environments 摘要与 activeEnvironmentID。
 - `POST /api-debug/request`：设置草稿（protocol/http|sse|websocket、method、url、headers、bodyMode/body/formFields、authType/authToken/...、timeoutSeconds）。

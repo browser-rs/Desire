@@ -6,6 +6,7 @@
 文档 / 安全与校验），支持搜索；首页是卡片网格。左侧栏可拖动（原生 NSSplitView
 分隔条，180–380pt，宽度跨次记住）。悬浮球的「全部能力」里新增「工具箱」，
 一键进入本页。除 **API 调试**面板会按用户输入访问网络接口外，其余工具全部端上计算、无网络请求。
+**API 调试**是独立全屏内置页（`desire://apidebug`）：工具箱里的条目只是入口，点击后整页打开，不再嵌在工具箱侧栏里；页内集合/历史栏、主工作区与 AI 栏通过原生可拖动分隔条调宽。
 
 ## 计算器
 | id | 工具 | 说明 |
@@ -42,7 +43,7 @@
 | regex | 正则测试 | 匹配列表与捕获组，忽略大小写/多行 |
 | jwt | JWT | 解码 header/payload（**不验签**），显示过期时间 |
 | uuid | UUID | 批量生成 UUID v4 |
-| apiDebug | API 调试 | Postman / Apifox 式工作台：HTTP / SSE / WebSocket、Headers/Body/Auth、环境变量、Collections/History、cURL、AI 生成请求与响应解读（`desire://tools/apidebug`） |
+| apiDebug | API 调试 | 独立全屏页 `desire://apidebug`（工具箱条目为入口）：Postman / Apifox 式工作台，HTTP / SSE / WebSocket、Headers/Body/Auth、环境变量、Collections/History、cURL、AI 生成请求与响应解读 |
 
 ## 文本与生成
 | id | 工具 | 说明 |

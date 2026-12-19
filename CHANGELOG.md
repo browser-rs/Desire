@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- **API 调试面板改为独立全屏工作台并支持拖动调宽**：从工具箱内嵌页面移出为内置页 `desire://apidebug`（工具箱条目与 `desire://tools/apidebug` 自动重定向；地址栏输入 `apidebug` 也有建议）；页内集合/历史栏、主工作区、AI 栏改为原生 `NSSplitView`，分隔条可拖动调宽并持久化宽度（`apiDebug.sidebarWidth` / `apiDebug.aiWidth`）。
+
 ### Added
 
 - **API 调试面板（Postman / Apifox 风格工作台）**：`Features/APIDebug` 新模块，`desire://tools/apidebug` 入口；支持 HTTP / SSE / WebSocket 请求与实时流、Headers/Body（JSON/Text/Form）/Auth（Bearer/Basic/API Key）、环境变量 `{{name}}` 与内置 `$timestamp/$isoTimestamp/$guid`、响应状态/耗时/大小/头/JSON 美化、Collections 保存、History、cURL 导入导出、SSE/WS 记录与桥端点；AI 助手可用当前模型从自然语言或 cURL 生成请求、解读响应（请求/响应敏感头脱敏）。附 `api-debug` 定向 E2E 与 harness 纯逻辑回归。

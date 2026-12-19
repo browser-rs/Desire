@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.43", highlights: [
+            .init(icon: "circle.circle",
+                  title: String(localized: "A floating ball that opens what you need"),
+                  detail: String(localized: "The floating ball now opens the classic hub, your Web Apps, current tabs, Quick Search or Quick Commands; search or ask the Agent without leaving the page. Long-press always falls back to the full classic actions hub.")),
+            .init(icon: "arrow.uturn.backward.circle",
+                  title: String(localized: "Roll back post edits, extension updates and task configs"),
+                  detail: String(localized: "Promotion post revisions, installed extension snapshots and scheduled task configurations keep local versions with diffs and confirmed restores; publishing status, runtime state and secrets stay untouched.")),
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Clean PDFs, proxy caches and approval history"),
+                  detail: String(localized: "The PDF cleanup copy removes metadata, annotations and attachments after verification; VideoPro previews proxy cache cleanup while protecting in-use proxies; approval history exports a sanitized, independently verifiable audit pack.")),
+            .init(icon: "square.grid.2x2",
+                  title: String(localized: "Custom image templates and safer Studio drafts"),
+                  detail: String(localized: "ImagePro saves and packs reusable document templates with starter layers; DPP Studio suggests deterministic fixes and applies only safe draft fields in memory.")),
+        ]),
         .init(version: "0.9.42", highlights: [
             .init(icon: "checkmark.seal",
                   title: String(localized: "Export verifiable publication audits and adapter checkups"),

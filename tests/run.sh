@@ -779,6 +779,15 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/VideoMixTransferCore.swift
   apps/macos/Desire/Features/ImagePro/ImageProjectCompactCore.swift
   apps/macos/Desire/Features/Office/OfficeCleanupCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
+  apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
+  apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPStudioRepairCore.swift
+  tests/v0943_harness_stubs.swift
+  apps/macos/Desire/Features/Agent/TaskConfigHistoryCore.swift
+  apps/macos/Desire/Features/VideoPro/ProxyCacheCleanupCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageTemplateCore.swift
+  apps/macos/Desire/Features/Browsing/PDFCleanupCore.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

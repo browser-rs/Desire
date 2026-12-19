@@ -471,7 +471,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|imageprojectcompact|officecleanup|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|imageprojectcompact|officecleanup|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|promotionpostrevisions|pluginhistory|approvalhistoryaudit|dppstudiorepair|taskconfighistory|videoproxycleanup|imagetemplatelibrary|pdfcleanup|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -703,6 +703,34 @@ final class AutomationServer {
         ep("POST", "/documents/metadata/sanitize", "Save a sanitized copy of a .docx/.pptx/.xlsx (v0.9.41 O-14): clears personal core/app fields + removes custom-properties part/rels/Content-Type, keeps body/comments/revisions/macros, verifies copy; source untouched; output-exists unless overwrite=true", params: ["path:string", "output:string", "overwrite?:bool", "keepTitle?:bool", "keepSubject?:bool"], example: #"-d '{"path":"/tmp/report.docx","output":"/tmp/report-sanitized.docx"}'"#)
         ep("POST", "/documents/cleanup/preview", "Read-only Office cleanup preview (v0.9.42 O-15): comment/revision/macro counts, modern threaded comment and signature warnings, capabilities per docx/pptx/xlsx; zero writes", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
         ep("POST", "/documents/cleanup/apply", "Save a cleaned copy of .docx/.pptx/.xlsx (v0.9.42 O-15): remove comments/simple revisions (accept|reject)/whitelisted macros as requested; complex revisions kept and counted, repack/readback verified; source untouched; output-exists unless overwrite=true", params: ["path:string", "output:string", "removeComments?:bool", "revisionsMode?:accept|reject", "removeMacros?:bool", "overwrite?:bool"], example: #"-d '{"path":"/tmp/report.docx","output":"/tmp/report-clean.docx","removeComments":true,"revisionsMode":"accept","removeMacros":true}'"#)
+        ep("GET", "/promotion/post/revisions", "Local revision history for one promotion post (v0.9.43 P-15): editorial snapshots newest-first (id/capturedAt/reason/title/body bytes/contentHash), no sync/publication changes", params: ["id:uuid", "limit?:int (default 10, max 10)"], example: "…/promotion/post/revisions?id=<uuid>")
+        ep("GET", "/promotion/post/revisions/detail", "Read-only detail + diff for one promotion post revision (v0.9.43 P-15): editorial fields/diff vs current, restoreAllowed false for published", params: ["id:uuid", "revisionID:uuid"], example: "…/promotion/post/revisions/detail?id=<uuid>&revisionID=<uuid>")
+        ep("POST", "/promotion/post/revisions/restore", "Restore editorial fields of an existing non-published promotion post from a local revision (v0.9.43 P-15; confirm=true): status/URL/publishedAt/metrics/attempts stay untouched; current version saved first", params: ["id:uuid", "revisionID:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","revisionID":"<uuid>","confirm":true}'"#)
+        ep("POST", "/promotion/post/revisions/clear", "Clear locally saved revision history for one promotion post (v0.9.43 P-15; confirm=true); the post and publication records are untouched", params: ["id:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","confirm":true}'"#)
+        ep("GET", "/plugins/history", "Extension configuration/resource snapshots for one plugin (v0.9.43 B-14): metadata only (version/hash/bytes/fileCount/valid), no code or resource content", params: ["id:uuid"], example: "…/plugins/history?id=<uuid>")
+        ep("GET", "/plugins/history/diff", "Read-only diff between a plugin history snapshot and current plugin/resources (v0.9.43 B-14): version/permissions/hosts/code/resource counts", params: ["id:uuid", "entryID:string"], example: "…/plugins/history/diff?id=<uuid>&entryID=history-...")
+        ep("POST", "/plugins/history/restore", "Restore a plugin config+resources snapshot (v0.9.43 B-14; confirm=true): preserves plugin ID and current enabled/pinned state; current state saved as before-restore first; failures roll back", params: ["id:uuid", "entryID:string", "confirm:true"], example: #"-d '{"id":"<uuid>","entryID":"history-...","confirm":true}'"#)
+        ep("POST", "/plugins/history/clear", "Clear saved history snapshots for one plugin (v0.9.43 B-14; confirm=true); plugin and resources stay untouched", params: ["id:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","confirm":true}'"#)
+        ep("GET", "/approvals/history/audit/preview", "Read-only approval history audit preview (v0.9.43 A-14): filtered counts/summary; only decision class/reason codes/policy context, never raw decision text or args", params: ["from?:number(epoch)", "to?:number(epoch)", "tool?:string", "decisionClass?:allowed|denied|held|other", "source?:string", "host?:string"], example: "…/approvals/history/audit/preview")
+        ep("POST", "/approvals/history/audit/export", "Export a sanitized approval history audit pack (v0.9.43 A-14) to a new ApprovalAudit-* folder: audit.json/audit.md/manifest.json; never raw hook text/args/results; never overwrites", params: ["directory:string", "from?:number(epoch)", "to?:number(epoch)", "tool?:string", "decisionClass?:allowed|denied|held|other", "source?:string", "host?:string"], example: #"-d '{"directory":"/tmp/audit"}'"#)
+        ep("POST", "/approvals/history/audit/verify", "Read-only verification of an ApprovalAudit pack (v0.9.43 A-14): manifest/files/entries hash/schema/forbidden keys; never writes", params: ["path:string"], example: #"-d '{"path":"/tmp/audit/ApprovalAudit-20261219-100000"}'"#)
+        ep("POST", "/dpp/studio/repair/suggest", "Read-only Studio repair suggestions (v0.9.43 F-14): deterministic diagnostics→manual hints + safe auto-fixes for name/hosts/pathPrefixes only; zero store/page/network writes", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "downloadRules?:object"], example: #"-d '{"name":" demo ","hosts":["example.com"],"pathPrefixes":["compose"],"protocol":{"views":{}}}'"#)
+        ep("POST", "/dpp/studio/repair/apply", "Apply one safe Studio repair in memory (v0.9.43 F-14): returns patched name/hosts/pathPrefixes + revalidated report; never saves/installs/executes page actions", params: ["suggestionID:string", "protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "downloadRules?:object"], example: #"-d '{"suggestionID":"...","name":"demo","hosts":["example.com"],"pathPrefixes":["compose"]}'"#)
+        ep("GET", "/agent/tasks/config-history", "Local config revision history for one scheduled task (v0.9.43 W-15): metadata only, no prompt or webhook secrets", params: ["id:uuid", "limit?:int"], example: "…/agent/tasks/config-history?id=<uuid>")
+        ep("GET", "/agent/tasks/config-history/detail", "Read-only config diff for one scheduled task revision vs current (v0.9.43 W-15): no webhook secrets/prompt full text", params: ["id:uuid", "entryID:uuid"], example: "…/agent/tasks/config-history/detail?id=<uuid>&entryID=<uuid>")
+        ep("POST", "/agent/tasks/config-history/restore", "Restore a scheduled task config snapshot (v0.9.43 W-15; confirm=true): preserves runtime fields, runs and current webhook secrets; validates name/DAG; saves current as before-restore", params: ["id:uuid", "entryID:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","entryID":"<uuid>","confirm":true}'"#)
+        ep("POST", "/agent/tasks/config-history/clear", "Clear saved config history for one scheduled task (v0.9.43 W-15; confirm=true); task and run records stay untouched", params: ["id:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","confirm":true}'"#)
+        ep("POST", "/video/proxies/cleanup/preview", "Read-only VideoPro proxy cache cleanup plan (v0.9.43 V-15): policy/bytes/items by stale/orphan/over-age/over-budget, protected in-use/generating paths; never deletes", params: ["policy?:{maxBytes?,maxAgeDays?,removeOrphans?,removeStale?}"], example: #"-d '{"policy":{"maxBytes":2147483648,"maxAgeDays":30}}'"#)
+        ep("POST", "/video/proxies/cleanup/apply", "Apply the VideoPro proxy cache cleanup plan (v0.9.43 V-15; confirm=true): deletes only regular proxy files under VideoProProxies, protects in-use/generating, never source media/projects; per-item failure receipt", params: ["confirm:true", "policy?:{maxBytes?,maxAgeDays?,removeOrphans?,removeStale?}"], example: #"-d '{"confirm":true}'"#)
+        ep("GET", "/image/templates", "List custom image document templates (v0.9.43 I-14): summary only (name/size/layer count), built-in count", example: "…/image/templates")
+        ep("POST", "/image/templates/save", "Create/update a custom image template (v0.9.43 I-14): validated dimensions/name/background/starter text/shape/adjust layers; local store only", params: ["name:string", "width:int", "height:int", "backgroundHex?:string", "starterLayers?:[object]", "id?:uuid"], example: #"-d '{"name":"Cover","width":1280,"height":720}'"#)
+        ep("POST", "/image/templates/delete", "Delete one custom image template (v0.9.43 I-14); open documents untouched", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/image/templates/apply", "Apply a custom image template as a new document (v0.9.43 I-14): existing makeNewDocument + layer APIs, LargeImageGuard applies", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/image/templates/export", "Export custom image templates as desire-image-templates/1 JSON pack (v0.9.43 I-14): no bitmaps/media, <=1MB, refuses overwrite unless overwrite=true", params: ["path:string", "ids?:[uuid]", "overwrite?:bool"], example: #"-d '{"path":"/tmp/templates.json"}'"#)
+        ep("POST", "/image/templates/import/preview", "Read-only preview of desire-image-templates/1 pack with conflict plan (v0.9.43 I-14): rename/skip/replace; never writes store", params: ["path:string", "conflictPolicy?:rename|skip|replace"], example: #"-d '{"path":"/tmp/templates.json","conflictPolicy":"rename"}'"#)
+        ep("POST", "/image/templates/import/apply", "Apply a previewed template pack to local store (v0.9.43 I-14): full validation, replace needs confirmReplace, pack hash check; documents untouched", params: ["path:string", "conflictPolicy?:rename|skip|replace", "confirmReplace?:bool", "expectedPackHash?:string"], example: #"-d '{"path":"/tmp/templates.json","conflictPolicy":"rename"}'"#)
+        ep("POST", "/documents/pdf/cleanup/preview", "Read-only PDF cleanup preview (v0.9.43 O-16): page/annotation/widget/attachment counts + metadata key names/value bytes; never returns values/text/attachment names", params: ["path:string"], example: #"-d '{"path":"/tmp/doc.pdf"}'"#)
+        ep("POST", "/documents/pdf/cleanup/apply", "Create a new PDF cleanup copy (v0.9.43 O-16): remove selected metadata/non-widget annotations/form widgets/attachments/outline; temp write+reopen verify; source never modified; output-exists unless overwrite=true", params: ["path:string", "output:string", "removeMetadata?:bool", "removeAnnotations?:bool", "removeFormFields?:bool", "removeAttachments?:bool", "removeOutline?:bool", "overwrite?:bool"], example: #"-d '{"path":"/tmp/doc.pdf","output":"/tmp/doc-clean.pdf"}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (stable id/name/kind/value/page/options/read-only) plus the export values view (radio = selected state name)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
@@ -2737,6 +2765,62 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionPublicationAuditExport(body))
             case ("POST", "/promotion/publications/audit/verify"):
                 return try Self.json(Self.promotionPublicationAuditVerify(body))
+            case ("GET", "/promotion/post/revisions"):
+                return try Self.json(Self.promotionPostRevisionsList(query))
+            case ("GET", "/promotion/post/revisions/detail"):
+                return try Self.json(Self.promotionPostRevisionsDetail(query))
+            case ("POST", "/promotion/post/revisions/restore"):
+                return try Self.json(Self.promotionPostRevisionsRestore(body))
+            case ("POST", "/promotion/post/revisions/clear"):
+                return try Self.json(Self.promotionPostRevisionsClear(body))
+            case ("GET", "/plugins/history"):
+                return try Self.json(Self.pluginHistoryPayload(query))
+            case ("GET", "/plugins/history/diff"):
+                return try Self.json(Self.pluginHistoryDiffPayload(query))
+            case ("POST", "/plugins/history/restore"):
+                return try Self.json(Self.pluginHistoryRestore(body))
+            case ("POST", "/plugins/history/clear"):
+                return try Self.json(Self.pluginHistoryClear(body))
+            case ("GET", "/approvals/history/audit/preview"):
+                return try Self.json(Self.approvalHistoryAuditPreview(query))
+            case ("POST", "/approvals/history/audit/export"):
+                return try Self.json(Self.approvalHistoryAuditExport(body))
+            case ("POST", "/approvals/history/audit/verify"):
+                return try Self.json(Self.approvalHistoryAuditVerify(body))
+            case ("POST", "/dpp/studio/repair/suggest"):
+                return try Self.json(Self.dppStudioRepairSuggest(body))
+            case ("POST", "/dpp/studio/repair/apply"):
+                return try Self.json(Self.dppStudioRepairApply(body))
+            case ("GET", "/agent/tasks/config-history"):
+                return try Self.json(Self.taskConfigHistoryList(query))
+            case ("GET", "/agent/tasks/config-history/detail"):
+                return try Self.json(Self.taskConfigHistoryDetail(query))
+            case ("POST", "/agent/tasks/config-history/restore"):
+                return try Self.json(Self.taskConfigHistoryRestore(body))
+            case ("POST", "/agent/tasks/config-history/clear"):
+                return try Self.json(Self.taskConfigHistoryClear(body))
+            case ("POST", "/video/proxies/cleanup/preview"):
+                return try Self.json(await Self.videoProxyCleanupPreview(body))
+            case ("POST", "/video/proxies/cleanup/apply"):
+                return try Self.json(await Self.videoProxyCleanupApply(body))
+            case ("GET", "/image/templates"):
+                return try Self.json(Self.imageTemplatesListPayload(query))
+            case ("POST", "/image/templates/save"):
+                return try Self.json(Self.imageTemplatesSavePayload(body))
+            case ("POST", "/image/templates/delete"):
+                return try Self.json(Self.imageTemplatesDeletePayload(body))
+            case ("POST", "/image/templates/apply"):
+                return try Self.json(await Self.imageTemplatesApplyPayload(body))
+            case ("POST", "/image/templates/export"):
+                return try Self.json(Self.imageTemplatesExportPayload(body))
+            case ("POST", "/image/templates/import/preview"):
+                return try Self.json(Self.imageTemplatesImportPreviewPayload(body))
+            case ("POST", "/image/templates/import/apply"):
+                return try Self.json(Self.imageTemplatesImportApplyPayload(body))
+            case ("POST", "/documents/pdf/cleanup/preview"):
+                return try Self.json(await Self.pdfCleanupPreview(body))
+            case ("POST", "/documents/pdf/cleanup/apply"):
+                return try Self.json(await Self.pdfCleanupApply(body))
             case ("POST", "/promotion/publication"):
                 return try Self.json(await Self.promotionPublicationAction(body))
             case ("GET", "/promotion/cadence"):
@@ -11991,6 +12075,9 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if let fixture = await Self.v0943FixtureSnapshot(name: name, width: width, height: height) {
+            return fixture
+        }
         if name == "residentqueuededupe" {
             // 待跑队列同源去重/来源上限（v0.9.41 W-13）：固定来源计数夹具在 init 备好，离屏直拍。
             let size = NSSize(width: max(520, width ?? 640), height: max(250, height ?? 360))

@@ -1,3 +1,25 @@
+## [Unreleased]
+### Added
+
+- **悬浮球打开形式（v0.9.43 先行已落地，`bf4f0699`/`aebfb559`）**：设置 → 悬浮球新增打开形式：经典触盘（默认）/ Web Apps / 快捷标签页 / 快捷搜索（回车搜索当前标签、⌘回车问智能体、⌥回车新标签）/ 快捷命令；长按始终兜底全能力触盘，拖动/投递/双击语音保持；`agentBall.openMode` 持久化、`/agentball` 模式字段与 `ball-open-modes` 18/18。
+- **运营帖文案修订历史与安全恢复（v0.9.43 P-15，P0 旗舰）**：新增本地非同步 `PromotionPostRevisionStore`：`savePost`/`updatePost`/`markPublished` 捕获编辑字段快照（title/body/plannedFor/variantLabel/evidenceRefs，10/帖、200 全局、正文 256KB 上限，内容 hash 去重）；`GET/POST /promotion/post/revisions|detail|restore|clear`；恢复仅限 idea/draft 且 `confirm:true`，保留 status/URL/publishedAt/metrics/goal/campaign 与发布记录，当前版先存 `before-restore`，已发布只读；`PromotionView` 时间线/差异/确认恢复 Sheet 与 `promotionpostrevisions` 快照。
+- **扩展更新前快照、差异预览与确认回滚（v0.9.43 B-14）**：新增 `PluginHistoryCore/Service/Sheet`，在 `.msex`/Safari 扩展更新 `PluginResources.importPackage` 覆盖与手改保存前捕获旧配置+资源树（每插件 3 版/50MB、全局 120 条/256MB，临时写回读校验）；捕获失败中止覆盖（`history-write-failed`）；`GET/POST /plugins/history|history/diff|history/restore|history/clear`，恢复保留当前 ID/启用/固定状态与授权重过滤、先存 `before-restore`、资源备份回滚；`pluginhistory` 快照。
+- **审批历史审计包导出与只读核验（v0.9.43 A-14）**：新增 `ApprovalHistoryAuditCore/Service/Sheet`，从 `ApprovalPolicyStore.history`（≤200）按时间/工具/类别/来源/站点过滤并导出 `ApprovalAudit-<UTC>/{audit.json,audit.md,manifest.json}`；脱敏白名单只保留决策分类/原因码/策略上下文，不含原始 hook 文案/参数/结果；`GET/POST /approvals/history/audit/preview|export|verify`，只读 verify 校验 manifest/entriesSHA/forbidden keys；`approvalhistoryaudit` 快照。
+- **DPP Studio 校验修复建议与安全草稿补丁（v0.9.43 F-14）**：新增 `DPPStudioRepairCore/Service`，将 `DPPStudioValidationCore` 诊断映射为可解释建议（≤64 条），仅对适配器名称空白、hosts 空白/空项、pathPrefixes 缺 `/` 与空白/空项提供自动修复，其余均为 manual；`POST /dpp/studio/repair/suggest|apply` 纯内存返回补丁草稿与重新校验报告，不写 Store/页面/不安装；Studio 诊断区 `Apply safe fix` 与 `dppstudiorepair` 快照。
+- **定时任务配置版本历史与安全回滚（v0.9.43 W-15）**：新增 `TaskConfigHistoryCore/Store/Service/Sheet`，在 `AgentScheduler.save()` 捕获配置白名单快照（5/任务、200 全局、prompt 64KB 上限），排除运行态字段与 webhook token/signing/previous 密钥；`GET/POST /agent/tasks/config-history|detail|restore|clear`；恢复需 confirm、校验名称冲突与依赖/链环、保留运行态与当前密钥、先存 `before-restore` 并刷新触发中心；删除任务清历史；`taskconfighistory` 快照。
+- **VideoPro 代理缓存清理策略与安全清理计划（v0.9.43 V-15）**：新增 `ProxyCacheCleanupCore/Service/Sheet`，按策略（预算 64MB–64GB/年龄 0–365 天/孤儿/失效）只读预览计划并按文件 mtime 最旧优先淘汰；保护打开编辑器素材代理与生成中代理，不跟随符号链接、仅删 `VideoProProxies` 普通文件，不触碰源媒体/工程/导出；`POST /video/proxies/cleanup/preview|apply`（confirm/并发 busy/逐项失败回执/manifest 更新通知）；`videoproxycleanup` 快照。
+- **ImagePro 自定义图像模板库与迁移包（v0.9.43 I-14）**：新增 `ImageTemplateCore/Store/Service/Sheet`，支持自定义模板（尺寸/可选背景/起始文字形状调整层，≤50 模板/≤12 层/≤250MP）与 `desire-image-templates/1` 包导出/导入预览/冲突 rename/skip/replace（≤1MB、无位图/路径）；新文档菜单 Custom Templates/Manage/Save Current as Template 与应用模板复用现有层 API+`LargeImageGuard`；`/image/templates|save|delete|apply|export|import/preview|import/apply` 与 `imagetemplatelibrary` 快照。
+- **PDF 文档属性/批注/附件清理副本（v0.9.43 O-16）**：新增 `PDFCleanupCore/Service/Sheet`，只读预览元数据键数量/批注/Widget/字段/附件计数（不返回正文/值/附件名/批注内容）；`POST /documents/pdf/cleanup/preview|apply` 生成新 `.pdf` 清除所选元数据/非 Widget 批注/附件/表单 Widget/大纲，临时写+回读校验（页面/文本保持、元数据/批注/附件/大纲目标、raw 哨兵）+原子移入，源不变；拒绝加密/锁定/同路径/symlink/扫描超限；`PDFViewerView` `Export Clean Copy…` 与 `pdfcleanup` 快照。
+
+
+
+
+
+
+
+
+
+
 ## [v0.9.42] - 2026-12-19
 ### Added
 

@@ -135,3 +135,9 @@ v0.9.30 起 XLSX 冻结窗格四区已在查看器实际显示（v0.9.24 起查�
 - 新增 `OfficeCleanupCore.swift`（Foundation-only，进 harness）、`OfficeCleanupService.swift`、`OfficeCleanupSheet.swift`：支持 `.docx/.pptx/.xlsx`，`POST /documents/cleanup/preview` 返回批注/修订（简单/复杂）/宏部件/签名/能力/警告；`POST /documents/cleanup/apply` 仅复制并重打包白名单变换：DOCX 清批注标记与 `comments*`/`people` 部件+rels+Content_Types、简单修订 accept/reject（复杂嵌套计数跳过）、清宏；PPTX 清旧式批注/commentAuthors/rels/types，现代 threaded 批注请求 removeComments 返回 `unsupported-modern-comments`（仅宏仍可清）、不支持修订；XLSX 仅宏。
 - 服务后台解包（≤100MB/5000 文件、unsafe/symlink/旧格式拒绝），重打包 `zip` + `unzip -t` + 二次解包逐文件哈希和未改部件字节比对 + 语义回读（批注/修订/宏消失）后才原子安装；输出复用 `OfficeMetadataCore.validateOutput` 守卫（同扩展名、非源/`.bak`/历史、父存在、symlink/目录拒绝、已存在需 overwrite）；源文件只读；警告 `complex-revisions-kept`/`modern-comments-present`/`signature-invalidated`。
 - 查看器入口：DocumentViewerView(docx)/PresentationViewerView(pptx)/SpreadsheetViewerView(xlsx) 顶部 `Clean Copy…` 打开 `OfficeCleanupSheet`；`OfficeCleanupFixtureView` 快照 `officecleanup`；定向检查 `office-cleanup-copy`。
+
+## PDF 文档属性/批注/附件清理副本（v0.9.43 O-16）
+
+- 新增 `PDFCleanupCore/Service/Sheet`：`POST /documents/pdf/cleanup/preview` 只读计数（不返回值/正文/附件名/批注内容）；`POST /documents/pdf/cleanup/apply` 生成新 `.pdf`，按选项清除文档属性（Info/XMP）、非 Widget 批注/链接、可选表单 Widget（`removeFormFields`）、嵌入附件、可选大纲；源文件只读不变。
+- 拒绝加密/锁定/坏/非 PDF/符号链接/同路径输出/缺父目录；已有输出默认 `output-exists`，`overwrite:true` 备份替换失败恢复；扫描上限 300 页/5000 批注/200 字段，`scanLimited` 预览警告、apply 返回 `scan-limited`（不交无法完整验证的清理）；数字签名仅 warning `signature-invalidated`，不修签名。
+- 输出临时写→重开回读校验（页数/页框/旋转/文本保持、元数据/批注/附件/大纲目标为 0 或按选项保留、raw 哨兵检查）→原子移入；`PDFViewerView` 导出菜单 `Export Clean Copy…` 打开 Sheet；快照 `pdfcleanup`；定向检查 `pdf-cleanup`。不宣称清除页面内容里绘制的水印/印章/正文，不清理未解锁文档。

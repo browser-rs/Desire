@@ -42971,6 +42971,2253 @@ func testOfficeCleanupCore() {
 }
 testOfficeCleanupCore()
 
+// ---------- 运营帖文案修订历史（v0.9.43 P-15） ----------
+
+func testPromotionPostRevisionCore() {
+    let postID = UUID(uuidString: "11111111-2222-4333-8444-555555555555")!
+    let goalID = UUID(uuidString: "22222222-3333-4444-8555-666666666666")!
+    let campaignID = UUID(uuidString: "33333333-4444-4555-8666-777777777777")!
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let planned = base.addingTimeInterval(3_600)
+    let post = PromotionPost(
+        id: postID, goalID: goalID, campaignID: campaignID,
+        variantLabel: "A", platform: "xhs", title: "Title", body: "Body",
+        status: .draft, url: "https://example.com/p", publishedAt: nil,
+        plannedFor: planned, metrics: PromotionPost.Metrics(views: 12),
+        metricHistory: [PromotionPost.MetricSnapshot(at: base, views: 12)],
+        evidenceRefs: ["ref-b", "ref-a"], createdAt: base.addingTimeInterval(-100),
+        updatedAt: base)
+    guard case .success(let snap) = PromotionPostRevisionCore.snapshot(
+        of: post, reason: .create, now: base) else {
+        check("P-15 snapshot: create succeeds", false)
+        return
+    }
+    check("P-15 snapshot: edit fields/hash/bytes/validate",
+          snap.postID == postID && snap.capturedAt == base && snap.reason == .create
+            && snap.title == "Title" && snap.body == "Body" && snap.plannedFor == planned
+            && snap.variantLabel == "A" && snap.evidenceRefs == ["ref-b", "ref-a"]
+            && snap.bodyBytes == "Body".utf8.count && snap.contentHash.count == 64
+            && PromotionPostRevisionCore.validate(snap) == nil)
+    if let data = try? JSONEncoder().encode(snap),
+       let text = String(data: data, encoding: .utf8) {
+        check("P-15 snapshot: excludes platform/status/url/metrics/goal/campaign",
+              !text.contains("\"platform\"") && !text.contains("\"status\"")
+                && !text.contains("\"url\"") && !text.contains("\"metrics\"")
+                && !text.contains("\"metricHistory\"") && !text.contains("\"goalID\"")
+                && !text.contains("\"campaignID\""))
+    } else {
+        check("P-15 snapshot: excludes platform/status/url/metrics/goal/campaign", false)
+    }
+
+    let d1 = Date(timeIntervalSince1970: 1_780_000_000.1234)
+    let d2 = Date(timeIntervalSince1970: 1_780_000_000.1231)
+    let h1 = PromotionPostRevisionCore.contentHash(
+        title: "T", body: "B", plannedFor: d1, variantLabel: "V",
+        evidenceRefs: ["b", "a"])
+    let h2 = PromotionPostRevisionCore.contentHash(
+        title: "T", body: "B", plannedFor: d2, variantLabel: "V",
+        evidenceRefs: ["a", "b"])
+    let h3 = PromotionPostRevisionCore.contentHash(
+        title: "T2", body: "B", plannedFor: d1, variantLabel: "V",
+        evidenceRefs: ["b", "a"])
+    let h4 = PromotionPostRevisionCore.contentHash(
+        title: "T", body: "B", plannedFor: d1.addingTimeInterval(1),
+        variantLabel: "V", evidenceRefs: ["b", "a"])
+    check("P-15 hash: evidence order + ms date normalized, content changes hash",
+          h1 == h2 && h1 != h3 && h1 != h4 && h1.count == 64)
+
+    func snapshotFailure(_ post: PromotionPost) -> PromotionPostRevisionCore.Failure? {
+        if case .failure(let failure) = PromotionPostRevisionCore.snapshot(
+            of: post, reason: .edit, now: base) {
+            return failure
+        }
+        return nil
+    }
+    let longTitle = PromotionPost(platform: "x", title: String(repeating: "a", count: 301), body: "b")
+    let manyEvidence = PromotionPost(
+        platform: "x", title: "t", body: "b",
+        evidenceRefs: Array(repeating: "r", count: 33))
+    let hugeBody = PromotionPost(
+        platform: "x", title: "t",
+        body: String(repeating: "b", count: PromotionPostRevisionCore.maxBodyBytes + 1))
+    check("P-15 snapshot limits: title/evidence/body rejected",
+          snapshotFailure(longTitle) == .invalidInput
+            && snapshotFailure(manyEvidence) == .invalidInput
+            && snapshotFailure(hugeBody) == .bodyTooLarge)
+
+    var entries: [PromotionPostRevisionCore.Snapshot] = []
+    entries = PromotionPostRevisionCore.record(snap, into: entries)
+    var samePost = post
+    samePost.updatedAt = base.addingTimeInterval(10)
+    guard case .success(let duplicateSnap) = PromotionPostRevisionCore.snapshot(
+        of: samePost, reason: .edit, now: base.addingTimeInterval(10)) else {
+        check("P-15 record: duplicate hash skipped", false)
+        return
+    }
+    let afterDuplicate = PromotionPostRevisionCore.record(duplicateSnap, into: entries)
+    var editedPost = post
+    editedPost.title = "Changed"
+    guard case .success(let editedSnap) = PromotionPostRevisionCore.snapshot(
+        of: editedPost, reason: .edit, now: base.addingTimeInterval(20)) else {
+        check("P-15 record: new hash inserted", false)
+        return
+    }
+    entries = PromotionPostRevisionCore.record(editedSnap, into: afterDuplicate)
+    check("P-15 record: dedupe same hash, newest first",
+          afterDuplicate.count == 1 && afterDuplicate[0].id == snap.id
+            && entries.count == 2 && entries.map(\.id) == [editedSnap.id, snap.id])
+
+    var manyEntries: [PromotionPostRevisionCore.Snapshot] = []
+    for index in 0..<12 {
+        let variant = PromotionPostRevisionCore.Snapshot(
+            postID: postID, capturedAt: base.addingTimeInterval(Double(index)),
+            reason: .edit, title: "T\(index)", body: "B", contentHash: "h\(index)",
+            bodyBytes: 1)
+        manyEntries = PromotionPostRevisionCore.record(variant, into: manyEntries)
+    }
+    let newestTen = PromotionPostRevisionCore.entries(for: postID, in: manyEntries)
+    let newestTwo = PromotionPostRevisionCore.entries(for: postID, in: manyEntries, limit: 2)
+    let cappedEntries = PromotionPostRevisionCore.entries(
+        for: postID, in: manyEntries, limit: 99)
+    check("P-15 entries: newest first, limit bounds/cap, zero/other empty",
+          newestTen.count == PromotionPostRevisionCore.maxPerPost
+            && newestTen.first?.title == "T11"
+            && newestTwo.map { $0.title } == ["T11", "T10"]
+            && cappedEntries.count == PromotionPostRevisionCore.maxPerPost
+            && PromotionPostRevisionCore.entries(
+                for: postID, in: manyEntries, limit: 0).isEmpty
+            && PromotionPostRevisionCore.entries(for: UUID(), in: manyEntries).isEmpty)
+
+    let pruned = PromotionPostRevisionCore.prune(manyEntries)
+    check("P-15 prune: per-post keeps newest 10",
+          pruned.count == 10 && pruned.first?.title == "T11"
+            && !pruned.contains(where: { $0.title == "T0" || $0.title == "T1" }))
+
+    var globalEntries: [PromotionPostRevisionCore.Snapshot] = []
+    var globalPostIDs: [UUID] = []
+    for postIndex in 0..<21 {
+        let pid = UUID()
+        globalPostIDs.append(pid)
+        for itemIndex in 0..<10 {
+            globalEntries.append(PromotionPostRevisionCore.Snapshot(
+                postID: pid,
+                capturedAt: base.addingTimeInterval(Double(postIndex * 100 + itemIndex)),
+                reason: .edit, title: "G\(postIndex)-\(itemIndex)", body: "B",
+                contentHash: "gh\(postIndex)-\(itemIndex)", bodyBytes: 1))
+        }
+    }
+    let globalPruned = PromotionPostRevisionCore.prune(globalEntries)
+    check("P-15 prune: global newest 200 drops oldest 10",
+          globalPruned.count == PromotionPostRevisionCore.maxTotal
+            && !globalPruned.contains(where: { $0.postID == globalPostIDs[0] })
+            && globalPruned.first?.title == "G20-9"
+            && globalPruned.last?.title == "G1-0")
+
+    var current = post
+    current.title = "NewTitle"
+    current.body = "NewBodyLonger"
+    current.plannedFor = planned.addingTimeInterval(60)
+    current.variantLabel = "B"
+    current.evidenceRefs = ["https://B", "https://A", "https://A"]
+    let diffSnap = PromotionPostRevisionCore.Snapshot(
+        postID: postID, capturedAt: base, reason: .create,
+        title: "Title", body: "Body", plannedFor: planned,
+        variantLabel: "A", evidenceRefs: ["https://a", "https://c"],
+        contentHash: "hash", bodyBytes: 4)
+    let diff = PromotionPostRevisionCore.diff(post: current, snapshot: diffSnap)
+    eq("P-15 diff: fixed field order", diff.changedFields,
+       ["title", "body", "plannedFor", "variantLabel", "evidenceRefs"])
+    check("P-15 diff: flags/deltas/evidence multiset",
+          diff.titleChanged && diff.bodyChanged && diff.plannedForChanged
+            && diff.variantLabelChanged && diff.evidenceChanged && !diff.identical
+            && diff.bodyCharDelta == "NewBodyLonger".count - "Body".count
+            && diff.evidenceAdded == 2 && diff.evidenceRemoved == 1)
+    let sameDiff = PromotionPostRevisionCore.diff(post: post, snapshot: snap)
+    check("P-15 diff: identical post/snapshot",
+          sameDiff.identical && sameDiff.changedFields.isEmpty
+            && sameDiff.bodyCharDelta == 0 && !sameDiff.evidenceChanged)
+
+    var tamperedHash = snap
+    tamperedHash.contentHash = "bad"
+    var tamperedBytes = snap
+    tamperedBytes.bodyBytes += 1
+    check("P-15 validate: hash/bodyBytes tamper rejected",
+          PromotionPostRevisionCore.validate(tamperedHash) == .invalidRevision
+            && PromotionPostRevisionCore.validate(tamperedBytes) == .invalidRevision)
+
+    let published = PromotionPost(
+        id: postID, goalID: goalID, campaignID: campaignID, platform: "xhs",
+        title: "Title", body: "Body", status: .published, url: "https://pub",
+        publishedAt: base.addingTimeInterval(-50), plannedFor: planned,
+        metrics: PromotionPost.Metrics(views: 5),
+        createdAt: base.addingTimeInterval(-100), updatedAt: base)
+    check("P-15 restore: published read-only, draft allowed",
+          PromotionPostRevisionCore.canRestore(post: published) == .publishedReadOnly
+            && PromotionPostRevisionCore.canRestore(post: post) == nil)
+    let restoreNow = base.addingTimeInterval(500)
+    if case .success(let restored) = PromotionPostRevisionCore.apply(
+        snap, to: post, now: restoreNow) {
+        check("P-15 apply: only edit fields + updatedAt change",
+              restored.id == post.id && restored.goalID == post.goalID
+                && restored.campaignID == post.campaignID
+                && restored.platform == post.platform && restored.status == post.status
+                && restored.url == post.url && restored.publishedAt == post.publishedAt
+                && restored.metrics == post.metrics
+                && restored.metricHistory == post.metricHistory
+                && restored.createdAt == post.createdAt
+                && restored.title == snap.title && restored.body == snap.body
+                && restored.plannedFor == snap.plannedFor
+                && restored.variantLabel == snap.variantLabel
+                && restored.evidenceRefs == snap.evidenceRefs
+                && restored.updatedAt == restoreNow)
+    } else {
+        check("P-15 apply: only edit fields + updatedAt change", false)
+    }
+    if case .failure(let failure) = PromotionPostRevisionCore.apply(
+        snap, to: published, now: restoreNow) {
+        eq("P-15 apply: published rejected", failure.rawValue, "published-read-only")
+    } else {
+        check("P-15 apply: published rejected", false)
+    }
+    let wrongPostSnap = PromotionPostRevisionCore.Snapshot(
+        postID: UUID(), capturedAt: base, reason: .create,
+        title: "t", body: "b", contentHash: "h", bodyBytes: 1)
+    let hugeSnap = PromotionPostRevisionCore.Snapshot(
+        postID: postID, capturedAt: base, reason: .edit,
+        title: "t", body: String(repeating: "b", count: PromotionPostRevisionCore.maxBodyBytes + 1),
+        contentHash: "h", bodyBytes: 0)
+    let wrongResult: PromotionPostRevisionCore.Failure? = {
+        if case .failure(let f) = PromotionPostRevisionCore.apply(
+            wrongPostSnap, to: post, now: restoreNow) { return f }
+        return nil
+    }()
+    let hugeResult: PromotionPostRevisionCore.Failure? = {
+        if case .failure(let f) = PromotionPostRevisionCore.apply(
+            hugeSnap, to: post, now: restoreNow) { return f }
+        return nil
+    }()
+    check("P-15 apply: wrong post / oversized body rejected",
+          wrongResult == .invalidRevision && hugeResult == .bodyTooLarge)
+    if let file = try? JSONDecoder().decode(
+        PromotionPostRevisionCore.HistoryFile.self, from: Data("{\"entries\":[]}".utf8)) {
+        check("P-15 history file: missing version defaults 0",
+              file.version == 0 && file.entries.isEmpty)
+    } else {
+        check("P-15 history file: missing version defaults 0", false)
+    }
+}
+testPromotionPostRevisionCore()
+
+// ---------- 扩展更新前快照/回滚（v0.9.43 B-14） ----------
+
+func testPluginHistoryCore() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let stamp = calendar.date(from: DateComponents(
+        year: 2026, month: 12, day: 19, hour: 10, minute: 20, second: 30))!
+    let fixedUUID = UUID(uuidString: "ABCDEF12-3456-4789-8ABC-DEF123456789")!
+    let entryID = PluginHistoryCore.makeID(now: stamp, uuid: fixedUUID)
+    eq("B-14 ID: UTC timestamp + uuid prefix", entryID, "history-20261219-102030-abcdef12")
+    check("B-14 ID: valid/parse/invalid rejected",
+          PluginHistoryCore.validateID(entryID)
+            && PluginHistoryCore.parseIDDate(entryID) == stamp
+            && !PluginHistoryCore.validateID("history-20261399-999999-abcdef12")
+            && !PluginHistoryCore.validateID("history-20261219-102030-ABCDEF12")
+            && !PluginHistoryCore.validateID("../escape")
+            && !PluginHistoryCore.validateID("history-20261219-102030-abcdef1"))
+    check("B-14 paths: safe relative accepted, traversal/absolute rejected",
+          PluginHistoryCore.isValidResourcePath("sub/dir/file.js")
+            && PluginHistoryCore.isValidResourcePath("manifest.json")
+            && !PluginHistoryCore.isValidResourcePath("")
+            && !PluginHistoryCore.isValidResourcePath("/abs.js")
+            && !PluginHistoryCore.isValidResourcePath("../x.js")
+            && !PluginHistoryCore.isValidResourcePath("a/./b.js")
+            && !PluginHistoryCore.isValidResourcePath("a//b.js")
+            && !PluginHistoryCore.isValidResourcePath("a\\b.js")
+            && !PluginHistoryCore.isValidResourcePath("file:x.js")
+            && !PluginHistoryCore.isValidResourcePath(" a.js")
+            && !PluginHistoryCore.isValidResourcePath("a.js ")
+            && !PluginHistoryCore.isValidResourcePath(String(repeating: "a", count: 1025)))
+
+    let pluginID = UUID(uuidString: "44444444-5555-4666-8777-888888888888")!
+    let createdAt = stamp.addingTimeInterval(-1_000)
+    let plugin = Plugin(
+        id: pluginID, name: "Ext", description: "Desc", version: "1.0",
+        author: "Author", jsCode: "console.log(1)", cssCode: "a{}",
+        isEnabled: true, createdAt: createdAt, resourcesPath: "dir-a",
+        permissions: ["tabs"], hostPermissions: ["https://a.com/*"],
+        optionalPermissions: ["downloads"], packageHash: "pkg",
+        signatureVerified: true)
+    let hA = PluginHistoryCore.contentHash(plugin: plugin, resourceManifest: ["a.js": "ABCDEF"])
+    let hB = PluginHistoryCore.contentHash(plugin: plugin, resourceManifest: ["a.js": "abcdef"])
+    let hC = PluginHistoryCore.contentHash(
+        plugin: plugin, resourceManifest: ["a.js": "abcdef", "b.js": "1234"])
+    var movedResource = plugin
+    movedResource.resourcesPath = "dir-b"
+    let hD = PluginHistoryCore.contentHash(
+        plugin: movedResource, resourceManifest: ["a.js": "abcdef"])
+    var changedCode = plugin
+    changedCode.jsCode = "console.log(2)"
+    let hE = PluginHistoryCore.contentHash(
+        plugin: changedCode, resourceManifest: ["a.js": "abcdef"])
+    check("B-14 hash: manifest values lowercased, resourcesPath ignored, code changes",
+          hA == hB && hA == hD && hA.count == 64 && hA != hC && hA != hE
+            && PluginHistoryCore.canonicalConfigBytes(plugin) > 0)
+
+    let resourceFiles = ["a.js": 10, "sub/b.js": 20]
+    let goodMeta = PluginHistoryCore.EntryMeta(
+        id: entryID, pluginID: plugin.id, capturedAt: stamp, reason: .update,
+        name: plugin.name, version: plugin.version,
+        packageHash: plugin.packageHash, signatureVerified: plugin.signatureVerified,
+        resourcesBytes: 30, resourceFileCount: 2, contentHash: "content")
+    check("B-14 validate: consistent meta/plugin/resources passes",
+          PluginHistoryCore.validate(
+            meta: goodMeta, plugin: plugin, resourceFiles: resourceFiles) == nil)
+    var mismatched = goodMeta
+    mismatched.pluginID = UUID()
+    var wrongHash = goodMeta
+    wrongHash.contentHash = ""
+    var badField = goodMeta
+    badField.name = "Other"
+    check("B-14 validate: plugin/meta/hash mismatch -> invalid-history",
+          PluginHistoryCore.validate(
+            meta: mismatched, plugin: plugin, resourceFiles: resourceFiles) == .invalidHistory
+            && PluginHistoryCore.validate(
+                meta: wrongHash, plugin: plugin, resourceFiles: resourceFiles) == .invalidHistory
+            && PluginHistoryCore.validate(
+                meta: badField, plugin: plugin, resourceFiles: resourceFiles) == .invalidHistory)
+    var overBytesMeta = goodMeta
+    overBytesMeta.resourcesBytes = 31
+    var wrongCountMeta = goodMeta
+    wrongCountMeta.resourceFileCount = 1
+    var tooLargeBytesMeta = goodMeta
+    tooLargeBytesMeta.resourcesBytes = PluginHistoryCore.maxSnapshotBytes + 1
+    tooLargeBytesMeta.resourceFileCount = 1
+    var tooManyFilesMeta = goodMeta
+    tooManyFilesMeta.resourcesBytes = 0
+    tooManyFilesMeta.resourceFileCount = PluginHistoryCore.maxResourceFiles + 1
+    check("B-14 validate: counts/bytes/path/negative/size guards",
+          PluginHistoryCore.validate(
+            meta: overBytesMeta, plugin: plugin,
+            resourceFiles: resourceFiles) == .invalidHistory
+            && PluginHistoryCore.validate(
+                meta: wrongCountMeta, plugin: plugin,
+                resourceFiles: resourceFiles) == .invalidHistory
+            && PluginHistoryCore.validate(
+                meta: goodMeta, plugin: plugin,
+                resourceFiles: ["../x.js": 30]) == .invalidInput
+            && PluginHistoryCore.validate(
+                meta: goodMeta, plugin: plugin,
+                resourceFiles: ["a.js": -1]) == .invalidInput
+            && PluginHistoryCore.validate(
+                meta: goodMeta, plugin: plugin,
+                resourceFiles: ["a.js": 30]) == .invalidHistory
+            && PluginHistoryCore.validate(
+                meta: tooLargeBytesMeta, plugin: plugin,
+                resourceFiles: ["a.js": 1]) == .resourcesTooLarge
+            && PluginHistoryCore.validate(
+                meta: tooManyFilesMeta, plugin: plugin,
+                resourceFiles: [:]) == .resourcesTooLarge)
+
+    var perPluginMetas: [PluginHistoryCore.EntryMeta] = []
+    for index in 0..<4 {
+        var meta = goodMeta
+        meta.id = PluginHistoryCore.makeID(
+            now: stamp.addingTimeInterval(Double(index)),
+            uuid: UUID(uuidString: "00000000-0000-4000-8000-00000000000\(index)")!)
+        meta.capturedAt = stamp.addingTimeInterval(Double(index))
+        meta.resourcesBytes = 10
+        meta.resourceFileCount = 1
+        perPluginMetas.append(meta)
+    }
+    eq("B-14 prune: per-plugin keeps newest 3",
+       PluginHistoryCore.prune(perPluginMetas, totalBytes: 40),
+       [perPluginMetas[0].id])
+
+    let otherPluginID = UUID()
+    func globalMeta(id: String, pluginID: UUID, at: Date, bytes: Int)
+        -> PluginHistoryCore.EntryMeta {
+        PluginHistoryCore.EntryMeta(
+            id: id, pluginID: pluginID, capturedAt: at, reason: .update,
+            name: "Ext", version: "1.0", packageHash: "pkg", signatureVerified: true,
+            resourcesBytes: bytes, resourceFileCount: 1, contentHash: "h")
+    }
+    let globalMetas = [
+        globalMeta(id: "A1", pluginID: pluginID, at: stamp, bytes: 60),
+        globalMeta(id: "A2", pluginID: pluginID, at: stamp.addingTimeInterval(1), bytes: 60),
+        globalMeta(id: "B1", pluginID: otherPluginID, at: stamp.addingTimeInterval(2), bytes: 60),
+        globalMeta(id: "B2", pluginID: otherPluginID, at: stamp.addingTimeInterval(3), bytes: 60),
+    ]
+    eq("B-14 prune: global bytes evicts oldest non-protected, keeps newest per plugin",
+       PluginHistoryCore.prune(
+        globalMetas, totalBytes: PluginHistoryCore.maxTotalBytes + 100),
+       ["A1", "B1"])
+
+    let snapshotPlugin = Plugin(
+        id: pluginID, name: "Ext", description: "d", version: "1.0", author: "au",
+        urlPatterns: ["a"], excludePatterns: [], runAt: .documentEnd, jsCode: "old",
+        cssCode: "css", isEnabled: true, createdAt: createdAt, permissions: ["tabs"],
+        hostPermissions: ["a.com"], optionalPermissions: ["downloads"])
+    let currentPlugin = Plugin(
+        id: pluginID, name: "Ext2", description: "d2", version: "2.0", author: "au2",
+        urlPatterns: ["b"], excludePatterns: ["x"], runAt: .documentStart, jsCode: "new",
+        cssCode: "css2", isEnabled: false, createdAt: createdAt, pinned: true,
+        icon: "star", popupHTML: "<p>", backgroundCode: "bg", optionsPage: "o",
+        optionsOpenInTab: true, permissions: ["storage", "extra", "storage"],
+        hostPermissions: ["b.com"], optionalPermissions: [],
+        grantedOptionalPermissions: ["downloads"], packageHash: "pkg2",
+        signatureVerified: true, sourceKind: "local", sourceURL: "file:///x")
+    let pluginDiff = PluginHistoryCore.diff(
+        current: currentPlugin, snapshot: snapshotPlugin,
+        currentResources: ["a.js": 15, "c.js": 7],
+        snapshotResources: ["a.js": 10, "b.js": 5])
+    eq("B-14 diff: changed field order",
+       pluginDiff.changedFields,
+       ["name", "version", "description", "author", "patterns", "runAt",
+        "permissions", "hostPermissions", "optionalPermissions",
+        "grantedOptionalPermissions", "code", "popup", "background", "icon",
+        "options", "signature", "resources"])
+    check("B-14 diff: permissions sets/resources counts/bytes",
+          pluginDiff.codeChanged && pluginDiff.popupChanged
+            && pluginDiff.backgroundChanged && pluginDiff.resourcesChanged
+            && pluginDiff.addedPermissions == ["extra", "storage"]
+            && pluginDiff.removedPermissions == ["tabs"]
+            && pluginDiff.addedHostPermissions == ["b.com"]
+            && pluginDiff.removedHostPermissions == ["a.com"]
+            && pluginDiff.addedOptionalPermissions.isEmpty
+            && pluginDiff.removedOptionalPermissions == ["downloads"]
+            && pluginDiff.resourceFilesAdded == 1
+            && pluginDiff.resourceFilesRemoved == 1
+            && pluginDiff.resourceFilesChanged == 1
+            && pluginDiff.resourceBytesDelta == 7)
+
+    let currentID = UUID(uuidString: "55555555-6666-4777-8888-999999999999")!
+    let oldCreatedAt = createdAt.addingTimeInterval(-500)
+    let newCreatedAt = createdAt.addingTimeInterval(500)
+    let restoreSnapshotPlugin = Plugin(
+        id: pluginID, name: "Old Name", description: "old desc", version: "1.0.0",
+        author: "Old Author", urlPatterns: ["*://old/*"],
+        excludePatterns: ["*://skip/*"], runAt: .documentStart, jsCode: "old-js",
+        cssCode: "old-css", isEnabled: true, createdAt: oldCreatedAt, pinned: true,
+        icon: "star", popupHTML: "<p>old</p>", iconPNG: Data([1, 2, 3]),
+        popupBaseOrigin: "https://old.example", backgroundCode: "old-bg",
+        resourcesPath: "snapshot-resources", optionsPage: "options.html",
+        optionsOpenInTab: true, webAccessibleResources: nil, contentScripts: nil,
+        permissions: ["tabs"], hostPermissions: ["https://old.example/*"],
+        optionalPermissions: ["downloads", "history", "storage"],
+        grantedOptionalPermissions: ["downloads", "history", "tabs", "storage"],
+        commands: nil, packageHash: "old-pkg", signatureVerified: true,
+        sourceKind: "local", sourceURL: "file:///old")
+    let restoreCurrentPlugin = Plugin(
+        id: currentID, name: "New Name", description: "new desc", version: "2.0.0",
+        author: "New Author", urlPatterns: ["*://new/*"], excludePatterns: [],
+        runAt: .documentEnd, jsCode: "new-js", cssCode: "new-css",
+        isEnabled: false, createdAt: newCreatedAt, pinned: false,
+        backgroundCode: "new-bg", resourcesPath: "current-resources",
+        permissions: ["storage"], hostPermissions: ["https://new.example/*"],
+        optionalPermissions: ["downloads"], grantedOptionalPermissions: ["downloads"],
+        packageHash: "new-pkg", signatureVerified: false)
+    let restoredPlugin = PluginHistoryCore.restoredPlugin(
+        snapshot: restoreSnapshotPlugin, current: restoreCurrentPlugin)
+    check("B-14 restore: preserves current id/createdAt/isEnabled/pinned",
+          restoredPlugin.id == currentID && restoredPlugin.createdAt == newCreatedAt
+            && !restoredPlugin.isEnabled && restoredPlugin.pinned == false)
+    check("B-14 restore: restores snapshot config/resources",
+          restoredPlugin.name == "Old Name" && restoredPlugin.description == "old desc"
+            && restoredPlugin.version == "1.0.0" && restoredPlugin.author == "Old Author"
+            && restoredPlugin.urlPatterns == ["*://old/*"]
+            && restoredPlugin.excludePatterns == ["*://skip/*"]
+            && restoredPlugin.runAt == .documentStart
+            && restoredPlugin.jsCode == "old-js" && restoredPlugin.cssCode == "old-css"
+            && restoredPlugin.icon == "star" && restoredPlugin.iconPNG == Data([1, 2, 3])
+            && restoredPlugin.popupHTML == "<p>old</p>"
+            && restoredPlugin.popupBaseOrigin == "https://old.example"
+            && restoredPlugin.backgroundCode == "old-bg"
+            && restoredPlugin.resourcesPath == "snapshot-resources"
+            && restoredPlugin.optionsPage == "options.html"
+            && restoredPlugin.optionsOpenInTab == true
+            && restoredPlugin.permissions == ["tabs"]
+            && restoredPlugin.hostPermissions == ["https://old.example/*"]
+            && restoredPlugin.optionalPermissions == ["downloads", "history", "storage"]
+            && restoredPlugin.packageHash == "old-pkg"
+            && restoredPlugin.signatureVerified == true
+            && restoredPlugin.sourceKind == "local"
+            && restoredPlugin.sourceURL == "file:///old")
+    check("B-14 restore: granted optional sanitized (supported+not declared)",
+          restoredPlugin.grantedOptionalPermissions == ["downloads", "storage"])
+    var noGrantSnapshot = restoreSnapshotPlugin
+    noGrantSnapshot.optionalPermissions = ["history"]
+    noGrantSnapshot.grantedOptionalPermissions = ["history"]
+    let restoredNoGrant = PluginHistoryCore.restoredPlugin(
+        snapshot: noGrantSnapshot, current: restoreCurrentPlugin)
+    check("B-14 restore: all-filtered grants -> nil",
+          restoredNoGrant.grantedOptionalPermissions == nil)
+    check("B-14 errors: raw codes",
+          PluginHistoryCore.Failure.confirmRequired.rawValue == "confirm-required"
+            && PluginHistoryCore.Failure.restoreFailed.rawValue == "restore-failed"
+            && PluginHistoryCore.Failure.resourcesTooLarge.rawValue == "resources-too-large")
+}
+testPluginHistoryCore()
+
+// ---------- 审批历史审计包（v0.9.43 A-14） ----------
+
+func testApprovalHistoryAuditCore() {
+    let id1 = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+    let id2 = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
+    let id3 = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    let t1 = t0.addingTimeInterval(10)
+    let t2 = t0.addingTimeInterval(20)
+    check("A-14 classify/source: decision keywords + source whitelist normalization",
+          ApprovalHistoryAuditCore.decisionClass("denied (hook: SECRET-HOOK-TEXT)") == .denied
+            && ApprovalHistoryAuditCore.decisionClass("deny") == .denied
+            && ApprovalHistoryAuditCore.decisionClass("held for approval") == .held
+            && ApprovalHistoryAuditCore.decisionClass("pending") == .held
+            && ApprovalHistoryAuditCore.decisionClass("allowed (site policy)") == .allowed
+            && ApprovalHistoryAuditCore.decisionClass("approve") == .allowed
+            && ApprovalHistoryAuditCore.decisionClass("something else") == .other
+            && ApprovalHistoryAuditCore.decisionClass("  ") == .other
+            && ApprovalHistoryAuditCore.normalizeSource(" UI ") == "ui"
+            && ApprovalHistoryAuditCore.normalizeSource("injection-guard") == "injection_guard"
+            && ApprovalHistoryAuditCore.normalizeSource("remote") == "remote"
+            && ApprovalHistoryAuditCore.normalizeSource("unknown-src") == "other"
+            && ApprovalHistoryAuditCore.normalizeSource("  ") == "other")
+
+    let exp1 = ApprovalDecisionCore.Explanation(
+        outcome: .allowed, reasonCodes: [.sitePolicyAllow],
+        effectiveMode: " ASK ", policyScope: "Site", policyDecision: "ALLOW")
+    let exp2 = ApprovalDecisionCore.Explanation(
+        outcome: .denied, reasonCodes: [.hookDenied, .sitePolicyDeny],
+        effectiveMode: "custom", policyScope: "nowhere", policyDecision: "maybe")
+    let longContext = ApprovalDecisionCore.Explanation(
+        outcome: .needsConfirmation, reasonCodes: [.forceConfirm],
+        effectiveMode: String(repeating: "a", count: 33), policyScope: "GLOBAL",
+        policyDecision: String(repeating: "b", count: 33))
+    let view1 = ApprovalHistoryAuditCore.sanitizedExplanation(exp1)
+    let view2 = ApprovalHistoryAuditCore.sanitizedExplanation(exp2)
+    let view3 = ApprovalHistoryAuditCore.sanitizedExplanation(longContext)
+    check("A-14 explanation: outcome/reason codes/whitelisted context only",
+          view1 == ApprovalHistoryAuditCore.ExplanationView(
+            outcome: "allowed", reasonCodes: ["site-policy-allow"],
+            effectiveMode: "ask", policyScope: "site", policyDecision: "allow")
+            && view2?.effectiveMode == nil && view2?.policyScope == nil
+            && view2?.policyDecision == nil
+            && view2?.reasonCodes == ["hook-denied", "site-policy-deny"]
+            && view3?.outcome == "needs-confirmation"
+            && view3?.effectiveMode == nil && view3?.policyDecision == nil
+            && view3?.policyScope == "global"
+            && ApprovalHistoryAuditCore.sanitizedExplanation(nil) == nil)
+
+    let e1 = ApprovalHistoryEntry(
+        id: id1, toolName: "executeJS", host: " Example.COM. ",
+        decision: "allowed (site policy)", source: "UI", createdAt: t0, explanation: exp1)
+    let e2 = ApprovalHistoryEntry(
+        id: id2, toolName: "read|pipe", host: nil,
+        decision: "denied (hook: SECRET-HOOK-TEXT)", source: "hook",
+        createdAt: t1, explanation: exp2)
+    let e3 = ApprovalHistoryEntry(
+        id: id3, toolName: "executeJS", host: "example.com",
+        decision: "held for approval", source: "unknown-src",
+        createdAt: t2, explanation: nil)
+    let defaultRange = (t0.addingTimeInterval(-86_400), t2.addingTimeInterval(60))
+    let entriesResult = ApprovalHistoryAuditCore.makeEntries(
+        from: [e3, e1, e2], filter: .init(), defaultRange: defaultRange, now: t2)
+    let baseEntries: [ApprovalHistoryAuditCore.Entry]
+    if case .success(let result) = entriesResult {
+        baseEntries = result.entries
+        check("A-14 entries: sorted, host/source/class normalized, explanation sanitized",
+              result.entries.map(\.entryID) == [id1, id2, id3]
+                && result.period.0 == defaultRange.0 && result.period.1 == defaultRange.1
+                && result.entries[0].host == "example.com"
+                && result.entries[0].source == "ui"
+                && result.entries[0].decisionClass == .allowed
+                && result.entries[0].explanation == ApprovalHistoryAuditCore.ExplanationView(
+                    outcome: "allowed", reasonCodes: ["site-policy-allow"],
+                    effectiveMode: "ask", policyScope: "site", policyDecision: "allow")
+                && result.entries[1].host == nil
+                && result.entries[2].source == "other"
+                && result.entries[2].explanation == nil)
+    } else {
+        baseEntries = []
+        check("A-14 entries: sorted, host/source/class normalized, explanation sanitized", false)
+    }
+
+    let bounded = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1, e2, e3], filter: .init(from: t0, to: t1),
+        defaultRange: defaultRange, now: t2)
+    let filtered = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1, e2, e3],
+        filter: .init(toolName: " executeJS ", decisionClass: .held),
+        defaultRange: defaultRange, now: t2)
+    let sourceFiltered = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1, e2, e3], filter: .init(source: " UI "),
+        defaultRange: defaultRange, now: t2)
+    let hostFiltered = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1, e2, e3], filter: .init(host: " EXAMPLE.com. "),
+        defaultRange: defaultRange, now: t2)
+    if case .success(let r) = bounded,
+       case .success(let f) = filtered,
+       case .success(let s) = sourceFiltered,
+       case .success(let h) = hostFiltered {
+        check("A-14 filters: half-open date/tool+class/source/host normalized",
+              r.entries.map(\.entryID) == [id1]
+                && r.period.0 == t0 && r.period.1 == t1
+                && f.entries.map(\.entryID) == [id3]
+                && s.entries.map(\.entryID) == [id1]
+                && h.entries.map(\.entryID) == [id1, id3])
+    } else {
+        check("A-14 filters: half-open date/tool+class/source/host normalized", false)
+    }
+
+    let reversedPeriod = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1], filter: .init(from: t2, to: t1), defaultRange: defaultRange, now: t2)
+    let equalPeriod = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1], filter: .init(from: t1, to: t1), defaultRange: defaultRange, now: t2)
+    let tooLongPeriod = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1],
+        filter: .init(from: t0, to: t0.addingTimeInterval(367 * 86_400)),
+        defaultRange: defaultRange, now: t2)
+    let exactYearPeriod = ApprovalHistoryAuditCore.makeEntries(
+        from: [e1],
+        filter: .init(from: t0, to: t0.addingTimeInterval(366 * 86_400)),
+        defaultRange: defaultRange, now: t2)
+    let periodResults = [reversedPeriod, equalPeriod, tooLongPeriod, exactYearPeriod]
+    let periodCodes: [String?] = periodResults.map { result -> String? in
+        if case .failure(let error) = result { return error.rawValue }
+        return nil
+    }
+    let tieA = ApprovalHistoryEntry(
+        id: id2, toolName: "t", decision: "allowed", source: "ui", createdAt: t1)
+    let tieB = ApprovalHistoryEntry(
+        id: id1, toolName: "t", decision: "allowed", source: "ui", createdAt: t1)
+    let tieResult = ApprovalHistoryAuditCore.makeEntries(
+        from: [tieA, tieB], filter: .init(from: t0, to: t2),
+        defaultRange: defaultRange, now: t2)
+    let tieOK: Bool
+    if case .success(let tie) = tieResult {
+        tieOK = tie.entries.map(\.entryID) == [id1, id2]
+    } else {
+        tieOK = false
+    }
+    check("A-14 period/sort: invalid periods, 366d allowed, ties sorted by id",
+          periodCodes == ["invalid-period", "invalid-period", "invalid-period", nil]
+            && tieOK)
+
+    let manyHistory: [ApprovalHistoryEntry] = (0..<205).map { index in
+        ApprovalHistoryEntry(
+            toolName: "tool", decision: "allowed", source: "ui",
+            createdAt: t0.addingTimeInterval(Double(index)))
+    }
+    if case .success(let cappedEntries) = ApprovalHistoryAuditCore.makeEntries(
+        from: manyHistory,
+        filter: .init(from: t0.addingTimeInterval(-1), to: t0.addingTimeInterval(300)),
+        defaultRange: defaultRange, now: t2) {
+        check("A-14 entries: capped at 200 earliest",
+              cappedEntries.entries.count == ApprovalHistoryAuditCore.maxEntries
+                && cappedEntries.entries.first?.createdAt == t0
+                && cappedEntries.entries.last?.createdAt == t0.addingTimeInterval(199))
+    } else {
+        check("A-14 entries: capped at 200 earliest", false)
+    }
+
+    let summary = ApprovalHistoryAuditCore.summary(baseEntries)
+    check("A-14 summary: class/source/tool/explanation counts",
+          summary.total == 3 && summary.byClass["allowed"] == 1
+            && summary.byClass["denied"] == 1 && summary.byClass["held"] == 1
+            && summary.byClass["other"] == 0
+            && summary.bySource == ["ui": 1, "hook": 1, "other": 1]
+            && summary.byTool == ["executeJS": 2, "read|pipe": 1]
+            && summary.withExplanation == 2 && summary.withoutExplanation == 1)
+
+    let now = t2.addingTimeInterval(100)
+    let oldEntry = ApprovalHistoryEntry(
+        toolName: "old", decision: "allowed", source: "ui",
+        createdAt: now.addingTimeInterval(-40 * 86_400))
+    let recentEntry = ApprovalHistoryEntry(
+        id: id1, toolName: "recent", decision: "allowed", source: "ui",
+        createdAt: now.addingTimeInterval(-86_400), explanation: exp1)
+    let atNowEntry = ApprovalHistoryEntry(
+        toolName: "atNow", decision: "allowed", source: "ui", createdAt: now)
+    let defaultAuditResult = ApprovalHistoryAuditCore.makeAudit(
+        history: [oldEntry, recentEntry, atNowEntry], filter: .init(), now: now)
+    var defaultAuditOK = false
+    if case .success(let defaultAudit) = defaultAuditResult {
+        defaultAuditOK = defaultAudit.entries.map(\.entryID) == [id1]
+            && defaultAudit.periodStart == now.addingTimeInterval(-30 * 86_400)
+            && defaultAudit.periodEnd == now && defaultAudit.generatedAt == now
+            && defaultAudit.schema == ApprovalHistoryAuditCore.schema
+            && defaultAudit.redaction == ApprovalHistoryAuditCore.redaction
+    }
+    let emptyAuditResult = ApprovalHistoryAuditCore.makeAudit(
+        history: [], filter: .init(), now: now)
+    let badAuditResult = ApprovalHistoryAuditCore.makeAudit(
+        history: [recentEntry], filter: .init(from: t1, to: t0), now: now)
+    let auditFailureCodes: [String?] = [emptyAuditResult, badAuditResult].map { result -> String? in
+        if case .failure(let error) = result { return error.rawValue }
+        return nil
+    }
+    check("A-14 audit: default 30-day half-open window + no-history/invalid-period",
+          defaultAuditOK && auditFailureCodes == ["no-history", "invalid-period"])
+
+    guard case .success(let audit) = ApprovalHistoryAuditCore.makeAudit(
+        history: [e1, e2, e3],
+        filter: .init(from: t0.addingTimeInterval(-1), to: t2.addingTimeInterval(1)),
+        now: t2.addingTimeInterval(10)),
+          let auditData = ApprovalHistoryAuditCore.auditJSON(audit),
+          let markdownData = ApprovalHistoryAuditCore.auditMarkdown(audit) else {
+        check("A-14 pack: encode", false)
+        return
+    }
+    let auditText = String(data: auditData, encoding: .utf8) ?? ""
+    let markdownText = String(data: markdownData, encoding: .utf8) ?? ""
+    let digest = ApprovalHistoryAuditCore.entriesSHA256(audit.entries)
+    check("A-14 pack: redacts raw decision/hook text in JSON+MD",
+          !auditText.contains("SECRET-HOOK-TEXT")
+            && !auditText.contains("denied (hook")
+            && !auditText.contains("allowed (site policy)")
+            && !markdownText.contains("SECRET-HOOK-TEXT")
+            && !markdownText.contains("denied (hook")
+            && markdownText.contains("| Time | Tool | Host | Class | Source | Reason codes | Effective mode | Policy scope | Policy decision |")
+            && markdownText.contains("read\\|pipe")
+            && markdownText.contains("site-policy-allow")
+            && digest.count == 64
+            && digest == ApprovalHistoryAuditCore.entriesSHA256(audit.entries)
+            && digest != ApprovalHistoryAuditCore.entriesSHA256(Array(audit.entries.dropLast())))
+
+    guard let manifest = ApprovalHistoryAuditCore.makeManifest(
+        auditData: auditData, markdownData: markdownData, audit: audit,
+        now: t2.addingTimeInterval(20)),
+          let manifestData = ApprovalHistoryAuditCore.manifestJSON(manifest) else {
+        check("A-14 manifest: build", false)
+        return
+    }
+    let goodReport = ApprovalHistoryAuditCore.verify(
+        manifestData: manifestData, auditData: auditData, markdownData: markdownData)
+    check("A-14 manifest/verify: digests/files + valid pack report",
+          manifest.schema == ApprovalHistoryAuditCore.manifestSchema
+            && manifest.entryCount == audit.entries.count
+            && manifest.entriesSHA256 == digest
+            && manifest.files.map(\.path) == ["audit.json", "audit.md"]
+            && manifest.files.allSatisfy { $0.bytes > 0 && $0.sha256.count == 64 }
+            && goodReport.ok && goodReport.issues.isEmpty && goodReport.warnings == 0
+            && goodReport.entryCount == audit.entries.count
+            && goodReport.summary == audit.summary
+            && goodReport.entriesSHA256 == digest)
+
+    let extras = ApprovalHistoryAuditCore.verify(
+        manifestData: manifestData, auditData: auditData, markdownData: markdownData,
+        extraFiles: (0..<60).map { "extra-\($0).txt" })
+    check("A-14 verify: extra files warning only, issue cap 50",
+          extras.ok && extras.issues.count == ApprovalHistoryAuditCore.maxIssues
+            && extras.warnings == ApprovalHistoryAuditCore.maxIssues
+            && extras.issues.allSatisfy {
+                $0.severity == "warning" && $0.code == "extra-files"
+            })
+
+    var tamperedMD = markdownData
+    tamperedMD.append(Data("x".utf8))
+    let tamperedReport = ApprovalHistoryAuditCore.verify(
+        manifestData: manifestData, auditData: auditData, markdownData: tamperedMD)
+    let tamperedCodes = Set(tamperedReport.issues.map(\.code))
+    let missingReport = ApprovalHistoryAuditCore.verify(
+        manifestData: manifestData, auditData: auditData, markdownData: nil)
+    check("A-14 verify: tampered bytes/sha + missing file detected",
+          !tamperedReport.ok && tamperedCodes.contains("bytes-mismatch")
+            && tamperedCodes.contains("sha-mismatch")
+            && !missingReport.ok && missingReport.issues.contains {
+                $0.code == "missing-file" && $0.path == "audit.md"
+            })
+
+    let invalidManifestReport = ApprovalHistoryAuditCore.verify(
+        manifestData: Data("{}".utf8), auditData: auditData, markdownData: markdownData)
+    var schemaOK = false
+    if var mutated = (try? JSONSerialization.jsonObject(with: manifestData)) as? [String: Any] {
+        mutated["schema"] = "approval-history-audit-pack/999"
+        if let badManifestData = try? JSONSerialization.data(withJSONObject: mutated) {
+            let schemaReport = ApprovalHistoryAuditCore.verify(
+                manifestData: badManifestData, auditData: auditData, markdownData: markdownData)
+            schemaOK = !schemaReport.ok && schemaReport.issues.contains {
+                $0.code == "unsupported-schema" && $0.path == "manifest.json"
+            }
+        }
+    }
+    check("A-14 verify: invalid manifest + unsupported schema rejected",
+          !invalidManifestReport.ok && invalidManifestReport.issues.contains {
+              $0.code == "invalid-manifest" && $0.path == "manifest.json"
+          } && schemaOK)
+
+    var forgedOK = false
+    if var forged = (try? JSONSerialization.jsonObject(with: auditData)) as? [String: Any] {
+        forged["decision"] = "SECRET-RAW-DECISION"
+        if let forgedData = try? JSONSerialization.data(withJSONObject: forged) {
+            let forgedReport = ApprovalHistoryAuditCore.verify(
+                manifestData: manifestData, auditData: forgedData, markdownData: markdownData)
+            forgedOK = !forgedReport.ok && forgedReport.issues.contains {
+                $0.code == "forbidden-field" && $0.path == "decision"
+            }
+        }
+    }
+    check("A-14 verify: forbidden decision key rejected", forgedOK)
+
+    var digestManifest = manifest
+    digestManifest.entriesSHA256 = String(repeating: "0", count: 64)
+    var digestOK = false
+    if let digestManifestData = ApprovalHistoryAuditCore.manifestJSON(digestManifest) {
+        let digestReport = ApprovalHistoryAuditCore.verify(
+            manifestData: digestManifestData, auditData: auditData, markdownData: markdownData)
+        digestOK = !digestReport.ok && digestReport.issues.contains {
+            $0.code == "entries-sha-mismatch"
+        }
+    }
+    var shortAudit = audit
+    shortAudit.entries = Array(audit.entries.dropLast())
+    shortAudit.summary = ApprovalHistoryAuditCore.summary(shortAudit.entries)
+    var countOK = false
+    if let shortAuditData = ApprovalHistoryAuditCore.auditJSON(shortAudit),
+       let shortManifest = ApprovalHistoryAuditCore.makeManifest(
+        auditData: shortAuditData, markdownData: markdownData,
+        audit: shortAudit, now: t2.addingTimeInterval(30)) {
+        var countManifest = shortManifest
+        countManifest.entryCount = audit.entries.count
+        if let countManifestData = ApprovalHistoryAuditCore.manifestJSON(countManifest) {
+            let countReport = ApprovalHistoryAuditCore.verify(
+                manifestData: countManifestData, auditData: shortAuditData,
+                markdownData: markdownData)
+            countOK = !countReport.ok && countReport.issues.contains {
+                $0.code == "count-mismatch"
+            }
+        }
+    }
+    check("A-14 verify: entries digest and count mismatches detected",
+          digestOK && countOK)
+}
+testApprovalHistoryAuditCore()
+
+// ---------- DPP Studio 修复建议/安全草稿补丁（v0.9.43 F-14） ----------
+
+func testDPPStudioRepairCore() {
+    func diagnostic(_ code: String, path: String,
+                    severity: DPPStudioValidationCore.Severity = .error,
+                    message: String = "message") -> DPPStudioValidationCore.Diagnostic {
+        .init(severity: severity, code: code, path: path, message: message)
+    }
+    let draft = DPPStudioRepairCore.DraftInput(
+        name: "  My Adapter  ", hosts: [" example.com ", "", "  "],
+        pathPrefixes: ["compose", "   ", " /ok "])
+    let report = DPPStudioValidationCore.Report(diagnostics: [
+        diagnostic("adapter-name-empty", path: "adapter.name"),
+        diagnostic("adapter-name-invalid", path: "adapter.name"),
+        diagnostic("adapter-host-invalid", path: "adapter.hosts"),
+        diagnostic("path-prefix-invalid", path: "adapter.pathPrefixes[0]"),
+        diagnostic("path-prefix-invalid", path: "adapter.pathPrefixes[1]"),
+        diagnostic("path-prefix-invalid", path: "adapter.pathPrefixes[2]"),
+        diagnostic("view-item-empty", path: "views.list.item"),
+        diagnostic("field-selector-empty", path: "views.list.fields.title"),
+        diagnostic("signal-placeholder", path: "signals.ready"),
+        diagnostic("action-name-empty", path: "actions[0].name"),
+        diagnostic("action-name-duplicate", path: "actions[1].name"),
+        diagnostic("action-run-empty", path: "actions[0].run"),
+        diagnostic("action-run-not-array", path: "actions[1].run"),
+        diagnostic("protocol-unreadable", path: "protocol"),
+    ])
+    let suggestionList = DPPStudioRepairCore.suggestions(report: report, draft: draft)
+    check("F-14 suggestions: one per diagnostic + draft normalization in order",
+          suggestionList.count == 16
+            && suggestionList[0].id == "adapter-name-empty:adapter.name:manual"
+            && suggestionList[0].kind == .manual && suggestionList[0].action == "manual"
+            && suggestionList[3].id
+                == "path-prefix-invalid:adapter.pathPrefixes[0]:normalizePathPrefixes"
+            && suggestionList[3].kind == .autoFix && suggestionList[3].autoFixable
+            && suggestionList[4].action == "removeEmptyPathPrefixes"
+            && suggestionList[4].kind == .autoFix
+            && suggestionList[5].action == "normalizePathPrefixes"
+            && suggestionList[5].kind == .autoFix
+            && suggestionList[14].id == "draft:adapter.name:trimName"
+            && suggestionList[14].diagnosticCode == nil
+            && suggestionList[14].kind == .autoFix
+            && suggestionList[15].id == "draft:adapter.hosts:normalizeHosts"
+            && suggestionList[15].action == "normalizeHosts")
+    let manualIndices = [0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13]
+    check("F-14 suggestions: manual diagnostics not auto-fixable, detail bounded",
+          manualIndices.allSatisfy {
+              suggestionList[$0].kind == .manual && suggestionList[$0].action == "manual"
+                && !suggestionList[$0].autoFixable
+          }
+            && suggestionList.allSatisfy {
+                !$0.detail.isEmpty
+                    && $0.detail.count <= DPPStudioRepairCore.maxDetailLength
+            }
+            && suggestionList[1].id == "adapter-name-invalid:adapter.name:manual"
+            && suggestionList[10].id == "action-name-duplicate:actions[1].name:manual")
+    let outOfRange = DPPStudioRepairCore.suggestions(
+        report: DPPStudioValidationCore.Report(diagnostics: [
+            diagnostic("path-prefix-invalid", path: "adapter.pathPrefixes[9]"),
+            diagnostic("path-prefix-invalid", path: "adapter.pathPrefixes[1x]"),
+        ]),
+        draft: DPPStudioRepairCore.DraftInput(
+            name: "n", hosts: ["h"], pathPrefixes: ["ok"]))
+    check("F-14 suggestions: out-of-range/malformed path index falls back manual",
+          outOfRange.count == 2
+            && outOfRange.allSatisfy { $0.kind == .manual && $0.action == "manual" })
+    let manyDiagnostics = (0..<70).map {
+        diagnostic("ops-custom", path: "ops[\($0)]",
+                   message: String(repeating: "m", count: 300))
+    }
+    let capped = DPPStudioRepairCore.suggestions(
+        report: DPPStudioValidationCore.Report(diagnostics: manyDiagnostics),
+        draft: DPPStudioRepairCore.DraftInput(
+            name: "Clean", hosts: ["ok.com"], pathPrefixes: ["/ok"]))
+    check("F-14 suggestions: capped at 64 and detail truncated to 240",
+          capped.count == DPPStudioRepairCore.maxSuggestions
+            && capped.allSatisfy {
+                $0.kind == .manual
+                    && $0.detail.count == DPPStudioRepairCore.maxDetailLength
+                    && $0.detail.hasSuffix("…")
+            })
+
+    let fixDraft = DPPStudioRepairCore.DraftInput(
+        name: "Name", hosts: ["a.com"], pathPrefixes: ["compose", "", "/ok", " /trim "])
+    check("F-14 auto-fixable: only path-prefix-invalid with applicable index",
+          DPPStudioRepairCore.isAutoFixable(
+            code: "path-prefix-invalid", path: "adapter.pathPrefixes[0]", draft: fixDraft)
+            && DPPStudioRepairCore.isAutoFixable(
+                code: "path-prefix-invalid", path: "adapter.pathPrefixes[1]",
+                draft: fixDraft)
+            && DPPStudioRepairCore.isAutoFixable(
+                code: "path-prefix-invalid", path: "adapter.pathPrefixes[3]",
+                draft: fixDraft)
+            && !DPPStudioRepairCore.isAutoFixable(
+                code: "path-prefix-invalid", path: "adapter.pathPrefixes[2]",
+                draft: fixDraft)
+            && !DPPStudioRepairCore.isAutoFixable(
+                code: "path-prefix-invalid", path: "adapter.pathPrefixes[9]",
+                draft: fixDraft)
+            && !DPPStudioRepairCore.isAutoFixable(
+                code: "adapter-name-empty", path: "adapter.name", draft: fixDraft))
+
+    let simpleReport = DPPStudioValidationCore.Report(diagnostics: [
+        diagnostic("path-prefix-invalid", path: "adapter.pathPrefixes[0]",
+                   severity: .warning, message: "Path prefix must start with /")
+    ])
+    let simpleDraft = DPPStudioRepairCore.DraftInput(
+        name: "Name", hosts: ["a.com"], pathPrefixes: ["compose"])
+    let fixID = "path-prefix-invalid:adapter.pathPrefixes[0]:normalizePathPrefixes"
+    guard case .success(let patched) = DPPStudioRepairCore.apply(
+        suggestionID: fixID, draft: simpleDraft, report: simpleReport) else {
+        check("F-14 apply: normalize path prefix only", false)
+        return
+    }
+    check("F-14 apply: normalize path prefix only",
+          patched == DPPStudioRepairCore.DraftInput(
+            name: "Name", hosts: ["a.com"], pathPrefixes: ["/compose"]))
+    guard case .success(let patchedAgain) = DPPStudioRepairCore.apply(
+        suggestionID: fixID, draft: simpleDraft, report: simpleReport) else {
+        check("F-14 apply: same input deterministic", false)
+        return
+    }
+    check("F-14 apply: same input deterministic/idempotent",
+          patchedAgain == patched)
+    let staleError: DPPStudioRepairCore.Failure? = {
+        if case .failure(let failure) = DPPStudioRepairCore.apply(
+            suggestionID: fixID, draft: patched, report: simpleReport) { return failure }
+        return nil
+    }()
+    check("F-14 apply: stale id after fix not found",
+          staleError == .suggestionNotFound)
+
+    func applyFailure(_ id: String, _ draft: DPPStudioRepairCore.DraftInput,
+                      _ report: DPPStudioValidationCore.Report)
+        -> DPPStudioRepairCore.Failure? {
+        if case .failure(let failure) = DPPStudioRepairCore.apply(
+            suggestionID: id, draft: draft, report: report) {
+            return failure
+        }
+        return nil
+    }
+    check("F-14 apply: unknown/manual/empty id errors",
+          applyFailure("missing-id", simpleDraft, simpleReport) == .suggestionNotFound
+            && applyFailure(suggestionList[0].id, draft, report) == .notAutoFixable
+            && applyFailure("   ", simpleDraft, simpleReport) == .invalidInput)
+
+    let emptyReport = DPPStudioValidationCore.Report(diagnostics: [])
+    let trimmedName: DPPStudioRepairCore.DraftInput?
+    if case .success(let value) = DPPStudioRepairCore.apply(
+        suggestionID: "draft:adapter.name:trimName", draft: draft, report: emptyReport) {
+        trimmedName = value
+    } else {
+        trimmedName = nil
+    }
+    let normalizedHosts: DPPStudioRepairCore.DraftInput?
+    if case .success(let value) = DPPStudioRepairCore.apply(
+        suggestionID: "draft:adapter.hosts:normalizeHosts",
+        draft: draft, report: emptyReport) {
+        normalizedHosts = value
+    } else {
+        normalizedHosts = nil
+    }
+    let removedEmpty: DPPStudioRepairCore.DraftInput?
+    if case .success(let value) = DPPStudioRepairCore.apply(
+        suggestionID: "path-prefix-invalid:adapter.pathPrefixes[1]:removeEmptyPathPrefixes",
+        draft: draft, report: report) {
+        removedEmpty = value
+    } else {
+        removedEmpty = nil
+    }
+    check("F-14 apply: trimName/normalizeHosts/removeEmpty prefixes",
+          trimmedName?.name == "My Adapter" && trimmedName?.hosts == draft.hosts
+            && trimmedName?.pathPrefixes == draft.pathPrefixes
+            && normalizedHosts?.hosts == ["example.com"]
+            && normalizedHosts?.name == draft.name
+            && removedEmpty?.pathPrefixes == ["compose", " /ok "])
+
+    let normalized = DPPStudioRepairCore.normalizedDraft(draft)
+    let normalizedAgain = DPPStudioRepairCore.normalizedDraft(normalized.draft)
+    check("F-14 normalizedDraft: trim/remove empties/leading slash + idempotent",
+          normalized.changed && !normalizedAgain.changed
+            && normalized.draft == DPPStudioRepairCore.DraftInput(
+                name: "My Adapter", hosts: ["example.com"],
+                pathPrefixes: ["/compose", "/ok"])
+            && normalizedAgain.draft == normalized.draft)
+
+    let bridge = suggestionList[3].bridgeJSON
+    check("F-14 bridge: suggestion JSON deterministic + autoFixable",
+          (bridge["id"] as? String) == suggestionList[3].id
+            && (bridge["autoFixable"] as? Bool) == true
+            && (bridge["kind"] as? String) == "auto-fix"
+            && (bridge["path"] as? String) == "adapter.pathPrefixes[0]"
+            && (try? JSONSerialization.data(withJSONObject: bridge)) != nil)
+}
+testDPPStudioRepairCore()
+
+// ---------- 定时任务配置版本历史（v0.9.43 W-15） ----------
+
+func testTaskConfigHistoryCore() {
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let taskID = UUID(uuidString: "66666666-7777-4888-8999-AAAAAAAAAAAA")!
+    let otherTaskID = UUID(uuidString: "BBBBBBBB-CCCC-4DDD-8EEE-FFFFFFFFFFFF")!
+    let targetSession = UUID(uuidString: "12345678-1234-4234-8234-123456789ABC")!
+    let profileID = UUID(uuidString: "22345678-1234-4234-8234-123456789ABC")!
+    let containerID = UUID(uuidString: "32345678-1234-4234-8234-123456789ABC")!
+    let packID = UUID(uuidString: "42345678-1234-4234-8234-123456789ABC")!
+    let condition = TaskTriggerCondition(path: "event", op: "equals", value: "deploy")
+    var trigger = AgentScheduler.ScheduledTask.TaskTrigger(kind: .webhook, value: "")
+    trigger.debounceSeconds = 3
+    trigger.minIntervalSeconds = 30
+    trigger.keywords = ["release"]
+    trigger.keywordMode = "all"
+    trigger.excludeKeywords = ["draft"]
+    trigger.requireTimestamp = true
+    trigger.conditions = [condition]
+    trigger.token = "SECRET-TOKEN"
+    trigger.signingSecret = "SECRET-SIGNING"
+    trigger.previousSigningSecret = "SECRET-PREVIOUS"
+    trigger.previousSecretExpiresAt = base.addingTimeInterval(600)
+    trigger.lastSkipReason = "SECRET-SKIP-REASON"
+    var task = AgentScheduler.ScheduledTask(
+        id: taskID, name: "Nightly report", prompt: "Summarize changes",
+        recurrence: .daily(hour: 9, minute: 0), isEnabled: true, createdAt: base)
+    task.builtin = nil
+    task.lastFiredAt = base.addingTimeInterval(-3_600)
+    task.chainTo = "digest"
+    task.deferInQuietHours = true
+    task.lastResult = "SECRET-RESULT"
+    task.targetSessionID = targetSession
+    task.jobTemplate = "report"
+    task.retryLimit = 2
+    task.dailyTokenBudget = 120_000
+    task.lastBudgetNoticeDay = "2026-12-19"
+    task.profileID = profileID
+    task.containerID = containerID
+    task.contextPackIDs = [packID]
+    task.trigger = trigger
+    task.lastTriggeredAt = base.addingTimeInterval(-1_800)
+    task.timeZone = "Asia/Shanghai"
+    task.dependsOn = ["collect"]
+    task.pendingSince = base.addingTimeInterval(-900)
+
+    let config = TaskConfigHistoryCore.config(from: task)
+    check("W-15 config: whitelist fields map + trigger fields",
+          config.name == "Nightly report" && config.prompt == "Summarize changes"
+            && config.builtin == nil && config.recurrence == .daily(hour: 9, minute: 0)
+            && config.isEnabled && config.chainTo == "digest"
+            && config.deferInQuietHours == true && config.targetSessionID == targetSession
+            && config.jobTemplate == "report" && config.retryLimit == 2
+            && config.dailyTokenBudget == 120_000 && config.profileID == profileID
+            && config.containerID == containerID && config.contextPackIDs == [packID]
+            && config.timeZone == "Asia/Shanghai" && config.dependsOn == ["collect"]
+            && config.trigger?.kind == "webhook" && config.trigger?.value == ""
+            && config.trigger?.debounceSeconds == 3
+            && config.trigger?.minIntervalSeconds == 30
+            && config.trigger?.keywords == ["release"]
+            && config.trigger?.keywordMode == "all"
+            && config.trigger?.excludeKeywords == ["draft"]
+            && config.trigger?.requireTimestamp == true
+            && config.trigger?.conditions == [condition])
+    if let data = try? JSONEncoder().encode(config),
+       let text = String(data: data, encoding: .utf8) {
+        check("W-15 config JSON: excludes runtime and webhook secrets",
+              !text.contains("SECRET-TOKEN") && !text.contains("SECRET-SIGNING")
+                && !text.contains("SECRET-PREVIOUS")
+                && !text.contains("SECRET-SKIP-REASON")
+                && !text.contains("SECRET-RESULT")
+                && !text.contains("lastFiredAt") && !text.contains("lastResult")
+                && !text.contains("lastTriggeredAt")
+                && !text.contains("lastBudgetNoticeDay")
+                && !text.contains("pendingSince") && !text.contains("lastSkipReason")
+                && !text.contains("\"token\"") && !text.contains("signingSecret")
+                && !text.contains("previousSecretExpiresAt"))
+    } else {
+        check("W-15 config JSON: excludes runtime and webhook secrets", false)
+    }
+
+    let configHash = TaskConfigHistoryCore.contentHash(config)
+    var runtimeChanged = task
+    runtimeChanged.lastFiredAt = base.addingTimeInterval(-10)
+    runtimeChanged.lastResult = "other"
+    runtimeChanged.lastBudgetNoticeDay = "2026-12-20"
+    runtimeChanged.lastTriggeredAt = base.addingTimeInterval(-5)
+    runtimeChanged.pendingSince = nil
+    if var changedTrigger = runtimeChanged.trigger {
+        changedTrigger.token = "OTHER-TOKEN"
+        changedTrigger.signingSecret = "OTHER-SIGN"
+        changedTrigger.previousSigningSecret = "OTHER-PREV"
+        changedTrigger.previousSecretExpiresAt = nil
+        changedTrigger.lastSkipReason = "other"
+        runtimeChanged.trigger = changedTrigger
+    }
+    let runtimeChangedHash = TaskConfigHistoryCore.contentHash(
+        TaskConfigHistoryCore.config(from: runtimeChanged))
+    var configChanged = runtimeChanged
+    configChanged.prompt = "Summarize changes nightly"
+    let configChangedHash = TaskConfigHistoryCore.contentHash(
+        TaskConfigHistoryCore.config(from: configChanged))
+    check("W-15 hash: runtime/secrets ignored, prompt change alters hash",
+          configHash.count == 64 && configHash == runtimeChangedHash
+            && configChangedHash != configHash)
+
+    guard case .success(let snapshot) = TaskConfigHistoryCore.snapshot(
+        of: task, reason: .create, now: base) else {
+        check("W-15 snapshot: fields/hash/promptBytes/validate", false)
+        return
+    }
+    check("W-15 snapshot: fields/hash/promptBytes/validate",
+          snapshot.taskID == taskID && snapshot.capturedAt == base
+            && snapshot.reason == .create
+            && snapshot.promptBytes == "Summarize changes".utf8.count
+            && snapshot.configHash == configHash
+            && TaskConfigHistoryCore.validate(snapshot) == nil
+            && TaskConfigHistoryCore.validate(snapshot, taskID: taskID) == nil
+            && TaskConfigHistoryCore.validate(snapshot, taskID: otherTaskID)
+                == .invalidRevision)
+    var exactPrompt = task
+    exactPrompt.prompt = String(repeating: "a", count: TaskConfigHistoryCore.maxPromptBytes)
+    let exactResult = TaskConfigHistoryCore.snapshot(
+        of: exactPrompt, reason: .create, now: base)
+    var exactOK = false
+    if case .success(let exactSnapshot) = exactResult {
+        exactOK = exactSnapshot.promptBytes == TaskConfigHistoryCore.maxPromptBytes
+    }
+    var hugePrompt = task
+    hugePrompt.prompt = String(
+        repeating: "a", count: TaskConfigHistoryCore.maxPromptBytes + 1)
+    let hugeFailure: TaskConfigHistoryCore.Failure? = {
+        if case .failure(let failure) = TaskConfigHistoryCore.snapshot(
+            of: hugePrompt, reason: .create, now: base) { return failure }
+        return nil
+    }()
+    check("W-15 snapshot: prompt 64KB boundary/prompt-too-large",
+          exactOK && hugeFailure == .promptTooLarge)
+
+    var entries: [TaskConfigHistoryCore.Snapshot] = []
+    entries = TaskConfigHistoryCore.record(snapshot, into: entries)
+    guard case .success(let duplicate) = TaskConfigHistoryCore.snapshot(
+        of: task, reason: .change, now: base.addingTimeInterval(10)) else {
+        check("W-15 record: dedupe/before-restore/order", false)
+        return
+    }
+    let duplicateRecord = TaskConfigHistoryCore.record(duplicate, into: entries)
+    guard case .success(let changedSnapshot) = TaskConfigHistoryCore.snapshot(
+        of: configChanged, reason: .change, now: base.addingTimeInterval(20)) else {
+        check("W-15 record: dedupe/before-restore/order", false)
+        return
+    }
+    entries = TaskConfigHistoryCore.record(changedSnapshot, into: duplicateRecord)
+    let changedConfig = TaskConfigHistoryCore.config(from: configChanged)
+    let beforeRestore = TaskConfigHistoryCore.Snapshot(
+        taskID: taskID, capturedAt: base.addingTimeInterval(30),
+        reason: .beforeRestore, config: changedConfig,
+        configHash: TaskConfigHistoryCore.contentHash(changedConfig),
+        promptBytes: changedConfig.prompt.utf8.count)
+    entries = TaskConfigHistoryCore.record(beforeRestore, into: entries)
+    check("W-15 record: dedupe same hash, before-restore kept, newest first",
+          duplicateRecord.count == 1 && duplicateRecord[0].id == snapshot.id
+            && entries.map(\.id) == [beforeRestore.id, changedSnapshot.id, snapshot.id])
+
+    var perTaskMany: [TaskConfigHistoryCore.Snapshot] = []
+    for index in 0..<7 {
+        var copy = config
+        copy.prompt = "Prompt \(index)"
+        perTaskMany.append(TaskConfigHistoryCore.Snapshot(
+            taskID: taskID, capturedAt: base.addingTimeInterval(Double(index)),
+            reason: .change, config: copy,
+            configHash: TaskConfigHistoryCore.contentHash(copy),
+            promptBytes: copy.prompt.utf8.count))
+    }
+    let pruned = TaskConfigHistoryCore.prune(perTaskMany)
+    check("W-15 prune: per-task newest 5",
+          pruned.count == 5 && pruned.first?.config.prompt == "Prompt 6"
+            && pruned.last?.config.prompt == "Prompt 2")
+    var globalMany: [TaskConfigHistoryCore.Snapshot] = []
+    for index in 0..<201 {
+        globalMany.append(TaskConfigHistoryCore.Snapshot(
+            taskID: UUID(), capturedAt: base.addingTimeInterval(Double(index)),
+            reason: .create, config: config, configHash: configHash,
+            promptBytes: config.prompt.utf8.count))
+    }
+    let globalPruned = TaskConfigHistoryCore.prune(globalMany)
+    check("W-15 prune: global newest 200 drops oldest",
+          globalPruned.count == 200
+            && globalPruned.first?.taskID == globalMany[200].taskID
+            && !globalPruned.contains(where: { $0.taskID == globalMany[0].taskID }))
+    let limited = TaskConfigHistoryCore.entries(for: taskID, in: entries, limit: 2)
+    check("W-15 entries: filter/limit/cap/zero",
+          limited.map(\.id) == [beforeRestore.id, changedSnapshot.id]
+            && TaskConfigHistoryCore.entries(
+                for: taskID, in: entries, limit: 0).isEmpty
+            && TaskConfigHistoryCore.entries(for: otherTaskID, in: entries).isEmpty
+            && TaskConfigHistoryCore.entries(
+                for: taskID, in: pruned, limit: 99).count == 5)
+
+    var currentConfig = config
+    currentConfig.name = "Renamed"
+    currentConfig.prompt = "  " + String(repeating: "N", count: 200) + "  "
+    currentConfig.recurrence = .daily(hour: 8, minute: 30)
+    currentConfig.chainTo = "newdigest"
+    currentConfig.dependsOn = ["collect", "verify"]
+    currentConfig.trigger?.value = "https://hook.example/new"
+    let diff = TaskConfigHistoryCore.diff(current: currentConfig, snapshot: config)
+    eq("W-15 diff: fixed changed fields order", diff.changedFields,
+       ["name", "prompt", "recurrence", "chainTo", "dependsOn", "trigger"])
+    check("W-15 diff: prompt delta/preview capped/flags",
+          diff.promptCharDelta == currentConfig.prompt.count - config.prompt.count
+            && diff.promptPreviewBefore == "Summarize changes"
+            && diff.promptPreviewAfter?.count == TaskConfigHistoryCore.maxPreviewChars
+            && diff.promptPreviewAfter?.hasSuffix("…") == true
+            && diff.recurrenceChanged && diff.triggerChanged
+            && diff.chainChanged && diff.dependenciesChanged)
+    let sameDiff = TaskConfigHistoryCore.diff(current: config, snapshot: config)
+    check("W-15 diff: identical empty fields/flags",
+          sameDiff.changedFields.isEmpty && !sameDiff.recurrenceChanged
+            && !sameDiff.triggerChanged && !sameDiff.chainChanged
+            && !sameDiff.dependenciesChanged && sameDiff.promptPreviewBefore == nil
+            && sameDiff.promptPreviewAfter == nil && sameDiff.promptCharDelta == 0)
+    var weeklyA = config
+    weeklyA.recurrence = .weekly(weekday: 2, hour: 8, minute: 30)
+    var weeklyB = config
+    weeklyB.recurrence = .weekly(weekday: 2, hour: 8, minute: 30)
+    let sameWeekly = TaskConfigHistoryCore.diff(current: weeklyA, snapshot: weeklyB)
+    weeklyB.recurrence = .weekly(weekday: 3, hour: 8, minute: 30)
+    let diffWeekly = TaskConfigHistoryCore.diff(current: weeklyA, snapshot: weeklyB)
+    weeklyB.recurrence = .everyMinutes(60)
+    let diffKind = TaskConfigHistoryCore.diff(current: weeklyA, snapshot: weeklyB)
+    check("W-15 recurrence: same/different weekly/kind mismatch",
+          !sameWeekly.recurrenceChanged && diffWeekly.recurrenceChanged
+            && diffKind.recurrenceChanged)
+
+    let merged = TaskConfigHistoryCore.mergedSecretState(current: task, snapshot: config)
+    let mergedTrigger = merged.trigger
+    check("W-15 merged secret: webhook keeps current secrets/skip reason + snapshot fields",
+          merged.secretPreserved && mergedTrigger?.kind == .webhook
+            && mergedTrigger?.value == "" && mergedTrigger?.requireTimestamp == true
+            && mergedTrigger?.debounceSeconds == 3
+            && mergedTrigger?.keywords == ["release"]
+            && mergedTrigger?.conditions == [condition]
+            && mergedTrigger?.token == "SECRET-TOKEN"
+            && mergedTrigger?.signingSecret == "SECRET-SIGNING"
+            && mergedTrigger?.previousSigningSecret == "SECRET-PREVIOUS"
+            && mergedTrigger?.previousSecretExpiresAt == base.addingTimeInterval(600)
+            && mergedTrigger?.lastSkipReason == "SECRET-SKIP-REASON")
+    var noSecretTask = task
+    if var noSecretTrigger = noSecretTask.trigger {
+        noSecretTrigger.token = ""
+        noSecretTrigger.signingSecret = ""
+        noSecretTrigger.previousSigningSecret = ""
+        noSecretTrigger.previousSecretExpiresAt = nil
+        noSecretTask.trigger = noSecretTrigger
+    }
+    let noSecret = TaskConfigHistoryCore.mergedSecretState(
+        current: noSecretTask, snapshot: config)
+    var folderConfig = config
+    folderConfig.trigger?.kind = "folder"
+    folderConfig.trigger?.value = "/tmp/watch"
+    let folderMerged = TaskConfigHistoryCore.mergedSecretState(
+        current: task, snapshot: folderConfig)
+    var invalidConfig = config
+    invalidConfig.trigger?.kind = "bogus"
+    let invalidMerged = TaskConfigHistoryCore.mergedSecretState(
+        current: task, snapshot: invalidConfig)
+    check("W-15 merged secret: empty secrets/non-webhook/invalid kind",
+          !noSecret.secretPreserved && noSecret.trigger?.token == ""
+            && !folderMerged.secretPreserved
+            && folderMerged.trigger?.kind == .folder
+            && folderMerged.trigger?.value == "/tmp/watch"
+            && folderMerged.trigger?.token == nil
+            && folderMerged.trigger?.lastSkipReason == "SECRET-SKIP-REASON"
+            && invalidMerged.trigger == nil && !invalidMerged.secretPreserved)
+
+    let applied = TaskConfigHistoryCore.apply(
+        changedSnapshot, to: task, now: base.addingTimeInterval(500))
+    check("W-15 apply: config fields replaced, id/createdAt/runtime preserved",
+          applied.id == task.id && applied.createdAt == task.createdAt
+            && applied.name == changedSnapshot.config.name
+            && applied.prompt == "Summarize changes nightly"
+            && applied.recurrence == changedSnapshot.config.recurrence
+            && applied.chainTo == changedSnapshot.config.chainTo
+            && applied.timeZone == changedSnapshot.config.timeZone
+            && applied.lastFiredAt == task.lastFiredAt
+            && applied.lastResult == task.lastResult
+            && applied.lastTriggeredAt == task.lastTriggeredAt
+            && applied.lastBudgetNoticeDay == task.lastBudgetNoticeDay
+            && applied.pendingSince == task.pendingSince)
+    check("W-15 apply: webhook trigger merges current secrets/skip reason",
+          applied.trigger?.kind == .webhook
+            && applied.trigger?.token == "SECRET-TOKEN"
+            && applied.trigger?.signingSecret == "SECRET-SIGNING"
+            && applied.trigger?.previousSigningSecret == "SECRET-PREVIOUS"
+            && applied.trigger?.lastSkipReason == "SECRET-SKIP-REASON"
+            && applied.trigger?.conditions == [condition])
+
+    func makeSnapshot(_ config: TaskConfigHistoryCore.Config,
+                      for taskUUID: UUID) -> TaskConfigHistoryCore.Snapshot {
+        TaskConfigHistoryCore.Snapshot(
+            taskID: taskUUID, capturedAt: base, reason: .change, config: config,
+            configHash: TaskConfigHistoryCore.contentHash(config),
+            promptBytes: config.prompt.utf8.count)
+    }
+    var badHash = snapshot
+    badHash.configHash = "bad-hash"
+    var badPromptBytes = snapshot
+    badPromptBytes.promptBytes += 1
+    var emptyNameConfig = config
+    emptyNameConfig.name = "   "
+    var emptyPromptConfig = config
+    emptyPromptConfig.prompt = " \n "
+    check("W-15 validate: taskID/hash/promptBytes/empty name-prompt rejected",
+          TaskConfigHistoryCore.validate(badHash) == .invalidRevision
+            && TaskConfigHistoryCore.validate(badPromptBytes) == .invalidRevision
+            && TaskConfigHistoryCore.validate(
+                makeSnapshot(emptyNameConfig, for: taskID)) == .invalidRevision
+            && TaskConfigHistoryCore.validate(
+                makeSnapshot(emptyPromptConfig, for: taskID)) == .invalidRevision)
+    var bigPromptConfig = config
+    bigPromptConfig.prompt = String(
+        repeating: "p", count: TaskConfigHistoryCore.maxPromptBytes + 1)
+    let bigPromptSnapshot = makeSnapshot(bigPromptConfig, for: taskID)
+    var hugeSnapshotConfig = config
+    hugeSnapshotConfig.chainTo = String(
+        repeating: "c", count: TaskConfigHistoryCore.maxSnapshotBytes + 1_000)
+    let hugeSnapshot = makeSnapshot(hugeSnapshotConfig, for: taskID)
+    check("W-15 validate: prompt >64KB and snapshot >256KB -> prompt-too-large",
+          TaskConfigHistoryCore.validate(bigPromptSnapshot) == .promptTooLarge
+            && TaskConfigHistoryCore.validate(hugeSnapshot) == .promptTooLarge)
+    var invalidKind = config
+    invalidKind.trigger?.kind = "bogus"
+    var emptyFolder = config
+    emptyFolder.trigger?.kind = "folder"
+    emptyFolder.trigger?.value = "   "
+    var badCondition = config
+    badCondition.trigger?.conditions = [
+        TaskTriggerCondition(path: "bad path", op: "equals", value: "x")
+    ]
+    var validFolder = config
+    validFolder.trigger?.kind = "folder"
+    validFolder.trigger?.value = "/tmp/watch"
+    validFolder.trigger?.conditions = nil
+    validFolder.trigger?.excludeKeywords = nil
+    var webhookEmptyAllowed = config
+    webhookEmptyAllowed.trigger?.kind = "webhook"
+    webhookEmptyAllowed.trigger?.value = "  "
+    check("W-15 validate: trigger kind/value/conditions",
+          TaskConfigHistoryCore.validate(makeSnapshot(invalidKind, for: taskID))
+            == .invalidRevision
+            && TaskConfigHistoryCore.validate(makeSnapshot(emptyFolder, for: taskID))
+                == .invalidRevision
+            && TaskConfigHistoryCore.validate(makeSnapshot(badCondition, for: taskID))
+                == .invalidRevision
+            && TaskConfigHistoryCore.validate(makeSnapshot(validFolder, for: taskID)) == nil
+            && TaskConfigHistoryCore.validate(
+                makeSnapshot(webhookEmptyAllowed, for: taskID)) == nil)
+    if let oldFile = try? JSONDecoder().decode(
+        TaskConfigHistoryCore.HistoryFile.self, from: Data("{\"entries\":[]}".utf8)) {
+        check("W-15 history file: missing version defaults 0",
+              oldFile.version == 0 && oldFile.entries.isEmpty)
+    } else {
+        check("W-15 history file: missing version defaults 0", false)
+    }
+}
+testTaskConfigHistoryCore()
+
+// ---------- VideoPro 代理缓存清理计划（v0.9.43 V-15） ----------
+
+func testProxyCacheCleanupCore() {
+    func policyFailure(_ policy: ProxyCacheCleanupCore.CleanupPolicy) -> String? {
+        if case .failure(let failure) = ProxyCacheCleanupCore.normalizePolicy(policy) {
+            return failure.rawValue
+        }
+        return nil
+    }
+    let defaultPolicy = ProxyCacheCleanupCore.CleanupPolicy()
+    let minPolicy = ProxyCacheCleanupCore.CleanupPolicy(
+        maxBytes: ProxyCacheCleanupCore.minMaxBytes)
+    let maxPolicy = ProxyCacheCleanupCore.CleanupPolicy(
+        maxBytes: ProxyCacheCleanupCore.maxMaxBytes)
+    let ageZeroOK: Bool = {
+        if case .success = ProxyCacheCleanupCore.normalizePolicy(.init(maxAgeDays: 0)) {
+            return true
+        }
+        return false
+    }()
+    check("V-15 policy: byte/age bounds and defaults",
+          ProxyCacheCleanupCore.normalizePolicy(defaultPolicy) == .success(defaultPolicy)
+            && ProxyCacheCleanupCore.normalizePolicy(minPolicy) == .success(minPolicy)
+            && ProxyCacheCleanupCore.normalizePolicy(maxPolicy) == .success(maxPolicy)
+            && ageZeroOK
+            && ProxyCacheCleanupCore.normalizePolicy(.init(maxAgeDays: 365))
+                == .success(.init(maxAgeDays: 365))
+            && policyFailure(.init(maxBytes: ProxyCacheCleanupCore.minMaxBytes - 1))
+                == "invalid-policy"
+            && policyFailure(.init(maxBytes: ProxyCacheCleanupCore.maxMaxBytes + 1))
+                == "invalid-policy"
+            && policyFailure(.init(maxAgeDays: -1)) == "invalid-policy"
+            && policyFailure(.init(maxAgeDays: 366)) == "invalid-policy")
+    let decodedDefaults = try? JSONDecoder().decode(
+        ProxyCacheCleanupCore.CleanupPolicy.self, from: Data("{}".utf8))
+    let decodedPartial = try? JSONDecoder().decode(
+        ProxyCacheCleanupCore.CleanupPolicy.self,
+        from: Data("{\"maxBytes\":67108864,\"maxAgeDays\":0,\"removeOrphans\":false}".utf8))
+    check("V-15 policy decode: missing keys default, present keys honored",
+          decodedDefaults == Optional(defaultPolicy)
+            && decodedPartial?.maxBytes == ProxyCacheCleanupCore.minMaxBytes
+            && decodedPartial?.maxAgeDays == 0
+            && decodedPartial?.removeOrphans == false
+            && decodedPartial?.removeStale == true)
+    check("V-15 paths: standardized/tilde/relative",
+          ProxyCacheCleanupCore.normalizedPath(" /tmp/cache/a/../b/./c ")
+            == "/tmp/cache/b/c"
+            && ProxyCacheCleanupCore.normalizedPath("~/sub/file.mp4")?.hasPrefix("/") == true
+            && ProxyCacheCleanupCore.normalizedPath("~/sub/file.mp4")?.hasSuffix("/sub/file.mp4")
+                == true
+            && ProxyCacheCleanupCore.normalizedPath("relative/file.mp4") == nil
+            && ProxyCacheCleanupCore.normalizedPath("  ") == nil
+            && ProxyCacheCleanupCore.normalizedPath("/tmp/a\u{0}b") == nil)
+    check("V-15 path guard: inside/escape/root",
+          ProxyCacheCleanupCore.validateProxyPath(
+            "/tmp/cache/sub/a.mp4", root: "/tmp/cache")
+            && ProxyCacheCleanupCore.validateProxyPath(
+                "/tmp/cache/./x/../a.mp4", root: "/tmp/cache")
+            && !ProxyCacheCleanupCore.validateProxyPath(
+                "/tmp/cache", root: "/tmp/cache")
+            && !ProxyCacheCleanupCore.validateProxyPath(
+                "/tmp/cache2/a.mp4", root: "/tmp/cache")
+            && !ProxyCacheCleanupCore.validateProxyPath(
+                "/tmp/cache/../escape.mp4", root: "/tmp/cache")
+            && !ProxyCacheCleanupCore.validateProxyPath("/anything", root: "/")
+            && !ProxyCacheCleanupCore.validateProxyPath("relative", root: "/tmp/cache"))
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let day: TimeInterval = 86_400
+    let selfPath = CommandLine.arguments[0]
+    let selfAttrs = try? FileManager.default.attributesOfItem(atPath: selfPath)
+    let selfModified = (selfAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+    let selfSize = (selfAttrs?[.size] as? NSNumber)?.int64Value ?? 0
+    func validEntry(_ proxyPath: String) -> ProxyCacheCleanupCore.EntryInput {
+        .init(sourcePath: selfPath, proxyPath: proxyPath,
+              sourceModified: selfModified, sourceSize: selfSize)
+    }
+    func staleEntry(_ proxyPath: String) -> ProxyCacheCleanupCore.EntryInput {
+        .init(sourcePath: "/nonexistent-desire-\(UUID().uuidString)",
+              proxyPath: proxyPath, sourceModified: 0, sourceSize: 0)
+    }
+    func file(_ path: String, _ bytes: Int64, _ age: TimeInterval,
+              regular: Bool = true,
+              symlink: Bool = false) -> ProxyCacheCleanupCore.ProxyFile {
+        .init(path: path, bytes: bytes, modifiedAt: now.addingTimeInterval(-age),
+              isRegularFile: regular, isSymlink: symlink)
+    }
+    let files = [
+        file("/cache/orphan.mp4", 100, 40 * day),
+        file("/cache/stale.mp4", 200, 10 * day),
+        file("/cache/old.mp4", 300, 31 * day),
+        file("/cache/recent.mp4", 400, 1 * day),
+        file("/cache/protected.mp4", 500, 50 * day),
+        file("/cache/generating.mp4", 600, 50 * day),
+        file("/cache/link.mp4", 700, 50 * day, symlink: true),
+        file("/cache/nonregular.mp4", 800, 50 * day, regular: false),
+        file("/cache/manifest.json", 900, 50 * day),
+        file("relative/evil.mp4", 50, 50 * day),
+    ]
+    let entries = [
+        staleEntry("/cache/stale.mp4"),
+        validEntry("/cache/old.mp4"),
+        validEntry("/cache/recent.mp4"),
+    ]
+    let planResult = ProxyCacheCleanupCore.plan(
+        entries: entries, files: files,
+        protectedProxyPaths: ["/cache/protected.mp4", "/cache/./generating.mp4"],
+        generatingProxyPaths: [], policy: defaultPolicy, now: now)
+    guard case .success(let plan) = planResult else {
+        check("V-15 plan: succeeds", false)
+        return
+    }
+    check("V-15 plan: classification/reclaim/protected/symlink/warnings",
+          plan.scannedBytes == 2_100 && plan.reclaimBytes == 600
+            && plan.projectedBytes == 1_500
+            && plan.items.map(\.reason) == [.stale, .orphan, .overAge]
+            && plan.items.map(\.proxyPath)
+                == ["/cache/stale.mp4", "/cache/orphan.mp4", "/cache/old.mp4"]
+            && plan.items.map(\.bytes) == [200, 100, 300]
+            && plan.items[0].sourcePath != nil && plan.items[1].sourcePath == nil
+            && plan.items[2].sourcePath == selfPath
+            && plan.protectedPaths == ["/cache/generating.mp4", "/cache/protected.mp4"]
+            && plan.skippedSymlinks == ["/cache/link.mp4"]
+            && plan.warnings.contains("invalid-path")
+            && plan.warnings.contains("skipped-non-regular: /cache/nonregular.mp4")
+            && plan.warnings.contains("skipped-symlink: /cache/link.mp4")
+            && !plan.truncated)
+    let disabledPlan = ProxyCacheCleanupCore.plan(
+        entries: entries,
+        files: [
+            file("/cache/orphan.mp4", 100, 40 * day),
+            file("/cache/stale.mp4", 200, 10 * day),
+            file("/cache/old.mp4", 300, 31 * day),
+            file("/cache/recent.mp4", 400, 1 * day),
+        ],
+        protectedProxyPaths: [], generatingProxyPaths: [],
+        policy: .init(maxBytes: ProxyCacheCleanupCore.defaultMaxBytes, maxAgeDays: 0,
+                      removeOrphans: false, removeStale: false),
+        now: now)
+    if case .success(let disabled) = disabledPlan {
+        check("V-15 plan: flags off / age 0 keep all candidates",
+              disabled.items.isEmpty && disabled.reclaimBytes == 0
+                && disabled.scannedBytes == 1_000 && disabled.projectedBytes == 1_000)
+    } else {
+        check("V-15 plan: flags off / age 0 keep all candidates", false)
+    }
+    let budgetPlan = ProxyCacheCleanupCore.plan(
+        entries: [
+            validEntry("/cache/big-old.mp4"),
+            validEntry("/cache/small-new.mp4"),
+        ],
+        files: [
+            file("/cache/big-old.mp4", 40 * 1024 * 1024, 20 * day),
+            file("/cache/small-new.mp4", 30 * 1024 * 1024, 10 * day),
+        ],
+        protectedProxyPaths: [], generatingProxyPaths: [],
+        policy: .init(maxBytes: ProxyCacheCleanupCore.minMaxBytes, maxAgeDays: 0),
+        now: now)
+    if case .success(let budget) = budgetPlan {
+        let fortyMB = Int64(40 * 1024 * 1024)
+        let thirtyMB = Int64(30 * 1024 * 1024)
+        check("V-15 plan: over budget evicts oldest until under maxBytes",
+              budget.items.count == 1 && budget.items[0].reason == .overBudget
+                && budget.items[0].proxyPath == "/cache/big-old.mp4"
+                && budget.scannedBytes == fortyMB + thirtyMB
+                && budget.reclaimBytes == fortyMB
+                && budget.projectedBytes == thirtyMB)
+    } else {
+        check("V-15 plan: over budget evicts oldest until under maxBytes", false)
+    }
+    let dupPlan = ProxyCacheCleanupCore.plan(
+        entries: [],
+        files: [
+            file("/cache/dup.mp4", 10, 20),
+            file("/cache/./dup.mp4", 20, 10),
+            file("/cache/other.mp4", 5, 5),
+        ],
+        protectedProxyPaths: [], generatingProxyPaths: [],
+        policy: defaultPolicy, now: now)
+    if case .success(let dup) = dupPlan {
+        check("V-15 plan: duplicate normalized path deduped",
+              dup.scannedBytes == 15 && dup.items.count == 2
+                && dup.items.first(where: { $0.proxyPath == "/cache/dup.mp4" })?.bytes == 10)
+    } else {
+        check("V-15 plan: duplicate normalized path deduped", false)
+    }
+    let manyFiles = (0..<(ProxyCacheCleanupCore.maxScanFiles + 1)).map {
+        file("/cache/f\($0).mp4", 0, 0)
+    }
+    let truncPlan = ProxyCacheCleanupCore.plan(
+        entries: [], files: manyFiles, protectedProxyPaths: [], generatingProxyPaths: [],
+        policy: defaultPolicy, now: now)
+    if case .success(let trunc) = truncPlan {
+        check("V-15 plan: scan limit truncates",
+              trunc.truncated && trunc.warnings.contains("scan-truncated")
+                && trunc.items.count == ProxyCacheCleanupCore.maxScanFiles)
+    } else {
+        check("V-15 plan: scan limit truncates", false)
+    }
+    let invalidPolicyResult = ProxyCacheCleanupCore.plan(
+        entries: [], files: [], protectedProxyPaths: [], generatingProxyPaths: [],
+        policy: .init(maxBytes: 1), now: now)
+    let invalidPolicyCode: String? = {
+        if case .failure(let failure) = invalidPolicyResult { return failure.rawValue }
+        return nil
+    }()
+    check("V-15 plan: invalid policy rejected before scan",
+          invalidPolicyCode == "invalid-policy"
+            && ProxyCacheCleanupCore.Failure.confirmRequired.rawValue == "confirm-required"
+            && ProxyCacheCleanupCore.Failure.deleteFailed.rawValue == "delete-failed")
+    let bridge = ProxyCacheCleanupCore.planBridgeJSON(plan)
+    let bridgeItems = bridge["items"] as? [[String: Any]]
+    check("V-15 bridge: summary/items/policy, valid JSON, no content",
+          (bridge["ok"] as? Bool) == true
+            && (bridge["scannedBytes"] as? Int64) == 2_100
+            && (bridge["reclaimBytes"] as? Int64) == 600
+            && (bridge["projectedBytes"] as? Int64) == 1_500
+            && (bridge["protectedCount"] as? Int) == 2
+            && (bridge["skippedSymlinks"] as? [String]) == ["/cache/link.mp4"]
+            && (bridge["truncated"] as? Bool) == false
+            && bridgeItems?.count == 3
+            && (bridgeItems?.first?["reason"] as? String) == "stale"
+            && (bridgeItems?.first?["proxyPath"] as? String) == "/cache/stale.mp4"
+            && (bridgeItems?.first?["sourcePath"] as? String) != nil
+            && (bridgeItems?[1]["sourcePath"] as? String) == nil
+            && (try? JSONSerialization.data(withJSONObject: bridge)) != nil)
+}
+testProxyCacheCleanupCore()
+
+// ---------- ImagePro 自定义模板库/模板包（v0.9.43 I-14） ----------
+
+func testImageTemplateCore() {
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    let fixedTemplateID = UUID(uuidString: "77777777-8888-4999-8AAA-BBBBBBBBBBBB")!
+    check("I-14 name: trim/bounds/control chars",
+          ImageTemplateCore.validateName("  Cover  ") == nil
+            && ImageTemplateCore.validateName(String(repeating: "a", count: 80)) == nil
+            && ImageTemplateCore.validateName("  ") == .invalidName
+            && ImageTemplateCore.validateName(String(repeating: "a", count: 81))
+                == .invalidName
+            && ImageTemplateCore.validateName("bad\u{01}name") == .invalidName
+            && ImageTemplateCore.normalizedName("  Cover  ") == "Cover")
+    check("I-14 hex: normalize/bounds",
+          ImageTemplateCore.normalizeHex(" #a1b2c3 ") == "#A1B2C3"
+            && ImageTemplateCore.normalizeHex("#abcdef") == "#ABCDEF"
+            && ImageTemplateCore.normalizeHex("#abc") == nil
+            && ImageTemplateCore.normalizeHex("abcdef") == nil
+            && ImageTemplateCore.normalizeHex("#gggggg") == nil
+            && ImageTemplateCore.normalizeHex(nil) == nil)
+    let baseTemplate = ImageTemplateCore.Template(
+        name: "Cover", width: 1280, height: 720, backgroundHex: "#101820")
+    check("I-14 validate: canvas/background/name bounds",
+          ImageTemplateCore.validate(baseTemplate) == nil
+            && ImageTemplateCore.validate(ImageTemplateCore.Template(
+                name: "Bad", width: 0, height: 100)) == .canvasTooLarge
+            && ImageTemplateCore.validate(ImageTemplateCore.Template(
+                name: "Big", width: 20_000, height: 20_000)) == .canvasTooLarge
+            && ImageTemplateCore.validate(ImageTemplateCore.Template(
+                name: "Edge", width: 32_768, height: 1)) == nil
+            && ImageTemplateCore.validate(ImageTemplateCore.Template(
+                name: "BadBg", width: 100, height: 100,
+                backgroundHex: "#abc")) == .invalidTemplate
+            && ImageTemplateCore.validate(ImageTemplateCore.Template(
+                name: " ", width: 100, height: 100)) == .invalidName)
+
+    let textSpec = ImageTextSpec(text: "Hello", anchorX: 0.5, anchorY: 0.5)
+    let goodTextLayer = ImageTemplateCore.StarterLayer(kind: .text, textSpec: textSpec)
+    let goodShape = ImageShapeSpec(
+        kind: "rectangle", fromX: 10, fromY: 10, toX: 90, toY: 60)
+    let goodShapeLayer = ImageTemplateCore.StarterLayer(
+        kind: .shape, shapeSpec: goodShape)
+    let goodAdjust = ImageAdjustParams(brightness: 0.1)
+    let goodAdjustLayer = ImageTemplateCore.StarterLayer(
+        kind: .adjust, adjust: goodAdjust)
+    let filterOnlyLayer = ImageTemplateCore.StarterLayer(
+        kind: .adjust, filterRaw: "vivid")
+    check("I-14 starter layer: kind/spec pairing valid/invalid",
+          ImageTemplateCore.validateStarterLayer(goodTextLayer) == nil
+            && ImageTemplateCore.validateStarterLayer(goodShapeLayer) == nil
+            && ImageTemplateCore.validateStarterLayer(goodAdjustLayer) == nil
+            && ImageTemplateCore.validateStarterLayer(filterOnlyLayer) == nil
+            && ImageTemplateCore.validateStarterLayer(
+                ImageTemplateCore.StarterLayer(
+                    kind: .text, textSpec: textSpec, shapeSpec: goodShape))
+                == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                ImageTemplateCore.StarterLayer(kind: .shape)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                ImageTemplateCore.StarterLayer(kind: .adjust)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                ImageTemplateCore.StarterLayer(
+                    kind: .adjust, filterRaw: "not-a-filter")) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                ImageTemplateCore.StarterLayer(kind: .text)) == .invalidTemplate)
+
+    let emptyText = ImageTextSpec(text: "   ", anchorX: 0, anchorY: 0)
+    var badColor = ImageTextSpec(text: "Hi", anchorX: 0, anchorY: 0)
+    badColor.colorHex = "#12345"
+    var badFont = ImageTextSpec(text: "Hi", anchorX: 0, anchorY: 0)
+    badFont.fontName = "Fonts/Evil"
+    let nanText = ImageTextSpec(text: "Hi", anchorX: Double.nan, anchorY: 0)
+    let badShapeKind = ImageShapeSpec(
+        kind: "triangle", fromX: 0, fromY: 0, toX: 10, toY: 10)
+    var badShapeLine = ImageShapeSpec(
+        kind: "rectangle", fromX: 0, fromY: 0, toX: 10, toY: 10)
+    badShapeLine.lineWidth = -1
+    var pathShape = ImageShapeSpec(kind: "path", fromX: 0, fromY: 0, toX: 10, toY: 10)
+    pathShape.pathContours = [[
+        ShapeBooleanCore.Point(x: 0, y: 0), ShapeBooleanCore.Point(x: 1, y: 0),
+        ShapeBooleanCore.Point(x: 0.5, y: 1),
+    ]]
+    var badPath = pathShape
+    badPath.pathContours = [[
+        ShapeBooleanCore.Point(x: 0, y: 0), ShapeBooleanCore.Point(x: 1.5, y: 0),
+        ShapeBooleanCore.Point(x: 0.5, y: 1),
+    ]]
+    check("I-14 specs: text/shape validation rejects bad values",
+          ImageTemplateCore.validateStarterLayer(
+            .init(kind: .text, textSpec: emptyText)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .text, textSpec: badColor)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .text, textSpec: badFont)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .text, textSpec: nanText)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .shape, shapeSpec: badShapeKind)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .shape, shapeSpec: badShapeLine)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .shape, shapeSpec: pathShape)) == nil
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .shape, shapeSpec: badPath)) == .invalidTemplate)
+
+    var badAdjust = ImageAdjustParams()
+    badAdjust.brightness = Double.infinity
+    var tooManyCurve = ImageAdjustParams()
+    tooManyCurve.curvePoints = Array(
+        repeating: ImageAdjustParams.CurvePoint(x: 0, y: 0), count: 17)
+    var badGradient = ImageAdjustParams()
+    badGradient.gradientMapStops = [
+        ImageAdjustParams.GradientMapStop(position: 0.5, colorHex: "red")
+    ]
+    var tooManyHSL = ImageAdjustParams()
+    tooManyHSL.hslBands = Array(repeating: ImageColorGrading.HSLBand(), count: 9)
+    check("I-14 adjust: nonfinite/too many curve/gradient/hsl rejected",
+          ImageTemplateCore.validateStarterLayer(
+            .init(kind: .adjust, adjust: badAdjust)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .adjust, adjust: tooManyCurve)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .adjust, adjust: badGradient)) == .invalidTemplate
+            && ImageTemplateCore.validateStarterLayer(
+                .init(kind: .adjust, adjust: tooManyHSL)) == .invalidTemplate)
+
+    let manyLayers = Array(
+        repeating: goodTextLayer, count: ImageTemplateCore.maxStarterLayers + 1)
+    check("I-14 validate: >12 starter layers rejected",
+          ImageTemplateCore.validate(ImageTemplateCore.Template(
+            name: "Many", width: 100, height: 100, starterLayers: manyLayers))
+            == .tooManyLayers)
+
+    var normText = ImageTextSpec(text: "  Hi  ", anchorX: 10, anchorY: 20)
+    normText.fontName = "  Inter  "
+    normText.weight = " Bold "
+    normText.fontSize = 1
+    normText.colorHex = "#abcdef"
+    normText.alignment = " Center "
+    normText.lineSpacing = 9
+    normText.strokeWidth = 99
+    normText.strokeColorHex = "#ff0000"
+    normText.backgroundHex = "   "
+    normText.maxWidth = 20_000
+    normText.tracking = -99
+    normText.pathLayerID = UUID()
+    normText.pathGeometry = ImagePathGeometry(
+        kind: "ellipse", x: 0, y: 0, width: 10, height: 10)
+    normText.inkBoxX = 5
+    normText.inkBoxY = 6
+    normText.inkBoxW = 7
+    normText.inkBoxH = 8
+    let normShapeBase = {
+        var shape = ImageShapeSpec(
+            kind: " Rectangle ", fromX: 0, fromY: 0, toX: 10, toY: 10)
+        shape.strokeHex = "#abcdef"
+        shape.fillHex = "  "
+        shape.lineWidth = 5_000
+        shape.cornerRadius = -5
+        shape.pathContours = [[ShapeBooleanCore.Point(x: 0, y: 0)]]
+        return shape
+    }()
+    var normAdjust = ImageAdjustParams(brightness: 99, contrast: 0)
+    normAdjust.brightness = 99
+    let textLayer = ImageTemplateCore.StarterLayer(
+        kind: .text, name: "  Layer  ", textSpec: normText, shapeSpec: goodShape)
+    let shapeLayer = ImageTemplateCore.StarterLayer(
+        kind: .shape, name: "Shape", shapeSpec: normShapeBase, adjust: goodAdjust)
+    let adjustLayer = ImageTemplateCore.StarterLayer(
+        kind: .adjust, name: "Adjust", adjust: normAdjust, filterRaw: " VIVID ")
+    let rawTemplate = ImageTemplateCore.Template(
+        id: fixedTemplateID, name: "  Cover  ", width: 1280, height: 720,
+        backgroundHex: "#abcdef", starterLayers: [textLayer, shapeLayer, adjustLayer],
+        createdAt: base, updatedAt: base)
+    let normalized = ImageTemplateCore.normalize(rawTemplate)
+    let normalizedText = normalized.starterLayers[0]
+    let normalizedShape = normalized.starterLayers[1]
+    let normalizedAdjust = normalized.starterLayers[2]
+    check("I-14 normalize: name/background/layer kinds/specs",
+          normalized.name == "Cover" && normalized.backgroundHex == "#ABCDEF"
+            && normalizedText.name == "Layer" && normalizedText.shapeSpec == nil
+            && normalizedText.adjust == nil && normalizedText.filterRaw == nil
+            && normalizedText.textSpec?.text == "  Hi  "
+            && normalizedText.textSpec?.fontName == "Inter"
+            && normalizedText.textSpec?.weight == "Bold"
+            && normalizedText.textSpec?.fontSize == 4
+            && normalizedText.textSpec?.lineSpacing == 4
+            && normalizedText.textSpec?.strokeWidth == 50
+            && normalizedText.textSpec?.maxWidth == 10_000
+            && normalizedText.textSpec?.tracking == -20
+            && normalizedText.textSpec?.colorHex == "#ABCDEF"
+            && normalizedText.textSpec?.strokeColorHex == "#FF0000"
+            && normalizedText.textSpec?.backgroundHex == nil
+            && normalizedText.textSpec?.pathLayerID == nil
+            && normalizedText.textSpec?.pathGeometry == nil
+            && normalizedText.textSpec?.inkBoxX == 0
+            && normalizedText.textSpec?.inkBoxY == 0
+            && normalizedText.textSpec?.inkBoxW == 0
+            && normalizedText.textSpec?.inkBoxH == 0)
+    check("I-14 normalize: shape/adjust clamps and clears cross-kind fields",
+          normalizedShape.textSpec == nil && normalizedShape.adjust == nil
+            && normalizedShape.filterRaw == nil
+            && normalizedShape.shapeSpec?.kind == "rectangle"
+            && normalizedShape.shapeSpec?.strokeHex == "#ABCDEF"
+            && normalizedShape.shapeSpec?.fillHex == nil
+            && normalizedShape.shapeSpec?.lineWidth == 1_000
+            && normalizedShape.shapeSpec?.cornerRadius == 0
+            && normalizedShape.shapeSpec?.pathContours == nil
+            && normalizedAdjust.textSpec == nil && normalizedAdjust.shapeSpec == nil
+            && normalizedAdjust.filterRaw == "vivid"
+            && normalizedAdjust.adjust?.brightness == 0.3
+            && normalizedAdjust.adjust?.contrast == 0.5
+            && ImageTemplateCore.normalize(normalized) == normalized)
+
+    let t1 = ImageTemplateCore.Template(
+        id: UUID(uuidString: "77777777-8888-4999-8AAA-BBBBBBBBBBBB")!,
+        name: "  Cover  ", width: 1280, height: 720, backgroundHex: "#abcdef",
+        starterLayers: [
+            ImageTemplateCore.StarterLayer(
+                kind: .text,
+                textSpec: ImageTextSpec(text: "Title", anchorX: 0.5, anchorY: 0.2)),
+            ImageTemplateCore.StarterLayer(kind: .shape, shapeSpec: goodShape),
+            ImageTemplateCore.StarterLayer(kind: .adjust, adjust: goodAdjust),
+        ],
+        createdAt: base.addingTimeInterval(0.9),
+        updatedAt: base.addingTimeInterval(1.9))
+    let t2 = ImageTemplateCore.Template(
+        name: "Story", width: 1080, height: 1920)
+    let exportedAt = base.addingTimeInterval(2.5)
+    guard let packData = ImageTemplateCore.encodePack([t1, t2], exportedAt: exportedAt)
+    else {
+        check("I-14 pack: encode succeeds", false)
+        return
+    }
+    let packHash = ImageTemplateCore.packHash(packData)
+    check("I-14 pack: encode valid <=1MB, hash 64 hex",
+          packData.count <= ImageTemplateCore.maxFileBytes
+            && packHash.count == 64 && packHash == ImageTemplateCore.packHash(packData)
+            && ImageTemplateCore.packHash(Data("abc".utf8))
+                == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    if case .success(let pack) = ImageTemplateCore.decodePack(packData) {
+        check("I-14 pack: roundtrip normalized/schema/dates/unique",
+              pack.schema == ImageTemplateCore.schema
+                && pack.templates.count == 2
+                && pack.templates[0].name == "Cover"
+                && pack.templates[0].backgroundHex == "#ABCDEF"
+                && pack.templates[0].createdAt == Date(timeIntervalSince1970: 1_800_000_000)
+                && pack.templates[0].updatedAt == Date(timeIntervalSince1970: 1_800_000_001)
+                && pack.exportedAt == Date(timeIntervalSince1970: 1_800_000_002)
+                && pack.templates[1].name == "Story"
+                && pack.templates[0].starterLayers.count == 3
+                && ImageTemplateCore.encodePack(
+                    [t1, t2], exportedAt: exportedAt) == packData)
+    } else {
+        check("I-14 pack: roundtrip normalized/schema/dates/unique", false)
+    }
+    func decodeFailure(_ data: Data) -> ImageTemplateCore.Failure? {
+        if case .failure(let failure) = ImageTemplateCore.decodePack(data) {
+            return failure
+        }
+        return nil
+    }
+    let testEncoder = JSONEncoder()
+    testEncoder.dateEncodingStrategy = .iso8601
+    func encodePackJSON(_ pack: ImageTemplateCore.Pack) -> Data {
+        (try? testEncoder.encode(pack)) ?? Data()
+    }
+    let validTemplate = ImageTemplateCore.Template(name: "Valid", width: 100, height: 100)
+    check("I-14 decode errors: size/schema/empty/duplicate/invalid",
+          decodeFailure(Data(
+            repeating: 0x20, count: ImageTemplateCore.maxFileBytes + 1)) == .fileTooLarge
+            && decodeFailure(Data("not json".utf8)) == .invalidPack
+            && decodeFailure(encodePackJSON(.init(
+                schema: "other-schema", templates: [validTemplate]))) == .unsupportedSchema
+            && decodeFailure(encodePackJSON(.init(templates: []))) == .invalidPack
+            && decodeFailure(encodePackJSON(.init(templates: [
+                ImageTemplateCore.Template(name: "Same", width: 100, height: 100),
+                ImageTemplateCore.Template(name: "same", width: 200, height: 200),
+            ]))) == .invalidPack
+            && decodeFailure(encodePackJSON(.init(templates: [
+                ImageTemplateCore.Template(name: "Bad", width: 0, height: 100),
+            ]))) == .invalidTemplate)
+    let tooManyPack = ImageTemplateCore.Pack(
+        templates: (0..<(ImageTemplateCore.maxTemplates + 1)).map {
+            ImageTemplateCore.Template(name: "T\($0)", width: 100, height: 100)
+        })
+    check("I-14 decode errors: >50 templates",
+          decodeFailure(encodePackJSON(tooManyPack)) == .tooManyTemplates)
+    check("I-14 encode rejects empty/duplicate/too many/invalid",
+          ImageTemplateCore.encodePack([], exportedAt: base) == nil
+            && ImageTemplateCore.encodePack(
+                [t1, ImageTemplateCore.Template(name: "cover", width: 100, height: 100)],
+                exportedAt: base) == nil
+            && ImageTemplateCore.encodePack(
+                (0..<(ImageTemplateCore.maxTemplates + 1)).map {
+                    ImageTemplateCore.Template(name: "T\($0)", width: 100, height: 100)
+                }, exportedAt: base) == nil
+            && ImageTemplateCore.encodePack(
+                [ImageTemplateCore.Template(
+                    name: "Bad", width: 100, height: 100, backgroundHex: "#zzzzzz")],
+                exportedAt: base) == nil)
+
+    let existingCoverID = UUID(uuidString: "88888888-9999-4AAA-8BBB-CCCCCCCCCCCC")!
+    let existing = [
+        ImageTemplateCore.Template(
+            id: existingCoverID, name: "Cover", width: 1280, height: 720),
+        ImageTemplateCore.Template(name: "Story", width: 1080, height: 1920),
+    ]
+    let incoming = [
+        ImageTemplateCore.Template(name: "cover", width: 100, height: 100),
+        ImageTemplateCore.Template(name: "cover", width: 200, height: 200),
+        ImageTemplateCore.Template(name: "New", width: 100, height: 100),
+    ]
+    let renamePlan = ImageTemplateCore.conflictPlan(
+        imported: incoming, existing: existing, policy: .rename)
+    check("I-14 conflict rename: existing + within-import uniqueness",
+          renamePlan.items.map(\.action) == ["rename", "rename", "add"]
+            && renamePlan.items.map { $0.resultName ?? "" }
+                == ["cover (2)", "cover (3)", "New"]
+            && renamePlan.items[0].existingID == existingCoverID
+            && renamePlan.items[1].existingID == existingCoverID
+            && renamePlan.items[1].reason == "duplicate-name"
+            && renamePlan.addCount == 1 && renamePlan.renameCount == 2
+            && renamePlan.skipCount == 0 && renamePlan.replaceCount == 0
+            && !renamePlan.requiresConfirm && !renamePlan.truncated)
+    let skipPlan = ImageTemplateCore.conflictPlan(
+        imported: [
+            incoming[0], incoming[2],
+            ImageTemplateCore.Template(name: "new", width: 100, height: 100),
+        ],
+        existing: existing, policy: .skip)
+    check("I-14 conflict skip: existing + duplicate imported skipped, new added",
+          skipPlan.items.map(\.action) == ["skip", "add", "skip"]
+            && skipPlan.items[0].resultName == nil
+            && skipPlan.items[0].existingID == existingCoverID
+            && skipPlan.items[1].resultName == "New"
+            && skipPlan.items[2].resultName == nil
+            && skipPlan.items[2].reason == "duplicate-name"
+            && skipPlan.skipCount == 2 && skipPlan.addCount == 1
+            && !skipPlan.requiresConfirm)
+    let replacePlan = ImageTemplateCore.conflictPlan(
+        imported: [
+            incoming[0], incoming[2],
+            ImageTemplateCore.Template(name: "new", width: 50, height: 50),
+        ],
+        existing: existing, policy: .replace)
+    check("I-14 conflict replace: needs confirm, preserves existing ID, dup skip",
+          replacePlan.items.map(\.action) == ["replace", "add", "skip"]
+            && replacePlan.items[0].existingID == existingCoverID
+            && replacePlan.items[0].resultName == "cover"
+            && replacePlan.items[0].reason == "duplicate-name"
+            && replacePlan.items[1].resultName == "New"
+            && replacePlan.items[2].existingID == nil
+            && replacePlan.items[2].reason == "duplicate-name"
+            && replacePlan.replaceCount == 1 && replacePlan.addCount == 1
+            && replacePlan.skipCount == 1 && replacePlan.requiresConfirm)
+
+    let fullExisting = (0..<ImageTemplateCore.maxTemplates).map {
+        ImageTemplateCore.Template(name: "Existing \($0)", width: 100, height: 100)
+    }
+    let limitRename = ImageTemplateCore.conflictPlan(
+        imported: [
+            ImageTemplateCore.Template(name: "BrandNew", width: 100, height: 100),
+            ImageTemplateCore.Template(name: "Existing 0", width: 100, height: 100),
+        ],
+        existing: fullExisting, policy: .rename)
+    let limitReplace = ImageTemplateCore.conflictPlan(
+        imported: [
+            ImageTemplateCore.Template(name: "Existing 0", width: 200, height: 200)
+        ],
+        existing: fullExisting, policy: .replace)
+    check("I-14 conflict max: rename/add skipped at limit, replace allowed",
+          limitRename.items.map(\.action) == ["skip", "skip"]
+            && limitRename.items.map { $0.reason ?? "" }
+                == ["max-templates", "max-templates"]
+            && limitRename.items[0].existingID == nil
+            && limitRename.items[1].existingID == fullExisting[0].id
+            && limitRename.truncated && limitRename.skipCount == 2
+            && limitRename.renameCount == 0 && limitRename.addCount == 0
+            && limitReplace.items.map(\.action) == ["replace"]
+            && limitReplace.items[0].existingID == fullExisting[0].id
+            && limitReplace.replaceCount == 1 && !limitReplace.truncated
+            && limitReplace.requiresConfirm)
+    let longName = String(repeating: "N", count: 80)
+    let longPlan = ImageTemplateCore.conflictPlan(
+        imported: [ImageTemplateCore.Template(name: longName, width: 100, height: 100)],
+        existing: [ImageTemplateCore.Template(name: longName, width: 100, height: 100)],
+        policy: .rename)
+    check("I-14 conflict rename: long name truncated <=80",
+          longPlan.items.first?.action == "rename"
+            && longPlan.items.first?.resultName?.count == 80
+            && longPlan.items.first?.resultName?.hasSuffix(" (2)") == true)
+    let fixedID = UUID(uuidString: "99999999-AAAA-4BBB-8CCC-DDDDDDDDDDDD")!
+    check("I-14 makeID passes uuid", ImageTemplateCore.makeID(now: fixedID) == fixedID)
+}
+testImageTemplateCore()
+
+// ---------- PDF 文档属性/批注/附件清理副本（v0.9.43 O-16） ----------
+
+func testPDFCleanupCore() {
+    let defaultOptions = PDFCleanupCore.Options()
+    let decodedDefaults = try? JSONDecoder().decode(
+        PDFCleanupCore.Options.self, from: Data("{}".utf8))
+    let decodedPartial = try? JSONDecoder().decode(
+        PDFCleanupCore.Options.self,
+        from: Data("{\"removeOutline\":true,\"removeFormFields\":true,\"removeMetadata\":false}".utf8))
+    check("O-16 options: defaults/decode/bridge",
+          defaultOptions.removeMetadata && defaultOptions.removeAnnotations
+            && !defaultOptions.removeFormFields && defaultOptions.removeAttachments
+            && !defaultOptions.removeOutline
+            && decodedDefaults == Optional(defaultOptions)
+            && decodedPartial?.removeOutline == true
+            && decodedPartial?.removeFormFields == true
+            && decodedPartial?.removeMetadata == false
+            && decodedPartial?.removeAnnotations == true
+            && decodedPartial?.removeAttachments == true
+            && (defaultOptions.bridgeJSON["removeMetadata"] as? Bool) == true
+            && (defaultOptions.bridgeJSON["removeOutline"] as? Bool) == false)
+
+    func pathFailure(source: String = "/tmp/doc.pdf", output: String = "/tmp/out.pdf",
+                     overwrite: Bool = false, sourceIsSymlink: Bool = false,
+                     outputExists: Bool = false, outputIsSymlink: Bool = false,
+                     parentExists: Bool = true) -> PDFCleanupCore.Failure? {
+        let result = PDFCleanupCore.validatePaths(
+            source: source, output: output, overwrite: overwrite,
+            sourceIsSymlink: sourceIsSymlink, outputExists: outputExists,
+            outputIsSymlink: outputIsSymlink, parentExists: parentExists)
+        if case .failure(let failure) = result { return failure }
+        return nil
+    }
+    check("O-16 paths: success/overwrite/output-exists",
+          pathFailure() == nil && pathFailure(overwrite: true) == nil
+            && pathFailure(outputExists: true) == .outputExists
+            && pathFailure(overwrite: true, outputExists: true) == nil)
+    check("O-16 paths: source==output standardized even with overwrite",
+          pathFailure(source: "/tmp/proj/../doc.pdf", output: "/tmp/doc.pdf")
+            == .sourceEqualsOutput
+            && pathFailure(source: "/tmp/doc.pdf", output: "/tmp/./doc.pdf",
+                           overwrite: true) == .sourceEqualsOutput)
+    check("O-16 paths: empty/NUL/symlink/parent/source-output guard",
+          pathFailure(source: "  ") == .invalidInput
+            && pathFailure(output: "") == .invalidInput
+            && pathFailure(source: "/tmp/a\u{0}b.pdf") == .invalidInput
+            && pathFailure(sourceIsSymlink: true) == .invalidInput
+            && pathFailure(outputIsSymlink: true) == .invalidInput
+            && pathFailure(parentExists: false) == .invalidInput
+            && pathFailure(source: "/tmp/doc.pdf", output: "/tmp/doc.pdf",
+                           sourceIsSymlink: true) == .invalidInput)
+
+    var counts = PDFCleanupCore.Counts()
+    counts.pageCount = 3
+    counts.scannedPages = 3
+    counts.annotationCounts = ["Highlight": 2]
+    counts.widgetCount = 1
+    counts.fieldCounts = ["Tx": 1]
+    counts.attachmentCount = 1
+    counts.metadataKeyNames = ["Title", "Author"]
+    counts.metadataValueBytes = 128
+    counts.hasOutline = true
+    counts.hasSignatureFields = true
+    counts.scanLimited = true
+    let defaultPreview = PDFCleanupCore.preview(counts: counts, options: defaultOptions)
+    let allPreview = PDFCleanupCore.preview(
+        counts: counts,
+        options: PDFCleanupCore.Options(
+            removeMetadata: true, removeAnnotations: true, removeFormFields: true,
+            removeAttachments: true, removeOutline: true))
+    var emptyCounts = PDFCleanupCore.Counts()
+    emptyCounts.pageCount = 1
+    emptyCounts.attachmentCount = nil
+    let emptyPreview = PDFCleanupCore.preview(counts: emptyCounts, options: defaultOptions)
+    var metadataOff = counts
+    metadataOff.metadataKeyNames = []
+    metadataOff.metadataValueBytes = 0
+    metadataOff.hasSignatureFields = false
+    metadataOff.scanLimited = false
+    let noMetadataPreview = PDFCleanupCore.preview(
+        counts: metadataOff, options: defaultOptions)
+    check("O-16 preview: warnings only for active risks/options",
+          defaultPreview.warnings
+            == ["signature-invalidated", "remove-metadata", "scan-limited"]
+            && allPreview.warnings
+                == ["signature-invalidated", "form-fields-will-be-removed",
+                    "outline-will-be-removed", "remove-metadata", "scan-limited"]
+            && emptyPreview.warnings == ["attachment-status-unknown"]
+            && noMetadataPreview.warnings == []
+            && defaultPreview.counts == counts)
+
+    let expected = PDFCleanupCore.expectedPostCounts(counts, options: defaultOptions)
+    let expectedAllOff = PDFCleanupCore.expectedPostCounts(
+        counts,
+        options: .init(removeMetadata: false, removeAnnotations: false,
+                       removeFormFields: false, removeAttachments: false,
+                       removeOutline: false))
+    let expectedAll = PDFCleanupCore.expectedPostCounts(
+        counts,
+        options: .init(removeMetadata: true, removeAnnotations: true,
+                       removeFormFields: true, removeAttachments: true,
+                       removeOutline: true))
+    check("O-16 expectedPostCounts: default/off/all flags",
+          expected.metadataKeyNames.isEmpty && expected.metadataValueBytes == 0
+            && expected.annotationCounts.isEmpty && expected.attachmentCount == 0
+            && expected.widgetCount == counts.widgetCount
+            && expected.fieldCounts == counts.fieldCounts
+            && expected.hasOutline == counts.hasOutline
+            && expected.hasSignatureFields == counts.hasSignatureFields
+            && expectedAllOff == counts
+            && expectedAll.widgetCount == 0 && expectedAll.fieldCounts.isEmpty
+            && !expectedAll.hasSignatureFields && expectedAll.attachmentCount == 0
+            && !expectedAll.hasOutline)
+
+    var inputCounts = counts
+    inputCounts.hasSignatureFields = false
+    inputCounts.scanLimited = false
+    inputCounts.hasOutline = false
+    let happyOutput = PDFCleanupCore.expectedPostCounts(
+        inputCounts, options: defaultOptions)
+    let happyVerify = PDFCleanupCore.verify(
+        input: inputCounts, output: happyOutput, options: defaultOptions,
+        textLengthInput: 100, textLengthOutput: 100)
+    check("O-16 verify: clean expected output passes",
+          happyVerify.ok && happyVerify.issues.isEmpty && happyVerify.warnings.isEmpty
+            && happyVerify.expectedPageCount == 3 && happyVerify.outputPageCount == 3
+            && happyVerify.textLengthDelta == 0)
+    var sigInput = inputCounts
+    sigInput.hasSignatureFields = true
+    let sigOutput = PDFCleanupCore.expectedPostCounts(sigInput, options: defaultOptions)
+    let sigVerify = PDFCleanupCore.verify(
+        input: sigInput, output: sigOutput, options: defaultOptions,
+        textLengthInput: 100, textLengthOutput: 100)
+    check("O-16 verify: signature warning only",
+          sigVerify.ok && sigVerify.issues.isEmpty
+            && sigVerify.warnings == ["signature-invalidated"])
+
+    var badInput = inputCounts
+    badInput.scanLimited = true
+    badInput.pageBoxes = ["0,0,200,200", "0,0,200,200", "0,0,200,200"]
+    badInput.rotations = [0, 0, 0]
+    badInput.metadataKeyNames = ["Title"]
+    badInput.metadataValueBytes = 10
+    badInput.annotationCounts = ["Highlight": 2]
+    badInput.hasOutline = true
+    var badOutput = PDFCleanupCore.Counts()
+    badOutput.pageCount = 4
+    badOutput.scannedPages = 4
+    badOutput.scanLimited = true
+    badOutput.pageBoxes = ["0,0,200,200", "0,0,100,100", "0,0,200,200"]
+    badOutput.rotations = [0, 90, 0]
+    badOutput.metadataKeyNames = ["Author"]
+    badOutput.metadataValueBytes = 5
+    badOutput.annotationCounts = ["Link": 1]
+    badOutput.widgetCount = 2
+    badOutput.fieldCounts = ["Tx": 2]
+    badOutput.attachmentCount = nil
+    badOutput.hasOutline = true
+    let badOptions = PDFCleanupCore.Options(
+        removeMetadata: true, removeAnnotations: true, removeFormFields: true,
+        removeAttachments: true, removeOutline: true)
+    let badVerification = PDFCleanupCore.verify(
+        input: badInput, output: badOutput, options: badOptions,
+        textLengthInput: 100, textLengthOutput: 90)
+    let issueCodes = Set(badVerification.issues.map(\.code))
+    check("O-16 verify: all failure categories flagged, warnings separate",
+          !badVerification.ok
+            && badVerification.issues.allSatisfy { $0.severity == "error" }
+            && issueCodes.isSuperset(of: [
+                "scan-limited", "output-scan-limited", "page-count-mismatch",
+                "page-geometry-changed", "page-rotation-changed", "text-length-changed",
+                "metadata-remains", "annotations-remain", "form-fields-remain",
+                "attachments-unverified", "outline-remains",
+            ])
+            && badVerification.warnings.isEmpty
+            && badVerification.expectedPageCount == 3
+            && badVerification.outputPageCount == 4
+            && badVerification.textLengthDelta == -10)
+
+    var widgetOutput = PDFCleanupCore.expectedPostCounts(
+        inputCounts, options: defaultOptions)
+    widgetOutput.widgetCount = 5
+    let widgetReport = PDFCleanupCore.verify(
+        input: inputCounts, output: widgetOutput, options: defaultOptions,
+        textLengthInput: 10, textLengthOutput: 10)
+    var zeroAnnoInput = inputCounts
+    zeroAnnoInput.annotationCounts = [:]
+    var zeroAnnoOutput = PDFCleanupCore.expectedPostCounts(
+        zeroAnnoInput, options: defaultOptions)
+    zeroAnnoOutput.annotationCounts = ["Highlight": 0]
+    let zeroAnnoReport = PDFCleanupCore.verify(
+        input: zeroAnnoInput, output: zeroAnnoOutput, options: defaultOptions,
+        textLengthInput: 10, textLengthOutput: 10)
+    let attachOptions = PDFCleanupCore.Options(
+        removeMetadata: true, removeAnnotations: true, removeFormFields: false,
+        removeAttachments: false, removeOutline: false)
+    let attachOutput = PDFCleanupCore.expectedPostCounts(
+        inputCounts, options: attachOptions)
+    let attachReport = PDFCleanupCore.verify(
+        input: inputCounts, output: attachOutput, options: attachOptions,
+        textLengthInput: 10, textLengthOutput: 10)
+    check("O-16 verify: widgets-changed when fields kept, zero counts ok, attachments off skip",
+          !widgetReport.ok && widgetReport.issues.contains {
+              $0.code == "widgets-changed"
+          }
+            && !widgetReport.issues.contains { $0.code == "form-fields-remain" }
+            && zeroAnnoReport.ok && attachReport.ok)
+
+    let previewBridge = PDFCleanupCore.previewBridgeJSON(defaultPreview)
+    let verifyBridge = PDFCleanupCore.verifyBridgeJSON(badVerification)
+    let bridgeIssues = verifyBridge["issues"] as? [[String: Any]]
+    check("O-16 bridge: preview counts only, verify issues mapped, valid JSON",
+          (previewBridge["ok"] as? Bool) == true
+            && (previewBridge["pageCount"] as? Int) == 3
+            && (previewBridge["metadataKeyCount"] as? Int) == 2
+            && (previewBridge["metadataValueBytes"] as? Int) == 128
+            && previewBridge["metadataKeyNames"] == nil
+            && (previewBridge["attachmentCount"] as? Int) == 1
+            && (previewBridge["warnings"] as? [String]) == defaultPreview.warnings
+            && (try? JSONSerialization.data(withJSONObject: previewBridge)) != nil
+            && (verifyBridge["ok"] as? Bool) == false
+            && (verifyBridge["expectedPageCount"] as? Int) == 3
+            && (verifyBridge["outputPageCount"] as? Int) == 4
+            && (verifyBridge["textLengthDelta"] as? Int) == -10
+            && bridgeIssues?.count == badVerification.issues.count
+            && (bridgeIssues?.first?["severity"] as? String) == "error"
+            && (bridgeIssues?.first?["detail"] as? String) != nil
+            && (try? JSONSerialization.data(withJSONObject: verifyBridge)) != nil)
+    let emptyBridge = PDFCleanupCore.previewBridgeJSON(emptyPreview)
+    check("O-16 bridge: nil attachment -> NSNull",
+          emptyBridge["attachmentCount"] is NSNull
+            && (try? JSONSerialization.data(withJSONObject: emptyBridge)) != nil)
+}
+testPDFCleanupCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

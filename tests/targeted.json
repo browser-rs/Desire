@@ -4179,6 +4179,78 @@
           "timeout": 300
         }
       ]
+    },
+    "promotion-post-revisions": {
+      "what": "运营帖文案修订历史与安全恢复（v0.9.43 P-15）：编辑字段快照/去重/prune/diff、已发布只读、确认恢复保留状态/URL/指标、删帖清历史、快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/promotion-post-revisions-e2e.py"],
+          "timeout": 300
+        }
+      ]
+    },
+    "plugin-history": {
+      "what": "扩展更新前快照、差异预览与确认回滚（v0.9.43 B-14）：更新/手改前捕获资源+配置、3 代上限、权限/资源 diff、确认恢复/失败回滚、保留启用态",
+      "checks": [
+        {
+          "run": ["python3", "tests/plugin-history-e2e.py"],
+          "timeout": 300
+        }
+      ]
+    },
+    "approval-history-audit": {
+      "what": "审批历史审计包导出与只读核验（v0.9.43 A-14）：过滤/汇总、无原始 decision/hook 文本白名单、manifest/entriesSHA、verify 篡改/缺文件/forbidden、零写",
+      "checks": [
+        {
+          "run": ["python3", "tests/approval-history-audit-e2e.py"],
+          "timeout": 300
+        }
+      ]
+    },
+    "dpp-studio-repair": {
+      "what": "DPP Studio 校验修复建议与安全草稿补丁（v0.9.43 F-14）：诊断→建议映射、安全字段规范化、内存补丁重校验、Store/页面零写",
+      "checks": [
+        {
+          "run": ["python3", "tests/dpp-studio-repair-e2e.py"],
+          "timeout": 300
+        }
+      ]
+    },
+    "task-config-history": {
+      "what": "定时任务配置版本历史与安全回滚（v0.9.43 W-15）：配置快照不含运行态/webhook 密钥、diff、名称/图校验、确认恢复保留运行态/当前密钥",
+      "checks": [
+        {
+          "run": ["python3", "tests/task-config-history-e2e.py"],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-proxy-cleanup": {
+      "what": "VideoPro 代理缓存清理策略与安全清理计划（v0.9.43 V-15）：预算/年龄/孤儿/失效分类、在用/生成中保护、confirm/失败回执、源媒体不动",
+      "checks": [
+        {
+          "run": ["python3", "tests/video-proxy-cleanup-e2e.py"],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-template-library": {
+      "what": "ImagePro 自定义图像模板库与迁移包（v0.9.43 I-14）：模板/层校验、应用新文档、pack 导出/冲突预览/应用、大图护栏、零源文件变更",
+      "checks": [
+        {
+          "run": ["python3", "tests/image-template-library-e2e.py"],
+          "timeout": 300
+        }
+      ]
+    },
+    "pdf-cleanup": {
+      "what": "PDF 文档属性/批注/附件清理副本（v0.9.43 O-16）：预览计数无值、元数据/批注/附件/表单/大纲清理、raw 哨兵与回读校验、覆盖/源不变/加密拒绝",
+      "checks": [
+        {
+          "run": ["python3", "tests/pdf-cleanup-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

@@ -36,6 +36,27 @@ final class WorkflowStore: ObservableObject {
         }
     }
 
+    // MARK: - 配置历史接线（v0.9.44 W-16）
+
+    private var configHistory: WorkflowConfigHistoryStore { .shared }
+
+    /// 变更前捕获当前配置；历史失败只记录/跳过，绝不阻塞工作流保存。
+    private func captureConfigBeforeChange(_ workflowID: UUID, now: Date = Date()) {
+        guard let workflow = workflows.first(where: { $0.id == workflowID }) else { return }
+        _ = configHistory.capture(workflow: workflow, reason: .change, now: now)
+    }
+
+    private func captureConfigBeforeChange(from original: Workflow, to next: Workflow,
+                                           now: Date = Date()) {
+        guard WorkflowConfigHistoryCore.config(from: original)
+            != WorkflowConfigHistoryCore.config(from: next) else { return }
+        _ = configHistory.capture(workflow: original, reason: .change, now: now)
+    }
+
+    private func captureConfigCreation(_ workflow: Workflow, now: Date) {
+        _ = configHistory.capture(workflow: workflow, reason: .create, now: now)
+    }
+
     // MARK: - 录制
 
     func startRecording(url: String) {
@@ -114,6 +135,7 @@ final class WorkflowStore: ObservableObject {
                                 profileID: context.profileID,
                                 containerID: context.containerID)
         workflows.insert(workflow, at: 0)
+        captureConfigCreation(workflow, now: now)
         save()
         return workflow
     }
@@ -145,6 +167,7 @@ final class WorkflowStore: ObservableObject {
             suffix += 1
         }
         workflows.insert(workflow, at: 0)
+        captureConfigCreation(workflow, now: now)
         save()
         return workflow
     }
@@ -162,6 +185,7 @@ final class WorkflowStore: ObservableObject {
             suffix += 1
         }
         workflows.insert(workflow, at: 0)
+        captureConfigCreation(workflow, now: now)
         save()
         return workflow
     }
@@ -186,6 +210,9 @@ final class WorkflowStore: ObservableObject {
         guard let index = workflows.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        if workflows[index].name != trimmed {
+            captureConfigBeforeChange(id)
+        }
         workflows[index].name = trimmed
         workflows[index].updatedAt = Date()
         save()
@@ -194,6 +221,9 @@ final class WorkflowStore: ObservableObject {
     /// 站点访问提示开关（v0.8.0）。
     func setOfferOnVisit(_ id: UUID, _ offer: Bool) {
         guard let index = workflows.firstIndex(where: { $0.id == id }) else { return }
+        if workflows[index].offerOnVisit != offer {
+            captureConfigBeforeChange(id)
+        }
         workflows[index].offerOnVisit = offer
         workflows[index].updatedAt = Date()
         save()
@@ -240,6 +270,9 @@ final class WorkflowStore: ObservableObject {
             if let failure = WorkflowEditCore.inputsValidation(workflows[index].inputs, steps: nextSteps) {
                 return failure
             }
+            if nextSteps != workflows[index].steps {
+                captureConfigBeforeChange(workflowID)
+            }
             workflows[index].steps = nextSteps
             touch(index)
             return nil
@@ -255,6 +288,9 @@ final class WorkflowStore: ObservableObject {
         case .failure(let failure):
             return failure
         case .success(let steps):
+            if steps != workflows[index].steps {
+                captureConfigBeforeChange(workflowID)
+            }
             workflows[index].steps = steps
             touch(index)
             return nil
@@ -271,6 +307,9 @@ final class WorkflowStore: ObservableObject {
         case .failure(let failure):
             return failure
         case .success(let steps):
+            if steps != workflows[index].steps {
+                captureConfigBeforeChange(workflowID)
+            }
             workflows[index].steps = steps
             touch(index)
             return nil
@@ -291,6 +330,9 @@ final class WorkflowStore: ObservableObject {
             if let failure = WorkflowEditCore.inputsValidation(workflows[workflowIndex].inputs,
                                                                steps: steps) {
                 return failure
+            }
+            if steps != workflows[workflowIndex].steps {
+                captureConfigBeforeChange(workflowID)
             }
             workflows[workflowIndex].steps = steps
             touch(workflowIndex)
@@ -333,6 +375,9 @@ final class WorkflowStore: ObservableObject {
         if let failure = WorkflowEditCore.inputsValidation(workflows[index].inputs, steps: steps) {
             return failure
         }
+        if steps != workflows[index].steps {
+            captureConfigBeforeChange(workflowID)
+        }
         workflows[index].steps = steps
         touch(index)
         return nil
@@ -371,6 +416,9 @@ final class WorkflowStore: ObservableObject {
         if let failure = WorkflowEditCore.inputsValidation(normalized, steps: steps) {
             return failure
         }
+        if steps != workflows[index].steps || normalized != workflows[index].inputs {
+            captureConfigBeforeChange(workflowID)
+        }
         workflows[index].steps = steps
         workflows[index].inputs = normalized
         touch(index)
@@ -388,6 +436,9 @@ final class WorkflowStore: ObservableObject {
         if let failure = WorkflowEditCore.inputsValidation(normalized,
                                                            steps: workflows[index].steps) {
             return failure
+        }
+        if normalized != workflows[index].inputs {
+            captureConfigBeforeChange(workflowID)
         }
         workflows[index].inputs = normalized
         touch(index)
@@ -407,6 +458,10 @@ final class WorkflowStore: ObservableObject {
         if enabled, workflows[index].webhook?.signingEnabled == true,
            workflows[index].webhook?.secretRef == nil {
             return (false, "configure a signing key before enabling this webhook")
+        }
+        let wasEnabled = workflows[index].webhook?.enabled ?? false
+        if wasEnabled != enabled {
+            captureConfigBeforeChange(workflowID)
         }
         var webhook = workflows[index].webhook
             ?? Workflow.Webhook(token: WorkflowWebhookCore.newToken(), enabled: false)
@@ -439,6 +494,8 @@ final class WorkflowStore: ObservableObject {
     func delete(_ id: UUID) {
         let secretRef = workflows.first(where: { $0.id == id })?.webhook?.secretRef
         workflows.removeAll { $0.id == id }
+        // 删除工作流时一并清掉它的配置版本历史（不复活已删工作流）。
+        configHistory.clear(for: id)
         // 删除工作流时一并清掉它的定时计划（否则会留下每次都失败的孤儿任务）与运行留痕。
         AgentScheduler.shared.removeWorkflowSchedule(id)
         clearRuns(for: id)
@@ -453,8 +510,21 @@ final class WorkflowStore: ObservableObject {
     /// 不让备份里的悬空引用或旧 token 直接变成可用入口（v0.9.30 ④-1）。
     func replaceAll(_ items: [Workflow]) {
         let oldRefs = workflows.compactMap { $0.webhook?.secretRef }
-        workflows = items.map { WorkflowWebhookSigningCore.sanitizedForImport($0) }
+        let oldWorkflows = workflows
+        let oldIDs = Set(oldWorkflows.map(\.id))
+        let sanitized = items.map { WorkflowWebhookSigningCore.sanitizedForImport($0) }
+        let newIDs = Set(sanitized.map(\.id))
+        // 批量导入：先一次捕获仍存活工作流的当前配置，逐条 hash 去重；新增条目按 create 捕获；
+        // 被替换掉的 workflowID 历史清理掉，避免复活已不存在的条目。
+        configHistory.captureBeforeMutation(
+            workflows: oldWorkflows.filter { newIDs.contains($0.id) })
+        workflows = sanitized
         save()
+        let created = sanitized.filter { !oldIDs.contains($0.id) }
+        if !created.isEmpty {
+            configHistory.captureCreation(workflows: created)
+        }
+        configHistory.pruneMissingWorkflowIDs(newIDs)
         let kept = Set(workflows.compactMap { $0.webhook?.secretRef })
         WebhookTriggerServer.shared.forgetAllWorkflows()
         for ref in oldRefs where !kept.contains(ref) { attemptWorkflowSecretCleanup(ref) }
@@ -463,15 +533,99 @@ final class WorkflowStore: ObservableObject {
     @discardableResult
     func merge(_ items: [Workflow]) -> Int {
         var ids = Set(workflows.map(\.id))
-        var added = 0
+        var addedWorkflows: [Workflow] = []
         for workflow in items.map({ WorkflowWebhookSigningCore.sanitizedForImport($0) })
         where !ids.contains(workflow.id) {
             workflows.append(workflow)
             ids.insert(workflow.id)
-            added += 1
+            addedWorkflows.append(workflow)
         }
-        if added > 0 { save() }
-        return added
+        if !addedWorkflows.isEmpty {
+            save()
+            configHistory.captureCreation(workflows: addedWorkflows)
+        }
+        configHistory.pruneMissingWorkflowIDs(Set(workflows.map(\.id)))
+        return addedWorkflows.count
+    }
+
+    // MARK: - 配置历史恢复（v0.9.44 W-16）
+
+    struct ConfigHistoryRestoreReceipt: Equatable {
+        var workflow: Workflow
+        var warnings: [String]
+        var webhookSecretPreserved: Bool
+        var webhookDisabled: Bool
+        var beforeRestoreEntryID: UUID?
+        var restoreEntryID: UUID?
+    }
+
+    /// 中央恢复路径：先捕获 before-restore，再按配置白名单应用（保留 id/createdAt、
+    /// 当前 webhook 密钥；不清 runs/录制态），原子写入并复用 `persistWorkflows` 的
+    /// reload。持久化失败恢复内存与历史并返回 `restore-failed`。
+    @discardableResult
+    func restoreConfigFromHistory(
+        workflowID: UUID,
+        config: WorkflowConfigHistoryCore.Config,
+        now: Date = Date()
+    ) -> Result<ConfigHistoryRestoreReceipt, WorkflowConfigHistoryCore.Failure> {
+        guard let index = workflows.firstIndex(where: { $0.id == workflowID }) else {
+            return .failure(.workflowNotFound)
+        }
+        let original = workflows[index]
+        let originalSecretRef = original.webhook?.secretRef
+        let originalEntries = configHistory.entries
+        var beforeRestoreID: UUID?
+        switch configHistory.captureOutcome(original, reason: .beforeRestore, now: now) {
+        case .failed(let failure):
+            return .failure(failure)
+        case .recorded(let snapshot):
+            beforeRestoreID = snapshot.id
+        case .skipped:
+            break
+        }
+
+        let applied = WorkflowConfigHistoryCore.applyOutcome(
+            config: config, to: original, now: now)
+        workflows[index] = applied.workflow
+        guard persistWorkflows() else {
+            workflows[index] = original
+            configHistory.replaceEntriesForRollback(originalEntries)
+            return .failure(.restoreFailed)
+        }
+
+        let restoreStamp = now.addingTimeInterval(0.001)
+        switch configHistory.captureOutcome(applied.workflow, reason: .restore,
+                                            now: restoreStamp) {
+        case .failed:
+            workflows[index] = original
+            _ = persistWorkflows()
+            configHistory.replaceEntriesForRollback(originalEntries)
+            return .failure(.restoreFailed)
+        case .recorded(let snapshot):
+            if let originalSecretRef,
+               applied.workflow.webhook?.secretRef != originalSecretRef {
+                attemptWorkflowSecretCleanup(originalSecretRef)
+            }
+            return .success(ConfigHistoryRestoreReceipt(
+                workflow: applied.workflow,
+                warnings: applied.warnings,
+                webhookSecretPreserved: applied.webhookSecretPreserved,
+                webhookDisabled: applied.webhookDisabled,
+                beforeRestoreEntryID: beforeRestoreID,
+                restoreEntryID: snapshot.id))
+        case .skipped:
+            if let originalSecretRef,
+               applied.workflow.webhook?.secretRef != originalSecretRef {
+                attemptWorkflowSecretCleanup(originalSecretRef)
+            }
+            return .success(ConfigHistoryRestoreReceipt(
+                workflow: applied.workflow,
+                warnings: applied.warnings,
+                webhookSecretPreserved: applied.webhookSecretPreserved,
+                webhookDisabled: applied.webhookDisabled,
+                beforeRestoreEntryID: beforeRestoreID,
+                restoreEntryID: nil))
+        }
     }
 
     // MARK: - Webhook 签名配置事务（v0.9.30 ④-1）
@@ -498,6 +652,7 @@ final class WorkflowStore: ObservableObject {
             webhook.previousSecretExpiresAt = nil
             working.webhook = webhook
             working.updatedAt = Date()
+            captureConfigBeforeChange(from: original, to: working)
             workflows[index] = working
             guard persistWorkflows() else {
                 workflows[index] = original
@@ -516,6 +671,7 @@ final class WorkflowStore: ObservableObject {
             if working.webhook != webhook {
                 working.webhook = webhook
                 working.updatedAt = Date()
+                captureConfigBeforeChange(from: original, to: working)
                 workflows[index] = working
                 guard persistWorkflows() else {
                     workflows[index] = original
@@ -564,6 +720,7 @@ final class WorkflowStore: ObservableObject {
                 webhook.requireTimestamp = requireTimestamp ?? (webhook.requireTimestamp ?? true)
                 working.webhook = webhook
                 working.updatedAt = Date()
+                captureConfigBeforeChange(from: original, to: working)
                 workflows[index] = working
                 guard persistWorkflows() else {
                     workflows[index] = original
@@ -585,6 +742,7 @@ final class WorkflowStore: ObservableObject {
                 webhook.previousSecretExpiresAt = nil
                 working.webhook = webhook
                 working.updatedAt = Date()
+                captureConfigBeforeChange(from: original, to: working)
                 workflows[index] = working
                 guard persistWorkflows() else {
                     workflows[index] = original
@@ -604,6 +762,7 @@ final class WorkflowStore: ObservableObject {
             webhook.previousSecretExpiresAt = nil
             working.webhook = webhook
             working.updatedAt = Date()
+            captureConfigBeforeChange(from: original, to: working)
             workflows[index] = working
             guard persistWorkflows() else {
                 workflows[index] = original
@@ -637,6 +796,7 @@ final class WorkflowStore: ObservableObject {
                 ? webhook.previousSecretExpiresAt : nil
             working.webhook = webhook
             working.updatedAt = Date()
+            captureConfigBeforeChange(from: original, to: working)
             workflows[index] = working
             guard persistWorkflows() else {
                 workflows[index] = original
@@ -665,6 +825,7 @@ final class WorkflowStore: ObservableObject {
             webhook.previousSecretExpiresAt = previousExpiry
             working.webhook = webhook
             working.updatedAt = Date()
+            captureConfigBeforeChange(from: original, to: working)
             workflows[index] = working
             guard persistWorkflows() else {
                 workflows[index] = original

@@ -214445,6 +214445,482 @@
           }
         }
       }
+    },
+    "Added inputs: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增输入：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增輸入：%@"
+          }
+        }
+      }
+    },
+    "Another workflow already uses that name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个工作流已使用该名称。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一個工作流程已使用該名稱。"
+          }
+        }
+      }
+    },
+    "Changed steps: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变更的步骤：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變更的步驟：%@"
+          }
+        }
+      }
+    },
+    "Confirmation is required to change the workflow configuration.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改工作流配置需要确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改工作流程設定需要確認。"
+          }
+        }
+      }
+    },
+    "Could not restore the workflow configuration.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复工作流配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法還原工作流程設定。"
+          }
+        }
+      }
+    },
+    "Could not write workflow configuration history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入工作流配置历史。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入工作流程設定歷程。"
+          }
+        }
+      }
+    },
+    "Edited inputs: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑的输入：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯的輸入：%@"
+          }
+        }
+      }
+    },
+    "Host: %@ → %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机：%@ → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主機：%@ → %@"
+          }
+        }
+      }
+    },
+    "Inputs: +%lld / -%lld / edited %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入：+%lld / -%lld / 编辑 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入：+%lld / -%lld / 編輯 %lld"
+          }
+        }
+      }
+    },
+    "Name: %@ → %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称：%@ → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名稱：%@ → %@"
+          }
+        }
+      }
+    },
+    "No configuration versions recorded for this workflow yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作流尚未记录配置版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作流程尚未記錄設定版本。"
+          }
+        }
+      }
+    },
+    "Only the workflow configuration is restored. Run records and recordings stay untouched; current webhook secrets are kept when available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只会恢复工作流配置；运行记录和录制状态保持不变；可用时会保留当前 Webhook 密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只會還原工作流程設定；執行記錄與錄製狀態保持不變；可用時會保留目前 Webhook 金鑰。"
+          }
+        }
+      }
+    },
+    "Removed inputs: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除的输入：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除的輸入：%@"
+          }
+        }
+      }
+    },
+    "Restoring changes configuration only; run records, recordings and webhook secrets stay untouched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复只会更改配置；运行记录、录制状态和 Webhook 密钥保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原只會變更設定；執行記錄、錄製狀態與 Webhook 金鑰保持不變。"
+          }
+        }
+      }
+    },
+    "Restoring this version has invalid inputs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复此版本时输入无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原此版本時輸入無效。"
+          }
+        }
+      }
+    },
+    "Restoring this version has invalid steps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复此版本时步骤无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原此版本時步驟無效。"
+          }
+        }
+      }
+    },
+    "Restoring this version has invalid webhook settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复此版本时 Webhook 设置无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原此版本時 Webhook 設定無效。"
+          }
+        }
+      }
+    },
+    "Steps: %lld → %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步骤：%lld → %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步驟：%lld → %lld"
+          }
+        }
+      }
+    },
+    "That configuration version is damaged or does not match this workflow.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该配置版本已损坏或与此工作流不匹配。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該設定版本已損壞或與此工作流程不符。"
+          }
+        }
+      }
+    },
+    "The configuration snapshot is too large to keep in history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置快照过大，无法保留在历史中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定快照過大，無法保留在歷程中。"
+          }
+        }
+      }
+    },
+    "The webhook will be disabled because this version cannot run unattended.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由于此版本无法无人值守运行，Webhook 将被禁用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由於此版本無法無人值守執行，Webhook 將被停用。"
+          }
+        }
+      }
+    },
+    "The workflow configuration history request is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流配置历史请求无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流程設定歷程要求無效。"
+          }
+        }
+      }
+    },
+    "The workflow no longer exists.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流已不存在。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流程已不存在。"
+          }
+        }
+      }
+    },
+    "This removes only this workflow's local configuration versions. The workflow and run records stay unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这只会移除此工作流的本地配置版本；工作流和运行记录保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這只會移除此工作流程的本機設定版本；工作流程與執行記錄保持不變。"
+          }
+        }
+      }
+    },
+    "Webhook flags: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 开关：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 開關：%@"
+          }
+        }
+      }
+    },
+    "Webhook on": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 已启用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 已啟用"
+          }
+        }
+      }
+    },
+    "Workflow Config History · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流配置历史 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流程設定歷程 · %@"
+          }
+        }
+      }
+    },
+    "Workflow not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到工作流。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到工作流程。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

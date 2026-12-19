@@ -4314,6 +4314,15 @@
           "timeout": 300
         }
       ]
+    },
+    "workflow-config-history": {
+      "what": "工作流配置版本历史与安全回滚（v0.9.44 W-16）：配置白名单不含 webhook 密钥/运行态、变更前捕获、diff、名称/步骤校验、确认恢复保留 id/createdAt/当前密钥、失败回滚、快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/workflow-config-history-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

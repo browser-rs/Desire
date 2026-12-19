@@ -24,6 +24,9 @@ extension AutomationServer {
         case "imagebatchexifretry":
             view = AnyView(ImageBatchEXIFRetryFixtureView())
             defaultSize = NSSize(width: 760, height: 620)
+        case "workflowconfighistory":
+            view = AnyView(WorkflowConfigHistoryFixtureView())
+            defaultSize = NSSize(width: 760, height: 600)
         default:
             view = nil
             defaultSize = .zero

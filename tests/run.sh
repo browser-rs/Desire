@@ -789,6 +789,8 @@ SOURCES=(
   tests/v0944_video_export_preset_pack_harness.swift
   apps/macos/Desire/Features/ImagePro/ImageBatchEXIFRetryCore.swift
   tests/v0944_image_batch_exif_retry_harness.swift
+  apps/macos/Desire/Features/Workflows/WorkflowConfigHistoryCore.swift
+  tests/v0944_workflow_config_history_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

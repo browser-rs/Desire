@@ -14,6 +14,7 @@ struct WorkflowPanel: View {
     @State private var editTarget: Workflow?
     @State private var webhookTarget: Workflow?
     @State private var historyTarget: Workflow?
+    @State private var configHistoryTarget: Workflow?
     @State private var results: [WorkflowPlayer.StepResult] = []
     @State private var note: String?
 
@@ -75,6 +76,9 @@ struct WorkflowPanel: View {
         }
         .sheet(item: $historyTarget) { workflow in
             WorkflowHistorySheet(workflow: workflow)
+        }
+        .sheet(item: $configHistoryTarget) { workflow in
+            WorkflowConfigHistorySheet(workflowID: workflow.id)
         }
     }
 
@@ -178,6 +182,16 @@ struct WorkflowPanel: View {
             .controlSize(.small)
             .help(String(localized: "Run history"))
             .accessibilityIdentifier("workflow.history.\(workflow.id.uuidString)")
+            // 配置版本历史（v0.9.44 W-16）：版本时间线、diff 与确认恢复。
+            Button {
+                configHistoryTarget = workflow
+            } label: {
+                Image(systemName: "clock.arrow.2.circlepath")
+            }
+            .controlSize(.small)
+            .help(String(localized: "Config History…"))
+            .accessibilityLabel(String(localized: "Config History…"))
+            .accessibilityIdentifier("workflow.configHistory.\(workflow.id.uuidString)")
             // 步骤编辑（v0.9.21 ③-1）：改选择器 / 值 / URL，移动、删除、插入。
             Button {
                 editTarget = workflow

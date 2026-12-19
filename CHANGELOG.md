@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.44] - 2026-12-20
 ### Changed
 
 - **API 调试面板改为独立全屏工作台并支持拖动调宽**：从工具箱内嵌页面移出为内置页 `desire://apidebug`（工具箱条目与 `desire://tools/apidebug` 自动重定向；地址栏输入 `apidebug` 也有建议）；页内集合/历史栏、主工作区、AI 栏改为原生 `NSSplitView`，分隔条可拖动调宽并持久化宽度（`apiDebug.sidebarWidth` / `apiDebug.aiWidth`）。

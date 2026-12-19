@@ -1,5 +1,4 @@
-## [Unreleased]
-
+## [v0.9.42] - 2026-12-19
 ### Added
 
 - **运营发布审计包导出与独立核验（v0.9.42 P-14，P0 旗舰）**：新增 `PromotionPublicationAuditCore/Service/Sheet`，从本地 publication attempts 派生不含 title/body/cookie/header/key 的白名单条目（origin 仅 scheme://host[:port]、verifiedURL 去凭据/query/fragment），按时间/账号过滤（≤366 天、最多 100 条）导出 `PublicationAudit-<UTC>/{audit.json,audit.md,manifest.json}`（`promotion-publication-audit/1`、`promotion-publication-audit-pack/1`）；临时写+逐文件回读 verify 后原子改名、不覆盖既有目录；`GET /promotion/publications/audit/preview`、`POST /promotion/publications/audit/export|verify` 只读校验/forbidden 字段/额外文件 warning；运营账号面板入口与 `promotionpublicationaudit` 快照；`promotion-publication-audit` E2E。

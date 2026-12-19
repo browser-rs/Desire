@@ -32,6 +32,8 @@ SOURCES=(
   apps/macos/Desire/Features/Promotion/PromotionAccountSession.swift
   apps/macos/Desire/Features/Promotion/PromotionIdentityHistoryCore.swift
   apps/macos/Desire/Features/Agent/SkillCandidateCore.swift
+  apps/macos/Desire/Features/Agent/BallOpenMode.swift
+  apps/macos/Desire/Features/Agent/BallOpenModeCore.swift
   apps/macos/Desire/Features/Agent/LessonCore.swift
   apps/macos/Desire/Features/Agent/MemoryCheckupCore.swift
   apps/macos/Desire/Storage/StorageRoot.swift

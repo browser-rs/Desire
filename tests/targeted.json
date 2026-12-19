@@ -4167,6 +4167,18 @@
           "timeout": 300
         }
       ]
+    },
+    "ball-open-modes": {
+      "what": "悬浮球打开形式：经典触盘默认 + Web Apps / 快捷标签页 / 快捷搜索 / 快捷命令、长按兜底、快捷搜索导航/新标签/问智能体、偏好持久化与开关切换",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/ball-open-modes-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

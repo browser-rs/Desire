@@ -12442,8 +12442,98 @@ func testSettingsSearch() {
           SettingsSearch.search("tb").contains { $0.entry.section == "sync" })
     check("设置检索：存储独立分区可检索",
           SettingsSearch.search("存储").contains { $0.entry.section == "storage" })
+    check("设置检索：悬浮球打开形式可检索",
+          SettingsSearch.search("打开形式").contains { $0.entry.id == "ball.openMode" })
+    check("设置检索：快捷搜索/标签页/命令可检索",
+          SettingsSearch.search("快捷搜索").contains { $0.entry.id == "ball.quickSearch" }
+            && SettingsSearch.search("快捷标签页").contains { $0.entry.id == "ball.quickTabs" }
+            && SettingsSearch.search("快捷命令").contains { $0.entry.id == "ball.quickCommands" })
 }
 testSettingsSearch()
+
+func testBallOpenModes() {
+    check("悬浮球：打开形式目录 5 种且默认经典触盘",
+          BallOpenMode.allCases.map(\.rawValue)
+            == ["hub", "webApps", "tabs", "quickSearch", "commands"]
+            && BallOpenMode.defaultMode == .hub)
+    check("悬浮球：打开形式解码缺省/未知回退经典",
+          BallOpenMode.decode(nil) == .hub
+            && BallOpenMode.decode("") == .hub
+            && BallOpenMode.decode("no-such-mode") == .hub
+            && BallOpenMode.decode("quickSearch") == .quickSearch)
+    check("悬浮球：打开形式文案与图标齐全",
+          BallOpenMode.allCases.allSatisfy {
+              !$0.displayName.isEmpty && !$0.subtitle.isEmpty && !$0.icon.isEmpty
+          })
+
+    let idA = UUID(uuidString: "00000000-0000-4000-8000-00000000000A")!
+    let idB = UUID(uuidString: "00000000-0000-4000-8000-00000000000B")!
+    let idC = UUID(uuidString: "00000000-0000-4000-8000-00000000000C")!
+    let idD = UUID(uuidString: "00000000-0000-4000-8000-00000000000D")!
+    let t1 = Date(timeIntervalSince1970: 1_000)
+    let t2 = Date(timeIntervalSince1970: 2_000)
+    let apps = [
+        BallOpenModeCore.WebAppItem(id: idA, name: "Alpha", host: "alpha.test",
+                                    isSharedSession: false, createdAt: t1, lastVisitedAt: t1),
+        BallOpenModeCore.WebAppItem(id: idB, name: "Beta", host: "beta.test",
+                                    isSharedSession: true, createdAt: t1, lastVisitedAt: t2),
+        BallOpenModeCore.WebAppItem(id: idC, name: "Gamma", host: "gamma.test",
+                                    isSharedSession: false, createdAt: t1, lastVisitedAt: nil),
+        BallOpenModeCore.WebAppItem(id: idD, name: "delta", host: "delta.test",
+                                    isSharedSession: false, createdAt: t1, lastVisitedAt: nil),
+    ]
+    let sortedApps = BallOpenModeCore.sortedWebApps(apps)
+    check("悬浮球 Web Apps：最近访问优先，无访问按名称",
+          sortedApps.map(\.id) == [idB, idA, idD, idC],
+          sortedApps.map(\.name).joined(separator: ","))
+    check("悬浮球 Web Apps：名称/域名过滤（大小写/空白折叠）",
+          BallOpenModeCore.filterWebApps(sortedApps, query: "BETA").map(\.id) == [idB]
+            && BallOpenModeCore.filterWebApps(sortedApps, query: "  alpha.test ").map(\.id) == [idA]
+            && BallOpenModeCore.filterWebApps(sortedApps, query: "   ").map(\.id) == sortedApps.map(\.id)
+            && BallOpenModeCore.filterWebApps(sortedApps, query: "zzz").isEmpty)
+
+    let tabs = [
+        BallOpenModeCore.TabItem(id: idA, title: "Docs - Swift", host: "developer.apple.com",
+                                 urlString: "https://developer.apple.com/swift",
+                                 isActive: false, isIncognito: false, isNewTab: false),
+        BallOpenModeCore.TabItem(id: idB, title: "News", host: "news.ycombinator.com",
+                                 urlString: "https://news.ycombinator.com",
+                                 isActive: true, isIncognito: true, isNewTab: false),
+        BallOpenModeCore.TabItem(id: idC, title: "New Tab", host: "", urlString: "",
+                                 isActive: false, isIncognito: false, isNewTab: true),
+    ]
+    check("悬浮球标签：保持顺序并按标题/域名/URL 过滤",
+          BallOpenModeCore.filterTabs(tabs, query: "docs apple").map(\.id) == [idA]
+            && BallOpenModeCore.filterTabs(tabs, query: "ycombinator").map(\.id) == [idB]
+            && BallOpenModeCore.filterTabs(tabs, query: "new tab").map(\.id) == [idC]
+            && BallOpenModeCore.filterTabs(tabs, query: "").map(\.id) == [idA, idB, idC]
+            && BallOpenModeCore.filterTabs(tabs, query: "news").first?.isActive == true)
+
+    let commands = [
+        BallOpenModeCore.CommandItem(id: "cmd.newTab", title: "New Tab", category: "File", icon: "plus"),
+        BallOpenModeCore.CommandItem(id: "cmd.reload", title: "Reload Page", category: "View", icon: "arrow"),
+        BallOpenModeCore.CommandItem(id: "cmd.showSettings", title: "Settings", category: "App", icon: "gear"),
+    ]
+    let ordered = BallOpenModeCore.orderedCommands(commands, recents: ["cmd.reload", "cmd.reload", "cmd.showSettings"])
+    check("悬浮球命令：最近使用前置且其余保持目录顺序",
+          ordered.map(\.id) == ["cmd.reload", "cmd.showSettings", "cmd.newTab"],
+          ordered.map(\.id).joined(separator: ","))
+    check("悬浮球命令：最近未知忽略/空最近保持目录",
+          BallOpenModeCore.orderedCommands(commands, recents: ["no-such"]).map(\.id)
+            == ["cmd.newTab", "cmd.reload", "cmd.showSettings"]
+            && BallOpenModeCore.orderedCommands(commands, recents: []).map(\.id)
+            == ["cmd.newTab", "cmd.reload", "cmd.showSettings"])
+    check("悬浮球命令：标题/分类/id 过滤",
+          BallOpenModeCore.filterCommands(ordered, query: "reload").map(\.id) == ["cmd.reload"]
+            && BallOpenModeCore.filterCommands(ordered, query: "app settings").map(\.id) == ["cmd.showSettings"]
+            && BallOpenModeCore.filterCommands(ordered, query: "cmd.new").map(\.id) == ["cmd.newTab"]
+            && BallOpenModeCore.filterCommands(ordered, query: "zzz").isEmpty)
+    check("悬浮球快捷搜索：空白不可提交",
+          !BallOpenModeCore.canSubmitQuickSearch("")
+            && !BallOpenModeCore.canSubmitQuickSearch(" \n\t ")
+            && BallOpenModeCore.canSubmitQuickSearch("swift"))
+}
+testBallOpenModes()
 
 func testAgentActionRecord() {
     let id = UUID()

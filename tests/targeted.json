@@ -4323,6 +4323,15 @@
           "timeout": 300
         }
       ]
+    },
+    "promotion-reply-templates": {
+      "what": "运营回复模板库、变量预演与本地版本回滚（v0.9.44 P-16）：模板校验/占位符截断/版本去重裁剪、只填草稿不发、历史 diff/确认恢复、桥与快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/promotion-reply-templates-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

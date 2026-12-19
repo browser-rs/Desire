@@ -27,6 +27,9 @@ extension AutomationServer {
         case "workflowconfighistory":
             view = AnyView(WorkflowConfigHistoryFixtureView())
             defaultSize = NSSize(width: 760, height: 600)
+        case "promotionreplytemplates":
+            view = AnyView(PromotionReplyTemplateFixtureView())
+            defaultSize = NSSize(width: 760, height: 620)
         default:
             view = nil
             defaultSize = .zero

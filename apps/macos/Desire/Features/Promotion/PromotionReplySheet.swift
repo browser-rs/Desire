@@ -6,6 +6,7 @@ struct PromotionReplySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent
     @ObservedObject private var store = PromotionStore.shared
+    @ObservedObject private var replyTemplates = PromotionReplyTemplateStore.shared
     let interaction: PromotionInteraction
     var onSendToAgent: ((String) -> Void)? = nil
 
@@ -13,6 +14,8 @@ struct PromotionReplySheet: View {
     @State private var result: PromotionReplyHelper.Result?
     @State private var working = false
     @State private var selectedAccountID: UUID?
+    @State private var showTemplateManager = false
+    @State private var templatePreview: TemplatePreview?
 
     init(interaction: PromotionInteraction, onSendToAgent: ((String) -> Void)? = nil) {
         self.interaction = interaction
@@ -119,17 +122,8 @@ struct PromotionReplySheet: View {
                         .foregroundStyle(.orange)
                 }
             }
-            TextEditor(text: $text)
-                .font(.system(size: 12))
-                .frame(minHeight: 110)
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5))
             HStack(spacing: 8) {
-                Button(String(localized: "Use Template")) {
-                    text = PromotionReplyDesk.template(for: interaction.kind)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                templateMenu
                 Spacer()
                 if let onSendToAgent {
                     Button(String(localized: "Ask Agent to Draft")) {
@@ -141,6 +135,14 @@ struct PromotionReplySheet: View {
                     .controlSize(.small)
                 }
             }
+            if templatePreview != nil {
+                templatePreviewPane
+            }
+            TextEditor(text: $text)
+                .font(.system(size: 12))
+                .frame(minHeight: 110)
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5))
             if let result {
                 Text(result.message)
                     .font(.system(size: 10.5))
@@ -192,8 +194,137 @@ struct PromotionReplySheet: View {
             }
         }
         .padding(16)
-        .frame(width: 540, height: 430)
+        .frame(width: 540, height: templatePreview == nil ? 430 : 560)
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: $showTemplateManager) {
+            PromotionReplyTemplateSheet()
+        }
+    }
+
+    private var hasDraft: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var templateMenu: some View {
+        Menu {
+            Section {
+                ForEach(PromotionReplyTemplateLabels.kinds, id: \.self) { kind in
+                    Button(PromotionReplyTemplateLabels.kind(kind)) {
+                        templatePreview = nil
+                        text = PromotionReplyDesk.template(for: kind)
+                    }
+                    .accessibilityIdentifier("ops.reply.template.builtin.\(kind.rawValue)")
+                }
+            } header: {
+                Text(String(localized: "Built-in"))
+            }
+            if !replyTemplates.templates.isEmpty {
+                Divider()
+                ForEach(replyTemplates.templates, id: \.id) { template in
+                    Button(template.name) {
+                        prepareTemplatePreview(template)
+                    }
+                    .accessibilityIdentifier("ops.reply.template.\(template.id.uuidString)")
+                }
+            }
+            Divider()
+            Button(String(localized: "Manage Templates…")) {
+                templatePreview = nil
+                showTemplateManager = true
+            }
+            .accessibilityIdentifier("ops.reply.manageTemplates")
+        } label: {
+            HStack(spacing: 4) {
+                Text(String(localized: "Use Template"))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 11.5))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6)
+                .fill(Color(nsColor: .controlBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 6)
+                .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityIdentifier("ops.reply.templateMenu")
+    }
+
+    @ViewBuilder
+    private var templatePreviewPane: some View {
+        if let preview = templatePreview {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(String(localized: "Preview"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(preview.name)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                ScrollView {
+                    Text(preview.render.text.isEmpty ? "—" : preview.render.text)
+                        .font(.system(size: 11))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 78)
+                if !preview.render.unknown.isEmpty {
+                    Text(String(format: String(localized: "Unknown placeholders: %@"),
+                                preview.render.unknown.joined(separator: ", ")))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
+                }
+                if !preview.render.missing.isEmpty {
+                    Text(String(format: String(localized: "Missing values: %@"),
+                                preview.render.missing.joined(separator: ", ")))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
+                }
+                if !preview.render.truncated.isEmpty {
+                    Text(String(format: String(localized: "Truncated values: %@"),
+                                preview.render.truncated.joined(separator: ", ")))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 6) {
+                    Button(hasDraft
+                           ? String(localized: "Replace Draft")
+                           : String(localized: "Use in Reply")) {
+                        text = preview.render.text
+                        templatePreview = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("ops.reply.template.preview.use")
+                    Button(String(localized: "Cancel")) {
+                        templatePreview = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("ops.reply.template.preview.cancel")
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 7)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+            .accessibilityIdentifier("ops.reply.template.preview")
+        }
+    }
+
+    private func prepareTemplatePreview(_ template: PromotionReplyTemplateCore.Template) {
+        let accountID = selectedAccountID ?? interaction.accountID
+        let context = PromotionReplyTemplateService.context(
+            for: interaction, accountID: accountID, channel: template.channel)
+        let rendered = PromotionReplyTemplateCore.render(body: template.body, context: context)
+        templatePreview = TemplatePreview(templateID: template.id,
+                                          name: template.name, render: rendered)
     }
 
     private var header: some View {
@@ -255,4 +386,11 @@ struct PromotionReplySheet: View {
             }
         }
     }
+}
+
+/// 回复台里待确认的自定义模板预演（不写草稿，直到用户点 Use in Reply / Replace Draft）。
+private struct TemplatePreview: Equatable {
+    let templateID: UUID
+    let name: String
+    let render: PromotionReplyTemplateCore.RenderResult
 }

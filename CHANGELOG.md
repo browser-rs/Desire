@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.41] - 2026-12-19
 ### Added
 
 - **运营发布节奏护栏与每日/每周配额（v0.9.41 P-13，P0 旗舰）**：新增 Foundation-only `PromotionCadenceCore` 与 `PromotionCadenceStore`，按账号本机保存 24 小时/7 天/最小间隔策略（缺省未配置零行为变化、损坏 fail-closed）；`create` 与 `approveAndSubmit` 两处重读用量与滚动窗口判定，被拦分别返回 `cadence` 详情或置 `invalidated` 且零页面/零 POST；新增 `GET/POST /promotion/cadence`、`PromotionCadenceSheet` 与账号管理入口、`promotioncadence` 快照；`promotion-cadence` E2E。

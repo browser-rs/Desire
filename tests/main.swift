@@ -42743,6 +42743,143 @@ func testImageProjectCompactCore() {
 }
 testImageProjectCompactCore()
 
+// ---------- Office 批注/修订/宏清理纯逻辑（v0.9.42 O-15） ----------
+
+func testOfficeCleanupCore() {
+    let document = """
+    <w:document><w:body><w:p><w:commentRangeStart w:id="1"/><w:r><w:t>Hello</w:t></w:r><w:r><w:commentReference w:id="1"/></w:r><w:commentRangeEnd w:id="1"/><w:r><w:t>World</w:t></w:r></w:p><w:p><w:ins w:id="2" w:author="A"><w:r><w:t>Added</w:t></w:r></w:ins><w:del w:id="3" w:author="A"><w:r><w:delText>Removed</w:delText></w:r></w:del></w:p></w:body></w:document>
+    """
+    let comments = """
+    <w:comments><w:comment w:id="1" w:author="A"><w:p><w:r><w:t>Secret note</w:t></w:r></w:p></w:comment></w:comments>
+    """
+    let counts = OfficeCleanupCore.docxCommentCounts(documentXML: document, commentsXML: comments)
+    check("O-15 docx counts: one comment/anchor",
+          counts.total == 1 && counts.anchors == 1)
+    let stripped = OfficeCleanupCore.removeAllDocxCommentMarkup(documentXML: document)
+    check("O-15 docx comment markup stripped, body text preserved",
+          !stripped.contains("commentRangeStart") && !stripped.contains("commentRangeEnd")
+            && !stripped.contains("commentReference") && !OfficeCleanupCore.hasCommentMarkers(stripped)
+            && stripped.contains(">Hello<") && stripped.contains(">World<")
+            && stripped.contains("<w:ins ") && stripped.contains("<w:del "))
+    let accepted = OfficeCleanupCore.applyRevisions(documentXML: document, mode: .accept)
+    check("O-15 docx accept: insertion text kept, deletion removed, markup gone",
+          accepted.applied == 2 && accepted.xml.contains(">Added<")
+            && !accepted.xml.contains(">Removed<") && !accepted.xml.contains("<w:ins")
+            && !accepted.xml.contains("<w:del "))
+    let rejected = OfficeCleanupCore.applyRevisions(documentXML: document, mode: .reject)
+    check("O-15 docx reject: deletion restored, insertion removed",
+          rejected.applied == 2 && !rejected.xml.contains(">Added<")
+            && rejected.xml.contains(">Removed<") && !rejected.xml.contains("<w:ins")
+            && !rejected.xml.contains("<w:del "))
+    let nested = "<w:document><w:p><w:ins w:id=\"10\"><w:r><w:t>Outer</w:t></w:r><w:ins w:id=\"11\"><w:r><w:t>Inner</w:t></w:r></w:ins></w:ins></w:p></w:document>"
+    let revs = DocxRevisionCore.parseRevisions(nested)
+    check("O-15 docx complex nested revisions not simple",
+          !revs.isEmpty && revs.allSatisfy { !$0.isSimple })
+    let nestedAccepted = OfficeCleanupCore.applyRevisions(documentXML: nested, mode: .accept)
+    check("O-15 docx accept leaves complex markup intact",
+          nestedAccepted.applied == 0 && nestedAccepted.xml.contains("<w:ins"))
+    let rels = """
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/people" Target="people.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>
+    """
+    let cleanRels = OfficeCleanupCore.removeDocxCommentRelationships(rels)
+    check("O-15 docx comment relationships removed, styles kept",
+          !cleanRels.contains("comments.xml") && !cleanRels.contains("commentsExtended")
+            && !cleanRels.contains("people.xml") && cleanRels.contains("styles.xml")
+            && cleanRels.contains("rId4"))
+    let types = """
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/><Override PartName="/word/people.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.people+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>
+    """
+    let cleanTypes = OfficeCleanupCore.removeDocxCommentContentTypes(types)
+    check("O-15 docx comment content types removed, styles kept",
+          !cleanTypes.contains("comments") && !cleanTypes.contains("people.xml")
+            && cleanTypes.contains("styles.xml"))
+    let macroRels = """
+    <Relationships><Relationship Id="rId1" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>
+    """
+    let cleanMacroRels = OfficeCleanupCore.removeMacroRelationships(macroRels)
+    check("O-15 macro relationship removed, styles kept",
+          !cleanMacroRels.contains("vbaProject") && cleanMacroRels.contains("styles.xml"))
+    let macroTypes = """
+    <Types><Override PartName="/word/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>
+    """
+    let cleanMacroTypes = OfficeCleanupCore.removeMacroContentTypes(macroTypes, kind: "docx")
+    check("O-15 macro content type removed", !cleanMacroTypes.contains("vbaProject")
+            && cleanMacroTypes.contains("styles.xml"))
+    let previewDocx = OfficeCleanupCore.previewXML(
+        kind: "docx", documentXML: document, commentsXML: comments,
+        commentsExtendedXML: nil, commentsIdsXML: nil, peopleXML: nil,
+        pptxCommentFiles: [:], macroParts: ["word/vbaProject.bin"], hasSignatures: true)
+    check("O-15 docx preview counts/capabilities/signature",
+          previewDocx.commentCount == 1 && previewDocx.revisionCount == 2
+            && previewDocx.complexRevisionCount == 0
+            && previewDocx.macroParts == ["word/vbaProject.bin"] && previewDocx.hasSignatures
+            && previewDocx.capabilities["removeComments"] == true
+            && previewDocx.capabilities["removeRevisions"] == true
+            && previewDocx.capabilities["removeMacros"] == true)
+    let legacyPPTX = [
+        "ppt/comments/comment1.xml": "<p:cmLst><p:cm authorId=\"1\" idx=\"1\"><p:text>Hi</p:text></p:cm></p:cmLst>",
+        "ppt/commentAuthors.xml": "<p:cmAuthors><p:cmAuthor id=\"1\" name=\"A\"/></p:cmAuthors>",
+    ]
+    let previewPPTX = OfficeCleanupCore.previewXML(
+        kind: "pptx", documentXML: nil, commentsXML: nil,
+        commentsExtendedXML: nil, commentsIdsXML: nil, peopleXML: nil,
+        pptxCommentFiles: legacyPPTX, macroParts: [], hasSignatures: false)
+    check("O-15 pptx legacy preview", previewPPTX.commentCount == 1
+            && previewPPTX.modernCommentCount == 0
+            && previewPPTX.capabilities["removeComments"] == true
+            && previewPPTX.capabilities["removeRevisions"] == false)
+    var modernPPTX = legacyPPTX
+    modernPPTX["ppt/comments/modernComment1.xml"] =
+        "<p188:cmLst><p188:cm id=\"1\"/></p188:cmLst>"
+    let previewModern = OfficeCleanupCore.previewXML(
+        kind: "pptx", documentXML: nil, commentsXML: nil,
+        commentsExtendedXML: nil, commentsIdsXML: nil, peopleXML: nil,
+        pptxCommentFiles: modernPPTX, macroParts: [], hasSignatures: false)
+    check("O-15 pptx modern detected + warning",
+          previewModern.modernCommentCount > 0
+            && previewModern.warnings.contains("modern-comments-present"))
+    let pptxRels = """
+    <Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments/comment1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>
+    """
+    let cleanPptxRels = OfficeCleanupCore.removePPTXCommentRelationships(pptxRels)
+    check("O-15 pptx comment rel removed, slideLayout kept",
+          !cleanPptxRels.contains("comments/comment1.xml")
+            && cleanPptxRels.contains("slideLayout1.xml"))
+    let pptxTypes = """
+    <Types><Override PartName="/ppt/commentAuthors.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.commentAuthors+xml"/><Override PartName="/ppt/comments/comment1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.comments+xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>
+    """
+    let cleanPptxTypes = OfficeCleanupCore.removePPTXCommentContentTypes(pptxTypes)
+    check("O-15 pptx comment content types removed, presentation kept",
+          !cleanPptxTypes.contains("commentAuthors") && !cleanPptxTypes.contains("ppt/comments/")
+            && cleanPptxTypes.contains("presentation.xml"))
+    eq("O-15 validate: empty options rejected",
+       OfficeCleanupCore.validateOptions(.init(), kind: "docx", preview: previewDocx)?.rawValue,
+       "invalid-input")
+    check("O-15 validate: xlsx only macros",
+          OfficeCleanupCore.validateOptions(
+            .init(removeComments: true), kind: "xlsx", preview: previewPPTX)?.rawValue == "invalid-input"
+            && OfficeCleanupCore.validateOptions(
+                .init(removeMacros: true), kind: "xlsx", preview: previewPPTX) == nil)
+    check("O-15 validate: pptx revisions unsupported",
+          OfficeCleanupCore.validateOptions(
+            .init(revisionsMode: .accept), kind: "pptx", preview: previewPPTX)?.rawValue == "invalid-input")
+    check("O-15 validate: pptx modern comments rejected only for removeComments",
+          OfficeCleanupCore.validateOptions(
+            .init(removeComments: true), kind: "pptx", preview: previewModern)?.rawValue
+            == "unsupported-modern-comments"
+            && OfficeCleanupCore.validateOptions(
+                .init(removeMacros: true), kind: "pptx", preview: previewModern) == nil)
+    eq("O-15 macro whitelist", OfficeCleanupCore.macroPartWhitelist(kind: "xlsx"), ["xl/vbaProject.bin"])
+    check("O-15 signatures/parts helpers",
+          OfficeCleanupCore.hasSignatures(partPaths: ["_xmlsignatures/sig1.xml", "word/document.xml"])
+            && !OfficeCleanupCore.hasSignatures(partPaths: ["word/document.xml"])
+            && OfficeCleanupCore.isDocxCommentPart("WORD/Comments.XML")
+            && OfficeCleanupCore.isPPTXLegacyCommentPart("ppt/comments/comment2.xml")
+            && !OfficeCleanupCore.isPPTXLegacyCommentPart("ppt/comments/modernComment1.xml")
+            && OfficeCleanupCore.partRelsPath(for: "word/vbaProject.bin")
+                == "word/_rels/vbaProject.bin.rels")
+}
+testOfficeCleanupCore()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

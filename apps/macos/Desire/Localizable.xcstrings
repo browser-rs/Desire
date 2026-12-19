@@ -204359,6 +204359,23 @@
         }
       }
     },
+    "%lld complex or nested revision(s) will be kept unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将保留 %lld 处复杂或嵌套修订不做更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將保留 %lld 處複雜或嵌套修訂不做更改。"
+          }
+        }
+      }
+    },
     "%lld paused source(s)": {
       "extractionState": "manual",
       "localizations": {
@@ -204440,6 +204457,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 個快照 · 工程中已有 %lld 個"
+          }
+        }
+      }
+    },
+    "(%lld complex kept)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（保留 %lld 处复杂修订）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（保留 %lld 處複雜修訂）"
           }
         }
       }
@@ -204784,6 +204818,40 @@
         }
       }
     },
+    "Clean Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理副本"
+          }
+        }
+      }
+    },
+    "Cleaned copy verification failed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理副本校验失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理副本校驗失敗。"
+          }
+        }
+      }
+    },
     "Clear saved filter list history?": {
       "extractionState": "manual",
       "localizations": {
@@ -204797,6 +204865,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除已儲存的過濾列表歷史？"
+          }
+        }
+      }
+    },
+    "Comments: %lld · Tracked changes: %lld (complex: %lld) · Macros: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批注：%lld · 修订：%lld（复杂：%lld）· 宏：%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批注：%lld · 修訂：%lld（複雜：%lld）· 宏：%lld"
           }
         }
       }
@@ -204865,6 +204950,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認替換已有快照"
+          }
+        }
+      }
+    },
+    "Could not write the cleaned copy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入清理副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入清理副本。"
+          }
+        }
+      }
+    },
+    "Create a new copy with chosen comments, tracked changes or macros removed. The source document is never modified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建移除了所选批注、修订或宏的新副本。源文档永不修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "創建移除了所選批注、修訂或宏的新副本。來源檔案永不修改。"
           }
         }
       }
@@ -205090,6 +205209,23 @@
         }
       }
     },
+    "Invalid cleanup input.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理输入无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理輸入無效。"
+          }
+        }
+      }
+    },
     "Invalid history entry": {
       "extractionState": "manual",
       "localizations": {
@@ -205158,6 +205294,23 @@
         }
       }
     },
+    "Macro parts: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宏部件：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宏部件：%@"
+          }
+        }
+      }
+    },
     "Model Service Health": {
       "extractionState": "manual",
       "localizations": {
@@ -205171,6 +205324,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型服務健康"
+          }
+        }
+      }
+    },
+    "Modern threaded comments cannot be cleaned safely.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安全清理现代线程批注。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法安全清理現代線程批注。"
+          }
+        }
+      }
+    },
+    "Modern threaded comments were detected. Comment removal is not supported; other cleanup options can still be used.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到现代线程批注。不支持移除批注；仍可使用其他清理选项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢測到現代線程批注。不支持移除批注；仍可使用其他清理選項。"
+          }
+        }
+      }
+    },
+    "Modern threaded comments: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现代线程批注：%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現代線程批注：%lld"
           }
         }
       }
@@ -205294,6 +205498,23 @@
         }
       }
     },
+    "No document cleanup preview loaded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未加载文档清理预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未加載文件清理預覽。"
+          }
+        }
+      }
+    },
     "No issues found.": {
       "extractionState": "manual",
       "localizations": {
@@ -205413,6 +205634,23 @@
         }
       }
     },
+    "Output will be a new file. Source is never modified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出将是新文件。源文件永不修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出將是新檔案。來源檔案永不修改。"
+          }
+        }
+      }
+    },
     "Package is already compact (no orphan files).": {
       "extractionState": "manual",
       "localizations": {
@@ -205494,6 +205732,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "退化 %lld · 恢復 %lld · 出現 %lld · 消失 %lld"
+          }
+        }
+      }
+    },
+    "Remove comments (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除批注（%lld）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除批注（%lld）"
+          }
+        }
+      }
+    },
+    "Remove macros (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除宏（%lld）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除宏（%lld）"
+          }
+        }
+      }
+    },
+    "Remove tracked changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除修订"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除修訂"
           }
         }
       }
@@ -205651,6 +205940,23 @@
         }
       }
     },
+    "Save Clean Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存清理副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存清理副本"
+          }
+        }
+      }
+    },
     "Save Compact Copy": {
       "extractionState": "manual",
       "localizations": {
@@ -205664,6 +205970,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "儲存整理副本"
+          }
+        }
+      }
+    },
+    "Saved clean copy · comments %lld · revisions %lld · macros %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存清理副本 · 批注 %lld · 修订 %lld · 宏 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存清理副本 · 批注 %lld · 修訂 %lld · 宏 %lld"
           }
         }
       }
@@ -205736,6 +206059,23 @@
         }
       }
     },
+    "Simple revisions:": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简单修订："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簡單修訂："
+          }
+        }
+      }
+    },
     "The current rules are saved as a before-rollback history entry first. If compilation fails, the current list stays active.": {
       "extractionState": "manual",
       "localizations": {
@@ -205749,6 +206089,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "當前規則會先儲存為回滾前歷史條目。若編譯失敗，當前列表保持生效。"
+          }
+        }
+      }
+    },
+    "The document contains a digital signature. Cleaning creates a new file and may invalidate the signature.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档包含数字签名。清理会创建新文件，可能导致签名失效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件包含數字簽名。清理會創建新檔案，可能導致簽名失效。"
+          }
+        }
+      }
+    },
+    "The output file already exists. Replace it with the cleaned copy?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件已存在。要用清理后的副本替换它吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出檔案已存在。要用清理後的副本替換它嗎？"
           }
         }
       }

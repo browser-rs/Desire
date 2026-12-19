@@ -34,6 +34,7 @@ struct PresentationViewerView: View {
     /// 添加批注 sheet（v0.9.27 ⑦-1）。
     @State private var commentRequest: PresentationCommentRequest?
     @State private var showPreflight = false
+    @State private var showCleanup = false
     @State private var showBackupHistory = false
     @State private var sourceSnapshot: OfficeSourceSnapshot?
     @State private var conflictStamp: OfficeSourceVersionCore.Stamp?
@@ -105,6 +106,9 @@ struct PresentationViewerView: View {
         }
         .sheet(isPresented: $showPreflight) {
             OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
+        }
+        .sheet(isPresented: $showCleanup) {
+            OfficeCleanupSheet(path: fileURL.path)
         }
         .sheet(isPresented: $showBackupHistory) {
             OfficeBackupHistorySheet(targetURL: fileURL, onRestored: {
@@ -247,6 +251,11 @@ struct PresentationViewerView: View {
                 .controlSize(.small)
                 .disabled(document == nil)
                 .accessibilityIdentifier("office.preflight.open")
+            Button(String(localized: "Clean Copy")) { showCleanup = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(document == nil)
+                .accessibilityIdentifier("office.cleanup.open")
             Button(String(localized: "Show Backup History…")) { showBackupHistory = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -285,6 +294,9 @@ struct PresentationViewerView: View {
                     .disabled(document == nil || exporting)
                 Button(String(localized: "Compatibility…")) { showPreflight = true }
                     .disabled(document == nil)
+                Button(String(localized: "Clean Copy")) { showCleanup = true }
+                    .disabled(document == nil)
+                    .accessibilityIdentifier("office.cleanup.open")
                 Button(String(localized: "Show Backup History…")) { showBackupHistory = true }
                     .disabled(document == nil || exporting)
                     .accessibilityIdentifier("office.backupHistory.open")

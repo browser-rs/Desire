@@ -22,6 +22,7 @@ struct DocumentViewerView: View {
     @State private var showParagraphEditor = false
     @State private var showPreflight = false
     @State private var showMetadata = false
+    @State private var showCleanup = false
     @State private var showBackupHistory = false
     /// docx 内嵌图片（v0.9.19 ⑦-2）：查看器临时目录 / HTML 基准 URL / 图片数。
     @State private var htmlBaseURL: URL?
@@ -72,6 +73,9 @@ struct DocumentViewerView: View {
         }
         .sheet(isPresented: $showMetadata) {
             OfficeMetadataSheet(path: fileURL.path)
+        }
+        .sheet(isPresented: $showCleanup) {
+            OfficeCleanupSheet(path: fileURL.path)
         }
         .sheet(isPresented: $showBackupHistory) {
             OfficeBackupHistorySheet(targetURL: fileURL, onRestored: { load() })
@@ -127,6 +131,13 @@ struct DocumentViewerView: View {
                 .foregroundStyle(.secondary)
                 .help(String(localized: "Document Properties…"))
                 .accessibilityIdentifier("office.metadata.open")
+                Button { showCleanup = true } label: {
+                    Image(systemName: "sparkles")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Clean Copy"))
+                .accessibilityIdentifier("office.cleanup.open")
                 Button { showBackupHistory = true } label: {
                     Image(systemName: "clock.arrow.circlepath")
                 }

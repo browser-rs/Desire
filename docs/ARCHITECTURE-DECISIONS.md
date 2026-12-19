@@ -1108,3 +1108,7 @@
 - `ImageProjectCompactCore` 以 `ImageProjectSaveCore.expectedSet` 为白名单，只接受 ≤5000 文件/≤2GB/无 symlink/无缺文件/无缺失 manifest 的包；orphan 统计全量字节、列最多 200；输出必须是源外新/可覆盖的 `.desimage` 目录路径，拒绝隐藏/历史/符号链接/缺父目录/缺扩展；已有目录无 overwrite 返回 `output-exists`，非目录文件始终 `invalid-output`。
 - `ImageProjectCompactService` 在后台复制 manifest 与期望层/蒙版（1MB 分块 + 每文件 SHA-256/大小回读），复用 `ImageProjectPackageService.inspectPackage(exact:true)` + 图像可解码校验；临时目录验证通过后原子安装；覆盖时先隐藏备份旧目录，装新失败/验证失败恢复旧目录并清理临时，成功删备份；源包只读不改。
 
+### Office 批注/修订/宏清理副本（O-15）
+
+- `OfficeCleanupCore` 定义 docx/pptx/xlsx 能力矩阵与固定宏白名单：DOCX 清批注标记/部件/rels/Content_Types、accept/reject 简单修订（复杂/嵌套跳过并计数）、清宏；PPTX 清旧式批注/commentAuthors/rels/types，检测现代 threaded 批注时拒绝 removeComments（仅宏仍可清），不支持修订；XLSX 仅清宏；非法/空选项 `invalid-input`，签名存在告警 `signature-invalidated`。
+- `OfficeCleanupService` 后台解析源 zip（≤100MB/5000 文件、unsafeMember/符号链接拒绝、主部件/Content_Types 必需、旧格式/OLE `encrypted-or-legacy-format`），解包仅做映射白名单变换；重打包 `zip` + `unzip -t`，二次解包逐文件哈希对比未改部件与编辑结果，语义回读断言批注/修订/宏确实消失；全部通过后才对输出原子替换（overwrite 需显式），失败清理工作/校验/临时目录，源文件只读。

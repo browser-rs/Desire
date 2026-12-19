@@ -76,6 +76,7 @@ struct SpreadsheetViewerView: View {
     /// 结构编辑 sheet（v0.9.24 ⑦-1）。
     @State private var showStructureSheet = false
     @State private var showPreflight = false
+    @State private var showCleanup = false
     @State private var showBackupHistory = false
     @State private var sheetConditionalValues: [Int: [Double]] = [:]
     /// 用公式文本替代缓存值显示。
@@ -138,6 +139,9 @@ struct SpreadsheetViewerView: View {
         }
         .sheet(isPresented: $showPreflight) {
             OfficePreflightSheet(initialPath: fileURL.path) { showPreflight = false }
+        }
+        .sheet(isPresented: $showCleanup) {
+            OfficeCleanupSheet(path: fileURL.path)
         }
         .sheet(isPresented: $showBackupHistory) {
             OfficeBackupHistorySheet(targetURL: fileURL, onRestored: {
@@ -626,6 +630,15 @@ struct SpreadsheetViewerView: View {
             .help(String(localized: "Compatibility preflight"))
             .accessibilityIdentifier("office.preflight.open")
             if fileURL.pathExtension.lowercased() == "xlsx" {
+                Button {
+                    showCleanup = true
+                } label: {
+                    Image(systemName: "sparkles")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Clean Copy"))
+                .accessibilityIdentifier("office.cleanup.open")
                 Button {
                     showBackupHistory = true
                 } label: {

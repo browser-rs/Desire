@@ -4155,6 +4155,18 @@
           "timeout": 300
         }
       ]
+    },
+    "office-cleanup-copy": {
+      "what": "Office 批注/修订/宏清理副本（v0.9.42 O-15）：docx/pptx/xlsx preview 与清理副本、accept/reject、现代评论拒绝、输出守卫、源不变、回读校验、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/office-cleanup-copy-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

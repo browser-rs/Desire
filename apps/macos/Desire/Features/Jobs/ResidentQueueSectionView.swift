@@ -83,6 +83,13 @@ struct ResidentQueueRowsView: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
+                if let source = row["sourceKey"] as? String, !source.isEmpty {
+                    Text(String(format: String(localized: "Source %@"), source))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("residentqueue.dedupe.source")
+                }
             }
             Spacer(minLength: 4)
             if state != "queued" || stale {
@@ -191,5 +198,51 @@ struct ResidentQueuePausedFixtureView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityIdentifier("jobs.queue.paused.fixture")
+    }
+}
+
+/// 离屏快照夹具（`residentqueuededupe`）：固定来源计数/上限与排队行。
+struct ResidentQueueDedupeFixtureView: View {
+    private let rows: [[String: Any]]
+
+    init() {
+        rows = [
+            ["id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1", "position": 1,
+             "title": "Background: weekly report", "taskName": "weekly",
+             "origin": "scheduled", "priority": 0, "state": "queued",
+             "stale": false, "cancellable": true,
+             "sourceKey": "scheduled:weekly", "dedupeKey": "rq-1a2b"],
+            ["id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc2", "position": 2,
+             "title": "Background: weekly report", "taskName": "weekly",
+             "origin": "scheduled", "priority": 1, "state": "queued",
+             "stale": false, "cancellable": true,
+             "sourceKey": "scheduled:weekly", "dedupeKey": "rq-3c4d"],
+            ["id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc3", "position": 3,
+             "title": "Background: research brief", "taskName": "research",
+             "origin": "background", "priority": 2, "state": "queued",
+             "stale": false, "cancellable": true,
+             "sourceKey": "background:research", "dedupeKey": "rq-5e6f"],
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "Jobs · Waiting Queue · Dedupe"))
+                .font(.system(size: 13, weight: .semibold))
+            Text(String(format: String(localized: "Pending %lld · per source ≤%lld"),
+                        Int64(rows.count), Int64(ResidentQueueDedupeCore.perSourcePendingCap)))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("residentqueue.dedupe.cap")
+            ResidentQueueRowsView(rows: rows, cap: 50)
+            Text(String(localized: "Duplicate queued requests are rejected while pending (duplicate-queued); each source keeps at most 5 pending entries."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityIdentifier("jobs.queue.dedupe.fixture")
     }
 }

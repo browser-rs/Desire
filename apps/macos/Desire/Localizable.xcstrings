@@ -201910,6 +201910,29 @@
         }
       }
     },
+    "Duplicate queued requests are rejected while pending (duplicate-queued); each source keeps at most 5 pending entries.": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate queued requests are rejected while pending (duplicate-queued); each source keeps at most 5 pending entries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待跑重复请求会被拒绝（duplicate-queued）；每个来源最多保留 5 条待跑条目。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待跑重複請求會被拒絕（duplicate-queued）；每個來源最多保留 5 筆待跑項目。"
+          }
+        }
+      }
+    },
     "History is local metadata only and never authorizes actions.": {
       "comment": "v0.9.41 F-12/W-13",
       "localizations": {
@@ -201929,6 +201952,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "歷史僅為本機中繼資料，絕不授權操作。"
+          }
+        }
+      }
+    },
+    "Jobs · Waiting Queue · Dedupe": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jobs · Waiting Queue · Dedupe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务 · 等待队列 · 去重"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務 · 等待佇列 · 去重"
           }
         }
       }
@@ -201975,6 +202021,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚無選擇器健康證據。"
+          }
+        }
+      }
+    },
+    "Pending %lld · per source ≤%lld": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending %lld · per source ≤%lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待跑 %lld · 每来源 ≤%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待跑 %lld · 每來源 ≤%lld"
           }
         }
       }
@@ -202067,6 +202136,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇器健康…"
+          }
+        }
+      }
+    },
+    "Source %@": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源 %@"
           }
         }
       }

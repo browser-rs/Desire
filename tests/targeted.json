@@ -4023,6 +4023,18 @@
           "timeout": 240
         }
       ]
+    },
+    "resident-queue-dedupe": {
+      "what": "待跑队列同源去重与来源上限（v0.9.41 W-13）：duplicate-queued/source-queue-limit/queue-full、取消后重入、旧队列 JSON 兼容、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-queue-dedupe-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

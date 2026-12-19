@@ -13,6 +13,8 @@ final class ResidentQueueStore: ObservableObject {
 
     enum EnqueueError: String, Error, Equatable {
         case queueFull = "queue-full"
+        case duplicateQueued = "duplicate-queued"
+        case sourceQueueLimit = "source-queue-limit"
     }
 
     enum CancelError: String, Error, Equatable {
@@ -30,6 +32,54 @@ final class ResidentQueueStore: ObservableObject {
         var originRaw: String
         var priority: Int
         var enqueuedAt: Date
+        /// v0.9.41 W-13：可选来源/去重键；旧 JSON 缺键为 nil。
+        var sourceKey: String? = nil
+        var dedupeKey: String? = nil
+
+        init(id: UUID, title: String, prompt: String, taskName: String,
+             originRaw: String, priority: Int, enqueuedAt: Date,
+             sourceKey: String? = nil, dedupeKey: String? = nil) {
+            self.id = id
+            self.title = title
+            self.prompt = prompt
+            self.taskName = taskName
+            self.originRaw = originRaw
+            self.priority = priority
+            self.enqueuedAt = enqueuedAt
+            self.sourceKey = sourceKey
+            self.dedupeKey = dedupeKey
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, title, prompt, taskName, originRaw, priority, enqueuedAt
+            case sourceKey, dedupeKey
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(UUID.self, forKey: .id)
+            title = try c.decode(String.self, forKey: .title)
+            prompt = try c.decode(String.self, forKey: .prompt)
+            taskName = try c.decode(String.self, forKey: .taskName)
+            originRaw = try c.decode(String.self, forKey: .originRaw)
+            priority = try c.decode(Int.self, forKey: .priority)
+            enqueuedAt = try c.decode(Date.self, forKey: .enqueuedAt)
+            sourceKey = try c.decodeIfPresent(String.self, forKey: .sourceKey)
+            dedupeKey = try c.decodeIfPresent(String.self, forKey: .dedupeKey)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(title, forKey: .title)
+            try c.encode(prompt, forKey: .prompt)
+            try c.encode(taskName, forKey: .taskName)
+            try c.encode(originRaw, forKey: .originRaw)
+            try c.encode(priority, forKey: .priority)
+            try c.encode(enqueuedAt, forKey: .enqueuedAt)
+            try c.encodeIfPresent(sourceKey, forKey: .sourceKey)
+            try c.encodeIfPresent(dedupeKey, forKey: .dedupeKey)
+        }
     }
 
     private static let key = "jobs.residentQueue"
@@ -55,17 +105,41 @@ final class ResidentQueueStore: ObservableObject {
 
     func enqueue(title: String, prompt: String, taskName: String,
                  origin: ResidentJobSpec.Origin, priority: Int = 0,
-                 enqueuedAt: Date = Date()) -> Result<UUID, EnqueueError> {
-        guard ResidentQueueControlCore.canEnqueue(currentCount: entries.count) else {
+                 enqueuedAt: Date = Date(),
+                 sourceKey: String? = nil,
+                 dedupeKey: String? = nil) -> Result<UUID, EnqueueError> {
+        let source = ResidentQueueDedupeCore.normalized(sourceKey)
+        let dedupe = ResidentQueueDedupeCore.normalized(dedupeKey)
+        let current = entries.map {
+            ResidentQueueDedupeCore.EntryKey(id: $0.id, sourceKey: $0.sourceKey,
+                                             dedupeKey: $0.dedupeKey)
+        }
+        switch ResidentQueueDedupeCore.decide(
+            current: current, cap: Self.cap,
+            perSourceCap: ResidentQueueDedupeCore.perSourcePendingCap,
+            sourceKey: source, dedupeKey: dedupe) {
+        case .duplicate:
+            return .failure(.duplicateQueued)
+        case .queueFull:
             return .failure(.queueFull)
+        case .sourceQueueLimit:
+            return .failure(.sourceQueueLimit)
+        case .enqueue:
+            break
         }
         let entry = Entry(id: UUID(), title: String(title.prefix(160)),
                           prompt: prompt, taskName: String(taskName.prefix(120)),
                           originRaw: origin.rawValue, priority: priority,
-                          enqueuedAt: enqueuedAt)
+                          enqueuedAt: enqueuedAt, sourceKey: source,
+                          dedupeKey: dedupe)
         entries.append(entry)
         persist()
         return .success(entry.id)
+    }
+
+    /// 诊断/桥辅助：当前 pending 中该 dedupeKey 的条目 id。
+    func duplicateID(for dedupeKey: String) -> UUID? {
+        entries.first { $0.dedupeKey == dedupeKey }?.id
     }
 
     /// 供 runner 自己移除刚拿到槽位的条目（不用于用户取消）。
@@ -353,6 +427,8 @@ final class ResidentQueueStore: ObservableObject {
                 "stale": stale,
                 "cancellable": current == nil || (stale && current?.state != .running),
             ]
+            if let source = entry.sourceKey { row["sourceKey"] = source }
+            if let dedupe = entry.dedupeKey { row["dedupeKey"] = dedupe }
             if let current {
                 row["ownerPID"] = current.ownerPID
                 row["claimedAt"] = iso.string(from: current.claimedAt)

@@ -206,7 +206,9 @@ final class BackgroundAgentRunner: ObservableObject {
     func run(prompt: String, taskName: String,
              origin: ResidentJobSpec.Origin = .scheduled,
              priority: Int = 0, enqueuedAt: Date = Date(),
-             traceID: UUID? = nil) async -> Outcome {
+             traceID: UUID? = nil,
+             sourceKey: String? = nil,
+             dedupeKey: String? = nil) async -> Outcome {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return Outcome(ok: false, error: "empty prompt", jobID: nil)
@@ -219,12 +221,23 @@ final class BackgroundAgentRunner: ObservableObject {
         }
 
         // 等待槽位的回合落盘（v0.9.17 ④-1）：拿到槽位即移除；运行中的作业由
-        // specs/checkpoints/租约恢复，不能留在队列里。
+        // specs/checkpoints/租约恢复，不能留在队列里。v0.9.41 W-13：非交互来源
+        // 默认带来源键与请求去重键，pending 重复投递被拦。
+        let automaticSource = origin == .interactive ? nil
+            : ResidentQueueDedupeCore.sourceKey(taskName: taskName, origin: origin.rawValue)
+        let automaticDedupe = origin == .interactive ? nil
+            : ResidentQueueDedupeCore.requestKey(taskName: taskName, prompt: trimmed,
+                                                 origin: origin.rawValue)
         let enqueueResult = ResidentQueueStore.shared.enqueue(
             title: "Background: \(taskName)", prompt: trimmed,
             taskName: taskName, origin: origin,
-            priority: priority, enqueuedAt: enqueuedAt)
+            priority: priority, enqueuedAt: enqueuedAt,
+            sourceKey: sourceKey ?? automaticSource,
+            dedupeKey: dedupeKey ?? automaticDedupe)
         guard case .success(let queueID) = enqueueResult else {
+            if case .failure(let error) = enqueueResult {
+                return Outcome(ok: false, error: error.rawValue, jobID: nil)
+            }
             return Outcome(ok: false, error: "queue-full", jobID: nil)
         }
         defer { ResidentQueueStore.shared.remove(queueID) }

@@ -5,9 +5,15 @@ import Foundation
 extension AutomationServer {
     static func residentQueuePayload() -> [String: Any] {
         let store = ResidentQueueStore.shared
+        let keys = store.entries.map {
+            ResidentQueueDedupeCore.EntryKey(id: $0.id, sourceKey: $0.sourceKey,
+                                             dedupeKey: $0.dedupeKey)
+        }
         return ["ok": true, "count": store.entries.count,
                 "cap": ResidentQueueControlCore.cap,
                 "paused": store.isPaused,
+                "perSourceCap": ResidentQueueDedupeCore.perSourcePendingCap,
+                "sourceCounts": ResidentQueueDedupeCore.countsBySource(keys),
                 "items": store.statusRows()]
     }
 

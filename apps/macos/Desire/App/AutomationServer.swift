@@ -452,7 +452,8 @@ final class AutomationServer {
         ep("POST", "/app/resident/login-item", "Register/unregister the login item (only the /Applications build)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/app/resident/summary", "Emit the missed-run catch-up summary now (E2E/debug helper)", example: "-d '{}'")
         ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
-        ep("GET", "/resident/queue", "Waiting queue rows (ordered, state/claim/stale, no prompt text) + capacity", example: "…/resident/queue")
+        ep("GET", "/resident/queue", "Waiting queue rows (ordered, state/claim/stale, sourceKey/dedupeKey when present, no prompt text) + capacity/sourceCounts", example: "…/resident/queue")
+        ep("POST", "/resident/queue/simulate", "DEBUG-only queue simulator: enqueue entries [{title,prompt,taskName?,priority?,sourceKey?,dedupeKey?}]; enforces duplicate-queued / source-queue-limit (5 per source) / queue-full without prompt echo; failure returns code/existingID", params: ["entries:array"], example: #"-d '{"entries":[{"title":"T","prompt":"P","sourceKey":"scheduled:task","dedupeKey":"rq-…"}]}"#)
         ep("POST", "/resident/queue/cancel", "Cancel one waiting queue entry when unclaimed or stale; running entries and active foreign claims are rejected", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/resident/queue/pause", "Pause/resume starting queued resident runs (v0.9.38 W-10); paused entries stay queued, running jobs continue, resumed queue wakes waiters", params: ["paused:bool"], example: #"-d '{"paused":true}'"#)
         ep("POST", "/resident/queue/reorder", "Move a queued resident entry to top/up/down/bottom (v0.9.39 W-11); only unclaimed non-running entries can move; priorities are rewritten to the visible order and waiters wake by queue order", params: ["id:uuid", "direction:top|up|down|bottom"], example: #"-d '{"id":"<uuid>","direction":"top"}'"#)
@@ -468,7 +469,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -7012,24 +7013,51 @@ case ("GET", "/state"):
                 return try Self.json(Self.residentQueueDebug(body))
             case ("POST", "/resident/queue/simulate"):
                 guard let entries = body["entries"] as? [[String: Any]], !entries.isEmpty else {
-                    return try Self.json(["error": "entries:[{title,prompt,priority?}] required"])
+                    return try Self.json(["error": "entries:[{title,prompt,priority?,sourceKey?,dedupeKey?}] required"])
+                }
+                func parseKey(_ value: Any?, max: Int) -> (value: String?, ok: Bool) {
+                    guard let value else { return (nil, true) }
+                    guard let raw = value as? String else { return (nil, false) }
+                    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty { return (nil, true) }
+                    guard trimmed.count <= max,
+                          !trimmed.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
+                        return (nil, false)
+                    }
+                    return (trimmed, true)
                 }
                 var ids: [String] = []
                 for (index, entry) in entries.enumerated() {
+                    let source = parseKey(entry["sourceKey"],
+                                          max: ResidentQueueDedupeCore.sourceKeyMaxLength)
+                    let dedupe = parseKey(entry["dedupeKey"],
+                                          max: ResidentQueueDedupeCore.dedupeKeyMaxLength)
+                    guard source.ok, dedupe.ok else {
+                        return try Self.json(["ok": false, "code": "invalid-input",
+                                              "error": "Error: invalid-input",
+                                              "ids": ids,
+                                              "queue": ResidentQueueStore.shared.statusRows()])
+                    }
                     let result = ResidentQueueStore.shared.enqueue(
                         title: (entry["title"] as? String) ?? "E2E queue \(index + 1)",
                         prompt: (entry["prompt"] as? String) ?? "QUEUE-\(index + 1)",
                         taskName: (entry["taskName"] as? String) ?? "E2E queue",
                         origin: .background,
                         priority: (entry["priority"] as? Int) ?? index,
-                        enqueuedAt: Date().addingTimeInterval(Double(index) * 0.001))
+                        enqueuedAt: Date().addingTimeInterval(Double(index) * 0.001),
+                        sourceKey: source.value, dedupeKey: dedupe.value)
                     switch result {
                     case .success(let id): ids.append(id.uuidString)
                     case .failure(let error):
-                        return try Self.json(["ok": false, "code": error.rawValue,
-                                              "error": "Error: \(error.rawValue)",
-                                              "ids": ids,
-                                              "queue": ResidentQueueStore.shared.statusRows()])
+                        var out: [String: Any] = ["ok": false, "code": error.rawValue,
+                                                  "error": "Error: \(error.rawValue)",
+                                                  "ids": ids,
+                                                  "queue": ResidentQueueStore.shared.statusRows()]
+                        if error == .duplicateQueued, let key = dedupe.value,
+                           let existing = ResidentQueueStore.shared.duplicateID(for: key) {
+                            out["existingID"] = existing.uuidString
+                        }
+                        return try Self.json(out)
                     }
                 }
                 return try Self.json(["ok": true, "ids": ids,
@@ -11855,6 +11883,32 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if name == "residentqueuededupe" {
+            // 待跑队列同源去重/来源上限（v0.9.41 W-13）：固定来源计数夹具在 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 640), height: max(250, height ?? 360))
+            let host = NSHostingView(
+                rootView: AnyView(ResidentQueueDedupeFixtureView()
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_residentqueuededupe_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
         if name == "residentqueueorder" {
             // 待跑队列手动排序（v0.9.39 W-11）：固定排序菜单夹具在 init 备好，离屏直拍。
             let size = NSSize(width: max(520, width ?? 640), height: max(250, height ?? 340))

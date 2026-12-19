@@ -4495,6 +4495,71 @@ func testResidentQueueCore() {
 }
 testResidentQueueCore()
 
+// ---------- 待跑队列同源去重与来源上限（v0.9.41 W-13）----------
+func testResidentQueueDedupeCore() {
+    let core = ResidentQueueDedupeCore.self
+    check("queue dedupe: normalized trims and preserves case",
+          core.normalized("  Task-A \n") == "Task-A"
+            && core.normalized("   ") == nil && core.normalized(nil) == nil)
+    let key1 = core.requestKey(taskName: "weekly", prompt: "secret prompt", origin: "scheduled")
+    let key2 = core.requestKey(taskName: "weekly", prompt: "secret prompt", origin: "scheduled")
+    let key3 = core.requestKey(taskName: "weekly", prompt: "secret prompt!", origin: "scheduled")
+    let key4 = core.requestKey(taskName: "weekly", prompt: "secret prompt", origin: "background")
+    check("queue dedupe: requestKey deterministic and prompt-separated",
+          key1 == key2 && key1 != key3 && key1 != key4)
+    check("queue dedupe: requestKey hashed without prompt text",
+          key1.hasPrefix("rq-") && key1.count == 67 && !key1.contains("secret"))
+    check("queue dedupe: requestKey length-delimited",
+          core.requestKey(taskName: "ab", prompt: "c", origin: "x")
+            != core.requestKey(taskName: "a", prompt: "bc", origin: "x"))
+    check("queue dedupe: sourceKey composed and bounded",
+          core.sourceKey(taskName: "weekly", origin: "scheduled") == "scheduled:weekly"
+            && core.sourceKey(taskName: "  ", origin: "event") == "event:untitled"
+            && core.sourceKey(taskName: String(repeating: "x", count: 300), origin: "background").count
+                == core.sourceKeyMaxLength)
+
+    let a = UUID()
+    let b = UUID()
+    let entries = [core.EntryKey(id: a, sourceKey: "s:1", dedupeKey: "d:1")]
+    check("queue dedupe: no keys follows old enqueue path",
+          core.decide(current: [], cap: 2, perSourceCap: 5,
+                      sourceKey: nil, dedupeKey: nil) == .enqueue)
+    check("queue dedupe: no keys respects global cap",
+          core.decide(current: [core.EntryKey(id: a), core.EntryKey(id: b)],
+                      cap: 2, perSourceCap: 5, sourceKey: nil, dedupeKey: nil) == .queueFull)
+    check("queue dedupe: duplicate pending returns existing id",
+          core.decide(current: entries, cap: 50, perSourceCap: 5,
+                      sourceKey: "s:1", dedupeKey: "d:1") == .duplicate(existingID: a))
+    let fullWithDup = (0..<5).map { _ in core.EntryKey(id: UUID(), sourceKey: "s:1", dedupeKey: "d:1") }
+    check("queue dedupe: duplicate wins over queue full",
+          core.decide(current: fullWithDup, cap: 5, perSourceCap: 5,
+                      sourceKey: "s:1", dedupeKey: "d:1")
+            == .duplicate(existingID: fullWithDup[0].id))
+    let five = (0..<5).map { core.EntryKey(id: UUID(), sourceKey: "s:1", dedupeKey: "d:\($0)") }
+    check("queue dedupe: source cap blocks sixth pending item",
+          core.decide(current: five, cap: 50, perSourceCap: 5,
+                      sourceKey: "s:1", dedupeKey: "d:new") == .sourceQueueLimit)
+    check("queue dedupe: other source still allowed at cap",
+          core.decide(current: five, cap: 50, perSourceCap: 5,
+                      sourceKey: "s:2", dedupeKey: "d:new") == .enqueue)
+    check("queue dedupe: empty source bypasses source quota",
+          core.decide(current: five, cap: 50, perSourceCap: 5,
+                      sourceKey: nil, dedupeKey: "d:new") == .enqueue)
+    check("queue dedupe: source count below cap allowed",
+          core.decide(current: Array(five.prefix(4)), cap: 50, perSourceCap: 5,
+                      sourceKey: "s:1", dedupeKey: "d:new") == .enqueue)
+    check("queue dedupe: countsBySource ignores nil and counts duplicates",
+          core.countsBySource([
+            core.EntryKey(id: a, sourceKey: "s:1"),
+            core.EntryKey(id: b, sourceKey: "s:1"),
+            core.EntryKey(id: UUID(), sourceKey: "s:2"),
+            core.EntryKey(id: UUID(), sourceKey: nil),
+          ]) == ["s:1": 2, "s:2": 1])
+    check("queue dedupe: EntryKey default keys are nil",
+          core.EntryKey(id: a).sourceKey == nil && core.EntryKey(id: a).dedupeKey == nil)
+}
+testResidentQueueDedupeCore()
+
 // ---------- DPP 选择器健康证据 Core（v0.9.41 F-12）----------
 func testDPPSelectorHealthCore() {
     let core = DPPSelectorHealthCore.self

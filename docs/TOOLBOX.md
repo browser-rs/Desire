@@ -7,6 +7,7 @@
 分隔条，180–380pt，宽度跨次记住）。悬浮球的「全部能力」里新增「工具箱」，
 一键进入本页。除 **API 调试**面板会按用户输入访问网络接口外，其余工具全部端上计算、无网络请求。
 **API 调试**是独立全屏内置页（`desire://apidebug`）：工具箱里的条目只是入口，点击后整页打开，不再嵌在工具箱侧栏里；页内集合/历史栏、主工作区与 AI 栏通过原生可拖动分隔条调宽。
+**VideoPro** 同样是独立全屏内置页（`desire://videopro`）：工具箱里的「视频剪辑」条目点击后整页打开，旧的 `desire://tools/videoEditor` 入口仍兼容重定向；不再嵌在工具箱侧栏里。其余工具均为单列表单/结果页，仍在工具箱内打开。
 
 ## 计算器
 | id | 工具 | 说明 |
@@ -146,14 +147,14 @@ ToolboxComponents；目录与元数据在 ToolboxCatalog）。
 ### 媒体（v0.8.27 媒体批）
 | id | 工具 | 说明 |
 |---|---|---|
-| videoEditor | 视频剪辑 | 入/出点剪切（快速流复制/精确重编码）+ 多段拼接；AVFoundation 主引擎，异形容器（mkv/webm…）自动回退 ffmpeg |
+| videoEditor | 视频剪辑 | 独立全屏页 `desire://videopro`（工具箱条目为入口，旧 `desire://tools/videoEditor` 兼容）：多轨时间线、预览、代理/导出/字幕等完整 VideoPro 工作台 |
 | audioEditor | 音频剪辑 | 剪切 / 拼接 / 从视频提取音轨（统一 m4a·AAC） |
 
 媒体批附带：
 
 - **新增 `media` 分类**：图片格式转换（imageConvert）从"生成与图形"移入。
 - **媒体播放器新增「剪辑」入口**（剪刀按钮）：当前文件直接递进对应剪辑工具
-  （ToolboxHandoff 进程内交接 + `desire://tools/videoEditor|audioEditor` 深链）。
+  （ToolboxHandoff 进程内交接 + `desire://videopro` / `desire://tools/audioEditor` 深链；旧 `desire://tools/videoEditor` 仍兼容重定向）。
 - **引擎约定**（MediaEditStore）：任务立即登记、后台执行、进度可观察、可取消；
   AVFoundation 用 `states(updateInterval:)` 进度流（`progress` 属性 macOS 27 已废弃），
   ffmpeg 解析 `-progress pipe:1`；同壳同编码同尺寸的拼接自动走 concat demuxer 流复制（秒级）。

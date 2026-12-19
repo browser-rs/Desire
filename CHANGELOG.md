@@ -2,6 +2,8 @@
 ### Changed
 
 - **API 调试面板改为独立全屏工作台并支持拖动调宽**：从工具箱内嵌页面移出为内置页 `desire://apidebug`（工具箱条目与 `desire://tools/apidebug` 自动重定向；地址栏输入 `apidebug` 也有建议）；页内集合/历史栏、主工作区、AI 栏改为原生 `NSSplitView`，分隔条可拖动调宽并持久化宽度（`apiDebug.sidebarWidth` / `apiDebug.aiWidth`）。
+- **VideoPro 改为独立全屏内置页**：新增 `desire://videopro`（工具箱「视频剪辑」条目点击直接整页打开，旧的 `desire://tools/videoEditor` 入口保留兼容重定向，不再嵌在工具箱侧栏）；其余工具经排查均为单列表单/结果页，留在工具箱内。
+
 
 ### Added
 

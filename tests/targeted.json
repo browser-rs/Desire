@@ -4260,6 +4260,15 @@
           "timeout": 300
         }
       ]
+    },
+    "video-pro-page": {
+      "what": "VideoPro 独立全屏内置页（desire://videopro）：工具箱旧入口重定向且不嵌工具箱，编辑器会话就绪",
+      "checks": [
+        {
+          "run": ["python3", "tests/video-pro-page-e2e.py"],
+          "timeout": 120
+        }
+      ]
     }
   }
 }

@@ -293,7 +293,7 @@ def main() -> int:
         pre_text = pre_by_id.get(text_id, {})
         pre_shape = pre_by_id.get(shape_id, {})
         pre_adjust = pre_by_id.get(adjust_id, {})
-        pre_shape_points = len((pre_shape.get("vectorMask") or {}).get("points") or [])
+        pre_shape_points = (pre_shape.get("vectorMask") or {}).get("points") or 0
         ok("I-16 保存前 5 层状态可读（filter/mask/text/shape/adjust/vectorMask）",
            len(pre_layers) == 5 and bool(base_id) and bool(overlay_id)
            and bool(text_id) and bool(shape_id) and bool(adjust_id)

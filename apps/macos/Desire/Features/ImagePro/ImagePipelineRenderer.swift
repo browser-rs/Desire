@@ -64,8 +64,12 @@ nonisolated enum ImagePipelineRenderer {
         if params.temperature != 0 || params.tint != 0 {
             if let filter = CIFilter(name: "CITemperatureAndTint") {
                 filter.setValue(ci, forKey: kCIInputImageKey)
-                filter.setValue(6500 - params.temperature * 25, forKey: "inputNeutral")
-                filter.setValue(6500 + params.tint * 30, forKey: "inputTargetNeutral")
+                // Both keys are CIVector(x: Kelvin, y: tint); positive temperature
+                // warms by lowering the target Kelvin, positive tint shifts to green.
+                filter.setValue(CIVector(x: 6500, y: 0), forKey: "inputNeutral")
+                filter.setValue(CIVector(x: 6500 - params.temperature * 25,
+                                         y: params.tint * 30),
+                                forKey: "inputTargetNeutral")
                 ci = filter.outputImage ?? ci
             }
         }

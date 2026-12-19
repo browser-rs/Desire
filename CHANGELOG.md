@@ -1,3 +1,9 @@
+## [Unreleased]
+### Added
+
+- **API 调试面板（Postman / Apifox 风格工作台）**：`Features/APIDebug` 新模块，`desire://tools/apidebug` 入口；支持 HTTP / SSE / WebSocket 请求与实时流、Headers/Body（JSON/Text/Form）/Auth（Bearer/Basic/API Key）、环境变量 `{{name}}` 与内置 `$timestamp/$isoTimestamp/$guid`、响应状态/耗时/大小/头/JSON 美化、Collections 保存、History、cURL 导入导出、SSE/WS 记录与桥端点；AI 助手可用当前模型从自然语言或 cURL 生成请求、解读响应（请求/响应敏感头脱敏）。附 `api-debug` 定向 E2E 与 harness 纯逻辑回归。
+
+
 ## [v0.9.43] - 2026-12-19
 ### Changed
 

@@ -5,7 +5,7 @@
 计算器 / 时间与换算 / 编码转换 / 开发工具 / 文本处理 / 生成与图形 / 媒体 /
 文档 / 安全与校验），支持搜索；首页是卡片网格。左侧栏可拖动（原生 NSSplitView
 分隔条，180–380pt，宽度跨次记住）。悬浮球的「全部能力」里新增「工具箱」，
-一键进入本页。全部端上计算，无网络请求。
+一键进入本页。除 **API 调试**面板会按用户输入访问网络接口外，其余工具全部端上计算、无网络请求。
 
 ## 计算器
 | id | 工具 | 说明 |
@@ -42,6 +42,7 @@
 | regex | 正则测试 | 匹配列表与捕获组，忽略大小写/多行 |
 | jwt | JWT | 解码 header/payload（**不验签**），显示过期时间 |
 | uuid | UUID | 批量生成 UUID v4 |
+| apiDebug | API 调试 | Postman / Apifox 式工作台：HTTP / SSE / WebSocket、Headers/Body/Auth、环境变量、Collections/History、cURL、AI 生成请求与响应解读（`desire://tools/apidebug`） |
 
 ## 文本与生成
 | id | 工具 | 说明 |

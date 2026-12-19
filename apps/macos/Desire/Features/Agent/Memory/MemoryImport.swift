@@ -32,6 +32,8 @@ nonisolated enum MemoryImport {
             }
             // 离开事实节（进入摘要/画像等新二级标题）。
             if line.hasPrefix("## ") { currentCategory = ""; continue }
+            // 导出里的"相关"互链是缩进子项目（`  - 相关：…`），不是新事实。
+            if rawLine.first == " " || rawLine.first == "\t" { continue }
             guard !currentCategory.isEmpty, line.hasPrefix("- ") else { continue }
             var body = String(line.dropFirst(2))
             // 生成端是 "★ "（带空格）；容忍 "★" 紧贴的旧文件/手写形态。

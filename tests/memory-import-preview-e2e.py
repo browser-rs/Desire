@@ -293,7 +293,8 @@ def main():
         review_row = next((r for r in main_rows if r.get("classification") == "needsReview"), None)
         exact_row = next((r for r in main_rows
                           if r.get("classification") == "duplicate"
-                          and r.get("duplicateKind") == "exact"), None)
+                          and r.get("duplicateKind") == "exact"
+                          and r.get("contentPreview") == existing_plain), None)
         ok("A-16 main preview pinned row keeps pinned/host/source/category",
            pinned_row is not None and pinned_row.get("pinned") is True
            and pinned_row.get("scope") == "docs.example.com"
@@ -476,8 +477,9 @@ def main():
         current_count = len(default_facts())
         missing_seeds = 198 - current_count
         for index in range(max(0, missing_seeds)):
-            content = (f"{TAG} capacity seed filler item {index} "
-                       f"unique token {index * 7919}")
+            # Distinct random tokens keep bigram similarity below the 0.8 near-dup gate.
+            content = (f"{TAG} capacity seed {index} "
+                       f"{uuid.uuid4().hex} {uuid.uuid4().hex}")
             res, _ = add_fact(content, category="archived",
                               scope=f"seed{index}.example.com")
             if res.get("ok") is not True:
@@ -488,10 +490,19 @@ def main():
         if len(seeded_facts) != 198:
             return finish()
         seeded_ids = {f.get("id") for f in seeded_facts}
+        cap_phrases = [
+            "aquarium maintenance schedule for planted freshwater tanks",
+            "sourdough starter feeding ratios for weekend bakers",
+            "bicycle derailleur cable tension adjustment checklist",
+            "summer balcony herb garden watering rotation plan",
+        ]
         cap_rows = [
-            f"- {TAG} capacity import leaf {i} on aquarium maintenance schedule"
+            f"- {TAG} capacity import leaf {i} {cap_phrases[i]}"
             f"（范围 capacity-{TAG.lower()}-{i}.example.com）"
             for i in range(4)
+        ]
+        cap_contents = [
+            f"{TAG} capacity import leaf {i} {cap_phrases[i]}" for i in range(4)
         ]
         cap_md = markdown([("习惯", cap_rows)])
         cap_preview = preview({"markdown": cap_md})
@@ -529,10 +540,7 @@ def main():
            and cap_subset.get("undoAvailable") is True, cap_subset)
         capped_facts = default_facts()
         cap_ids = {f.get("id") for f in capped_facts}
-        cap_imported = [
-            row_for(f"{TAG} capacity import leaf {i} on aquarium maintenance schedule")
-            for i in (0, 1)
-        ]
+        cap_imported = [row_for(cap_contents[i]) for i in (0, 1)]
         cap_imported_ids = [f.get("id") for f in cap_imported if f]
         for fact_id in cap_imported_ids:
             remember(fact_id)
@@ -541,8 +549,8 @@ def main():
         ok("A-16 capacity apply: 200 total, all 198 prior IDs preserved (no eviction)",
            len(capped_facts) == 200 and seeded_ids.issubset(cap_ids)
            and len(cap_imported_ids) == 2
-           and row_for(f"{TAG} capacity import leaf 2 on aquarium maintenance schedule") is None
-           and row_for(f"{TAG} capacity import leaf 3 on aquarium maintenance schedule") is None,
+           and row_for(cap_contents[2]) is None
+           and row_for(cap_contents[3]) is None,
            (len(capped_facts), len(seeded_ids & cap_ids)))
         cap_undo = undo({"confirm": True, "importID": cap_import_id})
         ok("A-16 capacity undo restores 198 facts and removes only subset",

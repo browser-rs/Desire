@@ -8080,6 +8080,7 @@ func testMemoryImport() {
     ### 事实
 
     - 喜欢深色主题
+      - 相关：「回复保持简短」
     - ★每周一写周报（范围 work.example.com）
     - 用 Rust 写后端（同事推荐）
 
@@ -8100,6 +8101,8 @@ func testMemoryImport() {
     // 画像/摘要不入事实
     check("记忆导入：画像跳过", !facts.contains { $0.content.contains("名字") })
     check("记忆导入：暂无占位跳过", !facts.contains { $0.content.contains("暂无") })
+    check("记忆导入：缩进相关互链子项跳过",
+          !facts.contains { $0.content.contains("相关：") })
     check("记忆导入：括号元整段缺省",
           MemoryImport.parse("### 事实\n\n- 纯内容行").first?.content == "纯内容行")
 }

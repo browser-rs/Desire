@@ -757,7 +757,10 @@ final class AgentMemoryStore: ObservableObject {
             importID: importID, profileID: profileID,
             insertedFacts: inserted, createdAt: now)
 
-        guard let archiveData = try? JSONEncoder().encode(newArchive),
+        // JSONEncoder 字典键顺序不稳定：两次编码比对必须用同一确定性配置。
+        let archiveEncoder = JSONEncoder()
+        archiveEncoder.outputFormatting = [.sortedKeys]
+        guard let archiveData = try? archiveEncoder.encode(newArchive),
               (try? JSONDecoder().decode(MemoryArchive.self, from: archiveData)) != nil,
               let undoData = MemoryImportPlanCore.encodeUndoRecord(record) else {
             return .failure(.writeFailed)
@@ -767,7 +770,7 @@ final class AgentMemoryStore: ObservableObject {
         let oldUndoData = AppPrefs.defaults.data(
             forKey: MemoryImportPlanCore.undoDefaultsKey)
         archive = newArchive
-        guard (try? JSONEncoder().encode(archive)) == archiveData else {
+        guard (try? archiveEncoder.encode(archive)) == archiveData else {
             archive = oldArchive
             setImportUndoData(oldUndoData)
             return .failure(.writeFailed)

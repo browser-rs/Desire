@@ -1023,7 +1023,7 @@ extension AutomationServer {
         }
         let resolved = MemoryWriteCore.resolveProfileID(
             requested: profileID, session: nil,
-            active: AppState.live?.aiPreference.activeProfile?.id)
+            active: ProfileStore.shared.activeProfileID)
         let normalizedScope = MemoryProvenanceCore.normalizedScope(scope) ?? "global"
         AgentMemoryStore.shared.addFact(
             content: content, category: category, scope: normalizedScope,

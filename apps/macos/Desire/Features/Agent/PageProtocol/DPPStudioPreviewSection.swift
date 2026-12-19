@@ -163,10 +163,25 @@ struct DPPStudioPreviewSection: View {
     }
 }
 
-/// 校验诊断 + 只读动作计划的渲染（Studio 与快照共用）。
+/// 校验诊断 + 修复建议 + 只读动作计划的渲染（Studio 与快照共用）。
 struct DPPStudioDiagnosticsView: View {
     let diagnostics: [DPPStudioValidationCore.Diagnostic]
     let actionPlans: [DPPStudioValidationCore.ActionPlan]
+    let suggestions: [DPPStudioRepairCore.Suggestion]
+    let repairMessage: String?
+    let onApplySuggestion: ((DPPStudioRepairCore.Suggestion) -> Void)?
+
+    init(diagnostics: [DPPStudioValidationCore.Diagnostic],
+         actionPlans: [DPPStudioValidationCore.ActionPlan],
+         suggestions: [DPPStudioRepairCore.Suggestion] = [],
+         repairMessage: String? = nil,
+         onApplySuggestion: ((DPPStudioRepairCore.Suggestion) -> Void)? = nil) {
+        self.diagnostics = diagnostics
+        self.actionPlans = actionPlans
+        self.suggestions = suggestions
+        self.repairMessage = repairMessage
+        self.onApplySuggestion = onApplySuggestion
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -196,6 +211,21 @@ struct DPPStudioDiagnosticsView: View {
                     .accessibilityIdentifier("dppstudio.diagnostic.\(index)")
                 }
             }
+            if !suggestions.isEmpty {
+                Text(String(localized: "Repair suggestions"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("dppstudio.repair.summary")
+                ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
+                    suggestionRow(suggestion, index: index)
+                }
+            }
+            if let repairMessage, !repairMessage.isEmpty {
+                Label(repairMessage, systemImage: "checkmark.circle")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("dppstudio.repair.message")
+            }
             if !actionPlans.isEmpty {
                 Text(String(localized: "Declared actions (preview only, never executed here)"))
                     .font(.system(size: 10, weight: .medium))
@@ -208,6 +238,55 @@ struct DPPStudioDiagnosticsView: View {
                         .lineLimit(1)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func suggestionRow(_ suggestion: DPPStudioRepairCore.Suggestion,
+                               index: Int) -> some View {
+        if suggestion.kind == .autoFix {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(suggestion.title)
+                        .font(.system(size: 10))
+                        .lineLimit(2)
+                    Text(suggestion.detail)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                Button(String(localized: "Apply safe fix")) {
+                    onApplySuggestion?(suggestion)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .accessibilityIdentifier("dppstudio.repair.apply.\(index)")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("dppstudio.repair.suggestion.\(index)")
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(suggestion.title)
+                        .font(.system(size: 10))
+                        .lineLimit(2)
+                    Text(suggestion.detail)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(verbatim: "\(suggestion.title). \(suggestion.detail)"))
+            .accessibilityIdentifier("dppstudio.repair.suggestion.\(index)")
         }
     }
 

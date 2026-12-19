@@ -51,6 +51,9 @@ struct DPPStudioSheet: View {
     @State private var showExecutionHistory = false
     @State private var showSelectorHealth = false
     @State private var validationReport = DPPStudioValidationCore.Report()
+    // v0.9.43 F-14：只读校验建议 + 内存草稿安全补丁（不保存/不安装）
+    @State private var repairSuggestions: [DPPStudioRepairCore.Suggestion] = []
+    @State private var repairMessage: String?
     @State private var previewResult: DPPStudioPreviewService.PreviewResult?
     @State private var previewBusy = false
     @State private var previewMessage: String?
@@ -218,9 +221,13 @@ struct DPPStudioSheet: View {
 
     @ViewBuilder
     private var validationBlock: some View {
-        if !diagnostics.isEmpty || !actionPlans.isEmpty {
+        if !diagnostics.isEmpty || !actionPlans.isEmpty
+            || !repairSuggestions.isEmpty || repairMessage != nil {
             VStack(alignment: .leading, spacing: 6) {
-                DPPStudioDiagnosticsView(diagnostics: diagnostics, actionPlans: actionPlans)
+                DPPStudioDiagnosticsView(
+                    diagnostics: diagnostics, actionPlans: actionPlans,
+                    suggestions: repairSuggestions, repairMessage: repairMessage,
+                    onApplySuggestion: { applyRepair($0) })
                 if !actionPlans.isEmpty {
                     DPPStudioActionPlanSection(
                         plans: actionPlans, trialPlans: trialPlans,
@@ -712,6 +719,8 @@ struct DPPStudioSheet: View {
         executionReceipt = nil
         showExecutionSheet = false
         validationReport = DPPStudioValidationCore.Report()
+        repairSuggestions = []
+        repairMessage = nil
         previewResult = nil
         previewMessage = nil
         if let verifiedAt = adapter.verifiedAt {
@@ -761,6 +770,8 @@ struct DPPStudioSheet: View {
         executionReceipt = nil
         showExecutionSheet = false
         validationReport = DPPStudioValidationCore.Report()
+        repairSuggestions = []
+        repairMessage = nil
         previewResult = nil
         previewMessage = nil
         verifiedFingerprint = nil
@@ -783,6 +794,7 @@ struct DPPStudioSheet: View {
     }
 
     private func validateNow() {
+        repairMessage = nil
         let decoded = decodeProtocolSilently()
         let download = resolveDownloadRules()
         downloadErrors = download.errors
@@ -793,9 +805,37 @@ struct DPPStudioSheet: View {
         validationReport = report
         diagnostics = report.diagnostics
         actionPlans = report.actionPlans
+        let draft = DPPStudioRepairCore.DraftInput(
+            name: name, hosts: hostList, pathPrefixes: pathList)
+        repairSuggestions = DPPStudioRepairCore.suggestions(report: report, draft: draft)
         errors = report.diagnostics.filter { $0.severity == .error }.map(\.message)
         warnings = report.diagnostics.filter { $0.severity == .warning }.map(\.message)
         refreshTrialPlans()
+    }
+
+    /// 应用一条安全修复：只改 Studio 内存表单字段并重新校验，保持协议 JSON 不动，
+    /// 不触发保存/安装/页面动作。
+    private func applyRepair(_ suggestion: DPPStudioRepairCore.Suggestion) {
+        let draft = DPPStudioRepairCore.DraftInput(
+            name: name, hosts: hostList, pathPrefixes: pathList)
+        switch DPPStudioRepairCore.apply(
+            suggestionID: suggestion.id, draft: draft, report: validationReport) {
+        case .failure(let failure):
+            repairMessage = String(localized: "Could not apply safe fix: \(failure.rawValue)")
+        case .success(let patched):
+            switch suggestion.action {
+            case "trimName":
+                name = patched.name
+            case "normalizeHosts":
+                hosts = patched.hosts.joined(separator: ", ")
+            case "normalizePathPrefixes", "removeEmptyPathPrefixes":
+                pathPrefixes = patched.pathPrefixes.joined(separator: ", ")
+            default:
+                break
+            }
+            validateNow()
+            repairMessage = String(localized: "Safe fix applied")
+        }
     }
 
     /// 计算 Studio 动作计划（只读；供行内审批/可试跑提示与 Trial 按钮门禁）。

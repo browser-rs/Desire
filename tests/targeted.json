@@ -4119,6 +4119,18 @@
           "timeout": 300
         }
       ]
+    },
+    "resident-queue-source": {
+      "what": "待跑队列来源级暂停与按来源取消（v0.9.42 W-14）：source-paused 拒入队/其它来源可用/恢复、按来源取消 confirm 与 running/claim 跳过、64 上限、重启持久化、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-queue-source-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

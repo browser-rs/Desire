@@ -1094,3 +1094,7 @@
 - `DPPSelectorHealthDiffCore` 按 target path 对齐两份脱敏快照，状态严重度排序 visible<hidden<ambiguous<missing<invalid，输出 appeared/disappeared/regressed/improved/changed 及新增 missing/invalid/ambiguous/recovered/visibleDelta，最多 200 行 truncated；指纹变化单独标记；不记录页面值/rect/query/原文。
 - `DPPAdapterCheckupCore/Service` 导出 `adapter.json`（sourceURL/loginURL 去查询凭据）、validation 摘要、最多 10 条 health、可选 diff、`checkup.json/md` 与 manifest（≤4MB，schema 固定）；临时写+回读 verify 后 rename，不覆盖已有；verify 只读校验文件/哈希/计数/schema/forbidden 字段，不安装/执行/改 health/history。
 
+### 待跑队列来源级暂停/取消（W-14）
+
+- `ResidentQueueSourceControlCore.Gate` 优先级 disabled > 全局暂停 > 来源暂停 > 槽位 > start；来源暂停集合经 `AppPrefs.defaults` 键 `jobs.residentQueuePausedSources` 持久化（规范化、去重排序、≤64）。`ResidentQueueStore.enqueue` 对暂停来源先返回 `source-paused` 零写；`BackgroundAgentRunner` waiter 对暂停来源保留不启动且不阻塞其它来源/槽位，恢复时按队列顺序唤醒；`cancelPending(sourceKey:confirm:now:)` 复用 claim 取消判定，跳过 running/活跃 claim，支持 stale/corrupt claim 清理并一次 persist；不停止运行中任务。
+

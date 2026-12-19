@@ -15,6 +15,20 @@ final class ResidentQueueStore: ObservableObject {
         case queueFull = "queue-full"
         case duplicateQueued = "duplicate-queued"
         case sourceQueueLimit = "source-queue-limit"
+        case sourcePaused = "source-paused"
+    }
+
+    enum BulkCancelError: String, Error, Equatable {
+        case invalidInput = "invalid-input"
+        case confirmRequired = "confirm-required"
+    }
+
+    struct BulkCancelResult: Equatable, Sendable {
+        var sourceKey: String
+        var removed: Int
+        var skippedRunning: Int
+        var skippedActive: Int
+        var remainingForSource: Int
     }
 
     enum CancelError: String, Error, Equatable {
@@ -84,15 +98,44 @@ final class ResidentQueueStore: ObservableObject {
 
     private static let key = "jobs.residentQueue"
     private static let pausedKey = "jobs.residentQueuePaused"
+    private static let pausedSourcesKey = "jobs.residentQueuePausedSources"
     static let cap = 50
 
     @Published private(set) var entries: [Entry] = []
     /// 待跑队列暂停（v0.9.38 W-10）：只阻止尚未开始的条目出队，不取消/不停止运行中。
     @Published private(set) var isPaused: Bool = false
+    /// 来源级暂停（v0.9.42 W-14）：新入队拒绝 source-paused，已排队等待者不启动。
+    @Published private(set) var pausedSources: Set<String> = []
 
     private init() {
         isPaused = AppPrefs.defaults.bool(forKey: Self.pausedKey)
+        pausedSources = Set(ResidentQueueSourceControlCore.validatedPauseSet(
+            AppPrefs.defaults.stringArray(forKey: Self.pausedSourcesKey) ?? []))
         load()
+    }
+
+    func isSourcePaused(_ sourceKey: String?) -> Bool {
+        ResidentQueueSourceControlCore.isPaused(sourceKey, in: pausedSources)
+    }
+
+    func setSourcePaused(_ rawKey: String, paused: Bool) -> Result<Void, ResidentQueueSourceControlCore.SourceError> {
+        guard let source = ResidentQueueSourceControlCore.normalized(rawKey), !source.isEmpty else {
+            return .failure(.invalidInput)
+        }
+        if paused {
+            if !pausedSources.contains(source) && pausedSources.count >= ResidentQueueSourceControlCore.maxPausedSources {
+                return .failure(.tooManyPausedSources)
+            }
+            pausedSources.insert(source)
+        } else {
+            pausedSources.remove(source)
+        }
+        AppPrefs.defaults.set(pausedSources.sorted(), forKey: Self.pausedSourcesKey)
+        if !paused {
+            BackgroundAgentRunner.shared.wakeQueueWaiters()
+            ResidentJobCoordinator.shared.queuePauseChanged()
+        }
+        return .success(())
     }
 
     /// 设置暂停并持久化到本机偏好；恢复时唤醒等待者并触发协调器续跑。
@@ -113,6 +156,9 @@ final class ResidentQueueStore: ObservableObject {
         let current = entries.map {
             ResidentQueueDedupeCore.EntryKey(id: $0.id, sourceKey: $0.sourceKey,
                                              dedupeKey: $0.dedupeKey)
+        }
+        if let source, pausedSources.contains(source) {
+            return .failure(.sourcePaused)
         }
         switch ResidentQueueDedupeCore.decide(
             current: current, cap: Self.cap,
@@ -222,6 +268,61 @@ final class ResidentQueueStore: ObservableObject {
             BackgroundAgentRunner.shared.wakeQueueWaiters()
         }
         return (removed, skippedRunning, skippedActive)
+    }
+
+    /// 按来源取消剩余可取消项（v0.9.42 W-14）：不改 running/活跃异主 claim，
+    /// stale/corrupt claim 与 clearCancellable 同规则；返回计数与剩余同源数。
+    func cancelPending(sourceKey rawKey: String, confirm: Bool,
+                       now: Date = Date()) -> Result<BulkCancelResult, BulkCancelError> {
+        guard confirm else { return .failure(.confirmRequired) }
+        guard let source = ResidentQueueSourceControlCore.normalized(rawKey), !source.isEmpty else {
+            return .failure(.invalidInput)
+        }
+        let boot = ResidentJobStore.shared.bootID
+        var keep: [Entry] = []
+        var removed = 0
+        var skippedRunning = 0
+        var skippedActive = 0
+        for entry in entries {
+            guard entry.sourceKey == source else {
+                keep.append(entry)
+                continue
+            }
+            let claim = self.claim(for: entry.id)
+            let corrupt = claim == nil && hasClaimFile(entry.id)
+            if corrupt {
+                let url = claimURL(entry.id)
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                let modified = (attrs?[.modificationDate] as? Date) ?? Date()
+                if now.timeIntervalSince(modified) > ResidentQueueTakeoverCore.defaultTimeout {
+                    removed += 1
+                    removeClaimFile(entry.id)
+                    continue
+                }
+                skippedActive += 1
+                keep.append(entry)
+                continue
+            }
+            let decision = ResidentQueueControlCore.cancelDecision(
+                claim: claim, now: now, bootID: boot)
+            switch decision {
+            case .allowed:
+                removed += 1
+                removeClaimFile(entry.id)
+            case .denied(let code):
+                if code == "entry-running" { skippedRunning += 1 } else { skippedActive += 1 }
+                keep.append(entry)
+            }
+        }
+        if removed > 0 {
+            entries = keep
+            persist()
+            BackgroundAgentRunner.shared.wakeQueueWaiters()
+        }
+        let remaining = entries.filter { $0.sourceKey == source }.count
+        return .success(BulkCancelResult(
+            sourceKey: source, removed: removed, skippedRunning: skippedRunning,
+            skippedActive: skippedActive, remainingForSource: remaining))
     }
 
     /// DEBUG/测试清理：强制清空队列与 claim 文件（不经用户取消路径）。
@@ -427,7 +528,10 @@ final class ResidentQueueStore: ObservableObject {
                 "stale": stale,
                 "cancellable": current == nil || (stale && current?.state != .running),
             ]
-            if let source = entry.sourceKey { row["sourceKey"] = source }
+            if let source = entry.sourceKey {
+                row["sourceKey"] = source
+                row["sourcePaused"] = pausedSources.contains(source)
+            }
             if let dedupe = entry.dedupeKey { row["dedupeKey"] = dedupe }
             if let current {
                 row["ownerPID"] = current.ownerPID

@@ -204359,6 +204359,23 @@
         }
       }
     },
+    "%lld paused source(s)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停 %lld 个来源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停 %lld 個來源"
+          }
+        }
+      }
+    },
     "%lld saved health snapshot(s) · read-only": {
       "extractionState": "manual",
       "localizations": {
@@ -204508,6 +204525,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "審計包已驗證"
+          }
+        }
+      }
+    },
+    "Cancel Pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消待运行项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消待運行項"
+          }
+        }
+      }
+    },
+    "Cancel pending runs from this source?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消此来源的待运行任务？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消此來源的待運行任務？"
           }
         }
       }
@@ -204801,6 +204852,23 @@
         }
       }
     },
+    "Jobs · Waiting Queue · Sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务 · 等待队列 · 来源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務 · 等待隊列 · 來源"
+          }
+        }
+      }
+    },
     "Model Service Health": {
       "extractionState": "manual",
       "localizations": {
@@ -204954,6 +205022,23 @@
         }
       }
     },
+    "Pausing a source blocks new enqueues and waits for that source without stopping running jobs or other sources.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停来源会阻止新入队并挂起该来源的等待项，但不会停止运行中的任务或其他来源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停來源會阻止新入隊並掛起該來源的等待項，但不會停止運行中的任務或其他來源。"
+          }
+        }
+      }
+    },
     "Publication Audit": {
       "extractionState": "manual",
       "localizations": {
@@ -205001,6 +205086,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已移除 %lld 個已儲存版本。"
+          }
+        }
+      }
+    },
+    "Removed %lld; kept %lld running and %lld claimed for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 个；保留 %lld 个运行中和 %lld 个已认领（%@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %lld 個；保留 %lld 個運行中和 %lld 個已認領（%@）"
           }
         }
       }
@@ -205069,6 +205171,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已恢復版本，共 %lld 條規則。"
+          }
+        }
+      }
+    },
+    "Running and claimed entries stay active; only queued entries from this source are removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中和已认领的条目保持活动；仅移除此来源的排队条目。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運行中和已認領的條目保持活動；僅移除此來源的排隊條目。"
           }
         }
       }

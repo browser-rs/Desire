@@ -154,6 +154,25 @@ struct JobsPanel: View {
                         case .failure(let error):
                             queueNote = error.rawValue
                         }
+                    },
+                    pausedSources: queueStore.pausedSources,
+                    onToggleSourcePause: { source, paused in
+                        switch queueStore.setSourcePaused(source, paused: paused) {
+                        case .success:
+                            queueNote = nil
+                        case .failure(let error):
+                            queueNote = error.rawValue
+                        }
+                    },
+                    onCancelSource: { source in
+                        switch queueStore.cancelPending(sourceKey: source, confirm: true) {
+                        case .success(let result):
+                            queueNote = String(format: String(localized: "Removed %lld; kept %lld running and %lld claimed for %@"),
+                                               Int64(result.removed), Int64(result.skippedRunning),
+                                               Int64(result.skippedActive), result.sourceKey)
+                        case .failure(let error):
+                            queueNote = error.rawValue
+                        }
                     })
                 if let queueNote {
                     Text(queueNote)

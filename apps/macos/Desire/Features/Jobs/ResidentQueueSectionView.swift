@@ -9,6 +9,14 @@ struct ResidentQueueRowsView: View {
     var onClear: (() -> Void)? = nil
     var onTogglePause: ((Bool) -> Void)? = nil
     var onReorder: ((UUID, ResidentQueueOrderCore.MoveDirection) -> Void)? = nil
+    var pausedSources: Set<String> = []
+    var onToggleSourcePause: ((String, Bool) -> Void)? = nil
+    var onCancelSource: ((String) -> Void)? = nil
+    @State private var pendingCancelSource: String?
+
+    private var sources: [String] {
+        Array(Set(rows.compactMap { $0["sourceKey"] as? String }.filter { !$0.isEmpty })).sorted()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -31,6 +39,12 @@ struct ResidentQueueRowsView: View {
                         .background(Capsule().fill(Color.orange.opacity(0.15)))
                         .accessibilityIdentifier("jobs.queue.pausedBadge")
                 }
+                if !pausedSources.isEmpty {
+                    Text(String(format: String(localized: "%lld paused source(s)"), Int64(pausedSources.count)))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("jobs.queue.pausedSources")
+                }
                 Spacer()
                 if let onTogglePause {
                     Button(paused ? String(localized: "Resume Queue") : String(localized: "Pause Queue")) {
@@ -47,6 +61,44 @@ struct ResidentQueueRowsView: View {
                         .accessibilityIdentifier("jobs.queue.clear")
                 }
             }
+            if !sources.isEmpty, onToggleSourcePause != nil || onCancelSource != nil {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(sources, id: \.self) { source in
+                        let rowPaused = (rows.first(where: { ($0["sourceKey"] as? String) == source })?["sourcePaused"] as? Bool) == true
+                        let sourcePaused = pausedSources.contains(source) || rowPaused
+                        HStack(spacing: 5) {
+                            Image(systemName: sourcePaused ? "pause.circle.fill" : "arrow.triangle.branch")
+                                .font(.system(size: 9))
+                                .foregroundStyle(sourcePaused ? Color.orange : Color.secondary)
+                            Text(source)
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            if sourcePaused {
+                                Text(String(localized: "paused"))
+                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .foregroundStyle(.orange)
+                            }
+                            Spacer(minLength: 4)
+                            if let onToggleSourcePause {
+                                Button(sourcePaused ? String(localized: "Resume") : String(localized: "Pause")) {
+                                    onToggleSourcePause(source, !sourcePaused)
+                                }
+                                .buttonStyle(.bordered).controlSize(.mini)
+                                .accessibilityIdentifier("jobs.queue.source.pause.\(source)")
+                            }
+                            if onCancelSource != nil {
+                                Button(String(localized: "Cancel Pending")) {
+                                    pendingCancelSource = source
+                                }
+                                .buttonStyle(.bordered).controlSize(.mini)
+                                .accessibilityIdentifier("jobs.queue.source.cancel.\(source)")
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 3)
+            }
             ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { _, row in
                 rowView(row)
                     .accessibilityIdentifier("jobs.queue.row.\(row["id"] as? String ?? "")")
@@ -62,6 +114,19 @@ struct ResidentQueueRowsView: View {
         .background(RoundedRectangle(cornerRadius: 8)
             .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
         .accessibilityIdentifier("jobs.queue.section")
+        .confirmationDialog(
+            String(localized: "Cancel pending runs from this source?"),
+            isPresented: Binding(get: { pendingCancelSource != nil },
+                                 set: { if !$0 { pendingCancelSource = nil } })
+        ) {
+            Button(String(localized: "Cancel Pending"), role: .destructive) {
+                if let source = pendingCancelSource { onCancelSource?(source) }
+                pendingCancelSource = nil
+            }
+            Button(String(localized: "Keep"), role: .cancel) { pendingCancelSource = nil }
+        } message: {
+            Text(String(localized: "Running and claimed entries stay active; only queued entries from this source are removed."))
+        }
     }
 
     @ViewBuilder
@@ -244,5 +309,44 @@ struct ResidentQueueDedupeFixtureView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityIdentifier("jobs.queue.dedupe.fixture")
+    }
+}
+
+/// 离屏快照夹具（`residentqueuesource`）：来源暂停/恢复与按来源取消。
+struct ResidentQueueSourceFixtureView: View {
+    private let rows: [[String: Any]] = [
+        ["id": "dddddddd-dddd-4ddd-8ddd-ddddddddddd1", "position": 1,
+         "title": "Background: weekly report", "taskName": "weekly",
+         "origin": "scheduled", "priority": 0, "state": "queued",
+         "stale": false, "cancellable": true,
+         "sourceKey": "scheduled:weekly", "sourcePaused": true, "dedupeKey": "rq-1a2b"],
+        ["id": "dddddddd-dddd-4ddd-8ddd-ddddddddddd2", "position": 2,
+         "title": "Background: other job", "taskName": "other",
+         "origin": "background", "priority": 1, "state": "queued",
+         "stale": false, "cancellable": true,
+         "sourceKey": "background:other", "sourcePaused": false, "dedupeKey": "rq-3c4d"],
+        ["id": "dddddddd-dddd-4ddd-8ddd-ddddddddddd3", "position": 3,
+         "title": "Background: weekly running", "taskName": "weekly",
+         "origin": "scheduled", "priority": 2, "state": "running",
+         "stale": false, "cancellable": false,
+         "sourceKey": "scheduled:weekly", "sourcePaused": true],
+    ]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "Jobs · Waiting Queue · Sources"))
+                .font(.system(size: 13, weight: .semibold))
+            ResidentQueueRowsView(
+                rows: rows, cap: 50, paused: false,
+                pausedSources: ["scheduled:weekly"],
+                onToggleSourcePause: { _, _ in },
+                onCancelSource: { _ in })
+            Text(String(localized: "Pausing a source blocks new enqueues and waits for that source without stopping running jobs or other sources."))
+                .font(.system(size: 9.5)).foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityIdentifier("jobs.queue.source.fixture")
     }
 }

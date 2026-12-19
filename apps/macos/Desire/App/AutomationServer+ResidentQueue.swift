@@ -12,6 +12,7 @@ extension AutomationServer {
         return ["ok": true, "count": store.entries.count,
                 "cap": ResidentQueueControlCore.cap,
                 "paused": store.isPaused,
+                "pausedSources": store.pausedSources.sorted(),
                 "perSourceCap": ResidentQueueDedupeCore.perSourcePendingCap,
                 "sourceCounts": ResidentQueueDedupeCore.countsBySource(keys),
                 "items": store.statusRows()]
@@ -125,4 +126,38 @@ extension AutomationServer {
             return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
         }
     }
+    static func residentQueueSourcePause(_ body: [String: Any]) -> [String: Any] {
+        guard let source = string(body, "sourceKey"), !source.isEmpty,
+              let paused = body["paused"] as? Bool else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        switch ResidentQueueStore.shared.setSourcePaused(source, paused: paused) {
+        case .failure(let error):
+            return ["ok": false, "code": error.rawValue, "error": "Error: \(error.rawValue)"]
+        case .success:
+            let normalized = ResidentQueueSourceControlCore.normalized(source) ?? source
+            return ["ok": true, "sourceKey": normalized, "paused": paused,
+                    "pausedSources": ResidentQueueStore.shared.pausedSources.sorted()]
+        }
+    }
+
+    static func residentQueueSourceCancel(_ body: [String: Any]) -> [String: Any] {
+        guard let source = string(body, "sourceKey"), !source.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        guard (body["confirm"] as? Bool) == true else {
+            return ["ok": false, "code": "confirm-required", "error": "Error: confirm-required"]
+        }
+        switch ResidentQueueStore.shared.cancelPending(sourceKey: source, confirm: true) {
+        case .failure(let error):
+            return ["ok": false, "code": error.rawValue, "error": "Error: \(error.rawValue)"]
+        case .success(let result):
+            return ["ok": true, "sourceKey": result.sourceKey, "removed": result.removed,
+                    "skippedRunning": result.skippedRunning,
+                    "skippedActive": result.skippedActive,
+                    "remainingForSource": result.remainingForSource,
+                    "queue": ResidentQueueStore.shared.statusRows()]
+        }
+    }
+
 }

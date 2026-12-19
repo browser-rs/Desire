@@ -42417,6 +42417,36 @@ func testDPPSelectorHealthDiffAndCheckupCore() {
 }
 testDPPSelectorHealthDiffAndCheckupCore()
 
+// ---------- 待跑队列来源级暂停/取消（v0.9.42 W-14） ----------
+
+func testResidentQueueSourceControlCore() {
+    let gateStart = ResidentQueueSourceControlCore.Gate(
+        isPaused: false, isSourcePaused: false, isEnabled: true,
+        runningCount: 0, maxConcurrent: 4)
+    eq("W-14 gate: start", ResidentQueueSourceControlCore.decision(gateStart), .start)
+    var g = gateStart; g.runningCount = 4
+    eq("W-14 gate: waitSlots", ResidentQueueSourceControlCore.decision(g), .waitSlots)
+    g.isSourcePaused = true
+    eq("W-14 gate: sourcePaused beats slots", ResidentQueueSourceControlCore.decision(g), .waitSourcePaused)
+    g.isPaused = true
+    eq("W-14 gate: global pause beats sourcePaused", ResidentQueueSourceControlCore.decision(g), .waitPaused)
+    g.isEnabled = false
+    eq("W-14 gate: disabled highest", ResidentQueueSourceControlCore.decision(g), .disabled)
+    let pauseRaw = ["  scheduled:weekly  ", "scheduled:weekly", "source-a", "  ", ""]
+    let pauseSet = ResidentQueueSourceControlCore.validatedPauseSet(pauseRaw)
+    check("W-14: pause set normalizes/dedupes/sorts",
+          pauseSet == ["scheduled:weekly", "source-a"])
+    let many = (0..<80).map { "source:\($0)" }
+    let capped = ResidentQueueSourceControlCore.validatedPauseSet(many)
+    eq("W-14: pause set capped at 64", capped.count, 64)
+    check("W-14: isPaused normalizes", ResidentQueueSourceControlCore.isPaused(
+        " scheduled:weekly ", in: Set(pauseSet)) && !ResidentQueueSourceControlCore.isPaused(
+            "other", in: Set(pauseSet)))
+    eq("W-14: normalized rejects control chars",
+       ResidentQueueSourceControlCore.normalized("bad\nkey"), nil)
+}
+testResidentQueueSourceControlCore()
+
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

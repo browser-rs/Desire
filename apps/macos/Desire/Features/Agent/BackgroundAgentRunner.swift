@@ -88,8 +88,12 @@ final class BackgroundAgentRunner: ObservableObject {
                !ResidentQueueStore.shared.entries.contains(where: { $0.id == queueID }) {
                 return false
             }
-            let decision = ResidentQueueControlCore.startDecision(.init(
+            let sourceKey = queueID.flatMap { id in
+                ResidentQueueStore.shared.entries.first(where: { $0.id == id })?.sourceKey
+            }
+            let decision = ResidentQueueSourceControlCore.decision(.init(
                 isPaused: ResidentQueueStore.shared.isPaused,
+                isSourcePaused: ResidentQueueStore.shared.isSourcePaused(sourceKey),
                 isEnabled: isEnabled,
                 runningCount: runs.count,
                 maxConcurrent: maxConcurrent))
@@ -98,7 +102,7 @@ final class BackgroundAgentRunner: ObservableObject {
                 return true
             case .disabled:
                 return false
-            case .waitPaused, .waitSlots:
+            case .waitPaused, .waitSourcePaused, .waitSlots:
                 let allowed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
                     waiters.append(QueueWaiter(id: UUID(), queueID: queueID,
                                                continuation: continuation))
@@ -114,7 +118,9 @@ final class BackgroundAgentRunner: ObservableObject {
         let paused = ResidentQueueStore.shared.isPaused
         let enabled = isEnabled
         let capacity = max(1, maxConcurrent)
-        let queueEntries = ResidentQueueStore.shared.entries.map {
+        let snapshotEntries = ResidentQueueStore.shared.entries
+        let entryByID = Dictionary(uniqueKeysWithValues: snapshotEntries.map { ($0.id, $0) })
+        let queueEntries = snapshotEntries.map {
             ResidentQueueOrderCore.Item(id: $0.id, priority: $0.priority,
                                        enqueuedAt: $0.enqueuedAt)
         }
@@ -130,13 +136,20 @@ final class BackgroundAgentRunner: ObservableObject {
         var resumeStartCount = 0
         for key in sortedKeys {
             guard let waiter = waiterByID[key.id] else { continue }
-            if let queueID = waiter.queueID,
-               !ResidentQueueStore.shared.entries.contains(where: { $0.id == queueID }) {
-                resume.append((waiter.continuation, false))
-                continue
+            let sourceKey: String?
+            if let queueID = waiter.queueID {
+                guard let entry = entryByID[queueID] else {
+                    resume.append((waiter.continuation, false))
+                    continue
+                }
+                sourceKey = entry.sourceKey
+            } else {
+                sourceKey = nil
             }
-            let decision = ResidentQueueControlCore.startDecision(.init(
-                isPaused: paused, isEnabled: enabled,
+            let decision = ResidentQueueSourceControlCore.decision(.init(
+                isPaused: paused,
+                isSourcePaused: ResidentQueueStore.shared.isSourcePaused(sourceKey),
+                isEnabled: enabled,
                 runningCount: runs.count + resumeStartCount,
                 maxConcurrent: capacity))
             switch decision {
@@ -145,7 +158,7 @@ final class BackgroundAgentRunner: ObservableObject {
                 resume.append((waiter.continuation, true))
             case .disabled:
                 resume.append((waiter.continuation, false))
-            case .waitPaused, .waitSlots:
+            case .waitPaused, .waitSourcePaused, .waitSlots:
                 remaining.append(waiter)
             }
         }

@@ -773,6 +773,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ModelProfileHealthCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPSelectorHealthDiffCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterCheckupCore.swift
+  apps/macos/Desire/Features/Jobs/ResidentQueueSourceControlCore.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

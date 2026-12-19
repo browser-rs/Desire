@@ -78,7 +78,7 @@ struct VideoBatchSummaryView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             HStack(spacing: 8) {
-                if canRetry, mode != .concat, summary.failed > 0, let onRetry {
+                if canRetry, mode != .concat, summary.failed > 0, onRetry != nil {
                     Button(String(format: String(localized: "Retry Failed (%lld)"),
                                   summary.failed)) {
                         confirmRetry = true

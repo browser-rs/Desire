@@ -47,7 +47,7 @@ struct PromotionBusinessPackFixtureView: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Import Operations Data"))
+                    Text(String(localized: "Import Operations Data…"))
                         .font(.headline)
                     Text(String(localized: "Only adds new records; existing records are never overwritten or deleted."))
                         .font(.caption)

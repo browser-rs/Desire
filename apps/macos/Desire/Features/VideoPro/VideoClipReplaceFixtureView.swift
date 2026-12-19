@@ -64,7 +64,7 @@ struct VideoClipReplaceFixtureView: View {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Replace Media"))
+                    Text(String(localized: "Replace Media…"))
                         .font(.headline)
                     Text(String(localized: "Keep the clip's timing and edits; only the source media changes."))
                         .font(.caption)

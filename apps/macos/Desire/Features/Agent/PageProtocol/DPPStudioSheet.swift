@@ -1341,7 +1341,7 @@ struct DPPStudioSheet: View {
             draftDirty = false
             draftSaveError = nil
             resumeDraftCandidate = nil
-            draftSummaryText = draftSummary(for: saved)
+            draftSummaryText = draftSummary(for: snapshot)
         } catch let error as DPPStudioDraftService.ServiceError {
             draftSaveError = error.code
         } catch {

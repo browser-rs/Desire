@@ -101,8 +101,8 @@ struct PromotionBusinessPackSheet: View {
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 1) {
                 Text(mode == .export
-                     ? String(localized: "Export Operations Data")
-                     : String(localized: "Import Operations Data"))
+                     ? String(localized: "Export Operations Data…")
+                     : String(localized: "Import Operations Data…"))
                     .font(.headline)
                 Text(mode == .export
                      ? String(localized: "Includes goals, posts, accounts, lessons, interactions, campaigns, mention sources, experiments, and competitor sources.")

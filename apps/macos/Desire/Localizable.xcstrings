@@ -216265,23 +216265,6 @@
         }
       }
     },
-    "Export Operations Data": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出运营数据"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯出營運資料"
-          }
-        }
-      }
-    },
     "Export Operations Data…": {
       "extractionState": "manual",
       "localizations": {
@@ -216329,23 +216312,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "我了解此操作僅新增缺少的記錄，絕不會覆寫或刪除既有記錄。"
-          }
-        }
-      }
-    },
-    "Import Operations Data": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入运营数据"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯入營運資料"
           }
         }
       }
@@ -216992,23 +216958,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保留："
-          }
-        }
-      }
-    },
-    "Replace Media": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "替换媒体"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "替換媒體"
           }
         }
       }

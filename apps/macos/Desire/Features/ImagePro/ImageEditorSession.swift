@@ -345,16 +345,16 @@ final class ImageEditorSession: ObservableObject {
                         adoptStructuredDraft(draft, from: url, originalImage: image,
                                              downsampledFrom: nil)
                     case .legacy(let draftImage, _):
-                        adopt(image: draftImage, from: url,
+                        adopt(draftImage, from: url,
                               draftNotice: .legacyFallback, downsampledFrom: nil)
                     case .none(let code):
-                        adopt(image: image, from: url, draftNotice: nil,
+                        adopt(image, from: url, draftNotice: nil,
                               downsampledFrom: nil)
                         if let code { lastDraftNoticeCode = code }
                     }
                 case .image(let image, let downsampledFrom):
                     if let image {
-                        adopt(image: image, from: url, draftNotice: nil,
+                        adopt(image, from: url, draftNotice: nil,
                               downsampledFrom: downsampledFrom)
                     }
                 }
@@ -366,14 +366,14 @@ final class ImageEditorSession: ObservableObject {
             adoptStructuredDraft(draft, from: url, originalImage: nil,
                                  downsampledFrom: nil)
         case .legacy(let draftImage, _):
-            adopt(image: draftImage, from: url, draftNotice: .legacyFallback,
+            adopt(draftImage, from: url, draftNotice: .legacyFallback,
                   downsampledFrom: nil)
         case .none(let code):
             guard let image = ImageTransforms.load(from: url) else {
                 flash(String(localized: "Could not load this image."))
                 return false
             }
-            adopt(image: image, from: url, draftNotice: nil, downsampledFrom: nil)
+            adopt(image, from: url, draftNotice: nil, downsampledFrom: nil)
             if let code { lastDraftNoticeCode = code }
         }
         return true
@@ -482,7 +482,7 @@ final class ImageEditorSession: ObservableObject {
     deinit {
         // 生命周期观测（2026-11-07 会话路由排障）：标签关闭后会话必须能释放，
         // 否则弱注册表里留下"可被 AI 寻址的幽灵编辑器"。
-        let path = fileURL?.path ?? projectURL?.path ?? "untitled-\(id.uuidString)"
+        let path = fileURL?.path ?? "untitled-\(id.uuidString)"
         Logger(subsystem: "me.siwi.Desire", category: "app").info(
             "imagepro session deinit \(path, privacy: .public)")
     }

@@ -174,7 +174,7 @@ nonisolated enum MemoryImportPlanCore {
         var pinned: Bool
     }
 
-    struct ImportContext: Equatable {
+    struct ImportContext {
         var profileID: UUID?
         var existing: [MemoryFact]
         var fingerprint: String

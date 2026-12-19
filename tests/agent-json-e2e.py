@@ -146,7 +146,7 @@ def main() -> int:
         ok("导出成功", exported.get("ok") is True and exported.get("json"), exported.keys())
         doc = json.loads(exported.get("json") or "{}")
         new_ids = [m.get("id") for m in (doc.get("messages") or [])]
-        ok("导出格式与标题", doc.get("format") == "desire-conversation/1"
+        ok("导出格式与标题", doc.get("format") == "desire-conversation/2"
            and doc.get("title") == "JSON import fixture"
            and doc.get("model") == "fake-json", {k: doc.get(k) for k in ("format", "title", "model")})
         ok("导出 5 条消息", len(new_ids) == 5, new_ids)
@@ -185,6 +185,133 @@ def main() -> int:
            == [m.get("content") or "" for m in msgs],
            [m.get("content") for m in second_msgs])
 
+        # v2：live + archivedMessages + compactedUsage 分离导入/导出，跨 live/archive 重映射。
+        v2_old = {name: str(uuid.uuid4()) for name in
+                  ("live_user", "live_asst", "arc_user", "arc_asst", "arc_tool")}
+        created = 710_000_000
+        v2_payload = {
+            "format": "desire-conversation/2",
+            "exportedAt": 710_000_010,
+            "title": "JSON v2 archive fixture",
+            "model": "fake-v2",
+            "messages": [
+                {"id": v2_old["live_user"], "role": "user", "content": "v2 live question",
+                 "createdAt": created,
+                 "quoted": {"messageID": v2_old["arc_asst"], "role": "assistant",
+                            "excerpt": "archived answer", "createdAt": created + 1}},
+                {"id": v2_old["live_asst"], "role": "assistant", "content": "v2 live answer",
+                 "createdAt": created + 2, "model": "fake-v2",
+                 "promptTokens": 10, "completionTokens": 2},
+            ],
+            "archivedMessages": [
+                {"id": v2_old["arc_user"], "role": "user", "content": "v2 ARCHIVED-OLD question",
+                 "createdAt": created + 3},
+                {"id": v2_old["arc_asst"], "role": "assistant", "content": "archived answer",
+                 "createdAt": created + 4, "model": "fake-arch",
+                 "promptTokens": 300, "completionTokens": 40,
+                 "toolCalls": [{"id": "call-arch-1", "type": "function",
+                                "function": {"name": "readFile",
+                                             "arguments": "{\"path\":\"arch.txt\"}"}}]},
+                {"id": v2_old["arc_tool"], "role": "tool", "content": "archived tool result",
+                 "toolCallId": "call-arch-1", "toolName": "readFile",
+                 "createdAt": created + 5},
+            ],
+            "compactedUsage": {
+                "version": 1,
+                "entries": [{"dayKey": "2026-12-18", "model": "fake-arch",
+                             "promptTokens": 4000, "completionTokens": 400,
+                             "cachedPromptTokens": 0, "calls": 2}],
+                "turnsByDay": {"2026-12-18": 1},
+                "bypassTokens": 0,
+            },
+        }
+        call("POST", "/agent/new")
+        v2_before = conversations_count()
+        imp2 = call("POST", "/agent/conversations/import",
+                    {"json": json.dumps(v2_payload, ensure_ascii=False)})
+        v2_new_id = imp2.get("id") or ""
+        if v2_new_id:
+            created_ids.append(v2_new_id)
+        ok("v2 导入返回新会话", imp2.get("ok") is True and bool(v2_new_id)
+           and conversations_count() == v2_before + 1, imp2)
+        live2 = call("GET", "/agent/messages").get("messages") or []
+        ok("v2 live 只显示 live 消息",
+           [m.get("content") for m in live2] == ["v2 live question", "v2 live answer"],
+           [m.get("content") for m in live2])
+        ctx2 = call("GET", "/agent/context")
+        ok("v2 导入恢复归档与压缩账本",
+           (ctx2.get("archive") or {}).get("count") == 3
+           and ctx2.get("compactedUsageEntries") == 1, ctx2)
+        arc2 = call("GET", "/agent/archive")
+        arc_msgs2 = arc2.get("messages") or []
+        arc_previews = [m.get("preview") or "" for m in arc_msgs2]
+        ok("v2 归档内容独立保存且按时间线",
+           arc2.get("ok") is True and arc2.get("count") == 3
+           and any("v2 ARCHIVED-OLD question" in p for p in arc_previews)
+           and any("archived answer" in p for p in arc_previews)
+           and any("archived tool result" in p for p in arc_previews),
+           arc_previews)
+        arc_asst2 = next((m for m in arc_msgs2 if "archived answer" in (m.get("preview") or "")), {})
+        arc_tool2 = next((m for m in arc_msgs2 if m.get("role") == "tool"), {})
+        quote2 = (live2[0].get("quoted") or {}) if live2 else {}
+        quote_target2 = quote2.get("messageID") or quote2.get("messageId")
+        ok("v2 跨 live/archive 引用与工具调用重映射",
+           bool(arc_asst2.get("id")) and quote_target2 == arc_asst2.get("id")
+           and arc_tool2.get("toolName") == "readFile"
+           and arc_asst2.get("toolCalls") == ["readFile"]
+           and arc_asst2.get("id") not in v2_old.values(),
+           (quote2, arc_asst2.get("id"), arc_tool2))
+        exported2 = call("GET", f"/agent/conversations/json?id={v2_new_id}")
+        doc2 = json.loads(exported2.get("json") or "{}")
+        doc2_live = doc2.get("messages") or []
+        doc2_arch = doc2.get("archivedMessages") or []
+        doc2_ids = [m.get("id") for m in doc2_live + doc2_arch]
+        usage2 = (doc2.get("compactedUsage") or {}).get("entries") or []
+        ok("v2 导出 format/归档/压缩账本",
+           doc2.get("format") == "desire-conversation/2"
+           and len(doc2_live) == 2 and len(doc2_arch) == 3
+           and len(usage2) == 1 and usage2[0].get("promptTokens") == 4000
+           and usage2[0].get("completionTokens") == 400
+           and usage2[0].get("calls") == 2, doc2.keys())
+        ok("v2 导出全部 id 换新且不重复",
+           bool(doc2_ids) and len(set(doc2_ids)) == len(doc2_ids)
+           and set(doc2_ids).isdisjoint(set(v2_old.values())), doc2_ids)
+        doc2_live_user = next((m for m in doc2_live if m.get("role") == "user"), {})
+        doc2_arch_asst = next((m for m in doc2_arch if m.get("content") == "archived answer"), {})
+        doc2_arch_tool = next((m for m in doc2_arch if m.get("role") == "tool"), {})
+        ok("v2 导出保持跨归档引用/工具配对",
+           (doc2_live_user.get("quoted") or {}).get("messageID") == doc2_arch_asst.get("id")
+           and ((doc2_arch_asst.get("toolCalls") or [{}])[0] or {}).get("id")
+               == doc2_arch_tool.get("toolCallId"))
+        again2 = call("POST", "/agent/conversations/import", {"json": exported2.get("json")})
+        v2_second_id = again2.get("id") or ""
+        if v2_second_id:
+            created_ids.append(v2_second_id)
+        ctx2b = call("GET", "/agent/context")
+        ok("v2 导出再导入仍保留归档/账本",
+           again2.get("ok") is True and v2_second_id != v2_new_id
+           and (ctx2b.get("archive") or {}).get("count") == 3
+           and ctx2b.get("compactedUsageEntries") == 1, again2)
+
+        # v2 拒收面
+        v2_guard = conversations_count()
+        one_msg = {"id": str(uuid.uuid4()), "role": "user", "content": "x", "createdAt": 1}
+        empty_live = call("POST", "/agent/conversations/import", {"json": json.dumps({
+            "format": "desire-conversation/2", "title": "empty live", "exportedAt": 0,
+            "messages": [], "archivedMessages": [one_msg]})})
+        ok("v2 live 为空被拒", bool(empty_live.get("error")), empty_live)
+        many = call("POST", "/agent/conversations/import", {"json": json.dumps({
+            "format": "desire-conversation/2", "title": "over", "exportedAt": 0,
+            "messages": [one_msg],
+            "archivedMessages": [one_msg] * 5000})})
+        ok("v2 live+archive 超 5000 被拒", bool(many.get("error")), many)
+        bad_ledger = call("POST", "/agent/conversations/import", {"json": json.dumps({
+            "format": "desire-conversation/2", "title": "bad ledger", "exportedAt": 0,
+            "messages": [one_msg], "compactedUsage": "broken"})})
+        ok("v2 坏压缩账本被拒", bool(bad_ledger.get("error")), bad_ledger)
+        ok("v2 拒收不产生会话", conversations_count() == v2_guard,
+           f"{v2_guard} -> {conversations_count()}")
+
         # 拒收面：格式 / 空会话 / 坏 JSON——都不产生新会话。
         guard = conversations_count()
         bad_format = call("POST", "/agent/conversations/import", {
@@ -207,6 +334,14 @@ def main() -> int:
         except Exception:
             pass
         destroyed(created_ids)
+        storage = pathlib.Path((startup.get("dataDir") or "")) / "storage"
+        if created_ids and storage.is_dir():
+            for cid in created_ids:
+                for suffix in (".json", ".json.bak", ".archive.json", ".archive.json.bak"):
+                    try:
+                        (storage / f"conversation-{cid}{suffix}").unlink()
+                    except FileNotFoundError:
+                        pass
 
     failed = [label for label, good in checks if not good]
     print(f"\n会话 JSON 导出/导入 E2E：{len(checks) - len(failed)}/{len(checks)} 通过")

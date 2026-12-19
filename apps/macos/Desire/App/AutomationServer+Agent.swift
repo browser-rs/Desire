@@ -531,23 +531,25 @@ extension AutomationServer {
         let model: String?
         let profileID: UUID?
         let messages: [AgentMessage]
+        let archivedMessages: [AgentMessage]
+        let compactedUsage: UsageLedger?
         let variants: [String: [AnswerVariant]]?
         if let id, let uuid = UUID(uuidString: id) {
             guard let conv = store.conversation(for: uuid) else {
                 return ["error": "no such conversation"]
             }
-            let archived = store.archivedMessages(for: uuid)
-            let liveIDs = Set(conv.messages.map(\.id))
             title = conv.title
-            messages = archived.filter { !liveIDs.contains($0.id) } + conv.messages
+            messages = conv.messages
+            archivedMessages = store.archivedMessages(for: uuid)
+            compactedUsage = conv.compactedUsage
             model = conv.messages.last(where: { $0.role == .assistant })?.model
             profileID = conv.profileID
             variants = conv.answerVariants
         } else if let live = resolveSession(nil) {
-            let archived = live.archivedMessages() ?? []
-            let liveIDs = Set(live.messages.map(\.id))
             title = live.conversationTitle ?? String(localized: "Untitled")
-            messages = archived.filter { !liveIDs.contains($0.id) } + live.messages
+            messages = live.messages
+            archivedMessages = live.archivedMessages() ?? []
+            compactedUsage = live.compactedUsage
             model = live.messages.last(where: { $0.role == .assistant })?.model
             profileID = live.profileID
             variants = live.answerVariants
@@ -557,7 +559,8 @@ extension AutomationServer {
         do {
             let data = try AgentConversationCodec.export(
                 title: title, model: model, profileID: profileID,
-                messages: messages, answerVariants: variants)
+                messages: messages, archivedMessages: archivedMessages,
+                compactedUsage: compactedUsage, answerVariants: variants)
             return ["ok": true, "title": title, "bytes": data.count,
                     "conversation": id ?? "",
                     "json": String(data: data, encoding: .utf8) ?? ""]

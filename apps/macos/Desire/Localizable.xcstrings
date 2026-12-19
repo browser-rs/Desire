@@ -201771,6 +201771,29 @@
           }
         }
       }
+    },
+    "Could not write the conversation archive.": {
+      "comment": "Conversation JSON archive write failure (v0.9.41 A-12)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the conversation archive."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入会话归档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入工作階段封存。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

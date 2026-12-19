@@ -29328,6 +29328,117 @@ func testAgentConversationCodec() {
     } catch {
         check("会话 JSON：旧导出缺字段照解", false)
     }
+
+    // v2：live / archivedMessages / compactedUsage 分离与跨 live/archive 重映射。
+    do {
+        let liveAsst = AgentMessage(role: .assistant, content: "v2 live answer")
+        var liveQuote = AgentMessage(role: .user, content: "v2 quote archived")
+        let arcUser = AgentMessage(role: .user, content: "v2 archived question")
+        var arcAsst = AgentMessage(role: .assistant, content: "v2 archived answer")
+        arcAsst.toolCalls = [AgentToolCall(id: "call-v2-arch", type: "function",
+                                           function: AgentToolFunction(name: "readFile", arguments: "{}"))]
+        arcAsst.model = "fake-arch"
+        arcAsst.promptTokens = 300
+        arcAsst.completionTokens = 40
+        let arcTool = AgentMessage(role: .tool, content: "v2 archived tool",
+                                   toolCallId: "call-v2-arch", toolName: "readFile")
+        liveQuote.quoted = QuotedMessage(messageID: arcAsst.id, role: "assistant",
+                                         excerpt: "v2 archived answer")
+        var ledger = UsageLedger()
+        ledger.entries = [UsageLedgerEntry(dayKey: "2026-12-18", model: "fake-arch",
+                                           promptTokens: 400, completionTokens: 40,
+                                           cachedPromptTokens: 0, calls: 1)]
+        ledger.turnsByDay = ["2026-12-18": 1]
+        ledger.bypassTokens = 5
+
+        let data = try AgentConversationCodec.export(
+            title: "V2 Export", model: "fake-live", profileID: nil,
+            messages: [liveQuote, liveAsst],
+            archivedMessages: [arcUser, arcAsst, arcTool],
+            compactedUsage: ledger)
+        let raw = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        check("会话 JSON：导出 format v2 且 archived/compactedUsage 分离",
+              raw?["format"] as? String == "desire-conversation/2"
+                && (raw?["messages"] as? [[String: Any]])?.count == 2
+                && (raw?["archivedMessages"] as? [[String: Any]])?.count == 3
+                && raw?["compactedUsage"] != nil)
+        let envelope = try AgentConversationCodec.decode(data)
+        check("会话 JSON：v2 解码保留 live/archive/ledger",
+              envelope.messages.count == 2 && envelope.archivedMessages?.count == 3
+                && envelope.compactedUsage == ledger)
+        let remapped = try AgentConversationCodec.remap(envelope)
+        let oldIDs = Set(([liveQuote, liveAsst, arcUser, arcAsst, arcTool]).map(\.id))
+        let allNew = remapped.messages + remapped.archivedMessages
+        check("会话 JSON：v2 remap 分离且全部 id 换新不重复",
+              remapped.messages.count == 2 && remapped.archivedMessages.count == 3
+                && Set(allNew.map(\.id)).count == 5
+                && Set(allNew.map(\.id)).isDisjoint(with: oldIDs))
+        check("会话 JSON：v2 跨 live/archive 引用与工具配对",
+              remapped.messages[0].quoted?.messageID == remapped.archivedMessages[1].id
+                && remapped.archivedMessages[1].toolCalls?.first?.id
+                    == remapped.archivedMessages[2].toolCallId
+                && remapped.archivedMessages[2].content == "v2 archived tool")
+        check("会话 JSON：v2 compactedUsage 不丢",
+              remapped.compactedUsage == ledger)
+
+        let dupData = try AgentConversationCodec.export(
+            title: "dedupe", model: nil, profileID: nil,
+            messages: [liveAsst], archivedMessages: [liveAsst, arcTool])
+        let dupEnvelope = try AgentConversationCodec.decode(dupData)
+        check("会话 JSON：导出时 archived 与 live 重复 id 被丢弃",
+              dupEnvelope.archivedMessages?.map(\.id) == [arcTool.id])
+
+        let dupEnvelopeManual = AgentConversationCodec.Envelope(
+            format: AgentConversationCodec.format, exportedAt: Date(), title: "dup manual",
+            messages: [liveAsst], archivedMessages: [liveAsst, arcTool])
+        let remappedDup = try AgentConversationCodec.remap(dupEnvelopeManual)
+        let dupIDs = (remappedDup.messages + remappedDup.archivedMessages).map(\.id)
+        check("会话 JSON：人工重复 id 导入去重不产生重复新 id",
+              remappedDup.messages.count == 1 && remappedDup.archivedMessages.count == 1
+                && Set(dupIDs).count == 2)
+
+        let legacyRows = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode([liveAsst])) as? [[String: Any]]
+        let legacyData = try JSONSerialization.data(withJSONObject: [
+            "format": AgentConversationCodec.legacyFormat, "exportedAt": 0,
+            "title": "v1 legacy", "messages": legacyRows ?? [],
+        ])
+        let legacyEnvelope = try AgentConversationCodec.decode(legacyData)
+        check("会话 JSON：v1 旧格式仍可解码且无归档/账本",
+              legacyEnvelope.format == AgentConversationCodec.legacyFormat
+                && legacyEnvelope.archivedMessages == nil
+                && legacyEnvelope.compactedUsage == nil)
+
+        expectError("会话 JSON：v2 导出无 live 被拒", .empty) {
+            _ = try AgentConversationCodec.export(
+                title: "empty", model: nil, profileID: nil,
+                messages: [], archivedMessages: [arcUser])
+        }
+        let emptyEnv = AgentConversationCodec.Envelope(
+            format: AgentConversationCodec.format, exportedAt: Date(), title: "empty",
+            messages: [], archivedMessages: [arcUser])
+        let emptyData = try JSONEncoder().encode(emptyEnv)
+        expectError("会话 JSON：v2 解码无 live 被拒", .empty) {
+            _ = try AgentConversationCodec.decode(emptyData)
+        }
+        let manyEnv = AgentConversationCodec.Envelope(
+            format: AgentConversationCodec.format, exportedAt: Date(), title: "many",
+            messages: [liveAsst],
+            archivedMessages: Array(repeating: arcTool, count: AgentConversationCodec.maxMessages))
+        let manyData = try JSONEncoder().encode(manyEnv)
+        expectError("会话 JSON：v2 live+archive 超 5000 被拒", .tooManyMessages) {
+            _ = try AgentConversationCodec.decode(manyData)
+        }
+        let badLedgerData = try JSONSerialization.data(withJSONObject: [
+            "format": AgentConversationCodec.format, "exportedAt": 0, "title": "bad ledger",
+            "messages": legacyRows ?? [], "compactedUsage": "broken",
+        ])
+        expectError("会话 JSON：v2 坏 compactedUsage 被拒", .corrupt) {
+            _ = try AgentConversationCodec.decode(badLedgerData)
+        }
+    } catch {
+        check("会话 JSON：v2 用例不抛错", false)
+    }
 }
 testAgentConversationCodec()
 

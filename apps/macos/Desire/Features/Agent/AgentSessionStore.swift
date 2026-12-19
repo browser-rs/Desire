@@ -2784,28 +2784,29 @@ class AgentSessionStore: ObservableObject {
 
     // MARK: - 会话 JSON 导出 / 导入（v0.9.23 ②-2）
 
-    /// 当前会话导出（含压缩归档的回合；导出的是会话里已有的正文，不额外读钥匙串）。
+    /// 当前会话导出（v2：live/archive/压缩账本分离；导出的是会话已有内容，不读钥匙串）。
     func exportConversationJSON() throws -> Data {
         let archived = archivedMessages() ?? []
-        let liveIDs = Set(messages.map(\.id))
-        let all = archived.filter { !liveIDs.contains($0.id) } + messages
         return try AgentConversationCodec.export(
             title: conversationTitle ?? String(localized: "Untitled"),
             model: messages.last(where: { $0.role == .assistant })?.model,
             profileID: conversationProfileID,
-            messages: all,
+            messages: messages,
+            archivedMessages: archived,
+            compactedUsage: compactedUsage,
             answerVariants: answerVariants)
     }
 
-    /// 导入为新会话（id 全部重映射，不覆盖当前会话）；默认切过去。
+    /// 导入为新会话（id 全部重映射；v2 伴生归档与压缩账本一起恢复）；默认切过去。
     @discardableResult
     func importConversationJSON(_ data: Data, switchTo: Bool = true) throws -> UUID {
         let envelope = try AgentConversationCodec.decode(data)
         let remapped = try AgentConversationCodec.remap(envelope)
         let trimmedTitle = envelope.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let now = Date()
+        let newID = UUID()
         var conversation = Conversation(
-            id: UUID(),
+            id: newID,
             title: trimmedTitle.isEmpty ? String(localized: "Imported conversation") : trimmedTitle,
             createdAt: now,
             updatedAt: now,
@@ -2814,9 +2815,32 @@ class AgentSessionStore: ObservableObject {
         conversation.profileID = conversationProfileID
         conversation.answerVariants = remapped.answerVariants.isEmpty
             ? nil : remapped.answerVariants
+        conversation.compactedUsage = remapped.compactedUsage
+
+        let fm = FileManager.default
+        let archiveURL = DiskStore.directory.appendingPathComponent(
+            "\(AgentArchiveCore.archiveKey(for: newID)).json")
+        if !remapped.archivedMessages.isEmpty {
+            do {
+                try fm.createDirectory(at: DiskStore.directory,
+                                       withIntermediateDirectories: true)
+                let archiveData = try JSONEncoder().encode(remapped.archivedMessages)
+                try archiveData.write(to: archiveURL, options: .atomic)
+                guard let verify = try? Data(contentsOf: archiveURL),
+                      let decoded = try? JSONDecoder().decode([AgentMessage].self, from: verify),
+                      decoded.count == remapped.archivedMessages.count else {
+                    throw AgentConversationCodec.CodecError.archiveWriteFailed
+                }
+            } catch {
+                try? fm.removeItem(at: archiveURL)
+                if let codec = error as? AgentConversationCodec.CodecError { throw codec }
+                throw AgentConversationCodec.CodecError.archiveWriteFailed
+            }
+        }
         conversationStore.save(conversation)
-        if switchTo { loadConversation(conversation.id) }
-        return conversation.id
+        DiskStore.flushSync()
+        if switchTo { loadConversation(newID) }
+        return newID
     }
 
     private func fetchPageText() async -> String {

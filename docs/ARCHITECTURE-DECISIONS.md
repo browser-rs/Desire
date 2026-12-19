@@ -1073,3 +1073,11 @@
   `lastRestoreAt` 3 秒内归为 `restoreRace` 时只静默重载（记录诊断）并保持
   `contentProcessCrashed=false`，不显示顶部崩溃横幅；真正的页面崩溃仍走原有
   自动重载 + 10s 崩溃循环保护。回归 `tab-restore-safety`、`tab-restore-forward`。
+
+## v0.9.42 边界与决策（2026-12-19）
+
+### 运营发布审计包与脱敏导出（P-14）
+
+- `PromotionPublicationAuditCore`（Foundation-only）只从已保存 attempts 派生白名单 `Entry`（无 title/body/cookie/header/key 字段），origin 仅保留 scheme://host[:port]，verifiedURL 去凭据/查询/fragment 并截 512；`periodStart <= createdAt < periodEnd`、区间 ≤366 天、最多 100 条、稳定排序；`makeAudit/auditJSON/auditMarkdown/makeManifest/verify` 均可独立测试。
+- `PromotionPublicationAuditService` 导出仅在父目录创建 `.PublicationAudit-*.tmp-*`，写 audit.json/audit.md/manifest.json 后逐文件回读 + verify，再原子改名为新 `PublicationAudit-<UTC>/`；已有目录 `output-exists`、无 attempts `no-attempts`、失败清理临时；`verify` 只读目录/常规文件/非 symlink，非法字段/哈希/缺文件/计数/排序均报 issue，额外文件仅 warning `extra-files`。不触发发布动作、不改 attempts/ledger/账号。
+

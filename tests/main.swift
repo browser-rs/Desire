@@ -42047,6 +42047,110 @@ func testOfficeBackupHistoryManageCore() {
 }
 testOfficeBackupHistoryManageCore()
 
+// ---------- 运营发布审计包（v0.9.42 P-14） ----------
+
+func testPromotionPublicationAuditCore() {
+    let account = UUID(uuidString: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE")!
+    let post1 = UUID(uuidString: "11111111-2222-4333-8444-555555555555")!
+    let post2 = UUID(uuidString: "66666666-7777-4888-8999-AAAAAAAAAAAA")!
+    let base = Date(timeIntervalSince1970: 1_780_000_000)
+    var a1 = PromotionPublicationAttempt(
+        id: UUID(uuidString: "10000000-0000-4000-8000-000000000001")!,
+        accountID: account, postID: post1,
+        origin: "https://user:pw@Example.com:8443/path?token=TOP-SECRET#frag",
+        username: "ops | lead", title: "SECRET-TITLE-ONE", body: "SECRET-BODY-ONE",
+        categoryID: 3, bindingHash: "bind-1", contentHash: "content-1", createdAt: base)
+    a1.state = .verified
+    a1.code = "ok"
+    a1.verifiedURL = "https://Example.com/post/123?token=SECRET-QUERY#frag"
+    a1.remotePostID = 123
+    var a2 = PromotionPublicationAttempt(
+        id: UUID(uuidString: "10000000-0000-4000-8000-000000000002")!,
+        accountID: UUID(uuidString: "BBBBBBBB-CCCC-4DDD-8EEE-FFFFFFFFFFFF")!,
+        postID: post2, origin: "http://other.test:8080/x",
+        username: "other", title: "OTHER-TITLE", body: "OTHER-BODY",
+        categoryID: 4, bindingHash: "bind-2", contentHash: "content-2",
+        createdAt: base.addingTimeInterval(20))
+    a2.state = .outcomeUnknown
+    guard case .success(let audit) = PromotionPublicationAuditCore.makeAudit(
+        attempts: [a2, a1], periodStart: base.addingTimeInterval(-1),
+        periodEnd: base.addingTimeInterval(100), now: base.addingTimeInterval(200)) else {
+        check("P-14 audit: makeAudit succeeds", false)
+        return
+    }
+    eq("P-14 audit: schema/redaction/summary", audit.schema, PromotionPublicationAuditCore.schema)
+    eq("P-14 audit: redaction", audit.redaction, "no-body-no-title-no-secrets")
+    eq("P-14 audit: entries sorted by createdAt", audit.entries.map(\.attemptID), [a1.id, a2.id])
+    eq("P-14 audit: summary verified", audit.summary.verified, 1)
+    eq("P-14 audit: summary unknown", audit.summary.outcomeUnknown, 1)
+    eq("P-14 audit: origin strips credentials/path/query/fragment",
+       audit.entries[0].origin, "https://example.com:8443")
+    eq("P-14 audit: verifiedURL strips query/fragment",
+       audit.entries[0].verifiedURL, "https://example.com/post/123")
+    check("P-14 audit: origin/text forbidden content absent from JSON/Markdown",
+          !audit.entries.contains(where: { $0.origin.contains("TOP-SECRET") || $0.username.isEmpty }))
+    let auditData = PromotionPublicationAuditCore.auditJSON(audit) ?? Data()
+    let markdownData = PromotionPublicationAuditCore.auditMarkdown(audit) ?? Data()
+    let auditText = String(data: auditData, encoding: .utf8) ?? ""
+    let mdText = String(data: markdownData, encoding: .utf8) ?? ""
+    check("P-14 audit: audit JSON contains no title/body/token",
+          !auditText.contains("SECRET-TITLE") && !auditText.contains("SECRET-BODY")
+            && !auditText.contains("SECRET-QUERY") && !auditText.contains("\"title\"")
+            && !auditText.contains("\"body\""))
+    check("P-14 audit: markdown contains table header and no secrets",
+          mdText.contains("| Attempt | Created | Account | Origin | State | Code | Remote | Ledger |")
+            && !mdText.contains("SECRET-TITLE") && !mdText.contains("SECRET-BODY")
+            && mdText.contains("ops \\| lead"))
+    guard let manifest = PromotionPublicationAuditCore.makeManifest(
+        auditData: auditData, markdownData: markdownData, audit: audit,
+        now: base.addingTimeInterval(200)),
+          let manifestData = PromotionPublicationAuditCore.manifestJSON(manifest) else {
+        check("P-14 manifest builds", false)
+        return
+    }
+    let good = PromotionPublicationAuditCore.verify(
+        manifestData: manifestData, auditData: auditData, markdownData: markdownData)
+    check("P-14 verify: valid pack ok with entries digest",
+          good.ok && good.issues.isEmpty
+            && good.entriesSHA256 == manifest.entriesSHA256
+            && good.entryCount == 2)
+    let warn = PromotionPublicationAuditCore.verify(
+        manifestData: manifestData, auditData: auditData, markdownData: markdownData,
+        extraFiles: ["extra.txt"])
+    check("P-14 verify: extra file is warning only",
+          warn.ok && warn.issues.contains { $0.code == "extra-files" && $0.severity == "warning" })
+    let tampered = PromotionPublicationAuditCore.verify(
+        manifestData: manifestData, auditData: auditData,
+        markdownData: Data("tampered".utf8))
+    check("P-14 verify: tampered file rejected",
+          !tampered.ok && tampered.issues.contains {
+              $0.code == "bytes-mismatch" || $0.code == "sha-mismatch"
+          })
+    if let object = try? JSONSerialization.jsonObject(with: auditData) as? [String: Any] {
+        var forged = object
+        forged["title"] = "INJECTED"
+        let forgedData = try? JSONSerialization.data(withJSONObject: forged)
+        let forbidden = PromotionPublicationAuditCore.verify(
+            manifestData: manifestData, auditData: forgedData, markdownData: markdownData)
+        check("P-14 verify: forbidden title field rejected",
+              !forbidden.ok && forbidden.issues.contains { $0.code == "forbidden-field" })
+    } else {
+        check("P-14 verify: forbidden title field rejected", false)
+    }
+    if case .failure(let error) = PromotionPublicationAuditCore.makeAudit(
+        attempts: [], periodStart: base, periodEnd: base.addingTimeInterval(10)) {
+        eq("P-14 audit: empty period no-attempts", error.rawValue, "no-attempts")
+    } else { check("P-14 audit: empty period rejected", false) }
+    if case .failure(let error) = PromotionPublicationAuditCore.makeAudit(
+        attempts: [a1], periodStart: base.addingTimeInterval(20),
+        periodEnd: base) {
+        eq("P-14 audit: reversed period invalid-period", error.rawValue, "invalid-period")
+    } else { check("P-14 audit: reversed period rejected", false) }
+    eq("P-14 audit: sanitize invalid URL", PromotionPublicationAuditCore.sanitizedURL("javascript:x"), nil)
+}
+testPromotionPublicationAuditCore()
+
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -469,7 +469,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -1263,6 +1263,9 @@ final class AutomationServer {
         ep("GET", "/promotion/campaign/assets", "Read-only campaign asset manifest summary (relative paths/source metadata/sha256 prefix/size/variants) plus legacy assets; zero writes", params: ["campaignID:uuid"], example: "…/promotion/campaign/assets?campaignID=<uuid>")
         ep("POST", "/promotion/campaign/asset", "Add a LOCAL image file to a campaign asset directory: copies, generates channel variants, writes manifest (with .bak) and appends assets without replacing old paths; no remote fetch", params: ["campaignID:uuid", "sourcePath:string", "sourceKind?:manual|context-menu|agent-tool", "sourceURL?:string", "pageURL?:string", "pageTitle?:string", "licenseNote?:string", "channelSlugs?:[string]"], example: #"-d '{"campaignID":"<uuid>","sourcePath":"/tmp/image.png","channelSlugs":["x"]}'"#)
         ep("GET", "/promotion/publications", "Durable local publication attempts, receipt status and side-effect ledger; manual published flags are not evidence", example: "…/promotion/publications")
+        ep("GET", "/promotion/publications/audit/preview", "Read-only publication audit preview (v0.9.42 P-14): filtered attempts summary/counts and redaction note; never includes title/body/cookies/headers/keys", params: ["from?:number (epoch)", "to?:number (epoch)", "accountID?:uuid"], example: "…/promotion/publications/audit/preview?from=1760000000&to=1761000000")
+        ep("POST", "/promotion/publications/audit/export", "Export a sanitized publication audit pack (v0.9.42 P-14) to a new PublicationAudit-* folder: audit.json/audit.md/manifest.json; zero title/body/cookies/keys; never overwrites", params: ["directory:string", "from?:number (epoch)", "to?:number (epoch)", "accountID?:uuid"], example: #"-d '{"directory":"/tmp/audit"}'"#)
+        ep("POST", "/promotion/publications/audit/verify", "Read-only verification of a PublicationAudit pack: manifest/files/entries hash/schema/forbidden keys; never writes", params: ["path:string"], example: #"-d '{"path":"/tmp/audit/PublicationAudit-20261219-100000"}'"#)
         ep("POST", "/promotion/publication", "Create an immutable Discourse topic review or reconcile by read-only GET. approve-fixture is restricted to hermetic loopback; real approval is local UI only", params: ["op:plan|reconcile|approve-fixture", "postID?:uuid", "accountID?:uuid", "categoryID?:int", "attemptID?:uuid", "reviewedHash?:string", "candidatePostID?:int"], example: #"-d '{"op":"plan","postID":"<uuid>","accountID":"<uuid>","categoryID":1}'"#)
         ep("GET", "/promotion/cadence", "Local per-account publishing cadence guard (v0.9.41 P-13): rolling 24h/7d counts, remaining quota, blockedBy and nextAllowedAt; never a platform rate limit and never includes post text", params: ["accountID:uuid"], example: "…/promotion/cadence?accountID=<uuid>")
         ep("POST", "/promotion/cadence", "Set/clear a local per-account publishing cadence policy or reset an unreadable cadence config (reset requires confirm=true); never publishes or syncs", params: ["action:set|clear|reset-config", "accountID?:uuid", "maxPer24Hours?:int 1-50", "maxPer7Days?:int 1-200 (>= maxPer24Hours)", "minIntervalMinutes?:int 0-1440", "confirm?:bool (reset-config)"], example: #"-d '{"action":"set","accountID":"<uuid>","maxPer24Hours":5,"maxPer7Days":20,"minIntervalMinutes":30}'"#)
@@ -2700,6 +2703,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionCampaignAssetAdd(body))
             case ("GET", "/promotion/publications"):
                 return try Self.json(Self.promotionPublicationState())
+            case ("GET", "/promotion/publications/audit/preview"):
+                return try Self.json(Self.promotionPublicationAuditPreview(query))
+            case ("POST", "/promotion/publications/audit/export"):
+                return try Self.json(Self.promotionPublicationAuditExport(body))
+            case ("POST", "/promotion/publications/audit/verify"):
+                return try Self.json(Self.promotionPublicationAuditVerify(body))
             case ("POST", "/promotion/publication"):
                 return try Self.json(await Self.promotionPublicationAction(body))
             case ("GET", "/promotion/cadence"):
@@ -15462,6 +15471,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_syncchecklist_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "promotionpublicationaudit" {
+            // v0.9.42 固定夹具：数据 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 720), height: max(360, height ?? 580))
+            let host = NSHostingView(
+                rootView: AnyView(PromotionPublicationAuditFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_promotionpublicationaudit_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

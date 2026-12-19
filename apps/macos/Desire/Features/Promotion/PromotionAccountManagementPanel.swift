@@ -15,12 +15,15 @@ struct PromotionAccountManagementPanel: View {
     @State private var unbinding: PromotionAccount?
     @State private var historyAccount: PromotionAccount?
     @State private var cadenceAccount: PromotionAccount?
+    @State private var showPublicationAudit = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Manage Operations Accounts").font(.title2.bold())
                 Spacer()
+                Button("Publication Audit") { showPublicationAudit = true }
+                    .accessibilityIdentifier("ops.accounts.audit")
                 Button("New Account") { creating = true }.accessibilityIdentifier("ops.accounts.new")
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -61,6 +64,7 @@ struct PromotionAccountManagementPanel: View {
             .sheet(item: $configuring) { PromotionAccountSessionSheet(account: $0, onOpened: { dismiss() }) }
             .sheet(item: $historyAccount) { PromotionIdentityHistorySheet(account: $0) }
             .sheet(item: $cadenceAccount) { PromotionCadenceSheet(account: $0) }
+            .sheet(isPresented: $showPublicationAudit) { PromotionPublicationAuditSheet() }
             .confirmationDialog("Delete this account record?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button("Delete", role: .destructive) { if let id = deleting?.id { manager.remove(id) }; deleting = nil }
             } message: { Text("The account record and metric history will be removed. Browser cookies and publication receipts are retained.") }

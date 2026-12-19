@@ -204324,6 +204324,176 @@
           }
         }
       }
+    },
+    "%lld attempts · verified %lld · unknown %lld · pending %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld 次尝试 · 已验证 %lld · 未知 %lld · 待定 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld 次嘗試 · 已驗證 %lld · 未知 %lld · 待定 %lld"
+          }
+        }
+      }
+    },
+    "All Accounts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有账号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有賬號"
+          }
+        }
+      }
+    },
+    "Audit Pack Invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审计包无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審計包無效"
+          }
+        }
+      }
+    },
+    "Audit Pack Verified": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审计包已验证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審計包已驗證"
+          }
+        }
+      }
+    },
+    "Exported %lld attempts · %lld files · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %lld 次尝试 · %lld 个文件 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已導出 %lld 次嘗試 · %lld 個文件 · %@"
+          }
+        }
+      }
+    },
+    "Exported packs never include post title, body, cookies, headers or keys.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出的包绝不包含帖子标题、正文、Cookie、请求头或密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出的包絕不包含帖子標題、正文、Cookie、請求頭或密鑰。"
+          }
+        }
+      }
+    },
+    "No issues found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未发现问题。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未發現問題。"
+          }
+        }
+      }
+    },
+    "No publication attempts in this period.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此时间段内没有发布尝试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此時間段內沒有發佈嘗試。"
+          }
+        }
+      }
+    },
+    "Publication Audit": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布审计"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發佈審計"
+          }
+        }
+      }
+    },
+    "rejected %lld · invalidated %lld · needs approval %lld · ledger unknown %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拒绝 %lld · 已失效 %lld · 需审批 %lld · 台账未知 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拒絕 %lld · 已失效 %lld · 需審批 %lld · 台賬未知 %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

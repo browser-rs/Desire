@@ -4071,6 +4071,18 @@
           "timeout": 240
         }
       ]
+    },
+    "promotion-publication-audit": {
+      "what": "运营发布审计包导出与独立核验（v0.9.42 P-14）：preview 范围/账号过滤/脱敏、export 三文件包、verify 通过/篡改/缺文件/extra/forbidden、冲突与非法周期、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-publication-audit-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

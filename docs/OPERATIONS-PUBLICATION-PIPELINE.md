@@ -127,3 +127,8 @@ Core覆盖hash字段边界、分类/长度、审阅过期/倒退时钟、已用�
 - 必要发布回归 `promotion-publication` **40/40（7秒）**；合并日志 `/tmp/desire-receipt-revoke-targeted.log`。仅Discourse形态loopback夹具，无真实公开操作。
 - 原始收尾活动档案未变，但真实plist mtime/hash更新，故没有将该次文件不变记为通过。日志记录安装版42970于14:52:36退出，plist于14:52:38更新；未回写真实偏好。独立复测两次均18/18：第一次持续观测至测试退出后12秒，文件字节及活动档案未变；第二次前后mtime/hash与活动档案均未变（`/tmp/desire-receipt-revoke-isolation.log`、`-isolation-2.log`）。保留这个核查经过，不将原始差异隐去。
 - 封闭startup/重启四项随40项回归通过；结束后8799无监听、无假端点遗留。约定、实例寻址、Python语法与定向登记检查通过；没有修改Foundation核心，不重复无关全量harness。
+
+## 发布审计包导出与独立核验（v0.9.42 P-14）
+
+- 新增 `PromotionPublicationAuditCore.swift`（Foundation-only，进 harness）、`PromotionPublicationAuditService.swift`、`PromotionPublicationAuditSheet.swift`：`Entry` 白名单不含 title/body/cookie/header/key，origin 仅 scheme://host[:port]，verifiedURL 去凭据/查询/fragment；区间 ≤366 天、最多 100 条、稳定排序；导出 `PublicationAudit-<UTC>/{audit.json,audit.md,manifest.json}`（schema `promotion-publication-audit/1`、manifest `promotion-publication-audit-pack/1`），临时目录写+逐文件回读 verify 后原子改名，不覆盖已有目录。
+- `GET /promotion/publications/audit/preview`、`POST /promotion/publications/audit/export`、`POST /promotion/publications/audit/verify`；verify 只读并校验 manifest/文件字节/哈希/entriesSHA256/排序/forbidden 字段，额外文件仅 warning；不触发发布动作、不改 attempts/journal/账本/账号。运营账号管理面板顶部 `Publication Audit…` 打开 `PromotionPublicationAuditSheet`，`promotionpublicationaudit` 快照；定向检查 `promotion-publication-audit`。

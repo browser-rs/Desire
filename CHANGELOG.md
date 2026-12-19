@@ -1,3 +1,16 @@
+## [Unreleased]
+### Added
+
+- **运营发布节奏护栏与每日/每周配额（v0.9.41 P-13，P0 旗舰）**：新增 Foundation-only `PromotionCadenceCore` 与 `PromotionCadenceStore`，按账号本机保存 24 小时/7 天/最小间隔策略（缺省未配置零行为变化、损坏 fail-closed）；`create` 与 `approveAndSubmit` 两处重读用量与滚动窗口判定，被拦分别返回 `cadence` 详情或置 `invalidated` 且零页面/零 POST；新增 `GET/POST /promotion/cadence`、`PromotionCadenceSheet` 与账号管理入口、`promotioncadence` 快照；`promotion-cadence` E2E。
+- **Web App manifest 更新检查、差异预览与回滚（v0.9.41 B-12）**：新增 `WebAppManifestUpdateCore/Service` 与历史 Store，无 Cookie ephemeral 抓取 manifest（优先已保存同源 URL）并按稳定字段顺序列出差异与 breaking 标记；确认应用/恢复前保存最多 3 代历史（含图标），新图标失败保留旧图标并告警，保留 id/独立数据仓/窗口/启动器；新增 `/webapps/manifest/check|diff|apply|restore`、Web Apps 面板入口/Sheet、`webappmanifestupdate` 快照；`webapp-manifest-update` E2E 33/33。
+- **会话 JSON v2 归档边界与压缩账本（v0.9.41 A-12）**：扩展 `AgentConversationCodec` 输出 `desire-conversation/2`，分离 live `messages`、去重 `archivedMessages` 与 `compactedUsage`，兼容 v1 导入；live+archive 总计 ≤5000/≤20MB；导入统一重映射 live/archive 的消息、工具调用、引用与候选 id，先写伴生归档再保存并清理失败残留；`agent-json` 35/35。
+- **DPP 适配器选择器健康证据（v0.9.41 F-12）**：新增 `DPPSelectorHealthCore/Store/Sheet`，只在显式预览且已安装适配器指纹一致（忽略加载来源戳）时保存脱敏选择器路径/状态/计数与页面 host/state，不含页面文本/表单值/URL query/rect/错误原文；每适配器最多 10 条/30 天，替换/恢复/删除适配器清空，损坏文件仅告警；新增 `GET /dpp/adapters/selector-health`、`POST .../clear`、Studio/设置入口与 `dppselectorhealth` 快照；`dpp-selector-health` 22/22。
+- **待跑队列同源去重与来源积压上限（v0.9.41 W-13）**：新增 `ResidentQueueDedupeCore`，`Entry` 增加可选 `sourceKey`/`dedupeKey`（手写 `decodeIfPresent` 兼容旧 JSON）；pending 同 dedupeKey 返回 `duplicate-queued`/`existingID`，全局 50 后同来源 ≥5 返回 `source-queue-limit`，取消后可重入，无 key 保持原 50 上限；Runner 对后台来源生成不含 prompt 明文的本机键；新增队列计数/来源行 UI、桥字段与 `residentqueuededupe` 快照；`resident-queue-dedupe` 14/14。
+- **VideoPro 工程保存校验与备份历史恢复（v0.9.41 V-13）**：新增 `VideoProjectSaveCore/Service/Sheet`，`.dtl` 保存改为编码回读→临时文件校验→`.bak` 与隐藏目录 3 代历史轮换→原子替换→替换后回读/失败回滚；损坏目标默认 `target-corrupt` 零写，`allowReplaceCorrupt` 才保留旧损坏字节；`POST /video/project/backups|restore` 列出/确认恢复并保存 `pre-restore`、重载编辑器；新增 Project Backups 入口/Sheet 与 `videoprojectbackups` 快照；`video-project-save-history` 29/29。
+- **ImagePro 链接源批量重链（v0.9.41 I-12）**：新增 `ImageSourceRelinkCore/Service/Sheet`，扫描文件夹按同名+尺寸+哈希分类 matched/changed/ambiguous/invalid/missing/unreadable，支持 `acceptChanged`、10 分钟 plan 与 apply 前哈希/尺寸复核；一次性 `applySourceRelinkBatch` 只推一步 undo 并保留变换/效果/蒙版，不改源文件；新增 `/image/project/sources/relink/preview|apply`、审计/编辑器入口与 `imagesourcerelink` 快照；`image-source-relink` 21/21。
+- **办公文档属性预览与脱敏副本（v0.9.41 O-14）**：新增 `OfficeMetadataCore/Service/Sheet`，只读预览 `.docx/.pptx/.xlsx` 的 core/app 属性与自定义属性名称/长度（不回传自定义值）；脱敏另存副本清除个人字段、app 隐藏信息与 `docProps/custom.xml` 及 rels/Content_Types 引用，保留 title/subject、正文/批注/修订/宏，临时解压重打包+`unzip -t`+回读校验后原子移入，源文件不变；新增 `/documents/metadata/inspect|sanitize`、查看器入口/Sheet 与 `officemetadata` 快照；`office-metadata-sanitize` 22/22。
+
+
 ## [v0.9.40] - 2026-12-19
 ### Fixed
 

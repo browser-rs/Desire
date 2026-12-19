@@ -1314,6 +1314,40 @@ Document Properties · report.docx
 - 源码复核基准：`main` `2bb1be48`（v0.9.40 已发版）。证据链接与行号以当前 `main` 为准；进入实施前按类型/API/字符串再次 grep 复核（行号会漂移）。
 - 只改规划/索引文档；未改产品代码、未构建、未跑测试、未推送、未发版；`git diff --check` 通过（提交前复核）；本次不改历史规划稿/分析报告原文，新增本稿并在索引/候补池标注规划状态。
 
-## 14. 实施记录占位（待用户确认后逐步回填）
+## 14. 实施记录（2026-12-19，已按默认开工，待用户说「发」）
 
-> 本节与后续 `§14.x` 仅在用户确认开工/实施时按实际提交与测试数字回填；未实施前保持“未实施、未推送、未发版”。
+> **状态**：八主题八项已在 `feat/v0.9.41` 分支（基线 `main` `357be6f2`，v0.9.40 已发版）完成实施、定向 E2E、相关回归、harness 与 Debug 构建（0 警告），每项独立提交；**未推送、未跑 Release 闸门、未发版**，等用户明确说「发」后按 §15 与 `docs/VERSION-PLANNING.md` 走本地双架构 Apple Development 签名流程。
+>
+> **提交**：规划 `23a90f69`；P-13 `32faf1cf`、B-12 `357be6f2`、A-12 `1c326d91`、F-12 `e37a2fc0`、W-13 `ffea7011` + 测试补全 `53c86aa6`、V-13 `e2c72813`、I-12 `2257ef1a`、O-14 `672fc612`；W-13 测试补全与收口文档单独提交。共享文件（`AutomationServer.swift`、`Localizable.xcstrings`、`tests/main.swift`、`tests/run.sh`、`tests/targeted.json`、`docs/BRIDGE.md`、`docs/ARCHITECTURE-DECISIONS.md`）按项拆 hunk 提交；每项提交含自身 Core/Service/UI/桥/本地化/定向 E2E/文档。
+
+### 14.1 交付矩阵（实际结果）
+
+| 条目 | 提交 | 实际交付 | 定向 E2E 实测 | 相关回归实测 |
+|---|---|---|---|---|
+| P-13 | `32faf1cf` | `PromotionCadenceCore/Store/Service/Sheet`；`GET/POST /promotion/cadence`；`create`/`approveAndSubmit` 双闸门（被拦返回 `cadence` 或 `invalidated` 零页面/零 POST）；`promotioncadence` 快照 | `promotion-cadence` **41/41** | `promotion-publication`、`promotion-receipt-revocation`、`promotion-sessions`、`promotion-accounts`、`promotion-calendar-conflicts`、`promotion-readiness` 全过 |
+| B-12 | `357be6f2` | `WebAppManifestUpdateCore/Service` + 历史 Store/Sheet；无 Cookie manifest 抓取与稳定 diff；确认应用/恢复、3 代历史含图标；`webappmanifestupdate` 快照 | `webapp-manifest-update` **33/33** | `webapp-manifest` 11/11、`webapp-window` 27/27、`webapp-launcher` 17/17、`webapp-notifications` 8/8 |
+| A-12 | `1c326d91` | `desire-conversation/2` live/archive/compactedUsage 分离；跨 live+archive 全量重映射；导入伴生归档先校验写入、失败清理；兼容 v1 | `agent-json` **35/35** | `context-continuity` 24/24 |
+| F-12 | `e37a2fc0` | `DPPSelectorHealthCore/Store/Sheet` + 桥；仅显式预览与已安装适配器规范指纹一致时记录脱敏证据；每适配器 ≤10/30 天；替换/恢复/删除清空；损坏仅告警 | `dpp-selector-health` **22/22** | `dpp-studio-preview`、`dpp-studio-trial`、`dpp-studio-execution`、`dpp-studio-receipt-history`、`dpp-adapter-history` 20/20、`dpp-adapter-history-diff` 25/25 全过 |
+| W-13 | `ffea7011` + `53c86aa6` | `ResidentQueueDedupeCore`；`Entry` 可选 sourceKey/dedupeKey 兼容旧 JSON；pending 去重/全局 50/来源 5 判定顺序；Runner 后台来源默认键；队列 UI/桥计数 | `resident-queue-dedupe` **15/15**（补全容量/行字段断言后） | `resident-queue`、`resident-queue-control`、`resident-queue-pause`、`resident-queue-order` 15/15、`resident-queue-takeover` 12/12 全过 |
+| V-13 | `e2c72813` | `VideoProjectSaveCore/Service/Sheet`；保存事务临时写+回读+`.bak`/3 代历史轮换；损坏目标保护与 `allowReplaceCorrupt`；备份列表/确认恢复/pre-restore/编辑器重载 | `video-project-save-history` **29/29** | `video-project-pack`、`video-project-relink`、`video-lut-health`、`video-channel-export`、`video-parity`、`video-preview-lifecycle`、`video-mix-snapshots` 全过 |
+| I-12 | `2257ef1a` | `ImageSourceRelinkCore/Service/Sheet`；文件夹扫描同名+尺寸+哈希分类；`acceptChanged` 与 apply 前哈希/尺寸复核；一次性批量应用一步 undo；源文件只读 | `image-source-relink` **21/21** | `image-link`、`image-project-collect`、`image-project-save`、`image-project-history`、`image-export-integrity` 全过 |
+| O-14 | `672fc612` | `OfficeMetadataCore/Service/Sheet`；只读属性预览（自定义值不回传）；脱敏副本清 core/app/custom 及 rels/Content_Types、保留 title/subject/正文/批注/修订/宏；临时重打包+`unzip -t`+回读校验；源不改 | `office-metadata-sanitize` **22/22** | `office-preflight`、`office-backup-history-manage`、`docx-edit`、`pptx-edit`、`spreadsheet-writeback`、`docx-textbox`、`pptx-slides` 23/23 全过 |
+
+### 14.2 实现决定与偏差记录
+
+- **F-12 指纹规范**：`DPPAdapter.decode` 加载时会给 `protocolBody.warnings` 附加来源戳 `adapter: <name>`；桥里提交的原始协议体没有该戳，直接比较会误判 mismatch。`DPPSelectorHealthCore.canonicalFingerprint` 仅在健康证据比较与 `fresh/stale` 判定中忽略该来源戳（保留真实 warnings 差异），适配器历史/已验证指纹语义不变；E2E 覆盖原始桥指纹与已安装适配器一致、指纹不符仍不记录。
+- **W-13 来源上限**：固定 pending 5，不做设置页；`interactive` 调用默认无键保持旧并发语义；只对 pending 队列去重，不声称阻止运行中重复。
+- **V-13 恢复**：恢复成功加载编辑器并清草稿；当前撤销栈按默认不保留一步，当前版本已先存为 `pre-restore` 历史可再回滚（符合 §0.4 默认）。
+- **B-12 检查**：只做手动检查，不新增后台轮询/通知；相对 `startURL` manifest 以 manifest URL 为基准解析。
+- **A-12 导入**：归档写失败返回错误并清理新会话/残留归档，不静默降级为纯 live；v1 保持旧语义不静默升级。
+- **O-14 输出**：失败清理临时目录/临时包，源文件与 `.bak`/历史永不覆盖；两处检查器 bug 已在实施期修复（归档成员大小写比较、`kind` 返回扩展名而非去尾字符）。
+- **开放问题**：按 §0.3 默认处理，未新增同步域/工具名/Rust 提取器；未触碰 `/Applications/Desire.app`、App Sandbox、真实发布/登录。
+
+### 14.3 验证与收尾
+
+- 定向 E2E：八项新套件全部通过（数字见 §14.1）；相关回归按 §10.2 列表实跑全过（WebApp 通知在独立实例单跑通过，避免 launcher 重启实例干扰）。
+- `tests/run.sh`：**9068 项，失败 0 项**（新增 Core 全部进 `SOURCES` + `tests/main.swift`；含 F-12 canonical fingerprint、W-13 queue dedupe、V-13 save format/prune、I-12 relink classification、O-14 metadata parse/sanitize 断言）。
+- 静态门：约定巡检 1794 文件零违规；本地化覆盖 **9739 键**（三语齐全、无死键）；本地化格式串 1157 键 0 问题；定向登记表 340 改动面全有效；What's New **47** 个版本记录最新 **0.9.41**（0.9.41 四条亮点，校验脚本通过）。
+- Debug 构建：`xcodebuild ... -configuration Debug build CODE_SIGNING_ALLOWED=NO` 成功、**0 警告**（实施期与收口后再验证；未跑 Release 构建，闸门留待用户说「发」）。
+- 清理：测试使用封闭实例/临时目录，未触碰用户真实偏好与 `/Applications/Desire.app`；结束时无残留 dev/fake 进程与监听。
+- 收口文档：`CHANGELOG` `[Unreleased]` 8 条、`WhatsNewCatalog` 0.9.41 四条三语、本稿 §14、`ROADMAP.md`/`README.md`/`ROADMAP-BACKLOG.md`/`AGENT-HISTORY.md`、模块专章（MODULE-VIDEOPRO/MODULE-IMAGEPRO/OFFICE-SUPPORT）已回填；未推送、未发版。

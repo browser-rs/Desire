@@ -204140,6 +204140,190 @@
           }
         }
       }
+    },
+    "Protect publishing with a local cadence guard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect publishing with a local cadence guard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用本机发布节奏护栏保护发布"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用本機發布節奏護欄保護發布"
+          }
+        }
+      }
+    },
+    "Managed operations accounts can set a local 24-hour, 7-day and minimum-interval publishing policy, checked when a review is created and again right before approval, with a preview of remaining quota and the next allowed time. Policies stay on this Mac and never change platform requests.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed operations accounts can set a local 24-hour, 7-day and minimum-interval publishing policy, checked when a review is created and again right before approval, with a preview of remaining quota and the next allowed time. Policies stay on this Mac and never change platform requests."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运营账号可设置本机 24 小时、7 天与最小间隔发布策略，在创建审阅和最终批准前分别检查，并预览剩余额度与下次可发时间。策略仅保存在此 Mac，不会改变平台请求。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "營運帳號可設定本機 24 小時、7 天與最小間隔發布策略，在建立審閱與最終批准前分別檢查，並預覽剩餘額度與下次可發時間。策略僅儲存在此 Mac，不會改變平台請求。"
+          }
+        }
+      }
+    },
+    "Preview Web App manifest updates and roll back": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Web App manifest updates and roll back"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览 Web App manifest 更新并回滚"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽 Web App manifest 更新並回滾"
+          }
+        }
+      }
+    },
+    "Web Apps can fetch their manifest without cookies, review name, start URL, scope, display, colors and icon differences, apply after confirmation, and restore older manifest snapshots and icons.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Apps can fetch their manifest without cookies, review name, start URL, scope, display, colors and icon differences, apply after confirmation, and restore older manifest snapshots and icons."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页应用可通过无 Cookie 抓取检查 manifest，预览名称、起始地址、范围、显示模式、颜色与图标差异，确认后应用，并可恢复旧版 manifest 快照与图标。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁應用可透過無 Cookie 抓取檢查 manifest，預覽名稱、起始位址、範圍、顯示模式、顏色與圖示差異，確認後套用，並可還原舊版 manifest 快照與圖示。"
+          }
+        }
+      }
+    },
+    "Preserve archives, selector health and queue fairness": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preserve archives, selector health and queue fairness"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留归档、选择器健康与队列公平"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留封存、選擇器健康與佇列公平"
+          }
+        }
+      }
+    },
+    "Conversation JSON exports separate live messages, archived messages and compacted usage and restore them on import. DPP Studio keeps sanitized selector health snapshots from explicit previews only, and the waiting queue rejects duplicates while capping each source at five pending entries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation JSON exports separate live messages, archived messages and compacted usage and restore them on import. DPP Studio keeps sanitized selector health snapshots from explicit previews only, and the waiting queue rejects duplicates while capping each source at five pending entries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话 JSON 导出分离实时消息、归档消息与压缩用量并在导入时恢复。DPP Studio 仅保留显式预览产生的脱敏选择器健康证据，待跑队列会拒绝重复条目并按来源限制最多 5 条待跑。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作階段 JSON 匯出分離即時訊息、封存訊息與壓縮用量並在匯入時還原。DPP Studio 僅保留明確預覽產生的去識別選擇器健康證據，待跑佇列會拒絕重複條目並依來源限制最多 5 條待跑。"
+          }
+        }
+      }
+    },
+    "Verify project saves, relinks and Office sanitized copies": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify project saves, relinks and Office sanitized copies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验工程保存、批量重链与办公脱敏副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "驗證專案儲存、批次重新連結與辦公去識別副本"
+          }
+        }
+      }
+    },
+    "VideoPro verifies project writes, keeps a fixed .bak plus three history generations and restores with confirmation. ImagePro relinks linked smart-object sources in one undo, and Office documents get a metadata preview plus a verified sanitized copy that keeps the body, comments, revisions and macros.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro verifies project writes, keeps a fixed .bak plus three history generations and restores with confirmation. ImagePro relinks linked smart-object sources in one undo, and Office documents get a metadata preview plus a verified sanitized copy that keeps the body, comments, revisions and macros."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 校验工程写入，保留固定 .bak 与三代历史并支持确认恢复。ImagePro 可一步撤销地批量重链链接智能对象源，办公文档提供属性预览与回读校验的脱敏副本，同时保留正文、批注、修订与宏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 驗證專案寫入，保留固定 .bak 與三代歷史並支援確認還原。ImagePro 可一步復原地批次重新連結連結智慧型物件來源，辦公文件提供屬性預覽與回讀驗證的去識別副本，同時保留正文、註解、修訂與巨集。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

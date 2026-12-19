@@ -205,3 +205,10 @@
 - 重链预览扫描所选文件夹（≤4 层、≤3000 文件、跳过隐藏/符号链接），按完整文件名或去掉 8 位 hex 前缀的逻辑名匹配有效 `.cube` 候选；唯一匹配 `matched`、多候选 `ambiguous`（最多 8 个）供 UI 选择、无候选 `missing`、坏候选 `invalid`；预览零写入。
 - 应用只接受非 `ok` 引用映射并全量校验（候选存在/非符号链接/可解析/无冲突），导入受管目录 `ColorGrading.importLUT`，保留各片段其余调色与 `lutIntensity`，整批一次 commit/一步 undo，源文件不移动不删除；Clear 需 `confirm:true` 只清非 `ok` 引用的 `lutPath` 并复位强度（仅剩 LUT 的中性 grade 归一为 nil），一次 commit/undo。
 - 桥 `GET /video/project/luts/health`、`POST /video/project/luts/relink/preview|apply`、`POST /video/project/luts/clear`；调色检查器显示缺失/无效提示与「Project LUT Health…」入口，`VideoLUTHealthSheet` + `videoluthealth` 快照；定向检查 `video-lut-health`。错误码：`invalid-input`、`no-session`、`folder-not-found`、`not-directory`、`candidate-missing`、`candidate-invalid`、`mapping-conflict`、`lut-not-found`、`lut-ok`、`confirm-required`。
+
+## 工程保存校验、备份历史与恢复（v0.9.41 V-13）
+
+- 新增 Foundation-only `VideoProjectSaveCore` + `VideoProjectSaveService` + `VideoProjectSaveBackupsSheet`：`.dtl` 保存走「编码回读 → 临时文件回读校验 → 旧 `.bak` 轮入隐藏 `.<name>.history/`（3 代）→ 旧目标写 `.bak` → 原子替换 → 替换后回读（失败回滚）」；只接受 `.dtl` 普通文件路径，拒绝目录/符号链接/缺父目录/超 64MB。
+- 目标已存在但不是合法 `TimelineCore.Project` 时默认返回 `target-corrupt` 且零写入；用户显式 `allowReplaceCorrupt:true`（UI 弹出确认）才覆盖，并把旧损坏字节原样留在 `.bak`、回执带 `previous-target-corrupt` warning。
+- `POST /video/project/backups` 只读列出 `.bak` 与历史（`id/kind/savedAt/bytes/sha256/valid/reason`，坏条目 `valid:false` 不删）；`POST /video/project/backups/restore` 需 `confirm:true`，先校验备份可解码，当前有效版本先存 `pre-restore` 历史，临时写+校验+原子换入，成功后重载匹配的打开编辑器并清草稿；媒体/素材文件不改。
+- UI：编辑器侧栏 `Project Backups…` 打开 `VideoProjectBackupsSheet`（恢复需确认弹窗）；`videoprojectbackups` 快照；错误 `invalid-input`/`invalid-extension`/`invalid-path`/`too-large`/`encode-failed`/`target-corrupt`/`write-failed`/`verification-failed`/`confirm-required`/`backup-not-found`/`invalid-backup`/`restore-failed`；定向检查 `video-project-save-history` 29/29。

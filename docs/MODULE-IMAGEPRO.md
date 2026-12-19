@@ -66,3 +66,9 @@
 - 冲突策略：`rename`（默认，追加 ` (Imported)`/` (Imported 2)`…并在 80 字符内截断基础名，新 UUID）、`skip`、`replace`（需 `confirm:true`，保留现有条目 ID 原地更新，不覆盖内置画笔）；按上限计算，失败/超限条目不半写。
 - Service：`POST /image/presets/export`（可 `sections` 选择、默认拒绝覆盖已有文件除非 `overwrite:true`、原子写）、`POST /image/presets/import/preview`（只读，返回 `packHash`/counts/valid/invalid/conflicts/existingBefore）、`POST /image/presets/import/apply`（`expectedSHA256` 不符 `pack-changed`）；只写四个既有预设 Store 键（每 Store 一次赋值），不改文档/图层/撤销栈；旧单类 `/image/edit` 命令保持独立。
 - UI：`ImageEditorView` 主菜单「Preset Library…」打开 `ImagePresetLibrarySheet`（四类计数、导出勾选、Choose Pack、预览摘要/冲突/无效、策略选择、Replace 确认、成功/错误消息），`ImagePresetPackFixtureView` 快照 `imagepresetpack`；定向检查 `image-preset-pack`。
+
+## 链接源批量重链（v0.9.41 I-12）
+
+- 新增 Foundation-only `ImageSourceRelinkCore` + `ImageSourceRelinkService` + `ImageSourceRelinkSheet`：对打开工程内 `linked/missing` 且无 textSpec/shapeSpec 的图层，扫描单个文件夹（≤4 层、≤3000 文件、跳过隐藏与符号链接，allow png/jpg/jpeg/tif/tiff/webp/bmp/gif）按同名（大小写不敏感、Unicode 预组合）+ 尺寸 + SHA-256 分类 matched/changed/ambiguous/invalid/unreadable/missing/unsupportedLayer；每行最多 8 候选、总行 ≤200、plan 10 分钟过期，不返回图像字节。
+- `POST /image/project/sources/relink/preview` 只读扫描；`POST .../apply` 只接受预览候选与映射，重读文件校验候选未被改动（`candidate-changed`）与尺寸/可读性，`changed` 需 `acceptChanged=true`；全量校验通过后调用 `ImageEditorDocument.applySourceRelinkBatch` 一次性更新所有图层来源/像素、只推一步 undo、保留变换/效果/蒙版，源文件只读不写。
+- 审计 Sheet 与编辑器入口 `Relink Linked Sources…` 打开 `ImageSourceRelinkSheet`；`imagesourcerelink` 快照；错误码 `invalid-input`、`editor-not-open`、`folder-not-found`、`not-directory`、`plan-not-found`、`plan-expired`、`candidate-changed`、`changed-not-accepted`、`unsupported-layer`、`dimension-mismatch`、`candidate-not-in-plan`、`file-unreadable`；定向检查 `image-source-relink` 21/21。

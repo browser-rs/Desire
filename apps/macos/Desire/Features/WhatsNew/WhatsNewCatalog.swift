@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.41", highlights: [
+            .init(icon: "timer",
+                  title: String(localized: "Protect publishing with a local cadence guard"),
+                  detail: String(localized: "Managed operations accounts can set a local 24-hour, 7-day and minimum-interval publishing policy, checked when a review is created and again right before approval, with a preview of remaining quota and the next allowed time. Policies stay on this Mac and never change platform requests.")),
+            .init(icon: "arrow.triangle.2.circlepath.circle",
+                  title: String(localized: "Preview Web App manifest updates and roll back"),
+                  detail: String(localized: "Web Apps can fetch their manifest without cookies, review name, start URL, scope, display, colors and icon differences, apply after confirmation, and restore older manifest snapshots and icons.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Preserve archives, selector health and queue fairness"),
+                  detail: String(localized: "Conversation JSON exports separate live messages, archived messages and compacted usage and restore them on import. DPP Studio keeps sanitized selector health snapshots from explicit previews only, and the waiting queue rejects duplicates while capping each source at five pending entries.")),
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Verify project saves, relinks and Office sanitized copies"),
+                  detail: String(localized: "VideoPro verifies project writes, keeps a fixed .bak plus three history generations and restores with confirmation. ImagePro relinks linked smart-object sources in one undo, and Office documents get a metadata preview plus a verified sanitized copy that keeps the body, comments, revisions and macros.")),
+        ]),
         .init(version: "0.9.40", highlights: [
             .init(icon: "calendar",
                   title: String(localized: "Catch schedule conflicts before publishing"),

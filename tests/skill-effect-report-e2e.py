@@ -286,13 +286,13 @@ def main():
         all_entries = [row for row in (preview.get("entries") or [])
                        if isinstance(row, dict)]
         summary = preview.get("summary") or {}
-        counts = {"healthy": 0, "failing": 0, "insufficient-samples": 0, "unused": 0}
+        counts = {"healthy": 0, "failing-streak": 0, "insufficient-samples": 0, "unused": 0}
         for row in all_entries:
             counts[row.get("health")] = counts.get(row.get("health"), 0) + 1
         ok("A-15 preview summary 与条目一致",
            summary.get("totalSkills") == len(all_entries)
            and summary.get("healthy") == counts["healthy"]
-           and summary.get("failing") == counts["failing"]
+           and summary.get("failing") == counts["failing-streak"]
            and summary.get("insufficientSamples") == counts["insufficient-samples"]
            and summary.get("unused") == counts["unused"]
            and summary.get("withSamples")

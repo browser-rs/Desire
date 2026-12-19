@@ -255,11 +255,13 @@ final class SkillHistoryStore: ObservableObject {
                 bytes: manifest.files.reduce(0) { $0 + $1.bytes },
                 sha256: manifest.contentSHA256, kind: .tree,
                 fileCount: manifest.files.count)
+        }.sorted { a, b in
+            a.savedAt != b.savedAt ? a.savedAt > b.savedAt : a.id > b.id
         }
     }
 
     @discardableResult
-    func snapshotTree(skillName: String) -> Result<SnapshotOutcome, SkillTreeHistoryCore.SnapshotError> {
+    func snapshotTree(skillName: String, force: Bool = false) -> Result<SnapshotOutcome, SkillTreeHistoryCore.SnapshotError> {
         guard let skill = SkillStore.shared.skills.first(where: { $0.name == skillName }),
               let source = skill.directory else {
             return .failure(.notDirectory)
@@ -273,7 +275,8 @@ final class SkillHistoryStore: ObservableObject {
             return .failure(.notDirectory)
         }
         let digest = SkillTreeHistoryCore.contentHash(files: entries)
-        if let latest = treeVersions(for: skillName).first, latest.sha256 == digest {
+        if !force, let latest = treeVersions(for: skillName).first,
+           latest.sha256 == digest {
             return .success(SnapshotOutcome(version: latest, deduped: true))
         }
         let fm = FileManager.default
@@ -473,7 +476,7 @@ final class SkillHistoryStore: ObservableObject {
         guard let manifest = verifiedTreeManifest(at: versionURL, skillName: skillName) else {
             return .failure(.verifyFailed)
         }
-        if case .failure = snapshotTree(skillName: skillName) {
+        if case .failure = snapshotTree(skillName: skillName, force: true) {
             return .failure(.backupFailed)
         }
         let fm = FileManager.default

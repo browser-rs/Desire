@@ -572,7 +572,7 @@ struct VideoExportPresetPackImportContent: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button(String(localized: "Verify Pack"), action: actions.verify)
+            Button(String(localized: "Verify Pack…"), action: actions.verify)
                 .disabled(state.busy || trimmedPath.isEmpty)
                 .accessibilityIdentifier("video.presets.pack.import.verify")
             if state.busy { ProgressView().controlSize(.small) }

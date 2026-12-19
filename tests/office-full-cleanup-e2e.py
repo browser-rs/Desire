@@ -297,9 +297,9 @@ def main():
                and "commentReference" not in x for x in story_text.values()),
            story_text)
         ok("O-17 docx output: simple revisions rejected across all stories, complex kept",
-           all("DocIns" not in story_text["word/document.xml"],
+           all(["DocIns" not in story_text["word/document.xml"],
                "HeaderIns" not in story_text["word/header1.xml"],
-               "FootnoteIns" not in story_text["word/footnotes.xml"])
+               "FootnoteIns" not in story_text["word/footnotes.xml"]])
            and "DocDel" in story_text["word/document.xml"]
            and "HeaderDel" in story_text["word/header1.xml"]
            and "FooterDel" in story_text["word/footer2.xml"]

@@ -6,7 +6,7 @@ import Foundation
 /// 再临时文件回读校验、最后原子替换；失败恢复旧 manifest 并清理本次新输出）。
 @MainActor
 enum ImageBatchEXIFRetryService {
-    struct FailureItem: Equatable, Sendable {
+    nonisolated struct FailureItem: Equatable, Sendable {
         var source: String
         var error: String
         var code: String
@@ -18,7 +18,7 @@ enum ImageBatchEXIFRetryService {
         }
     }
 
-    struct Preview: Equatable, Sendable {
+    nonisolated struct Preview: Equatable, Sendable {
         var manifestPath: String
         var output: String
         var attemptNumber: Int
@@ -44,7 +44,7 @@ enum ImageBatchEXIFRetryService {
         }
     }
 
-    struct Receipt: Equatable, Sendable {
+    nonisolated struct Receipt: Equatable, Sendable {
         var attempt: Int
         var retried: Int
         var succeeded: Int

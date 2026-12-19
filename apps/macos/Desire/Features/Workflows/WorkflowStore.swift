@@ -43,18 +43,18 @@ final class WorkflowStore: ObservableObject {
     /// 变更前捕获当前配置；历史失败只记录/跳过，绝不阻塞工作流保存。
     private func captureConfigBeforeChange(_ workflowID: UUID, now: Date = Date()) {
         guard let workflow = workflows.first(where: { $0.id == workflowID }) else { return }
-        _ = configHistory.capture(workflow: workflow, reason: .change, now: now)
+        _ = configHistory.capture(workflow, reason: .change, now: now)
     }
 
     private func captureConfigBeforeChange(from original: Workflow, to next: Workflow,
                                            now: Date = Date()) {
         guard WorkflowConfigHistoryCore.config(from: original)
             != WorkflowConfigHistoryCore.config(from: next) else { return }
-        _ = configHistory.capture(workflow: original, reason: .change, now: now)
+        _ = configHistory.capture(original, reason: .change, now: now)
     }
 
     private func captureConfigCreation(_ workflow: Workflow, now: Date) {
-        _ = configHistory.capture(workflow: workflow, reason: .create, now: now)
+        _ = configHistory.capture(workflow, reason: .create, now: now)
     }
 
     // MARK: - 录制

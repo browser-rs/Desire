@@ -198,26 +198,26 @@ def main():
         bad_dir = temp_dir / "a-directory"
         bad_dir.mkdir()
         bad_cases = {
-            "empty-input": call("POST", "/filters/cleanup/preview", {"text": ""}),
-            "invalid-input-empty": call("POST", "/filters/cleanup/preview", {}),
-            "invalid-input-multi": call("POST", "/filters/cleanup/preview",
-                                        {"text": "||a.com^\n", "path": str(crlf_file)}),
-            "invalid-input-remote": call("POST", "/filters/cleanup/preview",
-                                         {"path": "https://example.com/rules.txt"}),
-            "invalid-input-dir": call("POST", "/filters/cleanup/preview",
-                                      {"path": str(bad_dir)}),
-            "invalid-input-missing": call("POST", "/filters/cleanup/preview",
-                                          {"path": str(temp_dir / "missing.txt")}),
-            "invalid-input-option-type": call("POST", "/filters/cleanup/preview",
+            "empty-input": ("empty-input", call("POST", "/filters/cleanup/preview", {"text": ""})),
+            "invalid-input-empty": ("invalid-input", call("POST", "/filters/cleanup/preview", {})),
+            "invalid-input-multi": ("invalid-input", call("POST", "/filters/cleanup/preview",
+                                        {"text": "||a.com^\n", "path": str(crlf_file)})),
+            "invalid-input-remote": ("invalid-input", call("POST", "/filters/cleanup/preview",
+                                         {"path": "https://example.com/rules.txt"})),
+            "invalid-input-dir": ("invalid-input", call("POST", "/filters/cleanup/preview",
+                                      {"path": str(bad_dir)})),
+            "invalid-input-missing": ("invalid-input", call("POST", "/filters/cleanup/preview",
+                                          {"path": str(temp_dir / "missing.txt")})),
+            "invalid-input-option-type": ("invalid-input", call("POST", "/filters/cleanup/preview",
                                               {"text": "||a.com^\n",
-                                               "options": {"removeComments": "no"}}),
-            "list-not-found": call("POST", "/filters/cleanup/preview",
-                                   {"id": "custom-" + "0" * 32}),
+                                               "options": {"removeComments": "no"}})),
+            "list-not-found": ("list-not-found", call("POST", "/filters/cleanup/preview",
+                                   {"id": "custom-" + "0" * 32})),
         }
         ok("B-15 preview: bad inputs use consistent ok/code/error shape",
            all(r.get("ok") is False and r.get("code") == code
                and r.get("error") == f"Error: {code}"
-               for code, r in bad_cases.items()), bad_cases)
+               for code, r in bad_cases.values()), bad_cases)
         ok("B-15 preview: no-rules-kept for all-dropped input",
            call("POST", "/filters/cleanup/preview",
                 {"text": "! only\n##.ad\n"}).get("code") == "no-rules-kept")

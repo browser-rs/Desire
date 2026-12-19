@@ -213528,40 +213528,6 @@
         }
       }
     },
-    "Export Preset Pack…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出预设包…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯出預設包…"
-          }
-        }
-      }
-    },
-    "Import Preset Pack…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入预设包…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匯入預設包…"
-          }
-        }
-      }
-    },
     "Export Preset Pack": {
       "extractionState": "manual",
       "localizations": {
@@ -214017,23 +213983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "取代需要確認"
-          }
-        }
-      }
-    },
-    "Verify Pack": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "校验预设包"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "驗證預設包"
           }
         }
       }
@@ -215500,23 +215449,6 @@
         }
       }
     },
-    "Clean Up Rules…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清洗规则…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清理規則…"
-          }
-        }
-      }
-    },
     "Cleaned preview": {
       "extractionState": "manual",
       "localizations": {
@@ -216006,6 +215938,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "檢視全部"
+          }
+        }
+      }
+    },
+    "Debug APIs and edit video in full-screen workspaces": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调试 API、全屏编辑视频"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵錯 API、全螢幕編輯影片"
+          }
+        }
+      }
+    },
+    "The new API Debugger supports HTTP, SSE and WebSocket requests with environments, collections, history, cURL import/export and AI assistance. VideoPro now opens as a standalone full-screen page with resizable panes; the old toolbox entries redirect automatically.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全新 API 调试面板支持 HTTP、SSE 与 WebSocket 请求，提供环境变量、集合、历史、cURL 导入导出与 AI 辅助。VideoPro 现在是可拖动调宽的独立全屏页，工具箱旧入口会自动重定向。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全新 API 偵錯面板支援 HTTP、SSE 與 WebSocket 請求，提供環境變數、集合、歷史、cURL 匯入匯出與 AI 輔助。VideoPro 現在是可拖曳調寬的獨立全螢幕頁，工具箱舊入口會自動重新導向。"
+          }
+        }
+      }
+    },
+    "Reuse reply templates and clean filter rules safely": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复用回复模板、安全清洗过滤规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重用回覆模板、安全清理過濾規則"
+          }
+        }
+      }
+    },
+    "Operations reply templates support placeholders, previews and local version rollback while only filling drafts. Filter lists can preview comment/duplicate cleanups and save a new .txt or a new disabled custom list without changing the original or its history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运营回复模板支持占位符预览与本地版本回滚，且只填入草稿；过滤列表可预览注释/重复规则清洗，并另存为新 .txt 或新的停用自定义列表，不修改原列表及其历史。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "營運回覆模板支援佔位符預覽與本機版本回復，且只填入草稿；過濾清單可預覽註解/重複規則清理，並另存為新 .txt 或新的停用自訂清單，不修改原清單及其歷史。"
+          }
+        }
+      }
+    },
+    "Track skill effects, selector fixes and workflow configs": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追踪技能效果、选择器修复与工作流配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追蹤技能效果、選擇器修復與工作流程設定"
+          }
+        }
+      }
+    },
+    "Skills export a local effect report without raw text or triggers; DPP Studio suggests stable selectors from a read-only scan; workflow configurations keep local history with diffs and confirmed restores that preserve current webhook secrets.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能可导出不含原文与触发词的本机效果报告；DPP Studio 通过只读扫描推荐稳定选择器；工作流配置保留本地历史，支持差异查看与确认恢复，并保留当前 Webhook 密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能可匯出不含原文與觸發詞的本機效果報告；DPP Studio 透過唯讀掃描推薦穩定選擇器；工作流程設定保留本機歷史，支援差異檢視與確認回復，並保留目前 Webhook 密鑰。"
+          }
+        }
+      }
+    },
+    "Move export presets, retry EXIF failures and clean Office stories": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "迁移导出预设、补跑 EXIF 失败与清理 Office 故事区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遷移匯出預設、重跑 EXIF 失敗與清理 Office 故事區"
+          }
+        }
+      }
+    },
+    "VideoPro export preset packs validate conflicts before applying; batch EXIF cleanup retries only failed files with a v2 manifest; Office cleanup covers every DOCX story and opts in to safe PPTX modern comment removal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 导出预设包在应用前校验冲突；批量 EXIF 清理可只补跑失败文件并升级 v2 manifest；Office 清理覆盖全部 DOCX 故事区，并可显式开启安全的 PPTX 现代批注清理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 匯出預設包在套用前校驗衝突；批次 EXIF 清理可只重跑失敗檔案並升級 v2 manifest；Office 清理涵蓋全部 DOCX 故事區，並可明確開啟安全的 PPTX 現代批註清理。"
           }
         }
       }

@@ -45,10 +45,13 @@ def quit_and_wait():
     return not bridge_up(1)
 
 
-def restart_hermetic(data_dir):
+def restart_hermetic(data_dir, app_bundle=None):
+    app_path = app_bundle or dev_bundle()
+    if not app_path:
+        return False, "missing dev app bundle"
     try:
         res = subprocess.run(
-            ["bash", str(ROOT / "tools/launch-hermetic.sh"), data_dir, "--app", dev_bundle()],
+            ["bash", str(ROOT / "tools/launch-hermetic.sh"), data_dir, "--app", app_path],
             cwd=ROOT, capture_output=True, text=True, timeout=60)
     except Exception as exc:
         return False, str(exc)
@@ -104,6 +107,7 @@ def main():
     data_dir = require_hermetic()
     if not data_dir:
         return 3
+    app_bundle = dev_bundle()
     tag = uuid.uuid4().hex[:8]
     prefix = f"P16-{tag}-"
     created_template_ids = set()
@@ -423,7 +427,7 @@ def main():
         # 15. Per-template cap: at most 5 versions.
         for index in range(6):
             save_template({
-                "id": id_a, "name": name_a, "body": f"cap {index} {{author}}",
+                "id": id_a, "name": name_a, "body": f"cap {index} {{{{author}}}}",
                 "kind": "comment", "channel": "X"})
         hist_cap = template_history(id_a)
         entries_cap = hist_cap.get("entries") or []
@@ -557,7 +561,7 @@ def main():
 
         # 22. Restart persists templates + version history.
         time.sleep(0.8)
-        restarted, detail_err = restart_hermetic(data_dir)
+        restarted, detail_err = restart_hermetic(data_dir, app_bundle)
         ok("P-16 hermetic restart brings bridge back",
            restarted, detail_err)
         persisted_p = template_detail(id_p)
@@ -585,7 +589,7 @@ def main():
         corrupt_read = subprocess.run(
             ["defaults", "read", PREF_DOMAIN, TEMPLATES_KEY],
             check=False, capture_output=True, text=True).stdout.strip()
-        restarted_corrupt, corrupt_err = restart_hermetic(data_dir)
+        restarted_corrupt, corrupt_err = restart_hermetic(data_dir, app_bundle)
         ok("P-16 hermetic restart after corrupt templates pref",
            restarted_corrupt and corrupt_read == "{not-valid-json",
            [corrupt_read, corrupt_err])

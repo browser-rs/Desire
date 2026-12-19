@@ -1232,11 +1232,11 @@ struct MultiTrackEditorView: View {
                         exportExportPresets()
                     }
                     Divider()
-                    Button(String(localized: "Export Preset Pack…")) {
+                    Button(String(localized: "Export Preset Pack")) {
                         presetPackMode = .export
                     }
                     .accessibilityIdentifier("video.presets.pack.export.open")
-                    Button(String(localized: "Import Preset Pack…")) {
+                    Button(String(localized: "Import Preset Pack")) {
                         presetPackMode = .importPack
                     }
                     .accessibilityIdentifier("video.presets.pack.import.open")

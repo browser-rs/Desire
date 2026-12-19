@@ -133,6 +133,42 @@ nonisolated enum ImageBatchEXIFRetryCore {
         return String(target.dropFirst(prefix.count))
     }
 
+    /// macOS 顶层短路径统一为 `/private` 形式；缺失的叶子文件不会让前缀失去归一。
+    private static func normalizedMacOSPath(_ path: String) -> String {
+        let std = URL(fileURLWithPath: path).standardizedFileURL.path
+        for short in ["var", "tmp", "etc"] {
+            if std == "/" + short { return "/private/" + short }
+            if std.hasPrefix("/" + short + "/") { return "/private" + std }
+        }
+        return std
+    }
+
+    private static func lexicalRelativePath(of path: String, base: String) -> String? {
+        let basePath = base.hasSuffix("/") ? String(base.dropLast()) : base
+        if path == basePath { return "" }
+        let prefix = basePath + "/"
+        guard path.hasPrefix(prefix) else { return nil }
+        return String(path.dropFirst(prefix.count))
+    }
+
+    /// 相对路径判定：先按字面比较，再按 macOS `/var` ↔ `/private/var`、
+    /// `/tmp` ↔ `/private/tmp` 归一，最后尝试解析符号链接（缺失路径也可判）。
+    private static func relativePathResolvingSymlinks(_ path: String, base: String) -> String? {
+        if let rel = relativePath(of: path, base: base) { return rel }
+        // 直接用归一后的纯字符串比较，避免 URL.standardizedFileURL 对存在/缺失
+        // 路径的 `/private` 前缀处理不一致再次破坏对齐。
+        let normalizedPath = normalizedMacOSPath(path)
+        let normalizedBase = normalizedMacOSPath(base)
+        if let rel = lexicalRelativePath(of: normalizedPath, base: normalizedBase) {
+            return rel
+        }
+        let resolvedBase = normalizedMacOSPath(
+            URL(fileURLWithPath: normalizedBase).resolvingSymlinksInPath().path)
+        let resolvedPath = normalizedMacOSPath(
+            URL(fileURLWithPath: normalizedPath).resolvingSymlinksInPath().path)
+        return lexicalRelativePath(of: resolvedPath, base: resolvedBase)
+    }
+
     private static func isSymlink(_ url: URL, fileManager: FileManager) -> Bool {
         if (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil {
             return true
@@ -178,16 +214,7 @@ nonisolated enum ImageBatchEXIFRetryCore {
         let target = expanded.hasPrefix("/")
             ? URL(fileURLWithPath: expanded).standardizedFileURL
             : folderStd.appendingPathComponent(expanded).standardizedFileURL
-        var relative: String?
-        if let rel = relativePath(of: target.path, base: folderStd.path) {
-            relative = rel
-        } else {
-            let resolvedFolder = folderStd.resolvingSymlinksInPath()
-            let resolvedTarget = target.resolvingSymlinksInPath()
-            if let rel = relativePath(of: resolvedTarget.path, base: resolvedFolder.path) {
-                relative = rel
-            }
-        }
+        let relative = relativePathResolvingSymlinks(target.path, base: folderStd.path)
         guard let relative, !relative.isEmpty else {
             return .failure(expanded.hasPrefix("/") ? .sourceOutsideFolder : .pathEscape)
         }
@@ -273,7 +300,7 @@ nonisolated enum ImageBatchEXIFRetryCore {
                 return .pathEscape
             }
             let resolved = resolvePath(raw, folder: folderPath)
-            guard let relative = relativePath(of: resolved, base: folderPath),
+            guard let relative = relativePathResolvingSymlinks(resolved, base: folderPath),
                   !relative.isEmpty else {
                 return .sourceOutsideFolder
             }
@@ -287,13 +314,13 @@ nonisolated enum ImageBatchEXIFRetryCore {
                 return .pathEscape
             }
             let sourceResolved = resolvePath(sourceRaw, folder: folderPath)
-            guard let sourceRel = relativePath(of: sourceResolved, base: folderPath),
-                  !sourceRel.isEmpty else {
+            guard let sourceRel = relativePathResolvingSymlinks(
+                sourceResolved, base: folderPath), !sourceRel.isEmpty else {
                 return .sourceOutsideFolder
             }
             let outputResolved = resolvePath(outputRow, folder: outputPath)
-            guard let outputRel = relativePath(of: outputResolved, base: outputPath),
-                  !outputRel.isEmpty else {
+            guard let outputRel = relativePathResolvingSymlinks(
+                outputResolved, base: outputPath), !outputRel.isEmpty else {
                 return .pathEscape
             }
         }
@@ -510,12 +537,15 @@ nonisolated enum ImageBatchEXIFRetryCore {
             cleaned.append(item)
         }
 
+        func matchKey(_ raw: String, folder: String) -> String {
+            normalizedMacOSPath(resolvePath(raw, folder: folder))
+        }
         var successBySource: [String: ItemResult] = [:]
         var failureBySource: [String: ItemResult] = [:]
         var orderedSuccesses: [ItemResult] = []
         var orderedFailures: [ItemResult] = []
         for item in cleaned {
-            let key = resolvePath(item.source, folder: folderPath)
+            let key = matchKey(item.source, folder: folderPath)
             if item.success {
                 successBySource[key] = item
                 orderedSuccesses.append(item)
@@ -528,7 +558,7 @@ nonisolated enum ImageBatchEXIFRetryCore {
         var updatedFailures: [FailureRow] = []
         var handled = Set<String>()
         for row in manifest.failures {
-            let key = resolvePath(row.source, folder: folderPath)
+            let key = matchKey(row.source, folder: folderPath)
             if successBySource[key] != nil {
                 handled.insert(key)
                 continue
@@ -544,7 +574,7 @@ nonisolated enum ImageBatchEXIFRetryCore {
             }
         }
         for item in orderedFailures {
-            let key = resolvePath(item.source, folder: folderPath)
+            let key = matchKey(item.source, folder: folderPath)
             guard !handled.contains(key) else { continue }
             handled.insert(key)
             updatedFailures.append(FailureRow(
@@ -554,22 +584,22 @@ nonisolated enum ImageBatchEXIFRetryCore {
 
         var updatedFiles = manifest.files
         var existingOutputs = Set(manifest.files.map {
-            resolvePath($0.output, folder: outputPath)
+            matchKey($0.output, folder: outputPath)
         })
         for item in orderedSuccesses {
             guard let rawOutput = item.output else { continue }
-            let sourceKey = resolvePath(item.source, folder: folderPath)
+            let sourceKey = matchKey(item.source, folder: folderPath)
             if updatedFiles.contains(where: {
-                resolvePath($0.source, folder: folderPath) == sourceKey
+                matchKey($0.source, folder: folderPath) == sourceKey
             }) {
                 continue
             }
-            let outputKey = resolvePath(rawOutput, folder: outputPath)
-            guard !existingOutputs.contains(outputKey) else { continue }
-            existingOutputs.insert(outputKey)
+            let outputMatch = matchKey(rawOutput, folder: outputPath)
+            guard !existingOutputs.contains(outputMatch) else { continue }
+            existingOutputs.insert(outputMatch)
             updatedFiles.append(FileRow(
-                source: sourceKey,
-                output: outputKey,
+                source: resolvePath(item.source, folder: folderPath),
+                output: resolvePath(rawOutput, folder: outputPath),
                 renamed: item.renamed == true ? true : nil,
                 retried: true))
         }

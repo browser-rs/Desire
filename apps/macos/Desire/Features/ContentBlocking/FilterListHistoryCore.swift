@@ -185,24 +185,48 @@ nonisolated enum FilterListHistoryCore {
     }
 
     static func prune(_ metas: [VersionMeta], keep: Int = maxVersionsPerList) -> [VersionMeta] {
+        // 用完整 capturedAt 排序：id 的时间戳只到秒，同一秒内多次捕获若按
+        // parseID 排序会并列，再由随机 uuid8 决定保留哪条，可能误删最新版本。
         metas.sorted { a, b in
-            let da = parseID(a.id) ?? a.capturedAt
-            let db = parseID(b.id) ?? b.capturedAt
-            if da != db { return da > db }
+            if a.capturedAt != b.capturedAt { return a.capturedAt > b.capturedAt }
             return a.id > b.id
         }.prefix(max(0, keep)).map { $0 }
     }
 
+    private static func parseISO(_ text: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: text) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: text)
+    }
+
     static func metaJSON(_ meta: VersionMeta) -> Data? {
         let e = JSONEncoder()
-        e.dateEncodingStrategy = .iso8601
+        // 同一秒内可连续捕获多次；写入小数秒，避免顺序比较退化为随机 uuid 并列。
+        e.dateEncodingStrategy = .custom { date, encoder in
+            let fractional = ISO8601DateFormatter()
+            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var container = encoder.singleValueContainer()
+            try container.encode(fractional.string(from: date))
+        }
         e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try? e.encode(meta)
     }
 
     static func decodeMeta(_ data: Data) -> VersionMeta? {
         let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
+        // 兼容旧版无小数秒 meta.json。
+        d.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            guard let date = parseISO(text) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container, debugDescription: "invalid ISO8601 date")
+            }
+            return date
+        }
         return try? d.decode(VersionMeta.self, from: data)
     }
 }

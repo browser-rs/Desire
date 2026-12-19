@@ -901,8 +901,8 @@ struct FilterListsSection: View {
                 .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)
-        .help(String(localized: "Clean Up Rules…"))
-        .accessibilityLabel(Text(String(localized: "Clean Up Rules…")))
+        .help(String(localized: "Clean Up Rules"))
+        .accessibilityLabel(Text(String(localized: "Clean Up Rules")))
         .accessibilityIdentifier("filters.cleanup.\(list.id)")
     }
 

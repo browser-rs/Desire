@@ -2048,6 +2048,36 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
+    /// 项目级批量重链（v0.9.41 I-12）：全量校验后一次历史快照，保留图层变换/效果/蒙版。
+    @discardableResult
+    func applySourceRelinkBatch(_ updates: [(layerID: UUID, image: CGImage, source: LayerSource)],
+                                title: String) -> Bool {
+        guard !updates.isEmpty else { return false }
+        var seen = Set<UUID>()
+        for update in updates {
+            guard seen.insert(update.layerID).inserted,
+                  let index = layers.firstIndex(where: { $0.id == update.layerID }),
+                  bitmaps[update.layerID] != nil,
+                  layers[index].textSpec == nil, layers[index].shapeSpec == nil,
+                  let current = layers[index].source, current.kind != .embedded else {
+                return false
+            }
+        }
+        pushHistory(title)
+        for update in updates {
+            guard let index = layers.firstIndex(where: { $0.id == update.layerID }) else { continue }
+            bitmaps[update.layerID] = update.image
+            if let existing = layers[index].source {
+                layers[index].source = LayerSourceCore.replacing(existing, with: update.source)
+            } else {
+                layers[index].source = update.source
+            }
+        }
+        compositeCache = nil
+        commit()
+        return true
+    }
+
     /// 拖动中的平移（不进历史；起始处 beginContinuousEdit 一次）。
     func translateActiveLayerLive(dx: CGFloat, dy: CGFloat) {
         guard let bitmap = bitmaps[activeLayerID],

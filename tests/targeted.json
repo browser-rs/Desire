@@ -4047,6 +4047,18 @@
           "timeout": 240
         }
       ]
+    },
+    "image-source-relink": {
+      "what": "ImagePro 链接源批量重链（v0.9.41 I-12）：文件夹扫描 matched/changed/ambiguous/invalid、acceptChanged、一次性批量应用与 undo、源文件不变、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-source-relink-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

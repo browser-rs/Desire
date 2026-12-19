@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ImageProjectAuditSheet: View {
     let initialPath: String
     var onClose: () -> Void = {}
+    var onSourceRelink: (() -> Void)? = nil
     @Environment(\.appAccent) private var appAccent
     @State private var path: String
     @State private var report: [String: Any]?
@@ -21,9 +22,11 @@ struct ImageProjectAuditSheet: View {
     @State private var showClearInvalidConfirm = false
     @State private var exportingHistoryID: String?
 
-    init(initialPath: String, onClose: @escaping () -> Void = {}) {
+    init(initialPath: String, onClose: @escaping () -> Void = {},
+         onSourceRelink: (() -> Void)? = nil) {
         self.initialPath = initialPath
         self.onClose = onClose
+        self.onSourceRelink = onSourceRelink
         _path = State(initialValue: initialPath)
     }
 
@@ -40,6 +43,12 @@ struct ImageProjectAuditSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if let onSourceRelink {
+                    Button(String(localized: "Relink Linked Sources…")) { onSourceRelink() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("image.sourceRelink.open")
+                }
                 Button(String(localized: "Close")) { onClose() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

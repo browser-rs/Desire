@@ -46,6 +46,7 @@ struct ImageEditorView: View {
     @State private var showCanvasSize = false
     @State private var showBatchEXIFSheet = false
     @State private var showProjectAuditSheet = false
+    @State private var showSourceRelinkSheet = false
     @State private var showPresetLibrary = false
     @State private var exportReportContext: ImageExportReportContext?
     @State private var showImageSize = false
@@ -148,7 +149,11 @@ struct ImageEditorView: View {
         .sheet(isPresented: $showProjectAuditSheet) {
             ImageProjectAuditSheet(
                 initialPath: session.projectURL?.path ?? session.fileURL?.path ?? "",
-                onClose: { showProjectAuditSheet = false })
+                onClose: { showProjectAuditSheet = false },
+                onSourceRelink: { showProjectAuditSheet = false; showSourceRelinkSheet = true })
+        }
+        .sheet(isPresented: $showSourceRelinkSheet) {
+            ImageSourceRelinkSheet(session: session)
         }
         .sheet(isPresented: $showPresetLibrary) {
             ImagePresetLibrarySheet()

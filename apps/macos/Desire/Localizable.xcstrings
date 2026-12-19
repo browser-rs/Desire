@@ -202232,6 +202232,121 @@
         }
       }
     },
+    "%lld linked source(s) need attention": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld linked source(s) need attention"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要注意的链接源 %lld 个"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要注意的連結來源 %lld 個"
+          }
+        }
+      }
+    },
+    "A candidate changed after the scan. Scan again.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A candidate changed after the scan. Scan again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描后有候选文件发生变化，请重新扫描。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描後有候選檔案發生變更，請重新掃描。"
+          }
+        }
+      }
+    },
+    "A layer is missing from the current document.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A layer is missing from the current document."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前文档中缺少某个图层。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前文件中缺少某個圖層。"
+          }
+        }
+      }
+    },
+    "Accept changed sources (same name and dimensions, different content)": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept changed sources (same name and dimensions, different content)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受变更的源（同名同尺寸但内容不同）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受變更的來源（同名同尺寸但內容不同）"
+          }
+        }
+      }
+    },
+    "Applying relinks is one undoable document edit. Source files are read-only.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applying relinks is one undoable document edit. Source files are read-only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用重链是一次可撤销的文档编辑，源文件只读。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用重鏈是一次可復原的文件編輯，來源檔案唯讀。"
+          }
+        }
+      }
+    },
     "Backup restored.": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202297,6 +202412,121 @@
           "stringUnit": {
             "state": "translated",
             "value": "還原前"
+          }
+        }
+      }
+    },
+    "Candidate folder": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Candidate folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候选文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候選資料夾"
+          }
+        }
+      }
+    },
+    "Choose a folder and at least one valid source.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder and at least one valid source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择文件夹并至少选中一个有效源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇資料夾並至少選取一個有效來源。"
+          }
+        }
+      }
+    },
+    "Choose a folder and scan to preview relinks.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder and scan to preview relinks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择文件夹并扫描以预览重链。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇資料夾並掃描以預覽重鏈。"
+          }
+        }
+      }
+    },
+    "Content differs. Enable accepting changed sources first.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content differs. Enable accepting changed sources first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容不同，请先启用接受变更的源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內容不同，請先啟用接受變更的來源。"
+          }
+        }
+      }
+    },
+    "Could not apply linked source relinks.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not apply linked source relinks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法应用链接源重链。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法套用連結來源重鏈。"
           }
         }
       }
@@ -202416,6 +202646,29 @@
         }
       }
     },
+    "Image dimensions do not match the linked source.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image dimensions do not match the linked source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图像尺寸与链接源不匹配。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影像尺寸與連結來源不符。"
+          }
+        }
+      }
+    },
     "Invalid project backup input.": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202435,6 +202688,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "無效的專案備份輸入。"
+          }
+        }
+      }
+    },
+    "Match linked smart-object sources in one folder by name, dimensions and hash. Media files are never modified.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match linked smart-object sources in one folder by name, dimensions and hash. Media files are never modified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在一个文件夹中按文件名、尺寸和哈希匹配链接的智能对象源。媒体文件绝不会被修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在一個資料夾中依檔名、尺寸與雜湊比對連結的智慧型物件來源。媒體檔案絕不會被修改。"
+          }
+        }
+      }
+    },
+    "No image editor is open.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No image editor is open."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有打开的图像编辑器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有開啟的影像編輯器。"
+          }
+        }
+      }
+    },
+    "No linked sources need attention.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No linked sources need attention."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有需要处理的链接源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有需要處理的連結來源。"
           }
         }
       }
@@ -202600,6 +202922,75 @@
         }
       }
     },
+    "Relink Linked Sources": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relink Linked Sources"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重链链接源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重鏈連結來源"
+          }
+        }
+      }
+    },
+    "Relink Linked Sources…": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relink Linked Sources…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重链链接源…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重鏈連結來源…"
+          }
+        }
+      }
+    },
+    "Relinked %lld source(s).": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relinked %lld source(s)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重链 %lld 个源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重鏈 %lld 個來源。"
+          }
+        }
+      }
+    },
     "Replace Corrupted Project": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202692,6 +203083,29 @@
         }
       }
     },
+    "Results are truncated to 200 rows.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results are truncated to 200 rows."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果已截断至 200 行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果已截斷至 200 列。"
+          }
+        }
+      }
+    },
     "Save the project first": {
       "comment": "v0.9.41 V-13/I-12/O-14",
       "localizations": {
@@ -202734,6 +203148,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存版本"
+          }
+        }
+      }
+    },
+    "Select at least one matched linked source.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select at least one matched linked source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少选择一个匹配的链接源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請至少選取一個相符的連結來源。"
+          }
+        }
+      }
+    },
+    "Text/shape layers are not eligible for batch relink.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text/shape layers are not eligible for batch relink."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字/形状图层不符合批量重链条件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字/形狀圖層不符合批次重鏈條件。"
           }
         }
       }
@@ -202849,6 +203309,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "專案路徑無效或不可寫入。"
+          }
+        }
+      }
+    },
+    "The relink preview expired. Scan again.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The relink preview expired. Scan again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重链预览已过期，请重新扫描。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重鏈預覽已過期，請重新掃描。"
+          }
+        }
+      }
+    },
+    "The selected file is not a valid candidate from the scan.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected file is not a valid candidate from the scan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选文件不是扫描出的有效候选。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選檔案不是掃描出的有效候選。"
+          }
+        }
+      }
+    },
+    "The selected folder was not found.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected folder was not found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到所选文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到所選資料夾。"
+          }
+        }
+      }
+    },
+    "The selected source file is unreadable or changed.": {
+      "comment": "v0.9.41 V-13/I-12/O-14",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected source file is unreadable or changed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选源文件不可读或已发生变化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選來源檔案無法讀取或已變更。"
           }
         }
       }

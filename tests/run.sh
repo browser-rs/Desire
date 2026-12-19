@@ -158,6 +158,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/LayerEffectCore.swift
   apps/macos/Desire/Features/ImagePro/LayerSourceCore.swift
   apps/macos/Desire/Features/ImagePro/ImageProjectAuditCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageSourceRelinkCore.swift
   apps/macos/Desire/Features/ImagePro/ImageProjectSaveCore.swift
   apps/macos/Desire/Features/ImagePro/ImageProjectBackupHistoryCore.swift
   apps/macos/Desire/Features/ImagePro/PSDLinkCore.swift

@@ -41689,6 +41689,130 @@ func testImagePresetPackCore() {
 }
 testImagePresetPackCore()
 
+// ---------- ImagePro 链接源批量重链 Core（v0.9.41 I-12）----------
+func testImageSourceRelinkCore() {
+    let core = ImageSourceRelinkCore.self
+    check("source relink: file name matches case-insensitively",
+          core.sameFileName("/Volumes/Backup/HERO.PNG", "hero.png")
+            && !core.sameFileName("/Volumes/Backup/other.png", "hero.png"))
+    let layerID = UUID()
+    func source(file: String = "hero.png", kind: String = "missing",
+                sha: String = "aaa", w: Int = 100, h: Int = 80,
+                status: String = "missing", unsupported: Bool = false) -> ImageSourceRelinkCore.SourceRef {
+        .init(layerID: layerID, layerName: "Hero", fileName: file, kind: kind,
+              linkedPath: nil, sha256: sha, pixelWidth: w, pixelHeight: h,
+              currentStatus: status, unsupported: unsupported)
+    }
+    func cand(_ path: String, _ sha: String = "aaa", w: Int = 100, h: Int = 80,
+              readable: Bool = true) -> ImageSourceRelinkCore.Candidate {
+        .init(relativePath: URL(fileURLWithPath: path).lastPathComponent, path: path,
+              width: w, height: h, sha256: sha, bytes: 100, readable: readable)
+    }
+    let exact = cand("/folder/hero.png")
+    check("source relink: exact hash+dims classified matched",
+          core.classify(source: source(), candidates: [exact]).0 == .matched)
+    let copies = [cand("/folder/z/hero.png"), cand("/folder/a/hero.png")]
+    let multi = core.classify(source: source(), candidates: copies)
+    check("source relink: multiple identical copies matched with stable first",
+          multi.0 == .matched && multi.1?.path == "/folder/a/hero.png"
+            && multi.2 == "multiple-identical-copies")
+    let changed = core.classify(source: source(), candidates: [cand("/folder/hero.png", "bbb")])
+    check("source relink: same dims different hash classified changed",
+          changed.0 == .changed && changed.1?.sha256 == "bbb")
+    let badDim = core.classify(source: source(), candidates: [cand("/folder/hero.png", "bbb", w: 10)])
+    check("source relink: dimension mismatch classified invalid",
+          badDim.0 == .invalid && badDim.2 == "dimension-mismatch")
+    let ambiguous = core.classify(source: source(), candidates: [
+        cand("/folder/hero.png", "bbb"), cand("/folder/hero2/hero.png", "ccc")])
+    check("source relink: multiple different candidates ambiguous",
+          ambiguous.0 == .ambiguous)
+    check("source relink: zero candidates missing",
+          core.classify(source: source(), candidates: []).0 == .missing)
+    let unreadable = core.classify(source: source(), candidates: [
+        cand("/folder/hero.png", "", w: 0, h: 0, readable: false)])
+    check("source relink: unreadable candidate classified unreadable",
+          unreadable.0 == .unreadable)
+    check("source relink: unsupported layer classified unsupportedLayer",
+          core.classify(source: source(unsupported: true), candidates: [exact]).0 == .unsupportedLayer)
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let folder = URL(fileURLWithPath: "/Volumes/Backup/Images")
+    var planSources: [ImageSourceRelinkCore.SourceRef] = [
+        source(file: "hero.png", kind: "linked", status: "missing"),
+        source(file: "logo.png", kind: "linked", status: "changed"),
+        source(file: "same.png", kind: "linked", status: "unchanged"),
+        source(file: "emb.png", kind: "embedded", status: "unchanged"),
+        source(file: "spec.png", kind: "linked", status: "missing", unsupported: true),
+    ]
+    for index in 0..<201 {
+        planSources.append(ImageSourceRelinkCore.SourceRef(
+            layerID: UUID(), layerName: "L\(index)", fileName: "none\(index).png",
+            kind: "missing", linkedPath: nil, sha256: "x",
+            pixelWidth: 1, pixelHeight: 1, currentStatus: "missing"))
+    }
+    let plan = core.buildPlan(
+        folder: folder, sources: planSources,
+        candidates: [exact, cand("/folder/logo.png", "bbb")],
+        acceptChanged: false, now: now)
+    check("source relink: embedded/unchanged skipped and applicable rows kept",
+          !plan.rows.contains { $0.fileName == "emb.png" || $0.fileName == "same.png" }
+            && plan.rows.contains { $0.fileName == "hero.png" && $0.state == .matched }
+            && plan.rows.contains { $0.fileName == "logo.png" && $0.state == .changed }
+            && plan.rows.contains { $0.fileName == "spec.png" && $0.state == .unsupportedLayer })
+    check("source relink: plan expiry ten minutes and rows truncated to 200",
+          plan.expiresAt == now.addingTimeInterval(core.maxPlanAge)
+            && plan.rows.count == core.maxPreviewRows && plan.truncated)
+    let manyCandidates = (0..<9).map { cand("/folder/\($0)/hero.png") }
+    let tooMany = core.buildPlan(folder: folder, sources: [source()],
+                                 candidates: manyCandidates, acceptChanged: false, now: now)
+    check("source relink: more than eight candidates marked ambiguous",
+          tooMany.rows.first?.state == .ambiguous
+            && tooMany.rows.first?.candidates.count == core.maxCandidates
+            && tooMany.rows.first?.messageCode == "too-many-candidates")
+    check("source relink: scan returns plan for folder",
+          (try? core.scan(folder: folder, sources: [source()], candidates: [exact],
+                          acceptChanged: false, now: now).get())?.rows.count == 1)
+
+    let src = source()
+    let okMapping = core.validateMapping(layerID: layerID, path: "/folder/hero.png",
+                                         source: src, acceptChanged: false, files: [exact])
+    check("source relink: validate exact mapping ok", okMapping.ok && okMapping.code == nil)
+    let changedMapping = core.validateMapping(
+        layerID: layerID, path: "/folder/hero.png", source: src,
+        acceptChanged: false, files: [cand("/folder/hero.png", "bbb")])
+    check("source relink: changed mapping requires acceptChanged",
+          !changedMapping.ok && changedMapping.code == "changed-not-accepted")
+    let acceptedMapping = core.validateMapping(
+        layerID: layerID, path: "/folder/hero.png", source: src,
+        acceptChanged: true, files: [cand("/folder/hero.png", "bbb")])
+    check("source relink: changed mapping accepted with flag",
+          acceptedMapping.ok && acceptedMapping.code == nil)
+    let missingMapping = core.validateMapping(
+        layerID: layerID, path: "/folder/not-in-plan.png", source: src,
+        acceptChanged: true, files: [exact])
+    check("source relink: unknown candidate rejected",
+          !missingMapping.ok && missingMapping.code == "candidate-not-in-plan")
+    let dimMapping = core.validateMapping(
+        layerID: layerID, path: "/folder/hero.png", source: src,
+        acceptChanged: true, files: [cand("/folder/hero.png", "aaa", w: 5)])
+    check("source relink: mapping dimension mismatch rejected",
+          !dimMapping.ok && dimMapping.code == "dimension-mismatch")
+    let unreadableMapping = core.validateMapping(
+        layerID: layerID, path: "/folder/hero.png", source: src,
+        acceptChanged: true, files: [cand("/folder/hero.png", "aaa", readable: false)])
+    check("source relink: mapping unreadable rejected",
+          !unreadableMapping.ok && unreadableMapping.code == "file-unreadable")
+    let wrongName = core.validateMapping(
+        layerID: layerID, path: "/folder/other.png", source: src,
+        acceptChanged: true, files: [cand("/folder/other.png")])
+    check("source relink: mapping wrong filename rejected",
+          !wrongName.ok && wrongName.code == "candidate-not-in-plan")
+    check("source relink: scan limits constants",
+          core.maxScanFiles == 3000 && core.maxScanDepth == 4
+            && core.maxCandidates == 8 && core.maxPlanAge == 600
+            && core.allowedExtensions.contains("webp"))
+}
+testImageSourceRelinkCore()
 
 // ---------- 办公备份历史清理与历史版本导出（v0.9.40 O-13） ----------
 

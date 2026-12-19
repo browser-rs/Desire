@@ -785,6 +785,8 @@ SOURCES=(
   tests/v0944_dpp_selector_candidates_harness.swift
   apps/macos/Desire/Features/Agent/SkillEffectReportCore.swift
   tests/v0944_skill_effect_report_harness.swift
+  apps/macos/Desire/Features/VideoPro/VideoExportPresetPackageCore.swift
+  tests/v0944_video_export_preset_pack_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

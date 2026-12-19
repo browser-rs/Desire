@@ -36,6 +36,8 @@ struct MultiTrackEditorView: View {
     @State private var showProjectBackups = false
     /// 代理缓存清理策略 Sheet（v0.9.43 V-15）。
     @State private var showProxyCleanup = false
+    /// 导出预设包导出/导入 Sheet（v0.9.44 V-16）。
+    @State private var presetPackMode: VideoExportPresetPackSheet.Mode?
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
@@ -143,6 +145,9 @@ struct MultiTrackEditorView: View {
         }
         .sheet(isPresented: $showProxyCleanup) {
             ProxyCleanupSheet()
+        }
+        .sheet(item: $presetPackMode) { mode in
+            VideoExportPresetPackSheet(mode: mode)
         }
         .sheet(item: $renamingMarker) { marker in
             VStack(alignment: .leading, spacing: 12) {
@@ -1226,6 +1231,15 @@ struct MultiTrackEditorView: View {
                     Button(String(localized: "Export Presets…")) {
                         exportExportPresets()
                     }
+                    Divider()
+                    Button(String(localized: "Export Preset Pack…")) {
+                        presetPackMode = .export
+                    }
+                    .accessibilityIdentifier("video.presets.pack.export.open")
+                    Button(String(localized: "Import Preset Pack…")) {
+                        presetPackMode = .importPack
+                    }
+                    .accessibilityIdentifier("video.presets.pack.import.open")
                 } label: {
                     Label(store.selectedExportPresetName.isEmpty
                           ? String(localized: "Default Quality")

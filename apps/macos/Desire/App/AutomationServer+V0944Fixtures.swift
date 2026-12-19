@@ -6,6 +6,9 @@ import SwiftUI
 extension AutomationServer {
     static func v0944FixtureSnapshot(name: String, width: CGFloat?,
                                      height: CGFloat?) async -> [String: Any]? {
+        if name == "videoexportpresetpack" {
+            return await videoExportPresetPackSnapshot(name: name, width: width, height: height)
+        }
         let view: AnyView?
         let defaultSize: NSSize
         switch name {

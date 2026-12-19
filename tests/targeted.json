@@ -4296,6 +4296,15 @@
           "timeout": 300
         }
       ]
+    },
+    "video-export-preset-pack": {
+      "what": "VideoPro 导出预设包迁移校验与冲突预览（v0.9.44 V-16）：schema/范围/内置名/冲突策略 rename|skip|replace、confirmReplace、pack-changed、导出/verify/原子更新与旧 raw 兼容、快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/video-export-preset-pack-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

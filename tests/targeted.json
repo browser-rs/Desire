@@ -4184,7 +4184,10 @@
       "what": "运营帖文案修订历史与安全恢复（v0.9.43 P-15）：编辑字段快照/去重/prune/diff、已发布只读、确认恢复保留状态/URL/指标、删帖清历史、快照",
       "checks": [
         {
-          "run": ["python3", "tests/promotion-post-revisions-e2e.py"],
+          "run": [
+            "python3",
+            "tests/promotion-post-revisions-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4193,7 +4196,10 @@
       "what": "扩展更新前快照、差异预览与确认回滚（v0.9.43 B-14）：更新/手改前捕获资源+配置、3 代上限、权限/资源 diff、确认恢复/失败回滚、保留启用态",
       "checks": [
         {
-          "run": ["python3", "tests/plugin-history-e2e.py"],
+          "run": [
+            "python3",
+            "tests/plugin-history-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4202,7 +4208,10 @@
       "what": "审批历史审计包导出与只读核验（v0.9.43 A-14）：过滤/汇总、无原始 decision/hook 文本白名单、manifest/entriesSHA、verify 篡改/缺文件/forbidden、零写",
       "checks": [
         {
-          "run": ["python3", "tests/approval-history-audit-e2e.py"],
+          "run": [
+            "python3",
+            "tests/approval-history-audit-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4211,7 +4220,10 @@
       "what": "DPP Studio 校验修复建议与安全草稿补丁（v0.9.43 F-14）：诊断→建议映射、安全字段规范化、内存补丁重校验、Store/页面零写",
       "checks": [
         {
-          "run": ["python3", "tests/dpp-studio-repair-e2e.py"],
+          "run": [
+            "python3",
+            "tests/dpp-studio-repair-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4220,7 +4232,10 @@
       "what": "定时任务配置版本历史与安全回滚（v0.9.43 W-15）：配置快照不含运行态/webhook 密钥、diff、名称/图校验、确认恢复保留运行态/当前密钥",
       "checks": [
         {
-          "run": ["python3", "tests/task-config-history-e2e.py"],
+          "run": [
+            "python3",
+            "tests/task-config-history-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4229,7 +4244,10 @@
       "what": "VideoPro 代理缓存清理策略与安全清理计划（v0.9.43 V-15）：预算/年龄/孤儿/失效分类、在用/生成中保护、confirm/失败回执、源媒体不动",
       "checks": [
         {
-          "run": ["python3", "tests/video-proxy-cleanup-e2e.py"],
+          "run": [
+            "python3",
+            "tests/video-proxy-cleanup-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4238,7 +4256,10 @@
       "what": "ImagePro 自定义图像模板库与迁移包（v0.9.43 I-14）：模板/层校验、应用新文档、pack 导出/冲突预览/应用、大图护栏、零源文件变更",
       "checks": [
         {
-          "run": ["python3", "tests/image-template-library-e2e.py"],
+          "run": [
+            "python3",
+            "tests/image-template-library-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4247,7 +4268,10 @@
       "what": "PDF 文档属性/批注/附件清理副本（v0.9.43 O-16）：预览计数无值、元数据/批注/附件/表单/大纲清理、raw 哨兵与回读校验、覆盖/源不变/加密拒绝",
       "checks": [
         {
-          "run": ["python3", "tests/pdf-cleanup-e2e.py"],
+          "run": [
+            "python3",
+            "tests/pdf-cleanup-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4256,7 +4280,10 @@
       "what": "API 调试面板（v0.9.44 新模块）：Postman/Apifox 式工作台——环境变量、HTTP/SSE/WebSocket、Collections/History、cURL 导入导出、AI 生成/解读",
       "checks": [
         {
-          "run": ["python3", "tests/api-debug-e2e.py"],
+          "run": [
+            "python3",
+            "tests/api-debug-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4265,7 +4292,10 @@
       "what": "VideoPro 独立全屏内置页（desire://videopro）：工具箱旧入口重定向且不嵌工具箱，编辑器会话就绪",
       "checks": [
         {
-          "run": ["python3", "tests/video-pro-page-e2e.py"],
+          "run": [
+            "python3",
+            "tests/video-pro-page-e2e.py"
+          ],
           "timeout": 120
         }
       ]
@@ -4274,7 +4304,10 @@
       "what": "Office 全故事区修订/批注与 PPTX 现代线程批注安全清理（v0.9.44 O-17）：DOCX 全 stories 清理/回读、PPTX opt-in 现代评论/未知结构 fail-closed、源文件不变与快照",
       "checks": [
         {
-          "run": ["python3", "tests/office-full-cleanup-e2e.py"],
+          "run": [
+            "python3",
+            "tests/office-full-cleanup-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4283,7 +4316,10 @@
       "what": "DPP Studio 失败选择器候选推荐与只读 DOM 证据（v0.9.44 F-15）：白名单属性优先级/唯一可见/上限 12、不读 value/文本、Suggest Selectors 复制/Use 仅写草稿、桥端点与快照",
       "checks": [
         {
-          "run": ["python3", "tests/dpp-selector-candidates-e2e.py"],
+          "run": [
+            "python3",
+            "tests/dpp-selector-candidates-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4292,7 +4328,10 @@
       "what": "技能使用效果报告与本地导出（v0.9.44 A-15）：样本阈值/健康排序、白名单不含 triggers/原文/会话 ID、report.json/md/manifest 导出与只读核验、快照",
       "checks": [
         {
-          "run": ["python3", "tests/skill-effect-report-e2e.py"],
+          "run": [
+            "python3",
+            "tests/skill-effect-report-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4301,7 +4340,10 @@
       "what": "VideoPro 导出预设包迁移校验与冲突预览（v0.9.44 V-16）：schema/范围/内置名/冲突策略 rename|skip|replace、confirmReplace、pack-changed、导出/verify/原子更新与旧 raw 兼容、快照",
       "checks": [
         {
-          "run": ["python3", "tests/video-export-preset-pack-e2e.py"],
+          "run": [
+            "python3",
+            "tests/video-export-preset-pack-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4310,7 +4352,10 @@
       "what": "批量 EXIF 清理失败补跑与 v2 manifest（v0.9.44 I-15）：只重试失败源、旧成功输出/源不动、attempts 上限、v1/v2 兼容、operation 缺失拒绝、原子 manifest/.bak 与回执、快照",
       "checks": [
         {
-          "run": ["python3", "tests/image-batch-exif-retry-e2e.py"],
+          "run": [
+            "python3",
+            "tests/image-batch-exif-retry-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4319,7 +4364,10 @@
       "what": "工作流配置版本历史与安全回滚（v0.9.44 W-16）：配置白名单不含 webhook 密钥/运行态、变更前捕获、diff、名称/步骤校验、确认恢复保留 id/createdAt/当前密钥、失败回滚、快照",
       "checks": [
         {
-          "run": ["python3", "tests/workflow-config-history-e2e.py"],
+          "run": [
+            "python3",
+            "tests/workflow-config-history-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4328,7 +4376,10 @@
       "what": "运营回复模板库、变量预演与本地版本回滚（v0.9.44 P-16）：模板校验/占位符截断/版本去重裁剪、只填草稿不发、历史 diff/确认恢复、桥与快照",
       "checks": [
         {
-          "run": ["python3", "tests/promotion-reply-templates-e2e.py"],
+          "run": [
+            "python3",
+            "tests/promotion-reply-templates-e2e.py"
+          ],
           "timeout": 300
         }
       ]
@@ -4337,7 +4388,22 @@
       "what": "过滤订阅规则清洗预览与安全另存（v0.9.44 B-15）：分类/选项白名单/上限/样本、预览零写、原子另存 .txt 与备份回滚、另存新自定义列表保持原表与历史不变、快照",
       "checks": [
         {
-          "run": ["python3", "tests/filter-list-cleanup-e2e.py"],
+          "run": [
+            "python3",
+            "tests/filter-list-cleanup-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "promotion-business-pack": {
+      "what": "运营业务台账本地导出/导入恢复包（v0.9.45 P-17）：九类台账白名单/禁键/上限/设备本地排除、导出原子不覆盖、预览计数/planHash/篡改、add-only 确认合并/unbound 账号/失败零写、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-business-pack-e2e.py"
+          ],
           "timeout": 300
         }
       ]

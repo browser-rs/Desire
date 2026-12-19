@@ -1012,3 +1012,205 @@ final class PromotionStore: ObservableObject {
         DiskStore.save(pendingDeletions, key: Self.deletionsKey)
     }
 }
+
+// MARK: - 业务台账迁移包（v0.9.45 P-17）
+
+extension PromotionStore {
+    struct BusinessImportOutcome: Equatable {
+        var added: [String: Int]
+        var skippedExisting: [String: Int]
+        var totalAdded: Int
+        var totalSkipped: Int
+    }
+
+    /// 只读导出快照：九类业务台账的白名单字段镜像（编码为 JSONValue），
+    /// 不包含墓碑、竞品变化历史、设备会话/身份历史/节奏/修订/模板/发布尝试。
+    func businessPackSnapshot() -> PromotionBusinessPackCore.Payload {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        func records<T: Encodable>(_ values: [T]) -> [PromotionBusinessPackCore.Record] {
+            guard !values.isEmpty else { return [] }
+            guard let data = try? encoder.encode(values),
+                  let decoded = try? JSONDecoder().decode(
+                    [PromotionBusinessPackCore.Record].self, from: data) else {
+                return []
+            }
+            return decoded
+        }
+        return PromotionBusinessPackCore.Payload(
+            goals: records(goals), posts: records(posts), accounts: records(accounts),
+            lessons: records(lessons), interactions: records(interactions),
+            campaigns: records(campaigns), mentionSources: records(mentionSources),
+            experiments: records(experiments), competitorSources: records(competitorSources))
+    }
+
+    /// 受控 add-only 导入：按 UUID 跳过既有记录，按包顺序追加缺失记录；一次主 actor
+    /// 临界区内只写发生变化的键。既有记录/顺序、墓碑、竞品历史与设备本地 Store
+    /// 全部不触碰；导入账号不创建会话绑定。持久化后回读变更键校验，失败恢复九类
+    /// 数组旧值并尽力写回旧值。本地持久化口径：`DiskStore.flushSync()` 等待入队写落盘。
+    func applyBusinessImport(_ payload: PromotionBusinessPackCore.Payload)
+        -> Result<BusinessImportOutcome, PromotionBusinessPackCore.Failure> {
+        let existingIDs: [PromotionBusinessPackCore.Collection: Set<UUID>] = [
+            .goals: Set(goals.map(\.id)),
+            .posts: Set(posts.map(\.id)),
+            .accounts: Set(accounts.map(\.id)),
+            .lessons: Set(lessons.map(\.id)),
+            .interactions: Set(interactions.map(\.id)),
+            .campaigns: Set(campaigns.map(\.id)),
+            .mentionSources: Set(mentionSources.map(\.id)),
+            .experiments: Set(experiments.map(\.id)),
+            .competitorSources: Set(competitorSources.map(\.id)),
+        ]
+        let addedPayload: PromotionBusinessPackCore.NewRecords
+        switch PromotionBusinessPackCore.newRecords(in: payload, existingIDs: existingIDs) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let records):
+            addedPayload = records
+        }
+        guard addedPayload.totalAdded > 0 else {
+            return .success(BusinessImportOutcome(
+                added: addedPayload.addedCounts,
+                skippedExisting: addedPayload.skippedCounts,
+                totalAdded: 0, totalSkipped: addedPayload.totalSkipped))
+        }
+
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        func decodeAdded<T: Decodable>(_ type: T.Type,
+                                       _ collection: PromotionBusinessPackCore.Collection) -> [T]? {
+            let records = addedPayload.payload[collection]
+            guard !records.isEmpty else { return [] }
+            guard let data = try? encoder.encode(records) else { return nil }
+            return try? decoder.decode([T].self, from: data)
+        }
+
+        guard let newGoals = decodeAdded(PromotionGoal.self, .goals),
+              let newPosts = decodeAdded(PromotionPost.self, .posts),
+              let newAccounts = decodeAdded(PromotionAccount.self, .accounts),
+              let newLessons = decodeAdded(PromotionLesson.self, .lessons),
+              let newInteractions = decodeAdded(PromotionInteraction.self, .interactions),
+              let newCampaigns = decodeAdded(PromotionCampaign.self, .campaigns),
+              let newMentionSources = decodeAdded(MentionSource.self, .mentionSources),
+              let newExperiments = decodeAdded(PromotionExperiment.self, .experiments),
+              let newCompetitorSources = decodeAdded(
+                PromotionCompetitorSource.self, .competitorSources) else {
+            return .failure(.applyFailed)
+        }
+
+        // 预编码一次，避免写队列里才发现不可编码。
+        guard (try? encoder.encode(newGoals)) != nil,
+              (try? encoder.encode(newPosts)) != nil,
+              (try? encoder.encode(newAccounts)) != nil,
+              (try? encoder.encode(newLessons)) != nil,
+              (try? encoder.encode(newInteractions)) != nil,
+              (try? encoder.encode(newCampaigns)) != nil,
+              (try? encoder.encode(newMentionSources)) != nil,
+              (try? encoder.encode(newExperiments)) != nil,
+              (try? encoder.encode(newCompetitorSources)) != nil else {
+            return .failure(.applyFailed)
+        }
+
+        let oldGoals = goals
+        let oldPosts = posts
+        let oldAccounts = accounts
+        let oldLessons = lessons
+        let oldInteractions = interactions
+        let oldCampaigns = campaigns
+        let oldMentionSources = mentionSources
+        let oldExperiments = experiments
+        let oldCompetitorSources = competitorSources
+
+        if !newGoals.isEmpty { goals.append(contentsOf: newGoals) }
+        if !newPosts.isEmpty { posts.append(contentsOf: newPosts) }
+        if !newAccounts.isEmpty { accounts.append(contentsOf: newAccounts) }
+        if !newLessons.isEmpty { lessons.append(contentsOf: newLessons) }
+        if !newInteractions.isEmpty { interactions.append(contentsOf: newInteractions) }
+        if !newCampaigns.isEmpty { campaigns.append(contentsOf: newCampaigns) }
+        if !newMentionSources.isEmpty { mentionSources.append(contentsOf: newMentionSources) }
+        if !newExperiments.isEmpty { experiments.append(contentsOf: newExperiments) }
+        if !newCompetitorSources.isEmpty { competitorSources.append(contentsOf: newCompetitorSources) }
+
+        if !newGoals.isEmpty { persistGoals() }
+        if !newPosts.isEmpty { persistPosts() }
+        if !newAccounts.isEmpty { persistAccounts() }
+        if !newLessons.isEmpty { persistLessons() }
+        if !newInteractions.isEmpty { persistInteractions() }
+        if !newCampaigns.isEmpty { persistCampaigns() }
+        if !newMentionSources.isEmpty { persistMentionSources() }
+        if !newExperiments.isEmpty { persistExperiments() }
+        if !newCompetitorSources.isEmpty { persistCompetitorSources() }
+
+        DiskStore.flushSync()
+
+        func persisted<T: Decodable>(_ type: T.Type, key: String,
+                                     expected: Int, addedIDs: Set<UUID>,
+                                     id: (T) -> UUID) -> Bool {
+            guard let loaded = DiskStore.load([T].self, key: key),
+                  loaded.count == expected,
+                  addedIDs.isSubset(of: Set(loaded.map(id))) else { return false }
+            return true
+        }
+
+        // 只回读校验本次发生变化的键（未变化的空集合可能本来没有磁盘文件）。
+        let verified = (newGoals.isEmpty || persisted(
+                            PromotionGoal.self, key: Self.goalsKey,
+                            expected: goals.count, addedIDs: Set(newGoals.map(\.id)), id: \.id))
+            && (newPosts.isEmpty || persisted(
+                PromotionPost.self, key: Self.postsKey,
+                expected: posts.count, addedIDs: Set(newPosts.map(\.id)), id: \.id))
+            && (newAccounts.isEmpty || persisted(
+                PromotionAccount.self, key: Self.accountsKey,
+                expected: accounts.count, addedIDs: Set(newAccounts.map(\.id)), id: \.id))
+            && (newLessons.isEmpty || persisted(
+                PromotionLesson.self, key: Self.lessonsKey,
+                expected: lessons.count, addedIDs: Set(newLessons.map(\.id)), id: \.id))
+            && (newInteractions.isEmpty || persisted(
+                PromotionInteraction.self, key: Self.interactionsKey,
+                expected: interactions.count,
+                addedIDs: Set(newInteractions.map(\.id)), id: \.id))
+            && (newCampaigns.isEmpty || persisted(
+                PromotionCampaign.self, key: Self.campaignsKey,
+                expected: campaigns.count, addedIDs: Set(newCampaigns.map(\.id)), id: \.id))
+            && (newMentionSources.isEmpty || persisted(
+                MentionSource.self, key: Self.mentionSourcesKey,
+                expected: mentionSources.count,
+                addedIDs: Set(newMentionSources.map(\.id)), id: \.id))
+            && (newExperiments.isEmpty || persisted(
+                PromotionExperiment.self, key: Self.experimentsKey,
+                expected: experiments.count, addedIDs: Set(newExperiments.map(\.id)), id: \.id))
+            && (newCompetitorSources.isEmpty || persisted(
+                PromotionCompetitorSource.self, key: Self.competitorSourcesKey,
+                expected: competitorSources.count,
+                addedIDs: Set(newCompetitorSources.map(\.id)), id: \.id))
+        guard verified else {
+            goals = oldGoals
+            posts = oldPosts
+            accounts = oldAccounts
+            lessons = oldLessons
+            interactions = oldInteractions
+            campaigns = oldCampaigns
+            mentionSources = oldMentionSources
+            experiments = oldExperiments
+            competitorSources = oldCompetitorSources
+            persistGoals()
+            persistPosts()
+            persistAccounts()
+            persistLessons()
+            persistInteractions()
+            persistCampaigns()
+            persistMentionSources()
+            persistExperiments()
+            persistCompetitorSources()
+            DiskStore.flushSync()
+            return .failure(.writeFailed)
+        }
+
+        return .success(BusinessImportOutcome(
+            added: addedPayload.addedCounts,
+            skippedExisting: addedPayload.skippedCounts,
+            totalAdded: addedPayload.totalAdded,
+            totalSkipped: addedPayload.totalSkipped))
+    }
+}

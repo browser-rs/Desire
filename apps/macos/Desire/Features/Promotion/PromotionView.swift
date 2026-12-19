@@ -52,6 +52,8 @@ struct PromotionView: View {
     @State private var editingExperiment: PromotionExperiment?
     @State private var showMetricsImport = false
     @State private var showReportArchive = false
+    @State private var showBusinessPack = false
+    @State private var businessPackMode: PromotionBusinessPackSheet.Mode = .export
     @State private var runningPlaybook: Playbook?
     @State private var editingPlaybook: Playbook?
     @State private var assetsCampaign: PromotionCampaign?
@@ -109,6 +111,9 @@ struct PromotionView: View {
         }
         .sheet(isPresented: $showReportArchive) {
             PromotionReportArchiveSheet()
+        }
+        .sheet(isPresented: $showBusinessPack) {
+            PromotionBusinessPackSheet(mode: businessPackMode)
         }
         .sheet(isPresented: $showMetricsImport) {
             // 直通（v0.8.12 融合 15）：当前标签开着 CSV/TSV 表格时预填其文件，
@@ -173,6 +178,20 @@ struct PromotionView: View {
                       action: { showReportArchive = true },
                       help: String(localized: "Weekly reports (freeze & export)…"))
                 .accessibilityIdentifier("promotion.reports.open")
+            HoverIcon(systemName: "square.and.arrow.up",
+                      action: {
+                          businessPackMode = .export
+                          showBusinessPack = true
+                      },
+                      help: String(localized: "Export Operations Data…"))
+                .accessibilityIdentifier("ops.businessPack.export")
+            HoverIcon(systemName: "tray.and.arrow.down",
+                      action: {
+                          businessPackMode = .importData
+                          showBusinessPack = true
+                      },
+                      help: String(localized: "Import Operations Data…"))
+                .accessibilityIdentifier("ops.businessPack.import")
             // 周报导出正式格式（v0.8.15）：docx/rtf（exportDocument 管道）——
             // 周报发出去就是附件而不是聊天气泡。
             Menu {

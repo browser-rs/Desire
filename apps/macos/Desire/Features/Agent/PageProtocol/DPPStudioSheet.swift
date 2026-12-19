@@ -26,6 +26,7 @@ struct DPPStudioSheet: View {
 
     let initialHost: String?
     let initialPlatform: String?
+    private let draftDisabled: Bool
 
     @State private var name = ""
     @State private var hosts = ""
@@ -77,10 +78,27 @@ struct DPPStudioSheet: View {
     @State private var downloadMeasured: String?
     @State private var loadedDownload: DPPDownloadRules?
     @State private var downloadErrors: [String] = []
+    // v0.9.45 F-16：本地草稿恢复/自动保存/保存前审查（previewAdapter 模式禁用）
+    @State private var draftBaseName = ""
+    @State private var draftInitialHost = ""
+    @State private var draftBaseFingerprint: String?
+    @State private var draftReady = false
+    @State private var lastSavedDraftHash: String?
+    @State private var draftDirty = false
+    @State private var draftSavedAt: Date?
+    @State private var draftSaveError: String?
+    @State private var draftRestored = false
+    @State private var draftSummaryText: String?
+    @State private var resumeDraftCandidate: DPPStudioDraftCore.Draft?
+    @State private var autosaveTask: Task<Void, Never>?
+    @State private var showDraftReview = false
+    @State private var pendingDraftReview: DPPStudioDraftReviewSheet.Context?
+    @Environment(\.scenePhase) private var scenePhase
 
     init(initialHost: String? = nil, initialPlatform: String? = nil) {
         self.initialHost = initialHost
         self.initialPlatform = initialPlatform
+        self.draftDisabled = false
     }
 
     /// 快照/预览入口（v0.8.79 批 3）：离屏 `NSHostingView` 不触发 `onAppear`，
@@ -88,6 +106,8 @@ struct DPPStudioSheet: View {
     init(previewAdapter: DPPAdapter, initialHost: String? = nil) {
         self.initialHost = initialHost
         self.initialPlatform = nil
+        self.draftDisabled = true
+        _draftInitialHost = State(initialValue: initialHost ?? "")
         _name = State(initialValue: previewAdapter.name)
         _hosts = State(initialValue: previewAdapter.hosts.joined(separator: ", "))
         _pathPrefixes = State(initialValue: previewAdapter.pathPrefixes.joined(separator: ", "))
@@ -109,6 +129,7 @@ struct DPPStudioSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            draftBanner
             form
             HStack(spacing: 8) {
                 Button(String(localized: "Load Ops Template")) { loadTemplate() }
@@ -138,6 +159,7 @@ struct DPPStudioSheet: View {
             testBlock
             formsCaptureBlock
             downloadBlock
+            draftStatusBlock
             footer
         }
         .padding(16)
@@ -162,7 +184,37 @@ struct DPPStudioSheet: View {
                     })
             }
         }
+        .sheet(isPresented: $showDraftReview) {
+            if let context = pendingDraftReview {
+                DPPStudioDraftReviewSheet(
+                    context: context,
+                    onCancel: {
+                        showDraftReview = false
+                        pendingDraftReview = nil
+                    },
+                    onConfirm: {
+                        showDraftReview = false
+                        pendingDraftReview = nil
+                        saveDraft()
+                    })
+            }
+        }
+        .onChange(of: name) { _, _ in draftFieldsChanged() }
+        .onChange(of: hosts) { _, _ in draftFieldsChanged() }
+        .onChange(of: pathPrefixes) { _, _ in draftFieldsChanged() }
+        .onChange(of: notes) { _, _ in draftFieldsChanged() }
+        .onChange(of: bodyText) { _, _ in draftFieldsChanged() }
+        .onChange(of: downloadEnabled) { _, _ in draftFieldsChanged() }
+        .onChange(of: downloadDraft) { _, _ in draftFieldsChanged() }
+        .onChange(of: downloadJSON) { _, _ in draftFieldsChanged() }
+        .onChange(of: downloadEditingJSON) { _, _ in draftFieldsChanged() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { flushDraftNow() }
+        }
         .onDisappear {
+            autosaveTask?.cancel()
+            autosaveTask = nil
+            flushDraftNow()
             if let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab {
                 tab.browser.onDPPStudioPick = nil
                 if tab.browser.elementPickIntent == .dppStudio {
@@ -670,6 +722,66 @@ struct DPPStudioSheet: View {
         )
     }
 
+    // MARK: - Draft UI (v0.9.45 F-16)
+
+    @ViewBuilder
+    private var draftBanner: some View {
+        if !draftDisabled, let candidate = resumeDraftCandidate {
+            let stamp = candidate.updatedAt.formatted(.dateTime.month().day().hour().minute())
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                Text(String(localized: "Unsaved draft from \(stamp)"))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button(String(localized: "Resume Draft")) { resumeDraft() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("dppstudio.draft.resume")
+                Button(String(localized: "Discard")) { discardResumeDraft() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("dppstudio.draft.discard")
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.orange.opacity(0.1)))
+            .accessibilityIdentifier("dppstudio.draft.banner")
+        }
+    }
+
+    private var draftStatusText: String? {
+        if let draftSaveError {
+            return String(localized: "Draft not saved: \(draftSaveError)")
+        }
+        if draftDirty, draftSavedAt == nil {
+            return String(localized: "Saving draft…")
+        }
+        if let savedAt = draftSavedAt {
+            let time = savedAt.formatted(.dateTime.hour().minute())
+            var text = draftRestored
+                ? String(localized: "Draft restored — verify again before saving.")
+                : String(localized: "Draft saved \(time)")
+            if let summary = draftSummaryText, !summary.isEmpty {
+                text += " · " + String(localized: "Changes vs installed: \(summary)")
+            }
+            return text
+        }
+        return draftDirty ? String(localized: "Saving draft…") : nil
+    }
+
+    @ViewBuilder
+    private var draftStatusBlock: some View {
+        if !draftDisabled, let text = draftStatusText {
+            Text(text)
+                .font(.system(size: 9.5))
+                .foregroundStyle(draftSaveError != nil ? Color.orange : Color.secondary)
+                .lineLimit(2)
+                .accessibilityIdentifier("dppstudio.draft.status")
+        }
+    }
+
     private var footer: some View {
         HStack(spacing: 10) {
             Toggle(String(localized: "Enable immediately"), isOn: $enableAfterSave)
@@ -682,9 +794,10 @@ struct DPPStudioSheet: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
-            Button(String(localized: "Save Draft")) { saveDraft() }
+            Button(String(localized: "Save Draft")) { requestSaveDraft() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .disabled(draftDisabled)
             Button(String(localized: "Close")) { dismiss() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -701,6 +814,7 @@ struct DPPStudioSheet: View {
 
     private func prefill() {
         guard bodyText.isEmpty else { return }
+        if draftInitialHost.isEmpty { draftInitialHost = initialHost ?? "" }
         let host = (initialHost ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let installed = adapters.adapters.first(where: { !host.isEmpty && $0.matchesHost(host) }) {
             fill(from: installed)
@@ -710,6 +824,10 @@ struct DPPStudioSheet: View {
     }
 
     private func fill(from adapter: DPPAdapter) {
+        if draftReady { flushDraftNow() }
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        draftReady = false
         name = adapter.name
         hosts = adapter.hosts.joined(separator: ", ")
         pathPrefixes = adapter.pathPrefixes.joined(separator: ", ")
@@ -740,6 +858,10 @@ struct DPPStudioSheet: View {
             verifiedFingerprint = nil
             verifiedAtStamp = nil
         }
+        draftBaseName = adapter.name
+        if draftInitialHost.isEmpty { draftInitialHost = initialHost ?? "" }
+        draftBaseFingerprint = DPPStudioDraftCore.canonicalFingerprint(adapter: adapter)
+        startDraftContext()
     }
 
     private func loadDownloadState(from adapter: DPPAdapter) {
@@ -763,6 +885,10 @@ struct DPPStudioSheet: View {
     }
 
     private func loadTemplate() {
+        if draftReady { flushDraftNow() }
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        draftReady = false
         name = DPPOpsContract.suggestedName(host: initialHost ?? "", platform: initialPlatform ?? "")
         if hosts.isEmpty, let host = initialHost, !host.isEmpty { hosts = host }
         notes = "ops adapter — replace placeholder selectors, test on the page, then enable."
@@ -790,6 +916,10 @@ struct DPPStudioSheet: View {
         testOutput = nil
         resetDownloadState()
         testView = viewNames.first ?? ""
+        draftBaseName = ""
+        if draftInitialHost.isEmpty { draftInitialHost = initialHost ?? "" }
+        draftBaseFingerprint = nil
+        startDraftContext()
     }
 
     private func loadInstalled() {
@@ -1132,6 +1262,215 @@ struct DPPStudioSheet: View {
         return (built.rules, built.errors)
     }
 
+    // MARK: - Draft lifecycle (v0.9.45 F-16)
+
+    private func currentDraftSnapshot(now: Date = Date()) -> DPPStudioDraftCore.Draft {
+        DPPStudioDraftCore.make(
+            baseName: draftBaseName, initialHost: draftInitialHost,
+            baseFingerprint: draftBaseFingerprint, name: name, hostsRaw: hosts,
+            pathPrefixesRaw: pathPrefixes, notes: notes, protocolText: bodyText,
+            downloadEnabled: downloadEnabled, downloadText: currentDraftDownloadText(),
+            now: now)
+    }
+
+    private func currentDraftDownloadText() -> String {
+        if downloadEditingJSON { return downloadJSON }
+        let built = DPPDownloadRulesEditing.rules(from: downloadDraft, preserving: loadedDownload)
+        return DPPDownloadRulesEditing.json(built.rules)
+    }
+
+    private func startDraftContext() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        resumeDraftCandidate = nil
+        draftRestored = false
+        draftDirty = false
+        draftSavedAt = nil
+        draftSaveError = nil
+        draftSummaryText = nil
+        guard !draftDisabled else {
+            draftReady = false
+            return
+        }
+        draftReady = false
+        let snapshot = currentDraftSnapshot()
+        lastSavedDraftHash = snapshot.contentHash
+        if let existing = DPPStudioDraftService.loadDraft(
+            baseName: draftBaseName, initialHost: draftInitialHost) {
+            if existing.contentHash != snapshot.contentHash {
+                resumeDraftCandidate = existing
+            } else {
+                lastSavedDraftHash = existing.contentHash
+            }
+        }
+        draftReady = true
+    }
+
+    private func draftFieldsChanged() {
+        guard draftReady, !draftDisabled else { return }
+        let snapshot = currentDraftSnapshot()
+        guard snapshot.contentHash != lastSavedDraftHash else {
+            if !draftRestored { draftDirty = false }
+            return
+        }
+        if resumeDraftCandidate != nil { resumeDraftCandidate = nil }
+        draftDirty = true
+        draftSaveError = nil
+        scheduleDraftAutosave()
+    }
+
+    private func scheduleDraftAutosave() {
+        autosaveTask?.cancel()
+        autosaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            flushDraftNow()
+        }
+    }
+
+    private func flushDraftNow() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        guard draftReady, !draftDisabled else { return }
+        let snapshot = currentDraftSnapshot()
+        guard snapshot.contentHash != lastSavedDraftHash else { return }
+        do {
+            let saved = try DPPStudioDraftService.saveDraft(snapshot)
+            lastSavedDraftHash = saved.contentHash
+            draftSavedAt = saved.updatedAt
+            draftDirty = false
+            draftSaveError = nil
+            resumeDraftCandidate = nil
+            draftSummaryText = draftSummary(for: saved)
+        } catch let error as DPPStudioDraftService.ServiceError {
+            draftSaveError = error.code
+        } catch {
+            draftSaveError = "store-failed"
+        }
+    }
+
+    private func draftSummary(for draft: DPPStudioDraftCore.Draft) -> String? {
+        let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let installed = adapters.adapters.first { $0.name == trimmedName }
+        let result = DPPStudioDraftCore.diff(draft: draft, installed: installed)
+        if result.protocolUnreadable { return "protocol-unreadable" }
+        if let report = result.report {
+            let tokens = DPPStudioDraftCore.changeSummary(report)
+            return tokens.isEmpty ? nil : tokens.joined(separator: ", ")
+        }
+        if let validation = result.validation, !validation.diagnostics.isEmpty {
+            return validation.diagnostics.prefix(3).map(\.code).joined(separator: ", ")
+        }
+        return nil
+    }
+
+    private func resumeDraft() {
+        guard let draft = resumeDraftCandidate, !draftDisabled else { return }
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        draftReady = false
+        draftBaseName = draft.baseName
+        draftInitialHost = draft.initialHost
+        draftBaseFingerprint = draft.baseFingerprint
+        name = draft.name
+        hosts = draft.hostsRaw
+        pathPrefixes = draft.pathPrefixesRaw
+        notes = draft.notes
+        bodyText = draft.protocolText
+        downloadEnabled = draft.downloadEnabled
+        downloadJSON = draft.downloadText
+        let parsed = DPPDownloadRulesEditing.parse(json: draft.downloadText)
+        if let rules = parsed.rules {
+            downloadDraft = DPPDownloadRulesEditing.draft(from: rules)
+            loadedDownload = rules
+            downloadMeasured = DPPDownloadRulesEditing.measuredSummary(rules.measured)
+            downloadEditingJSON = false
+            downloadErrors = DPPDownloadRulesEditing.validate(rules)
+        } else if let error = parsed.error {
+            downloadDraft = DPPDownloadRulesEditing.draft(from: nil)
+            downloadEditingJSON = true
+            downloadErrors = [error]
+        } else {
+            downloadDraft = DPPDownloadRulesEditing.draft(from: nil)
+            downloadEditingJSON = false
+            downloadErrors = []
+        }
+        verifiedFingerprint = nil
+        verifiedAtStamp = nil
+        diagnostics = []
+        actionPlans = []
+        errors = []
+        warnings = []
+        validationReport = DPPStudioValidationCore.Report()
+        repairSuggestions = []
+        repairMessage = nil
+        previewResult = nil
+        previewMessage = nil
+        candidateStates = [:]
+        resumeDraftCandidate = nil
+        draftRestored = true
+        draftDirty = true
+        draftSaveError = nil
+        draftSavedAt = draft.updatedAt
+        draftSummaryText = nil
+        lastSavedDraftHash = currentDraftSnapshot().contentHash
+        draftReady = true
+    }
+
+    private func discardResumeDraft() {
+        guard let draft = resumeDraftCandidate, !draftDisabled else { return }
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        try? DPPStudioDraftService.discard(key: draft.key)
+        resumeDraftCandidate = nil
+        draftRestored = false
+        draftDirty = false
+        draftSaveError = nil
+        draftSavedAt = nil
+        draftSummaryText = nil
+        lastSavedDraftHash = currentDraftSnapshot().contentHash
+    }
+
+    private func clearDraftAfterAdapterSave() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        resumeDraftCandidate = nil
+        draftRestored = false
+        draftDirty = false
+        draftSavedAt = nil
+        draftSaveError = nil
+        draftSummaryText = nil
+        guard !draftDisabled, draftReady else { return }
+        let key = DPPStudioDraftCore.draftKey(baseName: draftBaseName, initialHost: draftInitialHost)
+        try? DPPStudioDraftService.discard(key: key)
+        lastSavedDraftHash = currentDraftSnapshot().contentHash
+    }
+
+    /// 覆盖已安装适配器前先审查：有差异或风险时打开 Review Sheet，确认才走
+    /// 既有 `saveDraft()`（保留历史快照 + 默认禁用语义）；新适配器或无差异直接保存。
+    private func requestSaveDraft() {
+        guard !draftDisabled else { return }
+        validateNow()
+        guard errors.isEmpty, tryDecode() != nil else { return }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let installed = adapters.adapters.first(where: { $0.name == trimmedName }) {
+            let snapshot = currentDraftSnapshot()
+            let result = DPPStudioDraftCore.diff(draft: snapshot, installed: installed)
+            let changed = result.protocolUnreadable
+                || (result.report.map(DPPStudioDraftCore.hasChanges) ?? false)
+            if changed || !result.riskFlags.isEmpty {
+                pendingDraftReview = DPPStudioDraftReviewSheet.Context(
+                    targetName: trimmedName, installedName: installed.name,
+                    baseChanged: result.baseChanged, newAdapter: false,
+                    report: result.report, validation: result.validation,
+                    riskFlags: result.riskFlags, enableAfterSave: enableAfterSave)
+                showDraftReview = true
+                return
+            }
+        }
+        saveDraft()
+    }
+
     private func saveDraft() {
         validateNow()
         guard errors.isEmpty, let proto = tryDecode() else { return }
@@ -1153,6 +1492,7 @@ struct DPPStudioSheet: View {
             try adapters.saveDraft(adapter)
             loadedDownload = downloadRules
             downloadMeasured = DPPDownloadRulesEditing.measuredSummary(downloadRules?.measured)
+            clearDraftAfterAdapterSave()
             if enableAfterSave {
                 adapters.setEnabled(true, for: trimmedName)
                 saveNote = String(localized: "Saved and enabled: \(trimmedName)")

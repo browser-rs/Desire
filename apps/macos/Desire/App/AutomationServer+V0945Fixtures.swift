@@ -21,6 +21,9 @@ extension AutomationServer {
         case "memoryimportpreview":
             view = AnyView(MemoryImportPreviewFixtureView())
             defaultSize = NSSize(width: 760, height: 620)
+        case "dppstudiodraft":
+            view = AnyView(DPPStudioDraftFixtureView())
+            defaultSize = NSSize(width: 720, height: 600)
         case "pdfpageinsert":
             view = AnyView(PDFPageInsertFixtureView())
             defaultSize = NSSize(width: 560, height: 360)

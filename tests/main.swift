@@ -45232,6 +45232,7 @@ testV0945VideoClipReplace()
 testV0945BrowsingDataClear()
 testV0945VideoBatchManifest()
 testV0945MemoryImportPreview()
+testV0945DPPStudioDraft()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

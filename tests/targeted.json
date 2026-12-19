@@ -4467,6 +4467,18 @@
           "timeout": 300
         }
       ]
+    },
+    "dpp-studio-draft": {
+      "what": "DPP Studio 本地草稿恢复与保存前差异/风险审查（v0.9.45 F-16）：草稿 upsert/列表元数据/详情/diff 复用历史 diff/baseChanged/新适配器验证/protocol-unreadable/discard confirm/损坏跳过/20 条上限，不改适配器，快照 dppstudiodraft",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-studio-draft-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

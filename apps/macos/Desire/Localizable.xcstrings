@@ -213119,6 +213119,125 @@
           }
         }
       }
+    },
+    "Suggest Selectors": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐选择器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推薦選擇器"
+          }
+        }
+      }
+    },
+    "Score %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評分 %lld"
+          }
+        }
+      }
+    },
+    "No stable attributes found — refusing to guess nth-child.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到稳定属性——拒绝猜测 nth-child。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到穩定屬性——拒絕猜測 nth-child。"
+          }
+        }
+      }
+    },
+    "Page is still loading.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面仍在加载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面仍在載入。"
+          }
+        }
+      }
+    },
+    "Could not read selector candidates from the page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从页面读取选择器候选。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法從頁面讀取選擇器候選。"
+          }
+        }
+      }
+    },
+    "Could not write selector into draft.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将选择器写入草稿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法將選擇器寫入草稿。"
+          }
+        }
+      }
+    },
+    "Selector inserted into draft. Refresh preview to verify.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将选择器写入草稿，请刷新预览确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將選擇器寫入草稿，請重新整理預覽確認。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

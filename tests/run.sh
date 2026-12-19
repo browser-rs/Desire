@@ -781,6 +781,8 @@ SOURCES=(
   apps/macos/Desire/Features/Office/OfficeCleanupCore.swift
   apps/macos/Desire/Features/Office/OfficeCleanupStoryCore.swift
   tests/v0944_office_full_cleanup_harness.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPSelectorCandidateCore.swift
+  tests/v0944_dpp_selector_candidates_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

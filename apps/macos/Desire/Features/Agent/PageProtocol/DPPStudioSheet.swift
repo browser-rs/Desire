@@ -58,6 +58,8 @@ struct DPPStudioSheet: View {
     @State private var previewBusy = false
     @State private var previewMessage: String?
     @State private var pickedSelector: String?
+    // v0.9.44 F-15：失败目标的只读候选推荐（不自动改草稿/Store/页面）
+    @State private var candidateStates: [String: DPPStudioPreviewSection.CandidateState] = [:]
     @State private var verifiedFingerprint: String?
     @State private var verifiedAtStamp: Date?
     @State private var testView = ""
@@ -305,10 +307,17 @@ struct DPPStudioSheet: View {
             DPPStudioPreviewSection(
                 result: previewResult, busy: previewBusy, message: previewMessage,
                 pickedSelector: pickedSelector,
-                onRefresh: { refreshPreview(highlight: false) },
-                onHighlight: { refreshPreview(highlight: true) },
-                onPick: { startSelectorPick() },
-                onCopyPicked: { copyPickedSelector() })
+                candidateStates: candidateStates,
+                actions: .init(
+                    onRefresh: { refreshPreview(highlight: false) },
+                    onHighlight: { refreshPreview(highlight: true) },
+                    onPick: { startSelectorPick() },
+                    onCopyPicked: { copyPickedSelector() },
+                    onSuggestCandidates: { suggestSelectors(for: $0) },
+                    onCopyCandidate: { copySelectorText($0) },
+                    onUseCandidate: { path, selector in
+                        useCandidate(path: path, selector: selector)
+                    }))
         }
     }
 
@@ -723,6 +732,7 @@ struct DPPStudioSheet: View {
         repairMessage = nil
         previewResult = nil
         previewMessage = nil
+        candidateStates = [:]
         if let verifiedAt = adapter.verifiedAt {
             verifiedFingerprint = currentFingerprint(adapter.protocolBody)
             verifiedAtStamp = verifiedAt
@@ -774,6 +784,7 @@ struct DPPStudioSheet: View {
         repairMessage = nil
         previewResult = nil
         previewMessage = nil
+        candidateStates = [:]
         verifiedFingerprint = nil
         verifiedAtStamp = nil
         testOutput = nil
@@ -986,6 +997,7 @@ struct DPPStudioSheet: View {
     private func refreshPreview(highlight: Bool) {
         validateNow()
         guard previewBusy == false else { return }
+        candidateStates = [:]
         guard let proto = decodeProtocolSilently().proto else {
             previewResult = nil
             previewMessage = decodeProtocolSilently().error
@@ -1048,8 +1060,63 @@ struct DPPStudioSheet: View {
 
     private func copyPickedSelector() {
         guard let pickedSelector, !pickedSelector.isEmpty else { return }
+        copySelectorText(pickedSelector)
+    }
+
+    private func copySelectorText(_ selector: String) {
+        guard !selector.isEmpty else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(pickedSelector, forType: .string)
+        NSPasteboard.general.setString(selector, forType: .string)
+    }
+
+    /// F-15：只读扫描当前页稳定属性，为失败目标生成候选（不写 Store/页面/草稿）。
+    private func suggestSelectors(for path: String) {
+        guard let target = previewResult?.targets.first(where: { $0.path == path }) else {
+            return
+        }
+        let hint = target.displayState.rawValue
+        candidateStates[path] = DPPStudioPreviewSection.CandidateState(
+            suggestions: [], reason: nil, message: nil, busy: true, loaded: false)
+        Task { @MainActor in
+            do {
+                let result = try await DPPSelectorCandidateService.scan(
+                    hint: hint, role: target.role.rawValue)
+                guard previewResult?.targets.contains(where: { $0.path == path }) == true else {
+                    return
+                }
+                candidateStates[path] = DPPStudioPreviewSection.CandidateState(
+                    suggestions: result.candidates, reason: result.reason,
+                    message: nil, busy: false, loaded: true)
+            } catch let error as DPPSelectorCandidateService.ServiceError {
+                guard previewResult?.targets.contains(where: { $0.path == path }) == true else {
+                    return
+                }
+                candidateStates[path] = DPPStudioPreviewSection.CandidateState(
+                    suggestions: [], reason: nil, message: error.message,
+                    busy: false, loaded: true)
+            } catch {
+                guard previewResult?.targets.contains(where: { $0.path == path }) == true else {
+                    return
+                }
+                candidateStates[path] = DPPStudioPreviewSection.CandidateState(
+                    suggestions: [], reason: nil, message: error.localizedDescription,
+                    busy: false, loaded: true)
+            }
+        }
+    }
+
+    /// F-15：Use 只把候选 selector 写入对应草稿 target 的 selector 字段（内存
+    /// bodyText），随后只读重新校验；不保存/不安装/不执行页面动作。
+    private func useCandidate(path: String, selector: String) {
+        guard let updated = DPPSelectorCandidateCore.applying(
+            selector: selector, toDraftJSON: bodyText, path: path) else {
+            previewMessage = String(localized: "Could not write selector into draft.")
+            return
+        }
+        bodyText = updated
+        candidateStates.removeValue(forKey: path)
+        validateNow()
+        previewMessage = String(localized: "Selector inserted into draft. Refresh preview to verify.")
     }
 
     /// 下载段：开关关 → nil；JSON 模式以 JSON 为真相；表单模式保留实测/修订/未暴露字段。

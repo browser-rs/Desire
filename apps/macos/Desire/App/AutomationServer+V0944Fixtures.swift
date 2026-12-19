@@ -12,6 +12,9 @@ extension AutomationServer {
         case "officefullcleanup":
             view = AnyView(OfficeFullCleanupFixtureView())
             defaultSize = NSSize(width: 720, height: 600)
+        case "dppselectorcandidates":
+            view = AnyView(DPPSelectorCandidateFixtureView())
+            defaultSize = NSSize(width: 760, height: 620)
         default:
             view = nil
             defaultSize = .zero

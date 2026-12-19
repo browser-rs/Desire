@@ -4278,6 +4278,15 @@
           "timeout": 300
         }
       ]
+    },
+    "dpp-selector-candidates": {
+      "what": "DPP Studio 失败选择器候选推荐与只读 DOM 证据（v0.9.44 F-15）：白名单属性优先级/唯一可见/上限 12、不读 value/文本、Suggest Selectors 复制/Use 仅写草稿、桥端点与快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/dpp-selector-candidates-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

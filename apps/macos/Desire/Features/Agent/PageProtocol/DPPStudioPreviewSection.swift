@@ -1,16 +1,45 @@
 import SwiftUI
 
-/// DPP Studio 目标预览区与校验展示（v0.9.34 F-04）。
-/// 纯渲染：数据由 Studio / 桥的只读预览提供，按钮只回调。
+/// DPP Studio 目标预览区与校验展示（v0.9.34 F-04；v0.9.44 F-15 选择器候选）。
+/// 纯渲染：数据由 Studio / 桥的只读预览与候选扫描提供，按钮只回调。
 struct DPPStudioPreviewSection: View {
+    /// 单个失败目标的候选推荐状态（只读扫描结果；Use 只由 Sheet 写回草稿）。
+    struct CandidateState: Equatable {
+        var suggestions: [DPPSelectorCandidateCore.Suggestion] = []
+        var reason: String?
+        var message: String?
+        var busy: Bool = false
+        var loaded: Bool = false
+    }
+
+    /// 回调聚合（构造参数超过 8 个，遵循 Props in / Callbacks out）。
+    struct Actions {
+        var onRefresh: () -> Void = {}
+        var onHighlight: () -> Void = {}
+        var onPick: () -> Void = {}
+        var onCopyPicked: () -> Void = {}
+        var onSuggestCandidates: (String) -> Void = { _ in }
+        var onCopyCandidate: (String) -> Void = { _ in }
+        var onUseCandidate: (String, String) -> Void = { _, _ in }
+    }
+
     let result: DPPStudioPreviewService.PreviewResult?
     let busy: Bool
     let message: String?
     let pickedSelector: String?
-    let onRefresh: () -> Void
-    let onHighlight: () -> Void
-    let onPick: () -> Void
-    let onCopyPicked: () -> Void
+    let candidateStates: [String: CandidateState]
+    let actions: Actions
+
+    init(result: DPPStudioPreviewService.PreviewResult?, busy: Bool, message: String?,
+         pickedSelector: String?, candidateStates: [String: CandidateState] = [:],
+         actions: Actions) {
+        self.result = result
+        self.busy = busy
+        self.message = message
+        self.pickedSelector = pickedSelector
+        self.candidateStates = candidateStates
+        self.actions = actions
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -18,16 +47,16 @@ struct DPPStudioPreviewSection: View {
                 Text(String(localized: "Target preview (read-only)"))
                     .font(.system(size: 10.5, weight: .medium))
                 Spacer()
-                Button(String(localized: "Pick Selector")) { onPick() }
+                Button(String(localized: "Pick Selector")) { actions.onPick() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityIdentifier("dppstudio.pick")
-                Button(String(localized: "Refresh Preview")) { onRefresh() }
+                Button(String(localized: "Refresh Preview")) { actions.onRefresh() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(busy)
                     .accessibilityIdentifier("dppstudio.preview.refresh")
-                Button(String(localized: "Highlight")) { onHighlight() }
+                Button(String(localized: "Highlight")) { actions.onHighlight() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(busy || result == nil)
@@ -44,7 +73,7 @@ struct DPPStudioPreviewSection: View {
                         .textSelection(.enabled)
                         .lineLimit(1)
                     Spacer()
-                    Button(String(localized: "Copy")) { onCopyPicked() }
+                    Button(String(localized: "Copy")) { actions.onCopyPicked() }
                         .buttonStyle(.plain)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
@@ -118,30 +147,129 @@ struct DPPStudioPreviewSection: View {
 
     @ViewBuilder
     private func targetRow(_ target: DPPStudioValidationCore.TargetResult) -> some View {
-        HStack(spacing: 6) {
-            Text(target.path)
-                .font(.system(size: 9.5, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: 170, alignment: .leading)
-            Text(target.selector)
-                .font(.system(size: 9.5, design: .monospaced))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(stateLabel(target))
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(stateColor(target))
-                .frame(width: 74, alignment: .trailing)
-            if let rect = target.rect, target.count == 1 {
-                Text("\(Int(rect.x)),\(Int(rect.y)) \(Int(rect.width))×\(Int(rect.height))")
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 110, alignment: .trailing)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(target.path)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(width: 170, alignment: .leading)
+                Text(target.selector)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(stateLabel(target))
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(stateColor(target))
+                    .frame(width: 74, alignment: .trailing)
+                if let rect = target.rect, target.count == 1 {
+                    Text("\(Int(rect.x)),\(Int(rect.y)) \(Int(rect.width))×\(Int(rect.height))")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 110, alignment: .trailing)
+                }
+                if needsSuggestions(target) {
+                    let state = candidateStates[target.path]
+                    Button(String(localized: "Suggest Selectors")) {
+                        actions.onSuggestCandidates(target.path)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(state?.busy == true)
+                    .accessibilityIdentifier("dpp.studio.selectorCandidates.\(target.path)")
+                }
+            }
+            if needsSuggestions(target), let state = candidateStates[target.path] {
+                candidateList(path: target.path, state: state)
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dppstudio.target.\(target.path)")
+    }
+
+    private func needsSuggestions(_ target: DPPStudioValidationCore.TargetResult) -> Bool {
+        switch target.displayState {
+        case .missing, .ambiguous, .invalid, .hidden: true
+        case .visible: false
+        }
+    }
+
+    @ViewBuilder
+    private func candidateList(path: String,
+                               state: CandidateState) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if state.busy {
+                Text(String(localized: "Scanning…"))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("dpp.studio.selectorCandidates.busy.\(path)")
+            } else if let message = state.message, !message.isEmpty {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("dpp.studio.selectorCandidates.message.\(path)")
+            } else if state.loaded {
+                if state.suggestions.isEmpty {
+                    Text(String(localized: "No stable attributes found — refusing to guess nth-child."))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("dpp.studio.selectorCandidates.empty.\(path)")
+                } else {
+                    Text(String(localized: "Suggestions"))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(state.suggestions.prefix(DPPSelectorCandidateCore.maxCandidates).enumerated()),
+                            id: \.offset) { index, suggestion in
+                        candidateRow(path: path, index: index, suggestion: suggestion)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 8)
+    }
+
+    private func candidateRow(path: String, index: Int,
+                              suggestion: DPPSelectorCandidateCore.Suggestion) -> some View {
+        HStack(spacing: 5) {
+            Text(suggestion.selector)
+                .font(.system(size: 9.5, design: .monospaced))
+                .textSelection(.enabled)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(scoreAndReasons(suggestion))
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 2)
+            Button(String(localized: "Copy")) {
+                actions.onCopyCandidate(suggestion.selector)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 9.5))
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("dpp.studio.selectorCandidate.copy.\(path).\(index)")
+            Button(String(localized: "Use")) {
+                actions.onUseCandidate(path, suggestion.selector)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .accessibilityIdentifier("dpp.studio.selectorCandidate.use.\(path).\(index)")
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dpp.studio.selectorCandidate.\(path).\(index)")
+    }
+
+    private func scoreAndReasons(_ suggestion: DPPSelectorCandidateCore.Suggestion) -> String {
+        let score = String(format: String(localized: "Score %lld"), Int64(suggestion.score))
+        let reasons = suggestion.reasons
+            .filter { $0 != "visible" }
+            .joined(separator: " · ")
+        return reasons.isEmpty ? score : "\(score) · \(reasons)"
     }
 
     private func stateLabel(_ target: DPPStudioValidationCore.TargetResult) -> String {
@@ -353,7 +481,7 @@ struct DPPStudioValidationFixtureView: View {
                 DPPStudioDiagnosticsView(diagnostics: diagnostics, actionPlans: plans)
                 DPPStudioPreviewSection(
                     result: result, busy: false, message: nil, pickedSelector: ".job-title",
-                    onRefresh: {}, onHighlight: {}, onPick: {}, onCopyPicked: {})
+                    actions: .init())
             }
             .padding(14)
         }

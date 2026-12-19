@@ -4455,6 +4455,18 @@
           "timeout": 300
         }
       ]
+    },
+    "memory-import-preview": {
+      "what": "记忆知识库导入预览/容量门禁/撤销（v0.9.45 A-16）：分类 new/duplicate/needsReview/invalidScope、200 条容量不淘汰、planID/hash 10min 过期、confirm/选择校验、apply origin=import/pinned 保留、单次 undo 冲突检测与墓碑、快照 memoryimportpreview",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/memory-import-preview-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

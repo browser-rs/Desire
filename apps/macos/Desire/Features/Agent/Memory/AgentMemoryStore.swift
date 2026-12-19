@@ -667,6 +667,167 @@ final class AgentMemoryStore: ObservableObject {
         return added
     }
 
+    // MARK: - Import preview batch / undo (v0.9.45 A-16)
+
+    /// 当前档案既有事实的只读快照 + 指纹（预览/重验共用；零写入）。
+    func pendingImportContext(profileID: UUID?) -> MemoryImportPlanCore.ImportContext {
+        let existing = MemoryProfileCore.visibleFacts(archive.facts, profileID: profileID)
+        return MemoryImportPlanCore.ImportContext(
+            profileID: profileID,
+            existing: existing,
+            fingerprint: MemoryImportPlanCore.existingFingerprint(
+                existing, profileID: profileID))
+    }
+
+    /// 最近一次导入的本地 undo 记录（不存在/损坏返回 nil）。
+    func importUndoRecord() -> MemoryImportPlanCore.ImportedUndoRecord? {
+        guard let data = AppPrefs.defaults.data(
+            forKey: MemoryImportPlanCore.undoDefaultsKey) else { return nil }
+        return MemoryImportPlanCore.decodeUndoRecord(data)
+    }
+
+    private func setImportUndoData(_ data: Data?) {
+        if let data {
+            AppPrefs.defaults.set(data, forKey: MemoryImportPlanCore.undoDefaultsKey)
+        } else {
+            AppPrefs.defaults.removeObject(forKey: MemoryImportPlanCore.undoDefaultsKey)
+        }
+    }
+
+    /// 原子批量导入（v0.9.45 A-16）：重新校验 scope/内容/重复/容量，**绝不淘汰
+    /// 既有事实**、绝不写删除墓碑；只写入 clean new，`origin="import"`，保留
+    /// pinned/category/scope/source；一次 `save()` + 覆盖最近一层 undo 记录。
+    /// 任一步校验/编码失败则零修改（先构造、预编码，再提交）。
+    @discardableResult
+    func applyImport(_ candidates: [MemoryImportPlanCore.ApplyFact],
+                     profileID: UUID?,
+                     importID: UUID) -> Result<[MemoryFact], MemoryImportPlanCore.Failure> {
+        let existing = MemoryProfileCore.visibleFacts(archive.facts, profileID: profileID)
+        let existingNormalized = existing.map { MemoryModels.normalizeFact($0.content) }
+        var prepared: [(fact: MemoryImportPlanCore.ApplyFact, normalized: String)] = []
+        for candidate in candidates {
+            let content = candidate.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !content.isEmpty, content.count <= MemoryImportPlanCore.maxContentCharacters else {
+                return .failure(.invalidInput)
+            }
+            guard let scope = MemoryProvenanceCore.normalizedScope(candidate.scope) else {
+                return .failure(.invalidInput)
+            }
+            let category = candidate.category.trimmingCharacters(in: .whitespacesAndNewlines)
+            let sourceTrimmed = candidate.source?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let source = (sourceTrimmed?.isEmpty ?? true) ? nil : sourceTrimmed
+            let normalized = MemoryModels.normalizeFact(content)
+            // 与既有事实重复、或同一批内重复：跳过（不覆盖、不报错、不淘汰）。
+            if existingNormalized.contains(where: {
+                MemoryModels.areNearDuplicates($0, normalized)
+            }) { continue }
+            if prepared.contains(where: {
+                MemoryModels.areNearDuplicates($0.normalized, normalized)
+            }) { continue }
+            prepared.append((MemoryImportPlanCore.ApplyFact(
+                content: content,
+                category: category.isEmpty ? "fact" : category,
+                scope: scope, source: source, pinned: candidate.pinned), normalized))
+        }
+
+        let available = MemoryImportPlanCore.maxCapacityAvailable(current: existing.count)
+        guard prepared.count <= available else { return .failure(.capExceeded) }
+        guard !prepared.isEmpty else { return .success([]) }
+
+        let now = Date()
+        var inserted: [MemoryFact] = []
+        inserted.reserveCapacity(prepared.count)
+        for item in prepared {
+            var fact = MemoryFact(
+                content: item.fact.content,
+                category: item.fact.category,
+                pinned: item.fact.pinned,
+                scope: item.fact.scope,
+                source: item.fact.source,
+                origin: MemoryProvenanceCore.Origin.importData.rawValue,
+                sourceConversationID: nil)
+            fact.profileID = profileID
+            inserted.append(fact)
+        }
+
+        var newArchive = archive
+        newArchive.facts.insert(contentsOf: inserted, at: 0)
+        newArchive.factsTotalLearned += inserted.count
+        let record = MemoryImportPlanCore.makeUndoRecord(
+            importID: importID, profileID: profileID,
+            insertedFacts: inserted, createdAt: now)
+
+        guard let archiveData = try? JSONEncoder().encode(newArchive),
+              (try? JSONDecoder().decode(MemoryArchive.self, from: archiveData)) != nil,
+              let undoData = MemoryImportPlanCore.encodeUndoRecord(record) else {
+            return .failure(.writeFailed)
+        }
+
+        let oldArchive = archive
+        let oldUndoData = AppPrefs.defaults.data(
+            forKey: MemoryImportPlanCore.undoDefaultsKey)
+        archive = newArchive
+        guard (try? JSONEncoder().encode(archive)) == archiveData else {
+            archive = oldArchive
+            setImportUndoData(oldUndoData)
+            return .failure(.writeFailed)
+        }
+        AppPrefs.defaults.set(undoData, forKey: MemoryImportPlanCore.undoDefaultsKey)
+        save()
+        return .success(inserted)
+    }
+
+    /// 撤销最近一次导入（v0.9.45 A-16）：只在记录属于当前档案、所有导入事实仍
+    /// 存在且内容 hash / pinned 完全未变时，一次性移除全部并走现有删除路径写入
+    /// 墓碑（`pendingDeletions`）。任一冲突 → `undo-conflict` 零删改。
+    @discardableResult
+    func undoImport(importID: UUID?,
+                    profileID: UUID?) -> Result<MemoryImportPlanCore.UndoOutcome,
+                                                   MemoryImportPlanCore.Failure> {
+        guard let record = importUndoRecord() else { return .failure(.undoUnavailable) }
+        switch MemoryImportPlanCore.undoEligibility(
+            record: record, requestedImportID: importID,
+            profileID: profileID, currentFacts: archive.facts) {
+        case .unavailable:
+            return .failure(.undoUnavailable)
+        case .conflict:
+            return .failure(.undoConflict)
+        case .eligible:
+            break
+        }
+
+        let ids = record.items.map(\.id)
+        let idSet = Set(ids)
+        var newArchive = archive
+        newArchive.facts.removeAll { idSet.contains($0.id) }
+        guard newArchive.facts.count == archive.facts.count - ids.count else {
+            return .failure(.undoConflict)
+        }
+        let now = Date()
+        var newDeletions = pendingDeletions
+        for id in ids { newDeletions[id.uuidString] = now }
+        var newPendingConflicts = pendingConflicts
+        newPendingConflicts.removeAll { idSet.contains($0.factID) }
+
+        guard (try? JSONEncoder().encode(newArchive)) != nil,
+              (try? JSONEncoder().encode(newDeletions)) != nil else {
+            return .failure(.writeFailed)
+        }
+
+        archive = newArchive
+        pendingDeletions = newDeletions
+        let conflictsChanged = newPendingConflicts.count != pendingConflicts.count
+        if conflictsChanged {
+            pendingConflicts = newPendingConflicts
+            savePendingConflicts()
+        }
+        save()
+        DiskStore.save(pendingDeletions, key: Self.deletionsKey)
+        setImportUndoData(nil)
+        return .success(MemoryImportPlanCore.UndoOutcome(
+            removed: ids.count, importID: record.importID))
+    }
+
     /// Memory decay: removes unpinned facts older than `days` that haven't
     /// been updated (low-engagement cleanup). 使用反馈续命（v0.8.60）：最近
     /// 被使用过的事实按 lastUsedAt 计龄——常带常准的记忆不会被时间清掉。

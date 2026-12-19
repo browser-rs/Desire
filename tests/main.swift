@@ -45231,6 +45231,7 @@ testV0945PDFPageInsert()
 testV0945VideoClipReplace()
 testV0945BrowsingDataClear()
 testV0945VideoBatchManifest()
+testV0945MemoryImportPreview()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

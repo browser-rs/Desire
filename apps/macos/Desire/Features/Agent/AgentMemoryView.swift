@@ -1,6 +1,5 @@
 import AppKit
 import os
-import UniformTypeIdentifiers
 import SwiftUI
 
 /// Memory manager: inspect and edit the agent's layered memory — the L0
@@ -44,6 +43,8 @@ struct AgentMemoryView: View {
     @State private var forgetPlan: MemoryWriteCore.ForgetPlan?
     /// 显式范围纠正（v0.9.33 A-02）。
     @State private var scopeCorrectionFact: MemoryFact?
+    /// 记忆导入预览 Sheet（v0.9.45 A-16）：先预览/确认，关闭不写。
+    @State private var showImportSheet = false
 
     private var filteredFacts: [MemoryFact] {
         let pendingIDs = Set(memory.pendingConflicts.map(\.factID))
@@ -98,6 +99,9 @@ struct AgentMemoryView: View {
                 }
             }
         }
+        .sheet(isPresented: $showImportSheet) {
+            MemoryImportPreviewSheet(profileID: profileID)
+        }
         .overlay(alignment: .top) {
             if let exportedURL {
                 HStack(spacing: 6) {
@@ -124,40 +128,8 @@ struct AgentMemoryView: View {
 
     // MARK: - 知识库导出（ReMe 式 Markdown）
 
-    /// 记忆导入（v0.8.20）：md（markdownKB 形态）→ MemoryImport.parse →
-    /// 逐条 addFact（既有去重/冲突复核接管）。
-    private func importKnowledgeBase() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText, .utf8PlainText]
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url,
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return }
-        let facts = MemoryImport.parse(text)
-        guard !facts.isEmpty else {
-            Log.agent.info("memory import: nothing recognized in \(url.lastPathComponent, privacy: .public)")
-            return
-        }
-        var added = 0
-        for fact in facts {
-            let before = scopedFacts.count
-            memory.addFact(content: fact.content, category: fact.category,
-                           scope: fact.scope, source: fact.source,
-                           profileID: profileID, origin: "import")
-            if scopedFacts.count > before {
-                added += 1
-                // pin 恢复（v0.8.20 查缺补漏）：addFact 无 pinned 参数——
-                // 按内容找回刚入的那条再置位。
-                if fact.pinned,
-                   let inserted = scopedFacts.first(where: {
-                       $0.content == fact.content && $0.scope == fact.scope
-                   }) {
-                    memory.togglePin(inserted.id)
-                }
-            }
-        }
-        Log.agent.info("memory import: \(facts.count) parsed, \(added) new")
-    }
-
+    /// 记忆导入（v0.9.45 A-16）：打开预览 Sheet（只读分类/容量门禁/确认后
+    /// 一次写入 + 一层撤销）；旧的逐条 addFact 静默导入路径已移除。
     private func exportKnowledgeBase() {
         let markdown = memory.markdownKB()
         let formatter = DateFormatter()
@@ -284,7 +256,7 @@ struct AgentMemoryView: View {
             .disabled(isRunningCheckup)
             .help("记忆体检：合并近重复、退役陈旧事实（原文先归档）")
             Button {
-                importKnowledgeBase()
+                showImportSheet = true
             } label: {
                 Image(systemName: "square.and.arrow.down")
                     .font(.system(size: 11))
@@ -292,6 +264,7 @@ struct AgentMemoryView: View {
             }
             .buttonStyle(.plain)
             .help("从 Markdown 导入记忆（知识库导出格式）")
+            .accessibilityIdentifier("memory.import.open")
             // 导入不看当前库是否为空——空库导入备份正是最需要它的场景
             // （v0.9.1 件 9；清空按钮仍保留 isEmpty 守卫）。
             Button {

@@ -1,6 +1,6 @@
 # v0.9.44 规划稿（2026-12-20）—— 补得全 · 验得实 · 回得稳
 
-> **状态**：**已实施（2026-12-20，待用户明确说「发」；分支 `feat/v0.9.44`，未推送、未合并 main、未发版）**。八项均按 §0.3 默认与 §13 批次独立提交，另含先行 API 调试面板 + VideoPro 独立全屏页；harness **9762/0**、本地化 **10338** 键、What's New **50** 条最新 **0.9.44**、八项定向 E2E **302/302**、相关回归 35 面通过、Debug clean build 零警告；见 §16 实施记录。
+> **状态**：**已发版（2026-12-20，tag `v0.9.44` → `29969aca` / 构建 685；闸门回执 `f35214a7`、`release/v0.9.44` 已合回 main）**。八项均按 §0.3 默认与 §13 批次独立提交，另含先行 API 调试面板 + VideoPro 独立全屏页；harness **9762/0**、本地化 **10338** 键、What's New **50** 条最新 **0.9.44**、八项定向 E2E **302/302**、相关回归 35 面通过、Debug clean build 零警告；见 §16 实施记录。
 > **基线**：`main` / `f4af09f0`。v0.9.43 已发版（2026-12-19，tag `v0.9.43` → `1764c0c5` / 构建 **684**；闸门回执 `d4ff96af`，harness **9333/0**，本地化 **10071** 键，What's New **49** 条最新 0.9.43，Apple Development Team `F8JZTX6J52` 双架构 Release 各 0 警告）。v0.9.43 之后 `main` 已先行落地 9 个未发版提交：API 调试面板 `b06524db`/`866a7044`/`2d8c8584`/`58d49f6a`/`d51126b4`/`679b6237` 与 VideoPro 独立全屏页 `8e59fd8d`/`aebbd301`/`f4af09f0`；当前基线 harness **9362/0**、本地化 **10156** 键、What's New **49** 个版本记录最新 0.9.43、定向登记 **359** 面、Debug 构建 0 警告（`api-debug` 23/23、`video-pro-page` 4/4、`video-preview-lifecycle` 16/16）。两项先行已落地内容纳入本版发版范围（§9）。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) 候选池（B-14 另一半、A-14 技能效果报告、F-14 另一半、W-15 后续、V-15 后续、I-14 后续、O-16 后续、P-15 后续）与 [IMPROVEMENT-ANALYSIS-2026-12-16.md](IMPROVEMENT-ANALYSIS-2026-12-16.md)、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md)、各主题分析报告、[OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)/[OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)。分析报告只作取项辅助参考，不是事实结论或范围约束；本轮逐项重新 grep/读码复核，新增候选 ID：B-15、A-15、F-15、W-16、V-16、I-15、O-17、P-16。
 > **版本号规则**：0.9 段内按 patch 0.9.44 排；每个已验证条目独立 commit；不推送/不合 main/不发版直到用户明确说「发」。
@@ -824,7 +824,7 @@ OfficeCleanupSheet:
 
 ## 16. 实施记录（2026-12-20）
 
-> 分支 `feat/v0.9.44`（基线 `main` `f4af09f0`；规划提交 `fdfe7eb4`）。八项各自独立提交（修复提交 `4b124973` + 文档提交）；**未推送、未合并 main、未跑 release 闸门、未发版**，等用户明确说「发」。§9 先行项 API 调试面板（`b06524db`/`866a7044`/`2d8c8584`/`58d49f6a`/`d51126b4`/`679b6237`）与 VideoPro 独立全屏页（`8e59fd8d`/`aebbd301`/`f4af09f0`）在基线 `main` 已落地并纳入本版；既有验证 `api-debug` 23/23、`video-pro-page` 4/4、`video-preview-lifecycle` 16/16。
+> 分支 `feat/v0.9.44`（基线 `main` `f4af09f0`；规划提交 `fdfe7eb4`）。八项各自独立提交（修复提交 `4b124973` + 文档提交）；实施记录见 §16，发版记录见 §17（2026-12-20 用户「发」后完成）。§9 先行项 API 调试面板（`b06524db`/`866a7044`/`2d8c8584`/`58d49f6a`/`d51126b4`/`679b6237`）与 VideoPro 独立全屏页（`8e59fd8d`/`aebbd301`/`f4af09f0`）在基线 `main` 已落地并纳入本版；既有验证 `api-debug` 23/23、`video-pro-page` 4/4、`video-preview-lifecycle` 16/16。
 
 ### 16.1 独立提交与验证结果
 
@@ -859,3 +859,13 @@ OfficeCleanupSheet:
 - **本地化生成符号碰撞**：成对省略号键（`Clean Up Rules…`、`Export Preset Pack…`、`Import Preset Pack…`、`Verify Pack`）在 `GenerateStringSymbols` 失败；保留单键并替换引用（`Clean Up Rules`、`Export Preset Pack`、`Import Preset Pack`、`Verify Pack…`），删除多余键，本地化覆盖 10338 键通过。
 - **编译接线修复**：W-16 `WorkflowStore` 三处 `capture(workflow:...)` 去掉多余 label；I-15 Service 内嵌 DTO 标 `nonisolated` 消除 ActorIsolatedCall 警告；测试脚本修正（P-16 重启捕获 `app_bundle` 与 f-string 占位符、A-15 失败健康键名 `failing-streak`、B-15 bad-case 期望码表、O-17 `all([...])`），产品断言未放宽。
 - **先行项备注**：API 调试面板与 VideoPro 独立页的发版文案（What's New 0.9.44 首条）与 CHANGELOG 已覆盖；无额外同步/工具改动。
+
+---
+
+## 17. 发版记录（2026-12-20）
+
+- 用户明确说「发」。`feat/v0.9.44`（`6613a36b`）ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.44` 在 main 提交回执 **`f35214a7`**（针对 `6613a36b`：`releaseBuild=passed` 增量 Release 构建零警告、`smoke=passed` 48/48；harness/190/agentEval/perf skipped），回执提交后推送 main。
+- `scripts/release.sh 0.9.44`（`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`）创建并推送 `release/v0.9.44`，冻结提交 **`29969aca`**（全 SHA `29969aca7e0966664302e1714165a9356dde52e1`；版本 0.9.44 / 构建 **685**；CHANGELOG 冻结 + website zh/en/llms.txt/sitemap + pbxproj 同步；脚本内 `tests/run.sh` **9762/0**、本地化 **10338** 键（格式 1281 键 0 问题）、What's New **50** 条最新 0.9.44、`check-rust.sh` fmt/clippy/test 全过、闸门回执/版本断言通过）。
+- `release-local.sh` 用 Apple Development 身份（`5080CCBB07C4F1DC2A0403508874B6EBE6A98F04`，Team `F8JZTX6J52`）完成双架构 Release 构建（arm64/x86_64 各 **0 警告**）与签名/打包/上传/回验：arm64 `Desire-v0.9.44-macos-arm64.zip` **80,732,818 B** SHA-256 `7efe2ef9a506e3110add2238cbe73db0b5c80524db21f0c184b731dd5f9d05ea`；x86_64 `Desire-v0.9.44-macos-x86_64.zip` **84,924,054 B** SHA-256 `4943e94125e5fcf5da31d05f0c5bed626c4bbe04cda15388e970d8ec1b55978b`；`SHASUMS256.txt` **195 B** SHA-256 `26b4a2fc66a92167e994277cb5bbd5dd09f99f095d1d3cc9b878ebe2866ba923`；`rollout.json` **35 B** SHA-256 `84e90b46154c4d4141be3d46684e87313af20e04b9820f76a103bb9550ee0014`。远端 digest 与本地校验三方一致；解包版本/架构/签名通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构/签名已校验）；差量包未构建（可选）。
+- tag `v0.9.44` → `29969aca7e0966664302e1714165a9356dde52e1`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.44 ；`release/v0.9.44` 已 ff 合回 main 并推送；文档回填本文件 §16/§17、`docs/ROADMAP.md`/`docs/README.md`/`docs/ROADMAP-BACKLOG.md`/`docs/AGENT-HISTORY.md`（tag 仍指 `29969aca`）。
+- 清理：已退出测试实例并清理隔离测试数据；`defaults delete me.siwi.Desire.automation`；确认用户 `me.siwi.Desire aiActiveProfileID` 与偏好文件时间未变；无残留 fake 端点/构建进程；未触碰 `/Applications/Desire.app`。

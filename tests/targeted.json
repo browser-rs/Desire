@@ -4131,6 +4131,18 @@
           "timeout": 300
         }
       ]
+    },
+    "video-mix-pack": {
+      "what": "混音方案跨项目迁移包（v0.9.42 V-14）：导出无媒体路径/UUID、预览 matched-name、应用/undo、导入方案可用、rename/skip/replace(confirm)、stale/mapping 错误、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-mix-pack-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

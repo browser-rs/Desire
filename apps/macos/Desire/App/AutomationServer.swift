@@ -471,7 +471,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -621,6 +621,9 @@ final class AutomationServer {
         ep("POST", "/video/project/luts/clear", "Clear selected unhealthy LUT references from clips (v0.9.40 V-12; requires confirm=true); only clears lutPath and resets intensity, preserves other grade fields, one undo, never deletes files", params: ["paths:[string]", "confirm:true", "session?:uuid", "file?:string (project path)"], example: #"-d '{\"paths\":[\"/missing/look.cube\"],\"confirm\":true}'"#)
         ep("POST", "/video/project/backups", "List .bak and latest 3 project save history entries for a .dtl target (v0.9.41 V-13; valid/invalid marked; read-only, no project content)", params: ["target:string"], example: #"-d '{"target":"/tmp/project.dtl"}'"#)
         ep("POST", "/video/project/backups/restore", "Restore .bak or a history generation for a .dtl target (v0.9.41 V-13; requires confirm=true, saves pre-restore entry, reloads matching open editor, clears draft)", params: ["target:string", "entryID:string (bak|<history id>)", "confirm:true"], example: #"-d '{"target":"/tmp/project.dtl","entryID":"bak","confirm":true}'"#)
+        ep("POST", "/video/project/mix/export", "Export portable video mix snapshots (v0.9.42 V-14) to a new JSON pack: track descriptors/names/kind/gain only, no media paths or track UUIDs; read-only on project", params: ["path:string", "snapshotIDs?:[uuid]", "session?:uuid", "file?:string"], example: #"-d '{"path":"/tmp/mix-pack.json"}'"#)
+        ep("POST", "/video/project/mix/import/preview", "Preview importing a VideoMix pack into the targeted project (v0.9.42 V-14): planID/expiry, per-snapshot name conflicts, per-track matched-name/index/unmatched proposed mappings", params: ["path:string", "session?:uuid", "file?:string"], example: #"-d '{"path":"/tmp/mix-pack.json"}'"#)
+        ep("POST", "/video/project/mix/import/apply", "Apply a previewed VideoMix import plan (v0.9.42 V-14) in one project commit: selected snapshots, explicit track mappings, conflict policy rename|skip|replace (+confirmReplace); current mix unchanged", params: ["planID:uuid", "selectedIndices?:[int]", "mappings?:[{snapshotIndex,trackIndex,targetTrackID}]", "policy?:rename|skip|replace", "confirmReplace?:bool", "session?:uuid", "file?:string"], example: #"-d '{"planID":"<uuid>","policy":"rename"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export + v0.9.32 previewLifecycle ticket counters)", example: "…/video/state")
         ep("POST", "/video/preview/hold", "DEBUG automation gate for preview race tests (v0.9.32 V-02): hold next preview build at stage build|naturalSize, then release:true (10s timeout auto-release; not an Agent tool)", params: ["stage?:build|naturalSize", "release?:bool"], example: #"-d '{"stage":"naturalSize","release":false}'"#)
         ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|applySegments {angleID,segments}|cut {angleID,at}|removeCut {id}|build|clear", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "segments?:array", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
@@ -1821,6 +1824,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.videoProjectBackupsPayload(body))
             case ("POST", "/video/project/backups/restore"):
                 return try Self.json(Self.videoProjectBackupRestore(body))
+            case ("POST", "/video/project/mix/export"):
+                return try Self.json(Self.videoMixTransferExport(body))
+            case ("POST", "/video/project/mix/import/preview"):
+                return try Self.json(Self.videoMixTransferPreview(body))
+            case ("POST", "/video/project/mix/import/apply"):
+                return try Self.json(Self.videoMixTransferApply(body))
             case ("POST", "/video/preview/hold"):
                 #if DEBUG
                 guard let store = VideoEditorStore.active else {
@@ -15639,6 +15648,33 @@ case ("GET", "/state"):
                 return ["error": "encode failed"]
             }
             let path = AutomationOutput.path("desire_residentqueuesource_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
+        }
+        if name == "videomixpack" {
+            // v0.9.42 固定夹具：数据 init 备好，离屏直拍。
+            let size = NSSize(width: max(520, width ?? 760), height: max(360, height ?? 600))
+            let host = NSHostingView(
+                rootView: AnyView(VideoMixPackFixtureView()
+                    .appAccent(AppAccent.current)
+                    .frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(70))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_videomixpack_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }

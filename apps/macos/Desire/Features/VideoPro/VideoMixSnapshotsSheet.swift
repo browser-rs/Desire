@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 项目内轨道混音方案（v0.9.30 ⑤-1）：保存当前 audio/video 轨的
 /// mute/solo/gain 为命名方案，列表显示有效/缺失轨，选中预览差异后一步应用
@@ -17,6 +19,7 @@ struct VideoMixSnapshotsSheet: View {
     @State private var showRename = false
     @State private var renameDraft = ""
     @State private var pendingDelete: VideoMixSnapshot?
+    @State private var showImportPack = false
 
     init(store: VideoEditorStore,
          previewSnapshots: [VideoMixSnapshot]? = nil,
@@ -57,6 +60,13 @@ struct VideoMixSnapshotsSheet: View {
                 Text(String(localized: "Mix Snapshots"))
                     .font(.system(size: 14, weight: .semibold))
                 Spacer()
+                Button(String(localized: "Import Mix Pack")) { showImportPack = true }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("video.mixsnapshot.import")
+                Button(String(localized: "Export All…")) { exportAll() }
+                    .controlSize(.small)
+                    .disabled(snapshotList.isEmpty)
+                    .accessibilityIdentifier("video.mixsnapshot.export")
                 Button(String(localized: "Done")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
@@ -118,6 +128,9 @@ struct VideoMixSnapshotsSheet: View {
         .padding(18)
         .frame(width: 600, height: 500)
         .accessibilityIdentifier("video.mixsnapshot.sheet")
+        .sheet(isPresented: $showImportPack) {
+            VideoMixImportSheet(store: store)
+        }
         .confirmationDialog(
             String(localized: "Delete mix snapshot?"),
             isPresented: Binding(get: { pendingDelete != nil },
@@ -308,6 +321,22 @@ struct VideoMixSnapshotsSheet: View {
         case .success:
             errorText = nil
             note = String(localized: "Updated snapshot from the current mix.")
+        }
+    }
+
+    private func exportAll() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "MixPack.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        switch VideoMixTransferService.export(path: url.path, snapshotIDs: nil, store: store) {
+        case .failure(let error):
+            errorText = "Error: \(error.rawValue)"
+            note = nil
+        case .success(let receipt):
+            errorText = nil
+            note = String(format: String(localized: "Exported %lld snapshot(s) · %lld track(s) · %@"),
+                          Int64(receipt.snapshotCount), Int64(receipt.trackCount), receipt.path)
         }
     }
 

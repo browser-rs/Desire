@@ -204427,6 +204427,40 @@
         }
       }
     },
+    "%lld snapshot(s) · %lld existing in project": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个快照 · 工程中已有 %lld 个"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個快照 · 工程中已有 %lld 個"
+          }
+        }
+      }
+    },
+    "(empty track name)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（空轨道名）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（空軌道名）"
+          }
+        }
+      }
+    },
     "+ /ads/banner/*": {
       "extractionState": "manual",
       "localizations": {
@@ -204491,6 +204525,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有賬號"
+          }
+        }
+      }
+    },
+    "Apply Mix Snapshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用混音快照"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用混音快照"
           }
         }
       }
@@ -204665,6 +204716,57 @@
         }
       }
     },
+    "Choose Mix Pack…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择混音包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇混音包…"
+          }
+        }
+      }
+    },
+    "Choose a mix pack JSON file to preview track mapping and name conflicts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择混音包 JSON 文件以预览轨道映射和名称冲突。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇混音包 JSON 文件以預覽軌道映射和名稱衝突。"
+          }
+        }
+      }
+    },
+    "Choose target track…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择目标轨道…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇目標軌道…"
+          }
+        }
+      }
+    },
     "Clear saved filter list history?": {
       "extractionState": "manual",
       "localizations": {
@@ -204678,6 +204780,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除已儲存的過濾列表歷史？"
+          }
+        }
+      }
+    },
+    "Confirm replacing existing snapshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认替换已有快照"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認替換已有快照"
           }
         }
       }
@@ -204733,6 +204852,23 @@
         }
       }
     },
+    "Export All…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部导出…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部導出…"
+          }
+        }
+      }
+    },
     "Export Checkup Pack…": {
       "extractionState": "manual",
       "localizations": {
@@ -204780,6 +204916,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已導出 %lld 次嘗試 · %lld 個文件 · %@"
+          }
+        }
+      }
+    },
+    "Exported %lld snapshot(s) · %lld track(s) · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %lld 个快照 · %lld 条轨道 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已導出 %lld 個快照 · %lld 條軌道 · %@"
           }
         }
       }
@@ -204835,6 +204988,40 @@
         }
       }
     },
+    "Import Mix Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入混音包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入混音包"
+          }
+        }
+      }
+    },
+    "Import applied: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入成功：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導入成功：%@"
+          }
+        }
+      }
+    },
     "Invalid history entry": {
       "extractionState": "manual",
       "localizations": {
@@ -204886,6 +205073,74 @@
         }
       }
     },
+    "Music Focus": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐聚焦"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音樂聚焦"
+          }
+        }
+      }
+    },
+    "Music [audio]": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐 [音频]"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音樂 [音頻]"
+          }
+        }
+      }
+    },
+    "Music [audio] #2": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐 [音频] #2"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音樂 [音頻] #2"
+          }
+        }
+      }
+    },
+    "Name conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名稱衝突"
+          }
+        }
+      }
+    },
     "New missing %lld · invalid %lld · ambiguous %lld · visible Δ %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -204899,6 +205154,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "新增缺失 %lld · 無效 %lld · 歧義 %lld · 可見變化 Δ %lld"
+          }
+        }
+      }
+    },
+    "No changes applied: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未应用变更：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未應用變更：%@"
           }
         }
       }
@@ -205294,6 +205566,74 @@
         }
       }
     },
+    "Tracks are matched by name and kind. Snapshots only; media is never included.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轨道按名称和类型匹配。仅包含快照；绝不包含媒体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "軌道按名稱和類型匹配。僅包含快照；絕不包含媒體。"
+          }
+        }
+      }
+    },
+    "Voice Lead": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人声主轨"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人聲主軌"
+          }
+        }
+      }
+    },
+    "Voice [audio]": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人声 [音频]"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人聲 [音頻]"
+          }
+        }
+      }
+    },
+    "Voice [audio] #1": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人声 [音频] #1"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人聲 [音頻] #1"
+          }
+        }
+      }
+    },
     "all paths": {
       "extractionState": "manual",
       "localizations": {
@@ -205307,6 +205647,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有路徑"
+          }
+        }
+      }
+    },
+    "conflicts with %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 %@ 冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "與 %@ 衝突"
           }
         }
       }

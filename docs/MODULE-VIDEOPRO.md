@@ -212,3 +212,9 @@
 - 目标已存在但不是合法 `TimelineCore.Project` 时默认返回 `target-corrupt` 且零写入；用户显式 `allowReplaceCorrupt:true`（UI 弹出确认）才覆盖，并把旧损坏字节原样留在 `.bak`、回执带 `previous-target-corrupt` warning。
 - `POST /video/project/backups` 只读列出 `.bak` 与历史（`id/kind/savedAt/bytes/sha256/valid/reason`，坏条目 `valid:false` 不删）；`POST /video/project/backups/restore` 需 `confirm:true`，先校验备份可解码，当前有效版本先存 `pre-restore` 历史，临时写+校验+原子换入，成功后重载匹配的打开编辑器并清草稿；媒体/素材文件不改。
 - UI：编辑器侧栏 `Project Backups…` 打开 `VideoProjectBackupsSheet`（恢复需确认弹窗）；`videoprojectbackups` 快照；错误 `invalid-input`/`invalid-extension`/`invalid-path`/`too-large`/`encode-failed`/`target-corrupt`/`write-failed`/`verification-failed`/`confirm-required`/`backup-not-found`/`invalid-backup`/`restore-failed`；定向检查 `video-project-save-history` 29/29。
+
+## 混音方案跨项目迁移包（v0.9.42 V-14）
+
+- 新增 `VideoMixTransferCore.swift`（Foundation-only，进 harness）+ `VideoMixTransferService.swift` + `VideoMixTransferSheet.swift`：`PortableSnapshot/PortableTrack` 只含方案名与轨道 name/kind/order/muted/solo/gainDB（≤1MB/12 方案/128 轨），不取片段/媒体路径/轨道 UUID；`projectSignature` 绑定目标工程 tracks，计划 10 分钟过期。
+- 导出 `POST /video/project/mix/export` 只读当前 Project（可 snapshotIDs 筛选），临时写+回读 decode 校验后移动，不覆盖已有；预览 `POST /video/project/mix/import/preview` 内存 plan（最多 8），按名称唯一匹配/空名同 kind 序号提案/多候选 ambiguous/unmatched；应用 `POST /video/project/mix/import/apply` 校验 plan/映射/类型/重复目标/容量，冲突 rename/skip/replace（replace 需 confirmReplace），一次 `VideoEditorStore.commit` 保留 opaque 条目且不改当前混音。
+- `VideoMixSnapshotsSheet` 增加 Import Mix Pack…/Export All… 与 `VideoMixImportSheet`（勾选方案、每轨目标 Picker、策略 Picker、replace 确认），`VideoMixPackFixtureView` 快照 `videomixpack`；定向检查 `video-mix-pack`。

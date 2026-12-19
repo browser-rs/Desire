@@ -42447,6 +42447,174 @@ func testResidentQueueSourceControlCore() {
 }
 testResidentQueueSourceControlCore()
 
+// ---------- 混音方案跨项目迁移（v0.9.42 V-14） ----------
+
+func testVideoMixTransferCore() {
+    let now = Date(timeIntervalSince1970: 1_780_300_000)
+    var projectA = TimelineCore.Project()
+    projectA.tracks = [
+        TimelineCore.Track(kind: .text, name: "Text"),
+        TimelineCore.Track(kind: .audio, name: "Voice"),
+        TimelineCore.Track(kind: .audio, name: "Music"),
+        TimelineCore.Track(kind: .video, name: "Picture"),
+    ]
+    projectA.tracks[1].muted = true
+    projectA.tracks[1].gainDB = -3
+    projectA.tracks[2].solo = true
+    projectA.tracks[2].gainDB = 2.5
+    projectA.tracks[3].gainDB = -1
+    projectA.tracks[3].clips = [TimelineCore.Clip(
+        start: 0, duration: 2, sourceURL: URL(fileURLWithPath: "/tmp/SECRET-MEDIA-PATH.mp4"),
+        label: "secret clip")]
+    let saved: (project: TimelineCore.Project, snapshot: VideoMixSnapshot)
+    guard case .success(let value) = VideoMixSnapshotCore.saveSnapshot(
+        project: projectA, name: "Mix A", now: now) else {
+        check("V-14: save snapshot", false)
+        return
+    }
+    saved = value
+    projectA = saved.project
+    let pack: VideoMixTransferCore.Pack
+    if case .success(let value) = VideoMixTransferCore.portablePack(
+        project: projectA, snapshotIDs: [saved.snapshot.id], now: now) {
+        pack = value
+    } else {
+        check("V-14: portablePack", false)
+        return
+    }
+    eq("V-14: pack schema/track count/name",
+       pack.schema, "desire-video-mix/1")
+    check("V-14: pack excludes text track and keeps audio/video",
+          pack.snapshots.count == 1 && pack.snapshots[0].tracks.count == 3
+            && !pack.snapshots[0].tracks.contains(where: { $0.kind == "text" })
+            && pack.snapshots[0].name == "Mix A")
+    if let encoded = VideoMixTransferCore.encode(pack) {
+        let text = String(data: encoded, encoding: .utf8) ?? ""
+        check("V-14: encoded pack has no media path/UUID/secret",
+              !text.contains("SECRET-MEDIA-PATH") && !text.contains(".mp4")
+                && !text.contains(projectA.tracks[1].id.uuidString)
+                && !text.contains(projectA.tracks[3].id.uuidString))
+        if case .success(let decoded) = VideoMixTransferCore.decode(encoded) {
+            eq("V-14: pack encode/decode roundtrip", decoded, pack)
+        } else { check("V-14: pack encode/decode roundtrip", false) }
+    } else { check("V-14: encoded pack", false) }
+    var badEncoded = (try? JSONSerialization.jsonObject(
+        with: VideoMixTransferCore.encode(pack) ?? Data())) as? [String: Any] ?? [:]
+    badEncoded["schema"] = "desire-video-mix/99"
+    let badData = try? JSONSerialization.data(withJSONObject: badEncoded)
+    if let badData, case .failure(let error) = VideoMixTransferCore.decode(badData) {
+        eq("V-14: unsupported schema rejected", error.rawValue, "unsupported-schema")
+    } else { check("V-14: unsupported schema rejected", false) }
+
+    // Target project B with same names but different track UUIDs.
+    let projectB = TimelineCore.Project(tracks: [
+        TimelineCore.Track(kind: .audio, name: "Voice"),
+        TimelineCore.Track(kind: .audio, name: "Music"),
+        TimelineCore.Track(kind: .video, name: "Picture"),
+        TimelineCore.Track(kind: .text, name: "Caption"),
+    ])
+    let packSHA = VideoMixTransferCore.sha256Hex(VideoMixTransferCore.encode(pack) ?? Data())
+    let plan = VideoMixTransferCore.makePlan(
+        pack: pack, packSHA256: packSHA, project: projectB, now: now)
+    check("V-14 plan: ready with matched-name proposals",
+          plan.snapshots.count == 1 && plan.snapshots[0].status == "ready"
+            && plan.snapshots[0].tracks.allSatisfy { $0.state == "matched-name" && $0.proposedTrackID != nil })
+    if case .success(let applied) = VideoMixTransferCore.apply(
+        project: projectB, pack: pack, plan: plan, mappings: [],
+        selectedIndices: Set([0]), policy: .rename, confirmReplace: false, now: now) {
+        check("V-14 apply: adds imported snapshot mapped to target track IDs",
+              applied.changed && applied.addedNames == ["Mix A"]
+                && applied.project.mixSnapshots?.snapshots.count == 1
+                && applied.project.mixSnapshots?.snapshots.first?.tracks.contains(
+                    where: { $0.trackID == projectB.tracks[0].id }) == true
+                && applied.project.tracks[0].muted == false)
+    } else { check("V-14 apply: adds imported snapshot", false) }
+    if case .failure(let error) = VideoMixTransferCore.apply(
+        project: projectB, pack: pack, plan: plan, mappings: [],
+        selectedIndices: [], policy: .rename, confirmReplace: false, now: now) {
+        eq("V-14 apply: empty selection rejected", error.rawValue, "no-snapshot-selected")
+    } else { check("V-14 apply: empty selection rejected", false) }
+    let expiredNow = now.addingTimeInterval(VideoMixTransferCore.maxPlanAge + 1)
+    if case .failure(let error) = VideoMixTransferCore.apply(
+        project: projectB, pack: pack, plan: plan, mappings: [],
+        selectedIndices: Set([0]), policy: .rename, confirmReplace: false, now: expiredNow) {
+        eq("V-14 apply: expired plan rejected", error.rawValue, "plan-expired")
+    } else { check("V-14 apply: expired plan rejected", false) }
+    var staleProject = projectB
+    staleProject.tracks[0].name = "Voice Renamed"
+    if case .failure(let error) = VideoMixTransferCore.apply(
+        project: staleProject, pack: pack, plan: plan, mappings: [],
+        selectedIndices: Set([0]), policy: .rename, confirmReplace: false, now: now) {
+        eq("V-14 apply: stale project signature rejected", error.rawValue, "plan-stale")
+    } else { check("V-14 apply: stale project signature rejected", false) }
+
+    // Name conflict policies: rename, skip, replace (+ confirm).
+    var conflictProject = projectB
+    if case .success(let existing) = VideoMixSnapshotCore.saveSnapshot(
+        project: conflictProject, name: "Mix A", now: now.addingTimeInterval(-60)) {
+        conflictProject = existing.project
+    }
+    let conflictPlan = VideoMixTransferCore.makePlan(
+        pack: pack, packSHA256: packSHA, project: conflictProject, now: now)
+    check("V-14 plan: detects name conflict",
+          conflictPlan.snapshots.first?.status == "name-conflict"
+            && conflictPlan.snapshots.first?.conflictExistingID != nil)
+    if case .success(let renamed) = VideoMixTransferCore.apply(
+        project: conflictProject, pack: pack, plan: conflictPlan, mappings: [],
+        selectedIndices: Set([0]), policy: .rename, confirmReplace: false, now: now) {
+        check("V-14 conflict: rename creates unique name",
+              renamed.renamedNames == ["Mix A Imported"]
+                && renamed.project.mixSnapshots?.snapshots.count == 2)
+    } else { check("V-14 conflict: rename", false) }
+    if case .success(let skipped) = VideoMixTransferCore.apply(
+        project: conflictProject, pack: pack, plan: conflictPlan, mappings: [],
+        selectedIndices: Set([0]), policy: .skip, confirmReplace: false, now: now) {
+        check("V-14 conflict: skip leaves project unchanged",
+              !skipped.changed && skipped.skippedNames == ["Mix A"]
+                && skipped.project.mixSnapshots?.snapshots.count == 1)
+    } else { check("V-14 conflict: skip", false) }
+    if case .failure(let error) = VideoMixTransferCore.apply(
+        project: conflictProject, pack: pack, plan: conflictPlan, mappings: [],
+        selectedIndices: Set([0]), policy: .replace, confirmReplace: false, now: now) {
+        eq("V-14 conflict: replace needs confirm", error.rawValue, "confirm-required")
+    } else { check("V-14 conflict: replace needs confirm", false) }
+    if case .success(let replaced) = VideoMixTransferCore.apply(
+        project: conflictProject, pack: pack, plan: conflictPlan, mappings: [],
+        selectedIndices: Set([0]), policy: .replace, confirmReplace: true, now: now) {
+        check("V-14 conflict: replace keeps snapshot id",
+              replaced.replacedNames == ["Mix A"]
+                && replaced.project.mixSnapshots?.snapshots.count == 1
+                && replaced.project.mixSnapshots?.snapshots.first?.id
+                    == conflictProject.mixSnapshots?.snapshots.first?.id)
+    } else { check("V-14 conflict: replace", false) }
+
+    // Mapping-required and mapping-conflict.
+    let ghostPack = VideoMixTransferCore.Pack(
+        schema: VideoMixTransferCore.schema, exportedAt: now,
+        snapshots: [.init(name: "Ghost Mix", tracks: [
+            .init(name: "Ghost", kind: "audio", order: 0, muted: false, solo: false, gainDB: 0),
+        ])])
+    let ghostPlan = VideoMixTransferCore.makePlan(
+        pack: ghostPack, packSHA256: VideoMixTransferCore.sha256Hex(Data()),
+        project: projectB, now: now)
+    check("V-14 plan: unmatched track requires mapping",
+          ghostPlan.snapshots.first?.status == "mapping-required"
+            && ghostPlan.snapshots.first?.tracks.first?.state == "unmatched")
+    if case .failure(let error) = VideoMixTransferCore.apply(
+        project: projectB, pack: ghostPack, plan: ghostPlan, mappings: [],
+        selectedIndices: Set([0]), policy: .rename, confirmReplace: false, now: now) {
+        eq("V-14 apply: missing mapping rejected", error.rawValue, "mapping-required")
+    } else { check("V-14 apply: missing mapping rejected", false) }
+    let wrongMapping = [VideoMixTransferCore.Mapping(
+        snapshotIndex: 0, trackIndex: 0, targetTrackID: projectB.tracks[2].id)]
+    if case .failure(let error) = VideoMixTransferCore.apply(
+        project: projectB, pack: ghostPack, plan: ghostPlan, mappings: wrongMapping,
+        selectedIndices: Set([0]), policy: .rename, confirmReplace: false, now: now) {
+        eq("V-14 apply: wrong-kind mapping rejected", error.rawValue, "mapping-conflict")
+    } else { check("V-14 apply: wrong-kind mapping rejected", false) }
+}
+testVideoMixTransferCore()
+
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

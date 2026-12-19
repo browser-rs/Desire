@@ -1098,3 +1098,8 @@
 
 - `ResidentQueueSourceControlCore.Gate` 优先级 disabled > 全局暂停 > 来源暂停 > 槽位 > start；来源暂停集合经 `AppPrefs.defaults` 键 `jobs.residentQueuePausedSources` 持久化（规范化、去重排序、≤64）。`ResidentQueueStore.enqueue` 对暂停来源先返回 `source-paused` 零写；`BackgroundAgentRunner` waiter 对暂停来源保留不启动且不阻塞其它来源/槽位，恢复时按队列顺序唤醒；`cancelPending(sourceKey:confirm:now:)` 复用 claim 取消判定，跳过 running/活跃 claim，支持 stale/corrupt claim 清理并一次 persist；不停止运行中任务。
 
+### 混音方案跨项目迁移（V-14）
+
+- `VideoMixTransferCore` 包 schema `desire-video-mix/1` 仅含方案名 + 便携轨道（name/kind/order/muted/solo/gainDB），≤1MB/12 方案/128 轨；不含媒体路径/片段/UUID；decode 严格校验 schema/重复名/增益范围。`makePlan` 按名称唯一匹配、空名同 kind 序号提案、多候选 ambiguous、无匹配 unmatched；plan 10 分钟过期并绑定目标工程轨道签名（track id/kind/name）。
+- `VideoMixTransferService` 仅存内存计划（最多 8）；apply 校验过期/签名/映射/类型/重复目标/容量，冲突策略 rename（唯一后缀）/skip（零改动）/replace（需 confirmReplace，保留现有 snapshot ID），一次 `VideoEditorStore.commit`（一步 undo），不修改当前轨道混音；失败零改动。
+

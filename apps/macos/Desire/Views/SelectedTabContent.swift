@@ -338,20 +338,43 @@ struct SelectedTabContent: View {
     /// 划词就地卡（v0.7.25 旗舰）：状态 + 锚点（selection 的 viewport 坐标）。
     @State private var assistModel = SelectionAssistCardModel()
     @State private var assistAnchor: CGPoint?
+    /// 划词就地卡拖动偏移（v0.9.43 反馈）：在选区锚点基础上累加，边界夹紧。
+    @State private var assistDragOffset: CGSize = .zero
+    @State private var assistDragBaseOffset: CGSize = .zero
     /// 就地改写（v0.9.4 件 3-1）：选区落在可编辑元素里时的 DOM 锚点。
     @State private var assistEditAnchor: SelectionEditAnchor?
+
+    private func assistBasePosition(anchor: CGPoint, in size: CGSize) -> CGPoint {
+        let zoom = tab.browser.pageZoom
+        return CGPoint(
+            x: min(max(anchor.x * zoom, 8), max(size.width - 356, 8)),
+            y: min(max(anchor.y * zoom + 10, 8), max(size.height - 336, 8)))
+    }
+
+    private func clampedAssistOrigin(anchor: CGPoint, drag: CGSize, in size: CGSize) -> CGPoint {
+        let base = assistBasePosition(anchor: anchor, in: size)
+        return CGPoint(
+            x: min(max(base.x + drag.width, 8), max(size.width - 356, 8)),
+            y: min(max(base.y + drag.height, 8), max(size.height - 336, 8)))
+    }
+
+    private func resetAssistDrag() {
+        assistDragOffset = .zero
+        assistDragBaseOffset = .zero
+    }
 
     /// 划词工具条构造（0.6.5 拆出——闭包加到 6 个后 body 内 type-check 超时）。
     /// 划词就地结果卡（v0.7.25）：闭包束单拆方法——内联在 body 里会让
     /// 编译器 type-check 超时（0.6.5 同款先例；v0.8.25 加"相关内容"后复现）。
     @ViewBuilder
-    private func selectionInPlaceCard() -> some View {
+    private func selectionInPlaceCard(anchor: CGPoint, in size: CGSize) -> some View {
         SelectionInPlaceCard(
             model: assistModel,
             onClose: {
                 assistAnchor = nil
                 assistEditAnchor = nil
                 assistModel.reset()
+                resetAssistDrag()
             },
             onCopy: { text in
                 NSPasteboard.general.clearContents()
@@ -383,12 +406,24 @@ struct SelectedTabContent: View {
                 showAgentPanel = true
                 AgentPanelVisibilityStore.shared.record(key: content.tabManager.sessionKey, shown: true)
                 assistAnchor = nil
+                resetAssistDrag()
             },
             onApplyRewrite: { replacement in
                 applySelectionRewrite(replacement)
             },
             onUndoRewrite: {
                 undoSelectionRewrite()
+            },
+            onDragChanged: { translation in
+                let proposed = CGSize(
+                    width: assistDragBaseOffset.width + translation.width,
+                    height: assistDragBaseOffset.height + translation.height)
+                let base = assistBasePosition(anchor: anchor, in: size)
+                let origin = clampedAssistOrigin(anchor: anchor, drag: proposed, in: size)
+                assistDragOffset = CGSize(width: origin.x - base.x, height: origin.y - base.y)
+            },
+            onDragEnded: { _ in
+                assistDragBaseOffset = assistDragOffset
             }
         )
     }
@@ -418,6 +453,7 @@ struct SelectedTabContent: View {
                 // 需要多轮/工具时才走「追问」进面板。
                 assistModel.run(selection.text)
                 assistAnchor = CGPoint(x: selection.viewportX, y: selection.viewportY)
+                resetAssistDrag()
                 tab.browser.selectionAI = nil
             },
             onTranslate: {
@@ -428,6 +464,7 @@ struct SelectedTabContent: View {
                 }
                 assistModel.run(selection.text, mode: .translate)
                 assistAnchor = CGPoint(x: selection.viewportX, y: selection.viewportY)
+                resetAssistDrag()
                 tab.browser.selectionAI = nil
             },
             onAsk: {
@@ -471,6 +508,7 @@ struct SelectedTabContent: View {
                     assistEditAnchor = anchor
                     assistModel.runRewrite(selection.text)
                     assistAnchor = CGPoint(x: selection.viewportX, y: selection.viewportY)
+                    resetAssistDrag()
                     tab.browser.selectionAI = nil
                 }
             },
@@ -824,11 +862,10 @@ struct SelectedTabContent: View {
                                     )
                             }
                             if let anchor = assistAnchor {
-                                selectionInPlaceCard()
-                                .offset(
-                                    x: min(max(anchor.x * tab.browser.pageZoom, 8), max(geo.size.width - 356, 8)),
-                                    y: min(max(anchor.y * tab.browser.pageZoom + 10, 8), max(geo.size.height - 336, 8))
-                                )
+                                let origin = clampedAssistOrigin(
+                                    anchor: anchor, drag: assistDragOffset, in: geo.size)
+                                selectionInPlaceCard(anchor: anchor, in: geo.size)
+                                    .offset(x: origin.x, y: origin.y)
                             }
                         }
                         .frame(width: responsiveW, height: responsiveH)

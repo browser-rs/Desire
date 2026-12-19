@@ -15,6 +15,9 @@ struct SelectionInPlaceCard: View {
     /// 就地改写（v0.9.4 件 3-1）：应用到原选区 / 撤销这次改写。
     var onApplyRewrite: ((String) -> Void)? = nil
     var onUndoRewrite: (() -> Void)? = nil
+    /// 拖动卡片（v0.9.43 反馈）：标题栏作为拖动手柄，宿主负责记录偏移与边界夹紧。
+    var onDragChanged: ((CGSize) -> Void)? = nil
+    var onDragEnded: ((CGSize) -> Void)? = nil
 
     private var modeIcon: String {
         switch model.mode {
@@ -28,6 +31,10 @@ struct SelectionInPlaceCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
                 Image(systemName: modeIcon)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(appAccent)
@@ -49,6 +56,12 @@ struct SelectionInPlaceCard: View {
                 }
                 .buttonStyle(.plain)
             }
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 3)
+                    .onChanged { value in onDragChanged?(value.translation) }
+                    .onEnded { value in onDragEnded?(value.translation) }
+            )
             if model.mode == .rewrite {
                 rewriteControls
             }

@@ -488,32 +488,7 @@ struct ContentView: View {
                     accentColor: settings.accentColor.color
                 )
             }
-            let ball = ballPanel
-            ball.onOpenAgentPanel = {
-                showAgentPanel = true
-                AgentPanelVisibilityStore.shared.record(key: tabManager.sessionKey, shown: true)
-            }
-            ball.onAskAboutPage = { askAgentAboutPage() }
-            // v4：翻译/自定义提示词/拖拽投递的通用发话口 + 截图槽位。
-            ball.onSendPrompt = { text in
-                aiSession.sendMessage(text)
-                showAgentPanel = true
-            }
-            ball.onScreenshot = { startScreenshot() }
-            ball.onPageFullscreen = { [tabManager] in
-                tabManager.selectedTab?.browser.webView.fullscreenState == .inFullscreen
-            }
-            // v5：触盘菜单头的页面上下文（favicon + 标题）。
-            ball.pageContextProvider = { [tabManager] in
-                guard let tab = tabManager.selectedTab else { return nil }
-                let title = tab.displayTitle.trimmingCharacters(in: .whitespaces)
-                return .init(title: title.isEmpty ? "新标签页" : title,
-                             urlString: tab.urlString)
-            }
-            // v7：特色快捷动作的操作对象（AI 去广告/视频下载以选中标签为目标）。
-            ball.pageTabProvider = { [tabManager] in
-                tabManager.selectedTab
-            }
+            configureBallPanel()
             if !isAgentConfigured {
                 // Record this window as the session-persistence target, then
                 // bind the AI agent to a surface pinned to THIS window's

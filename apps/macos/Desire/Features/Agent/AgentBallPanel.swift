@@ -11,6 +11,16 @@ final class AgentBallPanel: ObservableObject {
     static let shared = AgentBallPanel()
 
     @Published private(set) var isEnabled: Bool
+    /// 单击打开形式（设置页可选；持久化 `agentBall.openMode`）。
+    /// 默认经典触盘；未知/缺键回退 `.hub`，老用户升级零变化。
+    @Published var openMode: BallOpenMode {
+        didSet {
+            guard openMode != oldValue else { return }
+            AppPrefs.defaults.set(openMode.rawValue, forKey: Self.openModeKey)
+            if isExpanded { isExpanded = false }
+            if hubShowsAll { hubShowsAll = false }
+        }
+    }
     /// 全能力顺序表（v7：14 项，**前 4 = 主盘 2×2**，全览网格顺序跟随此表
     /// ——设置子页可整体排序，"我的常用排前面"）。旧档只存 4 值，解码按
     /// allCases 顺序补齐其余项。**初始值必须用全表 defaultOrder**：
@@ -27,9 +37,14 @@ final class AgentBallPanel: ObservableObject {
         didSet {
             // "全部"是临时全览视图，不跨展开周期：每次收起触盘都复位回
             // 2×2 主盘——否则全览态收起后再次展开永远是全部（用户实测）。
-            if !isExpanded, hubShowsAll { hubShowsAll = false }
+            if !isExpanded {
+                if hubShowsAll { hubShowsAll = false }
+                if !quickSearchDraft.isEmpty { quickSearchDraft = "" }
+            }
         }
     }
+    /// 快捷搜索当前草稿（面板关闭即清空；桥端可读写用于自动化）。
+    @Published var quickSearchDraft = ""
     /// 活跃会话的 Agent 正在处理（球上进度环）。
     @Published private(set) var agentBusy = false
     /// Agent 回复完成提醒（busy 下降沿触发，数秒后自动消失）。
@@ -80,6 +95,17 @@ final class AgentBallPanel: ObservableObject {
     /// v7 特色快捷动作的操作对象：当前选中标签（去广告/视频下载都以它为
     /// 目标页）。宿主（ContentView）注入。
     var pageTabProvider: (() -> Tab?)?
+    // MARK: 打开形式（单击面板）宿主注入
+    /// 当前窗口标签快照（含活动态），按标签栏顺序。
+    var tabsProvider: (() -> [BallOpenModeCore.TabItem])?
+    var onSelectBallTab: ((UUID) -> Void)?
+    var onNewBallTab: (() -> Void)?
+    var onOpenWebApp: ((UUID) -> Void)?
+    /// 快捷搜索：搜索/打开输入（newTab = 新标签打开）与问智能体。
+    var onQuickSearchNavigate: ((String, Bool) -> Void)?
+    var onQuickSearchAskAgent: ((String) -> Void)?
+    /// 快捷命令：面板选中的 BrowserCommand 在宿主窗口按 CommandDispatcher 执行。
+    var onRunCommand: ((BrowserCommand) -> Void)?
 
     static let enabledChangedNotification = Notification.Name("agentBall.enabledChanged")
     static let edgeKey = "agentBall.edge"
@@ -94,6 +120,7 @@ final class AgentBallPanel: ObservableObject {
     static let hubScaleKey = "agentBall.hubScale"
     static let hubAnimationKey = "agentBall.hubAnimation"
     static let doubleClickVoiceKey = "agentBall.doubleClickVoice"
+    static let openModeKey = "agentBall.openMode"
 
     var conversationID: String? {
         AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString
@@ -104,6 +131,7 @@ final class AgentBallPanel: ObservableObject {
 
     init() {
         isEnabled = AppPrefs.defaults.bool(forKey: Self.enabledKey)
+        openMode = BallOpenMode.decode(AppPrefs.defaults.string(forKey: Self.openModeKey))
         if let raw = AppPrefs.defaults.string(forKey: Self.customPromptKey),
            !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             customPrompt = raw
@@ -127,7 +155,12 @@ final class AgentBallPanel: ObservableObject {
             .sink { [weak self] stopped, text in
                 guard let self, stopped else { return }
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
+                guard !trimmed.isEmpty else {
+                    // 非经典打开形式没有触盘转录条：录音空停后收掉语音面板，
+                    // 别把快捷搜索等单击面板留在屏幕上。
+                    if openMode != .hub, isExpanded { isExpanded = false }
+                    return
+                }
                 self.onOpenAgentPanel?()
                 AgentScheduler.shared.deliveryTarget?.sendMessage(trimmed)
                 self.voiceTranscriptSent = trimmed
@@ -293,6 +326,68 @@ extension AgentBallPanel {
         case .makeExplainer:
             CommandBus.shared.send(.makeExplainerVideo)
         }
+    }
+
+    func setOpenMode(_ mode: BallOpenMode) {
+        if openMode != mode {
+            openMode = mode
+        } else if isExpanded || hubShowsAll {
+            isExpanded = false
+            hubShowsAll = false
+        }
+        AppPrefs.defaults.set(openMode.rawValue, forKey: Self.openModeKey)
+    }
+
+    /// 长按球：经典模式切换 2×2 ⇄ 全览；其他打开形式兜底打开全能力触盘
+    /// （不改变已选的单击打开形式，收起后下次单击仍回到所选模式）。
+    func triggerLongPress() {
+        if openMode == .hub {
+            hubShowsAll.toggle()
+        } else {
+            hubShowsAll = true
+        }
+        isExpanded = true
+    }
+
+    /// 实际展示的打开形式：长按兜底时临时走经典全能力触盘。
+    var effectiveOpenMode: BallOpenMode {
+        hubShowsAll ? .hub : openMode
+    }
+
+    var isHubFallback: Bool {
+        openMode != .hub && hubShowsAll
+    }
+
+    func openWebAppFromBall(_ id: UUID) {
+        isExpanded = false
+        onOpenWebApp?(id)
+    }
+
+    func selectBallTab(_ id: UUID) {
+        isExpanded = false
+        onSelectBallTab?(id)
+    }
+
+    func openNewTabFromBall() {
+        isExpanded = false
+        onNewBallTab?()
+    }
+
+    /// 快捷搜索提交：关闭面板并清空草稿，然后按意图走宿主动作。
+    func submitQuickSearch(askAgent: Bool, newTab: Bool = false) {
+        let text = quickSearchDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard BallOpenModeCore.canSubmitQuickSearch(text) else { return }
+        isExpanded = false
+        if askAgent {
+            onQuickSearchAskAgent?(text)
+        } else {
+            onQuickSearchNavigate?(text, newTab)
+        }
+    }
+
+    func runCommandFromBall(_ command: BrowserCommand) {
+        isExpanded = false
+        onRunCommand?(command)
     }
 
     /// 打开内置工具集合（v0.8.27）：优先复用当前页标签，没有标签则新开。

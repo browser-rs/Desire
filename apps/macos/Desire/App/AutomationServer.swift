@@ -428,8 +428,8 @@ final class AutomationServer {
         ep("GET", "/contextmenu/last", "Right-click targets recorded by dry-run (newest last), each with the entries it would get", example: "…/contextmenu/last")
         ep("GET", "/contextmenu/entries", "Right-click menu entries for a target (same model as the real menu; v0.8.91)", params: ["imageUrl?:string", "linkUrl?:string", "selection?:string"], example: "…/contextmenu/entries?linkUrl=https%3A%2F%2Fexample.com")
         ep("GET", "/agentball/capabilities", "Floating ball capability catalog (v0.8.91 item 11): count = BallCapability.allCases.count; per item id / name / icon / cluster", example: "…/agentball/capabilities")
-        ep("GET", "/agentball", "Floating ball state: visible / enabled / expanded / showsAll / slots (the user's order) / actionToast", example: "…/agentball")
-        ep("POST", "/agentball", "Drive the floating ball (its gestures are not AX actions): expand, toggle, open the full hub or trigger one capability by id", params: ["expanded?:bool", "enabled?:bool", "showsAll?:bool", "perform?:string (capability id — same path as tapping it in the hub)", "pendingDrop?:string", "cancelDrop?:bool"], example: #"-d '{"perform":"pinClipboard"}'"#)
+        ep("GET", "/agentball", "Floating ball state: visible / enabled / expanded / showsAll / openMode / quickSearch / slots (the user's order) / actionToast", example: "…/agentball")
+        ep("POST", "/agentball", "Drive the floating ball (its gestures are not AX actions): expand, toggle, open the full hub, switch openMode or trigger one capability by id", params: ["expanded?:bool", "enabled?:bool", "showsAll?:bool", "mode?:string (hub|webApps|tabs|quickSearch|commands)", "quickSearch?:string", "quickSearchAction?:search|newTab|ask", "perform?:string (capability id — same path as tapping it in the hub)", "pendingDrop?:string", "cancelDrop?:bool"], example: #"-d '{"perform":"pinClipboard"}'"#)
         ep("GET", "/pins", "Images pinned on screen: count + per pin scale/opacity/rotation/frame/windowNumber/onscreen (v0.8.91)", example: "…/pins")
         ep("POST", "/pins", "Pinned images: create (path, else clipboard) / update / close / closeAll", params: ["action:create|update|close|closeAll|handoff (destination, same path as the pin menu)", "id?:uuid", "path?:string", "cx?/cy?:number (create center)", "scale?:number", "ax?/ay?:number (zoom anchor)", "opacity?:number", "rotation?:number (relative degrees)", "frame?:{x,y,w,h}", "collapsed?:bool"], example: #"-d '{"action":"create","path":"/tmp/a.png"}'"#)
         ep("POST", "/pins/ocr", "Recognize the text in a pinned image (Vision, on-device)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -3239,6 +3239,10 @@ case ("GET", "/state"):
                     "enabled": AgentBallPanel.shared.isEnabled,
                     "expanded": AgentBallPanel.shared.isExpanded,
                     "showsAll": AgentBallPanel.shared.hubShowsAll,
+                    "openMode": AgentBallPanel.shared.openMode.rawValue,
+                    "effectiveMode": AgentBallPanel.shared.effectiveOpenMode.rawValue,
+                    "isHubFallback": AgentBallPanel.shared.isHubFallback,
+                    "quickSearch": AgentBallPanel.shared.quickSearchDraft,
                     "slots": AgentBallPanel.shared.encodedSlots,
                     "agentBusy": AgentBallPanel.shared.agentBusy,
                     "hiddenForFullscreen": AgentBallPanel.shared.hiddenForFullscreen,
@@ -3247,6 +3251,11 @@ case ("GET", "/state"):
             case ("POST", "/agentball"):
                 // 开合/显隐驱动（darwin 27 上 CGEvent 已死、球又是手势判定
                 // 不是 AXButton——这是悬浮球唯一的自动化入口；E2E 截图用）。
+                // 打开形式先处理：切模式会收起面板，随后再按 expanded 展开目标模式。
+                if let rawMode = body["mode"] as? String,
+                   let mode = BallOpenMode(rawValue: rawMode) {
+                    AgentBallPanel.shared.setOpenMode(mode)
+                }
                 if let expanded = body["expanded"] as? Bool {
                     AgentBallPanel.shared.isExpanded = expanded
                 }
@@ -3255,6 +3264,21 @@ case ("GET", "/state"):
                 }
                 if let showsAll = body["showsAll"] as? Bool {
                     AgentBallPanel.shared.hubShowsAll = showsAll
+                }
+                if let draft = body["quickSearch"] as? String {
+                    AgentBallPanel.shared.quickSearchDraft = draft
+                }
+                if let action = body["quickSearchAction"] as? String {
+                    switch action {
+                    case "search":
+                        AgentBallPanel.shared.submitQuickSearch(askAgent: false)
+                    case "newTab":
+                        AgentBallPanel.shared.submitQuickSearch(askAgent: false, newTab: true)
+                    case "ask":
+                        AgentBallPanel.shared.submitQuickSearch(askAgent: true)
+                    default:
+                        break
+                    }
                 }
                 // 等价一次拖放松手（动作选择菜单的验证入口）。
                 if let drop = body["pendingDrop"] as? String {
@@ -3274,6 +3298,9 @@ case ("GET", "/state"):
                     "enabled": AgentBallPanel.shared.isEnabled,
                     "expanded": AgentBallPanel.shared.isExpanded,
                     "showsAll": AgentBallPanel.shared.hubShowsAll,
+                    "openMode": AgentBallPanel.shared.openMode.rawValue,
+                    "effectiveMode": AgentBallPanel.shared.effectiveOpenMode.rawValue,
+                    "quickSearch": AgentBallPanel.shared.quickSearchDraft,
                 ])
             case ("GET", "/whiteboard"):
                 if query["format"] == "png" {

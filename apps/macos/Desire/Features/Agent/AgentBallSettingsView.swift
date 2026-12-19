@@ -20,11 +20,64 @@ struct AgentBallSettingsView: View {
         // SettingsContainer：720pt 限宽居中 + 统一边距/顶对齐（与其他设置
         // 子页一致——此前自拟 ScrollView+padding，间距风格与全页脱节）。
         SettingsContainer {
+            openModeSection
             appearanceSection
             hubActionsSection
             hubStyleSection
             interactionSection
         }
+    }
+
+    // MARK: - 打开形式
+
+    private var openModeSection: some View {
+        SettingsSection(
+            title: String(localized: "Open Mode"),
+            subtitle: String(localized: "What a single tap on the floating ball opens. Long-press always opens the full actions hub; drag, drop and double-click shortcuts stay unchanged."),
+            icon: "hand.tap"
+        ) {
+            VStack(spacing: 0) {
+                ForEach(BallOpenMode.allCases) { mode in
+                    openModeRow(mode)
+                    if mode != BallOpenMode.allCases.last {
+                        SettingsRowDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    private func openModeRow(_ mode: BallOpenMode) -> some View {
+        let selected = ball.openMode == mode
+        return Button {
+            ball.setOpenMode(mode)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: mode.icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(selected ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+                    .frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(mode.displayName)
+                        .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                    Text(mode.subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 14))
+                    .foregroundStyle(selected ? AnyShapeStyle(appAccent) : AnyShapeStyle(.tertiary))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(mode.displayName))
+        .accessibilityIdentifier("ball.openMode.\(mode.rawValue)")
     }
 
     // MARK: - 球体外观

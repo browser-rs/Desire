@@ -142,6 +142,62 @@ extension BrowsingActions {
         target.browser.webView.load(URLRequest(url: url))
     }
 
+    /// 悬浮球「快捷搜索」：与地址栏共用 URLResolution；当前标签或新标签打开。
+    func submitQuickSearch(_ input: String, newTab: Bool) {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        guard newTab else {
+            if let tab = tabManager.selectedTab {
+                navigateToURL(text, for: tab)
+            }
+            return
+        }
+        openQuickSearchInNewTab(text)
+    }
+
+    private func openQuickSearchInNewTab(_ text: String) {
+        if let destination = InternalPages.parse(text) {
+            openFreshTab()
+            if let tab = tabManager.selectedTab {
+                InternalPages.open(destination, in: tab)
+            }
+            return
+        }
+        if text.hasPrefix("/") || text.hasPrefix("~/") {
+            let expanded = (text as NSString).expandingTildeInPath
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDir),
+               !isDir.boolValue, let fileURL = URL(string: "file://" + expanded) {
+                openLocalFileInNewTab(fileURL)
+                return
+            }
+        }
+        guard let destination = URLResolution.resolve(text, settings: settings) else { return }
+        let urlString: String
+        switch destination {
+        case .url(let resolved):
+            urlString = resolved
+        case .search(let query, let engine):
+            guard let searchURL = URLResolution.searchURL(query: query, target: engine) else { return }
+            if !(tabManager.selectedTab?.isIncognito ?? false) {
+                searchHistoryStore.add(query: query, engine: engine.displayName)
+            }
+            urlString = searchURL.absoluteString
+        }
+        guard let url = URL(string: urlString) else { return }
+        if url.isFileURL, SelectedTabContent.isOpenableFile(url) {
+            openLocalFileInNewTab(url)
+            return
+        }
+        openFreshTab()
+        guard let tab = tabManager.selectedTab else { return }
+        tab.isOnNewTabPage = false
+        tab.isOnToolsPage = false
+        tab.browser.internalPage = nil
+        tab.urlString = urlString
+        tab.browser.webView.load(URLRequest(url: url))
+    }
+
     /// 本地文件在标签页内打开（地址栏/拖入共用）：pdf → PDF 查看器、
     /// 音视频 → AVPlayer 查看器、其余可渲染类型 → file:// 导航。
     /// 表格类型（v0.8.12 旗舰 A）：拖入/本地打开进表格查看器。

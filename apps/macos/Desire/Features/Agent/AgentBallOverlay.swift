@@ -54,6 +54,7 @@ struct AgentBallOverlay: View {
     /// 触盘弹入驱动（HubContent 拿它做按钮 stagger）。
     @State private var hubAppeared = false
     @State private var measuredHubHeight: CGFloat?
+    @State private var measuredModeHeight: CGFloat?
 
     // 触盘几何（照原型 V3 定稿：2×2 大圆按钮）。v6：尺寸随设置页
     // 「触盘尺寸」档位整体缩放（紧凑 0.86 / 标准 1.0 / 宽松 1.14）。
@@ -81,7 +82,7 @@ struct AgentBallOverlay: View {
                             state.isExpanded = false
                             state.cancelDrop()
                         }
-                    hub(in: geo.size)
+                    expandedPanel(in: geo.size)
                         .transition(.opacity)
                 }
                 if !state.hiddenForFullscreen {
@@ -338,9 +339,8 @@ struct AgentBallOverlay: View {
                 if let started = pressStarted, Date().timeIntervalSince(started) >= 0.4 {
                     pressStarted = nil
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        state.hubShowsAll.toggle()
+                        state.triggerLongPress()
                     }
-                    state.isExpanded = true
                     return
                 }
                 pressStarted = nil
@@ -483,6 +483,151 @@ struct AgentBallOverlay: View {
                 measuredHubHeight = nil
                 shimmer = false
             }
+    }
+
+    // MARK: - 单击面板（打开形式）
+
+    @ViewBuilder
+    private func expandedPanel(in size: CGSize) -> some View {
+        if state.effectiveOpenMode == .hub {
+            hub(in: size)
+        } else if state.voice.isRecording {
+            voicePanel(in: size)
+        } else {
+            modePanel(in: size)
+        }
+    }
+
+    private func panelWidth(for mode: BallOpenMode) -> CGFloat {
+        switch mode {
+        case .hub: hubWidth
+        case .webApps: 292
+        case .tabs: 316
+        case .quickSearch: 336
+        case .commands: 320
+        }
+    }
+
+    private var modePanelMaxHeight: CGFloat {
+        switch state.openMode {
+        case .hub: .greatestFiniteMagnitude
+        case .webApps: 340
+        case .tabs: 380
+        case .quickSearch: 220
+        case .commands: 360
+        }
+    }
+
+    private func estimatedPanelHeight(for mode: BallOpenMode) -> CGFloat {
+        switch mode {
+        case .hub: hubHeight
+        case .webApps: 220
+        case .tabs: 260
+        case .quickSearch: 160
+        case .commands: 280
+        }
+    }
+
+    /// 非经典打开形式共用同一套吸附 / 上下方选择 / 窗口夹紧 / 最大高度滚动。
+    private func modePanel(in size: CGSize) -> some View {
+        let mode = state.openMode
+        let width = panelWidth(for: mode)
+        let c = restingCenter(in: size)
+        let fit = max(0.01, min(1, (size.width - 16) / max(width, 1)))
+        let windowCap = max(1, (size.height - 16) / fit)
+        let viewportHeight = min(measuredModeHeight ?? estimatedPanelHeight(for: mode),
+                                 min(windowCap, modePanelMaxHeight))
+        let shown = viewportHeight * fit
+        let roomAbove = c.y - ballSize / 2 - 10 - shown >= 8
+        let roomBelow = c.y + ballSize / 2 + 10 + shown <= size.height - 8
+        let below = !roomAbove && roomBelow
+        var panelY = below
+            ? c.y + ballSize / 2 + 10 + shown / 2
+            : c.y - ballSize / 2 - 10 - shown / 2
+        panelY = min(max(panelY, shown / 2 + 8), max(shown / 2 + 8, size.height - shown / 2 - 8))
+        let halfW = width * fit / 2
+        let panelX = min(max(c.x, halfW + 6), max(halfW + 6, size.width - halfW - 6))
+        return ScrollView(.vertical) {
+            modePanelContent(mode)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    measuredModeHeight = height
+                }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: width, height: viewportHeight)
+        .clipShape(.rect(cornerRadius: 20))
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .scaleEffect(fit, anchor: .center)
+        .onTapGesture {}  // 吞掉面板背景点击：不落到"点外收起"层
+        .position(x: panelX, y: panelY)
+        .onDisappear { measuredModeHeight = nil }
+    }
+
+    @ViewBuilder
+    private func modePanelContent(_ mode: BallOpenMode) -> some View {
+        switch mode {
+        case .hub:
+            EmptyView()
+        case .webApps:
+            AgentBallWebAppsPanel(state: state)
+        case .tabs:
+            AgentBallTabsPanel(state: state)
+        case .quickSearch:
+            AgentBallQuickSearchPanel(state: state)
+        case .commands:
+            AgentBallCommandsPanel(state: state)
+        }
+    }
+
+    /// 非经典模式录音时的实时转写条（带停止并发送，避免录音没有停止入口）。
+    private func voicePanel(in size: CGSize) -> some View {
+        let width: CGFloat = 280
+        let height: CGFloat = 74
+        let c = restingCenter(in: size)
+        let fit = max(0.01, min(1, (size.width - 16) / width))
+        let shown = height * fit
+        let roomAbove = c.y - ballSize / 2 - 10 - shown >= 8
+        let roomBelow = c.y + ballSize / 2 + 10 + shown <= size.height - 8
+        let below = !roomAbove && roomBelow
+        var panelY = below
+            ? c.y + ballSize / 2 + 10 + shown / 2
+            : c.y - ballSize / 2 - 10 - shown / 2
+        panelY = min(max(panelY, shown / 2 + 8), max(shown / 2 + 8, size.height - shown / 2 - 8))
+        let halfW = width * fit / 2
+        let panelX = min(max(c.x, halfW + 6), max(halfW + 6, size.width - halfW - 6))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle().fill(.red).frame(width: 6, height: 6)
+                Text(state.voice.transcribedText.isEmpty
+                     ? String(localized: "聆听中…")
+                     : state.voice.transcribedText)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            Button {
+                state.voice.stop()
+            } label: {
+                Label(String(localized: "Stop and Send"), systemImage: "stop.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.small)
+            .accessibilityIdentifier("ball.voice.stop")
+        }
+        .padding(12)
+        .frame(width: width)
+        .fixedSize(horizontal: false, vertical: true)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .onTapGesture {}
+        .scaleEffect(fit, anchor: .center)
+        .position(x: panelX, y: panelY)
     }
 
     /// 掠光：斜向白渐变从右扫到左（掩在盘形里，不挡交互）。动画总开关关闭时不跑。
@@ -743,11 +888,19 @@ private struct AgentBallHub: View {
 
     /// 全览态的退回 chip（v7 修复："展开全部后不能退回"）——收起回 2×2
     /// 主盘；收起触盘时 isExpanded didSet 也会自动复位 hubShowsAll。
+    /// 非经典打开形式的长按兜底全览没有"回到主盘"（主盘不属于当前单击形式），
+    /// 改为直接收起面板。
     private var collapseChip: some View {
         Button {
-            state.hubShowsAll = false
+            if state.openMode == .hub {
+                state.hubShowsAll = false
+            } else {
+                state.isExpanded = false
+            }
         } label: {
-            Text("⌃ 回到主盘")
+            Text(state.openMode == .hub
+                 ? String(localized: "⌃ 回到主盘")
+                 : String(localized: "Done"))
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(.tertiary)
         }

@@ -134,6 +134,7 @@ v0.9.30 起 XLSX 冻结窗格四区已在查看器实际显示（v0.9.24 起查�
 
 - 新增 `OfficeCleanupCore.swift`（Foundation-only，进 harness）、`OfficeCleanupService.swift`、`OfficeCleanupSheet.swift`：支持 `.docx/.pptx/.xlsx`，`POST /documents/cleanup/preview` 返回批注/修订（简单/复杂）/宏部件/签名/能力/警告；`POST /documents/cleanup/apply` 仅复制并重打包白名单变换：DOCX 清批注标记与 `comments*`/`people` 部件+rels+Content_Types、简单修订 accept/reject（复杂嵌套计数跳过）、清宏；PPTX 清旧式批注/commentAuthors/rels/types，现代 threaded 批注请求 removeComments 返回 `unsupported-modern-comments`（仅宏仍可清）、不支持修订；XLSX 仅宏。
 - 服务后台解包（≤100MB/5000 文件、unsafe/symlink/旧格式拒绝），重打包 `zip` + `unzip -t` + 二次解包逐文件哈希和未改部件字节比对 + 语义回读（批注/修订/宏消失）后才原子安装；输出复用 `OfficeMetadataCore.validateOutput` 守卫（同扩展名、非源/`.bak`/历史、父存在、symlink/目录拒绝、已存在需 overwrite）；源文件只读；警告 `complex-revisions-kept`/`modern-comments-present`/`signature-invalidated`。
+- v0.9.44 O-17：DOCX 清理扩展到全部故事区（`word/document.xml`、`word/header*.xml`、`word/footer*.xml`、`word/footnotes.xml`、`word/endnotes.xml`），批注/简单修订跨故事区计数与回读，批注部件/rels/Content_Types 全量清理；PPTX 通过 `removeModernComments:true` 显式 opt-in 安全删除 `ppt/comments/modernComment*.xml` 部件、rels、Content_Types 与 p188 标记，未知现代结构 fail-closed；仍不支持 PPTX 修订与模板；`officefullcleanup` 快照与 `office-full-cleanup` 定向 E2E。
 - 查看器入口：DocumentViewerView(docx)/PresentationViewerView(pptx)/SpreadsheetViewerView(xlsx) 顶部 `Clean Copy…` 打开 `OfficeCleanupSheet`；`OfficeCleanupFixtureView` 快照 `officecleanup`；定向检查 `office-cleanup-copy`。
 
 ## PDF 文档属性/批注/附件清理副本（v0.9.43 O-16）

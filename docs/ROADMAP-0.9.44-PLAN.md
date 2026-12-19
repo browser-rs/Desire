@@ -1,6 +1,6 @@
 # v0.9.44 规划稿（2026-12-20）—— 补得全 · 验得实 · 回得稳
 
-> **状态**：**规划中（待用户过目；未获回复时按 §0.3 默认执行）**。本轮只新增规划与索引文档；**未改产品代码、未构建、未跑测试、未推送、未发版**。
+> **状态**：**已实施（2026-12-20，待用户明确说「发」；分支 `feat/v0.9.44`，未推送、未合并 main、未发版）**。八项均按 §0.3 默认与 §13 批次独立提交，另含先行 API 调试面板 + VideoPro 独立全屏页；harness **9762/0**、本地化 **10338** 键、What's New **50** 条最新 **0.9.44**、八项定向 E2E **302/302**、相关回归 35 面通过、Debug clean build 零警告；见 §16 实施记录。
 > **基线**：`main` / `f4af09f0`。v0.9.43 已发版（2026-12-19，tag `v0.9.43` → `1764c0c5` / 构建 **684**；闸门回执 `d4ff96af`，harness **9333/0**，本地化 **10071** 键，What's New **49** 条最新 0.9.43，Apple Development Team `F8JZTX6J52` 双架构 Release 各 0 警告）。v0.9.43 之后 `main` 已先行落地 9 个未发版提交：API 调试面板 `b06524db`/`866a7044`/`2d8c8584`/`58d49f6a`/`d51126b4`/`679b6237` 与 VideoPro 独立全屏页 `8e59fd8d`/`aebbd301`/`f4af09f0`；当前基线 harness **9362/0**、本地化 **10156** 键、What's New **49** 个版本记录最新 0.9.43、定向登记 **359** 面、Debug 构建 0 警告（`api-debug` 23/23、`video-pro-page` 4/4、`video-preview-lifecycle` 16/16）。两项先行已落地内容纳入本版发版范围（§9）。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) 候选池（B-14 另一半、A-14 技能效果报告、F-14 另一半、W-15 后续、V-15 后续、I-14 后续、O-16 后续、P-15 后续）与 [IMPROVEMENT-ANALYSIS-2026-12-16.md](IMPROVEMENT-ANALYSIS-2026-12-16.md)、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md)、各主题分析报告、[OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)/[OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)。分析报告只作取项辅助参考，不是事实结论或范围约束；本轮逐项重新 grep/读码复核，新增候选 ID：B-15、A-15、F-15、W-16、V-16、I-15、O-17、P-16。
 > **版本号规则**：0.9 段内按 patch 0.9.44 排；每个已验证条目独立 commit；不推送/不合 main/不发版直到用户明确说「发」。
@@ -721,7 +721,7 @@ OfficeCleanupSheet:
 
 - Swift 层：`@MainActor` 默认隔离、strict concurrency；Core Foundation-only；新文件自动纳入 file-system-synchronized group；无新第三方依赖；桥 JSON 编码带 `.fragmentsAllowed` 的 `JSONSerialization` 路径不编码标量；纯逻辑测试在 harness；不新增 Rust/不触 `/Applications/Desire.app`。
 - UI：新视图遵守 Views/Components 与 Feature 归属；不写 `Color.accentColor`；不直接 `UserDefaults.standard`；新增敏感操作有确认；离线快照/AX 验证；不引新库。
-- 发版文档：每项完成补自身实现记录/测试数字到本稿回填；发版日由 `release.sh` 维护版本/站点；本稿当前只规划不实施。
+- 发版文档：每项完成补自身实现记录/测试数字到本稿回填；发版日由 `release.sh` 维护版本/站点；实施与测试记录见 §16。
 
 ---
 
@@ -820,3 +820,42 @@ OfficeCleanupSheet:
 - 源码复核基准：`main` `f4af09f0`（v0.9.43 已发版 tag `v0.9.43` → `1764c0c5` / 构建 684；闸门回执 `d4ff96af`，harness 9333/0、本地化 10071 键、What's New 49 条最新 0.9.43；之后先行 9 个提交：API 调试面板 + VideoPro 独立全屏页，当前 harness 9362/0、本地化 10156 键、定向 359 面、Debug 0 警告）。进入实施前按类型/API/字符串再次 grep 复核；本稿只新增规划与索引文档，未改产品代码、未构建、未跑测试、未推送、未发版。
 - 分支：当前 `main`（与 `origin/main` `f4af09f0` 同步）；实施时按规范创建 `feat/v0.9.44`，每项独立 commit，未获用户「发」不推送/不发版。
 
+---
+
+## 16. 实施记录（2026-12-20）
+
+> 分支 `feat/v0.9.44`（基线 `main` `f4af09f0`；规划提交 `fdfe7eb4`）。八项各自独立提交（修复提交 `4b124973` + 文档提交）；**未推送、未合并 main、未跑 release 闸门、未发版**，等用户明确说「发」。§9 先行项 API 调试面板（`b06524db`/`866a7044`/`2d8c8584`/`58d49f6a`/`d51126b4`/`679b6237`）与 VideoPro 独立全屏页（`8e59fd8d`/`aebbd301`/`f4af09f0`）在基线 `main` 已落地并纳入本版；既有验证 `api-debug` 23/23、`video-pro-page` 4/4、`video-preview-lifecycle` 16/16。
+
+### 16.1 独立提交与验证结果
+
+| 条目 | 提交 | 核心落地 | 定向 E2E | 回归 |
+|---|---|---|---|---|
+| P-16（⑧ P0 旗舰） | `00873747` | `PromotionReplyTemplateCore/Store/Service/Sheet/FixtureView` + `PromotionReplySheet` 菜单/预演（只填草稿）+ `AutomationServer+PromotionReplyTemplates` + 8 条桥端点（`/promotion/reply-templates|detail|save|delete|render|history|restore|clear-history`）；本地键 `promotion.replyTemplates`/`promotion.replyTemplateHistory`（40 模板/5 版/200 全局，坏 JSON 空+warning，不覆盖坏字节）；快照 `promotionreplytemplates` | `promotion-reply-templates` **41/41** | `promotion-interaction-evidence`、`promotion-platform-editors`、`promotion-agent` E98、`promotion-publication` 40/40 全过 |
+| B-15（①） | `bd9d4109` | `FilterListCleanupCore/Service/Sheet/FixtureView` + `PrivacySettingsSection` 列表行 `Clean Up Rules` 入口 + `AutomationServer+FilterListCleanup`（`/filters/cleanup/preview|apply|clear-plan`）；5MB/200k 行、ABP 分类/选项白名单、只读预览、新 `.txt` 原子写/`.bak` 回滚、另存停用自定义列表不改原表/历史；快照 `filterlistcleanup` | `filter-list-cleanup` **34/34** | `filter-list-history` 20/20（见 §16.3）、`filter-lists-custom`、`filter-list-manifest` 全过 |
+| A-15（②） | `3bea00d9` | `SkillEffectReportCore/Service/Sheet/FixtureView` + `AgentSkillsView` `Effect Report…` + `AutomationServer+SkillEffectReport`（`GET /skills/effect-report`、`POST .../export|verify`）；白名单报告/样本阈值 5/排序/永不输出 triggers/原文/会话 ID；导出 `SkillEffectReport-<UTC>/{report.json,report.md,manifest.json}` 只读 verify；快照 `skilleffectreport` | `skill-effect-report` **43/43** | `skill-history`、`skill-contract`、`skill-import-preflight`、`skill-tree-history`（单独 18/18）全过 |
+| F-15（③） | `8fcdc9b2` | `DPPSelectorCandidateCore/Service/FixtureView` + Studio 诊断区 `Suggest Selectors`（Copy/Use 仅写草稿，不保存/安装/执行）+ `AutomationServer+DPPSelectorCandidates`（`POST /dpp/studio/selector-candidates`）；仅白名单属性、唯一可见、评分排序、≤12、只读扫描 2000 元素；快照 `dppselectorcandidates` | `dpp-selector-candidates` **30/30** | `dpp-studio-preview`、`dpp-studio-repair`、`dpp-studio-trial`、`dpp-studio-execution`、`dpp-selector-health` 全过 |
+| W-16（④） | `b667eff8` | `WorkflowConfigHistoryCore/Store/Service/Sheet/FixtureView` + `WorkflowStore` 全部配置 mutator 前捕获/删除清历史/受控恢复 + `WorkflowPanel` `Config History…` + `AutomationServer+WorkflowConfigHistory`（`GET /workflows/config-history|detail`、`POST .../restore|clear`）；每工作流 5 版/全局 200/≤256KB，排除 webhook 密钥/运行态，恢复保留 id/createdAt/当前密钥、先存 before-restore、失败回滚；快照 `workflowconfighistory` | `workflow-config-history` **60/60** | `workflow-edit`、`workflow-flow`、`workflow-vars`、`workflow-webhook`、`workflow-hook-signing`、`workflow-failure` 全过 |
+| V-16（⑤） | `816df1b3` | `VideoExportPresetPackageCore/Service/Sheet/FixtureView` + `VideoExportPresetStore.replacePresetsAtomically` + 编辑器 Pack 菜单入口 + `AutomationServer+VideoExportPresetPack`（`POST /video/export-presets/pack/export|preview|apply|verify`）；`desire-video-export-presets/1` 目录包/manifest，≤100/≤1MB，冲突策略 rename/skip/replace（内置名保护、confirmReplace、pack-changed），Store `.bak`+回读+回滚，旧 raw 兼容；快照 `videoexportpresetpack` | `video-export-preset-pack` **32/32** | `video-export-diagnosis`、`video-preview-lifecycle`、`video-project-pack`、`video-project-save-history` 全过 |
+| I-15（⑥） | `d73209a3` | `ImageBatchEXIFRetryCore/Service/FixtureView` + `ImageBatchEXIFCore` manifest v2（optional operation/retryOfBatchID/attempts/files.retried/failures.code，v1 兼容）+ `ImageBatchEXIFSheet` `Retry N Failed…` + `AutomationServer+ImageBatchEXIFRetry`（`POST /image/batch/exif/retry`）；只重试失败源/唯一新输出/attempts≤10/manifest `.bak`+原子回读；快照 `imagebatchexifretry` | `image-batch-exif-retry` **21/21** | `image-batch-exif`、`image-batch-retry`、`image-export-integrity`、`image-object-preservation` 全过 |
+| O-17（⑦） | `0f9feb25` | `OfficeCleanupCore/StoryCore/Service/Sheet/FixtureView` + `officeCleanupApply` 新增 `removeModernComments`；DOCX 全故事区（document/header/footer/footnote/endnote）批注与简单修订清理/聚合计数/回读；PPTX opt-in 删除 modernComment 部件+rels+Content_Types+p188 标记，未知结构 fail-closed，默认仍拒绝现代批注；`officefullcleanup` 快照，`OFFICE-SUPPORT` 同步 | `office-full-cleanup` **41/41** | `office-cleanup-copy`、`office-metadata-sanitize`、`office-preservation`、`office-source-conflict`、`office-backup-history` 全过 |
+
+- **新定向 E2E 合计 302/302**（P-16 41 + B-15 34 + A-15 43 + F-15 30 + W-16 60 + V-16 32 + I-15 21 + O-17 41）。
+- **harness**：`tests/run.sh` **9762/0**（较基线 9362 +400：八项 Core 新用例与本地化/What's New/路由/约定/定向登记静态门全过）；`check-routes` 1125 documented / 1187 dispatch；`targeted.json` 367 个改动面（+8）。
+- **三语/What's New/CHANGELOG**：本地化 **10338** 键（+182；全量三语齐全，无死键，格式串 0 问题；修复省略号同符号碰撞保留单键）、What's New **50** 个版本记录最新 **0.9.44**（4 条三语亮点，覆盖 API/VideoPro 与八项）、CHANGELOG `[Unreleased]` 追加 8 条经 `scripts/changelog.py` + API/VideoPro 先行条目保留、未冻结；`docs/BRIDGE.md`、`docs/OFFICE-SUPPORT.md`、`README`/`ROADMAP`/`BACKLOG`/`AGENT-HISTORY` 已回填。
+- **构建**：Debug **clean build 0 error / 0 warning**（`xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug clean build`）；首次全量编译 `AutomationServer.swift` 单文件耗时长属宿主性能，已用 `SWIFT_ENABLE_BATCH_MODE=NO` 并行编译完成；未改 Rust/未新增工具名/未改同步域。
+- **回归**：相关定向回归 35 个面全过（33 面同实例批跑通过；`filter-list-history` 暴露 B-13 同秒历史排序 bug 修复后 20/20；`skill-tree-history` 暴露树历史 `treeVersions` 未按时间排序导致去重不确定、restore 前快照偶发重复/缺失，修复后连续复跑 18/18）。
+
+### 16.2 发版前状态
+
+- 八项新产物与 API 调试面板/VideoPro 独立页均在分支 `feat/v0.9.44`；用户说「发」后再按 `docs/VERSION-PLANNING.md` §5 调度：先 `scripts/release-gates.sh 0.9.44`（默认 Release 增量构建 + 冒烟）出闸门回执并提交，再 `scripts/release.sh 0.9.44`（创建/冻结 `release/v0.9.44`、双架构 Apple Development 签名构建上传、tag、回填）。
+- 不新增 Agent 工具/同步域/后端/Rust 改动；不触 `/Applications/Desire.app`；各 E2E 仅用封闭 loopback/本地临时目录并清理。
+
+### 16.3 实施中发现并修复的问题（与规划偏差记录）
+
+- **I-15 桥路径对齐**：按 §7 契约使用 `POST /image/batch/exif/retry`；`docs/BRIDGE.md`/ep 与实际一致。
+- **I-15 macOS 路径归一（真实 bug）**：测试/用户目录常见 `/var/folders/...` 与系统写入 manifest 的 `/private/var/folders/...` 混用；`source-outside-folder` 误拒并导致 v2 failures 重复。`ImageBatchEXIFRetryCore` 增加 `normalizedMacOSPath`（`/var`/`/tmp`/`/etc` ↔ `/private/*`，缺失叶子仍可判）用于合法性/去重匹配，写回保留原路径风格；`canonicalSource`、`validate`、`applyManifest` 共用。E2E 21/21、harness 9762/0。
+- **B-13 过滤历史同秒排序（回归暴露）**：`FilterListHistoryCore.metaJSON` 原 `.iso8601` 截断亚秒，同一秒多次捕获时 `prune` 退化为随机 uuid 并列；改为写入小数秒 ISO8601（读取兼容旧无小数格式），`prune` 按完整 `capturedAt` 降序。`filter-list-history` 单独复跑 20/20。
+- **A-09 技能树历史排序（回归暴露）**：`SkillHistoryStore.treeVersions(for:)` 原依赖目录枚举顺序，`snapshotTree` 用 `.first` 做同内容去重会随机命中/漏掉最新版本，导致恢复前快照偶发未新建；现将树版本按 `savedAt/id` 倒序并在 `restoreTree` 强制新建恢复前快照（常规写入仍同内容去重）。`skill-tree-history` 连续复跑 18/18。
+- **本地化生成符号碰撞**：成对省略号键（`Clean Up Rules…`、`Export Preset Pack…`、`Import Preset Pack…`、`Verify Pack`）在 `GenerateStringSymbols` 失败；保留单键并替换引用（`Clean Up Rules`、`Export Preset Pack`、`Import Preset Pack`、`Verify Pack…`），删除多余键，本地化覆盖 10338 键通过。
+- **编译接线修复**：W-16 `WorkflowStore` 三处 `capture(workflow:...)` 去掉多余 label；I-15 Service 内嵌 DTO 标 `nonisolated` 消除 ActorIsolatedCall 警告；测试脚本修正（P-16 重启捕获 `app_bundle` 与 f-string 占位符、A-15 失败健康键名 `failing-streak`、B-15 bad-case 期望码表、O-17 `all([...])`），产品断言未放宽。
+- **先行项备注**：API 调试面板与 VideoPro 独立页的发版文案（What's New 0.9.44 首条）与 CHANGELOG 已覆盖；无额外同步/工具改动。

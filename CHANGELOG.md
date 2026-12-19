@@ -8,6 +8,22 @@
 ### Added
 
 - **API 调试面板（Postman / Apifox 风格工作台）**：`Features/APIDebug` 新模块，`desire://tools/apidebug` 入口；支持 HTTP / SSE / WebSocket 请求与实时流、Headers/Body（JSON/Text/Form）/Auth（Bearer/Basic/API Key）、环境变量 `{{name}}` 与内置 `$timestamp/$isoTimestamp/$guid`、响应状态/耗时/大小/头/JSON 美化、Collections 保存、History、cURL 导入导出、SSE/WS 记录与桥端点；AI 助手可用当前模型从自然语言或 cURL 生成请求、解读响应（请求/响应敏感头脱敏）。附 `api-debug` 定向 E2E 与 harness 纯逻辑回归。
+- **运营回复模板库、变量预演与本地版本回滚（v0.9.44 P-16，P0 旗舰）**：新增 `PromotionReplyTemplateCore/Store/Service/Sheet`，支持最多 40 条自定义模板（名称 1–60 唯一、正文 1–4000）、占位符 `{{author}}/{{topic}}/{{platform}}/{{account}}/{{channel}}` 渲染预演与按字段截断；编辑前捕获历史（每模板 5 版/全局 200、内容 hash 去重），恢复需确认并先存 `before-restore`、保留 id/createdAt；ReplySheet 的 “Use Template” 菜单可在内置 4 条之外选择自定义模板，仅替换回复草稿，绝不自动发送/标记已回复；`GET/POST /promotion/reply-templates|detail|save|delete|render|history|restore|clear-history` 与 `promotionreplytemplates` 快照。
+- **过滤订阅规则清洗预览与安全另存（v0.9.44 B-15）**：新增 `FilterListCleanupCore/Service/Sheet`，支持本地列表 raw、本地文件或内联文本（≤5MB/≤200k 行）按选项分类/移除注释、空行、重复、不支持选项、元素隐藏并规范化空白；预览只读返回统计、丢弃样本（不含原文）与清洗结果；另存新 `.txt` 使用临时写→回读验证→原子改名与 `.bak` 备份回滚，或另存为新的停用自定义列表且不改原列表/历史；FilterListsSection 增加 Clean Up Rules… 入口；`POST /filters/cleanup/preview|apply|clear-plan` 与 `filterlistcleanup` 快照。
+- **技能使用效果报告与本地导出（v0.9.44 A-15）**：新增 `SkillEffectReportCore/Service/Sheet`，从本地 `SkillStore.usage` 只读聚合每技能使用次数/样本/成功失败/成功率（样本 <5 显示样本不足）/健康状态/近期连败/最近使用/top 工具；严格白名单不输出 triggers、原始用户文本或会话 ID；导出 `SkillEffectReport-<UTC>/{report.json,report.md,manifest.json}`（临时写→回读 verify→原子安装，不覆盖），并提供 `GET /skills/effect-report`、`POST /skills/effect-report/export|verify`、AgentSkillsView “Effect Report…” 入口与 `skilleffectreport` 快照。
+- **DPP Studio 失败选择器候选推荐（v0.9.44 F-15）**：新增 `DPPSelectorCandidateCore/Service`，对 missing/ambiguous/invalid/hidden 目标只读扫描活动页顶层 document（上限 2000 元素），仅用 `data-testid/id/name/aria-label/role/type` 生成至多 12 条唯一可见候选并按稳定属性评分排序；不读表单值/文本/HTML/query/cookie，不写 DOM、不猜 nth-child；Studio 诊断区新增 Suggest Selectors 列表、Copy 与 Use（仅写入草稿选择器并重校验，不保存/安装/执行）；`POST /dpp/studio/selector-candidates` 与 `dppselectorcandidates` 快照。
+- **工作流配置版本历史与安全回滚（v0.9.44 W-16）**：新增 `WorkflowConfigHistoryCore/Store/Service/Sheet`，在创建工作流及全部配置变更前捕获白名单配置快照（每工作流 5 版/全局 200/单快照 ≤256KB，排除 webhook token/secretRef、运行记录、录制与敏感输入值）；支持 diff、确认恢复（保留 id/createdAt 与当前 webhook 密钥，先存 `before-restore`，校验名称/步骤/输入/webhook 预检，失败回滚）及清理历史，删除工作流清历史；WorkflowPanel “Config History…” 入口、`GET/POST /workflows/config-history|detail|restore|clear` 与 `workflowconfighistory` 快照。
+- **VideoPro 导出预设包迁移校验与冲突预览（v0.9.44 V-16）**：新增 `VideoExportPresetPackageCore/Service/Sheet`，导出 `VideoPresetPack-<UTC>/{presets.json,manifest.json}`（schema `desire-video-export-presets/1` 与 `desire-video-export-presets-pack/1`，≤100 预设/≤1MB），导入前校验编码器/范围/重名/数量并预览 rename/skip/replace 冲突计划；replace 需确认并保留原 id，内置名称只可 rename/skip；Store 更新采用 `.bak`+临时写回读+失败回滚，旧 raw import/export 保持兼容；`POST /video/export-presets/pack/export|preview|apply|verify`、编辑器菜单入口与 `videoexportpresetpack` 快照。
+- **批量 EXIF 清理失败补跑与 v2 manifest（v0.9.44 I-15）**：新增 `ImageBatchEXIFRetryCore/Service` 并兼容扩展 manifest v2（可选 operation/retryOfBatchID/attempts/files.retried/failures.code），只重试仍存在的失败源且写入唯一新输出，不覆盖源或旧成功输出；更新 manifest 采用 `.bak`+临时写回读+原子替换，attempts 上限 10，v1 缺 operation 且未提供 job 时报 `missing-operation-snapshot`；批处理 Sheet 增加 “Retry N Failed…” 预览/确认/回执；`POST /image/batch-exif/retry` 与 `imagebatchexifretry` 快照。
+- **Office 全故事区修订/批注与 PPTX 现代线程批注安全清理（v0.9.44 O-17）**：扩展 `OfficeCleanupCore/Service/Sheet`，DOCX 批注与简单修订 accept/reject 覆盖正文之外的页眉/页脚/脚注/尾注全部故事区（跨故事区计数、清理 comments/people/rels/Content_Types、复杂修订保留并警告）；PPTX 新增 `removeModernComments` 显式 opt-in 清理 `ppt/comments/modernComment*.xml` 部件、rels、Content_Types 与 p188 标记，未知现代结构 fail-closed，默认仍拒绝现代批注；输出仍为临时解包/重打包/`unzip -t`/逐文件回读与未改部件字节比对的原子新副本；`POST /documents/cleanup/preview|apply` 增量字段、`officefullcleanup` 快照与 Office 支持矩阵同步。
+
+
+
+
+
+
+
+
 
 
 ## [v0.9.43] - 2026-12-19

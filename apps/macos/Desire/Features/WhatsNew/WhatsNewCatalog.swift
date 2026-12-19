@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.44", highlights: [
+            .init(icon: "network",
+                  title: String(localized: "Debug APIs and edit video in full-screen workspaces"),
+                  detail: String(localized: "The new API Debugger supports HTTP, SSE and WebSocket requests with environments, collections, history, cURL import/export and AI assistance. VideoPro now opens as a standalone full-screen page with resizable panes; the old toolbox entries redirect automatically.")),
+            .init(icon: "text.bubble",
+                  title: String(localized: "Reuse reply templates and clean filter rules safely"),
+                  detail: String(localized: "Operations reply templates support placeholders, previews and local version rollback while only filling drafts. Filter lists can preview comment/duplicate cleanups and save a new .txt or a new disabled custom list without changing the original or its history.")),
+            .init(icon: "chart.bar.doc.horizontal",
+                  title: String(localized: "Track skill effects, selector fixes and workflow configs"),
+                  detail: String(localized: "Skills export a local effect report without raw text or triggers; DPP Studio suggests stable selectors from a read-only scan; workflow configurations keep local history with diffs and confirmed restores that preserve current webhook secrets.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Move export presets, retry EXIF failures and clean Office stories"),
+                  detail: String(localized: "VideoPro export preset packs validate conflicts before applying; batch EXIF cleanup retries only failed files with a v2 manifest; Office cleanup covers every DOCX story and opts in to safe PPTX modern comment removal.")),
+        ]),
         .init(version: "0.9.43", highlights: [
             .init(icon: "circle.circle",
                   title: String(localized: "A floating ball that opens what you need"),

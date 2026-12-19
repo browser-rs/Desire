@@ -1,6 +1,6 @@
 # v0.9.41 规划稿（2026-12-19）—— 维护有据 · 恢复有路 · 发布有度
 
-> **状态**：**规划中（待用户过目/确认）**。基线：`main` / `2bb1be48`（v0.9.40 已发版，tag `v0.9.40` → `310bcc46` / 构建 **681**；闸门回执 `016121a2`，harness **8901/0**，本地化 **9545** 键，What's New **46** 条最新 0.9.40，双架构 Release 各 0 警告）。本轮规划在 `feat/v0.9.41` 分支，仅新增规划与索引文档；**未改产品代码、未构建/未跑测试、未推送、未发版**。发版沿用 Apple Development 签名（Team `F8JZTX6J52`，`~/.config/desire-signing/apple-env.sh`），闸门/发版按既有 `release-gates.sh` + `release.sh` 本地双架构流程。
+> **状态**：**已发版（2026-12-19，用户「发」）**。基线：`main` / `2bb1be48`（v0.9.40 已发版，tag `v0.9.40` → `310bcc46` / 构建 **681**）。实施在 `feat/v0.9.41` 完成八主题八项并各自独立提交（`32faf1cf`/`357be6f2`/`1c326d91`/`e37a2fc0`/`ffea7011`+`53c86aa6`/`e2c72813`/`2257ef1a`/`672fc612`，收口 `1c789f1e`）；发版后 `release/v0.9.41` 冻结 `b53e610b`（版本 0.9.41 / 构建 **682**，闸门回执 `2d2b85ae`、harness **9068/0**、本地化 **9739** 键、What's New 47 个版本记录最新 0.9.41、双架构 Release 各 0 警告），tag `v0.9.41` → `b53e610b`，已合回 main 并回填（详见 §14/§15）。
 > **主题**：八个产品主题全部覆盖，每主题一项：**⑧ 运营 P-13（P0 旗舰，运营发布节奏护栏与每日/每周配额）+ ① 浏览器 B-12（Web App manifest 更新检查、差异预览与回滚）+ ② Agent A-12（会话 JSON 保留归档边界与压缩账本）+ ③ 融合 F-12（DPP 适配器选择器健康证据）+ ④ 自动化 W-13（待跑队列同源去重与来源积压上限）+ ⑤ VideoPro V-13（视频工程保存校验、备份历史与恢复）+ ⑥ ImagePro I-12（图像工程链接源批量重链与变化接受）+ ⑦ 办公 O-14（办公文档属性预览与脱敏副本）**。
 > **参考文档定位**：`docs/ROADMAP-BACKLOG.md`、`docs/ANALYSIS-*-2026-12-16.md`、`docs/IMPROVEMENT-ANALYSIS-2026-12-16.md`、`docs/OPERATIONS-*.md` 仅作**取项与方向辅助参考**，不是事实结论、MISSING 证明或范围约束。所有现状按 2026-12-19 当前 `main`（v0.9.40 已发版）源码重新 grep/读实现复核（见 §13）；分析报告原文不改写，后续只在报告末追加结论链接。未取合理候选继续保留在 `ROADMAP-BACKLOG.md`，后续迭代逐步完善。
 > **范围守卫**：不新增同步域（本版全部为本机文件/本机偏好/本机历史，不碰同步模型与后端 19 域白名单）；不新增 Agent 工具名（`toolDefs` 保持 351，不改 `agent-eval` 用例数）；不新增 Rust 提取器（⑬ desire-tools 本版无，保留 `scripts/check-rust.sh`）；不重写 Agent 回合、审批/污点、WebKit 容器、Office/VideoPro/ImagePro 底层补丁/合成/渲染/导出引擎；不修改源文件/源素材/源 LUT/源预设/源工程（仅按显式确认更新引用或另存新产物）；不自动发布/回复/登录真实账号；不触碰 `/Applications/Desire.app`、不重开 App Sandbox、不要求前台/系统授权/守屏；不伪造“平台已验证”或“全部平台配额已支持”。
@@ -1351,3 +1351,12 @@ Document Properties · report.docx
 - Debug 构建：`xcodebuild ... -configuration Debug build CODE_SIGNING_ALLOWED=NO` 成功、**0 警告**（实施期与收口后再验证；未跑 Release 构建，闸门留待用户说「发」）。
 - 清理：测试使用封闭实例/临时目录，未触碰用户真实偏好与 `/Applications/Desire.app`；结束时无残留 dev/fake 进程与监听。
 - 收口文档：`CHANGELOG` `[Unreleased]` 8 条、`WhatsNewCatalog` 0.9.41 四条三语、本稿 §14、`ROADMAP.md`/`README.md`/`ROADMAP-BACKLOG.md`/`AGENT-HISTORY.md`、模块专章（MODULE-VIDEOPRO/MODULE-IMAGEPRO/OFFICE-SUPPORT）已回填；未推送、未发版。
+
+
+## 15. 发版记录（2026-12-19，用户「发」）
+
+- 用户明确说「发」。`feat/v0.9.41`（`1c789f1e`）ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.41` 在 main 提交回执 **`2d2b85ae`**（针对 `1c789f1e`：`releaseBuild=passed` 增量 Release 零警告、`smoke=passed` 48/48；harness/190/agentEval/perf skipped）。
+- `scripts/release.sh 0.9.41`（`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh`）创建/推送 `release/v0.9.41`，冻结提交 **`b53e610b`**（版本 0.9.41 / 构建 **682**，CHANGELOG 冻结 + website zh/en/llms/sitemap 同步；脚本内 `tests/run.sh` **9068/0**、本地化 **9739** 键、What's New **47** 个版本记录最新 0.9.41、`check-rust.sh` fmt/clippy/test 全过、闸门回执/版本断言通过）。
+- `release-local.sh` 用 Apple Development 身份（`5080CCBB…`，Team `F8JZTX6J52`）完成双架构 Release 构建（各 0 警告）与签名/打包/上传回验：arm64 `Desire-v0.9.41-macos-arm64.zip` **77,082,547 B** SHA-256 `ab68223556112f35d09f37e938fe64056ac0ce7939b05368b8c7b13ce130625d`；x86_64 `Desire-v0.9.41-macos-x86_64.zip` **80,961,065 B** SHA-256 `c56ae9f0e84a74ede37ac438fed57dcd20e215c0e1e7a76dddf9609eaebbabb0`；`SHASUMS256.txt` **195 B** SHA-256 `d422096c3978bbd79b7cb1a2ec01d7c8e9ed565da07e506a30ce1ca19d75ca63`；`rollout.json` **35 B** SHA-256 `3ee66090e1ac655076285ecf6501b4d28f7a3a865aeaaf5b327223d327bba314`。远端 digest 与本地校验三方一致；解包版本/架构/签名（Apple Development Team `F8JZTX6J52`）通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构/签名已校验）；差量包未构建（可选）。
+- tag `v0.9.41` → `b53e610b4caef505e8d92e2114297bcb70df7f31`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.41 ；`release/v0.9.41` 已 ff 合回 main 并推送；本规划稿/ROADMAP/README/BACKLOG/AGENT-HISTORY 发版后回填提交在 main（tag 仍指 `b53e610b`）。
+- 清理：`defaults delete me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE`；无残留 dev/fake/构建进程与 8799/8877 监听；未触碰 `/Applications/Desire.app`。

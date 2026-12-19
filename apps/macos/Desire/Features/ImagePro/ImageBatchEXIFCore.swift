@@ -114,11 +114,117 @@ nonisolated enum ImageBatchEXIFCore {
         var source: String
         var output: String
         var renamed: Bool? = nil
+        /// v2 失败项补跑新增成功文件时为 true（v1 / 普通运行省略）。
+        var retried: Bool? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case source, output, renamed, retried
+        }
+
+        init(source: String, output: String, renamed: Bool? = nil,
+             retried: Bool? = nil) {
+            self.source = source
+            self.output = output
+            self.renamed = renamed
+            self.retried = retried
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            source = try c.decode(String.self, forKey: .source)
+            output = try c.decode(String.self, forKey: .output)
+            renamed = try c.decodeIfPresent(Bool.self, forKey: .renamed)
+            retried = try c.decodeIfPresent(Bool.self, forKey: .retried)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(source, forKey: .source)
+            try c.encode(output, forKey: .output)
+            try c.encodeIfPresent(renamed, forKey: .renamed)
+            try c.encodeIfPresent(retried, forKey: .retried)
+        }
     }
 
     struct FailureRow: Codable, Equatable, Sendable {
         var source: String
         var error: String
+        /// 单文件失败码（v2：source-missing / write-failed；v1 为 nil）。
+        var code: String? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case source, error, code
+        }
+
+        init(source: String, error: String, code: String? = nil) {
+            self.source = source
+            self.error = error
+            self.code = code
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            source = try c.decode(String.self, forKey: .source)
+            error = try c.decode(String.self, forKey: .error)
+            code = try c.decodeIfPresent(String.self, forKey: .code)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(source, forKey: .source)
+            try c.encode(error, forKey: .error)
+            try c.encodeIfPresent(code, forKey: .code)
+        }
+    }
+
+    /// 一次失败项补跑的摘要（v2 manifest.attempts，最多 10 条）。
+    struct Attempt: Codable, Equatable, Sendable {
+        var number: Int
+        var startedAt: Date
+        var finishedAt: Date
+        var retriedSources: Int
+        var succeeded: Int
+        var failed: Int
+        var failureCodes: [String: Int]? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case number, startedAt, finishedAt, retriedSources, succeeded, failed
+            case failureCodes
+        }
+
+        init(number: Int, startedAt: Date, finishedAt: Date,
+             retriedSources: Int, succeeded: Int, failed: Int,
+             failureCodes: [String: Int]? = nil) {
+            self.number = number
+            self.startedAt = startedAt
+            self.finishedAt = finishedAt
+            self.retriedSources = retriedSources
+            self.succeeded = succeeded
+            self.failed = failed
+            self.failureCodes = failureCodes
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            number = try c.decode(Int.self, forKey: .number)
+            startedAt = try c.decode(Date.self, forKey: .startedAt)
+            finishedAt = try c.decode(Date.self, forKey: .finishedAt)
+            retriedSources = try c.decode(Int.self, forKey: .retriedSources)
+            succeeded = try c.decode(Int.self, forKey: .succeeded)
+            failed = try c.decode(Int.self, forKey: .failed)
+            failureCodes = try c.decodeIfPresent([String: Int].self, forKey: .failureCodes)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(number, forKey: .number)
+            try c.encode(startedAt, forKey: .startedAt)
+            try c.encode(finishedAt, forKey: .finishedAt)
+            try c.encode(retriedSources, forKey: .retriedSources)
+            try c.encode(succeeded, forKey: .succeeded)
+            try c.encode(failed, forKey: .failed)
+            try c.encodeIfPresent(failureCodes, forKey: .failureCodes)
+        }
     }
 
     struct Manifest: Codable, Equatable, Sendable {
@@ -132,6 +238,70 @@ nonisolated enum ImageBatchEXIFCore {
         var files: [FileRow]
         var fieldsApplied: [String]
         var cleared: [String]
+        /// v2 可选字段：operation 仅本地保存在输出目录 manifest，不返回桥/日志正文。
+        var operation: Job? = nil
+        var retryOfBatchID: UUID? = nil
+        var attempts: [Attempt]? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case version, folder, output, processed, total, skipped, failures, files
+            case fieldsApplied, cleared, operation, retryOfBatchID, attempts
+        }
+
+        init(version: Int = 1, folder: String, output: String, processed: Int,
+             total: Int, skipped: [String], failures: [FailureRow],
+             files: [FileRow], fieldsApplied: [String], cleared: [String],
+             operation: Job? = nil, retryOfBatchID: UUID? = nil,
+             attempts: [Attempt]? = nil) {
+            self.version = version
+            self.folder = folder
+            self.output = output
+            self.processed = processed
+            self.total = total
+            self.skipped = skipped
+            self.failures = failures
+            self.files = files
+            self.fieldsApplied = fieldsApplied
+            self.cleared = cleared
+            self.operation = operation
+            self.retryOfBatchID = retryOfBatchID
+            self.attempts = attempts
+        }
+
+        /// v1 兼容：v2 新字段全部 decodeIfPresent；旧字段保持必需。
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+            folder = try c.decode(String.self, forKey: .folder)
+            output = try c.decode(String.self, forKey: .output)
+            processed = try c.decode(Int.self, forKey: .processed)
+            total = try c.decode(Int.self, forKey: .total)
+            skipped = try c.decode([String].self, forKey: .skipped)
+            failures = try c.decode([FailureRow].self, forKey: .failures)
+            files = try c.decode([FileRow].self, forKey: .files)
+            fieldsApplied = try c.decode([String].self, forKey: .fieldsApplied)
+            cleared = try c.decode([String].self, forKey: .cleared)
+            operation = try c.decodeIfPresent(Job.self, forKey: .operation)
+            retryOfBatchID = try c.decodeIfPresent(UUID.self, forKey: .retryOfBatchID)
+            attempts = try c.decodeIfPresent([Attempt].self, forKey: .attempts)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(version, forKey: .version)
+            try c.encode(folder, forKey: .folder)
+            try c.encode(output, forKey: .output)
+            try c.encode(processed, forKey: .processed)
+            try c.encode(total, forKey: .total)
+            try c.encode(skipped, forKey: .skipped)
+            try c.encode(failures, forKey: .failures)
+            try c.encode(files, forKey: .files)
+            try c.encode(fieldsApplied, forKey: .fieldsApplied)
+            try c.encode(cleared, forKey: .cleared)
+            try c.encodeIfPresent(operation, forKey: .operation)
+            try c.encodeIfPresent(retryOfBatchID, forKey: .retryOfBatchID)
+            try c.encodeIfPresent(attempts, forKey: .attempts)
+        }
     }
 
     enum Failure: Error, Equatable, Sendable {

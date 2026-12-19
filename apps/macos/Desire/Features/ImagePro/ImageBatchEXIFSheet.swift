@@ -1,4 +1,5 @@
 import AppKit
+import Foundation
 import SwiftUI
 
 /// 批量 EXIF / 隐私清理 sheet（v0.9.28 ⑥-1）：对文件夹内 jpg/png/heic/tiff 写统一
@@ -19,6 +20,13 @@ struct ImageBatchEXIFSheet: View {
     @State private var running = false
     @State private var errorText: String?
     @State private var outcome: ImageBatchEXIFService.Outcome?
+    @State private var retryPreview: ImageBatchEXIFRetryService.Preview?
+    @State private var retryPreviewLoading = false
+    @State private var retrying = false
+    @State private var retryReceipt: ImageBatchEXIFRetryService.Receipt?
+    @State private var retryError: String?
+    @State private var displayedProcessed: Int?
+    @State private var displayedFailures: Int?
 
     init(initialFolder: String = "") {
         _folderPath = State(initialValue: initialFolder)
@@ -102,24 +110,7 @@ struct ImageBatchEXIFSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let outcome {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: String(localized: "Processed %lld/%lld images"),
-                                Int64(outcome.processed), Int64(outcome.total)))
-                        .font(.system(size: 11, weight: .medium))
-                    Text(String(format: String(localized: "Skipped: %lld · Failed: %lld"),
-                                Int64(outcome.skipped.count), Int64(outcome.failures.count)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(outcome.output.path)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Button(String(localized: "Show in Finder")) {
-                        NSWorkspace.shared.activateFileViewerSelecting([outcome.output])
-                    }
-                    .controlSize(.small)
-                }
+                resultSection(outcome)
             }
 
             Spacer(minLength: 0)
@@ -134,8 +125,146 @@ struct ImageBatchEXIFSheet: View {
             }
         }
         .padding(16)
-        .frame(width: 540, height: 620)
+        .frame(width: 560, height: 700)
         .accessibilityIdentifier("imagebatchexif.sheet")
+    }
+
+    @ViewBuilder
+    private func resultSection(_ outcome: ImageBatchEXIFService.Outcome) -> some View {
+        let processed = displayedProcessed ?? outcome.processed
+        let failedCount = displayedFailures ?? outcome.failures.count
+        VStack(alignment: .leading, spacing: 4) {
+            Text(String(format: String(localized: "Processed %lld/%lld images"),
+                        Int64(processed), Int64(outcome.total)))
+                .font(.system(size: 11, weight: .medium))
+            Text(String(format: String(localized: "Skipped: %lld · Failed: %lld"),
+                        Int64(outcome.skipped.count), Int64(failedCount)))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(outcome.output.path)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            HStack(spacing: 8) {
+                Button(String(localized: "Show in Finder")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([outcome.output])
+                }
+                .controlSize(.small)
+                if failedCount > 0,
+                   FileManager.default.fileExists(atPath: outcome.manifestPath.path) {
+                    Button(String(format: String(localized: "Retry %lld Failed…"),
+                                  Int64(failedCount))) {
+                        requestRetry(manifestPath: outcome.manifestPath.path)
+                    }
+                    .controlSize(.small)
+                    .disabled(running || retrying || retryPreviewLoading)
+                    .accessibilityIdentifier("image.batch.exif.retry")
+                }
+            }
+            if retryPreviewLoading || retrying {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    if retrying {
+                        Text(String(localized: "Retrying failed items…"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let retryPreview {
+                retryPreviewSection(retryPreview, manifestPath: outcome.manifestPath.path)
+            }
+            if let retryReceipt {
+                retryReceiptSection(retryReceipt)
+            }
+            if let retryError, !retryError.isEmpty {
+                Text(retryError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("image.batch.exif.retryError")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func retryPreviewSection(_ preview: ImageBatchEXIFRetryService.Preview,
+                                     manifestPath: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(String(format: String(localized: "Attempt %lld/%lld · %@"),
+                        Int64(preview.attemptNumber), Int64(preview.maxAttempts),
+                        preview.output))
+                .font(.system(size: 10.5, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .accessibilityIdentifier("image.batch.exif.retry.preview")
+            if !preview.failures.isEmpty {
+                Text(String(localized: "Failed sources:"))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(Array(preview.failures.enumerated()), id: \.offset) { _, item in
+                    Text(verbatim: "\(URL(fileURLWithPath: item.source).lastPathComponent) (\(item.code))")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityIdentifier("image.batch.exif.retry.source")
+                }
+            }
+            if preview.operationMissing {
+                Text(String(localized: "This manifest has no saved operation parameters. Re-enter the EXIF settings to retry."))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("image.batch.exif.retry.operationMissing")
+            }
+            ForEach(Array(preview.warnings.enumerated()), id: \.offset) { _, warning in
+                Text(verbatim: warning)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            HStack(spacing: 8) {
+                Button(String(localized: "Retry failed items")) {
+                    confirmRetry(manifestPath: manifestPath, preview: preview)
+                }
+                .controlSize(.small)
+                .disabled(retrying || retryPreviewLoading)
+                .accessibilityIdentifier("image.batch.exif.retryConfirm")
+                Button(String(localized: "Cancel")) {
+                    cancelRetry()
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("image.batch.exif.retryCancel")
+            }
+        }
+        .padding(7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6)
+            .fill(Color.primary.opacity(0.04)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("image.batch.exif.retryPanel")
+    }
+
+    @ViewBuilder
+    private func retryReceiptSection(_ receipt: ImageBatchEXIFRetryService.Receipt) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(String(format: String(localized: "Attempt %lld: %lld retried · %lld succeeded · %lld failed · %lld remaining"),
+                        Int64(receipt.attempt), Int64(receipt.retried),
+                        Int64(receipt.succeeded), Int64(receipt.failed),
+                        Int64(receipt.remainingFailures)))
+                .font(.system(size: 10.5, weight: .medium))
+                .accessibilityIdentifier("image.batch.exif.retryReceipt")
+            ForEach(Array(receipt.warnings.enumerated()), id: \.offset) { _, warning in
+                Text(verbatim: warning)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
     }
 
     private func field(_ label: String, _ text: Binding<String>) -> some View {
@@ -159,14 +288,11 @@ struct ImageBatchEXIFSheet: View {
         folderPath = url.path
     }
 
-    private func run() {
-        errorText = nil
-        outcome = nil
-        running = true
+    private func currentJob() -> ImageBatchEXIFCore.Job {
         let folder = (folderPath as NSString).expandingTildeInPath
         let outputRaw = outputPath.trimmingCharacters(in: .whitespacesAndNewlines)
         let output = outputRaw.isEmpty ? nil : (outputRaw as NSString).expandingTildeInPath
-        let job = ImageBatchEXIFCore.Job(
+        return ImageBatchEXIFCore.Job(
             folder: folder,
             output: output,
             recursive: recursive,
@@ -178,15 +304,74 @@ struct ImageBatchEXIFSheet: View {
             keywords: ImageBatchEXIFCore.parseKeywords(keywordsText),
             clearGPS: clearGPS,
             clearAll: clearAll)
+    }
+
+    private func run() {
+        errorText = nil
+        outcome = nil
+        retryPreview = nil
+        retryReceipt = nil
+        retryError = nil
+        displayedProcessed = nil
+        displayedFailures = nil
+        running = true
+        let job = currentJob()
         Task { @MainActor in
             let result = await ImageBatchEXIFService.run(job)
             running = false
             switch result {
             case .success(let value):
                 outcome = value
+                displayedProcessed = value.processed
+                displayedFailures = value.failures.count
             case .failure(let failure):
                 errorText = failure.message
             }
         }
+    }
+
+    private func requestRetry(manifestPath: String) {
+        retryError = nil
+        retryReceipt = nil
+        retryPreview = nil
+        retryPreviewLoading = true
+        Task { @MainActor in
+            let result = await ImageBatchEXIFRetryService.preview(manifestPath: manifestPath)
+            retryPreviewLoading = false
+            switch result {
+            case .success(let preview):
+                retryPreview = preview
+            case .failure(let failure):
+                retryError = ImageBatchEXIFRetryService.failureMessage(failure)
+            }
+        }
+    }
+
+    private func confirmRetry(manifestPath: String,
+                              preview: ImageBatchEXIFRetryService.Preview) {
+        retryError = nil
+        retrying = true
+        let override: ImageBatchEXIFCore.Job? = preview.operationMissing ? currentJob() : nil
+        Task { @MainActor in
+            let result = await ImageBatchEXIFRetryService.retry(
+                manifestPath: manifestPath, jobOverride: override)
+            retrying = false
+            switch result {
+            case .success(let receipt):
+                retryReceipt = receipt
+                retryPreview = nil
+                displayedProcessed = (displayedProcessed ?? outcome?.processed ?? 0)
+                    + receipt.succeeded
+                displayedFailures = receipt.remainingFailures
+            case .failure(let failure):
+                retryError = ImageBatchEXIFRetryService.failureMessage(failure)
+            }
+        }
+    }
+
+    private func cancelRetry() {
+        retryPreview = nil
+        retryPreviewLoading = false
+        retryError = nil
     }
 }

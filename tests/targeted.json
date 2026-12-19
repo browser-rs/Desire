@@ -4305,6 +4305,15 @@
           "timeout": 300
         }
       ]
+    },
+    "image-batch-exif-retry": {
+      "what": "批量 EXIF 清理失败补跑与 v2 manifest（v0.9.44 I-15）：只重试失败源、旧成功输出/源不动、attempts 上限、v1/v2 兼容、operation 缺失拒绝、原子 manifest/.bak 与回执、快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/image-batch-exif-retry-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

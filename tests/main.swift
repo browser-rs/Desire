@@ -45222,6 +45222,7 @@ testV0944OfficeFullCleanup()
 testV0944DPPSelectorCandidates()
 testV0944SkillEffectReport()
 testV0944VideoExportPresetPack()
+testV0944ImageBatchEXIFRetry()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

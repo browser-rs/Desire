@@ -21,6 +21,9 @@ extension AutomationServer {
         case "skilleffectreport":
             view = AnyView(SkillEffectReportFixtureView())
             defaultSize = NSSize(width: 760, height: 620)
+        case "imagebatchexifretry":
+            view = AnyView(ImageBatchEXIFRetryFixtureView())
+            defaultSize = NSSize(width: 760, height: 620)
         default:
             view = nil
             defaultSize = .zero

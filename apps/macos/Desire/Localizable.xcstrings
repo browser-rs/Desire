@@ -214275,6 +214275,176 @@
           }
         }
       }
+    },
+    "Attempt %lld/%lld · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld/%lld 次 · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld/%lld 次 · %@"
+          }
+        }
+      }
+    },
+    "Attempt %lld: %lld retried · %lld succeeded · %lld failed · %lld remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 次：已重试 %lld · 成功 %lld · 失败 %lld · 剩余 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 次：已重試 %lld · 成功 %lld · 失敗 %lld · 剩餘 %lld"
+          }
+        }
+      }
+    },
+    "Failed sources:": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败的源文件："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗的來源檔案："
+          }
+        }
+      }
+    },
+    "Retry %lld Failed…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试 %lld 个失败项…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試 %lld 個失敗項目…"
+          }
+        }
+      }
+    },
+    "Retry limit reached (10 attempts).": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达到重试上限（10 次）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已達到重試上限（10 次）。"
+          }
+        }
+      }
+    },
+    "The batch EXIF manifest is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量 EXIF manifest 无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次 EXIF manifest 無效。"
+          }
+        }
+      }
+    },
+    "The source path contains an unsafe path component.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源文件路径包含不安全的路径片段。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源檔案路徑包含不安全的路徑片段。"
+          }
+        }
+      }
+    },
+    "The source path is outside the source folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源文件路径位于源文件夹之外。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源檔案路徑位於來源資料夾之外。"
+          }
+        }
+      }
+    },
+    "This manifest has no saved operation parameters. Re-enter the EXIF settings to retry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 manifest 未保存操作参数，请重新填写 EXIF 设置后再重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 manifest 未儲存操作參數，請重新填寫 EXIF 設定後再重試。"
+          }
+        }
+      }
+    },
+    "Unsupported manifest version.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持的 manifest 版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援的 manifest 版本。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

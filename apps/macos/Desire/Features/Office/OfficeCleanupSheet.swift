@@ -10,6 +10,7 @@ struct OfficeCleanupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var info: OfficeCleanupService.PreviewInfo?
     @State private var removeComments = false
+    @State private var removeModernComments = false
     @State private var removeTrackedChanges = false
     @State private var revisionsMode: OfficeCleanupCore.RevisionsMode = .accept
     @State private var removeMacros = false
@@ -50,10 +51,26 @@ struct OfficeCleanupSheet: View {
                                 preview.complexRevisionCount, preview.macroParts.count))
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .accessibilityIdentifier("office.cleanup.preview")
+                    if preview.kind == "docx" && !preview.storyParts.isEmpty {
+                        Text(String(format: String(localized: "Story parts: %@"),
+                                    preview.storyParts.joined(separator: ", ")))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("office.cleanup.storyParts")
+                    }
                     if preview.modernCommentCount > 0 {
                         Text(String(format: String(localized: "Modern threaded comments: %lld"), preview.modernCommentCount))
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(.orange)
+                    }
+                    if !preview.modernCommentParts.isEmpty {
+                        Text(String(format: String(localized: "Modern comment parts: %@"),
+                                    preview.modernCommentParts.joined(separator: ", ")))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("office.cleanup.modernParts")
                     }
                     if !preview.macroParts.isEmpty {
                         Text(String(format: String(localized: "Macro parts: %@"),
@@ -81,8 +98,26 @@ struct OfficeCleanupSheet: View {
                     .toggleStyle(.checkbox)
                     .font(.caption)
                     .disabled(busy || !(preview.capabilities["removeComments"] ?? false)
-                        || preview.modernCommentCount > 0)
+                        || (preview.kind == "pptx" && preview.modernCommentCount > 0
+                            && !(preview.capabilities["removeModernComments"] ?? false)))
                     .accessibilityIdentifier("office.cleanup.removeComments")
+                if preview.kind == "pptx" && preview.modernCommentCount > 0
+                    && (preview.capabilities["removeModernComments"] ?? false) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Toggle(String(localized: "Also remove modern threaded comments (opt-in)"),
+                               isOn: $removeModernComments)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                            .disabled(busy || !removeComments)
+                            .accessibilityIdentifier("office.cleanup.removeModernComments")
+                        if removeComments && !removeModernComments {
+                            Text(String(localized: "Enable modern threaded comment removal to remove comments."))
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                                .accessibilityIdentifier("office.cleanup.modernOptInHint")
+                        }
+                    }
+                }
                 Toggle(String(localized: "Remove tracked changes"),
                        isOn: $removeTrackedChanges)
                     .toggleStyle(.checkbox)
@@ -149,7 +184,7 @@ struct OfficeCleanupSheet: View {
                 Button(String(localized: "Save Clean Copy")) { chooseOutput() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                    .disabled(busy || info == nil || !hasSelection)
+                    .disabled(busy || !canApplySelection(info?.preview))
                     .accessibilityIdentifier("office.cleanup.save")
             }
         }
@@ -164,10 +199,26 @@ struct OfficeCleanupSheet: View {
         removeComments || removeTrackedChanges || removeMacros
     }
 
+    private func canApplySelection(_ preview: OfficeCleanupCore.Preview?) -> Bool {
+        guard let preview, hasSelection else { return false }
+        if preview.kind == "pptx" && preview.modernCommentCount > 0
+            && removeComments && !removeModernComments {
+            return false
+        }
+        return true
+    }
+
     private func warningTexts(_ preview: OfficeCleanupCore.Preview) -> [String] {
         var rows: [String] = []
         if preview.modernCommentCount > 0 {
-            rows.append(String(localized: "Modern threaded comments were detected. Comment removal is not supported; other cleanup options can still be used."))
+            if preview.kind == "pptx"
+                && !(preview.capabilities["removeModernComments"] ?? false) {
+                rows.append(String(localized: "Modern threaded comment structure is not recognized; comment removal is blocked."))
+            } else if preview.kind == "pptx" {
+                rows.append(String(localized: "Modern threaded comments require explicit opt-in. Unknown structures stay blocked."))
+            } else {
+                rows.append(String(localized: "Modern threaded comments were detected. Comment removal is not supported; other cleanup options can still be used."))
+            }
         }
         if preview.complexRevisionCount > 0 {
             rows.append(String(format: String(localized: "%lld complex or nested revision(s) will be kept unchanged."),
@@ -216,7 +267,8 @@ struct OfficeCleanupSheet: View {
         let options = OfficeCleanupCore.Options(
             removeComments: removeComments,
             revisionsMode: removeTrackedChanges ? revisionsMode : nil,
-            removeMacros: removeMacros)
+            removeMacros: removeMacros,
+            removeModernComments: removeComments && removeModernComments)
         Task { @MainActor in
             let outcome = await OfficeCleanupService.apply(
                 path: path, output: output.path, options: options, overwrite: overwrite)

@@ -4269,6 +4269,15 @@
           "timeout": 120
         }
       ]
+    },
+    "office-full-cleanup": {
+      "what": "Office 全故事区修订/批注与 PPTX 现代线程批注安全清理（v0.9.44 O-17）：DOCX 全 stories 清理/回读、PPTX opt-in 现代评论/未知结构 fail-closed、源文件不变与快照",
+      "checks": [
+        {
+          "run": ["python3", "tests/office-full-cleanup-e2e.py"],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

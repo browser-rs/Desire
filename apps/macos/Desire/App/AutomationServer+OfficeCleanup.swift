@@ -26,7 +26,8 @@ extension AutomationServer {
         let options = OfficeCleanupCore.Options(
             removeComments: (body["removeComments"] as? Bool) ?? false,
             revisionsMode: mode,
-            removeMacros: (body["removeMacros"] as? Bool) ?? false)
+            removeMacros: (body["removeMacros"] as? Bool) ?? false,
+            removeModernComments: (body["removeModernComments"] as? Bool) ?? false)
         let overwrite = (body["overwrite"] as? Bool) ?? false
         switch await OfficeCleanupService.apply(
             path: path, output: output, options: options, overwrite: overwrite) {

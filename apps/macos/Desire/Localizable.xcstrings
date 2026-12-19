@@ -212983,6 +212983,142 @@
           }
         }
       }
+    },
+    "Story parts: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "故事区部件：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "故事區部件：%@"
+          }
+        }
+      }
+    },
+    "Modern comment parts: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现代批注部件：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現代批註部件：%@"
+          }
+        }
+      }
+    },
+    "Also remove modern threaded comments (opt-in)": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时移除现代线程批注（显式开启）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同時移除現代線程批注（明確開啟）"
+          }
+        }
+      }
+    },
+    "Enable modern threaded comment removal to remove comments.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请开启“移除现代线程批注”后再移除批注。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請開啟「移除現代線程批注」後再移除批注。"
+          }
+        }
+      }
+    },
+    "Modern threaded comment structure is not recognized; comment removal is blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别现代线程批注结构；已阻止移除批注。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法識別現代線程批注結構；已阻止移除批注。"
+          }
+        }
+      }
+    },
+    "Modern threaded comments require explicit opt-in. Unknown structures stay blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现代线程批注需要显式开启；未知结构仍会被阻止。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現代線程批注需要明確開啟；未知結構仍會被阻止。"
+          }
+        }
+      }
+    },
+    "DOCX · all stories": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX · 全部故事区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX · 全部故事區"
+          }
+        }
+      }
+    },
+    "PPTX · modern threaded comments": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PPTX · 现代线程批注"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PPTX · 現代線程批注"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

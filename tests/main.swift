@@ -45218,6 +45218,7 @@ func testPDFCleanupCore() {
 }
 testPDFCleanupCore()
 testAPIDebugCore()
+testV0944OfficeFullCleanup()
 
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 

@@ -31,6 +31,8 @@ enum OfficeCleanupService {
         var bytes: Int
         var sha256: String
         var warnings: [String]
+        var storyParts: [String] = []
+        var modernCommentParts: [String] = []
 
         var bridgeJSON: [String: Any] {
             [
@@ -42,6 +44,8 @@ enum OfficeCleanupService {
                 "bytes": bytes,
                 "sha256": sha256,
                 "warnings": warnings,
+                "storyParts": storyParts,
+                "modernCommentParts": modernCommentParts,
             ]
         }
     }
@@ -51,6 +55,7 @@ enum OfficeCleanupService {
         var kind: String
         var files: [ArchiveKit.Entry]
         var fileMap: [String: String]
+        var sizeByLower: [String: Int64]
         var presentPaths: [String]
         var totalBytes: Int64
     }
@@ -127,6 +132,7 @@ enum OfficeCleanupService {
         }
         var total: Int64 = 0
         var fileMap: [String: String] = [:]
+        var sizeByLower: [String: Int64] = [:]
         var present: [String] = []
         for entry in files {
             guard ArchiveKit.unsafeMemberPath(entry.path) == nil, !entry.isLink else {
@@ -151,6 +157,7 @@ enum OfficeCleanupService {
             }
             total += size
             fileMap[lower] = entry.path
+            sizeByLower[lower] = size
             present.append(entry.path)
         }
         guard fileMap["[content_types].xml"] != nil,
@@ -160,7 +167,7 @@ enum OfficeCleanupService {
         }
         return .success(ArchiveSource(
             url: sourceURL, kind: kind, files: files, fileMap: fileMap,
-            presentPaths: present, totalBytes: total))
+            sizeByLower: sizeByLower, presentPaths: present, totalBytes: total))
     }
 
     private nonisolated static func readPart(_ archive: ArchiveSource, lower: String,
@@ -169,7 +176,15 @@ enum OfficeCleanupService {
         guard let actual = archive.fileMap[lower] else {
             return required ? .failure(.invalidPackage) : .success(nil)
         }
-        guard let data = ArchiveKit.read(archiveURL: archive.url, entryPath: actual),
+        // `unzip -p` treats member arguments as wildcard patterns; escape glob
+        // metacharacters so `[Content_Types].xml` (and similar names) read literally.
+        let readPath = actual
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[")
+            .replacingOccurrences(of: "]", with: "\\]")
+            .replacingOccurrences(of: "*", with: "\\*")
+            .replacingOccurrences(of: "?", with: "\\?")
+        guard let data = ArchiveKit.read(archiveURL: archive.url, entryPath: readPath),
               let text = String(data: data, encoding: .utf8) else {
             return .failure(.invalidPackage)
         }
@@ -183,10 +198,29 @@ enum OfficeCleanupService {
         let hasSignatures = OfficeCleanupCore.hasSignatures(partPaths: archive.presentPaths)
         switch archive.kind {
         case "docx":
-            let document: String
-            switch readPart(archive, lower: "word/document.xml", required: true) {
-            case .failure(let error): return .failure(error)
-            case .success(let value): document = value ?? ""
+            let storyPaths = OfficeCleanupStoryCore.docxStoryParts(
+                presentParts: archive.presentPaths)
+            guard !storyPaths.isEmpty, storyPaths.count <= OfficeCleanupStoryCore.maxDocxStoryParts,
+                  storyPaths.contains(where: {
+                      OfficeCleanupCore.normalizedPartPath($0) == "word/document.xml"
+                  }) else {
+                return .failure(.invalidPackage)
+            }
+            var storyXMLs: [String: String] = [:]
+            var document = ""
+            for path in storyPaths {
+                let lower = OfficeCleanupCore.normalizedPartPath(path)
+                if (archive.sizeByLower[lower] ?? 0)
+                    > Int64(OfficeCleanupStoryCore.maxStoryPartBytes) {
+                    return .failure(.invalidPackage)
+                }
+                switch readPart(archive, lower: lower, required: true) {
+                case .failure(let error): return .failure(error)
+                case .success(let value):
+                    let xml = value ?? ""
+                    storyXMLs[path] = xml
+                    if lower == "word/document.xml" { document = xml }
+                }
             }
             let comments = readPart(archive, lower: "word/comments.xml", required: false)
             let extended = readPart(archive, lower: "word/commentsextended.xml", required: false)
@@ -204,33 +238,56 @@ enum OfficeCleanupService {
                 kind: "docx", documentXML: document, commentsXML: value(comments),
                 commentsExtendedXML: value(extended), commentsIdsXML: value(ids),
                 peopleXML: value(people), pptxCommentFiles: [:],
-                macroParts: macros, hasSignatures: hasSignatures))
+                macroParts: macros, hasSignatures: hasSignatures,
+                docxStoryXMLs: storyXMLs))
         case "pptx":
             switch readPart(archive, lower: "ppt/presentation.xml", required: true) {
             case .failure(let error): return .failure(error)
             case .success: break
             }
-            var commentFiles: [String: String] = [:]
-            for (lower, actual) in archive.fileMap.sorted(by: { $0.key < $1.key }) {
-                let include = (lower.hasPrefix("ppt/comments/") && lower.hasSuffix(".xml"))
-                    || lower == "ppt/commentauthors.xml"
-                    || (lower.hasPrefix("ppt/slides/") && lower.hasSuffix(".xml"))
-                    || (lower.hasPrefix("ppt/slides/_rels/") && lower.hasSuffix(".rels"))
-                    || lower == "ppt/_rels/presentation.xml.rels"
-                    || ((lower.hasSuffix(".xml") || lower.hasSuffix(".rels"))
-                        && lower.contains("moderncomment"))
-                guard include else { continue }
-                switch readPart(archive, lower: lower, required: true) {
-                case .failure(let error): return .failure(error)
-                case .success(let text):
-                    commentFiles[actual] = text ?? ""
+            let oldModernPaths = archive.presentPaths.filter {
+                OfficeCleanupCore.isPPTXModernCommentPath($0)
+            }
+            guard oldModernPaths.count <= OfficeCleanupStoryCore.maxModernCommentParts else {
+                return .failure(.invalidPackage)
+            }
+            for path in oldModernPaths {
+                let lower = OfficeCleanupCore.normalizedPartPath(path)
+                if (archive.sizeByLower[lower] ?? 0)
+                    > Int64(OfficeCleanupStoryCore.maxModernCommentPartBytes) {
+                    return .failure(.invalidPackage)
                 }
             }
+            var fileTexts: [String: String] = [:]
+            for (lower, actual) in archive.fileMap.sorted(by: { $0.key < $1.key })
+            where OfficeCleanupStoryCore.isPPTXAnalysisTextPart(actual) {
+                switch readPart(archive, lower: lower, required: true) {
+                case .failure(let error): return .failure(error)
+                case .success(let text): fileTexts[actual] = text ?? ""
+                }
+            }
+            let analysis = OfficeCleanupStoryCore.analyzePPTXModern(
+                presentParts: archive.presentPaths, fileTexts: fileTexts)
+            if analysis.failure == .invalidPackage {
+                return .failure(.invalidPackage)
+            }
+            var commentFiles: [String: String] = [:]
+            for (path, text) in fileTexts {
+                let lower = OfficeCleanupCore.normalizedPartPath(path)
+                let include = (lower.hasPrefix("ppt/") && lower.hasSuffix(".xml"))
+                    || (lower.contains("moderncomment") && lower.hasSuffix(".xml"))
+                if include { commentFiles[path] = text }
+            }
+            let modernParts = archive.presentPaths.filter {
+                OfficeCleanupCore.isPPTXModernCommentPath($0)
+            }.sorted { $0.lowercased() < $1.lowercased() }
             return .success(OfficeCleanupCore.previewXML(
                 kind: "pptx", documentXML: nil, commentsXML: nil,
                 commentsExtendedXML: nil, commentsIdsXML: nil, peopleXML: nil,
                 pptxCommentFiles: commentFiles, macroParts: macros,
-                hasSignatures: hasSignatures))
+                hasSignatures: hasSignatures,
+                pptxModernParts: modernParts,
+                pptxModernStructureSupported: analysis.supported))
         case "xlsx":
             switch readPart(archive, lower: "xl/workbook.xml", required: true) {
             case .failure(let error): return .failure(error)
@@ -391,7 +448,7 @@ enum OfficeCleanupService {
         var removed = Set<String>()
         var counts = OfficeCleanupCore.RemovedCounts(
             comments: 0, revisionsAccepted: 0, revisionsRejected: 0,
-            revisionsSkipped: 0, macros: 0)
+            revisionsSkipped: 0, macros: 0, modernComments: 0, storyPartsCleaned: 0)
         func fullURL(_ relative: String) -> URL {
             work.appendingPathComponent(relative)
         }
@@ -437,55 +494,121 @@ enum OfficeCleanupService {
         }
 
         if archive.kind == "docx" {
-            guard let documentRel = actualPath("word/document.xml"),
-                  var documentXML = readWorkText(documentRel) else {
+            let storyPaths = OfficeCleanupStoryCore.docxStoryParts(
+                presentParts: Array(baseline.keys))
+            guard storyPaths.count <= OfficeCleanupStoryCore.maxDocxStoryParts,
+                  storyPaths.contains(where: {
+                      OfficeCleanupCore.normalizedPartPath($0) == "word/document.xml"
+                  }) else {
                 return .failure(.invalidPackage)
             }
-            if options.removeComments {
-                let cleaned = OfficeCleanupCore.removeAllDocxCommentMarkup(documentXML: documentXML)
-                if cleaned != documentXML {
-                    guard writeWorkText(documentRel, cleaned) else {
-                        return .failure(.writeFailed)
+            if options.removeComments || options.revisionsMode != nil {
+                var accepted = 0
+                var rejected = 0
+                for story in storyPaths {
+                    let lower = OfficeCleanupCore.normalizedPartPath(story)
+                    guard let rel = actualPath(lower) ?? (baselineKeys.contains(story) ? story : nil),
+                          var xml = readWorkText(rel) else {
+                        return .failure(.invalidPackage)
                     }
-                    documentXML = cleaned
-                }
-                for rel in baseline.keys.sorted()
-                where OfficeCleanupCore.isDocxCommentPart(rel)
-                    || OfficeCleanupCore.isDocxCommentRelsPart(rel) {
-                    removeWorkPart(rel)
-                }
-                if let failure = updateRelationships(OfficeCleanupCore.removeDocxCommentRelationships) {
-                    return .failure(failure)
-                }
-                if let failure = updateContentTypes(OfficeCleanupCore.removeDocxCommentContentTypes) {
-                    return .failure(failure)
-                }
-                counts.comments = preview.commentCount
-            }
-            if let mode = options.revisionsMode {
-                let result = OfficeCleanupCore.applyRevisions(documentXML: documentXML, mode: mode)
-                if result.xml != documentXML {
-                    guard writeWorkText(documentRel, result.xml) else {
-                        return .failure(.writeFailed)
+                    if options.removeComments {
+                        let cleaned = OfficeCleanupCore.removeAllDocxCommentMarkup(
+                            documentXML: xml)
+                        if cleaned != xml {
+                            guard writeWorkText(rel, cleaned) else {
+                                return .failure(.writeFailed)
+                            }
+                            xml = cleaned
+                        }
                     }
-                    documentXML = result.xml
+                    if let mode = options.revisionsMode {
+                        let result = OfficeCleanupCore.applyRevisions(documentXML: xml, mode: mode)
+                        if result.xml != xml {
+                            guard writeWorkText(rel, result.xml) else {
+                                return .failure(.writeFailed)
+                            }
+                            xml = result.xml
+                        }
+                        if mode == .accept {
+                            accepted += result.applied
+                        } else {
+                            rejected += result.applied
+                        }
+                    }
                 }
-                if mode == .accept {
-                    counts.revisionsAccepted = result.applied
-                } else {
-                    counts.revisionsRejected = result.applied
+                if options.removeComments {
+                    for rel in baseline.keys.sorted()
+                    where OfficeCleanupCore.isDocxCommentPart(rel)
+                        || OfficeCleanupCore.isDocxCommentRelsPart(rel) {
+                        removeWorkPart(rel)
+                    }
+                    if let failure = updateRelationships(
+                        OfficeCleanupCore.removeDocxCommentRelationships) {
+                        return .failure(failure)
+                    }
+                    if let failure = updateContentTypes(
+                        OfficeCleanupCore.removeDocxCommentContentTypes) {
+                        return .failure(failure)
+                    }
+                    counts.comments = preview.commentCount
                 }
-                counts.revisionsSkipped = preview.complexRevisionCount
+                if let mode = options.revisionsMode {
+                    if mode == .accept {
+                        counts.revisionsAccepted = accepted
+                    } else {
+                        counts.revisionsRejected = rejected
+                    }
+                    counts.revisionsSkipped = preview.complexRevisionCount
+                }
+                counts.storyPartsCleaned = storyPaths.count
             }
         } else if archive.kind == "pptx" {
             if options.removeComments {
-                if preview.modernCommentCount > 0 {
+                if preview.modernCommentCount > 0 && !options.removeModernComments {
                     return .failure(.modernCommentsUnsupported)
+                }
+                if options.removeModernComments {
+                    guard preview.capabilities["removeModernComments"] ?? false else {
+                        return .failure(.modernCommentsUnsupported)
+                    }
+                    let modernParts = baseline.keys.filter {
+                        OfficeCleanupStoryCore.isRecognizedModernCommentPart($0)
+                    }
+                    guard modernParts.count <= OfficeCleanupStoryCore.maxModernCommentParts else {
+                        return .failure(.invalidPackage)
+                    }
+                    for rel in modernParts {
+                        guard let xml = readWorkText(rel),
+                              OfficeCleanupStoryCore.isValidModernCommentPartXML(xml) else {
+                            return .failure(.modernCommentsUnsupported)
+                        }
+                    }
+                    for rel in baseline.keys.sorted()
+                    where OfficeCleanupStoryCore.isModernMarkerScanPart(rel)
+                        && !removed.contains(rel) {
+                        guard let xml = readWorkText(rel) else {
+                            return .failure(.writeFailed)
+                        }
+                        switch OfficeCleanupStoryCore.stripModernCommentMarkers(from: xml) {
+                        case .failure(.modernCommentsUnsupported):
+                            return .failure(.modernCommentsUnsupported)
+                        case .failure(let other):
+                            return .failure(other)
+                        case .success(let cleaned):
+                            if cleaned != xml {
+                                guard writeWorkText(rel, cleaned) else {
+                                    return .failure(.writeFailed)
+                                }
+                            }
+                        }
+                    }
                 }
                 for rel in baseline.keys.sorted()
                 where OfficeCleanupCore.isPPTXLegacyCommentPart(rel)
                     || OfficeCleanupCore.isPPTXCommentAuthorsPart(rel)
-                    || OfficeCleanupCore.isPPTXCommentRelsPart(rel) {
+                    || OfficeCleanupCore.isPPTXCommentRelsPart(rel)
+                    || (options.removeModernComments
+                        && OfficeCleanupCore.isPPTXModernCommentPath(rel)) {
                     removeWorkPart(rel)
                 }
                 if let failure = updateRelationships(OfficeCleanupCore.removePPTXCommentRelationships) {
@@ -495,6 +618,9 @@ enum OfficeCleanupService {
                     return .failure(failure)
                 }
                 counts.comments = preview.commentCount
+                if options.removeModernComments {
+                    counts.modernComments = preview.modernCommentCount
+                }
             }
         } else if archive.kind == "xlsx" {
             if options.removeComments || options.revisionsMode != nil {
@@ -584,36 +710,49 @@ enum OfficeCleanupService {
         }
         let readBackKeys = Array(readBack.keys)
         if archive.kind == "docx" {
+            if options.removeComments || options.revisionsMode != nil {
+                let readBackStoryKeys = readBackKeys.filter {
+                    OfficeCleanupStoryCore.isDocxStoryPart($0)
+                }
+                let expectedStory = Set(preview.storyParts.map {
+                    OfficeCleanupCore.normalizedPartPath($0)
+                })
+                let actualStory = Set(readBackStoryKeys.map {
+                    OfficeCleanupCore.normalizedPartPath($0)
+                })
+                guard actualStory == expectedStory else {
+                    return .failure(.verificationFailed)
+                }
+                var storyXMLs: [String: String] = [:]
+                for rel in readBackStoryKeys {
+                    guard let xml = verifyText(rel) else {
+                        return .failure(.verificationFailed)
+                    }
+                    storyXMLs[rel] = xml
+                }
+                guard OfficeCleanupStoryCore.verifyDocxStories(
+                    storyXMLs: storyXMLs, removeComments: options.removeComments,
+                    revisionsMode: options.revisionsMode,
+                    expectedComplexRevisionCount: preview.complexRevisionCount) else {
+                    return .failure(.verificationFailed)
+                }
+            }
             if options.removeComments {
                 if readBackKeys.contains(where: { OfficeCleanupCore.isDocxCommentPart($0) })
                     || readBackKeys.contains(where: { OfficeCleanupCore.isDocxCommentRelsPart($0) }) {
                     return .failure(.verificationFailed)
                 }
-                guard let docRel = actualPath("word/document.xml"),
-                      let docXML = verifyText(docRel),
-                      !OfficeCleanupCore.hasCommentMarkers(docXML) else {
-                    return .failure(.verificationFailed)
-                }
                 for rel in readBackKeys where rel.lowercased().hasSuffix(".rels") {
                     guard let xml = verifyText(rel),
+                          OfficeCleanupCore.isWellFormedXML(xml),
                           OfficeCleanupCore.removeDocxCommentRelationships(xml) == xml else {
                         return .failure(.verificationFailed)
                     }
                 }
                 guard let typesRel = actualPath("[Content_Types].xml"),
                       let types = verifyText(typesRel),
+                      OfficeCleanupCore.isWellFormedXML(types),
                       OfficeCleanupCore.removeDocxCommentContentTypes(types) == types else {
-                    return .failure(.verificationFailed)
-                }
-            }
-            if options.revisionsMode != nil {
-                guard let docRel = actualPath("word/document.xml"),
-                      let docXML = verifyText(docRel) else {
-                    return .failure(.verificationFailed)
-                }
-                let revisions = DocxRevisionCore.parseRevisions(docXML)
-                guard !revisions.contains(where: \.isSimple),
-                      revisions.filter({ !$0.isSimple }).count == preview.complexRevisionCount else {
                     return .failure(.verificationFailed)
                 }
             }
@@ -622,16 +761,41 @@ enum OfficeCleanupService {
                 OfficeCleanupCore.isPPTXLegacyCommentPart($0)
                     || OfficeCleanupCore.isPPTXCommentAuthorsPart($0)
                     || OfficeCleanupCore.isPPTXCommentRelsPart($0)
+                    || (options.removeModernComments
+                        && OfficeCleanupCore.isPPTXModernCommentPath($0))
             }) { return .failure(.verificationFailed) }
+            if options.removeModernComments {
+                if readBackKeys.contains(where: {
+                    OfficeCleanupCore.isPPTXModernCommentPath($0)
+                        || OfficeCleanupStoryCore.isRecognizedModernCommentPart($0)
+                }) { return .failure(.verificationFailed) }
+                for rel in readBackKeys
+                where OfficeCleanupStoryCore.isModernMarkerScanPart(rel) {
+                    guard let xml = verifyText(rel),
+                          OfficeCleanupCore.isWellFormedXML(xml),
+                          !OfficeCleanupStoryCore.hasResidualModernMarkers(xml) else {
+                        return .failure(.verificationFailed)
+                    }
+                }
+            }
             for rel in readBackKeys where rel.lowercased().hasSuffix(".rels") {
                 guard let xml = verifyText(rel),
+                      OfficeCleanupCore.isWellFormedXML(xml),
                       OfficeCleanupCore.removePPTXCommentRelationships(xml) == xml else {
+                    return .failure(.verificationFailed)
+                }
+                if options.removeModernComments
+                    && xml.lowercased().contains("moderncomment") {
                     return .failure(.verificationFailed)
                 }
             }
             guard let typesRel = actualPath("[Content_Types].xml"),
                   let types = verifyText(typesRel),
+                  OfficeCleanupCore.isWellFormedXML(types),
                   OfficeCleanupCore.removePPTXCommentContentTypes(types) == types else {
+                return .failure(.verificationFailed)
+            }
+            if options.removeModernComments && types.lowercased().contains("moderncomment") {
                 return .failure(.verificationFailed)
             }
         }
@@ -668,7 +832,8 @@ enum OfficeCleanupService {
         return .success(ApplyReceipt(
             source: archive.url.path, output: outputURL.path, kind: archive.kind,
             removed: counts, bytes: outputData.count, sha256: sha256Data(outputData),
-            warnings: warnings))
+            warnings: warnings, storyParts: preview.storyParts,
+            modernCommentParts: preview.modernCommentParts))
     }
 
     static func preview(path: String) async -> Result<PreviewInfo, OfficeCleanupCore.Failure> {

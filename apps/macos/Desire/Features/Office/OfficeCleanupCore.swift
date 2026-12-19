@@ -14,6 +14,8 @@ nonisolated enum OfficeCleanupCore {
         var removeComments: Bool = false
         var revisionsMode: RevisionsMode? = nil
         var removeMacros: Bool = false
+        /// v0.9.44 O-17：仅 PPTX 且与 `removeComments` 一起显式开启现代线程批注清理。
+        var removeModernComments: Bool = false
     }
 
     struct Preview: Equatable, Sendable {
@@ -26,6 +28,10 @@ nonisolated enum OfficeCleanupCore {
         var hasSignatures: Bool
         var capabilities: [String: Bool]
         var warnings: [String]
+        /// DOCX 已覆盖的全部故事区部件（含 document.xml）。
+        var storyParts: [String] = []
+        /// PPTX 检测到的现代线程批注部件名。
+        var modernCommentParts: [String] = []
 
         var bridgeJSON: [String: Any] {
             [
@@ -39,6 +45,8 @@ nonisolated enum OfficeCleanupCore {
                 "hasSignatures": hasSignatures,
                 "capabilities": capabilities,
                 "warnings": warnings,
+                "storyParts": storyParts,
+                "modernCommentParts": modernCommentParts,
             ]
         }
     }
@@ -49,6 +57,8 @@ nonisolated enum OfficeCleanupCore {
         var revisionsRejected: Int
         var revisionsSkipped: Int
         var macros: Int
+        var modernComments: Int? = nil
+        var storyPartsCleaned: Int? = nil
 
         var bridgeJSON: [String: Any] {
             [
@@ -57,6 +67,8 @@ nonisolated enum OfficeCleanupCore {
                 "revisionsRejected": revisionsRejected,
                 "revisionsSkipped": revisionsSkipped,
                 "macros": macros,
+                "modernComments": modernComments ?? 0,
+                "storyPartsCleaned": storyPartsCleaned ?? 0,
             ]
         }
     }
@@ -165,6 +177,11 @@ nonisolated enum OfficeCleanupCore {
         guard ["docx", "pptx", "xlsx"].contains(normalizedKind) else {
             return .unsupportedType
         }
+        if options.removeModernComments {
+            guard normalizedKind == "pptx", options.removeComments else {
+                return .invalidInput
+            }
+        }
         guard options.removeComments || options.revisionsMode != nil || options.removeMacros else {
             return .invalidInput
         }
@@ -173,7 +190,12 @@ nonisolated enum OfficeCleanupCore {
             return nil
         case "pptx":
             if options.revisionsMode != nil { return .invalidInput }
-            if options.removeComments && preview.modernCommentCount > 0 {
+            if options.removeComments && preview.modernCommentCount > 0
+                && !options.removeModernComments {
+                return .modernCommentsUnsupported
+            }
+            if options.removeComments && options.removeModernComments
+                && !(preview.capabilities["removeModernComments"] ?? true) {
                 return .modernCommentsUnsupported
             }
             return nil
@@ -250,27 +272,40 @@ nonisolated enum OfficeCleanupCore {
                            commentsExtendedXML: String?, commentsIdsXML: String?,
                            peopleXML: String?, pptxCommentFiles: [String: String],
                            macroParts: [String], hasSignatures: Bool,
-                           pptxModernCount: Int = 0) -> Preview {
+                           pptxModernCount: Int = 0,
+                           docxStoryXMLs: [String: String] = [:],
+                           pptxModernParts: [String] = [],
+                           pptxModernStructureSupported: Bool = true) -> Preview {
         let normalizedKind = kind.lowercased()
         var commentCount = 0
         var modernCount = max(0, pptxModernCount)
         var revisionCount = 0
         var complexRevisionCount = 0
         var warnings: [String] = []
+        var storyParts: [String] = []
+        var modernCommentParts: [String] = []
         var capabilities: [String: Bool] = [
             "removeComments": false, "removeRevisions": false, "removeMacros": false,
+            "removeModernComments": false,
         ]
         let macroList = Array(Set(macroParts.filter { !$0.isEmpty })).sorted()
         switch normalizedKind {
         case "docx":
-            commentCount = docxCommentCounts(
-                documentXML: documentXML ?? "", commentsXML: commentsXML).total
-            let revisions = DocxRevisionCore.parseRevisions(documentXML ?? "")
-            revisionCount = revisions.filter(\.isSimple).count
-            complexRevisionCount = revisions.filter { !$0.isSimple }.count
+            var stories = docxStoryXMLs
+            if stories.isEmpty, let documentXML {
+                stories["word/document.xml"] = documentXML
+            }
+            let entries = OfficeCleanupStoryCore.docxCommentEntryCount(commentsXML: commentsXML)
+            let anchors = OfficeCleanupStoryCore.docxCommentAnchorCount(storyXMLs: stories)
+            commentCount = entries > 0 ? entries : anchors
+            let revisions = OfficeCleanupStoryCore.docxRevisionCounts(storyXMLs: stories)
+            revisionCount = revisions.simple
+            complexRevisionCount = revisions.complex
+            storyParts = OfficeCleanupStoryCore.docxStoryPartNames(storyXMLs: stories)
             if complexRevisionCount > 0 { warnings.append("complex-revisions-present") }
             capabilities = [
                 "removeComments": true, "removeRevisions": true, "removeMacros": true,
+                "removeModernComments": false,
             ]
         case "pptx":
             var legacy = 0
@@ -279,8 +314,10 @@ nonisolated enum OfficeCleanupCore {
                 let pathModern = isPPTXModernCommentPath(path)
                 let contentModern = isModernPPTXContent(xml)
                 if pathModern || contentModern {
-                    let markers = matchCount(in: xml, pattern: #"<p188:cm\b"#)
-                    modernCount += max(1, markers)
+                    if !lower.hasSuffix(".rels") && lower != "[content_types].xml" {
+                        let markers = matchCount(in: xml, pattern: #"<p188:cm\b"#)
+                        modernCount += max(1, markers)
+                    }
                 }
                 if pptxCommentPartPrefixes.contains(where: { lower.hasPrefix($0) })
                     && lower.hasSuffix(".xml") && !pathModern && !contentModern {
@@ -291,14 +328,21 @@ nonisolated enum OfficeCleanupCore {
                 let markers = matchCount(in: documentXML, pattern: #"<p188:cm\b"#)
                 modernCount += max(1, markers)
             }
+            if !pptxModernStructureSupported {
+                if modernCount == 0 { modernCount = 1 }
+                warnings.append("modern-comments-unsupported-structure")
+            }
             if modernCount > 0 { warnings.append("modern-comments-present") }
             commentCount = legacy
+            modernCommentParts = Array(Set(pptxModernParts)).sorted()
             capabilities = [
                 "removeComments": true, "removeRevisions": false, "removeMacros": true,
+                "removeModernComments": pptxModernStructureSupported,
             ]
         case "xlsx":
             capabilities = [
                 "removeComments": false, "removeRevisions": false, "removeMacros": true,
+                "removeModernComments": false,
             ]
         default:
             break
@@ -307,7 +351,8 @@ nonisolated enum OfficeCleanupCore {
             kind: normalizedKind, commentCount: commentCount,
             modernCommentCount: modernCount, revisionCount: revisionCount,
             complexRevisionCount: complexRevisionCount, macroParts: macroList,
-            hasSignatures: hasSignatures, capabilities: capabilities, warnings: warnings)
+            hasSignatures: hasSignatures, capabilities: capabilities, warnings: warnings,
+            storyParts: storyParts, modernCommentParts: modernCommentParts)
     }
 
     // MARK: - 关系 / Content_Types 清理

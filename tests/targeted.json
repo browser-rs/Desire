@@ -4011,6 +4011,18 @@
           "timeout": 180
         }
       ]
+    },
+    "dpp-selector-health": {
+      "what": "DPP 选择器健康证据（v0.9.41 F-12）：显式预览记录脱敏快照/计数、未装/指纹不符不记录、clear confirm、坏文件告警不阻断预览、替换/恢复/删除清空、快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-selector-health-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

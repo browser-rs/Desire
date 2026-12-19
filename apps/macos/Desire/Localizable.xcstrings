@@ -201794,6 +201794,351 @@
           }
         }
       }
+    },
+    "%lld snapshot(s) · %lld stale": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld snapshot(s) · %lld stale"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照 %lld 条 · 过期 %lld 条"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照 %lld 筆 · 過期 %lld 筆"
+          }
+        }
+      }
+    },
+    "%lld visible · %lld hidden · %lld ambiguous · %lld missing · %lld invalid": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld visible · %lld hidden · %lld ambiguous · %lld missing · %lld invalid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可见 %lld · 隐藏 %lld · 歧义 %lld · 缺失 %lld · 无效 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可見 %lld · 隱藏 %lld · 歧義 %lld · 缺少 %lld · 無效 %lld"
+          }
+        }
+      }
+    },
+    "Clear Evidence": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Evidence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除证据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除證據"
+          }
+        }
+      }
+    },
+    "Clear Evidence…": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Evidence…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除证据…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除證據…"
+          }
+        }
+      }
+    },
+    "Clear selector health evidence?": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear selector health evidence?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除选择器健康证据？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除選擇器健康證據？"
+          }
+        }
+      }
+    },
+    "History is local metadata only and never authorizes actions.": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History is local metadata only and never authorizes actions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史仅为本机元数据，绝不授权操作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歷史僅為本機中繼資料，絕不授權操作。"
+          }
+        }
+      }
+    },
+    "Last saved health: %@ · %@": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last saved health: %@ · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近保存的健康证据：%@ · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近儲存的健康證據：%@ · %@"
+          }
+        }
+      }
+    },
+    "No selector health evidence yet.": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No selector health evidence yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无选择器健康证据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無選擇器健康證據。"
+          }
+        }
+      }
+    },
+    "Preview the installed adapter in Studio to save a sanitized selector snapshot.": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview the installed adapter in Studio to save a sanitized selector snapshot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Studio 预览已安装适配器即可保存脱敏选择器快照。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Studio 預覽已安裝適配器即可儲存去識別化選擇器快照。"
+          }
+        }
+      }
+    },
+    "Read-only selector health evidence from explicit previews. Never stores page text, form values, URLs or rects.": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only selector health evidence from explicit previews. Never stores page text, form values, URLs or rects."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自显式预览的只读选择器健康证据。绝不保存页面文本、表单值、URL 或矩形。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自明確預覽的唯讀選擇器健康證據。絕不儲存頁面文字、表單值、URL 或矩形。"
+          }
+        }
+      }
+    },
+    "Selector Health": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selector Health"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择器健康"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇器健康"
+          }
+        }
+      }
+    },
+    "Selector Health…": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selector Health…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择器健康…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇器健康…"
+          }
+        }
+      }
+    },
+    "This removes saved selector health snapshots for this adapter only. The adapter and its history are untouched.": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes saved selector health snapshots for this adapter only. The adapter and its history are untouched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这只会移除此适配器已保存的选择器健康快照，适配器及其历史不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這只會移除此適配器已儲存選擇器健康快照，適配器及其歷史不受影響。"
+          }
+        }
+      }
+    },
+    "View Selector Health…": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Selector Health…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看选择器健康…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視選擇器健康…"
+          }
+        }
+      }
+    },
+    "v%lld · h%lld · a%lld · m%lld · i%lld": {
+      "comment": "v0.9.41 F-12/W-13",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v%lld · h%lld · a%lld · m%lld · i%lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可%lld · 隐%lld · 歧%lld · 缺%lld · 无%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可%lld · 隱%lld · 歧%lld · 缺%lld · 無%lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

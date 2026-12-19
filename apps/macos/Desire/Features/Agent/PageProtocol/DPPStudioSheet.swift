@@ -22,6 +22,7 @@ struct DPPStudioSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent
     @ObservedObject private var adapters = DPPAdapterStore.shared
+    @ObservedObject private var selectorHealth = DPPSelectorHealthStore.shared
 
     let initialHost: String?
     let initialPlatform: String?
@@ -48,6 +49,7 @@ struct DPPStudioSheet: View {
     @State private var executionReceipt: DPPStudioExecutionCore.Receipt?
     @State private var executionBusy = false
     @State private var showExecutionHistory = false
+    @State private var showSelectorHealth = false
     @State private var validationReport = DPPStudioValidationCore.Report()
     @State private var previewResult: DPPStudioPreviewService.PreviewResult?
     @State private var previewBusy = false
@@ -139,6 +141,9 @@ struct DPPStudioSheet: View {
         .onAppear(perform: prefill)
         .sheet(isPresented: $showExecutionHistory) {
             DPPStudioReceiptHistorySheet()
+        }
+        .sheet(isPresented: $showSelectorHealth) {
+            DPPSelectorHealthSheet(adapterName: name)
         }
         .sheet(isPresented: $showExecutionSheet) {
             if let executionPlan {
@@ -259,14 +264,45 @@ struct DPPStudioSheet: View {
         }
     }
 
+    private var latestSavedHealth: DPPSelectorHealthCore.Snapshot? {
+        selectorHealth.entries(for: name).first
+    }
+
+    private func healthCountsText(_ counts: DPPSelectorHealthCore.Counts) -> String {
+        String(format: String(localized: "%lld visible · %lld hidden · %lld ambiguous · %lld missing · %lld invalid"),
+               Int64(counts.visible), Int64(counts.hidden), Int64(counts.ambiguous),
+               Int64(counts.missing), Int64(counts.invalid))
+    }
+
     private var previewBlock: some View {
-        DPPStudioPreviewSection(
-            result: previewResult, busy: previewBusy, message: previewMessage,
-            pickedSelector: pickedSelector,
-            onRefresh: { refreshPreview(highlight: false) },
-            onHighlight: { refreshPreview(highlight: true) },
-            onPick: { startSelectorPick() },
-            onCopyPicked: { copyPickedSelector() })
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                if let latest = latestSavedHealth {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 10)).foregroundStyle(.tint)
+                    Text(String(format: String(localized: "Last saved health: %@ · %@"),
+                                latest.capturedAt.formatted(.dateTime.month().day().hour().minute()),
+                                healthCountsText(latest.counts)))
+                        .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityIdentifier("dpp.selectorHealth.summary")
+                }
+                Spacer()
+                Button(String(localized: "View Selector Health…")) {
+                    showSelectorHealth = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("dpp.selectorHealth.open")
+            }
+            DPPStudioPreviewSection(
+                result: previewResult, busy: previewBusy, message: previewMessage,
+                pickedSelector: pickedSelector,
+                onRefresh: { refreshPreview(highlight: false) },
+                onHighlight: { refreshPreview(highlight: true) },
+                onPick: { startSelectorPick() },
+                onCopyPicked: { copyPickedSelector() })
+        }
     }
 
     private var testBlock: some View {

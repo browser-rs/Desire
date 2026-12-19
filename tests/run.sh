@@ -193,6 +193,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPFormsCaptureCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPOpsContract.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPStudioValidationCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPSelectorHealthCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPActionUndoCore.swift
   apps/macos/Desire/Features/Agent/Purchases/PurchaseCore.swift
   apps/macos/Desire/Features/Agent/ActionIntentCore.swift

@@ -416,6 +416,9 @@ final class DPPAdapterStore: ObservableObject {
             }
         }
         try enriched.write(to: target, options: .atomic)
+        if preview.isUpdate {
+            DPPSelectorHealthStore.shared.invalidate(adapterName: adapter.name)
+        }
         if disableIfNew && !preview.isUpdate {
             // URL 导入默认禁用（v0.9.7 ⑩）：远程包先过用户目，显式启用才参与解析。
             disabled.insert(adapter.name)
@@ -526,6 +529,7 @@ final class DPPAdapterStore: ObservableObject {
             }
         }
         try data.write(to: target, options: .atomic)
+        DPPSelectorHealthStore.shared.invalidate(adapterName: name)
         disabled.insert(name)
         AppPrefs.defaults.set(Array(disabled).sorted(), forKey: Self.disabledKey)
         reload()
@@ -538,6 +542,7 @@ final class DPPAdapterStore: ObservableObject {
         disabled.remove(name)
         AppPrefs.defaults.set(Array(disabled).sorted(), forKey: Self.disabledKey)
         DPPAdapterHistoryStore.removeAll(adapterName: name)
+        DPPSelectorHealthStore.shared.invalidate(adapterName: name)
         reload()
     }
 
@@ -550,6 +555,7 @@ final class DPPAdapterStore: ObservableObject {
         let file = fileNames[adapterName] ?? "\(adapterName).json"
         let target = Self.directory.appendingPathComponent(file)
         try data.write(to: target, options: .atomic)
+        DPPSelectorHealthStore.shared.invalidate(adapterName: adapterName)
         disabled.insert(adapterName)
         AppPrefs.defaults.set(Array(disabled).sorted(), forKey: Self.disabledKey)
         clearAutoDisabled(adapterName)

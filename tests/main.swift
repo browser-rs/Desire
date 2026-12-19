@@ -4495,6 +4495,138 @@ func testResidentQueueCore() {
 }
 testResidentQueueCore()
 
+// ---------- DPP 选择器健康证据 Core（v0.9.41 F-12）----------
+func testDPPSelectorHealthCore() {
+    let core = DPPSelectorHealthCore.self
+    check("selector health: cleaned strips whitespace/control and limits",
+          core.cleaned("  a\nb\tc  ", limit: 10) == "abc"
+            && core.cleaned("abc\u{0001}def", limit: 10) == "abcdef"
+            && core.cleaned("1234567890", limit: 4) == "1234")
+    check("selector health: page state whitelist",
+          core.normalizedPageState("READY") == "ready"
+            && core.normalizedPageState("loading") == "loading"
+            && core.normalizedPageState("weird") == "unknown")
+    func target(path: String = "views.list.item", role: DPPStudioValidationCore.TargetRole = .viewItem,
+                selector: String = ".card", status: DPPStudioValidationCore.TargetStatus = .found,
+                visibility: DPPStudioValidationCore.Visibility? = .visible,
+                count: Int = 1, visibleCount: Int = 1, error: String? = nil) -> DPPStudioValidationCore.TargetResult {
+        .init(path: path, role: role, selector: selector, status: status,
+              visibility: visibility, count: count, visibleCount: visibleCount,
+              rect: DPPStudioValidationCore.Rect(x: 1, y: 2, width: 3, height: 4),
+              error: error)
+    }
+    let visible = core.normalizedTarget(target())
+    check("selector health: visible evidence keeps only allowed fields",
+          visible.path == "views.list.item" && visible.role == "view-item"
+            && visible.selector == ".card" && visible.state == "visible"
+            && visible.count == 1 && visible.visibleCount == 1 && visible.errorCode == nil)
+    let hidden = core.normalizedTarget(target(count: 1, visibleCount: 0))
+    check("selector health: hidden derived from visibility", hidden.state == "hidden")
+    let ambiguous = core.normalizedTarget(target(count: 2, visibleCount: 2))
+    check("selector health: ambiguous derived from count>1", ambiguous.state == "ambiguous")
+    let missing = core.normalizedTarget(target(status: .missing, visibility: nil, count: 0, visibleCount: 0))
+    check("selector health: missing derived from zero count", missing.state == "missing")
+    let invalid = core.normalizedTarget(target(status: .invalid, visibility: nil, count: 0,
+                                               visibleCount: 0, error: "invalid-selector"))
+    let otherError = core.normalizedTarget(target(status: .invalid, visibility: nil, count: 0,
+                                                  visibleCount: 0, error: "boom with page text"))
+    check("selector health: errors normalized without raw text",
+          invalid.state == "invalid" && invalid.errorCode == "invalid-selector"
+            && otherError.errorCode == "selector-error")
+    let longSelector = String(repeating: "x", count: 400)
+    let clamped = core.normalizedTarget(target(selector: longSelector))
+    check("selector health: selector truncated to limit",
+          clamped.selector.count == core.maxSelectorLength)
+    let allCounts = core.counts([visible, hidden, ambiguous, missing, invalid])
+    check("selector health: counts cover five states",
+          allCounts.visible == 1 && allCounts.hidden == 1 && allCounts.ambiguous == 1
+            && allCounts.missing == 1 && allCounts.invalid == 1)
+
+    let captured = Date(timeIntervalSince1970: 1_800_000_000)
+    let snapshot = core.fromPreview(
+        adapterName: "demo", fingerprint: "fp1", capturedAt: captured,
+        urlHost: "Example.COM", hostMatched: true, pathMatched: false,
+        pageState: "weird", protocolValid: true,
+        targets: [target(), target(selector: ".b", count: 2, visibleCount: 2)],
+        truncated: false)
+    check("selector health: fromPreview maps host/state/fingerprint",
+          snapshot.pageHost == "example.com" && snapshot.pageState == "unknown"
+            && snapshot.fingerprint == "fp1" && snapshot.hostMatched
+            && !snapshot.pathMatched && snapshot.protocolValid
+            && snapshot.targets.count == 2 && snapshot.counts.visible == 1
+            && snapshot.counts.ambiguous == 1 && !snapshot.truncated)
+    let many = core.fromPreview(
+        adapterName: "demo", fingerprint: "fp1", capturedAt: captured,
+        urlHost: "example.com", hostMatched: false, pathMatched: false,
+        pageState: "loading", protocolValid: false,
+        targets: Array(repeating: target(), count: core.maxTargets + 5), truncated: false)
+    check("selector health: target cap truncates",
+          many.targets.count == core.maxTargets && many.truncated && many.pageState == "loading")
+
+    func snap(_ adapter: String = "demo", _ fp: String = "fp1",
+              _ seconds: TimeInterval, id: UUID = UUID()) -> DPPSelectorHealthCore.Snapshot {
+        .init(id: id, adapterName: adapter, fingerprint: fp,
+              capturedAt: captured.addingTimeInterval(seconds),
+              pageHost: "example.com", pageState: "ready",
+              hostMatched: true, pathMatched: true, protocolValid: true,
+              targets: [], counts: .init(), truncated: false)
+    }
+    var appended: [DPPSelectorHealthCore.Snapshot] = [snap("other", "fpo", 1)]
+    for i in 0..<12 { appended = core.append(snap("demo", "fp1", Double(i)), to: appended) }
+    let demoKept = appended.filter { $0.adapterName == "demo" }
+    check("selector health: append keeps newest ten per adapter",
+          demoKept.count == 10 && appended.contains { $0.adapterName == "other" }
+            && demoKept.first?.capturedAt == captured.addingTimeInterval(11)
+            && demoKept.last?.capturedAt == captured.addingTimeInterval(2))
+    let pruned = core.prune(
+        [snap("demo", "fp1", -31 * 86400), snap("demo", "fp1", -30 * 86400),
+         snap("demo", "fp2", -5), snap("other", "fpo", -10)] + (0..<11).map { snap("demo", "fp1", Double($0)) },
+        now: captured)
+    check("selector health: prune removes >30d and caps ten",
+          pruned.filter { $0.adapterName == "demo" }.count == 10
+            && pruned.contains { $0.adapterName == "other" }
+            && !pruned.contains { $0.capturedAt == captured.addingTimeInterval(-31 * 86400) })
+    let fresh = core.latestFresh(
+        [snap("demo", "fp1", -10), snap("demo", "fp1", -5), snap("demo", "old", 0), snap("other", "fp1", 0)],
+        adapterName: "demo", fingerprint: "fp1")
+    check("selector health: latestFresh requires adapter+fingerprint",
+          fresh?.capturedAt == captured.addingTimeInterval(-5))
+    check("selector health: latestFresh nil when fingerprint stale",
+          core.latestFresh([snap("demo", "old", 0)], adapterName: "demo", fingerprint: "fp1") == nil)
+    var rawProto = DesireProtocol()
+    var taggedProto = rawProto
+    rawProto.warnings = ["keep-warning"]
+    taggedProto.warnings = ["keep-warning", "adapter: demo"]
+    let canonicalRaw = core.canonicalFingerprint(
+        protocol: rawProto, name: "demo", hosts: ["example.com"], pathPrefixes: ["/"])
+    let canonicalTagged = core.canonicalFingerprint(
+        protocol: taggedProto, name: "demo", hosts: ["example.com"], pathPrefixes: ["/"])
+    check("selector health: canonical fingerprint ignores adapter load tag",
+          canonicalRaw == canonicalTagged)
+
+    let bridge = core.bridgeJSON(snapshot, freshFingerprint: "fp1")
+    let targetRows = bridge["targets"] as? [[String: Any]] ?? []
+    let bridgeBlob = String(describing: bridge)
+    check("selector health: bridge marks fresh and exposes counts/targets",
+          bridge["fresh"] as? Bool == true && bridge["stale"] as? Bool == false
+            && (bridge["counts"] as? [String: Any])?["visible"] as? Int == 1
+            && targetRows.count == 2 && targetRows.first?["state"] as? String == "visible")
+    check("selector health: bridge omits rect/url/path-query/raw error",
+          !bridgeBlob.contains("rect") && !bridgeBlob.contains("Example.COM")
+            && !bridgeBlob.contains("boom with page text")
+            && targetRows.first?["rect"] == nil && bridge["url"] == nil)
+    let staleBridge = core.bridgeJSON(snapshot, freshFingerprint: "fp2")
+    check("selector health: bridge marks stale for differing fingerprint",
+          staleBridge["fresh"] as? Bool == false && staleBridge["stale"] as? Bool == true)
+    if let data = try? JSONEncoder().encode(DPPSelectorHealthCore.File(version: 1, snapshots: [snapshot])),
+       let decoded = try? JSONDecoder().decode(DPPSelectorHealthCore.File.self, from: data) {
+        check("selector health: file roundtrip", decoded.version == 1 && decoded.snapshots == [snapshot])
+    } else {
+        check("selector health: file roundtrip", false)
+    }
+}
+testDPPSelectorHealthCore()
+
 func testPDFOCRCore() {
     let rect = PDFOCRCore.pageRect(
         CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.1),

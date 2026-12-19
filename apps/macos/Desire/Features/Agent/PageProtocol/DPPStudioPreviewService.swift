@@ -88,10 +88,11 @@ enum DPPStudioPreviewService {
         let pathMatched = adapter.matchesPath(path)
 
         if pageState == "unsupported" || limitedRefs.isEmpty {
-            return PreviewResult(
+            return recordAndReturn(PreviewResult(
                 urlHost: host, hostMatched: hostMatched, pathMatched: pathMatched,
                 pageState: pageState, protocolValid: report.valid,
-                targets: [], truncated: selectorsTruncated)
+                targets: [], truncated: selectorsTruncated),
+                proto: proto, name: name, hosts: hosts, pathPrefixes: pathPrefixes)
         }
 
         let payload: [[String: Any]] = limitedRefs.map {
@@ -141,11 +142,23 @@ enum DPPStudioPreviewService {
                 ref: ref, count: count, visibleCount: visible, rect: rect,
                 error: row["error"] as? String))
         }
-        return PreviewResult(
+        let result = PreviewResult(
             urlHost: host, hostMatched: hostMatched, pathMatched: pathMatched,
             pageState: pageState, protocolValid: report.valid,
             targets: targets,
             truncated: selectorsTruncated || refs.count > DPPStudioValidationCore.maxTargetRows)
+        return recordAndReturn(result, proto: proto, name: name,
+                               hosts: hosts, pathPrefixes: pathPrefixes)
+    }
+
+    /// 显式预览成功后只把已安装且指纹完全匹配的结果写入脱敏健康证据。
+    private static func recordAndReturn(_ result: PreviewResult, proto: DesireProtocol,
+                                        name: String, hosts: [String],
+                                        pathPrefixes: [String]) -> PreviewResult {
+        _ = DPPSelectorHealthStore.shared.record(
+            result: result, adapterName: name, protocol: proto,
+            hosts: hosts, pathPrefixes: pathPrefixes)
+        return result
     }
 
     /// 只读查询脚本（函数体由 callAsyncJavaScript 包装；参数 items/highlight）。

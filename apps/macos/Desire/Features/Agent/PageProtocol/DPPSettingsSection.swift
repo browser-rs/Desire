@@ -25,6 +25,7 @@ struct DPPSettingsSection: View {
     @State private var updateShown: String?
     @State private var updating: String?
     @State private var historyAdapter: String?
+    @State private var selectorHealthAdapter: String?
     /// 逐动作放行清单（v0.9.2 件 13）：设置页可查/可吊销。
     @State private var actionApprovalRules: [DPPActionApprovals.Rule] = []
 
@@ -124,6 +125,14 @@ struct DPPSettingsSection: View {
             set: { if !$0 { historyAdapter = nil } }
         )) {
             if let name = historyAdapter { DPPAdapterHistorySheet(adapterName: name) }
+        }
+        .sheet(isPresented: Binding(
+            get: { selectorHealthAdapter != nil },
+            set: { if !$0 { selectorHealthAdapter = nil } }
+        )) {
+            if let name = selectorHealthAdapter {
+                DPPSelectorHealthSheet(adapterName: name)
+            }
         }
     }
 
@@ -414,6 +423,16 @@ struct DPPSettingsSection: View {
                 .buttonStyle(.plain)
                 .help(String(localized: "Version History…"))
                 .accessibilityIdentifier("dpp.adapter.history.\(adapter.name)")
+                Button {
+                    selectorHealthAdapter = adapter.name
+                } label: {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Selector Health…"))
+                .accessibilityIdentifier("dpp.selectorHealth.open.\(adapter.name)")
                 Button {
                     adapters.remove(adapter.name)
                 } label: {

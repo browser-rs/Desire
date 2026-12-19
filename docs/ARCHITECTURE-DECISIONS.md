@@ -47,6 +47,8 @@
   新 scope 不覆盖 lastURL 时清空恢复点；删除 app 清历史与图标；历史/桥不返回图标二进制或页面 HTML。
 - **会话 JSON v2 分离 live/archive/压缩账本，导入统一重映射并写伴生归档（2026-12-19 v0.9.41 A-12）**：
   `desire-conversation/2` 的 `messages` 只放 live，`archivedMessages` 去重保存归档，`compactedUsage` 保留真实账本；解码兼容 v1、v2 总条数（live+archive）≤5000、字节 ≤20MB、live 至少 1 条；remap 跨 live+archive 统一映射消息/工具调用/引用/候选 id（人工重复 id 去重），import 先校验再写新会话伴生归档（失败清理不留残档），再保存会话/切过去；归档写失败返回错误；导出/导入不新增同步域、不泄露正文到日志。
+- **DPP 选择器健康证据只在已安装且指纹匹配的显式预览留存脱敏摘要（2026-12-19 v0.9.41 F-12）**：
+  `DPPSelectorHealthCore/Store` 存本机 `StorageRoot/dpp/selector-health.json`（每适配器 ≤10 条、30 天、≤256KB，原子写+.bak）；只保存 path/role/selector/state/count/visibleCount/errorCode 与 host/pageState，不存页面文本、输入值、rect、URL query、错误原文；只在预览指纹与已安装适配器完全一致时记录；替换/恢复/删除适配器清空该适配器证据；文件损坏 `corrupt-selector-health` 只告警不阻断预览；旧记录在新指纹下标 stale 不作 fresh。
 - **Web App 窗口用系统原生标题栏，别自绘浏览器式工具条（2026-12-19 用户实测反馈）**：
   `WindowGroup(id: "webapp")` 不要再挂 `.windowStyle(.hiddenTitleBar)` + 自绘
   chrome——系统红绿灯仍占着标题栏那一条，自绘工具条会落在它下面，叠成

@@ -382,6 +382,25 @@ def main():
            and st.get("streamConnected") is False
            and any("hello-ws" in t for t in stream_texts(st)), st)
 
+        # 独立全屏内置页：desire://apidebug + 旧工具箱深链重定向
+        def tab_with_url(url, timeout=8.0):
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                tabs = call("GET", "/state").get("tabs") or []
+                if any(t.get("url") == url for t in tabs):
+                    return True
+                time.sleep(0.15)
+            return False
+
+        call("POST", "/new-tab", {"url": "desire://apidebug"})
+        ok("页面路由：desire://apidebug 作为独立全屏内置页打开",
+           tab_with_url("desire://apidebug"), call("GET", "/state").get("tabs"))
+        call("POST", "/new-tab", {"url": "desire://tools/apidebug"})
+        redirected = tab_with_url("desire://apidebug", timeout=4)
+        tabs = call("GET", "/state").get("tabs") or []
+        ok("页面路由：工具箱旧入口重定向到独立全屏页",
+           redirected and not any(t.get("url") == "desire://tools/apidebug" for t in tabs), tabs)
+
         # AI 端点：无模型时应返回结构化失败，不崩溃
         ai = call("POST", "/api-debug/ai/generate", {"prompt": "GET /health"})
         ok("AI 桥端点：无模型时返回结构化失败",

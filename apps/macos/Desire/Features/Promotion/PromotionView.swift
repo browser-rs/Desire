@@ -26,6 +26,7 @@ struct PromotionView: View {
     @State private var preparingPost: PromotionPost?
     @State private var readinessPost: PromotionPost?
     @State private var publishingPost: PromotionPost?
+    @State private var revisionPost: PromotionPost?
     @State private var metricsEditorID: UUID?
     @State private var accountEditorID: UUID?
     @State private var lessonDraft = ""
@@ -130,6 +131,7 @@ struct PromotionView: View {
         .sheet(item: $sessionAccount) { PromotionAccountSessionSheet(account: $0) }
         .sheet(item: $preparingPost) { PromotionPrepareSheet(post: $0) }
         .sheet(item: $readinessPost) { PromotionReadinessSheet(post: $0) }
+        .sheet(item: $revisionPost) { post in PromotionPostRevisionSheet(postID: post.id) }
         .sheet(isPresented: $isAddingMentionSource) { MentionSourceEditorSheet() }
         .sheet(item: $publishingPost) { post in
             PromotionPublishSheet(post: post)
@@ -1366,6 +1368,8 @@ struct PromotionView: View {
                     onSendToAgent?("用 promotion 技能把选题「\(idea.title)」（\(idea.platform)）起草成草稿（先给我看全文，别发布）——写成后 promotionSave 用 id 更新这个选题为 draft。")
                 }, help: String(localized: "Draft this idea with the agent"))
             }
+            HoverIcon(systemName: "clock.arrow.circlepath", action: { revisionPost = idea },
+                      help: String(localized: "Post Revisions…"))
             HoverIcon(systemName: "doc.on.doc", action: { copyTitle(idea) },
                       help: String(localized: "Copy"))
             HoverIcon(systemName: "trash", action: { store.removePost(idea.id) },
@@ -1431,6 +1435,8 @@ struct PromotionView: View {
             }
             HoverIcon(systemName: "doc.on.doc", action: { copyBody(post) },
                       help: String(localized: "Copy Body"))
+            HoverIcon(systemName: "clock.arrow.circlepath", action: { revisionPost = post },
+                      help: String(localized: "Post Revisions…"))
             HoverIcon(systemName: "checklist", action: { readinessPost = post },
                       help: String(localized: "Check Readiness"))
             HoverIcon(systemName: "safari", action: { prepare(post) },
@@ -1511,6 +1517,8 @@ struct PromotionView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                HoverIcon(systemName: "clock.arrow.circlepath", action: { revisionPost = post },
+                          help: String(localized: "Post Revisions…"))
                 HoverIcon(systemName: "trash", action: { store.removePost(post.id) },
                           help: String(localized: "Delete"))
             }

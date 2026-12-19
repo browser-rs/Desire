@@ -172,6 +172,7 @@ final class PromotionStore: ObservableObject {
             createdAt: now, updatedAt: now)
         posts.insert(post, at: 0)
         persistPosts()
+        _ = PromotionPostRevisionStore.shared.capture(post, reason: .create, now: now)
         return SaveOutcome(post: post, matchedGoalTitle: matched?.title,
                            missedGoalText: matched == nil && !trimmedGoal.isEmpty ? trimmedGoal : nil)
     }
@@ -187,6 +188,7 @@ final class PromotionStore: ObservableObject {
                     variantLabel: String?? = nil,
                     evidenceRefs: [String]?? = nil) -> PromotionPost? {
         guard let idx = posts.firstIndex(where: { $0.id == id }) else { return nil }
+        let previous = posts[idx]
         let now = Date()
         if let platform, !platform.isEmpty { posts[idx].platform = platform }
         if let title, !title.isEmpty { posts[idx].title = title }
@@ -219,6 +221,18 @@ final class PromotionStore: ObservableObject {
             posts[idx].goalID = trimmed.isEmpty ? nil : matchGoal(trimmed)?.id
         }
         posts[idx].updatedAt = now
+        let updated = posts[idx]
+        let previousHash = PromotionPostRevisionCore.contentHash(
+            title: previous.title, body: previous.body, plannedFor: previous.plannedFor,
+            variantLabel: previous.variantLabel, evidenceRefs: previous.evidenceRefs)
+        let updatedHash = PromotionPostRevisionCore.contentHash(
+            title: updated.title, body: updated.body, plannedFor: updated.plannedFor,
+            variantLabel: updated.variantLabel, evidenceRefs: updated.evidenceRefs)
+        if previousHash != updatedHash {
+            let revisions = PromotionPostRevisionStore.shared
+            _ = revisions.capture(previous, reason: .edit, now: now)
+            _ = revisions.capture(updated, reason: .edit, now: now)
+        }
         persistPosts()
         if posts[idx].status == .published {
             JobStore.shared.completePublishJob(for: id, url: posts[idx].url)
@@ -237,8 +251,25 @@ final class PromotionStore: ObservableObject {
         if let cleanURL, !cleanURL.isEmpty { posts[idx].url = cleanURL }
         posts[idx].updatedAt = now
         persistPosts()
+        _ = PromotionPostRevisionStore.shared.capture(posts[idx], reason: .publish, now: now)
         JobStore.shared.completePublishJob(for: id, url: posts[idx].url)
         return true
+    }
+
+    /// v0.9.43 P-15：只恢复 5 个编辑字段并写 `updatedAt`；不触碰状态/URL/
+    /// 发布时间/指标/目标/战役，也不调用 JobStore 或发布尝试。
+    @discardableResult
+    func restoreEditorialFields(id: UUID, snapshot: PromotionPostRevisionCore.Snapshot,
+                                now: Date = Date()) -> Bool {
+        guard let idx = posts.firstIndex(where: { $0.id == id }) else { return false }
+        switch PromotionPostRevisionCore.apply(snapshot, to: posts[idx], now: now) {
+        case .failure:
+            return false
+        case .success(let restored):
+            posts[idx] = restored
+            persistPosts()
+            return true
+        }
     }
 
     /// 数据回收：按 id 或 URL 定位帖子，写入互动数据并**追加一条快照**
@@ -278,6 +309,7 @@ final class PromotionStore: ObservableObject {
         if recordTombstone { trackDeletion(id) }
         posts.removeAll { $0.id == id }
         persistPosts()
+        PromotionPostRevisionStore.shared.removeAll(for: id)
     }
 
     func post(id: UUID) -> PromotionPost? { posts.first { $0.id == id } }

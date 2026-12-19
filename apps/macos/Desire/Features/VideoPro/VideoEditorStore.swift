@@ -104,6 +104,32 @@ final class VideoEditorStore: ObservableObject {
         return session || file
     }
 
+    /// 所有打开/活动编辑器会话引用的源媒体路径集合（v0.9.43 V-15；只读、零文件访问）。
+    /// 代理缓存清理据此保护在用素材的代理：包含素材池、工程 sources 与时间线片段。
+    static func openedSourcePaths() -> Set<String> {
+        var stores = liveSessions
+        if let active, !stores.contains(where: { $0 === active }) {
+            stores.append(active)
+        }
+        var paths = Set<String>()
+        for store in stores {
+            for source in store.sources {
+                paths.insert(source.url.path)
+            }
+            for ref in store.project.sources ?? [] {
+                paths.insert(ref.path)
+            }
+            for track in store.project.tracks {
+                for clip in track.clips {
+                    if let url = clip.sourceURL {
+                        paths.insert(url.path)
+                    }
+                }
+            }
+        }
+        return paths
+    }
+
     struct SourceMedia: Identifiable, Equatable {
         let id: UUID
         var url: URL

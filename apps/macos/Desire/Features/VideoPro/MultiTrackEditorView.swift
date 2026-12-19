@@ -34,6 +34,8 @@ struct MultiTrackEditorView: View {
     @State private var showBulkRelink = false
     @State private var showChannelExport = false
     @State private var showProjectBackups = false
+    /// 代理缓存清理策略 Sheet（v0.9.43 V-15）。
+    @State private var showProxyCleanup = false
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
@@ -138,6 +140,9 @@ struct MultiTrackEditorView: View {
             if let url = store.projectFileURL {
                 VideoProjectBackupsSheet(targetPath: url.path)
             }
+        }
+        .sheet(isPresented: $showProxyCleanup) {
+            ProxyCleanupSheet()
         }
         .sheet(item: $renamingMarker) { marker in
             VStack(alignment: .leading, spacing: 12) {
@@ -576,6 +581,11 @@ struct MultiTrackEditorView: View {
                     .accessibilityIdentifier("video.relink.open")
                     .help(String(localized: "Scan a folder for moved media files"))
                 }
+                Button(String(localized: "Proxy Storage")) { showProxyCleanup = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .accessibilityIdentifier("video.proxy.cleanup.open")
+                    .help(String(localized: "Review cached proxy files and disk budget"))
                 ScrollView([.horizontal]) {
                     HStack(spacing: 6) {
                         ForEach(filteredSources) { source in
@@ -634,6 +644,10 @@ struct MultiTrackEditorView: View {
                                 Divider()
                                 Button(String(localized: "Clear All Proxies"), role: .destructive) {
                                     ProxyMediaStore.shared.clearAll()
+                                }
+                                Divider()
+                                Button(String(localized: "Proxy Storage")) {
+                                    showProxyCleanup = true
                                 }
                             }
                             .padding(.horizontal, 8)

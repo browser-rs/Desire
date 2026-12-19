@@ -1308,6 +1308,43 @@ nonisolated enum OfficeCleanupCore {
 - 源码复核基准：`main` `2bb2df29`（v0.9.41 已发版 tag `v0.9.41` → `b53e610b` / 构建 682；harness 9068/0、本地化 9739 键、What's New 47 个版本记录最新 0.9.41）。进入实现前按类型/API/字符串再次 grep 复核。
 - 只改规划/索引文档；未改产品代码、未构建、未跑测试、未推送、未发版；`git diff --check` 通过（提交前复核）；本次不改历史规划稿/分析报告原文，新增本稿并在索引/候补池标注规划状态。
 
-## 14. 实施记录占位（待用户确认后逐步回填）
+## 14. 实施记录（2026-12-19，已按默认开工，待用户说「发」）
 
-> 本节与后续 `§14.x` 仅在用户确认开工/实施时按实际提交与测试数字回填；未实施前保持“未实施、未推送、未发版”。
+> **状态**：八主题八项已在 `feat/v0.9.42`（基线 `main` `2bb2df29` / v0.9.41 tag `b53e610b` 构建 682，规划提交 `69fab97a`）完成实施、定向 E2E、相关回归、harness 与 Debug 构建（0 警告），每项独立提交；**未推送、未跑 Release 闸门、未发版**，等用户明确说「发」后按 `docs/VERSION-PLANNING.md` 发版流程走闸门与本地双架构 Apple Development 签名上传。
+>
+> **提交**：P-14 `36bee769`、B-13 `e7ac641e`、A-13 `250de9ff`、F-13 `8b0a19a9`、W-14 `34961aa3`、V-14 `8e208108`、I-13 `2ec6e527`、O-15 `f7f8e5e2`；收口文档（CHANGELOG/What's New/本稿 §14/ROADMAP/BACKLOG/README/AGENT-HISTORY）单独提交。共享文件（`AutomationServer.swift`、`Localizable.xcstrings`、`tests/main.swift`、`tests/run.sh`、`tests/targeted.json`、`docs/BRIDGE.md`、`docs/ARCHITECTURE-DECISIONS.md`）按项拆 blob/hunk 提交；每项提交含自身 Core/Service/UI/桥/本地化键/定向 E2E/模块文档。
+
+### 14.1 交付矩阵（实际结果）
+
+| 条目 | 提交 | 实际交付 | 定向 E2E 实测 | 相关回归实测 |
+|---|---|---|---|---|
+| P-14 | `36bee769` | `PromotionPublicationAuditCore/Service/Sheet` + Bridge；白名单 Entry 无 title/body/cookie/header/key、origin/verifiedURL 脱敏；`/promotion/publications/audit/preview|export|verify`；`PublicationAudit-<UTC>/{audit.json,audit.md,manifest.json}`；`promotionpublicationaudit` 快照 | `promotion-publication-audit` **25/25** | `promotion-publication` 40/40、`promotion-report-pack-verify` 全过 |
+| B-13 | `e7ac641e` | `FilterListHistoryCore/Service/Sheet` + `FilterListStore` 捕获/回滚事务（probe compile、before-rollback、generation 取消）；`/filters/history|history/diff|history/restore|history/clear`；`filterlisthistory` 快照 | `filter-list-history` **20/20** | `filter-list-manifest` 24/24、`filter-lists-custom` 全过 |
+| A-13 | `250de9ff` | `ModelProfileHealthCore/Store/Service/Sheet` + `AIConnectivity.probeChatOutcome`；非密钥指纹、并发 3/超时 1–30s（默认 8）、最多 32、无 key 不发请求；`/ai/profiles/health|health/check`；`model-health.json` 持久化；`modelprofilehealth` 快照 | `model-profile-health` **21/21** | `model-profile-portable` 全过 |
+| F-13 | `8b0a19a9` | `DPPSelectorHealthDiffCore` + `DPPAdapterCheckupCore/Service/Sheet` + Bridge；按 path 回归 diff/指纹变化；`DPPAdapterCheckup-*/{adapter.json,checkup.json,checkup.md,manifest.json}` 导出与只读 verify；`dppadaptercheckup` 快照 | `dpp-adapter-checkup` **27/27** | `dpp-selector-health` 22/22、`dpp-adapter-history-diff` 25/25 全过 |
+| W-14 | `34961aa3` | `ResidentQueueSourceControlCore`、`ResidentQueueStore` 来源暂停/按来源取消/64 上限/持久化；`BackgroundAgentRunner` waiter 门控；`/resident/queue/source/pause|cancel`；Jobs UI 来源控制；`residentqueuesource` 快照 | `resident-queue-source` **16/16** | `resident-queue` 全过、`resident-queue-pause` 全过、`resident-queue-dedupe` 15/15 全过 |
+| V-14 | `8e208108` | `VideoMixTransferCore/Service/Sheet` + Bridge；`desire-video-mix/1` 便携包（≤1MB、无媒体路径/UUID）、预检映射与冲突策略/10min plan/一步 undo；`/video/project/mix/export|import/preview|import/apply`；`videomixpack` 快照 | `video-mix-pack` **30/30** | `video-mix-snapshots` 全过、`video-project-pack` 全过 |
+| I-13 | `2ec6e527` | `ImageProjectCompactCore/Service/Sheet` + Bridge；只读预览孤儿/字节、仅复制 manifest+expected 层/蒙版、exact 校验/原子安装/overwrite 备份恢复；`/image/project/compact/preview|apply`；`imageprojectcompact` 快照 | `image-project-compact` **24/24** | `image-project-save` 全过、`image-project-history` 全过 |
+| O-15 | `f7f8e5e2` | `OfficeCleanupCore/Service/Sheet` + Bridge + 三个查看器入口；DOCX 批注/简单修订 accept|reject/宏、PPTX 旧式批注/宏（现代 threaded 拒绝 removeComments）、XLSX 仅宏；重打包+`unzip -t`+回读/未改部件哈希/语义校验；`officecleanup` 快照 | `office-cleanup-copy` **33/33** | `office-metadata-sanitize` 22/22、`docx-revisions` 全过、`pptx-comments` 全过 |
+
+### 14.2 实现决定与偏差记录
+
+- **P-14**：Markdown 表格转义改为统一在行级只执行一次（避免用户名/origin 的双重 `\|` 转义）；审计包与预览只读，不改 attempts/journal、不触发布动作。E2E 通过向封闭实例播种 journal 后 hermetic 重启验证已持久化 attempts 的导出/校验路径（不绕过产品 journal 读取）。
+- **B-13**：每列表最多 3 个有效版本（8MB/版本、64MB 总量），损坏/缺文件只标 invalid 不删除；更新前捕获旧 raw，回滚先 probe compile 再保存 `before-rollback` 后以 canonical id 编译安装，失败保持旧列表；E2E 以 loopback 可切换订阅源验证 3 代裁剪/diff/restore/clear。
+- **A-13**：指纹只含非密钥配置与 header 名哈希；空 `profileIDs` 返回 `profiles-empty`（与未配置一致），未知 ID `profile-not-found`，非数字 timeout `invalid-input`；显式 check 只写 `model-health.json`，不改 profiles/active/fallback/bypass/Keychain；无 key/坏配置不发请求。
+- **F-13**：审核包 `files` 回执含 4 项（adapter/checkup/markdown 的摘要 + manifest.json 摘要），manifest 内仍固定 3 文件；导出未知适配器/未知快照返回 `adapter-not-found`/`snapshot-not-found`；只读 verify 对缺失目录返回 `ok:false` + `missing-file` issue（不写盘）；forbidden key 扫描覆盖注入的页面文本键。
+- **W-14**：`ResidentQueueSourceControlCore.normalized` 统一规范并拒绝控制字符/超长来源键；来源暂停集合经 `AppPrefs.defaults` 持久化（≤64），暂停来源新入队 `source-paused` 零写、已排队 waiter 保持不阻塞其它来源；按来源取消复用 running/活跃 claim 判定，stale/损坏 claim 可清。E2E 通过全局暂停固定队列避免 runner 自动消费待测行，并跨 hermetic 重启验证暂停集合持久化。
+- **V-14**：包 `exportedAt` 归一化到整秒，匹配 ISO-8601 编解码回读校验（修复导出回读误判）；导入计划绑定目标工程轨道签名，目标轨道变动后 `plan-stale`；冲突 replace 需 `confirmReplace` 且保留现有 snapshot ID；不修改当前混音。
+- **I-13**：文件枚举对 `/var` 临时目录的 `/private/var` 前缀做归一化，避免把正常临时包误判越界；孤儿统计包含隐藏/临时文件但只复制 expected 集合；输出父目录必须存在且拒绝隐藏/历史/符号链接/源内路径；覆盖先隐藏备份+验证失败恢复。
+- **O-15**：临时目录枚举同样做 `/private` 前缀归一化；不复制/保留任何未改部件以外的变更，重打包后二次解包逐文件哈希+语义回读；现代 threaded 批注请求 removeComments 拒绝 `unsupported-modern-comments`（仅宏仍可清），复杂修订保留计数并 warning `complex-revisions-kept`，签名存在 warning `signature-invalidated`。
+- **本地化**：为避免静态字符串符号冲突，去掉/合并仅差省略号的键（如 `Clean Copy`/`Clean Copy…`），统一使用非省略号标题键并让动作按钮复用；新增 127 条功能键 + 8 条 What's New 三语键。
+- **开放问题**：按 §0.3/§12.1 默认处理；未新增同步域/Rust 工具/第二套队列或包格式；未触碰 `/Applications/Desire.app`、App Sandbox 或真实账号/发布。
+
+### 14.3 验证与收尾
+
+- 定向 E2E：八项新套件全部通过（P-14 **25/25**、B-13 **20/20**、A-13 **21/21**、F-13 **27/27**、W-14 **16/16**、V-14 **30/30**、I-13 **24/24**、O-15 **33/33**）。
+- 相关回归实跑全过：`promotion-publication`、`promotion-report-pack-verify`、`filter-list-manifest`、`filter-lists-custom`、`model-profile-portable`、`dpp-selector-health`、`dpp-adapter-history-diff`、`resident-queue`、`resident-queue-pause`、`resident-queue-dedupe`、`video-mix-snapshots`、`video-project-pack`、`image-project-save`、`image-project-history`、`office-metadata-sanitize`、`docx-revisions`、`pptx-comments`（均以独立封闭实例 `--no-activate` 运行；未重跑无关全量/190/agent-eval/perf）。
+- `tests/run.sh`：**9197 项，失败 0 项**（新增 8 Core 测试块与全部 Core 源文件；本地化覆盖 9865 键三语齐全、无死键；本地化格式串 1196 键 0 问题；约定巡检 1825 文件零违规；定向登记表 348 改动面全有效；What's New 48 个版本记录最新 0.9.42；路由/工具/截图等静态门全过）。
+- Debug 构建：`xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug build CODE_SIGNING_ALLOWED=NO` 成功、**0 警告**（`/tmp/desire-v0942-build7.log`；未跑 Release 构建，闸门留待用户说「发」）。
+- 清理/边界：所有 E2E 使用封闭实例/临时目录/loopback 假端点并在脚本内清理；未触碰用户正式版、真实偏好与 `/Applications/Desire.app`；分支 `feat/v0.9.42` 未推送、未合并、未发版。
+- 收口文档：`CHANGELOG` `[Unreleased]` 8 条、`WhatsNewCatalog` 0.9.42 四条三语、本稿 §14、`docs/ROADMAP.md`/`docs/README.md`/`docs/ROADMAP-BACKLOG.md`/`docs/AGENT-HISTORY.md`、`docs/BRIDGE.md`/`docs/ARCHITECTURE-DECISIONS.md` 与模块专章（MODULE-VIDEOPRO/MODULE-IMAGEPRO/OFFICE-SUPPORT/OPERATIONS-PUBLICATION-PIPELINE）均已回填。

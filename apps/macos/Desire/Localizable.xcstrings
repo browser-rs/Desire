@@ -206330,6 +206330,142 @@
           }
         }
       }
+    },
+    "Export verifiable publication audits and adapter checkups": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出可核验的发布审计包与适配器审核包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導出可核驗的發佈審計包與適配器審核包"
+          }
+        }
+      }
+    },
+    "Operations can export a sanitized publication audit pack with no titles, bodies, cookies or keys, and independently verify it. DPP adapters can export a self-contained checkup pack with validation, selector health and regression diffs, also read-only verifiable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运营可导出不含标题、正文、Cookie 或密钥的脱敏发布审计包并独立核验。DPP 适配器可导出包含校验、选择器健康与回归差异的自包含审核包，同样支持只读核验。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運營可導出不含標題、正文、Cookie 或密鑰的脫敏發佈審計包並獨立核驗。DPP 適配器可導出包含校驗、選擇器健康與回歸差異的自包含審核包，同樣支持只讀核驗。"
+          }
+        }
+      }
+    },
+    "Roll back filter lists and check model services": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回滚过滤列表并检查模型服务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回滾過濾列表並檢查模型服務"
+          }
+        }
+      }
+    },
+    "Filter lists keep up to three previous raw rule versions, show rule diffs and restore an earlier version only after a probe compile and confirmation, keeping a before-rollback snapshot. Model service health checks run only on demand, classify connectivity and stale configuration without saving keys or response bodies, and never switch services.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过滤列表保留最多 3 个旧版原始规则，可查看规则差异，并在临时编译探测与确认后才恢复旧版，同时保留回滚前快照。模型服务健康检查仅在手动触发时运行，分类连通性与过期配置，不保存密钥或响应正文，也绝不切换服务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過濾列表保留最多 3 個舊版原始規則，可查看規則差異，並在臨時編譯探測與確認後才恢復舊版，同時保留回滾前快照。模型服務健康檢查僅在手動觸發時運行，分類連通性與過期配置，不保存密鑰或響應正文，也絕不切換服務。"
+          }
+        }
+      }
+    },
+    "Move mix snapshots and compact image projects": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "迁移混音方案并整理图像工程副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遷移混音方案並整理圖像工程副本"
+          }
+        }
+      }
+    },
+    "VideoPro mix snapshots can travel between projects as a compact pack with name-based track mapping and rename, skip or replace conflict handling in one undo. ImagePro can scan a .desimage for unreferenced files and save a verified compact copy that keeps only the manifest and referenced layers and masks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 混音方案可作为紧凑包跨工程迁移，按名称映射轨道，并以重命名、跳过或替换处理冲突且只需一步撤销。ImagePro 可扫描 .desimage 中未被引用的文件，并另存仅保留 manifest 及被引用图层与蒙版的已校验整理副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 混音方案可作為緊湊包跨工程遷移，按名稱映射軌道，並以重命名、跳過或替換處理衝突且只需一步撤銷。ImagePro 可掃描 .desimage 中未被引用的文件，並另存僅保留 manifest 及被引用圖層與蒙版的已校驗整理副本。"
+          }
+        }
+      }
+    },
+    "Pause queue sources and clean Office copies": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停队列来源并清理办公文档副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停隊列來源並清理辦公文檔副本"
+          }
+        }
+      }
+    },
+    "The waiting queue can pause a source so new enqueues are rejected and that source waits without blocking others, while running jobs continue; pending entries can be cancelled per source with running and claimed work protected. Office documents can be cleaned into new copies that remove comments, simple tracked changes and macros, clearly reporting complex revisions kept and modern threaded comments left unsupported.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待跑队列可暂停单个来源，拒绝其新入队并仅挂起该来源而不阻塞其他来源，运行中的任务继续执行；可按来源取消待运行项，同时保护运行中和已认领的工作。办公文档可清理为新副本，移除批注、简单修订与宏，并明确报告保留的复杂修订与暂不支持的现代线程评论。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待跑隊列可暫停單個來源，拒絕其新入隊並僅掛起該來源而不阻塞其他來源，運行中的任務繼續執行；可按來源取消待運行項，同時保護運行中和已認領的工作。辦公文檔可清理為新副本，移除批注、簡單修訂與宏，並明確報告保留的複雜修訂與暫不支持的現代線程評論。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

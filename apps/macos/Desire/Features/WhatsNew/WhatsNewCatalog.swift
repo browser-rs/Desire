@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.42", highlights: [
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Export verifiable publication audits and adapter checkups"),
+                  detail: String(localized: "Operations can export a sanitized publication audit pack with no titles, bodies, cookies or keys, and independently verify it. DPP adapters can export a self-contained checkup pack with validation, selector health and regression diffs, also read-only verifiable.")),
+            .init(icon: "arrow.uturn.backward.circle",
+                  title: String(localized: "Roll back filter lists and check model services"),
+                  detail: String(localized: "Filter lists keep up to three previous raw rule versions, show rule diffs and restore an earlier version only after a probe compile and confirmation, keeping a before-rollback snapshot. Model service health checks run only on demand, classify connectivity and stale configuration without saving keys or response bodies, and never switch services.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Move mix snapshots and compact image projects"),
+                  detail: String(localized: "VideoPro mix snapshots can travel between projects as a compact pack with name-based track mapping and rename, skip or replace conflict handling in one undo. ImagePro can scan a .desimage for unreferenced files and save a verified compact copy that keeps only the manifest and referenced layers and masks.")),
+            .init(icon: "wand.and.stars",
+                  title: String(localized: "Pause queue sources and clean Office copies"),
+                  detail: String(localized: "The waiting queue can pause a source so new enqueues are rejected and that source waits without blocking others, while running jobs continue; pending entries can be cancelled per source with running and claimed work protected. Office documents can be cleaned into new copies that remove comments, simple tracked changes and macros, clearly reporting complex revisions kept and modern threaded comments left unsupported.")),
+        ]),
         .init(version: "0.9.41", highlights: [
             .init(icon: "timer",
                   title: String(localized: "Protect publishing with a local cadence guard"),

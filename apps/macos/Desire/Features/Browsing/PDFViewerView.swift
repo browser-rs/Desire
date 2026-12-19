@@ -44,6 +44,8 @@ struct PDFViewerView: View {
     /// PDF 对比审阅（v0.9.25 ⑦-1）：选另一份 PDF 作为 B。
     @State private var compareRequest: PDFCompareRequest?
     @State private var showPreflight = false
+    /// 清理副本 Sheet（v0.9.43 O-16）。
+    @State private var showCleanup = false
 
     struct PDFCompareRequest: Identifiable {
         let id = UUID()
@@ -104,6 +106,11 @@ struct PDFViewerView: View {
         }
         .sheet(isPresented: $showPreflight) {
             PDFPreflightSheet(path: fileURL.path)
+        }
+        .sheet(isPresented: $showCleanup) {
+            if let model, let source = model.fileURL {
+                PDFCleanupSheet(path: source.path)
+            }
         }
         .sheet(item: $redactionReport) { context in
             PDFRedactionReportSheet(context: context, onReveal: {
@@ -857,6 +864,14 @@ struct PDFViewerView: View {
         .accessibilityIdentifier("pdf-export-searchable")
         Button(String(localized: "Compress…")) { securitySheet = .compress }
             .accessibilityIdentifier("pdf-export-compress")
+        Button(String(localized: "Export Clean Copy…")) {
+            guard model.fileURL != nil else {
+                model.statusNote = String(localized: "This PDF has no file on disk")
+                return
+            }
+            showCleanup = true
+        }
+        .accessibilityIdentifier("pdf-export-clean")
         Divider()
         Button(String(localized: "Compare with PDF…")) { pickComparePDF() }
             .accessibilityIdentifier("pdf-export-compare")

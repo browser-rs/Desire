@@ -79,6 +79,11 @@ def main():
         ok('queue row exposes sourceKey/dedupeKey metadata',
            item1.get('sourceKey') == f'scheduled:weekly-{tag}'
            and item1.get('dedupeKey') == f'rq-dup-{tag}', item1)
+        ok('queue response exposes global capacity and ordered row state',
+           q1.get('cap') == 50 and q1.get('paused') is False
+           and item1.get('position') == 1 and item1.get('state') == 'queued'
+           and item1.get('stale') is False and item1.get('cancellable') is True,
+           (q1.get('cap'), q1.get('paused'), item1))
 
         across = call('POST', '/resident/queue/simulate', {'entries': [
             {'title': f'Dedupe C {tag}', 'prompt': secret,

@@ -17,7 +17,7 @@ final class AgentScheduler: ObservableObject {
     static let shared = AgentScheduler()
 
     struct ScheduledTask: Identifiable, Codable {
-        enum Recurrence: Codable, Equatable {
+        nonisolated enum Recurrence: Codable, Equatable {
             case everyMinutes(Int)
             case daily(hour: Int, minute: Int)
             /// 每周（0.7.15 运营复盘）：weekday 用 Calendar 口径 1=周日…7=周六。
@@ -244,6 +244,7 @@ final class AgentScheduler: ObservableObject {
     private static let storageKey = "agent-scheduled-tasks"
     private static let log = Log.agent
     private var clock: Timer?
+    private var configCaptureSuppressed = false
 
     private init() {
         tasks = DiskStore.load([ScheduledTask].self, key: Self.storageKey) ?? []
@@ -293,13 +294,50 @@ final class AgentScheduler: ObservableObject {
     }
 
     /// 备份用（v0.8.96 件 6）：整表替换（运行记录不动）。
+    /// v0.9.43 W-15：批处理期间抑制逐条配置捕获，只捕获最终态一次。
     func restoreTasks(_ new: [ScheduledTask]) {
         tasks = new
+        let outer = configCaptureSuppressed
+        configCaptureSuppressed = true
         save()
+        configCaptureSuppressed = outer
+        if !outer { TaskConfigHistoryStore.shared.capture(tasks: tasks) }
+    }
+
+    /// v0.9.43 W-15：恢复单任务配置（保留 id/createdAt/运行态与当前 webhook 密钥），
+    /// 写盘但不重复自动捕获（由 Service 记录 before-restore / restore 版本）。
+    @discardableResult
+    func applyConfigSnapshot(_ snapshot: TaskConfigHistoryCore.Snapshot,
+                             now: Date = Date()) -> Bool {
+        guard let index = tasks.firstIndex(where: { $0.id == snapshot.taskID }) else {
+            return false
+        }
+        let before = tasks
+        tasks[index] = TaskConfigHistoryCore.apply(snapshot, to: tasks[index], now: now)
+        guard (try? JSONEncoder().encode(tasks)) != nil else {
+            tasks = before
+            return false
+        }
+        let outer = configCaptureSuppressed
+        configCaptureSuppressed = true
+        save()
+        configCaptureSuppressed = outer
+        return true
+    }
+
+    /// v0.9.43 W-15：恢复失败回滚任务数组（内存 + 写盘，不捕获历史）。
+    func restoreTasksForConfigHistoryRollback(_ previous: [ScheduledTask]) {
+        tasks = previous
+        let outer = configCaptureSuppressed
+        configCaptureSuppressed = true
+        save()
+        configCaptureSuppressed = outer
     }
 
     private func save() {
         DiskStore.save(tasks, key: Self.storageKey)
+        guard !configCaptureSuppressed else { return }
+        TaskConfigHistoryStore.shared.capture(tasks: tasks)
     }
 
     private func startClock() {
@@ -395,6 +433,14 @@ final class AgentScheduler: ObservableObject {
               let rows = obj["tasks"] as? [[String: Any]] else { return (0, []) }
         var added = 0
         var skipped: [String] = []
+        let outerSuppressed = configCaptureSuppressed
+        configCaptureSuppressed = true
+        defer {
+            configCaptureSuppressed = outerSuppressed
+            if !outerSuppressed, added > 0 {
+                TaskConfigHistoryStore.shared.capture(tasks: tasks)
+            }
+        }
         for row in rows {
             guard let name = row["name"] as? String,
                   let prompt = row["prompt"] as? String else { continue }

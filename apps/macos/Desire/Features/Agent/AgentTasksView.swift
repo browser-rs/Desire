@@ -988,6 +988,7 @@ private struct AgentTaskCard: View {
     /// 费用估算用（v0.9.1 件 2）；nil = 只显示 token。
     var preference: AgentPreferenceStore? = nil
     @State private var showRuns = false
+    @State private var showConfigHistory = false
 
     /// 最近一次失败（v0.8.82 批 4）：类别 + 指引，替代只有一行 lastResult。
     private var lastFailure: (category: TaskFailureClassify.Category, message: String)? {
@@ -1031,6 +1032,21 @@ private struct AgentTaskCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Run history"))
                 .help(String(localized: "Run history"))
+                Menu {
+                    Button(String(localized: "Config History…")) {
+                        showConfigHistory = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityIdentifier("task.config.history.open")
+                .help(String(localized: "Task options"))
                 if let upstream = store.chainPredecessor(of: task.name) {
                     Button {
                         _ = store.continueChain(from: task.name)
@@ -1305,6 +1321,9 @@ private struct AgentTaskCard: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
         )
+        .sheet(isPresented: $showConfigHistory) {
+            TaskConfigHistorySheet(taskID: task.id)
+        }
     }
 
     /// 用量账本（v0.9.1 件 2）：今日 / 近 30 天 token 与估算费用。

@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 
 extension AutomationServer {
     // MARK: - Input mapping
@@ -112,6 +114,7 @@ extension AutomationServer {
             "ok": true,
             "request": apiDebugRequestPayload(store.request),
             "isSending": store.isSending,
+            "formattedResponseReady": store.formattedResponseBody != nil,
             "isStreaming": store.isStreaming,
             "streamConnected": store.streamConnected,
             "error": store.errorMessage ?? NSNull(),
@@ -151,6 +154,21 @@ extension AutomationServer {
             out["response"] = NSNull()
         }
         return out
+    }
+
+    static func apiDebugSnapshot() async throws -> [String: Any] {
+        let size = NSSize(width: 1440, height: 900)
+        let host = NSHostingView(rootView: APIDebugView().appAccent(AppAccent.current)
+            .frame(width: size.width, height: size.height))
+        host.frame = NSRect(origin: .zero, size: size)
+        host.appearance = NSApp.effectiveAppearance
+        for _ in 0..<6 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(70)) }
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return ["error": "Error: bitmap-unavailable"] }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return ["error": "Error: png-unavailable"] }
+        let path = AutomationOutput.path("api-debug-workspace.png")
+        try png.write(to: URL(fileURLWithPath: path))
+        return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
     }
 
     // MARK: - Handlers

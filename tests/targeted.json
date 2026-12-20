@@ -4503,6 +4503,18 @@
           "timeout": 240
         }
       ]
+    },
+    "api-debug-reliability": {
+      "what": "API调试请求取消/替换所有权、后台JSON缓存、2MB响应预览UTF8边界、WebSocket真实握手与可调布局快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/api-debug-reliability-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

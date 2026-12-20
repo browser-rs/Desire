@@ -1,6 +1,13 @@
 import Foundation
 
 func testAPIDebugCore() {
+    let utf8Cut = APIDebugCore.responsePreview(Data([0x41, 0xE4, 0xB8]), truncated: true)
+    check("API 预览：截断UTF8不误判二进制", utf8Cut.text == "A" && !utf8Cut.isBinary)
+    check("API 预览：完整UTF8保留", APIDebugCore.responsePreview(Data("中文😀".utf8), truncated: false).text == "中文😀")
+    check("API 预览：未截断的坏UTF8仍为二进制", APIDebugCore.responsePreview(Data([0x41,0xE4]), truncated: false).isBinary)
+    check("API 预览：正文坏字节不被尾部修复吞掉", APIDebugCore.responsePreview(Data([0xFF,0xE4]), truncated: true).isBinary)
+    check("API 预览：过长UTF8前缀保持二进制", APIDebugCore.responsePreview(Data([0xE0,0x80]), truncated: true).isBinary)
+    check("API 预览：空响应可处理", APIDebugCore.responsePreview(Data(), truncated: true).text.isEmpty)
     let now = Date(timeIntervalSince1970: 1_700_000_000)
     let uuid = UUID(uuidString: "11111111-2222-4333-8444-555555555555")!
     let env = APIDebugEnvironment(name: "Test", variables: [

@@ -47,13 +47,17 @@ enum APIDebugNetworkService {
         defer { urlSession.finishTasksAndInvalidate() }
         let request = makeRequest(prepared)
         let start = Date()
-        let (data, response) = try await urlSession.data(for: request)
+        let (file, response) = try await urlSession.download(for: request)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw Failure.nonHTTP }
         let duration = max(0, Date().timeIntervalSince(start) * 1000)
-        let bytes = data.count
-        let prefix = data.prefix(APIDebugCore.maxResponseBytes)
-        let utf8 = String(data: Data(prefix), encoding: .utf8)
-        let bodyText = utf8 ?? Data(prefix).base64EncodedString()
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let bytes = Int(clamping: try handle.seekToEnd())
+        try handle.seek(toOffset: 0)
+        let prefix = try handle.read(upToCount: APIDebugCore.maxResponseBytes) ?? Data()
+        let preview = APIDebugCore.responsePreview(prefix, truncated: bytes > APIDebugCore.maxResponseBytes)
         var headers: [APIDebugKeyValue] = []
         for (key, value) in http.allHeaderFields {
             headers.append(APIDebugKeyValue(name: String(describing: key),
@@ -66,8 +70,8 @@ enum APIDebugNetworkService {
             statusCode: http.statusCode,
             statusText: HTTPURLResponse.localizedString(forStatusCode: http.statusCode),
             headers: headers,
-            bodyText: bodyText,
-            isBinary: utf8 == nil,
+            bodyText: preview.text,
+            isBinary: preview.isBinary,
             truncated: bytes > APIDebugCore.maxResponseBytes,
             sizeBytes: bytes,
             durationMs: duration,

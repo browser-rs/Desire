@@ -5,12 +5,11 @@ struct APIDebugWorkspaceView: View {
     @ObservedObject var store: APIDebugStore
 
     var body: some View {
-        VStack(spacing: 0) {
+        VSplitView {
             APIDebugRequestEditorView(store: store)
-                .frame(maxHeight: 318)
-            Divider()
+                .frame(minHeight: 160, idealHeight: 280, maxHeight: .infinity)
             APIDebugResponseView(store: store)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

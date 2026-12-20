@@ -134,32 +134,26 @@ struct APIDebugResponseView: View {
                     .padding(12)
                 }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: displayBody(response))
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if response.truncated {
-                            Text(String(localized: "Response truncated to 2 MB."))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.orange)
-                        }
-                        if response.isBinary {
-                            Text(String(localized: "Binary response shown as Base64."))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                        }
+                VStack(alignment: .leading, spacing: 6) {
+                    APIDebugBodyTextView(text: displayBody(response))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if response.truncated {
+                        Text(String(localized: "Response truncated to 2 MB."))
+                            .font(.system(size: 10)).foregroundStyle(.orange).padding(.horizontal, 12)
                     }
-                    .padding(12)
+                    if response.isBinary {
+                        Text(String(localized: "Binary response shown as Base64."))
+                            .font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 12)
+                    }
                 }
+
             }
         }
     }
 
     private func displayBody(_ response: APIDebugResponse) -> String {
         guard pretty, !response.isBinary, tab == .body else { return response.bodyText }
-        return APIDebugCore.prettyJSON(response.bodyText) ?? response.bodyText
+        return store.formattedResponseBody ?? response.bodyText
     }
 
     private func statusBadge(_ response: APIDebugResponse) -> some View {
@@ -367,5 +361,40 @@ struct APIDebugResponseView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(20)
+    }
+}
+
+
+/// Native text layout keeps large payloads out of SwiftUI's Text layout path.
+private struct APIDebugBodyTextView: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let view = NSTextView(frame: .zero)
+        view.isEditable = false
+        view.isSelectable = true
+        view.isRichText = false
+        view.usesFindBar = true
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true
+        view.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        view.textContainerInset = NSSize(width: 12, height: 12)
+        view.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        view.textColor = .labelColor
+        view.backgroundColor = .textBackgroundColor
+        view.setAccessibilityIdentifier("apiDebug.response.body")
+        scroll.documentView = view
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
+        view.string = text
+        view.scrollToBeginningOfDocument(nil)
     }
 }

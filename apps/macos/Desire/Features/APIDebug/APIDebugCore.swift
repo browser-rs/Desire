@@ -302,6 +302,29 @@ nonisolated enum APIDebugCore {
 
     // MARK: - JSON / SSE helpers
 
+    /// A preview boundary can cut a UTF-8 scalar. Only a valid incomplete
+    /// trailing scalar may be removed; invalid bytes in the body stay binary.
+    static func responsePreview(_ data: Data, truncated: Bool) -> (text: String, isBinary: Bool) {
+        if let text = String(data: data, encoding: .utf8) { return (text, false) }
+        if truncated, !data.isEmpty {
+            for count in 1...min(3, data.count) {
+                let suffix = Array(data.suffix(count))
+                guard let first = suffix.first else { continue }
+                let expected = first >= 0xC2 && first <= 0xDF ? 2
+                    : (first >= 0xE0 && first <= 0xEF ? 3 : (first >= 0xF0 && first <= 0xF4 ? 4 : 0))
+                if suffix.count > 1 {
+                    let second = suffix[1]
+                    if (first == 0xE0 && second < 0xA0) || (first == 0xED && second > 0x9F)
+                        || (first == 0xF0 && second < 0x90) || (first == 0xF4 && second > 0x8F) { continue }
+                }
+                guard expected > count, suffix.dropFirst().allSatisfy({ (0x80...0xBF).contains($0) }),
+                      let text = String(data: data.dropLast(count), encoding: .utf8) else { continue }
+                return (text, false)
+            }
+        }
+        return (data.base64EncodedString(), true)
+    }
+
     static func prettyJSON(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return nil }

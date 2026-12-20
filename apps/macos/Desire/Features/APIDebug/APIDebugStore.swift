@@ -18,8 +18,17 @@ final class APIDebugStore: ObservableObject {
     static let maxEnvironments = 30
     static let maxHistoryBodyBytes = 64 * 1024
 
-    @Published var request = APIDebugRequest()
-    @Published private(set) var response: APIDebugResponse?
+    @Published var request = APIDebugRequest() {
+        didSet {
+            // Stop the old protocol synchronously. A View.onChange callback can
+            // arrive after a new connection has already started and cancel it.
+            if oldValue.protocolKind != request.protocolKind { stopActive() }
+        }
+    }
+    @Published private(set) var response: APIDebugResponse? {
+        didSet { scheduleResponseFormatting() }
+    }
+    @Published private(set) var formattedResponseBody: String?
     @Published private(set) var streamItems: [APIDebugStreamItem] = []
     @Published private(set) var isStreaming = false
     @Published private(set) var streamConnected = false
@@ -35,11 +44,38 @@ final class APIDebugStore: ObservableObject {
     @Published private(set) var aiBusy = false
     @Published var aiError: String?
 
-    private var requestTask: Task<Void, Never>?
+    private var requestTask: Task<APIDebugResponse?, Never>?
+    private var httpGeneration = UUID()
     private var streamTask: Task<Void, Never>?
     private var wsClient: APIDebugWebSocketClient?
     private var streamGeneration = UUID()
     private var aiTask: Task<Void, Never>?
+    private var responseFormatTask: Task<Void, Never>?
+    private var responseFormatGeneration = UUID()
+
+    private func scheduleResponseFormatting() {
+        responseFormatTask?.cancel()
+        responseFormatTask = nil
+        formattedResponseBody = nil
+        responseFormatGeneration = UUID()
+        guard let response, !response.isBinary, !response.truncated else { return }
+        let generation = responseFormatGeneration
+        let text = response.bodyText
+        let worker = Task.detached(priority: .utility) {
+            guard !Task.isCancelled else { return String?.none }
+            return APIDebugCore.prettyJSON(text)
+        }
+        responseFormatTask = Task { @MainActor [weak self] in
+            let pretty = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled, let self, self.responseFormatGeneration == generation else { return }
+            self.formattedResponseBody = pretty
+            self.responseFormatTask = nil
+        }
+    }
 
     private init() {
         load()
@@ -235,72 +271,65 @@ final class APIDebugStore: ObservableObject {
     }
 
     func sendHTTP() {
-        guard let prepared = prepareActive() else { return }
-        stopActive()
-        errorMessage = nil
-        response = nil
-        streamItems = []
-        isSending = true
-        let startedRequest = request
-        requestTask = Task { @MainActor [weak self] in
-            do {
-                let received = try await APIDebugNetworkService.sendHTTP(prepared)
-                try Task.checkCancellation()
-                guard let self else { return }
-                self.response = received
-                self.isSending = false
-                self.requestTask = nil
-                self.recordHistory(request: startedRequest, statusCode: received.statusCode,
-                                   durationMs: received.durationMs, error: nil)
-            } catch is CancellationError {
-                self?.finishHTTPSend()
-            } catch {
-                if Task.isCancelled || (error as? URLError)?.code == .cancelled {
-                    self?.finishHTTPSend()
-                    return
-                }
-                guard let self else { return }
-                self.finishHTTPSend()
-                self.errorMessage = error.localizedDescription
-                self.recordHistory(request: startedRequest, statusCode: nil,
-                                   durationMs: nil, error: error.localizedDescription)
-            }
-        }
+        _ = beginHTTPSend()
     }
 
-    private func finishHTTPSend() {
-        isSending = false
-        requestTask = nil
-    }
-
-    /// Blocking HTTP send used by the automation bridge (the UI uses `sendHTTP`).
-    func performHTTPAwait() async -> APIDebugResponse? {
+    /// UI and bridge share the same owned, cancellable request task. Every
+    /// completion must still own the generation before touching workspace state.
+    private func beginHTTPSend() -> Task<APIDebugResponse?, Never>? {
         guard let prepared = prepareActive() else { return nil }
         stopActive()
         errorMessage = nil
         response = nil
         streamItems = []
         isSending = true
+        let generation = UUID()
+        httpGeneration = generation
         let startedRequest = request
-        do {
-            let received = try await APIDebugNetworkService.sendHTTP(prepared)
-            isSending = false
-            response = received
-            recordHistory(request: startedRequest, statusCode: received.statusCode,
-                          durationMs: received.durationMs, error: nil)
-            return received
-        } catch {
-            isSending = false
-            if (error as? URLError)?.code == .cancelled { return nil }
-            errorMessage = error.localizedDescription
-            recordHistory(request: startedRequest, statusCode: nil,
-                          durationMs: nil, error: error.localizedDescription)
-            return nil
+        let task = Task<APIDebugResponse?, Never> { @MainActor [weak self] in
+            do {
+                let received = try await APIDebugNetworkService.sendHTTP(prepared)
+                try Task.checkCancellation()
+                guard let self, self.httpGeneration == generation else { return nil }
+                self.response = received
+                self.finishHTTPSend(generation: generation)
+                self.recordHistory(request: startedRequest, statusCode: received.statusCode,
+                                   durationMs: received.durationMs, error: nil)
+                return received
+            } catch {
+                guard let self, self.httpGeneration == generation else { return nil }
+                self.finishHTTPSend(generation: generation)
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    return nil
+                }
+                self.errorMessage = error.localizedDescription
+                self.recordHistory(request: startedRequest, statusCode: nil,
+                                   durationMs: nil, error: error.localizedDescription)
+                return nil
+            }
+        }
+        requestTask = task
+        return task
+    }
+
+    private func finishHTTPSend(generation: UUID) {
+        guard httpGeneration == generation else { return }
+        isSending = false
+        requestTask = nil
+    }
+
+    /// Await the owned task instead of doing a second, uncancellable transport.
+    func performHTTPAwait() async -> APIDebugResponse? {
+        guard let task = beginHTTPSend() else { return nil }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
         }
     }
 
     func cancelHTTP() {
-        guard isSending else { return }
+        httpGeneration = UUID()
         requestTask?.cancel()
         requestTask = nil
         isSending = false
@@ -337,14 +366,14 @@ final class APIDebugStore: ObservableObject {
                 self.streamTask = nil
                 self.recordHistory(request: startedRequest, statusCode: self.response?.statusCode,
                                    durationMs: nil, error: nil)
-            } catch is CancellationError {
-                self?.finishHTTPSend()
             } catch {
-                if Task.isCancelled || (error as? URLError)?.code == .cancelled {
-                    self?.finishHTTPSend()
+                guard let self, self.streamGeneration == generation else { return }
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    self.isStreaming = false
+                    self.streamConnected = false
+                    self.streamTask = nil
                     return
                 }
-                guard let self, self.streamGeneration == generation else { return }
                 self.appendStream(.error, error.localizedDescription)
                 self.errorMessage = error.localizedDescription
                 self.isStreaming = false
@@ -412,9 +441,7 @@ final class APIDebugStore: ObservableObject {
 
     private func stopActive(appendClosed: Bool = false) {
         streamGeneration = UUID()
-        requestTask?.cancel()
-        requestTask = nil
-        isSending = false
+        cancelHTTP()
         if isStreaming, appendClosed {
             appendStream(.closed, String(localized: "Stopped"))
         }

@@ -38,9 +38,6 @@ struct APIDebugView: View {
         .sheet(isPresented: $showSaveSheet) {
             APIDebugSaveSheet(store: store)
         }
-        .onChange(of: store.request.protocolKind) { _, _ in
-            store.stopStream()
-        }
         .accessibilityIdentifier("apiDebug.root")
     }
 

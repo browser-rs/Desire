@@ -3,7 +3,7 @@ import Foundation
 /// WebSocket session owned by `APIDebugStore`. Receives run on a detached task
 /// (the same MainActor `receive()` caveat documented in `RemoteControlStore`).
 @MainActor
-final class APIDebugWebSocketClient {
+final class APIDebugWebSocketClient: NSObject, URLSessionWebSocketDelegate {
     enum Event: Sendable {
         case connected
         case sent(String)
@@ -22,6 +22,7 @@ final class APIDebugWebSocketClient {
     init(prepared: APIDebugPreparedRequest, onEvent: @escaping (Event) -> Void) {
         self.prepared = prepared
         self.onEvent = onEvent
+        super.init()
     }
 
     func connect() {
@@ -33,7 +34,7 @@ final class APIDebugWebSocketClient {
         config.httpCookieAcceptPolicy = .never
         config.timeoutIntervalForRequest = prepared.timeoutSeconds
         config.timeoutIntervalForResource = 0
-        let session = URLSession(configuration: config)
+        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         self.session = session
         var request = URLRequest(url: prepared.url)
         request.timeoutInterval = prepared.timeoutSeconds
@@ -42,9 +43,25 @@ final class APIDebugWebSocketClient {
         }
         let task = session.webSocketTask(with: request)
         self.task = task
+        task.maximumMessageSize = APIDebugCore.maxResponseBytes
         task.resume()
-        onEvent(.connected)
         startReceiveLoop(task)
+    }
+
+    nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
+                                didOpenWithProtocol protocol: String?) {
+        Task { @MainActor [weak self] in
+            guard let self, !self.closed, self.task === webSocketTask else { return }
+            self.onEvent(.connected)
+        }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
+                                didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        Task { @MainActor [weak self] in
+            guard let self, !self.closed, self.task === webSocketTask else { return }
+            self.markClosed()
+        }
     }
 
     func send(_ text: String) {

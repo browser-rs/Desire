@@ -1129,6 +1129,7 @@ final class AutomationServer {
         ep("POST", "/ads/block", "Hide elements on this host now and on future loads (+ optional request blocks)", params: ["selectors:[string]", "urlPattern?:string", "requests?:[string]", "index?:int"], example: #"-d '{"selectors":["[id=\"banner\"]"]}'"#)
         ep("GET", "/toolbox/catalog", "Programmatic Toolbox tools (name, summary, arguments)", example: "…/toolbox/catalog")
         ep("POST", "/toolbox/run", "Run a pure Toolbox utility (no file/network access)", params: ["tool:string", "args?:object"], example: #"-d '{"tool":"base64","args":{"text":"hi"}}'"#)
+        ep("GET", "/api-debug/snapshot", "Offscreen API debugger workspace snapshot at 1440x900 points", example: "…/api-debug/snapshot")
         ep("GET", "/api-debug/state", "API Debugger state: draft request, HTTP response, SSE/WS stream items, saved collections, history, environments (secrets omitted)", example: "…/api-debug/state")
         ep("POST", "/api-debug/request", "Set the API Debugger draft request (HTTP/SSE/WebSocket; headers/body/auth/timeout)", params: ["protocol?:http|sse|websocket", "method?:get|post|put|patch|delete|head|options", "url?:string", "headers?:[{name,value,enabled}]", "bodyMode?:none|json|text|form", "body?:string", "formFields?:[{name,value,enabled}]", "authType?:none|bearer|basic|apiKey", "authToken?:string", "authUsername?:string", "authPassword?:string", "apiKeyName?:string", "apiKeyValue?:string", "apiKeyLocation?:header|query", "timeoutSeconds?:number"], example: #"-d '{"protocol":"http","method":"post","url":"http://127.0.0.1:8799/state"}'"#)
         ep("POST", "/api-debug/send", "Send the HTTP draft request (resolves environment templates; records history; returns response status/headers/body/duration)", example: "-d '{}'")
@@ -8078,6 +8079,8 @@ case ("GET", "/state"):
                 }
                 let output = ToolboxRuntimeCore.run(tool: tool, args: toolArguments)
                 return try Self.json(["tool": tool, "ok": output.ok, "text": output.text])
+            case ("GET", "/api-debug/snapshot"):
+                return try await Self.json(Self.apiDebugSnapshot())
             case ("GET", "/api-debug/state"):
                 return try Self.json(Self.apiDebugState())
             case ("POST", "/api-debug/request"):

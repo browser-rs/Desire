@@ -3,6 +3,12 @@ import CoreServices
 import CoreSpotlight
 import os
 import SwiftUI
+
+extension Notification.Name {
+    /// 退出前让 SwiftUI 宿主主动把本地 sheet 的 isPresented 置 false，
+    /// 避免 AppKit 收窗后 SwiftUI 状态又把 sheet 重新挂回来。
+    static let desireDismissPanelsForTermination = Notification.Name("me.siwi.Desire.dismissPanelsForTermination")
+}
 import WebKit
 
 /// Cold-start instrumentation. `launchedAt` is captured at first type touch
@@ -628,6 +634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `endSheet` 不关窗口的话，SwiftUI 那边 `isPresented` 还是 true，会在这几百毫秒里把
     /// sheet **重新挂回来**，照样被拦（作业链 E2E 末尾实踩）。
     private static func dismissBlockingSheets() {
+        NotificationCenter.default.post(name: .desireDismissPanelsForTermination, object: nil)
         if NSApp.modalWindow != nil {
             NSApp.abortModal()
         }

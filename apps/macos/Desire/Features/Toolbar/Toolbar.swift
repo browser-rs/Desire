@@ -284,6 +284,22 @@ struct Toolbar: View {
         .onReceive(NotificationCenter.default.publisher(for: .openJobsPanel)) { _ in
             showJobs = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .desireDismissPanelsForTermination)) { _ in
+            showPasswords = false
+            showFontSheet = false
+            showWebApps = false
+            showJobs = false
+            showArtifacts = false
+            showDatasetCollect = false
+            runPlaybook = nil
+            showAgentActions = false
+            showTabResources = false
+            showWebAppInstall = false
+            showExtensionsPanel = false
+            showSecurityInfo = false
+            showOutboundInfo = false
+            showMoreMenu = false
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openArtifactsPanel)) { _ in
             showArtifacts = true
         }

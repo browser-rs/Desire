@@ -1,0 +1,34 @@
+{
+  "commit": "7216f6db8eb4367ad78398047e0b203d23d78af3",
+  "gates": {
+    "190": {
+      "detail": "",
+      "status": "skipped"
+    },
+    "agentEval": {
+      "detail": "",
+      "status": "skipped"
+    },
+    "harness": {
+      "detail": "",
+      "status": "skipped"
+    },
+    "perf": {
+      "detail": "",
+      "status": "skipped"
+    },
+    "releaseBuild": {
+      "detail": "增量 Release 构建通过（零警告）",
+      "status": "passed"
+    },
+    "smoke": {
+      "detail": "发版冒烟：48/48 通过",
+      "status": "passed"
+    }
+  },
+  "generatedAt": "2026-12-20T09:09:26+0800",
+  "logDir": "/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.45-20261220-084818",
+  "scope": "默认闸门 = releaseBuild + smoke（全自动）；harness 由 release.sh 跑；190/agentEval/perf 按需 --only 点名",
+  "signing": "Release: CODE_SIGNING_ALLOWED=NO（正式签名在云端）；Debug（按需闸门）: adhoc（calendars、apple-events、disable-library-validation）",
+  "version": "0.9.45"
+}

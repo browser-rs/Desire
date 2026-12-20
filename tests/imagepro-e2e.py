@@ -629,9 +629,18 @@ def section_tools():
     synth_key("return")
     time.sleep(0.4)
     st = state_of(crop_synth)
-    check(S, "合成事件：裁剪框拖拽 + ⏎ → ≈550×400",
-          near(st["width"], 550, 12) and near(st["height"], 400, 12),
-          f"{st['width']}x{st['height']}")
+    crop_ps = probe_state()
+    crop_out = WORK / "t_cropsynth_crop.png"
+    edit(crop_synth, action="export", path=str(crop_out), format="png")
+    time.sleep(0.2)
+    crop_info = probe("read", str(crop_out)) if crop_out.is_file() else {}
+    # v0.9.22 起裁剪工具默认是非破坏 cropRect：画布不动，导出按裁剪框出图。
+    check(S, "合成事件：裁剪框拖拽 + ⏎ → 非破坏 550×400",
+          st["width"] == 800 and st["height"] == 600
+          and near(crop_ps.get("cropRectW", 0), 550, 12)
+          and near(crop_ps.get("cropRectH", 0), 400, 12)
+          and crop_info.get("w") == 550 and crop_info.get("h") == 400,
+          f"canvas={st['width']}x{st['height']} crop={crop_ps.get('cropRectW')}x{crop_ps.get('cropRectH')} export={crop_info.get('w')}x{crop_info.get('h')}")
 
     synth_key("b")
     t1 = state_of(crop_synth)["tool"]

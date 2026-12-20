@@ -330,7 +330,8 @@ def main():
     job = wait_job(r.get("job", "")) if r.get("ok") else None
     check("batch trim 完成", job and job.get("state") == "done", job and job.get("state"))
     trimmed = os.path.join(batch_in, "Trimmed")
-    files = sorted(os.listdir(trimmed)) if os.path.isdir(trimmed) else []
+    files = sorted(f for f in (os.listdir(trimmed) if os.path.isdir(trimmed) else [])
+                   if not f.startswith("manifest.json"))
     check("trim 产物 2 个", len(files) == 2, files)
     check("trim 时长≈1.5", all(abs(ffprobe_duration(os.path.join(trimmed, f)) - 1.5) < 0.2
                              for f in files), files)
@@ -349,7 +350,8 @@ def main():
     r = call("/video/batch", {"folder": batch_in, "audioOnly": True})
     job = wait_job(r.get("job", "")) if r.get("ok") else None
     audio_dir = os.path.join(batch_in, "Audio")
-    files = sorted(os.listdir(audio_dir)) if os.path.isdir(audio_dir) else []
+    files = sorted(f for f in (os.listdir(audio_dir) if os.path.isdir(audio_dir) else [])
+                   if not f.startswith("manifest.json"))
     check("批量音频 2 个 m4a",
           job and job.get("state") == "done" and len(files) == 2
           and all(f.endswith(".m4a") for f in files), files)
@@ -1314,7 +1316,7 @@ def section_proxy():
     check("代理：移除回执", r.get("ok") is True, r)
     deadline = time.time() + 30
     preview = state().get("previewSources", [])
-    while time.time() < deadline and src in preview:
+    while time.time() < deadline and src not in preview:
         time.sleep(0.5)
         preview = state().get("previewSources", [])
     check("代理：删除后预览回退原片", src in preview, preview)

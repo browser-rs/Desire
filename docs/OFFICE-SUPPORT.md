@@ -3,6 +3,8 @@
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.45（O-18）**：PDF 工作台支持插入/追加另一份本地 PDF 的页面并撤销：`POST /pdf/pages/insert`（1-based `at` 槽位默认追加、`PageRangeParser` 选择源页、≤300 选中/≤2000 结果/≤100MB，加密/锁定/同源拒绝，源文件只读；`save:true` 保存并回读验证失败回滚，`save:false` 仅内存并走现有保存链路）；`GET /pdf/pages` 查看页数/索引/可撤销/未保存状态，`POST /pdf/pages/undo` 撤销最近页操作（含多页插入）；工作台页菜单与 `PDFPageInsertSheet` 提供入口，快照 `pdfpageinsert`。静态合并/批处理策略不变。
+>
 > **v0.9.38（O-11）**：源版本冲突保护覆盖全部原位写入口：`DocxRevisionPanel`（修订接受/拒绝与批注添加/回复/删除）、`PPTXCropSheet`（裁剪保存）、`PresentationViewerView`（删除批注）统一接入 `OfficeSourceSnapshot`，冲突时弹出 `OfficeSourceConflictSheet` 可重载/另存副本/取消，不写源文件也不覆盖有效 `.bak`；对应桥端点支持 `expectedSha256`，过期返回 `source-changed`。
 >
 > **v0.9.37（O-10）**：PDF 打开前只读兼容预检 `POST /documents/pdf/preflight`（不改文件、不返回页面文本/表单值/附件名）：用 PDFKit + 有界 CGPDF 目录扫描给出加密/锁定/签名域/表单字段计数/批注类型计数/附件数（不确定为 `attachmentCount: nil`）/文本层特征，以及 `editLevel`（`full-editor`/`limited-edit`/`read-only`/`unsupported`）和动作风险矩阵（create-forms/flatten-forms/ocr-searchable/redact/watermark/set-password 等与既有拒绝条件对齐；`fill-forms`/`annotate`/`page-organize` 在加密/签名时给出风险提示，锁定则阻断）；PDF 查看器工具条增加 Compatibility… 入口与 `PDFPreflightSheet`，`pdfpreflight` 快照；扫描上限 300 页/5000 批注/200 字段，超限标 `scan-limit-exceeded`。预检只读，不改变现有 PDF 编辑/安全导出路径。

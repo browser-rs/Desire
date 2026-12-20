@@ -1,6 +1,6 @@
 # v0.9.45 规划稿（2026-12-20）—— 清得准 · 留得住 · 带得走
 
-> **状态**：**规划中（待用户过目；未获回复时按 §0.3 默认执行）**。本轮只新增规划与索引文档；**未改产品代码、未构建、未跑测试、未推送、未发版**。
+> **状态**：**实施完成待发版（分支 `feat/v0.9.45`；2026-12-20）**。八项均按 §0.3 默认与 §13 批次落地；**harness 10164/0、本地化 10495 键、What's New 51 条最新 0.9.45、八项定向 E2E 344/344、相关回归 35 面通过、Debug clean build 0 警告**；未推送、未合 main、未发版；见 §16 实施记录。
 > **基线**：`main` / `cd615490`（v0.9.44 已发版：2026-12-20，tag `v0.9.44` → `29969aca` / 构建 **685**；闸门回执 `f35214a7`，harness **9762/0**，本地化 **10338** 键，What's New **50** 条最新 **0.9.44**，定向登记 **367** 面，八项新 E2E 302/302、相关回归 35 面，Debug clean build 0 警告，双架构 Release 各 0 警告；见 [ROADMAP-0.9.44-PLAN.md](ROADMAP-0.9.44-PLAN.md) §16/§17）。当前 `main` 无未发版先行提交。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) 候选池与 [IMPROVEMENT-ANALYSIS-2026-12-16.md](IMPROVEMENT-ANALYSIS-2026-12-16.md)、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md)、各主题分析报告、[OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)/[OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)。分析/候补文档只作取项辅助参考，不是事实结论或范围约束；2026-12-20 对 `main` `cd615490` 重新逐主题 grep/读码审计，选出并新登记候选 ID：B-16、A-16、F-16、W-17、V-17、I-16、O-18、P-17；未取的合理候选留在 §14.3 与候补池后续迭代逐步完善。
 > **版本号规则**：0.9 段内按 patch 0.9.45 排；每个已验证条目独立 commit；不推送/不合 main/不发版直到用户明确说「发」。
@@ -880,3 +880,39 @@ PDF toolbar Undo remains enabled; toast: Inserted 4 pages.
 - 已按 `docs/VERSION-PLANNING.md` §3 核对：规划稿含状态头/基线/参考分析/版本号规则/主题分布/核实先于规划/不做；八主题各 ≥1 新项（① B-16、② A-16、③ F-16、④ W-17、⑤ V-17、⑥ I-16、⑦ O-18、⑧ P-17 P0 旗舰）；主题地图/范围守卫/已拍板默认 D1–D10/开放问题/可选轨道 0/跨条目契约/UI 线框/状态机与真值表/错误码/性能安全预算/五维能力证据/统一验证矩阵/第 0 天 Go-No/批次依赖/风险表/候补池/DoD 齐全。
 - 2026-12-20 重新读码复核基线：`main` `cd615490`（v0.9.44 已发版，tag `v0.9.44` → `29969aca` / 构建 685；闸门回执 `f35214a7`；v0.9.44 八项、harness 9762/0、本地化 10338 键、What's New 50 条最新 0.9.44、Debug clean build 0 警告、双架构 Release 各 0 警告；`main` 无未发版先行提交）。新候选 ID B-16/A-16/F-16/W-17/V-17/I-16/O-18/P-17 已核对未在旧稿/候补池占用；旧候补/暂缓门槛保留在 §14.3 与 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)。
 - 本稿只新增规划与索引文档（未改产品代码、未构建、未跑测试、未推送、未发版）；后续进入实施前按本稿 §12.3 第 0 天 Go/No-Go 再做最小验证。
+
+---
+
+## 16. 实施记录（2026-12-20）
+
+> 分支 `feat/v0.9.45`（基线 `main` `cd615490`；规划提交 `2482eea9`）。八项各自独立提交 + 共享接线/修复/测试提交；**未推送、未合 main、未发版**，等用户明确说「发」后按 [VERSION-PLANNING.md](VERSION-PLANNING.md) §5 调度。
+
+### 16.1 独立提交与验证结果
+
+| 条目 | 提交 | 核心落地 | 定向 E2E | 回归 |
+|---|---|---|---|---|
+| P-17（⑧ P0 旗舰） | `a8a32f07` | `PromotionBusinessPackCore/Service/Sheet/FixtureView` + `PromotionStore.businessPackSnapshot/applyBusinessImport` + `PromotionView` 入口 + `AutomationServer+PromotionBusinessPack`（`/promotion/business/export|import/preview|import/apply`）；schema `promotion-business-pack/1`，九类台账/16MB/20k/禁键/原子写不覆盖；只读预览+10min planHash，add-only 合并、unbound 账号、零设备本地/密钥/墓碑；快照 `promotionbusinesspack` | `promotion-business-pack` **64/64** | `promotion-accounts`、`promotion-sessions`、`promotion-metrics-provenance`、`promotion-publication` 40/40、`promotion-post-revisions` 37/37 全过 |
+| B-16（①） | `ae1ee013` | `BrowsingDataClearCore/Service/FixtureView` + `PrivacySettingsSection` Scope Picker + `AutomationServer+BrowsingDataClear`；`scope` default/profile/container/webapp，缺失/已删 `scope-unavailable` 不回落，历史仅 default/profile，15s removeData 超时诚实回报，`clear-busy`；快照 `browsingdataclear` | `browsing-data-clear-scope` **58/58** | `sitedata-scope` 9/9、`privacy-scope` 18/18、`clear-on-quit` 12/12 全过 |
+| A-16（②） | `36d8c584` + 修复 `b59a9c33` | `MemoryImportPlanCore/Service/Sheet/FixtureView` + `AgentMemoryStore.applyImport/undoImport` 原子批量/撤销 + `AgentMemoryView` 预览入口 + `AutomationServer+MemoryImport`（`/memory/import/preview|apply|undo`）；分类/200 容量门禁/planHash 10min/confirm/子集/tombstone undo；修复 `/memory/facts/add` 误用模型档案 ID、Markdown 导出缩进“相关”子项误判事实、JSONEncoder 非确定性导致提交校验失败 | `memory-import-preview` **55/55** | `memory-scope` 9/9、`memory-profile` 20/20、`memory-provenance` 14/14、`image-memory-budget` 17/17 全过 |
+| F-16（③） | `da10dbdd` | `DPPStudioDraftCore/Store/Service/ReviewSheet/FixtureView` + `DPPStudioSheet` 防抖自动保存/恢复/丢弃/覆盖前差异审查（复用 `DPPAdapterHistoryDiffCore`）+ `AutomationServer+DPPStudioDrafts`（`GET /dpp/studio/drafts|detail`、`POST .../save|discard|diff`）；本地草稿 ≤20/1MB/损坏跳过/临时写回读原子，不自动保存/安装/启用适配器；快照 `dppstudiodraft` | `dpp-studio-draft` **26/26** | `dpp-studio-preview`、`dpp-studio-repair`、`dpp-studio-trial` 26/26、`dpp-adapter-history` 20/20、`dpp-adapter-history-diff` 25/25 全过 |
+| W-17（④） | `f8da90e0` | `VideoBatchManifestCore` + `VideoBatchStore` 逐项 manifest/retry/cancel + `VideoBatchSummaryView/FixtureView` + `JobControl`/`JobDetailView` + `AutomationServer+VideoBatchManifest`（`POST /video/batch/retry`、`GET /video/batch/manifest`、DEBUG hold）；相对路径/≤5000/1MB/`.bak` 原子；只重试 failed 保留 done 输出；concat 拒绝、文件间取消；快照 `videobatchdetail` | `video-batch-retry` **25/25** | `jobs-panel`、`job-chain` 58/58 + E82 12/12、`office-batch-retry` 18/18、`videopro` 202/202 全过 |
+| V-17（⑤） | `d1e3b26b` | `VideoClipReplaceCore/Service/Sheet/FixtureView` + `VideoEditorStore.replaceSource`（一次 commit/一步 undo）+ `MultiTrackEditorView` 菜单 + `AutomationServer+VideoClipReplace`（`/video/project/clips/replace/preview|apply`）；保留时间/特效/蒙版/关键帧/音频 FX/调色 LUT/转场/链接，清 `reversed/deflicker`；快照 `videoclipreplace` | `video-clip-replace` **49/49** | `video-linked-clips` 17/17、`video-audio-fx` 23/23、`video-lut-export` 17/17、`video-project-pack` 20/20、`video-preview-lifecycle` 16/16 全过 |
+| I-16（⑥） | `85419d43` + 修复 `385f6874` | `ImageEditorDraftCore` + `ImageEditorDraft` 结构化 `.draft` 目录/旧像素回退 + `ImageEditorSession` 按文档草稿键/自动恢复/清两代 + `ImageEditorDocument.restoreProjectForDraft` + `ImageEditorView` 自动保存触发 + `ImageEditorCommands` draft 状态增量 + `ImageDraftFixtureView`；修复 `CITemperatureAndTint` 标量传参崩溃（改 CIVector）；快照 `imagelayereddraft` | `image-layered-draft` **31/31** | `image-memory-budget` 17/17、`imagepro` 40/40（裁剪断言改非破坏 cropRect）、`image-stack` 8/8、`image-project-save` 16/16、`image-object-preservation` 21/21 全过 |
+| O-18（⑦） | `b72f2d75` + 修复 `4f777ff0` | `PDFPageInsertCore/Service/Sheet/FixtureView` + `PDFWorkbenchModel.insertPages/.insertedPages undo/rollback` + `PDFViewerView` 页菜单/Sheet + `AutomationServer+PDFPageInsert`（`GET /pdf/pages`、`POST /pdf/pages/insert|undo`）；范围/槽位/上限/加密锁定/同源拒绝、保存回读验证回滚；关闭 PDF 标签清 registry；快照 `pdfpageinsert` | `pdf-insert-pages` **36/36** | `pdf-form-controls`、`pdf-cleanup` 44/44、`pdf-export-pages` 5/5、`pdf-preflight` 16/16、`pdf-security` 15/15 全过 |
+| 共享接线/修复 | `8b3dfa9c`、`089091d4`、`49d97b68`、`ae5491ff` 等 | `AutomationServer` 8 项 ep/route/panel snapshot token、`AutomationServer+V0945Fixtures`、`Localizable.xcstrings` 三语（修省略号符号碰撞保留单键）、`tests/run.sh` 8 个 Core+harness、`tests/main.swift`、`tests/targeted.json`、`BRIDGE.md`/`OFFICE-SUPPORT.md`/`MODULE-IMAGEPRO.md`/`MODULE-VIDEOPRO.md`；退出前清 SwiftUI sheet 状态修复作业面板退出；ImagePro/VideoPro 回归测试期望更新（W-17 manifest、非破坏裁剪、代理时序） | 8 项新定向合计 **344/344** | 35 个相关回归面全过 |
+
+- **Harness**：`tests/run.sh` **10164/0**（基线 9762；新增八项 Core 断言与 MemoryImport 缩进相关项断言）；`check-routes.py` 通过；`check-targeted.py` **375** 个改动面（+8）；`check-conventions.py`、`check-localization-coverage.py`、`check-whatsnew.py --require 0.9.45` 全过。
+- **本地化 / What's New / CHANGELOG**：本地化 **10495** 键（+157；三语齐全、无死键、无省略号碰撞）；What's New **51** 个版本记录最新 **0.9.45**（4 条三语亮点）；`CHANGELOG.md` `[Unreleased]` 由 `scripts/changelog.py add` 追加 8 条（未冻结）。
+- **构建**：Debug clean build **0 error / 0 warning**（Xcode 27.3；`SWIFT_ENABLE_BATCH_MODE=NO` 作为 build setting 规避本机大文件批编译内存病理）；未改 Rust/未新增 Agent 工具名（351）/未改同步域。
+- **未做**：未推送、未合 main、未发版（等用户「发」后执行 `scripts/release-gates.sh 0.9.45` + `scripts/release.sh 0.9.45`）。
+
+### 16.2 实施中发现并修复的问题（与规划偏差记录）
+
+- **A-16 既有路由档案错配**：`/memory/facts/add` 原把 `aiPreference.activeProfile?.id`（模型档案）当记忆档案 ID；改为 `ProfileStore.shared.activeProfileID`（浏览器档案），默认事实归 Default；`memory-provenance` 仍通过。
+- **A-16 Markdown 导出相关互链**：`MemoryKB.render` 的 `  - 相关：…` 缩进子项原被 `MemoryImport.parse` 当事实；解析器跳过缩进子项，harness 加断言。
+- **A-16 原子提交编码校验**：`JSONEncoder` 键序不稳定导致 `applyImport` 重编码比对误报 `write-failed`；两次编码统一 `.sortedKeys` 确定性配置。
+- **I-16 色温调整崩溃**：`ImagePipelineRenderer.renderAdjustments` 给 `CITemperatureAndTint` 的 `inputNeutral/inputTargetNeutral` 传标量导致 `NSInvalidArgumentException`（AppKit `_crashOnException`）；改为 `CIVector(x: Kelvin, y: tint)` 并保持正温度偏暖/正 tint 偏绿语义。
+- **O-18 关闭标签登记残留**：`PDFWorkbenchRegistry` weak model 被 SwiftUI 视图短留，关闭 PDF 标签后 `/pdf/pages` 仍报旧模型；`TabManager.tearDown` 调用 `PDFWorkbenchRegistry.shared.unregister(fileURL:)` 清登记。
+- **作业面板退出修复**：macOS 27 SwiftUI `.sheet` 在 `endSheet/close` 后因 `isPresented` 仍为 true 重新挂回，AppKit 以 “blocked by modal sheet” 中止退出；新增 `.desireDismissPanelsForTermination` 通知，`Toolbar` 退出前把本地 sheet/popover 状态置 false，`job-chain` 58/58 恢复。
+- **回归测试期望更新（非放宽产品断言）**：W-17 manifest 使 `video-pro-e2e.py` 批量输出目录多出 `manifest.json/.bak`（测试过滤 manifest）；ImagePro 合成裁剪自 v0.9.22 为非破坏 `cropRect`（测试改校验导出 550×400 + 画布 800×600）；`video-pro-e2e.py` 代理删除等待条件修为等待原片回退；B-16 默认作用域标题按系统三语匹配；F-16 适配器导入后显式禁用；V-17 测试 LUT 改为标准 red-fastest 顺序、忽略 `selected` 瞬态字段、A-16 夹具去近重复。
+- **偏差点**：F-16 草稿列表上限 20、A-16 200 容量门禁、W-17 取消按文件间检查、V-17 保留/清空清单、I-16 120 层/50MB 单资产/500MB 总预算、O-18 300 选页/2000 结果/100MB 均按计划默认落地；无剪裁、无新增同步域/工具名/Rust 命令。

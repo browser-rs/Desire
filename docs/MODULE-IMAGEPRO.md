@@ -78,3 +78,9 @@
 - 新增 `ImageProjectCompactCore.swift`（Foundation-only，进 harness）、`ImageProjectCompactService.swift`、`ImageProjectCompactSheet.swift`：按 `expectedSet` 统计期望层/蒙版与孤儿普通文件（≤5000 文件/≤2GB，任意包内 symlink 拒绝，缺失期望文件拒绝，孤儿列最多 200 + 全量字节）；复用 `ImageProjectPackageService.inspectPackage(exact:true)`（已改为 nonisolated 共享 helper）与 `ImageTransforms.load` 解码校验。
 - 预览 `POST /image/project/compact/preview` 只读；应用 `POST /image/project/compact/apply` 后台复制 manifest 与期望文件（流式 copy + SHA-256/大小回读）到同父临时目录，exact 校验通过后原子安装；覆盖已有输出目录先移备份，失败/验证失败恢复旧输出，成功删除备份并清理临时；源文件字节与 mtime 不变。输出路径拒绝等于源/源内/非 `.desimage`/隐藏/历史/符号链接/缺父目录，已有文件目录规则与 `overwrite` 语义见 BRIDGE。
 - `ImageProjectAuditSheet` 新增 `Compact Copy…` 入口打开 `ImageProjectCompactSheet`（预览统计/孤儿列表/保存面板/覆盖确认/结果），`ImageProjectCompactFixtureView` 快照 `imageprojectcompact`；定向检查 `image-project-compact`。
+
+## 分层崩溃草稿与按文档隔离（v0.9.45 I-16）
+
+- 新增 Foundation-only `ImageEditorDraftCore`（进 harness）：结构化 `.draft` envelope（`version:1`、`sourceKey`、`savedAt`、`manifest`、`bitmaps/layers/<uuid>.png`、`masks/masks/<uuid>.png`、canonical `contentHash`），复用 `ImageEditorProjectManifest` 与 `LayerSourceCore` 上限（单资产 50MB/总 500MB、120 层）与严格资产一致性/路径安全校验；旧 `<hash>.png` 像素草稿键沿用 FNV-1a 64 位，作为回退/一次性迁移。
+- 草稿键 `fileURL?.path ?? projectURL?.path ?? untitled-<sessionID>`：两个未命名会话互不覆盖；保存/放弃/revert 同时清结构化与旧像素两代草稿及临时/备份残留；结构化损坏/超限时 `draft-fallback-pixel` 回退旧像素且不删坏结构化目录；源文件/工程目录只读。
+- `ImageEditorSession` 在 init/load/open 时优先恢复结构化草稿（经 `ImageEditorDocument.restoreProjectForDraft` 保留图层/文字/形状/调整/滤镜/蒙版/裁切并标脏），`ImageEditorView` 文档修订触发防抖保存；`POST /image/edit action:"draft"` 保留旧字段并追加 `structured/legacy/layers/kind/bytes/structuredPath/legacyPath/structuredExists`；`ImageDraftFixtureView` 快照 `imagelayereddraft`；定向检查 `image-layered-draft`。

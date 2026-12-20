@@ -218610,6 +218610,142 @@
           }
         }
       }
+    },
+    "Clear data by scope and preview memory imports": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按作用域清理数据，预览记忆导入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依作用域清理資料，預覽記憶匯入"
+          }
+        }
+      }
+    },
+    "Export and restore operations ledgers safely": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全导出与恢复运营台账"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全匯出與恢復營運台帳"
+          }
+        }
+      }
+    },
+    "Recover layered drafts and insert PDF pages": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复分层草稿，插入 PDF 页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復分層草稿，插入 PDF 頁面"
+          }
+        }
+      }
+    },
+    "Retry video batches and replace clip media cleanly": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试视频批量任务，无损替换片段素材"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試影片批次工作，無損替換片段素材"
+          }
+        }
+      }
+    },
+    "Clear browsing data for a specific profile, container or Web App with fail-closed scope checks, and preview memory imports with capacity gates and one-step undo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可针对指定档案、容器或 Web App 清除浏览数据，作用域缺失时拒绝执行；记忆导入可预览分类与容量，并在导入后一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可針對指定檔案、容器或 Web App 清除瀏覽資料，作用域缺失時拒絕執行；記憶匯入可預覽分類與容量，並在匯入後一步復原。"
+          }
+        }
+      }
+    },
+    "Export nine operations ledger collections as a portable pack with forbidden-key and size checks; preview an add-only import with a plan hash while sessions, secrets and tombstones stay local.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将九类运营台账导出为可携带恢复包，校验禁键与大小上限；导入先只读预览并凭 plan hash 仅追加缺失记录，会话、密钥与墓碑仍留在本机。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將九類營運台帳匯出為可攜帶恢復包，校驗禁鍵與大小上限；匯入先唯讀預覽並憑 plan hash 僅追加缺失記錄，工作階段、密鑰與墓碑仍留在本機。"
+          }
+        }
+      }
+    },
+    "ImagePro crash drafts keep layers, masks, text, shapes, adjustments and crop per document with a flattened fallback; the PDF workbench inserts pages from another PDF with preview and undo while the source stays untouched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 崩溃草稿按文档保留图层、蒙版、文字、形状、调整与裁切，损坏时回退拍平副本；PDF 工作台可插入另一份 PDF 的页面并撤销，源文件保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 崩潰草稿依文件保留圖層、遮罩、文字、形狀、調整與裁切，損壞時回退扁平化副本；PDF 工作台可插入另一份 PDF 的頁面並復原，來源檔案保持不變。"
+          }
+        }
+      }
+    },
+    "Video batch manifests track per-item state and retry only failed outputs without touching finished files; replacing a clip's source media preserves timing, effects, masks and grades while clearing source-derived reversed and deflicker.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频批量 manifest 记录逐项状态，仅重试失败项且不改已完成输出；替换片段素材时保留时间、特效、蒙版与调色，并清理源派生的倒放与去闪烁标记。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片批次 manifest 記錄逐項狀態，僅重試失敗項目且不改已完成輸出；替換片段素材時保留時間、特效、遮罩與調色，並清理來源衍生的倒轉與去閃爍標記。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

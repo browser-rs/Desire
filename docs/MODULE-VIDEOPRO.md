@@ -218,3 +218,8 @@
 - 新增 `VideoMixTransferCore.swift`（Foundation-only，进 harness）+ `VideoMixTransferService.swift` + `VideoMixTransferSheet.swift`：`PortableSnapshot/PortableTrack` 只含方案名与轨道 name/kind/order/muted/solo/gainDB（≤1MB/12 方案/128 轨），不取片段/媒体路径/轨道 UUID；`projectSignature` 绑定目标工程 tracks，计划 10 分钟过期。
 - 导出 `POST /video/project/mix/export` 只读当前 Project（可 snapshotIDs 筛选），临时写+回读 decode 校验后移动，不覆盖已有；预览 `POST /video/project/mix/import/preview` 内存 plan（最多 8），按名称唯一匹配/空名同 kind 序号提案/多候选 ambiguous/unmatched；应用 `POST /video/project/mix/import/apply` 校验 plan/映射/类型/重复目标/容量，冲突 rename/skip/replace（replace 需 confirmReplace），一次 `VideoEditorStore.commit` 保留 opaque 条目且不改当前混音。
 - `VideoMixSnapshotsSheet` 增加 Import Mix Pack…/Export All… 与 `VideoMixImportSheet`（勾选方案、每轨目标 Picker、策略 Picker、replace 确认），`VideoMixPackFixtureView` 快照 `videomixpack`；定向检查 `video-mix-pack`。
+
+## 批量 manifest/失败补跑与替换片段素材（v0.9.45 W-17 / V-17）
+
+- **W-17**：`VideoBatchManifestCore` + `VideoBatchStore` 为 trim/audio 批量记录逐项 `state/errorCode/attempts` 与相对源/输出路径（`manifest.json` 原子写+`.bak`，≤5000 项/≤1MB，拒绝绝对/逃逸路径）；`POST /video/batch/retry` 只重试 failed 项并写唯一新 job（`retryOf`/`traceID`），旧 done 输出不重跑不覆盖，合并任务拒绝 `concat-not-retryable`；取消在文件间检查并保留已写输出；`GET /video/batch/manifest`、`VideoBatchSummaryView` 摘要/确认重试与 `videobatchdetail` 快照。
+- **V-17**：`VideoClipReplaceCore/Service` 只读探针新本地媒体（类型/可解码/时长），按 clip ID 替换 source 并保留位置/时长/speed/ramp/fades/volume/envelope/grade+LUT/keyframes/mask/audioFX/transitions/blend/fit/crop/linkID；清空并回执源派生 `reversed/deflicker`；短源/同源/类型拒绝，一次 commit 一步 undo，旧源媒体不删除；`POST /video/project/clips/replace/preview|apply`、剪辑菜单与 `videoclipreplace` 快照。

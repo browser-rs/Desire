@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.45", highlights: [
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Clear data by scope and preview memory imports"),
+                  detail: String(localized: "Clear browsing data for a specific profile, container or Web App with fail-closed scope checks, and preview memory imports with capacity gates and one-step undo.")),
+            .init(icon: "square.and.arrow.up",
+                  title: String(localized: "Export and restore operations ledgers safely"),
+                  detail: String(localized: "Export nine operations ledger collections as a portable pack with forbidden-key and size checks; preview an add-only import with a plan hash while sessions, secrets and tombstones stay local.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Recover layered drafts and insert PDF pages"),
+                  detail: String(localized: "ImagePro crash drafts keep layers, masks, text, shapes, adjustments and crop per document with a flattened fallback; the PDF workbench inserts pages from another PDF with preview and undo while the source stays untouched.")),
+            .init(icon: "film",
+                  title: String(localized: "Retry video batches and replace clip media cleanly"),
+                  detail: String(localized: "Video batch manifests track per-item state and retry only failed outputs without touching finished files; replacing a clip's source media preserves timing, effects, masks and grades while clearing source-derived reversed and deflicker.")),
+        ]),
         .init(version: "0.9.44", highlights: [
             .init(icon: "network",
                   title: String(localized: "Debug APIs and edit video in full-screen workspaces"),

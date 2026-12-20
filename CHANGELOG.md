@@ -1,3 +1,23 @@
+## [Unreleased]
+### Added
+
+- **运营业务台账本地导出/导入恢复包（v0.9.45 P-17，P0 旗舰）**：新增 `PromotionBusinessPackCore/Service/Sheet`，支持九类台账（goals/posts/accounts/lessons/interactions/campaigns/mentionSources/experiments/competitorSources）导出 `PromotionBusiness-<UTC>.json`（schema `promotion-business-pack/1`，16MB/20,000 条上限、九类白名单与禁键扫描、原子写回读、不覆盖）；导入只读预览计数/悬挂引用/素材警告与 10 分钟 planHash，`confirm:true` 后 add-only 合并（UUID 去重、既有记录保留、导入账号保持 unbound、不写会话/密钥/模板/墓碑，失败回滚）；`POST /promotion/business/export|import/preview|import/apply` 与 `promotionbusinesspack` 快照。
+- **清除浏览数据按档案/容器/Web App 作用域并失败关闭（v0.9.45 B-16）**：新增 `BrowsingDataClearCore/Service`，`POST /privacy/clear` 支持 `scope: default|profile:<uuid>|container:<uuid>|webapp:<uuid>`，缺失/已删作用域返回 `scope-unavailable` 不回落默认档案；仅 default/profile 清历史，container/Web App 跳过历史并给出共享会话警告；WebKit `removeData` 15 秒超时诚实回报 `webDataCompleted:false` 与 `web-data-timeout`，并发 `clear-busy`；设置页增加 Scope Picker 与 `browsingdataclear` 快照。
+- **记忆知识库导入预览/容量门禁/撤销（v0.9.45 A-16）**：新增 `MemoryImportPlanCore/Service/Sheet`，分类 new/duplicate(exact|near)/needsReview/invalidScope，受 200 条容量约束且不静默淘汰；预览只读返回有界行、计数、容量与 10 分钟 planID/planHash；应用需 `confirm:true`+匹配 hash，仅导入所选 new（`origin=import`、保留 pinned/scope/source，失败回滚）；撤销校验内容/pinned 冲突并走正常删除墓碑；`POST /memory/import/preview|apply|undo` 与 `memoryimportpreview` 快照。
+- **DPP Studio 未保存草稿恢复与保存前差异/风险审查（v0.9.45 F-16）**：新增 `DPPStudioDraftCore/Store/Service/ReviewSheet`，本地草稿 schema `dpp-studio-draft/1`（≤20 条/单条≤1MB，损坏跳过并提示，临时写回读原子落盘），输入防抖自动保存与恢复/丢弃；恢复不写适配器、不恢复验证时间戳；覆盖已安装适配器保存前走差异/风险审查并复用历史 diff 与 `base-changed` 警告；`GET /dpp/studio/drafts`、`.../detail`、`POST .../save|discard|diff` 与 `dppstudiodraft` 快照。
+- **视频批量逐项 manifest、失败补跑与取消（v0.9.45 W-17）**：新增 `VideoBatchManifestCore` 并扩展 `VideoBatchStore`，记录逐项状态/错误码/attempts 与相对路径，manifest 临时写回读+`.bak` 原子替换；`POST /video/batch/retry` 仅重试 failed 项且不覆盖旧 done 输出，新 job 记 `retryOf/traceID`，合并模式拒绝 `concat-not-retryable`；取消在文件间检查并保留已写输出；`GET /video/batch/manifest`、JobDetail 摘要重试与 `videobatchdetail` 快照。
+- **替换片段素材但保留时间与特效（v0.9.45 V-17）**：新增 `VideoClipReplaceCore/Service`，探针新本地媒体并按 clip 替换源同时保留时间/位置/时长/speed/ramp/fades/volume/envelope/grade+LUT/keyframes/mask/audioFX/transitions/blend/fit/crop/linkID；清空并回报源派生 `reversed/deflicker`；短源/不可解码/同源/并发修改拒绝，一次 commit 一步 undo，不删除旧媒体；`POST /video/project/clips/replace/preview|apply`、剪辑菜单与 `videoclipreplace` 快照。
+- **ImagePro 分层崩溃草稿与按文档隔离草稿键（v0.9.45 I-16）**：新增 `ImageEditorDraftCore` 与结构化 `.draft` 目录（`draft.json` + `layers/` + `masks/` PNG，临时写回读原子，损坏/超限回退旧 `<hash>.png` 像素草稿），草稿键按文件/工程路径或 `untitled-<session>` 隔离；恢复保留图层/文字/形状/调整/滤镜/蒙版/裁切，保存/放弃/revert 清两代草稿；`POST /image/edit` draft 状态增量与 `imagelayereddraft` 快照。
+- **PDF 工作台插入/追加页面并可撤销（v0.9.45 O-18）**：新增 `PDFPageInsertCore/Service` 并扩展 `PDFWorkbenchModel`，`POST /pdf/pages/insert` 支持 1-based `at` 槽位（默认追加）、复用 `PageRangeParser` 选择源页、300 选中/2000 结果/100MB 上限，加密/锁定/同源拒绝且源文件只读；`save:true` 保存并回读验证失败回滚；`GET /pdf/pages`、`POST /pdf/pages/undo`（含多页插入撤销）与 `pdfpageinsert` 快照。
+
+
+
+
+
+
+
+
+
 ## [v0.9.44] - 2026-12-20
 ### Changed
 

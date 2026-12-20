@@ -518,6 +518,8 @@ final class AutomationServer {
         ep("POST", "/diag/storage/clean", "Clear one storage domain (conversations/archives require olderThanDays > 0; the open conversation is never deleted)", params: ["domain:string", "olderThanDays?:int"], example: #"-d '{"domain":"translations"}'"#)
         ep("POST", "/diag/storage/retention", "Set conversation/archive retention in days (0 = keep forever)", params: ["conversationDays?:int", "archiveDays?:int"], example: #"-d '{"conversationDays":90}'"#)
         ep("GET", "/diag/health", "Runtime health: main-thread stall history + cooperative-pool scheduling latency (p50/p95 over a 12-min sliding window)", example: "…/diag/health")
+        ep("POST", "/video/workspace/probe", "DEBUG hermetic playback/seek/grade stress probe in a disposable 1000-clip store", params: ["source:string (media under data-dir)"], example: #"-d '{"source":"<data-dir>/fixture.mp4"}'"#)
+        ep("GET", "/video/workspace/snapshot", "Offscreen real VideoPro workspace with library/viewer/inspector/timeline panes", example: "…/video/workspace/snapshot")
         ep("GET", "/videopro/diag", "VideoPro playback baseline: preview build ms + render size, AVPlayer dropped frames/stalls, export queue, process footprint", example: "…/videopro/diag")
         ep("GET", "/diag/nowplaying", "System Now Playing snapshot (title/duration/elapsed/rate/playbackState/commands)", example: "…/diag/nowplaying")
         ep("GET", "/diag/performance", "Aggregated performance snapshot (tabs/launch/guards/plugin hosts/resources) — same source as desire://performance", example: "…/diag/performance")
@@ -2149,6 +2151,10 @@ case ("GET", "/state"):
                 // Web Inspector 可检查性（v0.8.94 件 6）：Release 默认关，设置可开。
                 health["webInspector"] = InspectorAccess.healthState
                 return try Self.json(health)
+            case ("POST", "/video/workspace/probe"):
+                return try Self.json(await Self.videoWorkspaceProbe(body))
+            case ("GET", "/video/workspace/snapshot"):
+                return try await Self.json(Self.videoWorkspaceSnapshot())
             case ("GET", "/videopro/diag"):
                 guard let store = VideoEditorStore.active else {
                     return try Self.json(["ok": false, "error": "No video editor is open"])

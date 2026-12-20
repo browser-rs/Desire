@@ -120,3 +120,5 @@
 运营账号接入：[三步引导、未保存围栏与幂等绑定](OPERATIONS-ACCOUNT-SETUP.md)。
 
 其他运营平台：[掘金、知乎、V2EX 编辑器预演与实测边界](OPERATIONS-OTHER-PLATFORMS.md)；[现场配置模板](operations-templates/README.md)。
+
+VideoPro 专业化专项：[布局重构、交互卡顿根因与性能验收路线](VIDEOPRO-PROFESSIONAL-UPGRADE.md)。

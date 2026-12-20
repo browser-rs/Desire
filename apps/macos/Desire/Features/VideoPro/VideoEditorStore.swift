@@ -207,8 +207,19 @@ final class VideoEditorStore: ObservableObject {
         case failed(String)
     }
 
-    @Published var project = TimelineCore.Project()
-    @Published var playhead: Double = 0
+    @Published var project = TimelineCore.Project() {
+        didSet { cachedProjectDuration = TimelineCore.projectDuration(project) }
+    }
+    private var cachedProjectDuration: Double = 0
+    private var lastTransportMetadataUpdate: CFTimeInterval = 0
+    let playbackClock = VideoPlaybackClock()
+    var playhead: Double {
+        get { playbackClock.time }
+        set { playbackClock.update(newValue) }
+    }
+    private lazy var seekCoordinator = VideoSeekCoordinator(player: player) { [weak self] active in
+        self?.isScrubbingProgrammatically = active
+    }
     /// 关键帧复制板（v0.9.13 ⑤-1）：只在本进程内，不落盘。
     var keyframeClipboard: KeyframeCurveCore.Clipboard?
     @Published var selectedClipID: UUID?
@@ -312,12 +323,14 @@ final class VideoEditorStore: ObservableObject {
         exportTargetHeight = defaults.object(forKey: "videopro.exportHeight") as? Double
         exportAudioOnly = defaults.bool(forKey: "videopro.exportAudioOnly")
         timeObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 0.2, preferredTimescale: 600),
+            forInterval: CMTime(seconds: 1.0 / 30, preferredTimescale: 600),
             queue: .main) { [weak self] time in
                 MainActor.assumeIsolated {
                     guard let self, !self.isScrubbingProgrammatically else { return }
                     self.playhead = max(0, time.seconds)
-                    if self.nowPlayingActive {
+                    let now = CACurrentMediaTime()
+                    if self.nowPlayingActive && now - self.lastTransportMetadataUpdate >= 0.5 {
+                        self.lastTransportMetadataUpdate = now
                         NowPlayingController.shared.update(
                             owner: self.sessionID, elapsed: self.playhead,
                             duration: self.projectDuration,
@@ -326,6 +339,7 @@ final class VideoEditorStore: ObservableObject {
                 }
             }
         player.publisher(for: \.timeControlStatus)
+            .removeDuplicates()
             .sink { [weak self] status in
                 self?.isPlaying = status != .paused
                 self?.syncNowPlaying(playing: status != .paused)
@@ -364,7 +378,7 @@ final class VideoEditorStore: ObservableObject {
         Task { @MainActor in NowPlayingController.shared.end(owner: owner) }
     }
 
-    var projectDuration: Double { TimelineCore.projectDuration(project) }
+    var projectDuration: Double { cachedProjectDuration }
 
     /// 当前生效的选择集（多选非空用多选，否则单选）。
     var effectiveSelection: [UUID] {
@@ -854,7 +868,7 @@ final class VideoEditorStore: ObservableObject {
         selectedClipID = selectedClipID.flatMap { id in
             TimelineCore.clip(project, withID: id) != nil ? id : nil
         }
-        rebuildPreview()
+        scheduleInteractionPreview()
     }
 
     /// 写单个分量（滑杆）；自动标成"自定义"预设。
@@ -889,7 +903,7 @@ final class VideoEditorStore: ObservableObject {
         selectedClipID = selectedClipID.flatMap { id in
             TimelineCore.clip(project, withID: id) != nil ? id : nil
         }
-        rebuildPreview()
+        scheduleInteractionPreview()
     }
 
     /// 调色滑杆松手：把拖拽前的快照压栈（一次撤销回到拖拽前），并落草稿。
@@ -899,6 +913,7 @@ final class VideoEditorStore: ObservableObject {
 
     /// 连续拖动（调色滑杆/标题位置）松手：一步撤销回到拖拽前。
     func finishContinuousEdit(baseline: TimelineCore.Project?) {
+        if interactionPreviewTask != nil { rebuildPreview() }
         guard let baseline, baseline != project else { return }
         undoStack.append(baseline)
         sourceUndoStack.append(sources)
@@ -997,7 +1012,7 @@ final class VideoEditorStore: ObservableObject {
         updated.titleStyle = style?.clamped()
         guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: updated) else { return }
         project = next
-        rebuildPreview()
+        scheduleInteractionPreview()
     }
 
     /// 把一条字幕的样式应用到整轨（v0.9.8 件 ⑤-1）：一次 commit = 一步 undo。
@@ -1421,15 +1436,10 @@ final class VideoEditorStore: ObservableObject {
     }
 
     func setPlayhead(_ seconds: Double, seekPlayer: Bool = true) {
+        guard seconds.isFinite else { return }
         playhead = max(0, min(seconds, max(projectDuration, 0)))
         if seekPlayer {
-            isScrubbingProgrammatically = true
-            player.seek(to: CMTime(seconds: playhead, preferredTimescale: 600)) { [weak self] _ in
-                // 完成回调的队列不保证是主线程——跳一帧再放闸。
-                DispatchQueue.main.async {
-                    self?.isScrubbingProgrammatically = false
-                }
-            }
+            seekCoordinator.request(playhead)
         }
     }
 
@@ -2185,7 +2195,24 @@ final class VideoEditorStore: ObservableObject {
 
     // MARK: - 合成预览
 
+    private var interactionPreviewTask: Task<Void, Never>?
+    private(set) var interactionPreviewRequests = 0
+    private(set) var interactionPreviewBuilds = 0
+
+    private func scheduleInteractionPreview() {
+        interactionPreviewRequests += 1
+        guard interactionPreviewTask == nil else { return }
+        interactionPreviewTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard let self else { return }
+            self.interactionPreviewTask = nil
+            self.interactionPreviewBuilds += 1
+            self.rebuildPreview()
+        }
+    }
+
     func rebuildPreview() {
+        interactionPreviewTask?.cancel(); interactionPreviewTask = nil
         // 合成要换 item：先摘掉系统「正在播放」，下次 play 再接管。
         endNowPlaying()
         rebuildTask?.cancel()
@@ -2263,6 +2290,7 @@ final class VideoEditorStore: ObservableObject {
             .compactMap { $0.sourceURL }.map { proxyMap[$0.path]?.path ?? $0.path }
         lastPreviewRenderSize = renderSize
         lastPreviewBuildMs = buildMs
+        seekCoordinator.cancel()
         player.replaceCurrentItem(with: item)
         player.seek(to: CMTime(seconds: atPlayhead, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
@@ -4074,6 +4102,10 @@ final class VideoEditorStore: ObservableObject {
         var playback: [String: Any] = ["rate": player.rate,
                                        "isPlaying": isPlaying,
                                        "playhead": playhead]
+        playback["interactionPreviewRequests"] = interactionPreviewRequests
+        playback["interactionPreviewBuilds"] = interactionPreviewBuilds
+        playback["clockUpdates"] = playbackClock.updates
+        playback["seekQueue"] = seekCoordinator.diagnostics
         if let event = player.currentItem?.accessLog()?.events.last {
             playback["droppedFrames"] = event.numberOfDroppedVideoFrames
             playback["stalls"] = event.numberOfStalls

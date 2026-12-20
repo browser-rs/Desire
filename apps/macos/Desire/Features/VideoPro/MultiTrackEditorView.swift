@@ -53,6 +53,8 @@ struct MultiTrackEditorView: View {
     /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
     @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
     private var sidebarCollapsed = false
+    @State private var workspaceTab = 0
+    @State private var inspectorVisible = true
 
     static let laneHeights: [TimelineCore.TrackKind: CGFloat] = [.text: 30, .video: 56, .audio: 40]
     static let laneGap: CGFloat = 6
@@ -80,38 +82,12 @@ struct MultiTrackEditorView: View {
                 .padding(.horizontal, 10)
                 .padding(.top, 8)
             }
-            HStack(spacing: 0) {
-                if !sidebarCollapsed {
-                    toolSidebar
-                    Divider()
-                }
-                VStack(spacing: 8) {
-                    mainHeader
-                    EditorPreview(store: store, accent: appAccent)
-                        .frame(minHeight: 180, maxHeight: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .onAppear {
-                            if !isActiveWired {
-                                isActiveWired = true
-                                store.activate()
-                            }
-                        }
-                    zoomRow
-                    sourcePool
-                    EditorTimeline(store: store, accent: appAccent,
-                                   onRenameMarker: { marker in
-                                       renamingMarker = marker
-                                       markerNameDraft = marker.name
-                                   })
-                        .frame(height: timelineHeight)
-                    if store.selectedClip != nil {
-                        inspectorRow
-                    }
-                    exportRow
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
+            mainHeader.padding(.horizontal, 10).padding(.vertical, 6)
+            Divider()
+            workspaceArea
+            Divider()
+            exportRow.padding(.horizontal, 10).padding(.vertical, 6)
+
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $monitoring) { _ in
@@ -170,9 +146,75 @@ struct MultiTrackEditorView: View {
         }
     }
 
+    private var workspaceArea: some View {
+        VSplitView {
+            HSplitView {
+                if !sidebarCollapsed { libraryPane }
+                viewerPane
+                if inspectorVisible { inspectorPane }
+            }.frame(minHeight: 220, idealHeight: 380)
+            timelinePane
+        }
+    }
+
+    private var libraryPane: some View {
+        VStack(spacing: 8) {
+            Picker("Workspace Library", selection: $workspaceTab) {
+                Text("Media Library").tag(0)
+                Text("Tools").tag(1)
+            }.pickerStyle(.segmented).padding(8)
+            if workspaceTab == 0 {
+                HStack { Button("Add Media…") { addMedia() }; Spacer() }.padding(.horizontal, 10)
+                sourcePool
+                if store.sources.isEmpty {
+                    Text("Import media to build your timeline").font(.caption).foregroundStyle(.secondary).padding()
+                }
+                Spacer(minLength: 0)
+            } else { toolSidebar }
+        }.frame(minWidth: 220, idealWidth: 260, maxWidth: 360)
+            .accessibilityIdentifier("video.workspace.library")
+    }
+
+    private var viewerPane: some View {
+        EditorPreview(store: store, accent: appAccent)
+            .frame(minWidth: 280, maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
+            .onAppear {
+                if !isActiveWired { isActiveWired = true; store.activate() }
+            }.accessibilityIdentifier("video.workspace.viewer")
+    }
+
+    private var inspectorPane: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Clip Inspector").font(.headline).padding(.horizontal, 8)
+                if store.selectedClip != nil { inspectorRow }
+                else { Text("Select a clip to inspect its properties").font(.caption).foregroundStyle(.secondary).padding(8) }
+            }.padding(.vertical, 10)
+        }.frame(minWidth: 290, idealWidth: 330, maxWidth: 460)
+            .accessibilityIdentifier("video.workspace.inspector")
+    }
+
+    private var timelinePane: some View {
+        VStack(spacing: 0) {
+            zoomRow.padding(.horizontal, 10).padding(.vertical, 6)
+            Divider()
+            ScrollView(.vertical) {
+                EditorTimeline(store: store, accent: appAccent,
+                    onRenameMarker: { marker in renamingMarker = marker; markerNameDraft = marker.name })
+                    .frame(height: timelineHeight)
+            }
+        }.frame(minHeight: 180, idealHeight: 280)
+            .accessibilityIdentifier("video.workspace.timeline")
+    }
+
     /// 主编辑区顶栏：侧栏开合 + 项目画布菜单（画布是全书签设置，不塞窄侧栏）。
     private var mainHeader: some View {
         HStack(spacing: 8) {
+            Button { inspectorVisible.toggle() } label: {
+                Image(systemName: "sidebar.right")
+            }.buttonStyle(.borderless).help(String(localized: "Toggle Clip Inspector"))
+                .accessibilityIdentifier("video.workspace.inspector.toggle")
+
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     sidebarCollapsed.toggle()
@@ -356,6 +398,7 @@ struct MultiTrackEditorView: View {
                                help: String(localized: "Add a chapter marker at the playhead (M)")) {
                         store.addMarkerAtPlayhead()
                     }
+                    VideoPlaybackRegion(clock: store.playbackClock) {
                     sideButton(String(localized: "Split"), icon: "scissors",
                                disabled: store.selectedClip == nil && !store.playheadOverlapsClip) {
                         store.splitAtPlayhead()
@@ -364,6 +407,7 @@ struct MultiTrackEditorView: View {
                                disabled: !store.playheadOverlapsClip,
                                help: String(localized: "Split All Tracks at Playhead")) {
                         store.splitAllTracks()
+                    }
                     }
                     sideButton(String(localized: "Delete"), icon: "trash",
                                disabled: store.selectedClip == nil && store.multiSelection.isEmpty,
@@ -412,7 +456,7 @@ struct MultiTrackEditorView: View {
             }
             .padding(12)
         }
-        .frame(width: 214)
+        .frame(maxWidth: .infinity)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.55))
     }
 
@@ -568,14 +612,14 @@ struct MultiTrackEditorView: View {
     @ViewBuilder
     private var sourcePool: some View {
         if !store.sources.isEmpty {
-            HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
                 TextField(String(localized: "Filter media…"), text: $poolQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 10))
-                    .frame(width: 130)
+                    .frame(maxWidth: .infinity)
                 if store.sources.contains(where: \.isMissing) {
                     let missingCount = store.sources.filter(\.isMissing).count
                     Button(String(format: String(localized: "Relink Missing (%lld)…"), missingCount)) {
@@ -591,16 +635,18 @@ struct MultiTrackEditorView: View {
                     .controlSize(.mini)
                     .accessibilityIdentifier("video.proxy.cleanup.open")
                     .help(String(localized: "Review cached proxy files and disk budget"))
-                ScrollView([.horizontal]) {
-                    HStack(spacing: 6) {
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(filteredSources) { source in
                             HStack(spacing: 5) {
-                                HStack(spacing: 4) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 4) {
                                     Image(systemName: source.hasVideo ? "film" : "waveform")
                                         .font(.system(size: 9))
                                     Text(source.name)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
+                                    }
                                     Text(MediaEditCore.formatClock(source.duration))
                                         .font(.system(size: 8.5, design: .monospaced))
                                         .foregroundStyle(.secondary)
@@ -858,7 +904,8 @@ struct MultiTrackEditorView: View {
     /// 音量包络编辑器（v0.8.29）：以播放头落点加点、逐点音量滑杆、
     /// 清空回退简单淡变。
     private func envelopeRow(_ clip: TimelineCore.Clip) -> some View {
-        HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            VideoPlaybackRegion(clock: store.playbackClock) {
             Button {
                 store.addEnvelopePoint(on: clip.id)
             } label: {
@@ -868,6 +915,7 @@ struct MultiTrackEditorView: View {
             .buttonStyle(.bordered)
             .controlSize(.mini)
             .disabled(!(store.playhead > clip.start && store.playhead < clip.end))
+            }
             if !clip.volumeEnvelope.isEmpty {
                 ForEach(Array(clip.volumeEnvelope.enumerated()), id: \.offset) { index, point in
                     HStack(spacing: 3) {
@@ -900,7 +948,7 @@ struct MultiTrackEditorView: View {
     }
 
     private func effectsRow(_ clip: TimelineCore.Clip, track: TimelineCore.Track) -> some View {
-        HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             // 旋转（视频片段）
             if track.kind == .video {
                 HStack(spacing: 3) {
@@ -1606,6 +1654,12 @@ struct MultiTrackEditorView: View {
 
 private struct EditorPreview: View {
     @ObservedObject var store: VideoEditorStore
+    @ObservedObject private var clock: VideoPlaybackClock
+
+    init(store: VideoEditorStore, accent: Color) {
+        self.store = store; self.accent = accent
+        _clock = ObservedObject(wrappedValue: store.playbackClock)
+    }
     let accent: Color
 
     var body: some View {
@@ -1710,7 +1764,7 @@ private struct PlayerSurfaceOnly: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SurfaceView, context: Context) {
-        view.player = player
+        if view.player !== player { view.player = player }
     }
 }
 
@@ -2011,11 +2065,10 @@ private struct EditorTimeline: View {
     // MARK: 播放头
 
     private var playhead: some View {
-        Rectangle()
-            .fill(accent)
-            .frame(width: 1.5, height: totalHeight)
-            .offset(x: store.playhead * store.pixelsPerSecond)
-            .allowsHitTesting(false)
+        VideoPlaybackRegion(clock: store.playbackClock) {
+            Rectangle().fill(accent).frame(width: 1.5, height: totalHeight)
+                .offset(x: store.playhead * store.pixelsPerSecond).allowsHitTesting(false)
+        }
     }
 }
 
@@ -2645,6 +2698,12 @@ private struct DiamondShape: Shape {
 /// （点击跳转、✕ 删除）。
 private struct KeyframeInspector: View {
     @ObservedObject var store: VideoEditorStore
+    @ObservedObject private var clock: VideoPlaybackClock
+
+    init(store: VideoEditorStore, clip: TimelineCore.Clip, accent: Color) {
+        self.store = store; self.clip = clip; self.accent = accent
+        _clock = ObservedObject(wrappedValue: store.playbackClock)
+    }
     let clip: TimelineCore.Clip
     let accent: Color
     /// 拖值期间的本地值（松手才落帧，避免每 tick 重建合成）。
@@ -3021,7 +3080,7 @@ private struct TitleInspector: View {
                     .font(.system(size: 10))
             }
             HStack(alignment: .top, spacing: 14) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)],
                           alignment: .leading, spacing: 4) {
                     // 描边：宽度 + 颜色
                     HStack(spacing: 6) {
@@ -3378,7 +3437,7 @@ private struct ColorInspector: View {
                 }
                 Spacer()
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)],
                       alignment: .leading, spacing: 4) {
                 ForEach(specs, id: \.title) { spec in
                     HStack(spacing: 6) {
@@ -3447,7 +3506,7 @@ private struct ColorInspector: View {
                 Spacer()
             }
             if let key = clip.chromaKey {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)],
                           alignment: .leading, spacing: 4) {
                     chromaSlider(String(localized: "Similarity"),
                                  value: key.similarity, key: key,

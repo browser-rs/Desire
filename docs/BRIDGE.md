@@ -900,3 +900,10 @@ curl -s -X POST "$B/webapps/manifest/restore" -d '{"id":"<uuid>","entryID":"<ent
 **ImagePro 分层崩溃草稿（I-16）**：既有 `POST /image/edit action:"draft"` 增量：结构化 `.draft` 目录（`draft.json` + `layers/<uuid>.png` + `masks/<uuid>.png`，临时写回读原子替换），损坏/超限回退旧 `<hash>.png` 像素草稿；键按 `fileURL?.path ?? projectURL?.path ?? untitled-<sessionID>` 隔离；`status` 保留旧 `ok/exists/modified/path` 并追加 `structured/legacy/layers/kind/bytes/structuredPath/legacyPath/structuredExists`；`save/restore` 追加 `structured/legacy/layers/kind`；恢复保留图层/文字/形状/调整/滤镜/蒙版/裁切；保存/放弃/revert 清两代草稿；错误 `draft-invalid/draft-too-large/draft-fallback-pixel/draft-write-failed`；快照：`imagelayereddraft`。
 
 **PDF 工作台插入页/撤销（O-18）**：`GET /pdf/pages` 只读返回当前工作台 `pageCount/pageIndex/canUndo/hasUnsavedChanges`；`POST /pdf/pages/insert` `{source,spec?,at?,save?}` 从本地 `.pdf` 插入/追加页面（`at` 为 1-based 槽位 1...pageCount+1，默认追加；`spec` 用 `PageRangeParser`，空=全部；≤300 选中/≤2000 结果/≤100MB；加密/锁定/同源拒绝；源文件只读）；`save:true` 原子保存并回读验证失败回滚，否则内存变更；`POST /pdf/pages/undo` 撤销最近一次页操作（含多页插入）；错误 `invalid-input/no-open-pdf/source-not-found/encrypted/locked/same-source/range-invalid/selection-too-large/result-too-large/file-too-large/no-undo/save-failed/verification-failed`；快照：`pdfpageinsert`。
+
+
+### VideoPro 工作区与交互性能探针
+
+`POST /video/workspace/probe {source:<媒体路径>}`仅Debug封闭实例可用，媒体必须位于data-dir内；独立1000片段Store检查时钟通知边界、真实AVPlayer seek合并、连续调色合并与撤销，不操作当前用户工程。输出clockTicks/documentEventsDuringClock/seekQueue/gradeRequests/gradeBuilds/undoRestored等；计数不是UI FPS结论。
+
+`GET /video/workspace/snapshot`渲染当前VideoPro工作区至Automation目录，无屏幕录制或前台要求；`GET /videopro/diag`的playback增补clockUpdates、seekQueue、interactionPreviewRequests/Builds。布局与验收边界见VIDEOPRO-PROFESSIONAL-UPGRADE.md。

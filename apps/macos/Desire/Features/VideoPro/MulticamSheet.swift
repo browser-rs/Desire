@@ -5,6 +5,12 @@ import SwiftUI
 /// 切机位、拍平到第一条视频轨。缩略图只是同一播放头附近的帧，不是实时多画面。
 struct MulticamSheet: View {
     @ObservedObject var store: VideoEditorStore
+    @ObservedObject private var clock: VideoPlaybackClock
+
+    init(store: VideoEditorStore) {
+        self.store = store
+        _clock = ObservedObject(wrappedValue: store.playbackClock)
+    }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent
 

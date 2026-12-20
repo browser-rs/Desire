@@ -4491,6 +4491,18 @@
           "timeout": 300
         }
       ]
+    },
+    "video-workspace-performance": {
+      "what": "专业工作区布局与1000片段时钟隔离/seek合并/调色节流/撤销一致性/真实素材离屏渲染（后台）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-workspace-performance-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

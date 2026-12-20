@@ -1817,3 +1817,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - `release-local.sh` 用 Apple Development 身份（`5080CCBB07C4F1DC2A0403508874B6EBE6A98F04`，Team `F8JZTX6J52`）完成双架构 Release 构建（arm64/x86_64 各 **0 警告**）与签名/打包/上传/回验：arm64 `Desire-v0.9.45-macos-arm64.zip` **81,697,149 B** SHA-256 `5c88b981d84b651677c4fc106526f5a54c2d68f91f84ddd48662e382f384d38d`；x86_64 `Desire-v0.9.45-macos-x86_64.zip` **85,958,571 B** SHA-256 `5c9f05c73501e910f3e6239ca798561327642a5f03b93010ec1f97ea2d1714ad`；`SHASUMS256.txt` **195 B** SHA-256 `4df1ec560e67588e427a3b740fba4ad226e761a5b1ee9f45ec95921bdf948225`；`rollout.json` **35 B** SHA-256 `7b53cdd5222b561b62665a61884d0f41a1b86532e929f80f53b40e1b014972b6`。远端 digest 与本地校验三方一致；解包版本/架构/签名通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构/签名已校验）；差量包未构建（可选）。
 - tag `v0.9.45` → `503b37021ce766d46cfd67c31b163eb8b94d592f`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.45 ；`release/v0.9.45` 已 ff 合回 main 并推送；发版后回填本文件/规划稿 §16/§17、ROADMAP/README/BACKLOG（tag 仍指 `503b3702`）。
 - 清理：`defaults delete me.siwi.Desire.automation`；用户 `me.siwi.Desire aiActiveProfileID` 保持 `3A07FA2D-A9FA-48ED-A368-FE66B186E4CE` 的既有值（见实际操作核验）；无残留 dev/fake/构建进程与 8799 监听；未触碰 `/Applications/Desire.app`。
+
+## VideoPro 专业化专项首批（2026-12-21，未发版）
+
+- 基线 main `8e26ae43`，分支 `codex/videopro-workspace-performance`。重排可调整分栏工作区，独立30Hz播放时钟，最新目标seek队列，100ms连续效果预览合并；导出仍使用原片，旧预览票据/取消生命周期保持。
+- Debug构建通过；定向 `video-workspace-performance` 18/18、`video-preview-lifecycle` 16/16。1000时钟更新文档通知0，1000seek合并为1且真实落到5秒，100次调色1次构建且最终值/撤销正确。合成1000片段探针不代表1000路解码或UI帧率。真实布局离屏快照已核对。
+- 正式版偏好profile/mtime/SHA未变，测试后台封闭退出。首批不是整个专业编辑器完成；继续项见 `VIDEOPRO-PROFESSIONAL-UPGRADE.md`。

@@ -1823,3 +1823,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 基线 main `8e26ae43`，分支 `codex/videopro-workspace-performance`。重排可调整分栏工作区，独立30Hz播放时钟，最新目标seek队列，100ms连续效果预览合并；导出仍使用原片，旧预览票据/取消生命周期保持。
 - Debug构建通过；定向 `video-workspace-performance` 18/18、`video-preview-lifecycle` 16/16。1000时钟更新文档通知0，1000seek合并为1且真实落到5秒，100次调色1次构建且最终值/撤销正确。合成1000片段探针不代表1000路解码或UI帧率。真实布局离屏快照已核对。
 - 正式版偏好profile/mtime/SHA未变，测试后台封闭退出。首批不是整个专业编辑器完成；继续项见 `VIDEOPRO-PROFESSIONAL-UPGRADE.md`。
+
+### VideoPro 专项第二批增补（2026-12-21，未发版）
+
+- `18a49bd2` 固定160点轨头，片段视图与Canvas标尺按256像素桶加overscan裁剪；主选中/正在手势操作的片段保留，多选集合屏外不额外创建视图。没有纵向轨道虚拟化或区间索引，不宣称实测FPS提升。
+- `ea86a29d` 修复预览任务提交恢复构建开始时旧播放位置：改取提交时最新目标，经同一seek队列定位；诊断增加实际playerTime。门闩回归挂起合成、0.25→1.25秒跳转、释放后验证播放器与播放头保持1.25秒。
+- 最终Debug构建通过（非clean/Release）；定向工作区23/23、预览生命周期18/18；同核心纯逻辑5/5。1000片段窗口加overscan筛选26个，1000播放头更新文档通知0，1000跳转执行1次且落在5秒，100次调色预览构建1次并可一步撤销。固定轨头离屏快照已核对；正式版profile/mtime/SHA不变，8799释放，隔离偏好已清理。未推送/未合main/未发版。

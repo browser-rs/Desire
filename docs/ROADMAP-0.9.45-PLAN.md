@@ -1,6 +1,6 @@
 # v0.9.45 规划稿（2026-12-20）—— 清得准 · 留得住 · 带得走
 
-> **状态**：**实施完成待发版（分支 `feat/v0.9.45`；2026-12-20）**。八项均按 §0.3 默认与 §13 批次落地；**harness 10164/0、本地化 10495 键、What's New 51 条最新 0.9.45、八项定向 E2E 344/344、相关回归 35 面通过、Debug clean build 0 警告**；未推送、未合 main、未发版；见 §16 实施记录。
+> **状态**：**已发版（2026-12-20，tag `v0.9.45` → `503b3702` / 构建 **686**；闸门回执 `66b0702d`；`release/v0.9.45` 已合回 main）**。八项均按 §0.3 默认与 §13 批次落地；**harness 10164/0、本地化 10495 键、What's New 51 条最新 0.9.45、八项定向 E2E 344/344、相关回归 35 面通过、Debug clean build 0 警告**；见 §16 实施记录与 §17 发版记录。
 > **基线**：`main` / `cd615490`（v0.9.44 已发版：2026-12-20，tag `v0.9.44` → `29969aca` / 构建 **685**；闸门回执 `f35214a7`，harness **9762/0**，本地化 **10338** 键，What's New **50** 条最新 **0.9.44**，定向登记 **367** 面，八项新 E2E 302/302、相关回归 35 面，Debug clean build 0 警告，双架构 Release 各 0 警告；见 [ROADMAP-0.9.44-PLAN.md](ROADMAP-0.9.44-PLAN.md) §16/§17）。当前 `main` 无未发版先行提交。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) 候选池与 [IMPROVEMENT-ANALYSIS-2026-12-16.md](IMPROVEMENT-ANALYSIS-2026-12-16.md)、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md)、各主题分析报告、[OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)/[OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)。分析/候补文档只作取项辅助参考，不是事实结论或范围约束；2026-12-20 对 `main` `cd615490` 重新逐主题 grep/读码审计，选出并新登记候选 ID：B-16、A-16、F-16、W-17、V-17、I-16、O-18、P-17；未取的合理候选留在 §14.3 与候补池后续迭代逐步完善。
 > **版本号规则**：0.9 段内按 patch 0.9.45 排；每个已验证条目独立 commit；不推送/不合 main/不发版直到用户明确说「发」。
@@ -885,7 +885,7 @@ PDF toolbar Undo remains enabled; toast: Inserted 4 pages.
 
 ## 16. 实施记录（2026-12-20）
 
-> 分支 `feat/v0.9.45`（基线 `main` `cd615490`；规划提交 `2482eea9`）。八项各自独立提交 + 共享接线/修复/测试提交；**未推送、未合 main、未发版**，等用户明确说「发」后按 [VERSION-PLANNING.md](VERSION-PLANNING.md) §5 调度。
+> 分支 `feat/v0.9.45`（基线 `main` `cd615490`；规划提交 `2482eea9`）。八项各自独立提交 + 共享接线/修复/测试提交；发版前实施与验证记录见 §16，2026-12-20 用户「发」后按 [VERSION-PLANNING.md](VERSION-PLANNING.md) §5 完成发版，见 §17。
 
 ### 16.1 独立提交与验证结果
 
@@ -904,7 +904,7 @@ PDF toolbar Undo remains enabled; toast: Inserted 4 pages.
 - **Harness**：`tests/run.sh` **10164/0**（基线 9762；新增八项 Core 断言与 MemoryImport 缩进相关项断言）；`check-routes.py` 通过；`check-targeted.py` **375** 个改动面（+8）；`check-conventions.py`、`check-localization-coverage.py`、`check-whatsnew.py --require 0.9.45` 全过。
 - **本地化 / What's New / CHANGELOG**：本地化 **10495** 键（+157；三语齐全、无死键、无省略号碰撞）；What's New **51** 个版本记录最新 **0.9.45**（4 条三语亮点）；`CHANGELOG.md` `[Unreleased]` 由 `scripts/changelog.py add` 追加 8 条（未冻结）。
 - **构建**：Debug clean build **0 error / 0 warning**（Xcode 27.3；`SWIFT_ENABLE_BATCH_MODE=NO` 作为 build setting 规避本机大文件批编译内存病理）；未改 Rust/未新增 Agent 工具名（351）/未改同步域。
-- **未做**：未推送、未合 main、未发版（等用户「发」后执行 `scripts/release-gates.sh 0.9.45` + `scripts/release.sh 0.9.45`）。
+- **发版前状态**：上述实施/验证均在 `feat/v0.9.45` 完成；2026-12-20 用户「发」后执行 `scripts/release-gates.sh 0.9.45` + `scripts/release.sh 0.9.45`（回执 `66b0702d`、冻结提交 `503b3702`），详见 §17。
 
 ### 16.2 实施中发现并修复的问题（与规划偏差记录）
 
@@ -916,3 +916,12 @@ PDF toolbar Undo remains enabled; toast: Inserted 4 pages.
 - **作业面板退出修复**：macOS 27 SwiftUI `.sheet` 在 `endSheet/close` 后因 `isPresented` 仍为 true 重新挂回，AppKit 以 “blocked by modal sheet” 中止退出；新增 `.desireDismissPanelsForTermination` 通知，`Toolbar` 退出前把本地 sheet/popover 状态置 false，`job-chain` 58/58 恢复。
 - **回归测试期望更新（非放宽产品断言）**：W-17 manifest 使 `video-pro-e2e.py` 批量输出目录多出 `manifest.json/.bak`（测试过滤 manifest）；ImagePro 合成裁剪自 v0.9.22 为非破坏 `cropRect`（测试改校验导出 550×400 + 画布 800×600）；`video-pro-e2e.py` 代理删除等待条件修为等待原片回退；B-16 默认作用域标题按系统三语匹配；F-16 适配器导入后显式禁用；V-17 测试 LUT 改为标准 red-fastest 顺序、忽略 `selected` 瞬态字段、A-16 夹具去近重复。
 - **偏差点**：F-16 草稿列表上限 20、A-16 200 容量门禁、W-17 取消按文件间检查、V-17 保留/清空清单、I-16 120 层/50MB 单资产/500MB 总预算、O-18 300 选页/2000 结果/100MB 均按计划默认落地；无剪裁、无新增同步域/工具名/Rust 命令。
+
+---
+
+## 17. 发版记录（2026-12-20）
+
+- 用户明确说「发」。`feat/v0.9.45`（`7216f6db`）ff 合入并推送 `main`；`scripts/release-gates.sh 0.9.45` 在 main 提交回执 **`66b0702d`**（针对 `7216f6db`：`releaseBuild=passed` 增量 Release 构建零警告、`smoke=passed` 48/48；harness/190/agentEval/perf skipped），回执提交后 release 分支继承。
+- `DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh bash scripts/release.sh 0.9.45` 创建并推送 `release/v0.9.45`，冻结提交 **`503b3702`**（全 SHA `503b37021ce766d46cfd67c31b163eb8b94d592f`；版本 0.9.45 / 构建 **686**；CHANGELOG 冻结 + website zh/en/llms.txt/sitemap + pbxproj 同步；脚本内 `tests/run.sh` **10164/0**、本地化 **10495** 键（格式 1307 键 0 问题）、What's New **51** 条最新 0.9.45、`check-rust.sh` fmt/clippy/test 全过、闸门回执/版本断言通过）。
+- `release-local.sh` 用 Apple Development 身份（`5080CCBB07C4F1DC2A0403508874B6EBE6A98F04`，Team `F8JZTX6J52`，`Apple Development: WenQiang Zhao (FXD98A98Q5)`）完成双架构 Release 构建（arm64/x86_64 各 **0 警告**）与签名/打包/上传/回验：arm64 `Desire-v0.9.45-macos-arm64.zip` **81,697,149 B** SHA-256 `5c88b981d84b651677c4fc106526f5a54c2d68f91f84ddd48662e382f384d38d`；x86_64 `Desire-v0.9.45-macos-x86_64.zip` **85,958,571 B** SHA-256 `5c9f05c73501e910f3e6239ca798561327642a5f03b93010ec1f97ea2d1714ad`；`SHASUMS256.txt` **195 B** SHA-256 `4df1ec560e67588e427a3b740fba4ad226e761a5b1ee9f45ec95921bdf948225`；`rollout.json` **35 B** SHA-256 `7b53cdd5222b561b62665a61884d0f41a1b86532e929f80f53b40e1b014972b6`。远端 digest 与本地校验三方一致；解包版本/架构/签名通过；无 Rosetta 跳过 x86_64 sidecar 执行握手（架构与签名已校验）；差量包未构建（可选）。
+- tag `v0.9.45` → `503b37021ce766d46cfd67c31b163eb8b94d592f`，Release https://github.com/browser-rs/Desire/releases/tag/v0.9.45 ；`release/v0.9.45` 已 ff 合回 main 并推送（`503b3702`）；文档回填本文件 §16/§17、`docs/ROADMAP.md`/`docs/README.md`/`docs/ROADMAP-BACKLOG.md`/`docs/AGENT-HISTORY.md`（tag 仍指 `503b3702`）。

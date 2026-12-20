@@ -145,6 +145,24 @@ def main() -> int:
            and diag_life.get("consistent") is True,
            (diag_life, diag.get("preview")))
 
+        # Scrub while a composition is in flight: applying it must not restore
+        # the playhead captured when that build started.
+        edit({"action": "play", "seek": 0.25})
+        time.sleep(0.1)
+        hold("build")
+        edit({"action": "color", "op": "set", "id": clip_id, "exposure": 0.1})
+        st_transport = wait_until(lambda s: lifecycle(s).get("held") is True, timeout=8)
+        ok("跳转竞争的合成任务已挂起", lifecycle(st_transport).get("held") is True, st_transport)
+        edit({"action": "play", "seek": 1.25})
+        time.sleep(0.1)
+        hold(release=True)
+        wait_until(lambda s: lifecycle(s).get("busy") is False, timeout=15)
+        time.sleep(0.2)
+        transport = call("GET", "/videopro/diag").get("playback") or {}
+        ok("合成替换保留构建期间最新跳转（实际播放器与播放头）",
+           abs(transport.get("playerTime", -100) - 1.25) < .15
+           and abs(transport.get("playhead", -100) - 1.25) < .15, transport)
+
         # 1) hold naturalSize → 旧任务挂起 → 新编辑取代 → 旧结果丢弃、最新应用
         hp = hold("naturalSize")
         ok("配置预览门闩 naturalSize", hp.get("ok") is True and hp.get("held") is True, hp)

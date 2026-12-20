@@ -2221,7 +2221,6 @@ final class VideoEditorStore: ObservableObject {
         let ticket = previewState.issue()
         isPreviewBuilding = true
         let snapshot = project
-        let atPlayhead = playhead
         // 代理映射（预览用；导出不用）：只有就绪且有效的代理才进映射。
         var proxyMap: [String: URL] = [:]
         for clip in snapshot.tracks.filter({ $0.kind == .video }).flatMap(\.clips) {
@@ -2259,7 +2258,7 @@ final class VideoEditorStore: ObservableObject {
             }
             self.applyPreview(ticket: ticket, revision: revision, item: item,
                               renderSize: renderSize, buildMs: buildMs,
-                              atPlayhead: atPlayhead, snapshot: snapshot, proxyMap: proxyMap)
+                              snapshot: snapshot, proxyMap: proxyMap)
         }
     }
 
@@ -2279,7 +2278,7 @@ final class VideoEditorStore: ObservableObject {
 
     /// 最终同步提交（无 await）：票据校验通过才写入诊断字段、替换 item 并发起 seek。
     private func applyPreview(ticket: UInt64, revision: UInt64, item: AVPlayerItem,
-                              renderSize: CGSize, buildMs: Double, atPlayhead: Double,
+                              renderSize: CGSize, buildMs: Double,
                               snapshot: TimelineCore.Project, proxyMap: [String: URL]) {
         guard previewCanContinue(ticket: ticket, revision: revision) else { return }
         guard previewState.markApplied(ticket) else {
@@ -2290,10 +2289,12 @@ final class VideoEditorStore: ObservableObject {
             .compactMap { $0.sourceURL }.map { proxyMap[$0.path]?.path ?? $0.path }
         lastPreviewRenderSize = renderSize
         lastPreviewBuildMs = buildMs
+        let transportTarget = max(0, min(playhead, projectDuration))
         seekCoordinator.cancel()
         player.replaceCurrentItem(with: item)
-        player.seek(to: CMTime(seconds: atPlayhead, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
+        // The user may have scrubbed while composition was building. Preserve
+        // the live transport target, rather than restoring the build-start time.
+        seekCoordinator.request(transportTarget)
         isPreviewBuilding = previewState.currentReport.busy
     }
 
@@ -4104,6 +4105,9 @@ final class VideoEditorStore: ObservableObject {
                                        "playhead": playhead]
         playback["interactionPreviewRequests"] = interactionPreviewRequests
         playback["interactionPreviewBuilds"] = interactionPreviewBuilds
+        let playerTime = player.currentTime().seconds
+        if playerTime.isFinite { playback["playerTime"] = playerTime }
+        else { playback["playerTime"] = NSNull() }
         playback["clockUpdates"] = playbackClock.updates
         playback["seekQueue"] = seekCoordinator.diagnostics
         if let event = player.currentItem?.accessLog()?.events.last {

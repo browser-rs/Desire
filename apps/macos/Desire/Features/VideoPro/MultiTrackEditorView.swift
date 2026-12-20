@@ -162,7 +162,7 @@ struct MultiTrackEditorView: View {
             Picker("Workspace Library", selection: $workspaceTab) {
                 Text("Media Library").tag(0)
                 Text("Tools").tag(1)
-            }.pickerStyle(.segmented).padding(8)
+            }.pickerStyle(.segmented).labelsHidden().padding(8)
             if workspaceTab == 0 {
                 HStack { Button("Add Media…") { addMedia() }; Spacer() }.padding(.horizontal, 10)
                 sourcePool
@@ -613,13 +613,14 @@ struct MultiTrackEditorView: View {
     private var sourcePool: some View {
         if !store.sources.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-                TextField(String(localized: "Filter media…"), text: $poolQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 10))
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                    TextField(String(localized: "Filter media…"), text: $poolQuery)
+                        .textFieldStyle(.plain).font(.system(size: 11))
+                }.padding(8)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary))
+                    .padding(.horizontal, 8)
                 if store.sources.contains(where: \.isMissing) {
                     let missingCount = store.sources.filter(\.isMissing).count
                     Button(String(format: String(localized: "Relink Missing (%lld)…"), missingCount)) {
@@ -1776,9 +1777,18 @@ private struct EditorTimeline: View {
     var onRenameMarker: ((TimelineCore.Marker) -> Void)? = nil
     /// 轨道增益 popover 的目标轨（v0.9.29 ⑤-1）。
     @State private var gainPopoverTrack: UUID?
+    @State private var renderWindow: ClosedRange<Double> = 0...2048
+    @State private var interactingClips: Set<UUID> = []
 
     var body: some View {
-        ScrollView([.horizontal]) {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: MultiTrackEditorView.laneGap) {
+                Color.clear.frame(height: MultiTrackEditorView.rulerHeight - MultiTrackEditorView.laneGap)
+                ForEach(store.project.tracks) { track in trackHeader(for: track) }
+            }.frame(width: 160)
+                .background(Color(nsColor: .controlBackgroundColor))
+            Divider()
+            ScrollView([.horizontal]) {
             ZStack(alignment: .topLeading) {
                 ruler
                 VStack(alignment: .leading, spacing: MultiTrackEditorView.laneGap) {
@@ -1818,6 +1828,12 @@ private struct EditorTimeline: View {
             }
             .frame(width: totalWidth, height: totalHeight, alignment: .topLeading)
             .background(Color(nsColor: .controlBackgroundColor))
+        }
+            .onScrollGeometryChange(for: ClosedRange<Double>.self) { geometry in
+                TimelineViewportCore.window(offset: geometry.visibleRect.minX, width: geometry.visibleRect.width)
+            } action: { _, window in
+                renderWindow = window
+            }
         }
         .overlay(RoundedRectangle(cornerRadius: 8)
             .strokeBorder(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 0.5))
@@ -1931,8 +1947,8 @@ private struct EditorTimeline: View {
         Canvas { context, size in
             let pps = store.pixelsPerSecond
             let majorInterval: Double = pps > 90 ? 1 : (pps > 36 ? 5 : 10)
-            var second = 0.0
-            while second * pps < size.width {
+            var second = max(0, floor(renderWindow.lowerBound / pps))
+            while second * pps <= min(size.width, renderWindow.upperBound) {
                 let x = second * pps
                 let isMajor = second.truncatingRemainder(dividingBy: majorInterval) == 0
                 context.stroke(
@@ -1957,94 +1973,111 @@ private struct EditorTimeline: View {
 
     // MARK: 轨道
 
-    private func lane(for track: TimelineCore.Track) -> some View {
+    private func trackHeader(for track: TimelineCore.Track) -> some View {
         let laneHeight = MultiTrackEditorView.laneHeights[track.kind] ?? 40
         let audioControlled = track.kind == .audio || track.kind == .video
-        return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(track.kind == .video ? Color.secondary.opacity(0.07) : Color.secondary.opacity(0.045))
-            HStack(spacing: 4) {
+        return VStack(alignment: .leading, spacing: 3) {
                 Text(track.name)
-                    .font(.system(size: 9, weight: .medium))
+                    .lineLimit(1).truncationMode(.middle)
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(track.solo == true
                         ? AnyShapeStyle(accent)
                         : (track.muted ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary)))
-                if audioControlled {
-                    Button {
-                        store.toggleTrackMute(track.id)
-                    } label: {
-                        Image(systemName: track.muted ? "speaker.slash" : "speaker.wave.1")
-                            .font(.system(size: 7.5))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(track.muted ? .orange : .secondary)
-                    .help(String(localized: "Mute Track"))
-                    .accessibilityIdentifier("video.track.mute.\(track.id.uuidString)")
-                    Button {
-                        store.toggleTrackSolo(track.id)
-                    } label: {
-                        Text("S")
-                            .font(.system(size: 8, weight: .bold))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(track.solo == true ? accent : Color.secondary)
-                    .help(String(localized: "Solo Track"))
-                    .accessibilityIdentifier("video.track.solo.\(track.id.uuidString)")
-                    Button {
-                        gainPopoverTrack = track.id
-                    } label: {
-                        Text(formatTrackGainDB(track.gainDB ?? 0))
-                            .font(.system(size: 7.5, weight: .medium, design: .monospaced))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle((track.gainDB ?? 0) != 0 ? accent : Color.secondary)
-                    .help(String(localized: "Track Gain"))
-                    .accessibilityIdentifier("video.track.gain.\(track.id.uuidString)")
-                    .popover(isPresented: Binding(
-                        get: { gainPopoverTrack == track.id },
-                        set: { if !$0 { gainPopoverTrack = nil } })) {
-                        TrackGainPopover(trackID: track.id,
-                                         initialGainDB: track.gainDB ?? 0) { newGain in
-                            store.setTrackGain(track.id, gainDB: newGain)
+                HStack(spacing: 6) {
+                    if audioControlled {
+                        Button {
+                            store.toggleTrackMute(track.id)
+                        } label: {
+                            Image(systemName: track.muted ? "speaker.slash" : "speaker.wave.1")
+                                .font(.system(size: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(track.muted ? .orange : .secondary)
+                        .help(String(localized: "Mute Track"))
+                        .accessibilityIdentifier("video.track.mute.\(track.id.uuidString)")
+                        Button {
+                            store.toggleTrackSolo(track.id)
+                        } label: {
+                            Text("S")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(track.solo == true ? accent : Color.secondary)
+                        .help(String(localized: "Solo Track"))
+                        .accessibilityIdentifier("video.track.solo.\(track.id.uuidString)")
+                        Button {
+                            gainPopoverTrack = track.id
+                        } label: {
+                            Text(formatTrackGainDB(track.gainDB ?? 0))
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle((track.gainDB ?? 0) != 0 ? accent : Color.secondary)
+                        .help(String(localized: "Track Gain"))
+                        .accessibilityIdentifier("video.track.gain.\(track.id.uuidString)")
+                        .popover(isPresented: Binding(
+                            get: { gainPopoverTrack == track.id },
+                            set: { if !$0 { gainPopoverTrack = nil } })) {
+                            TrackGainPopover(trackID: track.id,
+                                             initialGainDB: track.gainDB ?? 0) { newGain in
+                                store.setTrackGain(track.id, gainDB: newGain)
+                            }
                         }
                     }
-                }
-                if track.kind != .video {
-                    Button {
-                        store.moveTrack(track.id, up: true)
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 7))
+                    if track.kind != .video {
+                        Button {
+                            store.moveTrack(track.id, up: true)
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help(String(localized: "Move Track Up"))
+                        Button {
+                            store.moveTrack(track.id, up: false)
+                        } label: {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help(String(localized: "Move Track Down"))
+                        Button {
+                            store.commit(TimelineCore.removeTrack(store.project, trackID: track.id))
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help(String(localized: "Delete"))
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help(String(localized: "Move Track Up"))
-                    Button {
-                        store.moveTrack(track.id, up: false)
-                    } label: {
-                        Image(systemName: "arrow.down")
-                            .font(.system(size: 7))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help(String(localized: "Move Track Down"))
-                    Button {
-                        store.commit(TimelineCore.removeTrack(store.project, trackID: track.id))
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 7))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help(String(localized: "Delete"))
                 }
             }
             .padding(.horizontal, 6)
             .padding(.top, 3)
-            ForEach(track.clips) { clip in
+            .frame(width: 160, height: laneHeight, alignment: .topLeading)
+            .accessibilityIdentifier("video.timeline.trackHeader.\(track.id.uuidString)")
+    }
+
+    private func lane(for track: TimelineCore.Track) -> some View {
+        let laneHeight = MultiTrackEditorView.laneHeights[track.kind] ?? 40
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(track.kind == .video ? Color.secondary.opacity(0.07) : Color.secondary.opacity(0.045))
+            ForEach(track.clips.filter { clip in
+                store.selectedClipID == clip.id || interactingClips.contains(clip.id) ||
+                TimelineViewportCore.intersects(start: clip.start, duration: clip.duration,
+                    pixelsPerSecond: store.pixelsPerSecond, window: renderWindow)
+            }) { clip in
                 TimelineClipView(
                     store: store, track: track, clip: clip,
-                    accent: accent, laneHeight: laneHeight - 6)
+                    accent: accent, laneHeight: laneHeight - 6,
+                    onInteraction: { id, active in
+                        if active { interactingClips.insert(id) }
+                        else { interactingClips.remove(id) }
+                    })
                     .padding(.top, 3)
                     .padding(.leading, 3)
             }
@@ -2146,6 +2179,8 @@ private struct TimelineClipView: View {
     let clip: TimelineCore.Clip
     let accent: Color
     let laneHeight: CGFloat
+    let onInteraction: (UUID, Bool) -> Void
+    @GestureState private var interacting = false
 
     @State private var dragOffset: Double = 0
     @State private var trimDelta: Double = 0
@@ -2300,6 +2335,8 @@ private struct TimelineClipView: View {
                 thumbnails = await VideoThumbnailCache.shared.thumbnails(for: url)
             }
         }
+        .onChange(of: interacting) { _, active in onInteraction(clip.id, active) }
+        .onDisappear { onInteraction(clip.id, false) }
         .onTapGesture { tapSelect(with: NSEvent.modifierFlags) }
         .contextMenu {
             Button(String(localized: "Split")) { store.splitAtPlayhead() }
@@ -2404,6 +2441,7 @@ private struct TimelineClipView: View {
             .contentShape(Circle().inset(by: -4))
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($interacting) { _, active, _ in active = true }
                     .onChanged { value in
                         transitionDrag = sign * value.translation.width / pps
                     }
@@ -2488,6 +2526,7 @@ private struct TimelineClipView: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 1)
+                    .updating($interacting) { _, active, _ in active = true }
                     .onChanged { value in
                         trimmingSide = direction
                         trimDelta = value.translation.width / store.pixelsPerSecond * direction
@@ -2502,6 +2541,7 @@ private struct TimelineClipView: View {
 
     private var moveGesture: some Gesture {
         DragGesture(minimumDistance: 2)
+            .updating($interacting) { _, active, _ in active = true }
             .onChanged { value in
                 dragOffset = value.translation.width / store.pixelsPerSecond
             }

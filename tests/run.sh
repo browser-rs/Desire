@@ -25,6 +25,7 @@ python3 tests/check-targeted.py
 python3 tests/check-ignored-sources.py
 OUT="$(mktemp -d)/puretests"
 SOURCES=(
+  apps/macos/Desire/Features/VideoPro/TimelineViewportCore.swift
   apps/macos/Desire/Features/Promotion/PromotionPublicationAttempt.swift
   apps/macos/Desire/Features/Promotion/PromotionPublicationCore.swift
   apps/macos/Desire/Features/Promotion/PromotionCadenceCore.swift

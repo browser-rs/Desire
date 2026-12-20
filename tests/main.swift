@@ -45238,6 +45238,13 @@ testV0945MemoryImportPreview()
 testV0945DPPStudioDraft()
 testV0945ImageLayeredDraft()
 
+let viewport = TimelineViewportCore.window(offset: 10000, width: 800)
+check("timeline overscan contains viewport", viewport.contains(10000) && viewport.contains(10800))
+check("timeline excludes distant clip", !TimelineViewportCore.intersects(start: 0, duration: 1, pixelsPerSecond: 60, window: viewport))
+check("timeline keeps crossing clip", TimelineViewportCore.intersects(start: 0, duration: 200, pixelsPerSecond: 60, window: viewport))
+check("timeline invalid geometry fallback", TimelineViewportCore.window(offset: .nan, width: 800) == 0...2048)
+check("timeline rejects invalid clip", !TimelineViewportCore.intersects(start: .nan, duration: 1, pixelsPerSecond: 60, window: viewport))
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

@@ -53,7 +53,14 @@ extension AutomationServer {
         store.undo()
         let undoRestored = store.project == baseline
         observer.cancel(); clockObserver.cancel()
-        return ["ok": true, "clips": clips.count, "clockTicks": clockDuringClock,
+        let window = TimelineViewportCore.window(offset: 10000, width: 800)
+        let visible = clips.filter { TimelineViewportCore.intersects(start: $0.start, duration: $0.duration, pixelsPerSecond: 60, window: window) }.count
+        return ["viewportVisible": visible,
+                "viewportContainsBounds": window.contains(10000) && window.contains(10800),
+                "viewportCrossing": TimelineViewportCore.intersects(start: 0, duration: 200, pixelsPerSecond: 60, window: window),
+                "viewportInvalidGeometry": TimelineViewportCore.window(offset: .nan, width: 800) == 0...2048,
+                "viewportRejectsInvalid": !TimelineViewportCore.intersects(start: .nan, duration: 1, pixelsPerSecond: 60, window: window),
+                "ok": true, "clips": clips.count, "clockTicks": clockDuringClock,
                 "documentEventsDuringClock": documentDuringClock, "clockLoopMs": elapsed,
                 "projectUnchangedDuringClock": unchanged, "seekQueue": seekInfo,
                 "seekTarget": finalTarget, "seekLanded": landed,

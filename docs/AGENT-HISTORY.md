@@ -1829,3 +1829,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - `18a49bd2` 固定160点轨头，片段视图与Canvas标尺按256像素桶加overscan裁剪；主选中/正在手势操作的片段保留，多选集合屏外不额外创建视图。没有纵向轨道虚拟化或区间索引，不宣称实测FPS提升。
 - `ea86a29d` 修复预览任务提交恢复构建开始时旧播放位置：改取提交时最新目标，经同一seek队列定位；诊断增加实际playerTime。门闩回归挂起合成、0.25→1.25秒跳转、释放后验证播放器与播放头保持1.25秒。
 - 最终Debug构建通过（非clean/Release）；定向工作区23/23、预览生命周期18/18；同核心纯逻辑5/5。1000片段窗口加overscan筛选26个，1000播放头更新文档通知0，1000跳转执行1次且落在5秒，100次调色预览构建1次并可一步撤销。固定轨头离屏快照已核对；正式版profile/mtime/SHA不变，8799释放，隔离偏好已清理。未推送/未合main/未发版。
+
+## APIDebug 优化专项（2026-12-21，未发版）
+
+- 用户要求先合main再优化API调试器。fetch后远端无新增，VideoPro四个提交快进合入本地main `9ebc6b36`；从此创建 `codex/apidebug-improvements`。APIDebug实现 `bbd98c13`，未推送/未合main/未发版。
+- HTTP UI/桥发送统一为Store持有的可取消Task，代次隔离旧结果和收尾；SSE取消不再错误清HTTP；协议切换从View延迟onChange移入Store同步处理。响应通过临时文件仅读取2MB预览（仍完整下载，非网络/磁盘硬限额），合法UTF8截断边界不误判Base64。JSON后台美化带取消/响应代次缓存，原生只读文本视图显示正文；原生VSplit可调整请求/响应高度。WS delegate握手后再Connected，单消息2MB上限。
+- Debug构建通过，核心定向35/35，新增可靠性E2E20/20、既有API E2E23/23；真实工作区快照已核对。Body误译及Headers/Auth/Response/Timeout三语补齐后资源构建与另一次封闭快照通过，本地化10505键。约定/路由/工具夹具/实例寻址/定向登记通过。
+- 测试只用本地夹具、后台封闭实例；应用检查前后正式版profile/mtime/SHA不变，桥与临时服务已退出，隔离偏好清理。未跑clean/Release/全量，不宣称性能基准或高吞吐SSE已解决。后续见 `APIDEBUG-IMPROVEMENTS.md`。

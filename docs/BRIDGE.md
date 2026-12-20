@@ -907,3 +907,9 @@ curl -s -X POST "$B/webapps/manifest/restore" -d '{"id":"<uuid>","entryID":"<ent
 `POST /video/workspace/probe {source:<媒体路径>}`仅Debug封闭实例可用，媒体必须位于data-dir内；独立1000片段Store检查时钟通知边界、真实AVPlayer seek合并、连续调色合并与撤销，不操作当前用户工程。输出clockTicks/documentEventsDuringClock/seekQueue/gradeRequests/gradeBuilds/undoRestored等；计数不是UI FPS结论。
 
 `GET /video/workspace/snapshot`渲染当前VideoPro工作区至Automation目录，无屏幕录制或前台要求；`GET /videopro/diag`的playback增补clockUpdates、seekQueue、interactionPreviewRequests/Builds。布局与验收边界见VIDEOPRO-PROFESSIONAL-UPGRADE.md。
+
+### APIDebug 优化专项（2026-12-21）
+
+- `GET /api-debug/state`：新增派生 `formattedResponseReady`，表示当前响应的后台JSON美化缓存已就绪，不持久化。
+- `GET /api-debug/snapshot`：离屏渲染真实API工作区，1440×900逻辑点；返回PNG `path`、像素 `width/height`，输出走AutomationOutput。
+- `POST /api-debug/send` 与UI共享可取消任务；`POST /api-debug/stop` 能停止等待中的HTTP。取消/替换的旧请求返回失败且不覆盖新响应或写历史。

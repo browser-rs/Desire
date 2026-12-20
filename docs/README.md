@@ -122,3 +122,5 @@
 其他运营平台：[掘金、知乎、V2EX 编辑器预演与实测边界](OPERATIONS-OTHER-PLATFORMS.md)；[现场配置模板](operations-templates/README.md)。
 
 VideoPro 专业化专项：[布局重构、交互卡顿根因与性能验收路线](VIDEOPRO-PROFESSIONAL-UPGRADE.md)。
+
+- [APIDebug优化专项](APIDEBUG-IMPROVEMENTS.md)：请求生命周期、大响应预览、真实WebSocket握手与工作区验收。

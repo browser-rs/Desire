@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.45] - 2026-12-20
 ### Added
 
 - **运营业务台账本地导出/导入恢复包（v0.9.45 P-17，P0 旗舰）**：新增 `PromotionBusinessPackCore/Service/Sheet`，支持九类台账（goals/posts/accounts/lessons/interactions/campaigns/mentionSources/experiments/competitorSources）导出 `PromotionBusiness-<UTC>.json`（schema `promotion-business-pack/1`，16MB/20,000 条上限、九类白名单与禁键扫描、原子写回读、不覆盖）；导入只读预览计数/悬挂引用/素材警告与 10 分钟 planHash，`confirm:true` 后 add-only 合并（UUID 去重、既有记录保留、导入账号保持 unbound、不写会话/密钥/模板/墓碑，失败回滚）；`POST /promotion/business/export|import/preview|import/apply` 与 `promotionbusinesspack` 快照。

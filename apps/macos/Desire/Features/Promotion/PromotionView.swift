@@ -50,6 +50,7 @@ struct PromotionView: View {
     @State private var replyInteraction: PromotionInteraction?
     @State private var isCreatingExperiment = false
     @State private var editingExperiment: PromotionExperiment?
+    @State private var historyExperiment: PromotionExperiment?
     @State private var showMetricsImport = false
     @State private var showReportArchive = false
     @State private var showBusinessPack = false
@@ -108,6 +109,9 @@ struct PromotionView: View {
         }
         .sheet(item: $editingExperiment) { experiment in
             PromotionExperimentEditorSheet(experiment: experiment)
+        }
+        .sheet(item: $historyExperiment) { experiment in
+            PromotionExperimentDecisionHistorySheet(experiment: experiment)
         }
         .sheet(isPresented: $showReportArchive) {
             PromotionReportArchiveSheet()
@@ -516,6 +520,10 @@ struct PromotionView: View {
                 }
                 Spacer(minLength: 4)
                 experimentDecisionMenu(experiment)
+                HoverIcon(systemName: "clock.arrow.circlepath",
+                          action: { historyExperiment = experiment },
+                          help: String(localized: "Decision History"))
+                    .accessibilityIdentifier("promotion.experiment.history.\(experiment.id.uuidString)")
                 HoverIcon(systemName: "pencil", action: { editingExperiment = experiment },
                           help: String(localized: "Edit"))
                 HoverIcon(systemName: "trash", action: { store.removeExperiment(experiment.id) },
@@ -548,7 +556,7 @@ struct PromotionView: View {
         Menu {
             ForEach(PromotionExperiment.Decision.allCases, id: \.self) { decision in
                 Button(decision.label) {
-                    _ = store.setExperimentDecision(experiment.id, decision: decision)
+                    requestDecision(experiment, decision: decision)
                 }
                 .disabled(decision == experiment.decision)
             }
@@ -562,6 +570,28 @@ struct PromotionView: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+
+    private func requestDecision(_ experiment: PromotionExperiment,
+                                 decision: PromotionExperiment.Decision) {
+        let report = PromotionExperimentAnalysis.report(experiment: experiment, posts: store.posts)
+        if decision != .running, (!report.isReady || !report.comparable) {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Record this decision?")
+            alert.informativeText = String(format: String(localized: "The current evidence is not ready or not comparable: %@. The snapshot will record this warning as-is."), report.detail)
+            alert.addButton(withTitle: String(localized: "Record Decision"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        let result = PromotionExperimentDecisionService.setDecision(
+            experimentID: experiment.id, decisionRaw: decision.rawValue,
+            confirm: true, note: nil)
+        if result["ok"] as? Bool == true { return }
+        let error = NSAlert()
+        error.messageText = String(localized: "Could not record the decision")
+        error.informativeText = result["error"] as? String ?? ""
+        error.addButton(withTitle: String(localized: "OK"))
+        error.runModal()
     }
 
     private func experimentVerdict(_ report: PromotionExperimentAnalysis.Report) -> String {

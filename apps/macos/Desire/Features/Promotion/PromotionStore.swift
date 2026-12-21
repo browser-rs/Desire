@@ -868,6 +868,7 @@ final class PromotionStore: ObservableObject {
         if recordTombstone { trackDeletion(id) }
         experiments.removeAll { $0.id == id }
         persistExperiments()
+        PromotionExperimentDecisionService.removeHistory(experimentID: id)
     }
 
     @discardableResult

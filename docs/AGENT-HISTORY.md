@@ -1945,3 +1945,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 6 个 Sheet 到 `DesireSheetScaffold`：`ArchiveRulesEditorSheet`、`PDFRedactionReportSheet`（含 `pdf.redaction.*` 标识）、`FrameAnimationSheet`（含 `image.anim.*`）、`ReviewSheet`、`MemoryScopeCorrectionSheet`（含 `memory.scope.*`）、`CSVImportSheet`。
 - 基线：移除 6 个文件（174 个 `*Sheet` / 86 Scaffold / 88 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `image-animation`、`pdf-redaction-verify` 16/16 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第十批（Sync / Notifications / Privacy / Download / Whiteboard，2026-12-22，未发版）
+
+- 迁移 5 个 Sheet 到 `DesireSheetScaffold`：`SyncOnboardingSheet`（引导 checklist 增加可选 header 开关，快照夹具保持默认头）、`NotificationHistorySheet`、`PrivacyScopeSheet`、`DownloadVerificationSheet`、`BoardGallerySheet`。
+- 基线：移除 5 个文件（174 个 `*Sheet` / 91 Scaffold / 83 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `notification-history`、`privacy-scope` 18/18、`download-integrity` 14/14 全过（`--no-activate` 后台封闭实例）。

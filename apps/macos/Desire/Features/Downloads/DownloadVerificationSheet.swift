@@ -23,99 +23,93 @@ struct DownloadVerificationSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.shield")
-                    .foregroundStyle(accentForState)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "File Integrity Check"))
-                        .font(.headline)
-                    Text(filename)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        DesireSheetScaffold(
+            icon: "checkmark.shield",
+            title: String(localized: "File Integrity Check"),
+            subtitle: filename,
+            accent: accentForState,
+            width: 540,
+            height: 400,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                    } else if let outcome, let state = outcome.state {
+                        HStack(spacing: 6) {
+                            Text(stateLabel(state))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(accentForState)
+                                .accessibilityIdentifier("downloads.verify.state")
+                            if !outcome.ok, let code = outcome.code {
+                                Text(code)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                labeled(String(localized: "Expected bytes"), bytesText(outcome.expectedBytes))
+                                labeled(String(localized: "Expected SHA-256"),
+                                        outcome.expectedSHA256 ?? String(localized: "Not recorded"))
+                                Divider()
+                                labeled(String(localized: "Actual bytes"), bytesText(outcome.actualBytes))
+                                labeled(String(localized: "Actual SHA-256"),
+                                        outcome.actualSHA256 ?? String(localized: "Not recorded"))
+                            }
+                        }
+                        if outcome.code == nil {
+                            Text(outcome.canRecordBaseline
+                                 ? String(localized: "No content hash baseline yet. Record it to verify future changes.")
+                                 : String(localized: "This check reads the file only and never modifies it."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else if busy {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(String(localized: "Verifying…"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            } else if let outcome, let state = outcome.state {
-                Text(stateLabel(state))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(accentForState)
-                    .accessibilityIdentifier("downloads.verify.state")
-                if !outcome.ok, let code = outcome.code {
-                    Text(code)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.orange)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    labeled(String(localized: "Expected bytes"), bytesText(outcome.expectedBytes))
-                    labeled(String(localized: "Expected SHA-256"),
-                            outcome.expectedSHA256 ?? String(localized: "Not recorded"))
-                    Divider()
-                    labeled(String(localized: "Actual bytes"), bytesText(outcome.actualBytes))
-                    labeled(String(localized: "Actual SHA-256"),
-                            outcome.actualSHA256 ?? String(localized: "Not recorded"))
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-                if outcome.code == nil {
-                    Text(outcome.canRecordBaseline
-                         ? String(localized: "No content hash baseline yet. Record it to verify future changes.")
-                         : String(localized: "This check reads the file only and never modifies it."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } else if busy {
+            },
+            footer: {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(String(localized: "Verifying…"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if let revealURL, FileManager.default.fileExists(atPath: revealURL.path) {
+                        Button(String(localized: "Reveal in Finder")) {
+                            NSWorkspace.shared.activateFileViewerSelecting([revealURL])
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    Spacer()
+                    if let outcome, outcome.canRecordBaseline {
+                        Button(String(localized: "Record Baseline")) {
+                            Task { await verify(recordBaseline: true) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(busy)
+                        .accessibilityIdentifier("downloads.verify.record")
+                    }
+                    if run != nil {
+                        Button(String(localized: "Recheck")) {
+                            Task { await verify(recordBaseline: false) }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy)
+                        .accessibilityIdentifier("downloads.verify.recheck")
+                    }
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                 }
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                if let revealURL, FileManager.default.fileExists(atPath: revealURL.path) {
-                    Button(String(localized: "Reveal in Finder")) {
-                        NSWorkspace.shared.activateFileViewerSelecting([revealURL])
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                Spacer()
-                if let outcome, outcome.canRecordBaseline {
-                    Button(String(localized: "Record Baseline")) {
-                        Task { await verify(recordBaseline: true) }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(busy)
-                    .accessibilityIdentifier("downloads.verify.record")
-                }
-                if run != nil {
-                    Button(String(localized: "Recheck")) {
-                        Task { await verify(recordBaseline: false) }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(busy)
-                    .accessibilityIdentifier("downloads.verify.recheck")
-                }
-            }
-        }
-        .padding(18)
-        .frame(width: 540, height: 390)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("downloads.verify.sheet")
         .task {
             if outcome == nil { await verify(recordBaseline: false) }

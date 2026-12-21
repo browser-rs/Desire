@@ -39,7 +39,6 @@ Features/ContentBlocking/FilterManifestExportSheet.swift
 Features/ContentBlocking/FilterManifestImportSheet.swift
 Features/Datasets/DatasetCollectSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
-Features/Downloads/DownloadVerificationSheet.swift
 Features/Excerpts/ExcerptsPanel.swift
 Features/FormAutofill/PaymentCardsSection.swift
 Features/ImagePro/ImageAlphaTrimSheet.swift
@@ -55,9 +54,7 @@ Features/ImagePro/ImageTemplateLibrarySheet.swift
 Features/Jobs/RunTraceSheet.swift
 Features/MCP/MCPCatalogSheet.swift
 Features/MCP/MCPToolInventorySheet.swift
-Features/Notifications/NotificationHistorySheet.swift
 Features/PageWatch/PageWatchCenterSheet.swift
-Features/PrivacyMode/PrivacyScopeSheet.swift
 Features/Promotion/CompetitorHistorySheet.swift
 Features/Promotion/PlaybookEditorSheet.swift
 Features/Promotion/PromotionCadenceSheet.swift
@@ -73,7 +70,6 @@ Features/Promotion/PromotionRunbookStepEditorSheet.swift
 Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift
 Features/Settings/GeneralSettingsSection.swift
-Features/Sync/SyncOnboardingSheet.swift
 Features/Sync/SyncSettingsSection.swift
 Features/Tabs/TabResourceCenterSheet.swift
 Features/VideoPro/FrameSequenceSheet.swift
@@ -87,4 +83,3 @@ Features/VideoPro/VideoLUTHealthSheet.swift
 Features/VideoPro/VideoMixSnapshotsSheet.swift
 Features/VideoPro/VideoMixTransferSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift
-Features/Whiteboard/BoardGallerySheet.swift

@@ -7,70 +7,66 @@ struct PrivacyScopeSheet: View {
     private let matrix = PrivacyScopeCore.matrix
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.grid.3x3")
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Where These Settings Apply"))
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(String(localized: "See which WebView types use each privacy control and when changes take effect."))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "square.grid.3x3",
+            title: String(localized: "Where These Settings Apply"),
+            subtitle: String(localized: "See which WebView types use each privacy control and when changes take effect."),
+            width: 880,
+            height: 520,
+            actions: {
                 Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("privacy.scope.done")
-            }
-            ScrollView([.horizontal, .vertical]) {
-                VStack(alignment: .leading, spacing: 0) {
-                    headerRow
-                    Divider()
-                    ForEach(Array(PrivacyScopeCore.Control.allCases.enumerated()), id: \.offset) { controlIndex, control in
-                        HStack(spacing: 0) {
-                            Text(PrivacyScopeText.control(control))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .frame(width: 150, alignment: .leading)
-                                .padding(.vertical, 6)
-                                .padding(.leading, 8)
-                            ForEach(Array(PrivacyScopeCore.Target.allCases.enumerated()), id: \.offset) { _, target in
-                                let row = matrix.row(control, target)
-                                TimingCell(timing: row?.timing ?? .notApplied,
-                                           note: row?.note)
-                                    .frame(width: 92)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        headerRow
+                        Divider()
+                        ForEach(Array(PrivacyScopeCore.Control.allCases.enumerated()), id: \.offset) { controlIndex, control in
+                            HStack(spacing: 0) {
+                                Text(PrivacyScopeText.control(control))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .frame(width: 150, alignment: .leading)
+                                    .padding(.vertical, 6)
+                                    .padding(.leading, 8)
+                                ForEach(Array(PrivacyScopeCore.Target.allCases.enumerated()), id: \.offset) { _, target in
+                                    let row = matrix.row(control, target)
+                                    TimingCell(timing: row?.timing ?? .notApplied,
+                                               note: row?.note)
+                                        .frame(width: 92)
+                                }
+                            }
+                            .background(controlIndex % 2 == 0 ? Color.primary.opacity(0.025) : Color.clear)
+                            if controlIndex < PrivacyScopeCore.Control.allCases.count - 1 {
+                                Divider()
                             }
                         }
-                        .background(controlIndex % 2 == 0 ? Color.primary.opacity(0.025) : Color.clear)
-                        if controlIndex < PrivacyScopeCore.Control.allCases.count - 1 {
-                            Divider()
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(matrix.limitations, id: \.self) { code in
+                                Text("• " + PrivacyScopeText.limitation(code))
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Text(String(localized: "Extension pages and offscreen helpers are isolated from browsing privacy controls."))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-            }
-            .frame(maxHeight: 320)
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(matrix.limitations, id: \.self) { code in
-                    Text("• " + PrivacyScopeText.limitation(code))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text(String(localized: "Extension pages and offscreen helpers are isolated from browsing privacy controls."))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.03)))
-        }
-        .padding(16)
-        .frame(width: 880, height: 520)
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("privacy.scope.matrix")
     }

@@ -8,23 +8,35 @@ struct SyncOnboardingSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SyncOnboardingChecklist(store: store)
-            HStack {
-                Spacer()
-                Button(localizedSettingText("Done")) { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+        DesireSheetScaffold(
+            icon: "checklist",
+            title: localizedSettingText("Device Setup"),
+            subtitle: localizedSettingText("Four steps to bring this Mac fully online. States update as you go."),
+            width: 560,
+            height: 500,
+            actions: { EmptyView() },
+            content: {
+                SyncOnboardingChecklist(store: store, showsHeader: false)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(localizedSettingText("Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
-        }
-        .padding(20)
-        .frame(width: 560)
+        )
     }
+
 }
 
 /// checklist 本体——独立一层供离屏快照（`/panel/snapshot?name=syncchecklist`）
 /// 直接渲染（sheet 壳子需要窗口，快照走不到）。
 struct SyncOnboardingChecklist: View {
     @ObservedObject var store: SyncStore
+    var showsHeader: Bool = true
     @State private var syncing = false
 
     private var account: String? {
@@ -43,27 +55,39 @@ struct SyncOnboardingChecklist: View {
         )
     }
 
-    var body: some View {
-        SettingsSection(
-            title: localizedSettingText("Device Setup"),
-            subtitle: localizedSettingText("Four steps to bring this Mac fully online. States update as you go."),
-            icon: "checklist"
-        ) {
-            VStack(spacing: 0) {
-                ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                    if index > 0 { SettingsRowDivider() }
-                    SetupStepRow(
-                        step: step,
-                        isSyncing: store.isSyncing || syncing,
-                        onSyncNow: {
-                            syncing = true
-                            Task {
-                                await store.syncNow()
-                                syncing = false
-                            }
+    @ViewBuilder
+    private var rows: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
+                if index > 0 { SettingsRowDivider() }
+                SetupStepRow(
+                    step: step,
+                    isSyncing: store.isSyncing || syncing,
+                    onSyncNow: {
+                        syncing = true
+                        Task {
+                            await store.syncNow()
+                            syncing = false
                         }
-                    )
-                }
+                    }
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if showsHeader {
+            SettingsSection(
+                title: localizedSettingText("Device Setup"),
+                subtitle: localizedSettingText("Four steps to bring this Mac fully online. States update as you go."),
+                icon: "checklist"
+            ) {
+                rows
+            }
+        } else {
+            DesireSectionCard(padding: 4) {
+                rows
             }
         }
     }

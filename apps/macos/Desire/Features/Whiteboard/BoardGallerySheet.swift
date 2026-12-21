@@ -16,52 +16,44 @@ struct BoardGallerySheet: View {
     @State private var importingID: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "square.grid.2x2")
-                    .foregroundStyle(appAccent)
-                Text("白板模板社区")
-                    .font(.headline)
-                Spacer()
-                Button("Done") { onClose() }
+        DesireSheetScaffold(
+            icon: "square.grid.2x2",
+            title: String(localized: "白板模板社区"),
+            subtitle: String(localized: "来自 desire.mankong.icu/gallery 的模板。.board 是纯数据文件（图表源码 / Markdown / 图片），不含脚本或宏。"),
+            width: 520,
+            height: 480,
+            actions: {
+                Button(String(localized: "Done")) { onClose() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            Text("来自 desire.mankong.icu/gallery 的模板。.board 是纯数据文件（图表源码 / Markdown / 图片），不含脚本或宏。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let statusText {
-                Text(statusText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Group {
-                if isLoading {
-                    ProgressView("加载中…")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let errorText {
-                    VStack(spacing: 8) {
-                        Label(errorText, systemImage: "wifi.exclamationmark")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button("重试") { load() }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let statusText {
+                        DesireSheetNotice(kind: .info, message: statusText)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
+                    if isLoading {
+                        ProgressView(String(localized: "加载中…"))
+                            .frame(maxWidth: .infinity, minHeight: 180)
+                    } else if let errorText {
+                        VStack(spacing: 10) {
+                            DesireSheetNotice(kind: .warning, message: errorText)
+                            Button(String(localized: "重试")) { load() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 7) {
                             ForEach(boards) { board in
                                 row(board)
                             }
                         }
                     }
                 }
-            }
-            .frame(maxHeight: .infinity)
-        }
-        .padding(20)
-        .frame(width: 520, height: 460)
+            },
+            footer: { EmptyView() }
+        )
         .task { load() }
     }
 

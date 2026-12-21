@@ -131,113 +131,109 @@ struct VideoBulkRelinkSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Relink Missing Media"))
-                        .font(.headline)
-                    Text(String(format: String(localized: "%lld missing source(s)"), missingCount))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-            HStack(spacing: 8) {
-                TextField(String(localized: "Media folder path"), text: $folder)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                    .disabled(isInjected)
-                    .accessibilityIdentifier("video.relink.folder")
-                Button(String(localized: "Choose Folder…")) { chooseFolder() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(isInjected || scanning)
-                    .accessibilityIdentifier("video.relink.chooseFolder")
-                Button(String(localized: "Scan")) { startScan() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(isInjected || scanning || folder.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityIdentifier("video.relink.scan")
-            }
-            if scanning {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(String(localized: "Scanning folder…"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if scanned {
-                let matched = items.filter { $0.status == "matched" }.count
-                let ambiguous = items.filter { $0.status == "ambiguous" }.count
-                let missing = items.filter { $0.status == "missing" }.count
-                let unreadable = items.filter { $0.status == "unreadable" }.count
-                HStack(spacing: 8) {
-                    Text(String(format: String(localized: "Scanned %lld files"), scannedCount))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    Text(String(format: String(localized: "%lld matched · %lld ambiguous · %lld missing · %lld unreadable"),
-                                matched, ambiguous, missing, unreadable))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if truncated {
-                        Text(String(localized: "Scan truncated at limit"))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.orange)
+        DesireSheetScaffold(
+            icon: "arrow.triangle.2.circlepath",
+            title: String(localized: "Relink Missing Media"),
+            subtitle: String(format: String(localized: "%lld missing source(s)"), missingCount),
+            width: 680,
+            height: 500,
+            closeTitle: String(localized: "Close"),
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        TextField(String(localized: "Media folder path"), text: $folder)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
+                            .disabled(isInjected)
+                            .accessibilityIdentifier("video.relink.folder")
+                        Button(String(localized: "Choose Folder…")) { chooseFolder() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(isInjected || scanning)
+                            .accessibilityIdentifier("video.relink.chooseFolder")
+                        Button(String(localized: "Scan")) { startScan() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(isInjected || scanning || folder.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .accessibilityIdentifier("video.relink.scan")
                     }
-                }
-            }
-            if items.isEmpty {
-                Text(scanned
-                     ? String(localized: "No missing media to relink.")
-                     : String(localized: "Choose a folder and scan to find moved media by filename, size and metadata."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        ForEach(items) { row in
-                            rowView(row)
+                    if scanning {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(String(localized: "Scanning folder…"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(2)
+                    if scanned {
+                        let matched = items.filter { $0.status == "matched" }.count
+                        let ambiguous = items.filter { $0.status == "ambiguous" }.count
+                        let missing = items.filter { $0.status == "missing" }.count
+                        let unreadable = items.filter { $0.status == "unreadable" }.count
+                        HStack(spacing: 8) {
+                            Text(String(format: String(localized: "Scanned %lld files"), scannedCount))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                            Text(String(format: String(localized: "%lld matched · %lld ambiguous · %lld missing · %lld unreadable"),
+                                        matched, ambiguous, missing, unreadable))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if truncated {
+                                Text(String(localized: "Scan truncated at limit"))
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                    if items.isEmpty {
+                        Text(scanned
+                             ? String(localized: "No missing media to relink.")
+                             : String(localized: "Choose a folder and scan to find moved media by filename, size and metadata."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 6) {
+                                ForEach(items) { row in
+                                    rowView(row)
+                                }
+                            }
+                            .padding(2)
+                        }
+                        .accessibilityIdentifier("video.relink.list")
+                    }
+                    if let message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("video.relink.message")
+                    }
                 }
-                .accessibilityIdentifier("video.relink.list")
-            }
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("video.relink.message")
-            }
-            HStack(spacing: 10) {
-                Text(String(localized: "Only confirmed mappings are applied. Media files are never moved or modified, and the whole batch is one undo step."))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .buttonStyle(.bordered)
+            },
+            footer: {
+                HStack(spacing: 10) {
+                    Text(String(localized: "Only confirmed mappings are applied. Media files are never moved or modified, and the whole batch is one undo step."))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(format: String(localized: "Apply (%lld)"), pendingMappings.count)) {
+                        applyMappings()
+                    }
+                    .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                Button(String(format: String(localized: "Apply (%lld)"), pendingMappings.count)) {
-                    applyMappings()
+                    .disabled(isInjected || applying || pendingMappings.isEmpty)
+                    .accessibilityIdentifier("video.relink.apply")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(isInjected || applying || pendingMappings.isEmpty)
-                .accessibilityIdentifier("video.relink.apply")
             }
-        }
-        .padding(16)
-        .frame(width: 680, height: 500)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("video.relink.sheet")
         .onDisappear { scanTask?.cancel() }
     }

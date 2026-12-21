@@ -7,13 +7,9 @@ Features/Agent/Memory/MemoryImportPreviewSheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
 Features/Agent/SpreadsheetReader.swift
 Features/Browsing/PDFCompareSheet.swift
-Features/ContentBlocking/FilterListCleanupSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
-Features/Excerpts/ExcerptsPanel.swift
 Features/ImagePro/ImagePresetLibrarySheet.swift
-Features/ImagePro/ImageProjectAuditSheet.swift
 Features/ImagePro/ImageTemplateLibrarySheet.swift
-Features/Promotion/PromotionCalendarConflictsSheet.swift
 Features/Promotion/PromotionPostRevisionSheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionView.swift
@@ -23,7 +19,6 @@ Features/Sync/SyncSettingsSection.swift
 Features/VideoPro/FrameSequenceSheet.swift
 Features/VideoPro/MultiTrackEditorView.swift
 Features/VideoPro/VideoAnimationSheet.swift
-Features/VideoPro/VideoBulkRelinkSheet.swift
 Features/VideoPro/VideoExportPresetPackSheet.swift
 Features/VideoPro/VideoLUTHealthSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift

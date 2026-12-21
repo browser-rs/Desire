@@ -51,37 +51,82 @@ struct PromotionCalendarConflictsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if report.issues.isEmpty {
-                emptyState
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(report.issues) { issue in
-                            issueRow(issue)
-                        }
-                    }
-                    .padding(2)
-                }
-                .frame(maxHeight: 250)
-                .accessibilityIdentifier("promotion.calendar.conflicts.list")
-            }
-            if !proposals.isEmpty || !unresolved.isEmpty {
-                proposalsSection
-            }
-            if let message {
-                Text(message)
+        DesireSheetScaffold(
+            icon: report.counts.warning > 0 ? "exclamationmark.triangle.fill" : "calendar.badge.checkmark",
+            title: String(localized: "Calendar Conflicts"),
+            accent: report.counts.warning > 0 ? .orange : .green,
+            width: 660,
+            height: 560,
+            closeTitle: String(localized: "Close"),
+            scrollsContent: false,
+            actions: {
+                Text(summaryText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("promotion.calendar.conflicts.message")
+                    .accessibilityIdentifier("promotion.calendar.conflicts.summary")
+                Button(String(localized: "Refresh")) {
+                    refreshReport()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(busy)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    if report.issues.isEmpty {
+                        emptyState
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(report.issues) { issue in
+                                    issueRow(issue)
+                                }
+                            }
+                            .padding(2)
+                        }
+                        .frame(maxHeight: 250)
+                        .accessibilityIdentifier("promotion.calendar.conflicts.list")
+                    }
+                    if !proposals.isEmpty || !unresolved.isEmpty {
+                        proposalsSection
+                    }
+                    if let message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("promotion.calendar.conflicts.message")
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Suggest Reschedule…")) {
+                        suggest()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy || fixture != nil)
+                    .accessibilityIdentifier("promotion.calendar.conflicts.suggest")
+                    Spacer()
+                    if !proposals.isEmpty {
+                        Text(String(format: String(localized: "%lld selected"), Int64(selectedProposalIDs.count)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(String(localized: "Apply Reschedule")) {
+                        showApplyConfirm = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(busy || selectedProposalIDs.isEmpty)
+                    .accessibilityIdentifier("promotion.calendar.conflicts.apply")
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
             }
-            footer
-        }
-        .padding(16)
-        .frame(width: 660, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("promotion.calendar.conflicts.sheet")
         .onAppear {
             guard !loaded else { return }
@@ -95,32 +140,6 @@ struct PromotionCalendarConflictsSheet: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "This only changes the planned dates of the selected drafts. Posts are not published and their status is unchanged."))
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: report.counts.warning > 0 ? "exclamationmark.triangle.fill" : "calendar.badge.checkmark")
-                .foregroundStyle(report.counts.warning > 0 ? Color.orange : Color.green)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Calendar Conflicts"))
-                    .font(.headline)
-                Text(summaryText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("promotion.calendar.conflicts.summary")
-            }
-            Spacer()
-            Button(String(localized: "Refresh")) {
-                refreshReport()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(busy)
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
         }
     }
 
@@ -264,33 +283,6 @@ struct PromotionCalendarConflictsSheet: View {
         .accessibilityIdentifier("promotion.calendar.conflicts.proposal.\(row.id.uuidString)")
     }
 
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Button(String(localized: "Suggest Reschedule…")) {
-                suggest()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(busy || fixture != nil)
-            .accessibilityIdentifier("promotion.calendar.conflicts.suggest")
-            Spacer()
-            if !proposals.isEmpty {
-                Text(String(format: String(localized: "%lld selected"), Int64(selectedProposalIDs.count)))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Button(String(localized: "Apply Reschedule")) {
-                showApplyConfirm = true
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .disabled(busy || selectedProposalIDs.isEmpty)
-            .accessibilityIdentifier("promotion.calendar.conflicts.apply")
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        }
-    }
 
     // MARK: - Actions
 

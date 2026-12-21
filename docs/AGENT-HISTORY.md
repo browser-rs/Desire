@@ -2013,3 +2013,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 5 个文件到 `DesireSheetScaffold`：`VideoMixSnapshotsSheet`（说明/保存行/快照列表与选中详情卡，保留导入 Sheet 与删除确认及 `video.mixsnapshot.*`）、`MCPCatalogSheet`（提示/资源卡片与刷新/底栏，保留 `mcp.catalog.*`/`mcp.prompt.*`/`mcp.resource.*`）、`PromotionReplySheet`（回复上下文/证据提示/模板预览与底栏操作，按预览展开调整高度并保留 `ops.reply.*` 与模板管理 Sheet）、`MulticamSheet`（多机位创建列表/机位卡/切点与底栏操作，保留三处确认/提示弹窗）、`AgentArchiveSheet`（头部统计与关闭、搜索条/提示条/归档列表/底栏恢复清空，保留 `agent.archive.*` 与恢复/清空确认）。
 - 基线：移除 5 个文件（174 个 `*Sheet` / 147 Scaffold / 27 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `video-mix-snapshots`、`mcp-catalog`、`promotion-interaction-evidence`、`archive-browser`、`promotion-reply-templates` 132/132 全过（`--no-activate` 后台封闭实例）；`MulticamSheet` 无独立 E2E，静态解析/编译与约定巡检通过。
+
+
+## 弹窗/Sheet 视觉体系统一 · 第二十批（ImagePro/ContentBlocking/VideoPro/Promotion/Excerpts，2026-12-22，未发版）
+
+- 迁移 5 个文件到 `DesireSheetScaffold`：`ImageProjectAuditSheet`（路径/审计按钮、诊断滚动区、备份与历史列表及全部确认框，保留 `image.sourceRelink.open`/`image.compact.open`/`image.project.*`）、`FilterListCleanupContent`（内部迁移并复用清洗夹具：统计卡/样本/清理预览/底栏保存与取消，保留 `filters.cleanup.*`）、`VideoBulkRelinkSheet`（目录扫描行/候选映射列表/底栏应用，保留 `video.relink.*`）、`PromotionCalendarConflictsSheet`（摘要/刷新、冲突列表/建议改期/底栏操作，保留 `promotion.calendar.conflicts.*`）、`ExcerptBacklinkSheet`（摘录内容副标题与引用命中列表）。
+- 基线：移除 5 个文件（174 个 `*Sheet` / 152 Scaffold / 22 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `filter-list-cleanup`、`image-project-collect`、`image-project-history-manage`、`promotion-calendar-conflicts`、`video-project-relink` 133/133 全过（`--no-activate` 后台封闭实例）；`ExcerptBacklinkSheet` 无独立 E2E，静态解析/编译与约定巡检通过。

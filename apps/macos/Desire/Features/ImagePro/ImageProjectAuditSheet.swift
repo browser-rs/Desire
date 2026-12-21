@@ -7,7 +7,6 @@ struct ImageProjectAuditSheet: View {
     let initialPath: String
     var onClose: () -> Void = {}
     var onSourceRelink: (() -> Void)? = nil
-    @Environment(\.appAccent) private var appAccent
     @State private var path: String
     @State private var report: [String: Any]?
     @State private var message: String?
@@ -32,18 +31,13 @@ struct ImageProjectAuditSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "cross.case")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Project Health"))
-                        .font(.headline)
-                    Text(String(localized: "Audit missing layers, linked sources and package limits without modifying the project"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "cross.case",
+            title: String(localized: "Project Health"),
+            subtitle: String(localized: "Audit missing layers, linked sources and package limits without modifying the project"),
+            width: 680,
+            height: 520,
+            actions: {
                 if let onSourceRelink {
                     Button(String(localized: "Relink Linked Sources…")) { onSourceRelink() }
                         .buttonStyle(.bordered)
@@ -58,161 +52,162 @@ struct ImageProjectAuditSheet: View {
                 Button(String(localized: "Close")) { onClose() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-            HStack(spacing: 6) {
-                TextField(String(localized: "Project path"), text: $path)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 10.5, design: .monospaced))
-                Button(String(localized: "Audit")) { runAudit() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-            }
-            if let report {
-                let errors = report["errors"] as? Int ?? 0
-                let warnings = report["warnings"] as? Int ?? 0
-                let canCollect = report["canCollect"] as? Bool ?? false
-                let requiresAccept = report["requiresAcceptChanged"] as? Bool ?? false
-                Text(String(localized: "Errors: \(errors) · Warnings: \(warnings)"))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(errors > 0 ? .orange : .secondary)
-                if requiresAccept {
-                    Toggle(String(localized: "I reviewed changed linked sources and accept embedding the current files"),
-                           isOn: $acceptChanged)
-                        .toggleStyle(.checkbox)
-                        .font(.system(size: 10.5))
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array((report["diagnostics"] as? [[String: Any]] ?? []).enumerated()),
-                                id: \.offset) { _, item in
-                            HStack(alignment: .top, spacing: 6) {
-                                Text((item["severity"] as? String ?? "").uppercased())
-                                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle((item["severity"] as? String) == "error" ? .red : .orange)
-                                    .frame(width: 44, alignment: .leading)
-                                Text((item["code"] as? String) ?? "")
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 150, alignment: .leading)
-                                Text((item["message"] as? String) ?? "")
-                                    .font(.system(size: 10.5))
-                                Spacer(minLength: 0)
-                            }
-                        }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        TextField(String(localized: "Project path"), text: $path)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 10.5, design: .monospaced))
+                        Button(String(localized: "Audit")) { runAudit() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
                     }
-                }
-                .frame(maxHeight: 220)
-                if canCollect {
-                    let output = path + "-packed.desimage"
-                    Button(String(localized: "Collect Linked Sources…")) {
-                        collect(to: output)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(requiresAccept && !acceptChanged)
-                    .accessibilityIdentifier("image.project.collect")
-                }
-                let backupAvailable = report["backupAvailable"] as? Bool ?? false
-                let backupValid = report["backupValid"] as? Bool ?? false
-                if backupAvailable {
-                    HStack(spacing: 8) {
-                        Text(backupValid
-                             ? String(localized: "Backup available and valid (.bak)")
-                             : String(localized: "Backup exists but is invalid"))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(backupValid ? Color.secondary : Color.orange)
-                        if backupValid {
-                            Button(String(localized: "Restore Backup…")) { confirmRestore = true }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .accessibilityIdentifier("image.project.restore")
+                    if let report {
+                        let errors = report["errors"] as? Int ?? 0
+                        let warnings = report["warnings"] as? Int ?? 0
+                        let canCollect = report["canCollect"] as? Bool ?? false
+                        let requiresAccept = report["requiresAcceptChanged"] as? Bool ?? false
+                        Text(String(localized: "Errors: \(errors) · Warnings: \(warnings)"))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(errors > 0 ? .orange : .secondary)
+                        if requiresAccept {
+                            Toggle(String(localized: "I reviewed changed linked sources and accept embedding the current files"),
+                                   isOn: $acceptChanged)
+                                .toggleStyle(.checkbox)
+                                .font(.system(size: 10.5))
                         }
-                    }
-                }
-                if !history.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        let validCount = history.filter { ($0["valid"] as? Bool) == true }.count
-                        let invalidCount = history.count - validCount
-                        let totalBytes = history.reduce(Int64(0)) { partial, entry in
-                            partial + Int64((entry["bytes"] as? Int) ?? 0)
-                        }
-                        HStack(spacing: 8) {
-                            Text(String(format: String(localized: "Backup history (%lld)"), history.count))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Text(String(format: String(localized: "Valid %lld · Invalid %lld · %@"),
-                                        validCount, invalidCount,
-                                        ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)))
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if invalidCount > 0 {
-                                Button(String(localized: "Clear Invalid")) { showClearInvalidConfirm = true }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.mini)
-                                    .accessibilityIdentifier("image.project.history.clearInvalid")
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            ForEach(Array(history.enumerated()), id: \.offset) { _, entry in
-                                let id = entry["id"] as? String ?? ""
-                                let valid = entry["valid"] as? Bool ?? false
-                                HStack(spacing: 6) {
-                                    Text(Self.historyDate(entry["savedAt"]))
-                                        .font(.system(size: 10, design: .monospaced))
-                                    if let bytes = entry["bytes"] as? Int, let files = entry["fileCount"] as? Int {
-                                        Text("\(files) files · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))")
-                                            .font(.system(size: 9.5))
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(Array((report["diagnostics"] as? [[String: Any]] ?? []).enumerated()),
+                                        id: \.offset) { _, item in
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Text((item["severity"] as? String ?? "").uppercased())
+                                            .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle((item["severity"] as? String) == "error" ? .red : .orange)
+                                            .frame(width: 44, alignment: .leading)
+                                        Text((item["code"] as? String) ?? "")
+                                            .font(.system(size: 9.5, design: .monospaced))
                                             .foregroundStyle(.secondary)
+                                            .frame(width: 150, alignment: .leading)
+                                        Text((item["message"] as? String) ?? "")
+                                            .font(.system(size: 10.5))
+                                        Spacer(minLength: 0)
                                     }
-                                    if valid {
-                                        Button(String(localized: "Restore…")) {
-                                            pendingHistoryID = id
-                                            showHistoryRestore = true
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.mini)
-                                        .accessibilityIdentifier("image.project.history.restore.\(id)")
-                                        Button(String(localized: "Save Copy…")) { exportHistory(id) }
-                                            .buttonStyle(.bordered)
-                                            .controlSize(.mini)
-                                            .disabled(exportingHistoryID != nil)
-                                            .accessibilityIdentifier("image.project.history.export.\(id)")
-                                    } else {
-                                        Text(String(localized: "Invalid backup"))
-                                            .font(.system(size: 9.5))
-                                            .foregroundStyle(.orange)
-                                    }
-                                    Spacer(minLength: 0)
-                                    Button {
-                                        pendingDeleteHistoryID = id
-                                        showDeleteHistoryConfirm = true
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .font(.system(size: 9.5))
-                                            .foregroundStyle(.red.opacity(0.7))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help(String(localized: "Delete history version"))
-                                    .accessibilityIdentifier("image.project.history.delete.\(id)")
                                 }
                             }
                         }
-                        .accessibilityIdentifier("image.project.history.list")
+                        .frame(maxHeight: 220)
+                        if canCollect {
+                            let output = path + "-packed.desimage"
+                            Button(String(localized: "Collect Linked Sources…")) {
+                                collect(to: output)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(requiresAccept && !acceptChanged)
+                            .accessibilityIdentifier("image.project.collect")
+                        }
+                        let backupAvailable = report["backupAvailable"] as? Bool ?? false
+                        let backupValid = report["backupValid"] as? Bool ?? false
+                        if backupAvailable {
+                            HStack(spacing: 8) {
+                                Text(backupValid
+                                     ? String(localized: "Backup available and valid (.bak)")
+                                     : String(localized: "Backup exists but is invalid"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(backupValid ? Color.secondary : Color.orange)
+                                if backupValid {
+                                    Button(String(localized: "Restore Backup…")) { confirmRestore = true }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                        .accessibilityIdentifier("image.project.restore")
+                                }
+                            }
+                        }
+                        if !history.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                let validCount = history.filter { ($0["valid"] as? Bool) == true }.count
+                                let invalidCount = history.count - validCount
+                                let totalBytes = history.reduce(Int64(0)) { partial, entry in
+                                    partial + Int64((entry["bytes"] as? Int) ?? 0)
+                                }
+                                HStack(spacing: 8) {
+                                    Text(String(format: String(localized: "Backup history (%lld)"), history.count))
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    Text(String(format: String(localized: "Valid %lld · Invalid %lld · %@"),
+                                                validCount, invalidCount,
+                                                ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)))
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    if invalidCount > 0 {
+                                        Button(String(localized: "Clear Invalid")) { showClearInvalidConfirm = true }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.mini)
+                                            .accessibilityIdentifier("image.project.history.clearInvalid")
+                                    }
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    ForEach(Array(history.enumerated()), id: \.offset) { _, entry in
+                                        let id = entry["id"] as? String ?? ""
+                                        let valid = entry["valid"] as? Bool ?? false
+                                        HStack(spacing: 6) {
+                                            Text(Self.historyDate(entry["savedAt"]))
+                                                .font(.system(size: 10, design: .monospaced))
+                                            if let bytes = entry["bytes"] as? Int, let files = entry["fileCount"] as? Int {
+                                                Text("\(files) files · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))")
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            if valid {
+                                                Button(String(localized: "Restore…")) {
+                                                    pendingHistoryID = id
+                                                    showHistoryRestore = true
+                                                }
+                                                .buttonStyle(.bordered)
+                                                .controlSize(.mini)
+                                                .accessibilityIdentifier("image.project.history.restore.\(id)")
+                                                Button(String(localized: "Save Copy…")) { exportHistory(id) }
+                                                    .buttonStyle(.bordered)
+                                                    .controlSize(.mini)
+                                                    .disabled(exportingHistoryID != nil)
+                                                    .accessibilityIdentifier("image.project.history.export.\(id)")
+                                            } else {
+                                                Text(String(localized: "Invalid backup"))
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.orange)
+                                            }
+                                            Spacer(minLength: 0)
+                                            Button {
+                                                pendingDeleteHistoryID = id
+                                                showDeleteHistoryConfirm = true
+                                            } label: {
+                                                Image(systemName: "trash")
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.red.opacity(0.7))
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help(String(localized: "Delete history version"))
+                                            .accessibilityIdentifier("image.project.history.delete.\(id)")
+                                        }
+                                    }
+                                }
+                                .accessibilityIdentifier("image.project.history.list")
+                            }
+                        }
+                    }
+                    if let message {
+                        Text(message)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("image.project.message")
                     }
                 }
-            }
-            if let message {
-                Text(message)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("image.project.message")
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .frame(width: 680, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { EmptyView() }
+        )
         .onAppear { if !path.isEmpty { runAudit() } }
         .alert(String(localized: "Restore project from backup?"), isPresented: $confirmRestore) {
             Button(String(localized: "Restore"), role: .destructive) { restoreBackup() }

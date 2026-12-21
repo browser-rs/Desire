@@ -442,48 +442,46 @@ private struct ExcerptBacklinkSheet: View {
     @Environment(\.appAccent) private var appAccent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Show References"))
-                .font(.system(size: 13, weight: .semibold))
-            Text(excerpt.content)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            Divider()
-            if hits.isEmpty {
-                Text(String(localized: "No references found."))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(hits) { hit in
-                    HStack(spacing: 8) {
-                        Image(systemName: hit.kind == .whiteboard
-                              ? "rectangle.on.rectangle" : "bubble.left.and.bubble.right")
-                            .font(.system(size: 11))
-                            .foregroundStyle(appAccent)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(hit.title)
-                                .font(.system(size: 11.5, weight: .medium))
-                                .lineLimit(1)
-                            Text(hit.snippet)
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.tertiary)
+        DesireSheetScaffold(
+            icon: "arrow.uturn.backward",
+            title: String(localized: "Show References"),
+            subtitle: excerpt.content,
+            width: 460,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            actions: { EmptyView() },
+            content: {
+                if hits.isEmpty {
+                    Text(String(localized: "No references found."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(hits) { hit in
+                            HStack(spacing: 8) {
+                                Image(systemName: hit.kind == .whiteboard
+                                      ? "rectangle.on.rectangle" : "bubble.left.and.bubble.right")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(appAccent)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(hit.title)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .lineLimit(1)
+                                    Text(hit.snippet)
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                Spacer()
+                                Button(String(localized: "Open")) { open(hit) }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                            }
                         }
-                        Spacer()
-                        Button(String(localized: "Open")) { open(hit) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
                     }
                 }
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 440)
+            },
+            footer: { EmptyView() }
+        )
     }
 
     private func open(_ hit: ExcerptBacklink) {

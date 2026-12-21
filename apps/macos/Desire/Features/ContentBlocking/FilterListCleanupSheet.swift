@@ -213,73 +213,65 @@ struct FilterListCleanupContent: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            optionsSection
-            Divider()
-            if let report {
-                statsSection(report.stats)
-                if report.warnings.contains("high-drop-ratio") {
-                    Text(String(localized: "More than half of the lines will be dropped. Review the options before saving."))
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("filters.cleanup.warning")
+        DesireSheetScaffold(
+            icon: "wand.and.stars",
+            title: String(localized: "Clean Up Rules"),
+            subtitle: sourceName,
+            width: 620,
+            height: 620,
+            scrollsContent: false,
+            actions: {
+                if sourceLineCount > 0 || sourceBytes > 0 {
+                    Text(String(format: String(localized: "%lld lines · %@"),
+                                Int64(sourceLineCount), byteText))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("filters.cleanup.header")
                 }
-                samplesSection(report)
-                previewSection(report)
-            } else if !busy {
-                Text(String(localized: "No readable rules are available for this source."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("filters.cleanup.empty")
-            }
-            if let errorMessage {
-                Text(verbatim: errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("filters.cleanup.error")
-            }
-            if let resultMessage {
-                Text(verbatim: resultMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("filters.cleanup.result")
-            }
-            Spacer(minLength: 0)
-            footer
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    optionsSection
+                    Divider()
+                    if let report {
+                        statsSection(report.stats)
+                        if report.warnings.contains("high-drop-ratio") {
+                            Text(String(localized: "More than half of the lines will be dropped. Review the options before saving."))
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("filters.cleanup.warning")
+                        }
+                        samplesSection(report)
+                        previewSection(report)
+                    } else if !busy {
+                        Text(String(localized: "No readable rules are available for this source."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityIdentifier("filters.cleanup.empty")
+                    }
+                    if let errorMessage {
+                        Text(verbatim: errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("filters.cleanup.error")
+                    }
+                    if let resultMessage {
+                        Text(verbatim: resultMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("filters.cleanup.result")
+                    }
+                }
+            },
+            footer: { footer }
+        )
         .accessibilityIdentifier("filters.cleanup.sheet")
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wand.and.stars")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Clean Up Rules"))
-                    .font(.headline)
-                Text(verbatim: sourceName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            if sourceLineCount > 0 || sourceBytes > 0 {
-                Text(String(format: String(localized: "%lld lines · %@"),
-                            Int64(sourceLineCount), byteText))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityIdentifier("filters.cleanup.header")
-    }
 
     private var optionsSection: some View {
         LazyVGrid(columns: optionColumns, alignment: .leading, spacing: 4) {

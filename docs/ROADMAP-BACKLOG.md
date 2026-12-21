@@ -2,6 +2,7 @@
 
 > **性质**：跨版本**候补池与取项参考**，不是已批准的版本范围，不预占版本号，也不构成交付承诺。实际范围、优先级和是否发版仍由用户按 [VERSION-PLANNING.md](VERSION-PLANNING.md) 决定。
 > **基线**：**v0.9.41 已发版**（2026-12-19，tag `v0.9.41` → `b53e610b` / 构建 682；[ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `2d2b85ae`、harness 9068/0、本地化 9739 键、What's New 47 个版本记录最新 0.9.41、双架构 Release 各 0 警告）；v0.9.40 已发版（2026-12-19，tag `v0.9.40` → `310bcc46` / 构建 **681**；[ROADMAP-0.9.40-PLAN.md](ROADMAP-0.9.40-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `016121a2`、harness 8901/0、本地化 9545 键、八主题八项 + 用户反馈修复、双架构 Release 0 警告）；v0.9.39 已发版（tag `v0.9.39` → `8313cfb7` / 构建 680；§14/§15）；v0.9.38 已发版（tag `v0.9.38` → `ef6a0519` / 构建 679；§14/§15）。已按 [SIGNING.md](SIGNING.md) 用 Apple Development 签名（Team `F8JZTX6J52`）消除更新后钥匙串重复授权。**v0.9.41 已发版**（2026-12-19，tag `v0.9.41` → `b53e610b` / 构建 682；[ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15：八主题八项各自独立提交，定向 E2E 与相关回归全过，harness 9068/0、本地化 9739 键、双架构 Apple Development 签名上传）。 **v0.9.42 已发版**（2026-12-19，tag `v0.9.42` → `02cbab71` / 构建 683；[ROADMAP-0.9.42-PLAN.md](ROADMAP-0.9.42-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `74d17a5d`、harness 9197/0、本地化 9865 键、What's New 48 个版本记录最新 0.9.42、双架构 Release 各 0 警告）。 **v0.9.43 已发版**（2026-12-19，tag `v0.9.43` → `1764c0c5` / 构建 684；[ROADMAP-0.9.43-PLAN.md](ROADMAP-0.9.43-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `d4ff96af`、harness 9333/0、本地化 10071 键、What's New 49 个版本记录最新 0.9.43、双架构 Release 各 0 警告；八主题八项 + 先行悬浮球打开形式 + 追加 UI 反馈修复）。 **v0.9.44 已发版**（2026-12-20，tag `v0.9.44` → `29969aca` / 构建 685；[ROADMAP-0.9.44-PLAN.md](ROADMAP-0.9.44-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `f35214a7`、harness 9762/0、本地化 10338 键、What's New 50 个版本记录最新 0.9.44、双架构 Release 各 0 警告；八主题八项《补得全 · 验得实 · 回得稳》+ 先行 API 调试面板/VideoPro 独立全屏页）。候选事实来自此前源码抽查与规划稿复核，行号会漂移，进入版本前必须按类型/API/字符串重新查仓。 **v0.9.45 已发版**（2026-12-20，tag `v0.9.45` → `503b3702` / 构建 686；[ROADMAP-0.9.45-PLAN.md](ROADMAP-0.9.45-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `66b0702d`、harness 10164/0、本地化 10495 键、What's New 51 条最新 0.9.45、八主题八项《清得准 · 留得住 · 带得走》、双架构 Release 各 0 警告；arm64 81,697,149 B `5c88b981…`、x86_64 85,958,571 B `5c9f05c7…`）
+> **v0.9.47 规划中（2026-12-21）**：八主题八项 + 贯穿 ⑩ U-01（分支 `feat/v0.9.47`，基线 `main` `29620c30`，未实现/未推送/未发版）：**B-21** `desire` CLI（① P0 旗舰）、**A-17** 月度用量/成本报告与本地导出核验（②）、**F-17** DPP 生效声明来源/优先级检查器（③；兼 ⑪ DPP 盘点）、**W-19** 任务/工作流配置迁移包（④，新增候补）、**V-19** 工程内自定义调色 Look 预设库（⑤）、**I-18** 单图导出水印与实时预览（⑥）、**O-20** PPTX 插入文字页（⑦）、**P-18** 实验决策证据快照与本地决策历史（⑧）、**U-01** Sheet 统一视觉体系二批迁移/新 Sheet 接入/静态巡检（贯穿 ⑩）；可选轨道 ⑫ Website 无改版、⑬ desire-tools 无 Rust 改动。详见 [ROADMAP-0.9.47-PLAN.md](ROADMAP-0.9.47-PLAN.md)。
 > **v0.9.46 已发版（2026-12-21，构建 687，tag `v0.9.46` → `e9e97137`；release/v0.9.46 已合回 main；闸门回执 `c81d614b`、harness 10351/0、本地化 10591 键、What's New 52 条最新 0.9.46、八项定向 E2E 190/190、`ball-open-modes` 21/21）**：八主题八项《找得着 · 保得真 · 接得上》：V-18 时间线 In/Out 点与范围导出 P0 旗舰 + B-17 Reader 视图内查找与打印一致 + A-18 会话 fork 谱系与分支导航 + F-18 DPP Action 参数契约审批前预检 + W-18 触发决策日志与 webhook runId 关联 + I-17 `.desimage` 帧序列/逐帧延时往返 + O-21 CSV/TSV 保存保留原始方言 + P-19 Runbook 自定义步骤/备注/手动完成记录；同版交付先行 VideoPro/APIDebug 专项与悬浮球反馈；Apple Development 证书当日被吊销曾按 `legacy-rollback` 用旧自签发布，随后本机换发新 Apple Development 证书 `9243E9F9…` 并重签覆盖最终资产（arm64 82,270,860 B `a9bbb064…`、x86_64 86,520,111 B `3652a137…`，tag/回执不变）；详见 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md) §16/§17。
 > **输入分析**：[2026-12-16 后续改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md)（R1–R10、F1–F9）与 [七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md) 及七份独立报告；**2026-12-17 用户增补第八产品主题 ⑧ 运营能力，运营候选见 §2.8 及 [OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)**；**分析报告仅作取项辅助参考，合理候选保留在候补池按真实样本/证据逐步纳入后续迭代**；[v0.9.30 规划稿](ROADMAP-0.9.30-PLAN.md) 是第一份按本页规则完善设计的版本；[v0.9.31 规划稿](ROADMAP-0.9.31-PLAN.md) 已发版（A-01/F-02/W-02/B-02/O-02）；[v0.9.32 规划稿](ROADMAP-0.9.32-PLAN.md) 已发版（V-02/O-03/O-04/I-02/B-03；tag `v0.9.32` / 构建 673）；[v0.9.33 规划稿](ROADMAP-0.9.33-PLAN.md) 已发版（tag `v0.9.33` → `35672d0f` / 构建 674；七主题七项 B-01/A-02/F-03/W-03/V-04/I-05/W-06 全部交付；合理候选按阶段在后续迭代逐步完善；`ROADMAP-0.9.33-PLAN.md` §14/§14.1）；[v0.9.34 规划稿](ROADMAP-0.9.34-PLAN.md) 已发版（B-05/A-03+A-04/F-04/W-05/V-01/I-03/O-06；tag `v0.9.34` → `2bcf5c09` / 构建 675；§14/§14.1/§14.2）；合理未取候选全部保留于本页并按阶段逐步纳入。
 > **维护方式**：本页只维护候选索引、相对阶段、依赖与状态。每个候选首次进入某版规划时，在规划稿头部引用 ID 并在本页状态列标 `已纳入 vX.Y 规划`；实施/发版后在对应规划与 [AGENT-HISTORY.md](AGENT-HISTORY.md) 记录实际证据，本页追加链接与状态（不在此处改写各分析报告原始结论；报告末尾仅追加后续结论链接）。
@@ -130,6 +131,7 @@
 | W-15 | 定时任务配置可回看差异并确认回滚且不泄密钥 | `TaskConfigHistoryCore/Store/Service/Sheet` + 每任务配置快照（5/任务、200 全局、64KB prompt）+ diff/确认恢复 + 保留运行态/当前 webhook 密钥 + 桥/快照 | 承接 `AgentScheduler.save()`/W-12 运行归档/`TaskDAGCore`/TaskTriggerCenter；排除运行态与 token/signingSecret/previous*；恢复需图/名称校验 | 捕获去重/prune/运行态不产版本/secret 不出现/确认/名称与环拒绝/恢复保留运行态与当前密钥/清历史；E2E `task-config-history` | M–L | 已交付（v0.9.43 已发版，tag `v0.9.43` → `1764c0c5` / 构建 684） |
 | W-16 | 工作流配置可回看版本差异并确认恢复且不泄密钥 | `WorkflowConfigHistoryCore/Store/Service/Sheet` + 每工作流 5 版/全局 200 配置快照 + diff/确认恢复/保留当前 webhook 密钥 + 桥/快照 | 承接 `WorkflowStore`/`WorkflowEditCore`/`WorkflowWebhookCore`/W-12/W-15 模式；排除 token/secretRef/previousSecret、运行 history、录制态、敏感值 | 捕获前移/全部 mutator 覆盖/去重/prune/名称与步骤校验/恢复回滚/密钥 sentinel；E2E `workflow-config-history` | M–L | 已发版 v0.9.44（§5） |
 | W-17 | 视频批量逐项 manifest、只补跑失败项并可取消 | `VideoBatchManifestCore` + `VideoBatchStore` manifest/retry/cancel + JobDetail 摘要 + `/video/batch/retry|manifest` | 复用 Office/Image 批 manifest 模式与 `JobControl`；concat 原子拒绝补跑；旧 job 无 manifest 不猜 | 逐项真值/旧产物 hash+mtime 不变/attempts/cancel 文件间/E2E `video-batch-retry` + `videobatchdetail` 快照 | M | 已纳入 v0.9.45 规划（§5） |
+| W-19 | 任务/工作流配置独立迁移包：白名单脱敏、哈希、预览/冲突、导入默认安全 | `AutomationPackCore/Service/Sheet` + `desire-automation-pack/1` 单 JSON（contentHash）+ 剥离 webhook token/secretRef/previous*、本机文件夹路径、feed 私密 query、profile/container/contextPack UUID、敏感输入默认值 + 冲突 `skip\|rename`（无 replace）+ 新任务禁用/新工作流无 webhook 无 offer + `/automation/pack/export\|preview\|apply` + 桥/快照 | 承接旧 `/agent/tasks/export\|import`（字段有限、按名跳过、无工作流）与全量备份（按 UUID/全量域）的缺口；复用 `TaskConfigHistoryCore`/`WorkflowConfigHistoryCore` 白名单/校验/历史记录；不改旧接口/备份/同步域；包 ≤1 MB、任务+工作流各 ≤200 | 哨兵秘密/路径/UUID 扫描零命中、白名单往返、hash/篡改/大小上限、skip/rename 引用重写、unresolved 警告、任务强制 disabled、工作流 webhook/offer 关闭、apply 回滚、旧导出/备份回归；E2E `automation-pack` + `automationpack` 快照 | M | 已纳入 v0.9.47 规划（§4） |
 
 ### 2.5 ⑤ VideoPro（来源：[ANALYSIS-VIDEOPRO-2026-12-16.md](ANALYSIS-VIDEOPRO-2026-12-16.md)）
 
@@ -228,33 +230,33 @@
 |---|---|---|---|---|
 | B-17 | ① | Reader 视图内查找与打印 | `FindBar`/打印仍作用于隐藏原页；`ReaderController` 无 find | 已发版（v0.9.46；§2） |
 | B-18 | ① | 书签健康重定向预览/批量更新/撤销 | `BookmarkLinkChecker` 已检出 redirect，Health Sheet 仅 manual | 候补 |
-| A-17 | ② | 月度用量/成本报告与本地导出核验 | `UsageStats`/`CostBudget` 已按月/模型派生，Stats 无月报导出 | 候补 |
+| A-17 | ② | 月度用量/成本报告与本地导出核验 | `UsageStats`/`CostBudget` 已按月/模型派生，Stats 无月报导出 | 已纳入 v0.9.47 规划（§2） |
 | A-18 | ② | 会话 fork 谱系/分支导航 | `forkConversation` 只复制消息/标题，`Conversation` 无 forkOrigin | 已发版（v0.9.46；§3） |
-| F-17 | ③ | DPP 生效声明来源/优先级检查器 | Adapter 选择按名称 `.min`，merge 无来源/遮盖记录 | 候补 |
+| F-17 | ③ | DPP 生效声明来源/优先级检查器 | Adapter 选择按名称 `.min`，merge 无来源/遮盖记录 | 已纳入 v0.9.47 规划（§3；兼 ⑪ DPP 盘点） |
 | F-18 | ③ | DPP Action 参数契约审批前预检 | Approval 在 `pageAction` 参数校验前发生；Studio validate 无 params | 已发版（v0.9.46；§4） |
 | W-18 | ④ | 触发决策日志与 webhook 202 runId 关联 | `TaskTriggerCenter`/`WebhookTriggerServer` 仅最新原因；202 仅 workflowID | 已发版（v0.9.46；§5） |
 | V-18 | ⑤ | 时间线 In/Out 点与范围导出 | 导出引擎接受 range，但 Project 无范围/UI/retry 字段 | 已发版（v0.9.46；§1 P0 旗舰） |
-| V-19 | ⑤ | 工程内自定义调色 Look 预设库 | `ColorPreset` 固定枚举，无 Project look 集合 | 候补 |
+| V-19 | ⑤ | 工程内自定义调色 Look 预设库 | `ColorPreset` 固定枚举，无 Project look 集合 | 已纳入 v0.9.47 规划（§5） |
 | I-17 | ⑥ | `.desimage` 帧序列/逐帧延时往返 | 帧字段只在内存，重开项目清空并禁用帧编辑器 | 已发版（v0.9.46；§6） |
-| I-18 | ⑥ | ImagePro 单图导出水印与预览 | `ImageWatermarkRenderer` 仅 Agent 工具；导出 UI/桥无 watermark 参数 | 候补 |
+| I-18 | ⑥ | ImagePro 单图导出水印与预览 | `ImageWatermarkRenderer` 仅 Agent 工具；导出 UI/桥无 watermark 参数 | 已纳入 v0.9.47 规划（§6） |
 | O-19 | ⑦ | XLSX 工作表新增/复制/重命名/删除/重排 | Sheet tabs 只切换；reader/writer 假设 sheetN 序号；需关系解析前置 | 候补（结构项先评估） |
-| O-20 | ⑦ | PPTX 插入文字页 | 仅 Insert Image Slide；`PPTXSlideStructureCore.inserting` 可复用但需禁隐藏继承 | 候补 |
+| O-20 | ⑦ | PPTX 插入文字页 | 仅 Insert Image Slide；`PPTXSlideStructureCore.inserting` 可复用但需禁隐藏继承 | 已纳入 v0.9.47 规划（§7） |
 | O-21 | ⑦ | CSV/TSV 保存保留分隔符/编码/BOM/换行 | 读取 sniff 但保存固定逗号/UTF-8 LF；S 级数据保持 | 已发版（v0.9.46；§7） |
-| P-18 | ⑧ | 实验决策证据快照与本地决策历史 | `PromotionExperiment.Report` 即时重算；decision 只存最新值 | 候补 |
+| P-18 | ⑧ | 实验决策证据快照与本地决策历史 | `PromotionExperiment.Report` 即时重算；decision 只存最新值 | 已纳入 v0.9.47 规划（§8） |
 | P-19 | ⑧ | Runbook 自定义步骤/备注/手动完成记录 | Step 已有 note/doneAt 但只固定模板生成/无编辑/桥 | 已发版（v0.9.46；§8） |
 
 ### 2.10 v0.9.46 规划取项与后续（2026-12-21）
 
 > 规划稿 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md)（仅规划文档，未实施、未推送、未发版）；基线 `main` / `d42bac84`（v0.9.45 已发版 + 未发版先行专项 VideoPro 专业化首批+第二批 `f90ac1b9`/`18a49bd2`/`ea86a29d` 与 APIDebug 优化专项 `bbd98c13`）。八主题八项：**V-18** 时间线 In/Out 点与范围导出（⑤ P0 旗舰）、**B-17** Reader 视图内查找与打印一致（①）、**A-18** 会话 fork 谱系与分支导航（②）、**F-18** DPP Action 参数契约审批前预检（③；兼作 ⑪ DPP 盘点项，不改协议/schema/适配器优先级）、**W-18** 触发决策日志与 webhook runId 关联（④）、**I-17** `.desimage` 帧序列/逐帧延时往返（⑥）、**O-21** CSV/TSV 保存保留原始方言（⑦）、**P-19** Runbook 自定义步骤/备注/手动完成记录（⑧）。可选轨道：⑪ 由 F-18 承担；⑫ Website 无改版；⑬ desire-tools 无 Rust 改动。未取候选 B-18/A-17/F-17/V-19/I-18/O-19/O-20/P-18 与本页 §2.9 保留；先行专项剩余路线（APIDebug SSE 解析/多请求标签页/草稿保护/响应另存/WebSocket 扩展；VideoPro 实时效果帧管线/纵向虚拟化/锚点缩放/工作区记忆/专业工具事务/导出可靠性）保留后续迭代，不因本版未选而丢弃。
 
-### 2.11 v0.9.47 规划输入（2026-12-21，待规划，不预占版本号）
+### 2.11 v0.9.47 规划取项与后续（2026-12-21）
 
-> 用户 2026-12-21 明确的两项下版规划输入：`desire` CLI 与弹窗/Sheet 统一视觉体系；另保留 §2.9 未取候选（B-18/A-17/F-17/V-19/I-18/O-19/O-20/P-18）与先行专项后续路线供下版取项。正式规划稿需按 `VERSION-PLANNING.md` 覆盖八主题并重新取证。
+> 正式规划稿 [ROADMAP-0.9.47-PLAN.md](ROADMAP-0.9.47-PLAN.md)（**规划中**，2026-12-21，分支 `feat/v0.9.47`，基线 `main` `29620c30`；仅规划文档，未实现/未推送/未发版）。八主题八项 + 贯穿 ⑩：**B-21** `desire` CLI（① P0 旗舰，原生 Swift + LaunchServices 离线命令 + 显式 opt-in 本机 Unix socket/token 控制面 + 随 app 打进 `Contents/Helpers` 并纳入签名/校验）、**A-17** 月度用量/成本报告与本地导出核验（②）、**F-17** DPP 生效声明来源/优先级检查器（③；兼 ⑪ DPP 盘点，不改协议/优先级）、**W-19** 任务/工作流配置迁移包（④，新增候补，已补 §2.4 行）、**V-19** 工程内自定义调色 Look 预设库（⑤）、**I-18** 单图导出水印与实时预览（⑥）、**O-20** PPTX 插入文字页（⑦）、**P-18** 实验决策证据快照与本地决策历史（⑧）、**U-01** Sheet/弹窗统一视觉体系（贯穿 ⑩：Notice/EmptyState + 静态巡检基线 + 12 个现有 Sheet 迁移 + 6 个新 Sheet 接入）。可选轨道：⑪ 由 F-17 承担；⑫ Website 无改版；⑬ desire-tools 本版无 Rust 改动。未取候选 B-18/O-19、U-01 后续旧 Sheet 批次与各项后续路线保留 §2.9/§3 及规划稿 §15.2；分析/候补文档仅作取项辅助，后续迭代逐步完善不丢弃。
 
 | 建议ID | 主题 | 候选 | 关键证据/方向 | 状态 |
 |---|---|---|---|---|
-| B-21 | ① 浏览器基础 | `desire` 浏览器 CLI | 当前无面向用户的 `desire` 命令：已有 `--automation` 127.0.0.1:8799 JSON 桥、`--mcp-server` 8798 MCP、内嵌 `desire-tools` sidecar 与服务端 `desire-admin`。建议原生 Swift CLI + LaunchServices 无桥命令（`open/search/internal/status?`），控制命令走显式 opt-in 本地 token/Unix socket（不静默无令牌开 `--automation`），统一 `--json`、退出码、`install-cli`；打包进 app 并纳入签名/资产校验；不加新 Agent 工具名/同步域/Rust 命令 | 下版规划候选（待引用） |
-| U-01 | 贯穿 ⑩ 可发现性 | 弹窗/Sheet 统一视觉体系与分批迁移 | 266 处 `.sheet`，73 个固定宽度 `*Sheet` 布局粗糙且按钮/内边距/列表/空态各异。已落地共享 `DesireSheetScaffold`/`DesireSectionCard` 并迁移 Web Apps 管理器/Manifest 更新、Web App 安装、密码生成/编辑、下载检查、自定义过滤 URL、站点字体；剩余 Promotion/VideoPro/ImagePro/Office/Agent/Downloads/Bookmarks 等按审计分批迁移，补离屏快照/视觉走查，保持功能/桥/快照/AX/三语不变 | 先行落地部分 + 下版规划候选 |
+| B-21 | ① 浏览器基础 | `desire` 浏览器 CLI | 当前无面向用户的 `desire` 命令：已有 `--automation` 127.0.0.1:8799 JSON 桥、`--mcp-server` 8798 MCP、内嵌 `desire-tools` sidecar 与服务端 `desire-admin`。原生 Swift CLI + LaunchServices 无桥命令（`open/search/internal/status`），控制命令走显式 opt-in 本地 token/Unix socket（不静默无令牌开 `--automation`），统一 `--json`、退出码、`install-cli`；打包进 app 并纳入签名/资产校验；不加新 Agent 工具名/同步域/Rust 命令 | 已纳入 v0.9.47 规划（§1） |
+| U-01 | 贯穿 ⑩ 可发现性 | 弹窗/Sheet 统一视觉体系与分批迁移 | 266 处 `.sheet`、174 个 `*Sheet` 文件（167 个未用 Scaffold）；已落地共享 `DesireSheetScaffold`/`DesireSectionCard` 并迁移 6 弹窗 + WebApps 管理器/Manifest 更新。本版补 `DesireSheetNotice`/`DesireSheetEmptyState`、`check-sheet-scaffold.py` 基线巡检、12 个现有高流量 Sheet 迁移与 6 个新 Sheet 接入；保持功能/桥/快照/AX/三语不变 | 已纳入 v0.9.47 规划（§9） |
 
 ## 3. 建议的后续阶段与候选主题（相对阶段，不预占版本号）
 

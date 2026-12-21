@@ -233,12 +233,7 @@ final class WebAppStore: ObservableObject {
         guard let snapshot = apps.first(where: { $0.id == appID }) else { return nil }
         let root = launcherRoot
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let icon: NSImage?
-        if let manifestIcon = self.icon(for: snapshot) {
-            icon = manifestIcon
-        } else {
-            icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
-        }
+        let icon = await resolvedLauncherIcon(for: snapshot)
         guard let bundle = WebAppLauncherInstaller.install(
             app: snapshot, name: name ?? snapshot.name, root: root, icon: icon,
             replacing: snapshot.launcherPath.map { URL(fileURLWithPath: $0) }) else { return nil }
@@ -258,6 +253,17 @@ final class WebAppStore: ObservableObject {
         save()
     }
 
+    /// 启动器图标：优先已缓存的 manifest 图标；否则尝试 favicon；若等待期间 manifest 图标
+    /// 已落盘则优先用它。都拿不到时由 Installer 生成按应用区分的字母兜底图。
+    private func resolvedLauncherIcon(for snapshot: WebApp) async -> NSImage? {
+        if let manifestIcon = self.icon(for: snapshot) { return manifestIcon }
+        let fetched = await FaviconStore.shared.favicon(for: snapshot.startURL)
+        if let latest = app(id: snapshot.id), let latestIcon = self.icon(for: latest) {
+            return latestIcon
+        }
+        return fetched
+    }
+
     /// 启动时刷新：只重写**已存在**的启动器（应用搬家 / 构建路径变化）；
     /// 用户自己删掉的启动器不重建（尊重"从启动台移除"）。
     func refreshLaunchers() async {
@@ -271,12 +277,7 @@ final class WebAppStore: ObservableObject {
                 }
                 continue
             }
-            let icon: NSImage?
-            if let manifestIcon = self.icon(for: snapshot) {
-                icon = manifestIcon
-            } else {
-                icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
-            }
+            let icon = await resolvedLauncherIcon(for: snapshot)
             let name = old.deletingPathExtension().lastPathComponent
             if let bundle = WebAppLauncherInstaller.install(
                 app: snapshot, name: name, root: launcherRoot, icon: icon, replacing: old) {

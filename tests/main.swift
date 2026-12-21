@@ -6582,6 +6582,18 @@ func testWebAppLauncher() {
 
     eq("启动器：bundle id 前缀", WebAppLauncher.bundleIdentifier(for: id),
        "me.siwi.Desire.webapp.0f0e0d0c-0b0a-0908-0706-050403020100")
+
+    // 无站点图标兜底：名称首字母/色相稳定可区分，避免所有启动器共用浏览器图标。
+    eq("启动器：兜底徽标双词首字母", WebAppLauncher.fallbackMonogram(name: "Alpha App", host: "localhost"), "AA")
+    eq("启动器：兜底徽标中文首字", WebAppLauncher.fallbackMonogram(name: "微信读书", host: "example.com"), "微")
+    eq("启动器：空名兜底用 host 首字母", WebAppLauncher.fallbackMonogram(name: "   ", host: "example.com"), "E")
+    let alphaHue = WebAppLauncher.fallbackHue(name: "Alpha App", host: "localhost")
+    let betaHue = WebAppLauncher.fallbackHue(name: "Beta App", host: "localhost")
+    check("启动器：兜底色相稳定且按应用区分",
+          (0..<1).contains(alphaHue)
+            && WebAppLauncher.fallbackHue(name: "Alpha App", host: "localhost") == alphaHue
+            && WebAppLauncher.fallbackHue(name: "Beta App", host: "localhost") == betaHue
+            && alphaHue != betaHue)
 }
 testWebAppLauncher()
 

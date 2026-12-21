@@ -1859,3 +1859,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 同日用户反馈追加已包含在本版：`37efe328`（悬浮球 `internalPages` 打开形式 + Web Apps/内置页面 hover 液态玻璃），`ball-open-modes` **21/21**；`ba416c32`（划词就地卡拖动隔离宿主），`selection-rewrite` 19/19、`selection-actions` 12/12。
 - **补跑（发版后）**：`bash tests/run-190.sh` execution-e2e **ALL PASS（190 项）**；`python3 tests/agent-eval.py --cleanup` **347/347 通过**（封闭实例/英文口径；清理测试会话与临时档案、恢复原活动档案）。发版回执 `c81d614b` 保留当时 `190/agentEval=skipped` 原始记录，不追改 tag。
 - **发版后证书修复与重签（2026-12-21 晚）**：已在本机通过 Xcode 自动签名换发新 Apple Development 证书 SHA-1 `9243E9F928CEC9363DB7224355A66A0BC1E542BA`（Team `F8JZTX6J52`，有效期至 2027-12-21），导出 p12 并更新 `~/.config/desire-signing/apple-env.sh`（旧配置备份 `apple-env.sh.revoked-5080.bak`，0600）；Debug app 副本重签 `codesign --verify`、Gatekeeper 放行、`desire-tools info` 握手均通过。随后用户确认用新证书重签覆盖 v0.9.46 发布资产：`DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh bash scripts/release-local.sh 0.9.46 --from package` 双架构签名/打包/上传/回验通过（tag `e9e97137` / 版本 0.9.46 / 构建 687 / 回执 `c81d614b` 不变；最终资产大小/SHA-256 已替换为上方新值，arm64/x86_64 均 Apple Development Team `F8JZTX6J52` 签名）；后续版本继续用新 Apple 证书。
+
+## Web App 启动器兜底图标修复（2026-12-21，未发版）
+
+- 用户反馈：Web App 安装的启动器都是同一个图标（读不到站点图标时回退 `NSApp.applicationIconImage` = Desire 浏览器图标，所有启动器无法区分）。
+- 修复：`WebAppLauncherInstaller.install` 在无图标时生成 `fallbackIcon(name:host:)`：按 `WebAppLauncher.fallbackMonogram`（名称前两词首字母 / 中文首字 / host 首字母，兜底 `W`）与 `fallbackHue`（FNV-1a 稳定色相）绘制圆角渐变字母图标，不再复用 Desire 图标；`WebAppStore.resolvedLauncherIcon` 等待 favicon 后重新读取最新 app，优先 manifest 图标，否则 favicon，最后才由 Installer 兜底；启动时 `refreshLaunchers` 会为既有启动器重写新图标。
+- 验证：`tests/main.swift` 新增兜底徽标/色相 harness 断言；`tests/webapp-launcher-e2e.py` 新增两个无站点图标（localhost）启动器图标字节互异断言（18/18 通过）；Debug 增量构建 0 error / 0 warning；`tests/run.sh` harness **10355/0**（本地化 10591 键、What's New 52 条、静态门全过）；`webapp-launcher` E2E **18/18**；已用离屏生成的两张兜底图标（紫 AL / 金 BL）目视确认可区分。

@@ -1,3 +1,9 @@
+## [Unreleased]
+### Fixed
+
+- **Web App 启动器图标不再共用 Desire 浏览器图标**：无站点图标/无 manifest 图标时，按应用名与 host 生成稳定且各自区分的圆角渐变字母兜底图标（有站点图标/manifest 图标仍优先；`WebAppStore` 在 manifest 图标落盘后重新读取，避免安装时快照取不到图标）；`WebAppLauncher` 徽标/色相纯逻辑进 harness，`webapp-launcher` E2E 新增无图标启动器图标互异断言。
+
+
 ## [v0.9.46] - 2026-12-21
 ### Added
 

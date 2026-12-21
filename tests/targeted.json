@@ -580,7 +580,7 @@
       ]
     },
     "webapp-launcher": {
-      "what": "网页应用启动器（v0.8.95 件 2）：启动器 .app 结构与脚本、执行后经 desire://webapp/<id> 唤起应用窗、移除、冷启动路径（open -a <开发构建> <url> --args --data-dir=…）。自起一个封闭实例（后台，不占前台；启动器落 <dataDir>/Launchers，不碰 ~/Applications 与 /Applications）；纯逻辑在 tests/run.sh",
+      "what": "网页应用启动器（v0.8.95 件 2）：启动器 .app 结构与脚本、执行后经 desire://webapp/<id> 唤起应用窗、移除、无站点图标时按应用区分的兜底字母图标、冷启动路径（open -a <开发构建> <url> --args --data-dir=…）。自起一个封闭实例（后台，不占前台；启动器落 <dataDir>/Launchers，不碰 ~/Applications 与 /Applications）；纯逻辑在 tests/run.sh",
       "checks": [
         {
           "run": [

@@ -133,6 +133,21 @@ def main():
         check("包结构：Info.plist", (bundle / "Contents/Info.plist").is_file())
         check("包结构：可执行", executable.is_file() and os.access(executable, os.X_OK))
         check("包结构：图标", icon.is_file() and icon.stat().st_size > 0)
+
+        # 无站点图标的 Web App 也要有各自可区分的兜底图标（不能都显示 Desire 浏览器图标）。
+        fallback_icons = []
+        for extra_name, extra_slug in [("Alpha Local", "alpha"), ("Beta Local", "beta")]:
+            extra_created = bridge("POST", "/webapps/add",
+                                   {"url": f"http://localhost:9/{extra_slug}", "name": extra_name})
+            extra_id = (extra_created.get("app") or {}).get("id")
+            extra_installed = bridge("POST", "/webapps/launcher",
+                                     {"id": extra_id, "action": "install"})
+            fallback_icons.append(
+                pathlib.Path(extra_installed.get("path") or "") / "Contents/Resources/AppIcon.icns")
+        check("无站点图标启动器：各自生成不同兜底图标",
+              all(p.is_file() and p.stat().st_size > 0 for p in fallback_icons)
+              and len({p.read_bytes() for p in fallback_icons}) == len(fallback_icons),
+              str(fallback_icons))
         lint = subprocess.run(["plutil", "-lint", str(bundle / "Contents/Info.plist")],
                               capture_output=True, text=True)
         check("Info.plist 合法", lint.returncode == 0, lint.stdout + lint.stderr)

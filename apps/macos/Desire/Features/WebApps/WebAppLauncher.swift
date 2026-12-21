@@ -85,4 +85,36 @@ nonisolated enum WebAppLauncher {
         }
         return home + "/Applications/Desire"
     }
+
+    /// 无站点图标时启动器兜底徽标（1–2 个字符）：取名称前两词首字母；中文/单名取首字；
+    /// 空名回落 host 首字母，最终兜底 `W`。确保每个 Web App 至少可区分，不再共用浏览器图标。
+    static func fallbackMonogram(name: String, host: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = trimmed.split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "_" })
+        if let first = words.first?.first {
+            let firstScalars = first.unicodeScalars
+            if words.count >= 2,
+               let second = words.dropFirst().first?.first,
+               firstScalars.allSatisfy({ $0.isASCII }),
+               second.unicodeScalars.allSatisfy({ $0.isASCII }) {
+                return (String(first) + String(second)).uppercased()
+            }
+            return String(first).uppercased()
+        }
+        if let first = host.trimmingCharacters(in: .whitespacesAndNewlines).first, first != "." {
+            return String(first).uppercased()
+        }
+        return "W"
+    }
+
+    /// 稳定 FNV-1a 64 哈希映射到 [0,1) 色相，给无站点图标的启动器确定且各有辨识度的底色。
+    static func fallbackHue(name: String, host: String) -> Double {
+        let text = (name + "|" + host).lowercased()
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return Double(hash % 360) / 360.0
+    }
 }

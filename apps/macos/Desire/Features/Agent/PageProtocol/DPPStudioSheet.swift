@@ -33,7 +33,6 @@ private struct ActionContractRow: Identifiable, Equatable {
 /// - 页面原生声明优先——这里做的是"站点没接入时的补空白"。
 struct DPPStudioSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appAccent) private var appAccent
     @ObservedObject private var adapters = DPPAdapterStore.shared
     @ObservedObject private var selectorHealth = DPPSelectorHealthStore.shared
 
@@ -141,44 +140,56 @@ struct DPPStudioSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            draftBanner
-            form
-            HStack(spacing: 8) {
-                Button(String(localized: "Load Ops Template")) { loadTemplate() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button(String(localized: "Load Installed Adapter")) { loadInstalled() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(adapters.adapters.isEmpty)
-                Button(String(localized: "Format JSON")) { formatJSON() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Spacer()
-                Button(String(localized: "Validate")) { validateNow() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-            TextEditor(text: $bodyText)
-                .font(.system(size: 11, design: .monospaced))
-                .frame(minHeight: 180)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5)
-                )
-            validationBlock
-            previewBlock
-            testBlock
-            formsCaptureBlock
-            downloadBlock
-            draftStatusBlock
-            footer
-        }
-        .padding(16)
-        .frame(width: 660, height: 780)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "hammer",
+            title: String(localized: "DPP Studio"),
+            subtitle: String(localized: "Author a custom adapter for a site that doesn't declare DPP. Saved disabled — enable it yourself after review."),
+            width: 660,
+            height: 780,
+            actions: {
+                if let host = initialHost, !host.isEmpty {
+                    Text(host)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    draftBanner
+                    form
+                    HStack(spacing: 8) {
+                        Button(String(localized: "Load Ops Template")) { loadTemplate() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        Button(String(localized: "Load Installed Adapter")) { loadInstalled() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(adapters.adapters.isEmpty)
+                        Button(String(localized: "Format JSON")) { formatJSON() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        Spacer()
+                        Button(String(localized: "Validate")) { validateNow() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                    TextEditor(text: $bodyText)
+                        .font(.system(size: 11, design: .monospaced))
+                        .frame(minHeight: 180)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5)
+                        )
+                    validationBlock
+                    previewBlock
+                    testBlock
+                    formsCaptureBlock
+                    downloadBlock
+                    draftStatusBlock
+                }
+            },
+            footer: { footerContent }
+        )
         .onAppear(perform: prefill)
         .sheet(isPresented: $showExecutionHistory) {
             DPPStudioReceiptHistorySheet()
@@ -243,26 +254,6 @@ struct DPPStudioSheet: View {
 
     // MARK: - Sections
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "hammer")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(appAccent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "DPP Studio"))
-                    .font(.system(size: 13, weight: .semibold))
-                Text(String(localized: "Author a custom adapter for a site that doesn't declare DPP. Saved disabled — enable it yourself after review."))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if let host = initialHost, !host.isEmpty {
-                Text(host)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-        }
-    }
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -817,7 +808,7 @@ struct DPPStudioSheet: View {
         }
     }
 
-    private var footer: some View {
+    private var footerContent: some View {
         HStack(spacing: 10) {
             Toggle(String(localized: "Enable immediately"), isOn: $enableAfterSave)
                 .toggleStyle(.checkbox)

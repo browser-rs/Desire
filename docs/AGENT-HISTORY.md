@@ -2044,3 +2044,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 7 个文件中的内嵌 Sheet 到 `DesireSheetScaffold`：`AgentSettingsSection`（`MCPEditSheet`/`MCPLogSheet`）、`AgentSkillsView`（`AgentSkillEditorSheet`/`AgentSkillPreviewSheet`/`SkillShareSheet`）、`PromotionView`（`PromotionGoalEditorSheet`/`PromotionPublishSheet`）、`ReaderView`（`ReaderSummarySheet`）、`GeneralSettingsSection`（`AddCustomEngineSheet`，顺手去掉重复的 keyword 输入块）、`SyncSettingsSection`（`ConflictAuditSheet`/`ConflictDetailsSheet`）、`MultiTrackEditorView`（`SourceMonitorSheet`）。
 - 基线：移除 7 个文件（173 个 `*Sheet` 文件 / 171 Scaffold / 2 旧 Sheet，剩 `DPPStudioSheet` 与 `WebAppManifestUpdateSheet`）；Debug 增量构建 0 error / 0 warning；定向 E2E `mcp-edit`、`reader-find-print`、`promotion-publication`、`skill-import-preflight` 77/77 全过（`sync-conflict` 因本地同步 API 未起按约定 SKIP；`--no-activate` 后台封闭实例）。
+
+
+## 弹窗/Sheet 视觉体系统一 · 第二十五批（DPP Studio/WebApp 收尾，2026-12-22，未发版）
+
+- 迁移最后 2 个文件到 `DesireSheetScaffold`：`DPPStudioSheet`（主编辑器改为可滚动内容区，保留草稿横幅/表单/JSON 编辑/校验/预览/试跑/捕获/下载规则各区块与底栏保存/关闭及全部嵌套 Sheet 和状态监听）、`WebAppManifestUpdatePreview`（接入 Scaffold 并扩展可选 `leading` 自定义头部图标以保留 App 图标/字母徽标，保留状态卡/差异卡/历史卡与确认对话框）。
+- 基线清零：173 个 `*Sheet` 文件 / 173 个已用 Scaffold / 0 旧 Sheet；Debug 增量构建 0 error / 0 warning；定向 E2E `dpp-studio-draft`、`dpp-studio-preview`、`dpp-studio-trial`、`dpp-studio-repair`、`webapp-manifest-update` 144/144 全过（`--no-activate` 后台封闭实例）。

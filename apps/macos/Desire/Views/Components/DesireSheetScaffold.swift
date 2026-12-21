@@ -10,6 +10,8 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
     var subtitle: String? = nil
     var titleIdentifier: String? = nil
     var accent: Color? = nil
+    /// 可选的头部自定义图标视图（如 Web App 图标）；nil 时使用 `icon` 的 SF Symbol 底块。
+    var leading: AnyView? = nil
     var width: CGFloat? = nil
     var height: CGFloat? = nil
     var minHeight: CGFloat? = nil
@@ -30,6 +32,7 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
          subtitle: String? = nil,
          titleIdentifier: String? = nil,
          accent: Color? = nil,
+         leading: AnyView? = nil,
          width: CGFloat? = nil,
          height: CGFloat? = nil,
          minHeight: CGFloat? = nil,
@@ -45,6 +48,7 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
         self.subtitle = subtitle
         self.titleIdentifier = titleIdentifier
         self.accent = accent
+        self.leading = leading
         self.width = width
         self.height = height
         self.minHeight = minHeight
@@ -92,14 +96,19 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(tint.opacity(0.14))
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(tint)
+            if let leading {
+                leading
+                    .frame(width: 38, height: 38)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(tint.opacity(0.14))
+                    Image(systemName: icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                .frame(width: 38, height: 38)
             }
-            .frame(width: 38, height: 38)
 
             VStack(alignment: .leading, spacing: 2) {
                 if let titleIdentifier {

@@ -146,62 +146,47 @@ private struct WebAppManifestUpdatePreview: View {
     @Environment(\.appAccent) private var appAccent: Color
 
     var body: some View {
-        ZStack {
-            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
-            VStack(spacing: 0) {
-                header
-                Divider().opacity(0.5)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let error {
-                            banner(error, symbol: "exclamationmark.triangle.fill", tint: .red,
-                                   identifier: "webapp.manifest.error", selectable: true)
-                        }
-                        if let notice {
-                            banner(notice, symbol: "checkmark.circle.fill", tint: .green,
-                                   identifier: "webapp.manifest.notice", selectable: false)
-                        }
-                        statusCard
-                        changesSection
-                        historySection
+        DesireSheetScaffold(
+            icon: "app.badge",
+            title: String(localized: "Manifest Update"),
+            subtitle: appName,
+            leading: AnyView(appIconTile),
+            width: 760,
+            height: 680,
+            scrollsContent: true,
+            actions: {
+                if busy { ProgressView().controlSize(.small) }
+                Button(String(localized: "Check Again"), action: onCheck)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy)
+                Button(String(localized: "Close"), action: onClose)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let error {
+                        banner(error, symbol: "exclamationmark.triangle.fill", tint: .red,
+                               identifier: "webapp.manifest.error", selectable: true)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
+                    if let notice {
+                        banner(notice, symbol: "checkmark.circle.fill", tint: .green,
+                               identifier: "webapp.manifest.notice", selectable: false)
+                    }
+                    statusCard
+                    changesSection
+                    historySection
                 }
-                Divider().opacity(0.5)
-                footer
-            }
-        }
+            },
+            footer: { footerContent }
+        )
         .accessibilityIdentifier("webapp.manifest.sheet")
     }
 
     // MARK: - Header
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            appIconTile
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "Manifest Update"))
-                    .font(.system(size: 16, weight: .semibold))
-                Text(appName)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 12)
-            if busy { ProgressView().controlSize(.small) }
-            Button(String(localized: "Check Again"), action: onCheck)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(busy)
-            Button(String(localized: "Close"), action: onClose)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-    }
 
     @ViewBuilder
     private var appIconTile: some View {
@@ -595,7 +580,7 @@ private struct WebAppManifestUpdatePreview: View {
 
     // MARK: - Footer
 
-    private var footer: some View {
+    private var footerContent: some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: "lock.shield")
                 .font(.system(size: 12))
@@ -612,8 +597,6 @@ private struct WebAppManifestUpdatePreview: View {
                 .disabled(busy || check?.updateAvailable != true || check?.planID == nil)
                 .accessibilityIdentifier("webapp.manifest.apply")
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
     }
 }
 

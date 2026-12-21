@@ -1,4 +1,2 @@
 # 旧 Sheet 待迁移基线（v0.9.47 U-01A 生成）
 # 规则：新增 *Sheet 必须用 DesireSheetScaffold；迁移完成必须从此文件删除对应行。
-Features/Agent/PageProtocol/DPPStudioSheet.swift
-Features/WebApps/WebAppManifestUpdateSheet.swift

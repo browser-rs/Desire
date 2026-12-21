@@ -701,18 +701,123 @@ final class PromotionStore: ObservableObject {
         return campaigns[idx]
     }
 
+    /// 新增 Runbook 自定义步骤（v0.9.46 P-19）：校验/构造走 Core，成功一次持久化。
+    @discardableResult
+    func addRunbookStep(_ campaignID: UUID, title: String, offsetDays: Int = 0,
+                        kind: PromotionRunbookStep.Kind = .prepare,
+                        platform: String = "", capability: String? = nil,
+                        note: String = "", now: Date = Date())
+        -> Result<PromotionRunbookStep, PromotionRunbookEditCore.Failure> {
+        guard let idx = campaigns.firstIndex(where: { $0.id == campaignID }) else {
+            return .failure(.invalidInput)
+        }
+        let draft = PromotionRunbookEditCore.Draft(
+            title: title, offsetDays: offsetDays, kind: kind,
+            platform: platform, capability: capability, note: note)
+        switch PromotionRunbookEditCore.addStep(
+            to: campaigns[idx].runbook ?? [], draft: draft, now: now) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let updated):
+            guard let step = updated.last else { return .failure(.invalidInput) }
+            campaigns[idx].runbook = updated
+            campaigns[idx].updatedAt = now
+            persistCampaigns()
+            return .success(step)
+        }
+    }
+
+    @discardableResult
+    func updateRunbookStep(_ campaignID: UUID, stepID: UUID,
+                           patch: PromotionRunbookEditCore.Patch,
+                           now: Date = Date())
+        -> Result<PromotionRunbookStep, PromotionRunbookEditCore.Failure> {
+        guard let idx = campaigns.firstIndex(where: { $0.id == campaignID }) else {
+            return .failure(.invalidInput)
+        }
+        let steps = campaigns[idx].runbook ?? []
+        switch PromotionRunbookEditCore.updateStep(in: steps, id: stepID, patch: patch) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let updated):
+            guard let step = updated.first(where: { $0.id == stepID }) else {
+                return .failure(.stepNotFound)
+            }
+            campaigns[idx].runbook = updated
+            campaigns[idx].updatedAt = now
+            persistCampaigns()
+            return .success(step)
+        }
+    }
+
+    @discardableResult
+    func removeRunbookStep(_ campaignID: UUID, stepID: UUID,
+                           now: Date = Date())
+        -> Result<PromotionCampaign, PromotionRunbookEditCore.Failure> {
+        guard let idx = campaigns.firstIndex(where: { $0.id == campaignID }) else {
+            return .failure(.invalidInput)
+        }
+        let steps = campaigns[idx].runbook ?? []
+        switch PromotionRunbookEditCore.removeStep(in: steps, id: stepID) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let updated):
+            campaigns[idx].runbook = updated
+            campaigns[idx].updatedAt = now
+            persistCampaigns()
+            return .success(campaigns[idx])
+        }
+    }
+
+    @discardableResult
+    func moveRunbookStep(_ campaignID: UUID, stepID: UUID,
+                         direction: PromotionRunbookEditCore.MoveDirection,
+                         now: Date = Date())
+        -> Result<PromotionCampaign, PromotionRunbookEditCore.Failure> {
+        guard let idx = campaigns.firstIndex(where: { $0.id == campaignID }) else {
+            return .failure(.invalidInput)
+        }
+        let steps = campaigns[idx].runbook ?? []
+        switch PromotionRunbookEditCore.moveStep(in: steps, id: stepID, direction: direction) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let updated):
+            campaigns[idx].runbook = updated
+            campaigns[idx].updatedAt = now
+            persistCampaigns()
+            return .success(campaigns[idx])
+        }
+    }
+
+    @discardableResult
+    func markRunbookStepChecked(_ campaignID: UUID, stepID: UUID, done: Bool,
+                                now: Date = Date())
+        -> Result<PromotionRunbookStep, PromotionRunbookEditCore.Failure> {
+        guard let idx = campaigns.firstIndex(where: { $0.id == campaignID }) else {
+            return .failure(.invalidInput)
+        }
+        let steps = campaigns[idx].runbook ?? []
+        switch PromotionRunbookEditCore.markStep(
+            in: steps, id: stepID, done: done, now: now) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let updated):
+            guard let step = updated.first(where: { $0.id == stepID }) else {
+                return .failure(.stepNotFound)
+            }
+            campaigns[idx].runbook = updated
+            campaigns[idx].updatedAt = now
+            persistCampaigns()
+            return .success(step)
+        }
+    }
+
     /// 勾选/取消 Runbook 步骤（发布步骤的"已满足"由帖子状态派生，不写这里）。
     @discardableResult
     func markRunbookStep(_ campaignID: UUID, stepID: UUID, done: Bool) -> PromotionCampaign? {
-        guard let idx = campaigns.firstIndex(where: { $0.id == campaignID }),
-              var steps = campaigns[idx].runbook,
-              let stepIdx = steps.firstIndex(where: { $0.id == stepID }) else { return nil }
-        steps[stepIdx].isDone = done
-        steps[stepIdx].doneAt = done ? Date() : nil
-        campaigns[idx].runbook = steps
-        campaigns[idx].updatedAt = Date()
-        persistCampaigns()
-        return campaigns[idx]
+        guard case .success = markRunbookStepChecked(campaignID, stepID: stepID, done: done)
+        else { return nil }
+        return campaigns.first(where: { $0.id == campaignID })
     }
 
     /// 改期一条草稿（日历拖拽/菜单用）。传 nil 清空排期。

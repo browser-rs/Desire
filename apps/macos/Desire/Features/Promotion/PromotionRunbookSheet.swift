@@ -11,6 +11,10 @@ struct PromotionRunbookSheet: View {
     @State private var template: PromotionRunbook.Template = .release
     @State private var startDate: Date
     @State private var showTemplate = false
+    @State private var showEditor = false
+    @State private var editingStep: PromotionRunbookStep?
+    @State private var pendingDelete: PromotionRunbookStep?
+    @State private var actionNotice: String?
 
     init(campaign: PromotionCampaign) {
         self.campaign = campaign
@@ -44,6 +48,23 @@ struct PromotionRunbookSheet: View {
         .padding(16)
         .frame(width: 580, height: 620)
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: $showEditor) {
+            PromotionRunbookStepEditorSheet(
+                store: store, campaign: liveCampaign ?? campaign,
+                editing: editingStep)
+        }
+        .alert(String(localized: "Delete step?"),
+               isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } })) {
+            Button(String(localized: "Cancel"), role: .cancel) { pendingDelete = nil }
+            Button(String(localized: "Delete"), role: .destructive) {
+                if let step = pendingDelete { deleteStep(step) }
+                pendingDelete = nil
+            }
+        } message: {
+            Text(String(localized: "Removes this step only; published posts and metrics are not changed."))
+        }
     }
 
     private var header: some View {
@@ -60,6 +81,10 @@ struct PromotionRunbookSheet: View {
             }
             Spacer()
             if !steps.isEmpty && !showTemplate {
+                Button(String(localized: "Add Step…")) { openEditor(nil) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("ops.runbook.add")
                 Button(String(localized: "Regenerate…")) { showTemplate = true }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -145,6 +170,13 @@ struct PromotionRunbookSheet: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+            if let actionNotice {
+                Text(actionNotice)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("ops.runbook.notice")
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(steps) { step in
@@ -203,8 +235,68 @@ struct PromotionRunbookSheet: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
+                if !step.note.isEmpty {
+                    Button {
+                        openEditor(step)
+                    } label: {
+                        Text(step.note)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .help(step.note)
+                    .accessibilityIdentifier("ops.runbook.step.note")
+                }
             }
-            Spacer()
+            Spacer(minLength: 0)
+            HStack(spacing: 3) {
+                Button {
+                    openEditor(step)
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 9.5))
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Edit step"))
+                .accessibilityIdentifier("ops.runbook.step.edit")
+                Button {
+                    moveStep(step, direction: .up)
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 9.5))
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Move up"))
+                .accessibilityIdentifier("ops.runbook.step.moveUp")
+                Button {
+                    moveStep(step, direction: .down)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9.5))
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Move down"))
+                .accessibilityIdentifier("ops.runbook.step.moveDown")
+                Button {
+                    pendingDelete = step
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.red)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Delete step"))
+                .accessibilityIdentifier("ops.runbook.step.delete")
+            }
+            .foregroundStyle(.secondary)
+            .padding(.top, 1)
         }
         .padding(6)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -231,6 +323,37 @@ struct PromotionRunbookSheet: View {
             Button(String(localized: "Close")) { dismiss() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+        }
+    }
+
+    private func openEditor(_ step: PromotionRunbookStep?) {
+        actionNotice = nil
+        editingStep = step
+        showEditor = true
+    }
+
+    private func failureNotice(_ failure: PromotionRunbookEditCore.Failure) {
+        actionNotice = String(
+            format: String(localized: "Step could not be saved: %@"),
+            failure.rawValue)
+    }
+
+    private func deleteStep(_ step: PromotionRunbookStep) {
+        switch store.removeRunbookStep(campaign.id, stepID: step.id) {
+        case .success:
+            actionNotice = nil
+        case .failure(let failure):
+            failureNotice(failure)
+        }
+    }
+
+    private func moveStep(_ step: PromotionRunbookStep,
+                          direction: PromotionRunbookEditCore.MoveDirection) {
+        switch store.moveRunbookStep(campaign.id, stepID: step.id, direction: direction) {
+        case .success:
+            actionNotice = nil
+        case .failure(let failure):
+            failureNotice(failure)
         }
     }
 

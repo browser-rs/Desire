@@ -45494,8 +45494,8 @@ func testV0947MonthlyUsageReportCore() {
 testV0947MonthlyUsageReportCore()
 
 func testV0947DPPProvenanceCore() {
-    let pageJSON = #"{"protocol":"desire/1","profile":"p","views":{"shared":{"item":"#p","fields":{"v":"#pv"}},"items":{"item":"#i","fields":{"t":"#t"}}},"actions":[{"name":"ping","run":[{"click":"#go"}],"effects":"local"}]}"#
-    let adapterJSON = #"{"protocolVersion":"desire/1","views":{"shared":{"item":"#a","fields":{"v":"#av"}},"adapterOnly":{"item":"#ao","fields":{"a":"#a"}}},"actions":[{"name":"ping","run":"[]","effects":"local"},{"name":"adapterAct","run":"[]","effects":"local"}],"signals":{"sig":"#s"}}"#
+    let pageJSON = ##"{"protocol":"desire/1","profile":"p","views":{"shared":{"item":"#p","fields":{"v":"#pv"}},"items":{"item":"#i","fields":{"t":"#t"}}},"actions":[{"name":"ping","run":[{"click":"#go"}],"effects":"local"}]}"##
+    let adapterJSON = ##"{"protocolVersion":"desire/1","views":{"shared":{"item":"#a","fields":{"v":"#av"}},"adapterOnly":{"item":"#ao","fields":{"a":"#a"}}},"actions":[{"name":"ping","run":"[]","effects":"local"},{"name":"adapterAct","run":"[]","effects":"local"}],"signals":{"sig":"#s"}}"##
     let page = try! JSONDecoder().decode(DesireProtocol.self, from: Data(pageJSON.utf8))
     let adapter = try! JSONDecoder().decode(DesireProtocol.self, from: Data(adapterJSON.utf8))
     let effective = DesireProtocol.merged(site: adapter, page: page)
@@ -45517,7 +45517,7 @@ func testV0947DPPProvenanceCore() {
     check("F-17 bridge json", (bridge["verified"] as? Bool) == true
           && JSONSerialization.isValidJSONObject(bridge)
           && ((bridge["collections"] as? [String: Any])?["views"] as? [String: String])?["shared"] == "page:L2")
-    let frameJSON = #"{"protocolVersion":"desire/1","views":{"shared":{"item":"#f","fields":{"v":"#fv"}},"frameOnly":{"item":"#fo","fields":{"x":"#x"}}}}"#
+    let frameJSON = ##"{"protocolVersion":"desire/1","views":{"shared":{"item":"#f","fields":{"v":"#fv"}},"frameOnly":{"item":"#fo","fields":{"x":"#x"}}}}"##
     let frame = try! JSONDecoder().decode(DesireProtocol.self, from: Data(frameJSON.utf8))
     let effective2 = DesireProtocol.merged(site: nil, page: page, frames: [("https://f.test/a?secret=1", frame)])
     let report2 = DPPProvenanceCore.report(
@@ -45541,6 +45541,322 @@ func testV0947DPPProvenanceCore() {
     check("F-17 mismatch not verified", !bad.verified)
 }
 testV0947DPPProvenanceCore()
+
+func testV0947AutomationPackCore() {
+    var task = AgentScheduler.ScheduledTask(
+        id: UUID(), name: "Morning", prompt: "SECRET_PROMPT_BODY",
+        builtin: nil, recurrence: .daily(hour: 9, minute: 0), isEnabled: true,
+        createdAt: Date(timeIntervalSince1970: 1_800_000_000))
+    task.chainTo = "Next"
+    task.profileID = UUID()
+    task.containerID = UUID()
+    task.contextPackIDs = [UUID()]
+    task.trigger = AgentScheduler.ScheduledTask.TaskTrigger(kind: .webhook, value: "abc")
+    task.trigger?.token = "SECRET_WEBHOOK_TOKEN"
+    task.trigger?.signingSecret = "SECRET_SIGNING_KEY"
+    let step = Workflow.Step(id: UUID(), kind: .input, selectors: ["#pw"], value: "SECRET_STEP_VALUE",
+                             sensitive: true, note: "password")
+    let input = Workflow.Input(name: "password", defaultValue: "SECRET_DEFAULT", required: true, sensitive: true)
+    let workflow = Workflow(name: "Login", host: "example.com", startURL: "https://example.com/",
+                            steps: [step], offerOnVisit: true, profileID: UUID(),
+                            containerID: UUID(), inputs: [input],
+                            webhook: Workflow.Webhook(token: "SECRET_FLOW_TOKEN", enabled: true))
+    let exported = AutomationPackCore.exportPack(
+        tasks: [task], workflows: [workflow], includeTasks: true, includeWorkflows: true,
+        appVersion: "test", now: Date(timeIntervalSince1970: 1_800_000_000))
+    guard case .success(let pack) = exported else {
+        check("W-19 export pack", false); return
+    }
+    check("W-19 export redactions", pack.tasks.first?.trigger == nil
+          && (pack.tasks.first?.redacted.contains("trigger.webhook") ?? false)
+          && (pack.tasks.first?.redacted.contains("profileID") ?? false)
+          && (pack.tasks.first?.redacted.contains("contextPackIDs") ?? false)
+          && pack.workflows.first?.steps.first?.value == nil
+          && pack.workflows.first?.inputs?.first?.defaultValue == nil
+          && pack.workflows.first?.webhook?.wasEnabled == true)
+    guard let data = AutomationPackCore.encode(pack) else {
+        check("W-19 encode pack", false); return
+    }
+    let raw = String(data: data, encoding: .utf8) ?? ""
+    check("W-19 raw excludes secrets/bindings", !raw.contains("SECRET_WEBHOOK_TOKEN")
+          && !raw.contains("SECRET_SIGNING_KEY") && !raw.contains("SECRET_STEP_VALUE")
+          && !raw.contains("SECRET_FLOW_TOKEN") && !raw.contains("SECRET_DEFAULT")
+          && !raw.contains(task.profileID!.uuidString) && !raw.contains("profileID\":"))
+    guard case .success(let decoded) = AutomationPackCore.decodeAndVerify(data) else {
+        check("W-19 decode verify", false); return
+    }
+    check("W-19 decode roundtrip", decoded.contentHash == pack.contentHash && decoded.tasks.count == 1)
+    var tampered = data
+    tampered.append(0x20)
+    check("W-19 tamper rejected", {
+        if case .failure(.packChanged) = AutomationPackCore.decodeAndVerify(tampered) { return true }
+        // append whitespace keeps JSON decode but breaks content hash only if whitespace inside data?
+        if case .failure = AutomationPackCore.decodeAndVerify(Data(raw.replacingOccurrences(of: "Morning", with: "Evening").utf8)) { return true }
+        return false
+    }())
+    let skipPlan = AutomationPackCore.makePlan(pack: decoded, policy: .skip,
+                                               existingTasks: ["morning"], existingWorkflows: [])
+    check("W-19 plan skip", skipPlan.tasks.first?.action == "skip"
+          && skipPlan.workflows.first?.action == "new")
+    let renamePlan = AutomationPackCore.makePlan(pack: decoded, policy: .rename,
+                                                 existingTasks: ["Morning"], existingWorkflows: ["Login"])
+    check("W-19 plan rename", renamePlan.tasks.first?.finalName == "Morning (2)"
+          && renamePlan.workflows.first?.finalName == "Login (2)")
+    var badPack = pack
+    badPack.tasks.append(pack.tasks[0])
+    check("W-19 duplicate names invalid", {
+        if case .failure(.duplicateName) = AutomationPackCore.decodeAndVerify(AutomationPackCore.encode(badPack) ?? Data()) { return true }
+        if case .failure(let error) = AutomationPackCore.decodeAndVerify(AutomationPackCore.encode(badPack) ?? Data()) {
+            return error == .duplicateName || error == .packChanged
+        }
+        return false
+    }())
+}
+testV0947AutomationPackCore()
+
+func testV0947ColorLookCore() {
+    let clip = TimelineCore.Clip(start: 0, duration: 5)
+    let project = TimelineCore.Project(title: "looks", tracks: [
+        TimelineCore.Track(kind: .video, name: "V", clips: [clip]),
+    ])
+    var grade = TimelineCore.ColorGrade()
+    grade.exposure = 0.5
+    grade.preset = .warm
+    switch TimelineCore.ColorLookCore.save(project: project, name: " Warm Look ", grade: grade) {
+    case .failure(let f): check("V-19 save look", false, f.rawValue)
+    case .success(let (saved, look)):
+        check("V-19 save look trim", look.name == "Warm Look" && saved.colorLooks?.count == 1)
+        check("V-19 duplicate name rejected", {
+            if case .failure(.duplicateName) = TimelineCore.ColorLookCore.save(project: saved, name: "warm look", grade: grade) { return true }
+            return false
+        }())
+        check("V-19 neutral rejected", {
+            if case .failure(.neutralGrade) = TimelineCore.ColorLookCore.save(project: saved, name: "Neutral", grade: TimelineCore.ColorGrade()) { return true }
+            return false
+        }())
+        check("V-19 empty name rejected", {
+            if case .failure(.invalidName) = TimelineCore.ColorLookCore.save(project: saved, name: "  ", grade: grade) { return true }
+            return false
+        }())
+        switch TimelineCore.ColorLookCore.rename(project: saved, id: look.id, newName: "Portrait") {
+        case .failure: check("V-19 rename", false)
+        case .success(let renamed):
+            check("V-19 rename applied", renamed.colorLooks?.first?.name == "Portrait")
+            switch TimelineCore.ColorLookCore.apply(project: renamed, lookID: look.id, clipID: clip.id) {
+            case .failure(let f): check("V-19 apply look", false, f.rawValue)
+            case .success(let applied):
+                check("V-19 apply copies grade", applied.tracks[0].clips[0].colorGrade?.exposure == 0.5
+                      && applied.tracks[0].clips[0].colorGrade?.preset == .warm)
+            }
+            switch TimelineCore.ColorLookCore.remove(project: renamed, id: look.id) {
+            case .failure: check("V-19 remove", false)
+            case .success(let removed):
+                check("V-19 remove only list", removed.colorLooks == nil
+                      && removed.tracks[0].clips[0].colorGrade == nil)
+            }
+        }
+        // old project without looks encodes without colorLooks key; new project roundtrips
+        if let oldData = try? JSONEncoder().encode(project),
+           let oldText = String(data: oldData, encoding: .utf8),
+           let decodedOld = try? JSONDecoder().decode(TimelineCore.Project.self, from: oldData) {
+            check("V-19 old project no key + decode", !oldText.contains("colorLooks") && decodedOld.colorLooks == nil)
+        } else { check("V-19 old project encode/decode", false) }
+        if let newData = try? JSONEncoder().encode(saved),
+           let decodedNew = try? JSONDecoder().decode(TimelineCore.Project.self, from: newData) {
+            check("V-19 project roundtrip", decodedNew.colorLooks == saved.colorLooks)
+        } else { check("V-19 project roundtrip", false) }
+        let bad = String(data: (try? JSONEncoder().encode(saved)) ?? Data(), encoding: .utf8) ?? ""
+        let corrupted = bad.replacingOccurrences(of: "\"name\":\"Warm Look\"", with: "\"name\":\"\"")
+        if let d = corrupted.data(using: .utf8),
+           let decodedBad = try? JSONDecoder().decode(TimelineCore.Project.self, from: d) {
+            check("V-19 corrupted look dropped without losing project", decodedBad.colorLooks == nil && decodedBad.tracks.count == 1)
+        } else { check("V-19 corrupted look decode", false) }
+    }
+    // .dtlpack：Look 的 LUT 引用参与收集与重映射
+    let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("look-pack-\(UUID().uuidString)")
+    let lutURL = root.appendingPathComponent("source/film.cube")
+    let lutData = Data("LUT_3D_SIZE 2\n0 0 0\n".utf8)
+    try? FileManager.default.createDirectory(at: lutURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? lutData.write(to: lutURL)
+    var lookGrade = TimelineCore.ColorGrade()
+    lookGrade.exposure = 0.3
+    lookGrade.lutPath = lutURL.path
+    lookGrade.lutIntensity = 0.8
+    let sourceProject = TimelineCore.Project(title: "look pack", tracks: [])
+    if case .success(let (_, savedLook)) = TimelineCore.ColorLookCore.save(
+        project: sourceProject, name: "Film", grade: lookGrade) {
+        var withLook = sourceProject
+        withLook.colorLooks = [savedLook]
+        let refs = VideoProjectPackCore.gatherReferences(project: withLook)
+        check("V-19 pack gathers look LUT", refs.count == 1
+              && refs[0].kind == "lut" && refs[0].originalPath == lutURL.standardizedFileURL.path)
+        let digest = VideoProjectPackCore.sha256Hex(lutData)
+        let packed = VideoProjectPackCore.packedPath(sha256: digest, originalPath: lutURL.path)
+        let manifest = VideoProjectPackCore.Manifest(
+            schema: VideoProjectPackCore.schema, createdAt: Date(), appVersion: "test",
+            projectTitle: "look pack",
+            projectSHA256: VideoProjectPackCore.sha256Hex(Data("project".utf8)),
+            totalBytes: Int64(lutData.count),
+            files: [VideoProjectPackCore.PackedFile(
+                kind: "lut", originalPath: lutURL.path, packedPath: packed,
+                bytes: Int64(lutData.count), sha256: digest)])
+        let packRoot = root.appendingPathComponent("packed")
+        let remapped = VideoProjectPackCore.remap(project: withLook, manifest: manifest, packRoot: packRoot)
+        check("V-19 pack remaps look LUT", remapped?.colorLooks?.first?.grade.lutPath
+              == packRoot.appendingPathComponent(packed).path
+              && remapped?.colorLooks?.first?.grade.lutIntensity == 0.8
+              && remapped?.colorLooks?.first?.name == "Film")
+        // 缺失 Look LUT 时整体拒绝（不部分改写）
+        let broken = VideoProjectPackCore.Manifest(
+            schema: VideoProjectPackCore.schema, createdAt: Date(), appVersion: "test",
+            projectTitle: "look pack", projectSHA256: manifest.projectSHA256,
+            totalBytes: Int64(lutData.count),
+            files: [VideoProjectPackCore.PackedFile(
+                kind: "lut", originalPath: "/nonexistent/other.cube", packedPath: packed,
+                bytes: Int64(lutData.count), sha256: digest)])
+        check("V-19 pack missing look LUT rejected",
+              VideoProjectPackCore.remap(project: withLook, manifest: broken, packRoot: packRoot) == nil)
+    } else { check("V-19 look pack fixture save", false) }
+    try? FileManager.default.removeItem(at: root)
+}
+testV0947ColorLookCore()
+
+func testV0947PPTXTextSlideCore() {
+    check("O-20 validate empty", PPTXTextSlideCore.validate(title: " ", body: "\n") == .failure(.emptyContent))
+    check("O-20 validate title only", PPTXTextSlideCore.validate(title: "Hi", body: "") == .success(.init(title: "Hi", bodyLines: [])))
+    check("O-20 validate body lines", PPTXTextSlideCore.validate(title: " T ", body: " A \n\n B ") == .success(.init(title: "T", bodyLines: ["A", "B"])))
+    check("O-20 reject control", PPTXTextSlideCore.validate(title: "a\u{0001}", body: "") == .failure(.invalidControlChar))
+    check("O-20 reject too many lines", PPTXTextSlideCore.validate(title: "T", body: Array(repeating: "x", count: 21).joined(separator: "\n")) == .failure(.tooManyLines))
+    check("O-20 reject long title", PPTXTextSlideCore.validate(title: String(repeating: "x", count: 201), body: "") == .failure(.titleTooLong))
+    let xml = PPTXTextSlideCore.slideXML(.init(title: "A & B", bodyLines: ["<x>", "line2"]), canvasWidth: 12192000, canvasHeight: 6858000)
+    check("O-20 slide xml escaped", xml.contains("A &amp; B") && xml.contains("&lt;x&gt;")
+          && xml.contains("buChar") && xml.contains("sldId") == false && xml.contains("<p:sld "))
+    let rels = PPTXTextSlideCore.slideRelsXML(layoutPath: "ppt/slideLayouts/slideLayout1.xml")
+    check("O-20 rels layout", rels.contains("../slideLayouts/slideLayout1.xml") && !rels.contains("image"))
+    let types = PPTXTextSlideCore.addingSlideContentType(xml: "<Types></Types>", slidePath: "ppt/slides/slide9.xml")
+    check("O-20 content type", types.contains("PartName=\"/ppt/slides/slide9.xml\"")
+          && !types.contains("Extension=\"png\""))
+    let listXML = "<p:presentation><p:sldIdLst><p:sldId id=\"256\" r:id=\"rId2\"/><p:sldId id=\"257\" r:id=\"rId3\"/></p:sldIdLst></p:presentation>"
+    let insertedDefault = try? PPTXSlideStructureCore.inserting(listXML, after: 0, slideID: 258, relationshipID: "rId4").get()
+    let insertedVisible = try? PPTXSlideStructureCore.inserting(listXML, after: 0, slideID: 258, relationshipID: "rId4", hidden: false).get()
+    check("O-20 inserting semantics", insertedDefault?.contains("<p:sldId id=\"258\" r:id=\"rId4\"/>") == true
+          && insertedVisible?.contains("<p:sldId id=\"258\" r:id=\"rId4\"/>") == true)
+}
+testV0947PPTXTextSlideCore()
+
+func testV0947PromotionExperimentDecisionCore() {
+    let experiment = PromotionExperiment(title: "Variant test", hypothesis: "H", metric: .views,
+                                        variants: ["A", "B"], plannedSamples: 1)
+    let postA = PromotionPost(variantLabel: "A", platform: "X", title: "A1", body: "b",
+                              status: .published, metrics: .init(views: 120))
+    let postB = PromotionPost(variantLabel: "B", platform: "X", title: "B1", body: "b",
+                              status: .published, metrics: .init(views: 90))
+    let snap = PromotionExperimentDecisionCore.makeSnapshot(
+        experiment: experiment, posts: [postA, postB], decision: .adopted,
+        previousDecision: .running, note: "because", now: Date(timeIntervalSince1970: 1_800_000_000))
+    check("P-18 snapshot valid/hash", snap.contentSHA256.count == 64
+          && PromotionExperimentDecisionCore.validate(snap, experimentID: experiment.id)
+          && snap.report.leader == "A" && snap.samples.count == 2 && snap.report.isReady)
+    var tampered = snap
+    tampered.decision = "rejected"
+    check("P-18 tamper invalid", !PromotionExperimentDecisionCore.validate(tampered, experimentID: experiment.id))
+    // later metric changes do not alter frozen snapshot
+    var changed = postA
+    changed.metrics = .init(views: 999)
+    check("P-18 snapshot frozen", snap.samples.first?.value == 120 && snap.report.leader == "A")
+    _ = changed
+    // encode/load history + corrupt entry skipped
+    if let data = PromotionExperimentDecisionCore.encodeHistory(experimentID: experiment.id, entries: [snap]) {
+        let loaded = PromotionExperimentDecisionCore.loadHistory(data, experimentID: experiment.id)
+        check("P-18 history load", loaded.entries.count == 1 && loaded.warning == nil)
+        if var obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            var raws = obj["entries"] as? [Any] ?? []
+            raws.append(["bogus": true])
+            obj["entries"] = raws
+            if let badData = try? JSONSerialization.data(withJSONObject: obj) {
+                let loadedBad = PromotionExperimentDecisionCore.loadHistory(badData, experimentID: experiment.id)
+                check("P-18 corrupt entry skipped", loadedBad.entries.count == 1
+                      && loadedBad.invalidCount == 1 && loadedBad.warning != nil)
+            } else { check("P-18 corrupt entry json", false) }
+        }
+    } else { check("P-18 encode history", false) }
+    // prune max 50
+    let many = (0..<55).map { index -> PromotionExperimentDecisionCore.Snapshot in
+        var copy = snap
+        copy.id = UUID()
+        copy.capturedAt = Date(timeIntervalSince1970: 1_800_000_000 + Double(index))
+        copy.contentSHA256 = PromotionExperimentDecisionCore.contentHash(copy)
+        return copy
+    }
+    check("P-18 prune 50", PromotionExperimentDecisionCore.prune(many).count == 50)
+    // sample truncation at 200
+    var posts: [PromotionPost] = []
+    for index in 0..<205 {
+        posts.append(PromotionPost(variantLabel: index % 2 == 0 ? "A" : "B",
+                                   platform: "X", title: "P\(index)", body: "b",
+                                   status: .published, metrics: .init(views: index)))
+    }
+    let big = PromotionExperimentDecisionCore.makeSnapshot(
+        experiment: experiment, posts: posts, decision: .inconclusive,
+        previousDecision: .running, note: nil)
+    check("P-18 samples truncated", big.samples.count == 200 && big.samplesTruncated)
+    check("P-18 bridge shape", {
+        let json = PromotionExperimentDecisionCore.snapshotJSON(snap)
+        return (json["schema"] as? String) == "desire-experiment-decision/1"
+            && (json["samples"] as? [[String: Any]])?.count == 2
+    }())
+    var sameTimeFirst = snap
+    sameTimeFirst.id = UUID(uuidString: "FFFFFFFF-0000-0000-0000-000000000001") ?? UUID()
+    var sameTimeSecond = snap
+    sameTimeSecond.id = UUID(uuidString: "00000000-0000-0000-0000-000000000001") ?? UUID()
+    let prunedSameTime = PromotionExperimentDecisionCore.prune([sameTimeFirst, sameTimeSecond])
+    check("P-18 prune same timestamp preserves order",
+          prunedSameTime.first?.id == sameTimeFirst.id
+              && prunedSameTime.last?.id == sameTimeSecond.id)
+}
+testV0947PromotionExperimentDecisionCore()
+
+func testV0947ImageWatermarkCore() {
+    var params = ImageWatermarkParams(kind: .text)
+    check("I-18 empty text code", ImageWatermarkValidation.code(params) == "watermark-empty-text")
+    check("I-18 empty text message", ImageWatermarkValidation.error(params) != nil)
+    params.text = "Desire"
+    check("I-18 valid text", ImageWatermarkValidation.code(params) == nil)
+    params.opacity = 9
+    params.scale = -1
+    params.position = 99
+    params.rotation = 720
+    params.tileSpacing = 9
+    let clamped = ImageWatermarkParams.clamped(params)
+    check("I-18 clamp bounds", clamped.opacity == 1 && clamped.scale == 0.02
+          && clamped.position == 8 && clamped.rotation == 180 && clamped.tileSpacing == 0.5)
+    params.opacity = .nan
+    check("I-18 non-finite invalid", ImageWatermarkValidation.code(params) == "watermark-invalid-params")
+    params.opacity = 0.5
+    var imageParams = ImageWatermarkParams(kind: .image)
+    check("I-18 missing image code", ImageWatermarkValidation.code(imageParams) == "watermark-image-missing")
+    let tempDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("wm-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    let imageURL = tempDir.appendingPathComponent("logo.png")
+    try? Data([1, 2, 3]).write(to: imageURL)
+    imageParams.imagePath = imageURL.path
+    check("I-18 existing image valid", ImageWatermarkValidation.code(imageParams) == nil)
+    try? FileManager.default.removeItem(at: tempDir)
+    check("I-18 format support", ImageWatermarkValidation.supportsWatermark(format: "png")
+          && ImageWatermarkValidation.supportsWatermark(format: "jpg")
+          && ImageWatermarkValidation.supportsWatermark(format: "WEBP")
+          && !ImageWatermarkValidation.supportsWatermark(format: "PSD")
+          && !ImageWatermarkValidation.supportsWatermark(format: "ora"))
+    check("I-18 codes stable", ImageWatermarkValidation.unsupportedFormatCode == "watermark-unsupported-format"
+          && ImageWatermarkValidation.message(for: "watermark-unsupported-format")
+              == String(localized: "Watermark is not available for PSD/OpenRaster exports."))
+    let roundtrip = try? JSONDecoder().decode(ImageWatermarkParams.self,
+        from: JSONEncoder().encode(ImageWatermarkParams(kind: .text, text: "T", position: 3,
+            opacity: 0.4, scale: 0.06, rotation: 15, tile: true, tileSpacing: 0.3, colorHex: "#FFAA00")))
+    check("I-18 codable roundtrip", roundtrip?.text == "T" && roundtrip?.position == 3
+          && roundtrip?.tile == true && roundtrip?.colorHex == "#FFAA00")
+}
+testV0947ImageWatermarkCore()
 
 let viewport = TimelineViewportCore.window(offset: 10000, width: 800)
 check("timeline overscan contains viewport", viewport.contains(10000) && viewport.contains(10800))

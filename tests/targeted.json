@@ -4650,6 +4650,78 @@
           "timeout": 240
         }
       ]
+    },
+    "automation-pack": {
+      "what": "任务/工作流配置迁移包（v0.9.47 W-19）：导出脱敏/schema/不覆盖、preview new/skip/rename、confirm-required 零写入、篡改 pack-changed、导入任务默认禁用、expectedPackHash、快照 automationpack",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/automation-pack-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-color-look": {
+      "what": "工程内自定义调色 Look（v0.9.47 V-19）：save/list/apply/undo/rename/remove、重名/中性/空名错误码、.dtl 重开保留、删除不改 clip、快照 videocolorlook",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-color-look-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-export-watermark": {
+      "what": "单图导出水印与预览（v0.9.47 I-18）：PNG 水印像素探针/JPEG、空文本/坏图/PSD/ORA 错误码零写文件、源文件不变、快照 imageexportwatermark",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-export-watermark-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "pptx-text-slide": {
+      "what": "PPTX 插入纯文字页（v0.9.47 O-20）：末尾/指定页后插入、独立回读标题+要点、zip/隐藏/源文件不变、错误码、快照 pptxtextslide",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-text-slide-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "promotion-experiment-decisions": {
+      "what": "实验决策证据快照与本地历史（v0.9.47 P-18）：就绪/未就绪 confirm、冻结证据详情、追加帖子不变、二次决策/同决策、篡改历史宽容警告、快照 promotionexperimenthistory",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-experiment-decisions-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "sheet-design": {
+      "what": "Sheet 统一视觉体系（v0.9.47 U-01）：6 个代表快照可重复渲染、迁移 Sheet AX 标识保留、Scaffold 巡检",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sheet-design-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

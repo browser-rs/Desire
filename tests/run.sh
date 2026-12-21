@@ -841,6 +841,11 @@ SOURCES=(
   apps/macos/Desire/Features/CLIControl/CLIContractCore.swift
   apps/macos/Desire/Features/Agent/MonthlyUsageReportCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPProvenanceCore.swift
+  apps/macos/Desire/Features/Automation/AutomationPackCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionExperimentDecisionCore.swift
+  apps/macos/Desire/Features/VideoPro/ColorLookCore.swift
+  apps/macos/Desire/Features/Office/PPTXTextSlideCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageWatermarkCore.swift
   tests/api_debug_harness.swift
   tests/main.swift
 )

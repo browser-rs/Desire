@@ -495,6 +495,9 @@ final class AutomationServer {
         ep("GET", "/downloads/rules", "Auto-archive rules (ext/domain -> subfolder)", example: "…/downloads/rules")
         ep("GET", "/agent/tasks/export", "Scheduled task configs as JSON (name/prompt/recurrence/chain/quiet)", example: "…/agent/tasks/export")
         ep("POST", "/agent/tasks/import", "Import task configs (merge by name; conflicts skipped)", params: ["json:string"], example: #"-d '{"json":"{...}"}'"#)
+        ep("POST", "/automation/pack/export", "Export scheduled tasks and/or web workflows as a sanitized portable desire-automation-pack/1 JSON (v0.9.47 W-19; secrets/bindings stripped, never overwrites)", params: ["path:string", "includeTasks?:bool", "includeWorkflows?:bool"], example: #"-d '{"path":"/tmp/pack.json"}'"#)
+        ep("POST", "/automation/pack/preview", "Read-only preview/validation of an automation pack with conflict plan (v0.9.47 W-19)", params: ["path:string", "policy?:skip|rename"], example: #"-d '{"path":"/tmp/pack.json"}'"#)
+        ep("POST", "/automation/pack/apply", "Import an automation pack: new tasks stay disabled, workflows have webhook off; skip/rename conflicts, no replace (v0.9.47 W-19)", params: ["path:string", "policy?:skip|rename", "expectedPackHash?:string", "confirm:true"], example: #"-d '{"path":"/tmp/pack.json","confirm":true}'"#)
         ep("POST", "/downloads/rules", "Replace the auto-archive rule table", params: ["rules:array of {ext?, domain?, folder}"], example: #"-d '{"rules":[{"ext":"pdf","folder":"Papers"}]}'"#)
         ep("POST", "/downloads/schedule", "Schedule a download: startAt (unix seconds) or inSeconds", params: ["url:string", "startAt?:double", "inSeconds?:double", "filename?:string"], example: "-d '{\"url\":\"https://a.b/f.zip\",\"inSeconds\":5}'")
         ep("POST", "/downloads/scheduled/cancel", "Cancel a scheduled download", params: ["id:uuid"], example: "-d '{\"id\":\"…\"}'")
@@ -620,7 +623,7 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; range {op:status|set|mark|clear,in?,out?,edge?:in|out,at?} (timeline In/Out export range — honored by export retry parity); ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes; channelexport {directory, channels?, covers?, times?, preset?, overwrite?, height?, subtitles?:bool|{format?:srt|vtt|ass,tracks?:all|bilingual}, chapters?:bool} (sequential channel canvas + cover export pack with manifest, optional verified subtitle/chapter sidecars under sidecars/); parity (export-equivalent frame+loudness check) {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; mixsnapshot {op: list|save|apply|rename|remove, id?, name?} (project mix snapshots of audio/video track mute/solo/gain — apply matches by track UUID, reports appliedTrackIDs/missingTrackIDs/unchangedCount, one undo step); play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; colorlook {op:list|save|apply|rename|remove,id?,name?,clip?} (v0.9.47 V-19 project color Looks); frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; range {op:status|set|mark|clear,in?,out?,edge?:in|out,at?} (timeline In/Out export range — honored by export retry parity); ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes; channelexport {directory, channels?, covers?, times?, preset?, overwrite?, height?, subtitles?:bool|{format?:srt|vtt|ass,tracks?:all|bilingual}, chapters?:bool} (sequential channel canvas + cover export pack with manifest, optional verified subtitle/chapter sidecars under sidecars/); parity (export-equivalent frame+loudness check) {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; mixsnapshot {op: list|save|apply|rename|remove, id?, name?} (project mix snapshots of audio/video track mute/solo/gain — apply matches by track UUID, reports appliedTrackIDs/missingTrackIDs/unchangedCount, one undo step); play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("POST", "/video/channel-export/verify", "Read-only verification of a ChannelExports pack (manifest status/schema, file existence, byte counts and optional streamed SHA-256); never modifies files", params: ["directory:string (directly contains manifest.json)", "deep?:bool (default true)"], example: #"-d '{"directory":"/tmp/ChannelExports/demo-20261218-100000","deep":true}'"#)
         ep("POST", "/video/project/pack", "Collect referenced media/LUT files of the targeted VideoPro project into a new self-contained .dtlpack directory (manifest.json/project.dtl/files, streamed copy+SHA, no overwrite, sources untouched)", params: ["output:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"output":"/tmp/demo.dtlpack"}'"#)
         ep("POST", "/video/project/pack/verify", "Read-only verification of a .dtlpack (manifest schema/files, project.dtl hash, packed file sizes and optional streamed SHA-256); never modifies files", params: ["directory:string", "deep?:bool (default true)"], example: #"-d '{"directory":"/tmp/demo.dtlpack","deep":true}'"#)
@@ -690,6 +693,7 @@ final class AutomationServer {
         ep("POST", "/documents/email/attachments", "Save attachments of an .eml/.msg/.mbox into a directory (v0.9.23 ⑫-1: sanitized filenames, duplicates get -1/-2, existing files never overwritten; returns name/size/path per attachment)", params: ["path:string", "dir:string (or outputDir/attachmentsDir)"], example: #"-d '{"path":"/tmp/mail.eml","dir":"/tmp/attachments"}'"#)
         ep("POST", "/documents/xlsx/conditional", "Write conditional formatting into an .xlsx (v0.9.23 ⑦-1): add rules (colorScale {sqref, colors[]}; dataBar {sqref, colors:[hex]}; iconSet {sqref, iconSet}; cellIs {sqref, operator, value, fill}; top10 {sqref, rank?, fill}; expression {sqref, formulas:[…], fill}) and/or remove existing rules by index; unknown existing rules are preserved; .bak + zip check; output optional", params: ["path:string", "sheet?:int", "add?:[rule]", "remove?:[int]", "output?:string"], example: #"-d '{"path":"/tmp/book.xlsx","add":[{"type":"cellIs","sqref":"D1:D10","operator":"greaterThan","value":"100","fill":"FFC6EFCE"}]}'"#)
         ep("POST", "/documents/presentation/image-slide", "Append a full-slide PNG/JPEG to a new copy of an existing .pptx; other parts stay byte-identical (never overwrites)", params: ["path:string", "imagePath:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/photo.png","output":"/tmp/deck-plus.pptx"}'"#)
+        ep("POST", "/documents/presentation/text-slide", "Insert a plain text slide (title + bullet lines) at end or after a 1-based slide into a new .pptx copy (v0.9.47 O-20; never overwrites, new slide not hidden)", params: ["path:string", "output:string", "title?:string", "body?:string", "bodyLines?:[string]", "after?:int (1-based slide; omit = end)"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck-text.pptx","title":"Summary","bodyLines":["One","Two"]}'"#)
         ep("POST", "/documents/presentation/structure", "Slide structure on a COPY of a .pptx: op=reorder|duplicate|delete|hide|show; slides are 1-based presentation order ([from,to] for reorder); duplicates share media and skip notes; never overwrites", params: ["path:string", "output:string", "op:string", "slides?:array"], example: #"-d '{"path":"in.pptx","output":"out.pptx","op":"reorder","slides":[3,1]}'"#)
         ep("POST", "/documents/presentation/replace-image", "Replace one existing slide picture with a PNG/JPEG in a new .pptx; slide XML (xfrm/crop) stays untouched, source is never modified", params: ["path:string", "imagePath:string", "output:string", "slide?:int (default 1)", "picture?:int (0-based, default 0)", "name?:string (picture name instead of index)"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/logo.png","output":"/tmp/deck-out.pptx","slide":2}'"#)
         ep("GET", "/documents/presentation/theme", "Read a .pptx theme color scheme (dk1/lt1/dk2/lt2/accent1-6, hex)", params: ["path:string"], example: "…/documents/presentation/theme?path=/tmp/deck.pptx")
@@ -1460,6 +1464,9 @@ final class AutomationServer {
         ep("POST", "/promotion/lesson/remove", "Remove a lesson by id", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/review", "Schedule (idempotent) or remove an operations automation task", params: ["kind?:dailyCollect|weeklyReview|dailyTopics|mentionScan", "action?:schedule|remove"], example: #"-d '{"kind":"dailyTopics"}'"#)
         ep("GET", "/promotion/report", "Operations weekly report as Markdown (shared with the promotionReport tool and the panel's copy button)", params: ["periodDays?:int"], example: "…/promotion/report?periodDays=7")
+        ep("POST", "/promotion/experiment/decision", "Record an experiment decision and freeze its evidence snapshot into local history (v0.9.47 P-18; confirm required when evidence not ready/comparable)", params: ["experimentID:uuid", "decision:running|adopted|rejected|inconclusive", "confirm?:bool", "note?:string"], example: #"-d '{"experimentID":"<uuid>","decision":"adopted","confirm":true}'"#)
+        ep("GET", "/promotion/experiment/decisions", "List local decision evidence snapshots for an experiment (v0.9.47 P-18; local only, no sync)", params: ["experimentID:uuid"], example: "…/promotion/experiment/decisions?experimentID=<uuid>")
+        ep("GET", "/promotion/experiment/decisions/detail", "Read one frozen decision evidence snapshot (v0.9.47 P-18)", params: ["experimentID:uuid", "entryID:uuid"], example: "…/promotion/experiment/decisions/detail?experimentID=<uuid>&entryID=<uuid>")
         ep("POST", "/promotion/reports/freeze", "Freeze an immutable weekly report snapshot locally (summary/coverage/markdown hashes); never updates later", params: ["periodDays?:int (1-90, default 7)", "includeMarkdown?:bool"], example: #"-d '{"periodDays":7}'"#)
         ep("GET", "/promotion/reports", "List frozen weekly report snapshots newest first (metadata only; unreadable snapshots counted)", example: "…/promotion/reports")
         ep("GET", "/promotion/reports/detail", "Read one frozen weekly report snapshot and its immutable Markdown", params: ["id:uuid", "includeMarkdown?:0|1"], example: "…/promotion/reports/detail?id=<uuid>")
@@ -3350,6 +3357,35 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionRunbookMove(body))
             case ("POST", "/promotion/runbook/step/mark"):
                 return try Self.json(Self.promotionRunbookMark(body))
+            case ("POST", "/promotion/experiment/decision"):
+                let rawID = Self.string(body, "experimentID") ?? ""
+                guard let experimentID = UUID(uuidString: rawID),
+                      let decision = Self.string(body, "decision") else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(PromotionExperimentDecisionService.setDecision(
+                    experimentID: experimentID, decisionRaw: decision,
+                    confirm: (body["confirm"] as? Bool) ?? false,
+                    note: Self.string(body, "note")))
+            case ("GET", "/promotion/experiment/decisions"):
+                guard let rawID = Self.string(query, "experimentID"),
+                      let experimentID = UUID(uuidString: rawID) else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(PromotionExperimentDecisionService.listPayload(
+                    experimentID: experimentID))
+            case ("GET", "/promotion/experiment/decisions/detail"):
+                guard let rawID = Self.string(query, "experimentID"),
+                      let experimentID = UUID(uuidString: rawID),
+                      let rawEntry = Self.string(query, "entryID"),
+                      let entryID = UUID(uuidString: rawEntry) else {
+                    return try Self.json(["ok": false, "code": "invalid-input",
+                                          "error": "Error: invalid-input"])
+                }
+                return try Self.json(PromotionExperimentDecisionService.detailPayload(
+                    experimentID: experimentID, entryID: entryID))
 
             case ("GET", "/cli/control"):
                 return try Self.json(CLIControlService.shared.bridgeStatus())
@@ -5405,6 +5441,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.presentationReexport(body))
             case ("POST", "/documents/presentation/image-slide"):
                 return try Self.json(Self.presentationInsertImage(body))
+            case ("POST", "/documents/presentation/text-slide"):
+                return try Self.json(Self.presentationInsertTextSlide(body))
             case ("POST", "/documents/presentation/structure"):
                 return try Self.json(Self.presentationStructure(body))
             case ("POST", "/documents/presentation/replace-image"):
@@ -6804,6 +6842,28 @@ case ("GET", "/state"):
                 return try Self.json(["rules": DownloadStore.loadArchiveRules().map { rule in
                     ["ext": rule.ext as Any?, "domain": rule.domain as Any?, "folder": rule.folder]
                 }])
+            case ("POST", "/automation/pack/export"):
+                guard let path = Self.string(body, "path") else {
+                    return try Self.json(AutomationPackService.failure(.invalidInput))
+                }
+                return try Self.json(AutomationPackService.exportPack(
+                    path: path,
+                    includeTasks: (body["includeTasks"] as? Bool) ?? true,
+                    includeWorkflows: (body["includeWorkflows"] as? Bool) ?? true))
+            case ("POST", "/automation/pack/preview"):
+                guard let path = Self.string(body, "path") else {
+                    return try Self.json(AutomationPackService.failure(.invalidInput))
+                }
+                return try Self.json(AutomationPackService.preview(
+                    path: path, policy: Self.string(body, "policy")))
+            case ("POST", "/automation/pack/apply"):
+                guard let path = Self.string(body, "path") else {
+                    return try Self.json(AutomationPackService.failure(.invalidInput))
+                }
+                return try Self.json(AutomationPackService.apply(
+                    path: path, policy: Self.string(body, "policy"),
+                    expectedPackHash: Self.string(body, "expectedPackHash"),
+                    confirm: (body["confirm"] as? Bool) ?? false))
             case ("GET", "/agent/tasks/export"):
                 return try Self.json(["json": AgentScheduler.shared.exportJSON()])
             case ("POST", "/agent/tasks/import"):
@@ -12310,6 +12370,9 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if let fixture = await Self.v0947FixtureSnapshot(name: name, width: width, height: height) {
+            return fixture
+        }
         if let fixture = await Self.v0946FixtureSnapshot(name: name, width: width, height: height) {
             return fixture
         }
@@ -13249,6 +13312,28 @@ case ("GET", "/state"):
         }
         if name == "inbox" {
             return try await agentInboxSnapshot(width: width ?? 420, height: height ?? 900)
+        }
+        if name == "promotionexperimenthistory" {
+            let hostView = NSHostingView(
+                rootView: AnyView(PromotionExperimentDecisionHistoryFixtureView())
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: 720, height: 540)
+            )
+            hostView.frame = NSRect(x: 0, y: 0, width: 720, height: 540)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_promotionexperimenthistory.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "agentmonthlyreport" {
             let hostView = NSHostingView(

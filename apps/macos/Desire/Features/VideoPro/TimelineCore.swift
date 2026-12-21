@@ -673,10 +673,12 @@ nonisolated enum TimelineCore {
         /// Optional + decodeIfPresent：旧 `.dtl` 缺键为 nil（全片导出）。
         var rangeStart: Double? = nil
         var rangeEnd: Double? = nil
+        /// 工程内自定义调色 Look（v0.9.47 V-19）：Optional；无 Look 时不写键。
+        var colorLooks: [ColorLook]? = nil
 
         private enum CodingKeys: String, CodingKey {
             case title, sources, markers, canvas, loudnessTarget, multicam, tracks, mixSnapshots
-            case rangeStart, rangeEnd
+            case rangeStart, rangeEnd, colorLooks
         }
 
         init(title: String = "未命名工程",
@@ -692,7 +694,8 @@ nonisolated enum TimelineCore {
              ],
              mixSnapshots: VideoMixSnapshotCollection? = nil,
              rangeStart: Double? = nil,
-             rangeEnd: Double? = nil) {
+             rangeEnd: Double? = nil,
+             colorLooks: [ColorLook]? = nil) {
             self.title = title
             self.sources = sources
             self.markers = markers
@@ -703,6 +706,7 @@ nonisolated enum TimelineCore {
             self.mixSnapshots = mixSnapshots
             self.rangeStart = rangeStart
             self.rangeEnd = rangeEnd
+            self.colorLooks = ColorLookCore.sanitized(colorLooks)
         }
 
         init(from decoder: Decoder) throws {
@@ -722,6 +726,7 @@ nonisolated enum TimelineCore {
                                                  forKey: .mixSnapshots)
             rangeStart = try c.decodeIfPresent(Double.self, forKey: .rangeStart)
             rangeEnd = try c.decodeIfPresent(Double.self, forKey: .rangeEnd)
+            colorLooks = ColorLookCore.sanitized(try? c.decodeIfPresent([ColorLook].self, forKey: .colorLooks))
         }
 
         func encode(to encoder: Encoder) throws {
@@ -736,6 +741,7 @@ nonisolated enum TimelineCore {
             try c.encodeIfPresent(mixSnapshots, forKey: .mixSnapshots)
             try c.encodeIfPresent(rangeStart, forKey: .rangeStart)
             try c.encodeIfPresent(rangeEnd, forKey: .rangeEnd)
+            try c.encodeIfPresent(ColorLookCore.sanitized(colorLooks), forKey: .colorLooks)
         }
     }
 

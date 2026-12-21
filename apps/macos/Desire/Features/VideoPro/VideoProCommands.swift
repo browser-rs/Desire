@@ -330,6 +330,8 @@ enum VideoProCommands {
                 return try keyframeOp(body, store: store)
             case "color":
                 return try colorOp(body, store: store)
+            case "colorlook":
+                return colorLookOp(body, store: store)
             case "frame":
                 return try await currentFrame(body, store: store)
             case "scopes":
@@ -759,7 +761,7 @@ enum VideoProCommands {
     /// 全部命令名（state.capabilities 的唯一来源；新增 case 必须同步这里）。
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
-        "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
+        "delete", "select", "setclip", "envelope", "keyframe", "color", "colorlook", "frame",
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "range", "ripple", "smartcut", "scopes",
         "autoreframe",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
@@ -1214,6 +1216,56 @@ enum VideoProCommands {
     /// - lut：id + path（.cube 复制进受管目录）；lutoff：id（移除 LUT）
     /// - exportlut：id + path + dimension?（2-64 默认 17）+ title?（烘焙当前完整 grade 写出 .cube）
     /// - applylut：path + ids? 或 allVideoClips?:true（一次性套到多条视频/图片片段，一步 undo）
+    private static func colorLookOp(_ body: [String: Any], store: VideoEditorStore) -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        func looksJSON(_ looks: [TimelineCore.ColorLook]) -> [[String: Any]] {
+            looks.map { look in
+                var row: [String: Any] = ["id": look.id.uuidString, "name": look.name,
+                                          "preset": look.grade.preset.rawValue]
+                if !look.grade.lutPath.isEmpty { row["lutPath"] = look.grade.lutPath }
+                return row
+            }
+        }
+        switch op {
+        case "list":
+            return ["ok": true, "looks": looksJSON(store.project.colorLooks ?? [])]
+        case "save":
+            guard let name = body["name"] as? String else { return ["error": "colorlook save needs name"] }
+            let clipID: UUID?
+            if let raw = body["clip"] as? String { clipID = UUID(uuidString: raw) }
+            else { clipID = store.selectedClipID }
+            guard let clipID else { return ["error": "colorlook save needs clip or a selected clip"] }
+            switch store.saveColorLook(name: name, from: clipID) {
+            case .failure(let failure): return ["error": failure.rawValue]
+            case .success(let look):
+                return ["ok": true, "look": ["id": look.id.uuidString, "name": look.name],
+                        "looks": looksJSON(store.project.colorLooks ?? [])]
+            }
+        case "apply":
+            guard let raw = body["id"] as? String, let id = UUID(uuidString: raw),
+                  let rawClip = body["clip"] as? String, let clipID = UUID(uuidString: rawClip) else {
+                return ["error": "colorlook apply needs id and clip"]
+            }
+            if let failure = store.applyColorLook(id, on: clipID) { return ["error": failure.rawValue] }
+            return ["ok": true, "applied": id.uuidString, "clip": clipID.uuidString]
+        case "rename":
+            guard let raw = body["id"] as? String, let id = UUID(uuidString: raw),
+                  let name = body["name"] as? String else {
+                return ["error": "colorlook rename needs id and name"]
+            }
+            if let failure = store.renameColorLook(id, newName: name) { return ["error": failure.rawValue] }
+            return ["ok": true, "looks": looksJSON(store.project.colorLooks ?? [])]
+        case "remove":
+            guard let raw = body["id"] as? String, let id = UUID(uuidString: raw) else {
+                return ["error": "colorlook remove needs id"]
+            }
+            if let failure = store.removeColorLook(id) { return ["error": failure.rawValue] }
+            return ["ok": true, "looks": looksJSON(store.project.colorLooks ?? [])]
+        default:
+            return ["error": "colorlook op must be list|save|apply|rename|remove"]
+        }
+    }
+
     private static func colorOp(_ body: [String: Any],
                                 store: VideoEditorStore) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? "set"

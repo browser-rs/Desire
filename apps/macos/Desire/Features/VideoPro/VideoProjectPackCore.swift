@@ -138,6 +138,12 @@ nonisolated enum VideoProjectPackCore {
                 add(raw: angle.sourcePath, kind: "media")
             }
         }
+        // v0.9.47 V-19：工程内自定义 Look 的 LUT 引用同 clips 一样随包迁移。
+        for look in project.colorLooks ?? [] {
+            if !look.grade.lutPath.isEmpty {
+                add(raw: look.grade.lutPath, kind: "lut")
+            }
+        }
         return map.values.sorted { $0.originalPath < $1.originalPath }
     }
 
@@ -259,6 +265,13 @@ nonisolated enum VideoProjectPackCore {
                 multicam.angles[index].sourcePath = path
             }
             copy.multicam = multicam
+        }
+        if var looks = copy.colorLooks {
+            for index in looks.indices where !looks[index].grade.lutPath.isEmpty {
+                guard let path = mapped(looks[index].grade.lutPath) else { return nil }
+                looks[index].grade.lutPath = path
+            }
+            copy.colorLooks = looks
         }
         return copy
     }

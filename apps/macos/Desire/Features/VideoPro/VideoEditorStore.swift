@@ -943,6 +943,53 @@ final class VideoEditorStore: ObservableObject {
         commit(TimelineCore.setColorGrade(project, clipID: clipID, grade: grade))
     }
 
+    // MARK: - 自定义调色 Look（v0.9.47 V-19）
+
+    @discardableResult
+    func saveColorLook(name: String, from clipID: UUID) -> Result<TimelineCore.ColorLook, TimelineCore.ColorLookCore.Failure> {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else {
+            return .failure(.clipNotFound)
+        }
+        let grade = clip.colorGrade ?? TimelineCore.ColorGrade()
+        switch TimelineCore.ColorLookCore.save(project: project, name: name, grade: grade) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let (updated, look)):
+            commit(updated)
+            return .success(look)
+        }
+    }
+
+    @discardableResult
+    func applyColorLook(_ id: UUID, on clipID: UUID) -> TimelineCore.ColorLookCore.Failure? {
+        switch TimelineCore.ColorLookCore.apply(project: project, lookID: id, clipID: clipID) {
+        case .failure(let failure): return failure
+        case .success(let updated):
+            commit(updated)
+            return nil
+        }
+    }
+
+    @discardableResult
+    func renameColorLook(_ id: UUID, newName: String) -> TimelineCore.ColorLookCore.Failure? {
+        switch TimelineCore.ColorLookCore.rename(project: project, id: id, newName: newName) {
+        case .failure(let failure): return failure
+        case .success(let updated):
+            commit(updated)
+            return nil
+        }
+    }
+
+    @discardableResult
+    func removeColorLook(_ id: UUID) -> TimelineCore.ColorLookCore.Failure? {
+        switch TimelineCore.ColorLookCore.remove(project: project, id: id) {
+        case .failure(let failure): return failure
+        case .success(let updated):
+            commit(updated)
+            return nil
+        }
+    }
+
     // MARK: - 绿幕（v0.9.5 件 5-1）
 
     /// 整组写入绿幕参数（nil / enabled=false = 关闭）。

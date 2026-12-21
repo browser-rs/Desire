@@ -3546,6 +3546,7 @@ private struct ColorInspector: View {
     @State private var showScopes = false
     @State private var scopeResult: VideoScopeCore.Result?
     @State private var showLUTHealth = false
+    @State private var showColorLooks = false
     @State private var lutHealthIssue: String?
 
     private var grade: TimelineCore.ColorGrade { clip.colorGrade ?? TimelineCore.ColorGrade() }
@@ -3631,6 +3632,16 @@ private struct ColorInspector: View {
                             id: \.rawValue) { preset in
                         Button(presetTitle(preset)) { store.applyColorPreset(preset, on: clip.id) }
                     }
+                    let looks = store.project.colorLooks ?? []
+                    if !looks.isEmpty {
+                        Divider()
+                        ForEach(looks) { look in
+                            Button(look.name) { _ = store.applyColorLook(look.id, on: clip.id) }
+                        }
+                    }
+                    Divider()
+                    Button(String(localized: "Save Current as Look…")) { showColorLooks = true }
+                    Button(String(localized: "Manage Looks…")) { showColorLooks = true }
                 } label: {
                     Text(presetTitle(grade.preset))
                         .font(.system(size: 10, weight: .medium))
@@ -3828,6 +3839,9 @@ private struct ColorInspector: View {
         }
         .sheet(isPresented: $showLUTHealth) {
             VideoLUTHealthSheet(store: store)
+        }
+        .sheet(isPresented: $showColorLooks) {
+            ColorLookSheet(store: store, clipID: clip.id)
         }
         .task(id: grade.lutPath) {
             await refreshLUTHealthFlag()

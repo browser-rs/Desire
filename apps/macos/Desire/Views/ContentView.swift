@@ -1281,9 +1281,42 @@ struct ContentView: View {
         findMatchCount = 0
         findCurrentIndex = 0
         if let tab = tabManager.selectedTab {
-            tab.browser.webView.evaluateJavaScript(WebView.wholeWordClearJS(), completionHandler: nil)
+            let target = ReaderTargetCore.findTarget(
+                isReadingMode: tab.browser.isReadingMode,
+                readerReady: tab.browser.readerController.isReady,
+                hasPage: !tab.isOnNewTabPage)
+            switch target {
+            case .reader:
+                tab.browser.readerController.clearFind()
+            case .page:
+                tab.browser.webView.evaluateJavaScript(WebView.wholeWordClearJS(),
+                                                       completionHandler: nil)
+            case .none:
+                break
+            }
         }
         NSApp.mainWindow?.makeFirstResponder(nil)
+    }
+
+    private func resetFindState() {
+        findHasMatch = false
+        findMatchCount = 0
+        findCurrentIndex = 0
+        findSnippet = ""
+    }
+
+    /// 应用 Reader 查找结果（FindBar 状态；整词不支持时回退标准查找）。
+    private func applyReaderFind(_ outcome: ReaderFindOutcome?) {
+        guard let outcome else { return }
+        if outcome.unsupportedWholeWord {
+            findWholeWord = false
+            performFindAll()
+            return
+        }
+        findMatchCount = outcome.count
+        findHasMatch = outcome.hasMatch
+        findCurrentIndex = max(0, outcome.currentIndex)
+        findSnippet = outcome.snippet
     }
 
     /// 整词查找的统一入口（index = 目标序号；负数/越界按环形处理）。
@@ -1316,11 +1349,32 @@ struct ContentView: View {
 
     func performFindAll() {
         guard let tab = tabManager.selectedTab, !findString.isEmpty else {
-            findHasMatch = false
-            findMatchCount = 0
-            findCurrentIndex = 0
-            findSnippet = ""
+            resetFindState()
             return
+        }
+        let readerTarget = ReaderTargetCore.findTarget(
+            isReadingMode: tab.browser.isReadingMode,
+            readerReady: tab.browser.readerController.isReady,
+            hasPage: !tab.isOnNewTabPage)
+        switch readerTarget {
+        case .reader:
+            let query = findString
+            let caseSensitive = findCaseSensitive
+            let wholeWord = findWholeWord
+            Task { @MainActor in
+                let outcome = await tab.browser.readerController.find(
+                    query: query, caseSensitive: caseSensitive,
+                    wholeWord: wholeWord, backwards: false, wraps: false,
+                    startFresh: true)
+                guard findString == query else { return }
+                applyReaderFind(outcome)
+            }
+            return
+        case .none:
+            resetFindState()
+            return
+        case .page:
+            break
         }
         if findWholeWord {
             runWholeWordFind(index: 0)
@@ -1353,6 +1407,30 @@ struct ContentView: View {
 
     func performFindNext() {
         guard let tab = tabManager.selectedTab, !findString.isEmpty else { return }
+        let readerTarget = ReaderTargetCore.findTarget(
+            isReadingMode: tab.browser.isReadingMode,
+            readerReady: tab.browser.readerController.isReady,
+            hasPage: !tab.isOnNewTabPage)
+        switch readerTarget {
+        case .reader:
+            let query = findString
+            let caseSensitive = findCaseSensitive
+            let wholeWord = findWholeWord
+            Task { @MainActor in
+                let outcome = await tab.browser.readerController.find(
+                    query: query, caseSensitive: caseSensitive,
+                    wholeWord: wholeWord, backwards: false, wraps: true,
+                    startFresh: false)
+                guard findString == query else { return }
+                applyReaderFind(outcome)
+            }
+            return
+        case .none:
+            resetFindState()
+            return
+        case .page:
+            break
+        }
         if findWholeWord {
             runWholeWordFind(index: findCurrentIndex + 1)
             return
@@ -1370,6 +1448,30 @@ struct ContentView: View {
 
     func performFindPrevious() {
         guard let tab = tabManager.selectedTab, !findString.isEmpty else { return }
+        let readerTarget = ReaderTargetCore.findTarget(
+            isReadingMode: tab.browser.isReadingMode,
+            readerReady: tab.browser.readerController.isReady,
+            hasPage: !tab.isOnNewTabPage)
+        switch readerTarget {
+        case .reader:
+            let query = findString
+            let caseSensitive = findCaseSensitive
+            let wholeWord = findWholeWord
+            Task { @MainActor in
+                let outcome = await tab.browser.readerController.find(
+                    query: query, caseSensitive: caseSensitive,
+                    wholeWord: wholeWord, backwards: true, wraps: true,
+                    startFresh: false)
+                guard findString == query else { return }
+                applyReaderFind(outcome)
+            }
+            return
+        case .none:
+            resetFindState()
+            return
+        case .page:
+            break
+        }
         if findWholeWord {
             runWholeWordFind(index: findCurrentIndex - 1)
             return

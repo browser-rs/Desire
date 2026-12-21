@@ -357,8 +357,20 @@ extension BrowsingActions {
         printInfo.bottomMargin = 20
         printInfo.leftMargin = 20
         printInfo.rightMargin = 20
-        let operation = tab.browser.webView.printOperation(with: printInfo)
-        operation.run()
+        let target = ReaderTargetCore.printTarget(
+            isReadingMode: tab.browser.isReadingMode,
+            isLoading: tab.browser.isReaderLoading,
+            readerReady: tab.browser.readerController.isReady,
+            hasPage: true)
+        switch target {
+        case .reader:
+            tab.browser.readerController.printOperation(with: printInfo)?.run()
+        case .page:
+            let operation = tab.browser.webView.printOperation(with: printInfo)
+            operation.run()
+        case .none:
+            return
+        }
     }
 
     func startScreenshot(saveFolder: URL) {

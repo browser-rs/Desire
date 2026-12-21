@@ -822,7 +822,9 @@ struct SelectedTabContent: View {
                         tab.browser.isReadingMode = false
                         tab.browser.isReaderLoading = false
                         actions.navigateToURL(url.absoluteString, for: tab)
-                    }
+                    },
+                    controller: tab.browser.readerController,
+                    onFind: { content.showFindBar() }
                 )
             } else if tab.isSuspended {
                 SuspendedTabView(tab: tab)

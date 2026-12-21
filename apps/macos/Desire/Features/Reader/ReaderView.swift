@@ -12,23 +12,28 @@ struct ReaderView: View {
     let onClose: () -> Void
     /// 阅读视图里点到链接：关闭阅读模式并在原标签打开（v0.7.28）。
     let onOpenURL: (URL) -> Void
+    /// 共享的 Reader 控制器（v0.9.46 B-17：由标签 BrowserState 持有，查找/打印共用）。
+    let controller: ReaderController
+    /// 打开查找栏（由 ContentView 提供，FindBar 位于标签内容上方）。
+    let onFind: () -> Void
 
     /// 站点级偏好（v0.7.29）：打开时套用该 host 的覆盖（没有则跟随全局）。
     init(title: String, contentHTML: String, baseURL: URL?, isLoading: Bool,
-         onClose: @escaping () -> Void, onOpenURL: @escaping (URL) -> Void) {
+         onClose: @escaping () -> Void, onOpenURL: @escaping (URL) -> Void,
+         controller: ReaderController, onFind: @escaping () -> Void) {
         self.title = title
         self.contentHTML = contentHTML
         self.baseURL = baseURL
         self.isLoading = isLoading
         self.onClose = onClose
         self.onOpenURL = onOpenURL
+        self.controller = controller
+        self.onFind = onFind
         _settings = State(initialValue: ReaderSettings.load(host: baseURL?.host))
     }
 
     @State private var settings: ReaderSettings
     @ObservedObject private var speech = ReaderSpeechService.shared
-    /// 高亮（v0.7.29）：控制器桥接阅读 webview，store 负责持久化。
-    @StateObject private var readerController = ReaderController()
     @ObservedObject private var highlightStore = ReaderHighlightStore.shared
     @State private var showHighlights = false
     /// 自定义阅读配色面板（v0.9.27 ①-1）。
@@ -79,6 +84,15 @@ struct ReaderView: View {
                 }
                 .buttonStyle(.plain)
                 Spacer()
+
+                Button(action: onFind) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Find in Reader"))
+                .accessibilityIdentifier("reader.find")
 
                 // 字号步进
                 HStack(spacing: 4) {
@@ -405,7 +419,7 @@ struct ReaderView: View {
                 ReaderWebView(html: wrappedHTML,
                               baseURL: baseURL,
                               urlKey: baseURL?.absoluteString ?? "",
-                              controller: readerController,
+                              controller: controller,
                               onOpenURL: onOpenURL)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .id(settingsIdentity) // 设置变化重载（HTML 模板内联样式）
@@ -419,7 +433,7 @@ struct ReaderView: View {
         // 整页翻译（v0.8.43）：invalidate 的配置触发端上翻译会话。
         .translationTask(translationModel.configuration) { session in
             await translationModel.translateAll(session: session) { translations in
-                await readerController.applyTranslations(translations)
+                await controller.applyTranslations(translations)
             }
         }
         // 设置变化重建 webview 后：重打段落标记 + 回填已应用译文（朗读高亮与
@@ -427,10 +441,10 @@ struct ReaderView: View {
         .task(id: settingsIdentity) {
             guard translationModel.isApplied else { return }
             try? await Task.sleep(for: .milliseconds(350))
-            _ = await readerController.tagParagraphs()
-            await readerController.applyTranslations(translationModel.appliedTranslations)
+            _ = await controller.tagParagraphs()
+            await controller.applyTranslations(translationModel.appliedTranslations)
             if translationModel.isHidden {
-                await readerController.setTranslationsHidden(true)
+                await controller.setTranslationsHidden(true)
             }
         }
         .onChange(of: translationModel.phase) { _, phase in
@@ -453,12 +467,12 @@ struct ReaderView: View {
             ReaderHighlightsSheet(url: pageURLString,
                                   store: highlightStore,
                                   onJump: { id in
-                                      Task { await readerController.scrollTo(id) }
+                                      Task { await controller.scrollTo(id) }
                                   },
                                   onClose: { showHighlights = false })
         }
         .onChange(of: highlightRenderKey) { _, _ in
-            Task { await readerController.apply(highlightStore.list(for: pageURLString)) }
+            Task { await controller.apply(highlightStore.list(for: pageURLString)) }
         }
     }
 
@@ -476,14 +490,14 @@ struct ReaderView: View {
     /// 控件由 `speech.paragraphCount` 驱动。
     private func startSpeech() {
         Task { @MainActor in
-            let paragraphs = await readerController.tagParagraphs()
+            let paragraphs = await controller.tagParagraphs()
             guard !paragraphs.isEmpty else {
                 speech.onParagraphChange = nil
                 speech.speak(speechText)
                 return
             }
             speech.onParagraphChange = { index in
-                Task { await readerController.scrollToParagraph(index) }
+                Task { await controller.scrollToParagraph(index) }
             }
             speech.speakParagraphs(paragraphs)
         }
@@ -516,7 +530,7 @@ struct ReaderView: View {
 
     private func startTranslation() {
         Task { @MainActor in
-            let paragraphs = await readerController.tagParagraphs()
+            let paragraphs = await controller.tagParagraphs()
             let blocks = paragraphs.enumerated().map {
                 ReaderTranslationBlock(id: $0.offset, text: $0.element)
             }
@@ -524,7 +538,7 @@ struct ReaderView: View {
                 pageURL: pageURLString, blocks: blocks,
                 fixed: translationTargetCode.isEmpty ? nil : translationTargetCode) {
                 translations in
-                await readerController.applyTranslations(translations)
+                await controller.applyTranslations(translations)
             }
         }
     }
@@ -532,25 +546,25 @@ struct ReaderView: View {
     private func toggleTranslationHidden() {
         let hidden = !translationModel.isHidden
         translationModel.setHidden(hidden)
-        Task { await readerController.setTranslationsHidden(hidden) }
+        Task { await controller.setTranslationsHidden(hidden) }
     }
 
     private func clearTranslation() {
         translationModel.clear()
-        Task { await readerController.clearTranslations() }
+        Task { await controller.clearTranslations() }
     }
 
     /// 高亮当前选区（v0.7.29）：值/锚点存本地，阅读视图立即重绘。
     private func addHighlight() {
         guard !pageURLString.isEmpty else { return }
         Task { @MainActor in
-            guard let anchor = await readerController.selectedAnchor() else {
+            guard let anchor = await controller.selectedAnchor() else {
                 offlineNote = String(localized: "Select text first")
                 return
             }
             _ = highlightStore.add(url: pageURLString, quote: anchor.quote,
                                    prefix: anchor.prefix, suffix: anchor.suffix)
-            await readerController.apply(highlightStore.list(for: pageURLString))
+            await controller.apply(highlightStore.list(for: pageURLString))
             offlineNote = String(localized: "Highlighted")
             try? await Task.sleep(for: .seconds(1.5))
             offlineNote = nil
@@ -680,6 +694,7 @@ private struct ReaderWebView: NSViewRepresentable {
 
     static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
         coordinator.persistScroll(of: nsView)
+        coordinator.controller.detach(nsView)
     }
 
     @MainActor
@@ -712,6 +727,7 @@ private struct ReaderWebView: NSViewRepresentable {
                let y = ReaderScrollMemory.restore(for: urlKey), y > 0 {
                 webView.evaluateJavaScript("window.scrollTo(0, \(y));", completionHandler: nil)
             }
+            controller.markReady()
             // 重开/换字号后重绘高亮（v0.7.29）。
             Task { @MainActor [controller, urlKey] in
                 await controller.apply(ReaderHighlightStore.shared.list(for: urlKey))
@@ -767,7 +783,9 @@ enum ReaderScrollMemory {
                baseURL: URL(string: "https://example.com/article"),
                isLoading: false,
                onClose: {},
-               onOpenURL: { _ in })
+               onOpenURL: { _ in },
+               controller: ReaderController(),
+               onFind: {})
         .frame(width: 600, height: 400)
 }
 

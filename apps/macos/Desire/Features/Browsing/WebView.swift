@@ -529,6 +529,8 @@ class BrowserState: ObservableObject {
     enum ElementPickIntent { case block, devTools, ai, dppStudio }
     var elementPickIntent: ElementPickIntent = .block
     let videoAdBlocker: VideoAdBlocker?
+    /// 阅读模式控制器（v0.9.46 B-17）：随标签生命周期共享，弱引用 reader webview。
+    let readerController = ReaderController()
 
     /// webview 创建时烙入的自动播放策略（公开 API 只能在创建期设置）。用于
     /// 识别"创建时被全局档压住、但当前 host 按视频站默认已允许"的边界：
@@ -1159,10 +1161,10 @@ struct WebView: NSViewRepresentable {
           if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') {
             clearHighlights(); return {unsupported:true,count:0,index:-1};
           }
-          var escaped = opts.query.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&');
+          var escaped = opts.query.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');
           var re;
           try {
-            re = new RegExp('(?<![\\p{L}\\p{N}_])' + escaped + '(?![\\p{L}\\p{N}_])',
+            re = new RegExp('(?<![\\\\p{L}\\\\p{N}_])' + escaped + '(?![\\\\p{L}\\\\p{N}_])',
                             opts.caseSensitive ? 'gu' : 'giu');
           } catch (e) { return {error:String(e),count:0,index:-1}; }
           var ranges = [];

@@ -50,14 +50,34 @@ final class CrossTabFindStore: ObservableObject {
         let managers = TabSessionCoordinator.shared.liveManagers()
         for manager in managers {
             for tab in manager.tabs where tab.id != tabID {
-                let raw = try? await tab.browser.webView.evaluateJavaScript(js)
+                let source = ReaderTargetCore.findTarget(
+                    isReadingMode: tab.browser.isReadingMode,
+                    readerReady: tab.browser.readerController.isReady,
+                    hasPage: !tab.isOnNewTabPage)
+                let raw: Any?
+                let title: String
+                let url: String
+                switch source {
+                case .reader:
+                    guard let readerWebView = tab.browser.readerController.webView else {
+                        continue
+                    }
+                    raw = try? await readerWebView.evaluateJavaScript(js)
+                    title = tab.browser.readerTitle.isEmpty
+                        ? tab.displayTitle : tab.browser.readerTitle
+                    url = tab.browser.readerBaseURLString.isEmpty
+                        ? tab.urlString : tab.browser.readerBaseURLString
+                case .page:
+                    raw = try? await tab.browser.webView.evaluateJavaScript(js)
+                    title = tab.displayTitle
+                    url = tab.browser.webView.url?.absoluteString ?? tab.urlString
+                case .none:
+                    continue
+                }
                 guard let parsed = Self.parseScan(raw), parsed.count > 0 else { continue }
                 found.append(Match(
-                    tabID: tab.id,
-                    title: tab.displayTitle,
-                    url: tab.browser.webView.url?.absoluteString ?? tab.urlString,
-                    count: parsed.count,
-                    snippet: parsed.snippet))
+                    tabID: tab.id, title: title, url: url,
+                    count: parsed.count, snippet: parsed.snippet))
             }
         }
         found.sort { $0.count > $1.count }
@@ -89,9 +109,21 @@ final class CrossTabFindStore: ObservableObject {
             // selectTab 后 webview 需要一帧成为 first responder 再 find。
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(200))
-                _ = try? await manager.tabs.first(where: { $0.id == tabID })?
-                    .browser.webView.evaluateJavaScript(
+                guard let tab = manager.tabs.first(where: { $0.id == tabID }) else { return }
+                let source = ReaderTargetCore.findTarget(
+                    isReadingMode: tab.browser.isReadingMode,
+                    readerReady: tab.browser.readerController.isReady,
+                    hasPage: !tab.isOnNewTabPage)
+                switch source {
+                case .reader:
+                    _ = try? await tab.browser.readerController.webView?
+                        .evaluateJavaScript(CrossTabFindStore.countJS(query: query))
+                case .page:
+                    _ = try? await tab.browser.webView.evaluateJavaScript(
                         CrossTabFindStore.countJS(query: query))
+                case .none:
+                    break
+                }
             }
             return
         }

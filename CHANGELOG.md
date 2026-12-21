@@ -2,6 +2,8 @@
 ### Changed
 
 - **Web Apps 管理器与 Manifest 更新页界面重做**：管理器（`WebAppsPanel`）改为卡片式应用列表，补齐应用图标/名称/域名/共享登录或隔离徽章/最近访问、搜索过滤、胶囊式 Open 菜单与启动器/检查更新/删除紧凑动作、悬停高亮和空态；Manifest 更新页（`WebAppManifestUpdateSheet`）改为状态摘要 + 变更/历史分区卡片布局，展示 Breaking 徽章、变更计数、before→after 字段行、警告、历史图标保存标记与固定底部说明/主操作，保留全部原功能、桥、快照夹具与 AX 标识。
+- **弹窗/Sheet 视觉体系开始统一**：新增共享 `DesireSheetScaffold`（统一窗口背景、图标/标题/副标题/操作头、滚动内容、固定底栏与关闭键）与 `DesireSectionCard`；迁移 Web App 安装、密码生成器/编辑器、下载检查、自定义过滤列表 URL、站点字体等弹窗，保留原功能与 AX 标识。
+
 
 ### Fixed
 

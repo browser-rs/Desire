@@ -9,55 +9,92 @@ struct SiteFontSheet: View {
     let onReapply: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appAccent) private var appAccent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Site Font")
-                    .font(.headline)
-                Text(host)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Picker("Minimum Font Size", selection: minSelection) {
-                Text(followDefaultLabel).tag(Optional<Int>.none)
-                ForEach(SiteFont.sizeChoices, id: \.self) { size in
-                    Text(size == 0 ? String(localized: "Off") : "\(size) px")
-                        .tag(Optional(size))
+        DesireSheetScaffold(
+            icon: "textformat.size",
+            title: String(localized: "Site Font"),
+            subtitle: host,
+            accent: appAccent,
+            width: 400,
+            height: 360,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    DesireSectionCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            pickerRow(String(localized: "Minimum Font Size")) {
+                                Picker("Minimum Font Size", selection: minSelection) {
+                                    Text(followDefaultLabel).tag(Optional<Int>.none)
+                                    ForEach(SiteFont.sizeChoices, id: \.self) { size in
+                                        Text(size == 0 ? String(localized: "Off") : "\(size) px")
+                                            .tag(Optional(size))
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(maxWidth: 200)
+                            }
+                            Divider().opacity(0.5)
+                            pickerRow(String(localized: "Text Scale")) {
+                                Picker("Text Scale", selection: scaleSelection) {
+                                    Text(followScaleLabel).tag(Optional<Int>.none)
+                                    ForEach(SiteFont.textScaleChoices, id: \.self) { scale in
+                                        Text("\(scale)%")
+                                            .tag(Optional(scale))
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(maxWidth: 200)
+                                .accessibilityIdentifier("sitefont.scale")
+                            }
+                            Divider().opacity(0.5)
+                            pickerRow(String(localized: "Font Family")) {
+                                Picker("Font Family", selection: familySelection) {
+                                    Text(String(localized: "Follow Default")).tag(Optional<String>.none)
+                                    ForEach(SiteFont.familyChoices, id: \.self) { family in
+                                        Text(family.isEmpty ? String(localized: "Off") : family)
+                                            .tag(Optional(family))
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(maxWidth: 200)
+                            }
+                        }
+                    }
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 1)
+                        Text(String(localized: "Minimum size raises text smaller than the limit. Text scale changes text size only and leaves images and layout widths unchanged. Font family only affects pages that do not set their own fonts."))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 2)
                 }
-            }
-
-            Picker("Text Scale", selection: scaleSelection) {
-                Text(followScaleLabel).tag(Optional<Int>.none)
-                ForEach(SiteFont.textScaleChoices, id: \.self) { scale in
-                    Text("\(scale)%")
-                        .tag(Optional(scale))
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button(String(localized: "Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(appAccent)
+                        .keyboardShortcut(.defaultAction)
                 }
-            }
-            .accessibilityIdentifier("sitefont.scale")
+            })
+        .accessibilityIdentifier("sitefont.sheet")
+    }
 
-            Picker("Font Family", selection: familySelection) {
-                Text("Follow Default").tag(Optional<String>.none)
-                ForEach(SiteFont.familyChoices, id: \.self) { family in
-                    Text(family.isEmpty ? String(localized: "Off") : family)
-                        .tag(Optional(family))
-                }
-            }
-
-            Text("Minimum size raises text smaller than the limit. Text scale changes text size only and leaves images and layout widths unchanged. Font family only affects pages that do not set their own fonts.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
+    private func pickerRow<Content: View>(_ title: String,
+                                          @ViewBuilder control: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+            Spacer(minLength: 8)
+            control()
         }
-        .padding(20)
-        .frame(width: 400)
     }
 
     /// "跟随默认"标签带上生效值（开着默认时用户能看到它会回到哪一档）。

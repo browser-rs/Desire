@@ -1866,6 +1866,12 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 修复：`WebAppLauncherInstaller.install` 在无图标时生成 `fallbackIcon(name:host:)`：按 `WebAppLauncher.fallbackMonogram`（名称前两词首字母 / 中文首字 / host 首字母，兜底 `W`）与 `fallbackHue`（FNV-1a 稳定色相）绘制圆角渐变字母图标，不再复用 Desire 图标；`WebAppStore.resolvedLauncherIcon` 等待 favicon 后重新读取最新 app，优先 manifest 图标，否则 favicon，最后才由 Installer 兜底；启动时 `refreshLaunchers` 会为既有启动器重写新图标。
 - 验证：`tests/main.swift` 新增兜底徽标/色相 harness 断言；`tests/webapp-launcher-e2e.py` 新增两个无站点图标（localhost）启动器图标字节互异断言（18/18 通过）；Debug 增量构建 0 error / 0 warning；`tests/run.sh` harness **10355/0**（本地化 10591 键、What's New 52 条、静态门全过）；`webapp-launcher` E2E **18/18**；已用离屏生成的两张兜底图标（紫 AL / 金 BL）目视确认可区分。
 
+## 弹窗/Sheet 视觉体系统一（2026-12-21，未发版）
+
+- 新增 `Views/Components/DesireSheetScaffold.swift`（统一窗口背景、图标/标题/副标题/操作头、滚动内容、固定底栏、可选默认关闭键与自定义 accent）与 `DesireSectionCard.swift`（统一控制背景半透明卡片 + 细描边 + 连续圆角）。首批迁移：`WebAppInstallSheet`、`PasswordGeneratorSheet`、`PasswordEditorSheet`、`DownloadInspectionSheet`、`AddCustomFilterURLSheet`、`SiteFontSheet`；保留原功能、AX 标识与本地化键；新增 `DesireSheetScaffold`/`DesireSectionCard` 自动进入 file-system-synchronized 工程。
+- 已登记下版规划输入：`docs/ROADMAP-BACKLOG.md` §2.11 B-21 `desire` CLI（无桥 open/search/internal + opt-in token 控制、打包/签名/校验）、U-01 弹窗/Sheet 统一视觉体系与分批迁移；`docs/ROADMAP.md` 同步。
+- 验证：Debug 增量构建 0 error / 0 warning；`text-zoom` 15/15（含 `sitefont` 离屏快照）、`webapp-launcher` 18/18、`webapp-manifest-update` 33/33；`check-conventions`（1999 文件零违规）、`check-localization-coverage`（10595 键）、`check-localized-formats` 通过。剩余弹窗按 U-01 在下版规划中分批迁移。
+
 ## Web Apps 管理器与 Manifest 更新页界面重做（2026-12-21，未发版）
 
 - 用户反馈 Web App 弹窗列表与更新页面太粗糙。`WebAppsPanel` 改为卡片式列表（图标/名称/域名/共享登录或隔离徽章/最近访问、搜索过滤、胶囊 Open 菜单与启动器/检查更新/删除紧凑动作、悬停高亮、空态与无结果态、DV 列表截断）；`WebAppManifestUpdateSheet` 改为头部 + 可滚动内容 + 固定底栏，状态摘要卡（Breaking 徽章/变更计数）、Changes 卡片（field 胶囊、before→after 行、风险胶囊、警告）、History 卡片（保存数/无效忽略、图标保存标记、Restore 按钮、空态）与页脚安全说明/Apply；`WebAppManifestUpdateSheet` 固定 760×680，`WebAppManifestUpdatePreview` 自适应离屏快照 720×600。

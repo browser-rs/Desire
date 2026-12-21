@@ -4,6 +4,7 @@ import SwiftUI
 /// 保存，改站点/账号也只能删了重来。
 struct PasswordEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var store: PasswordStore
     /// nil = 新增。
     let entry: PasswordEntry?
@@ -23,78 +24,111 @@ struct PasswordEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(entry == nil ? "Add Password" : "Edit Password")
-                .font(.system(size: 14, weight: .semibold))
-
-            VStack(alignment: .leading, spacing: 8) {
-                field("Website", text: $domain, prompt: "example.com")
-                field("Username", text: $username, prompt: "you@example.com")
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Password")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 6) {
-                            Group {
-                                if showPassword {
-                                    TextField("", text: $password)
-                                } else {
-                                    SecureField("", text: $password)
-                                }
-                            }
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
-                            Button {
-                                showPassword.toggle()
-                            } label: {
-                                Image(systemName: showPassword ? "eye.slash" : "eye")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .help(showPassword ? "Hide" : "Show")
-                            Button("Generate") {
-                                password = PasswordStore.generatePassword()
-                                showPassword = true
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+        DesireSheetScaffold(
+            icon: "key.fill",
+            title: entry == nil ? String(localized: "Add Password") : String(localized: "Edit Password"),
+            subtitle: domain.isEmpty ? nil : domain,
+            accent: appAccent,
+            width: 480,
+            height: 388,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    fieldsCard
+                    if let errorText {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.red)
+                                .padding(.top, 1)
+                            Text(errorText)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
                         }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.red.opacity(0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.red.opacity(0.18), lineWidth: 0.5))
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(entry == nil ? String(localized: "Add") : String(localized: "Save")) { save() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(appAccent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(domain.trimmingCharacters(in: .whitespaces).isEmpty
+                                  || password.isEmpty)
+                }
+            })
+        .accessibilityIdentifier("password.editor.sheet")
+    }
+
+    private var fieldsCard: some View {
+        DesireSectionCard {
+            VStack(alignment: .leading, spacing: 10) {
+                field(String(localized: "Website"), text: $domain,
+                      prompt: String(localized: "example.com"))
+                Divider().opacity(0.5)
+                field(String(localized: "Username"), text: $username,
+                      prompt: "you@example.com")
+                Divider().opacity(0.5)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "Password"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Group {
+                            if showPassword {
+                                TextField("", text: $password)
+                            } else {
+                                SecureField("", text: $password)
+                            }
+                        }
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12, design: .monospaced))
+                        Button {
+                            showPassword.toggle()
+                        } label: {
+                            Image(systemName: showPassword ? "eye.slash" : "eye")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 26)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.primary.opacity(0.055)))
+                        }
+                        .buttonStyle(.plain)
+                        .help(showPassword ? String(localized: "Hide") : String(localized: "Show"))
+                        .accessibilityLabel(Text(showPassword
+                                                 ? String(localized: "Hide")
+                                                 : String(localized: "Show")))
+                        Button(String(localized: "Generate")) {
+                            password = PasswordStore.generatePassword()
+                            showPassword = true
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                 }
             }
-
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-            }
-
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button(entry == nil ? "Add" : "Save") { save() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(domain.trimmingCharacters(in: .whitespaces).isEmpty
-                              || password.isEmpty)
-            }
         }
-        .padding(16)
-        .frame(width: 420)
     }
 
     private func field(_ title: String, text: Binding<String>, prompt: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 10))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
             TextField("", text: text, prompt: Text(prompt))
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12))
+                .font(.system(size: 12.5))
         }
     }
 
@@ -116,5 +150,4 @@ struct PasswordEditorSheet: View {
         }
         dismiss()
     }
-
 }

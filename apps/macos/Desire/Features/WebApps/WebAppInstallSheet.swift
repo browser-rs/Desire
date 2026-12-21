@@ -9,6 +9,7 @@ struct WebAppInstallSheet: View {
     let suggestedName: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.appAccent) private var appAccent: Color
     @State private var name: String
     @State private var shareSession = false
     @State private var addToLaunchpad = true
@@ -30,58 +31,115 @@ struct WebAppInstallSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Install as Web App")
-                .font(.system(size: 16, weight: .semibold))
-            HStack(spacing: 10) {
+        DesireSheetScaffold(
+            icon: "square.grid.2x2",
+            title: String(localized: "Install as Web App"),
+            subtitle: manifestStatusText,
+            accent: manifestState == .none ? .orange : appAccent,
+            width: 500,
+            height: 420,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    heroCard
+                    formCard
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Install")) { install() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(appAccent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            })
+        .accessibilityIdentifier("webapp.install.sheet")
+        .task { await loadManifest() }
+    }
+
+    private var heroCard: some View {
+        DesireSectionCard {
+            HStack(spacing: 12) {
                 Group {
                     if let manifestIcon {
                         Image(nsImage: manifestIcon)
                             .resizable()
+                            .interpolation(.high)
                             .aspectRatio(contentMode: .fit)
                     } else {
                         Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 22))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(appAccent)
                     }
                 }
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.secondary.opacity(0.12)))
-                VStack(alignment: .leading, spacing: 2) {
+                .frame(width: 46, height: 46)
+                .background(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(appAccent.opacity(0.1))
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
                     Text(url.absoluteString)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12, weight: .medium))
                         .lineLimit(2)
                         .truncationMode(.middle)
-                    Text(manifestStatusText)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(manifestState == .found ? Color.secondary : Color.orange)
+                    HStack(spacing: 5) {
+                        Image(systemName: manifestState == .found
+                              ? "checkmark.circle.fill"
+                              : manifestState == .none ? "info.circle.fill" : "arrow.triangle.2.circlepath")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(manifestStatusText)
+                            .font(.system(size: 11))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(manifestState == .none ? Color.orange : Color.secondary)
                 }
-            }
-            TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
-            Toggle("Share sign-in with the main browser", isOn: $shareSession)
-            Text(shareSession
-                 ? "Uses the main browser's cookies — you stay signed in."
-                 : "Uses an isolated data store — sign in once inside the app.")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            Toggle("Add to Launchpad", isOn: $addToLaunchpad)
-            Text("Creates a small launcher in ~/Applications/Desire — double-click it to open this web app.")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Install") { install() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Spacer(minLength: 0)
             }
         }
-        .padding(20)
-        .frame(width: 460)
-        .task { await loadManifest() }
+    }
+
+    private var formCard: some View {
+        DesireSectionCard {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "Name"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField(String(localized: "Name"), text: $name)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12.5))
+                }
+                Divider().opacity(0.5)
+                toggleRow(
+                    title: String(localized: "Share sign-in with the main browser"),
+                    detail: shareSession
+                        ? String(localized: "Uses the main browser's cookies — you stay signed in.")
+                        : String(localized: "Uses an isolated data store — sign in once inside the app."),
+                    isOn: $shareSession)
+                Divider().opacity(0.5)
+                toggleRow(
+                    title: String(localized: "Add to Launchpad"),
+                    detail: String(localized: "Creates a small launcher in ~/Applications/Desire — double-click it to open this web app."),
+                    isOn: $addToLaunchpad)
+            }
+        }
+    }
+
+    private func toggleRow(title: String, detail: String, isOn: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle(title, isOn: isOn)
+                .font(.system(size: 12, weight: .medium))
+            Text(detail)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 20)
+        }
     }
 
     private var manifestStatusText: String {

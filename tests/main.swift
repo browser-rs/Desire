@@ -45385,6 +45385,114 @@ func testV0947CLIContractCore() {
 }
 testV0947CLIContractCore()
 
+func testV0947MonthlyUsageReportCore() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 10) -> Date {
+        cal.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
+    }
+    let m1 = msg(.user, "q1", at: date(2026, 12, 1))
+    let m2 = msg(.assistant, "a1", model: "model-a", p: 1_000_000, c: 500_000, at: date(2026, 12, 1))
+    let m3 = msg(.assistant, "a2", model: "gpt-x", p: 200_000, c: 100_000, at: date(2026, 12, 2, 23))
+    let outside = msg(.assistant, "old", model: "model-a", p: 9_000_000, c: 9_000_000, at: date(2026, 11, 30, 23))
+    var conversation = conv("monthly", [m1, m2, m3, outside])
+    conversation.compactedUsage = UsageLedger(
+        version: 1,
+        entries: [UsageLedgerEntry(dayKey: "2026-12-05", model: "model-a",
+                                   promptTokens: 100_000, completionTokens: 50_000,
+                                   cachedPromptTokens: 0, calls: 1),
+                  UsageLedgerEntry(dayKey: "2026-11-05", model: "model-a",
+                                   promptTokens: 8_000_000, completionTokens: 8_000_000,
+                                   cachedPromptTokens: 0, calls: 1)],
+        turnsByDay: ["2026-12-05": 1, "2026-11-05": 9],
+        bypassTokens: 0)
+    let prices: [String: ModelPrice] = ["model-a": ModelPrice(inputPerMTok: 2, outputPerMTok: 6)]
+    let builtResult = MonthlyUsageReportCore.build(
+        conversations: [conversation], price: { prices[$0 ?? ""] },
+        month: "2026-12", now: date(2026, 12, 21), monthlyLimit: 30, appVersion: "test", calendar: cal)
+    guard case .success(let built) = builtResult else {
+        check("A-17 build: valid month succeeds", false)
+        return
+    }
+    let report = built.report
+    check("A-17 month window", report.month == "2026-12" && report.days.count == 31)
+    eq("A-17 tokens month only", report.totals.tokens, 1_950_000)
+    eq("A-17 prompt", report.totals.promptTokens, 1_300_000)
+    eq("A-17 completion", report.totals.completionTokens, 650_000)
+    eq("A-17 turns incl ledger", report.totals.turns, 2)
+    eq("A-17 active days", report.totals.activeDays, 3)
+    eq("A-17 conversations", report.totals.conversations, 1)
+    check("A-17 cost partial known 5.5", report.cost.state == "partial"
+          && report.cost.totalUSD == nil
+          && abs((report.cost.knownUSD ?? -1) - 5.5) < 1e-9
+          && report.cost.unpricedTokens == 300_000
+          && report.cost.unpricedModels == ["gpt-x"])
+    let modelA = report.models.first { $0.model == "model-a" }
+    let modelX = report.models.first { $0.model == "gpt-x" }
+    check("A-17 model rows", modelA?.costState == "known" && abs((modelA?.costUSD ?? -1) - 5.5) < 1e-9
+          && modelX?.costState == "unknown" && modelX?.costUSD == nil)
+    check("A-17 daily row zero-fill", report.days.first?.date == "2026-12-01"
+          && report.days.last?.date == "2026-12-31"
+          && report.days.first?.tokens == 1_500_000
+          && report.days.first { $0.date == "2026-12-02" }?.costState == "unknown")
+    check("A-17 budget unknown-unenforced", report.budget?.limit == 30
+          && report.budget?.spent == nil && report.budget?.state == "unknown-unenforced")
+    check("A-17 invalid month", MonthlyUsageReportCore.build(
+        conversations: [], price: { _ in nil }, month: "2026-13", now: date(2026, 12, 21), calendar: cal)
+        == .failure(.invalidMonth))
+    check("A-17 empty month known 0", {
+        if case .success(let empty) = MonthlyUsageReportCore.build(
+            conversations: [], price: { _ in nil }, month: "2026-12",
+            now: date(2026, 12, 21), calendar: cal) {
+            return empty.report.cost.state == "known" && empty.report.cost.totalUSD == 0
+                && empty.report.totals.tokens == 0 && empty.csvRows.isEmpty
+        }
+        return false
+    }())
+    // CSV rows per day/model + escaping
+    eq("A-17 CSV row count", built.csvRows.count, 3)
+    let csvText = MonthlyUsageReportCore.csv(built.csvRows)
+    check("A-17 CSV header/first model", csvText.hasPrefix("date,model,tokens,promptTokens,completionTokens,cachedTokens,turns,costUSD,costState\n2026-12-01,model-a,1500000,1000000,500000,0,1,5.000000,known"))
+    eq("A-17 CSV formula guard", MonthlyUsageReportCore.csvCell("=SUM(A1)"), "'=SUM(A1)")
+    eq("A-17 CSV quote", MonthlyUsageReportCore.csvCell("a,b\"c"), "\"a,b\"\"c\"")
+    // Content hash + encode/decode roundtrip
+    check("A-17 content hash", report.contentSHA256.count == 64
+          && MonthlyUsageReportCore.contentHash(report) == report.contentSHA256)
+    if let data = MonthlyUsageReportCore.encodeReport(report),
+       let decoded = MonthlyUsageReportCore.decodeReport(data) {
+        check("A-17 report roundtrip", decoded == report)
+    } else { check("A-17 report roundtrip", false) }
+    // Export pack + verify + tamper + output-exists
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("usage-report-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    switch MonthlyUsageReportCore.writePack(report: report, csvRows: built.csvRows, parentDirectory: root) {
+    case .success(let packURL):
+        check("A-17 pack files", FileManager.default.fileExists(atPath: packURL.appendingPathComponent("report.json").path)
+              && FileManager.default.fileExists(atPath: packURL.appendingPathComponent("report.csv").path)
+              && FileManager.default.fileExists(atPath: packURL.appendingPathComponent("manifest.json").path))
+        let verified = MonthlyUsageReportCore.verifyPack(at: packURL)
+        check("A-17 pack verify ok", verified.valid && verified.month == "2026-12" && verified.errors.isEmpty)
+        let mode = (try? FileManager.default.attributesOfItem(atPath: packURL.appendingPathComponent("report.json").path)[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        eq("A-17 pack mode 0600", mode, 0o600)
+        check("A-17 output exists refuses", MonthlyUsageReportCore.writePack(
+            report: report, csvRows: built.csvRows, parentDirectory: root) == .failure(.outputExists))
+        let reportURL = packURL.appendingPathComponent("report.json")
+        if let data = try? Data(contentsOf: reportURL) {
+            var tampered = data
+            tampered.append(0x20)
+            try? tampered.write(to: reportURL)
+        }
+        let bad = MonthlyUsageReportCore.verifyPack(at: packURL)
+        check("A-17 tamper detected", !bad.valid && bad.errors.contains { $0.contains("sha-mismatch") || $0.contains("bytes-mismatch") })
+    case .failure:
+        check("A-17 pack export", false)
+    }
+    let missing = MonthlyUsageReportCore.verifyPack(at: root.appendingPathComponent("nope"))
+    check("A-17 verify missing", !missing.valid && missing.errors == ["pack-not-found"])
+}
+testV0947MonthlyUsageReportCore()
+
 let viewport = TimelineViewportCore.window(offset: 10000, width: 800)
 check("timeline overscan contains viewport", viewport.contains(10000) && viewport.contains(10800))
 check("timeline excludes distant clip", !TimelineViewportCore.intersects(start: 0, duration: 1, pixelsPerSecond: 60, window: viewport))

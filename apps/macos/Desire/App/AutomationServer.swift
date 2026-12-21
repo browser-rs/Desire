@@ -414,6 +414,9 @@ final class AutomationServer {
         ep("GET", "/agent/undo", "Agent write-undo groups (bookmark/reading-list changes by recent turns)", example: "…/agent/undo")
         ep("POST", "/agent/undo/revert", "Revert one write-undo group (restores snapshots, removes adds)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("GET", "/agent/stats", "Token usage statistics derived from saved conversations (same code as the panel's Usage page)", params: ["days?:int (include the daily series)"], example: "…/agent/stats?days=30")
+        ep("GET", "/agent/usage-report", "Natural-month token/cost report derived from saved conversations (v0.9.47 A-17; month=YYYY-MM default current)", params: ["month?:string"], example: "…/agent/usage-report?month=2026-12")
+        ep("POST", "/agent/usage-report/export", "Export a monthly usage report pack (UsageReport-YYYY-MM: report.json/report.csv/manifest.json, 0600, never overwrites, v0.9.47 A-17)", params: ["month?:string", "directory:string (parent folder)"], example: #"-d '{"directory":"/tmp"}'"#)
+        ep("POST", "/agent/usage-report/verify", "Read-only verification of a UsageReport-YYYY-MM pack (v0.9.47 A-17): manifest schema/files/bytes/SHA + report content hash", params: ["path:string"], example: #"-d '{"path":"/tmp/UsageReport-2026-12"}'"#)
         ep("POST", "/execute", "Run JS in the page, return result", params: ["js:string", "index?:int", "world?:string(main|extension)"], example: #"-d '{"js":"document.title"}'"#)
         ep("GET", "/screenshot", "PNG of a tab (default selected). inline=1 → base64 in response; otherwise writes a PNG file and returns its path (hermetic instances keep it under <dataDir>/Automation/)", params: ["index?:int", "inline?:bool"], example: "…/screenshot?index=0&inline=1")
         ep("POST", "/screenshot/fullpage", "Whole scrollable page. Default = PDF (path returned; home directory, or <dataDir>/Automation/ for hermetic instances); format=png → PNG long image(s), split/1x when too tall (v0.8.91)", params: ["index?:int", "format?:pdf|png", "dir?:string", "base?:string", "scale?:number"], example: #"-d '{"format":"png","dir":"/tmp"}'"#)
@@ -5163,6 +5166,16 @@ case ("GET", "/state"):
                 return try Self.json(Self.deleteQuickDial(url: Self.string(body, "url") ?? ""))
             case ("GET", "/suggest"):
                 return try Self.json(Self.suggest(query: Self.string(query, "q") ?? ""))
+            case ("GET", "/agent/usage-report"):
+                return try Self.json(MonthlyUsageReportService.bridgeReport(
+                    month: Self.string(query, "month")))
+            case ("POST", "/agent/usage-report/export"):
+                return try Self.json(MonthlyUsageReportService.bridgeExport(
+                    month: Self.string(body, "month"),
+                    directory: Self.string(body, "directory")))
+            case ("POST", "/agent/usage-report/verify"):
+                return try Self.json(MonthlyUsageReportService.bridgeVerify(
+                    path: Self.string(body, "path")))
             case ("GET", "/agent/stats"):
                 return try Self.json(Self.usageStats(
                     days: Int(Self.string(query, "days") ?? "")))
@@ -13235,6 +13248,33 @@ case ("GET", "/state"):
         }
         if name == "inbox" {
             return try await agentInboxSnapshot(width: width ?? 420, height: height ?? 900)
+        }
+        if name == "agentmonthlyreport" {
+            let hostView = NSHostingView(
+                rootView: AnyView(MonthlyUsageReportFixtureView())
+                    .appAccent(AppAccent.current)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: 760, height: 580)
+            )
+            hostView.frame = NSRect(x: 0, y: 0, width: 760, height: 580)
+            hostView.appearance = NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }?.effectiveAppearance
+                ?? NSApp.effectiveAppearance
+            hostView.layoutSubtreeIfNeeded()
+            for _ in 0..<4 {
+                try? await Task.sleep(for: .milliseconds(70))
+                hostView.needsLayout = true
+                hostView.layoutSubtreeIfNeeded()
+            }
+            guard let rep = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            hostView.cacheDisplay(in: hostView.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_agentmonthlyreport.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
         if name == "agentstats" {
             // Agent 面板的"使用统计"页：同样当场渲染（面板在主窗分栏里）。尺寸可指定——

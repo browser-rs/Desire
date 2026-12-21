@@ -839,6 +839,7 @@ SOURCES=(
   apps/macos/Desire/Features/APIDebug/APIDebugCore.swift
   apps/macos/Desire/Features/APIDebug/APIDebugAICore.swift
   apps/macos/Desire/Features/CLIControl/CLIContractCore.swift
+  apps/macos/Desire/Features/Agent/MonthlyUsageReportCore.swift
   tests/api_debug_harness.swift
   tests/main.swift
 )

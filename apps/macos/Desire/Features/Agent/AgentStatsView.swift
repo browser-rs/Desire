@@ -47,6 +47,7 @@ struct AgentStatsView: View {
 
     @State private var stats: UsageStats
     @State private var range: Range = .week
+    @State private var showMonthlyReport = false
     /// 热力图可用宽度（量出来的，见 `heatmap`）。
     @State private var heatWidth: CGFloat = 0
 
@@ -107,6 +108,9 @@ struct AgentStatsView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { reload() }   // 从别的页切回来时刷新（首帧已在 init 备好）
         .onChange(of: conversationStore.conversations.count) { _, _ in reload() }
+        .sheet(isPresented: $showMonthlyReport) {
+            MonthlyUsageReportSheet().appAccent(appAccent)
+        }
     }
 
     // MARK: - Header
@@ -120,6 +124,10 @@ struct AgentStatsView: View {
             Text("Usage")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
+            Button(String(localized: "Monthly Report…")) { showMonthlyReport = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("agent.monthly.open")
             HoverIcon(systemName: "arrow.clockwise", action: reload, help: "Reload")
         }
         .padding(.horizontal, 12)

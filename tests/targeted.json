@@ -4625,5 +4625,18 @@
         }
       ]
     }
+,
+    "monthly-usage-report": {
+      "what": "月度用量/成本报告（v0.9.47 A-17）：自然月报告/三成本态/预算、导出 pack 0600 不覆盖、verify 通过/篡改/额外文件/缺失、快照 agentmonthlyreport",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/monthly-usage-report-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    }
   }
 }

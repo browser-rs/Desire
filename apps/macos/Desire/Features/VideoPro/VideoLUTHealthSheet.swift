@@ -36,45 +36,58 @@ struct VideoLUTHealthSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            summaryRow
-            if entries.isEmpty {
-                Text(String(localized: "No LUT references in this project."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-                            healthRow(entry)
-                        }
-                        if !previewItems.isEmpty {
-                            Divider().padding(.vertical, 2)
-                            Text(String(localized: "Suggested LUT Relinks"))
-                                .font(.system(size: 11, weight: .semibold))
-                            ForEach(Array(previewItems.enumerated()), id: \.offset) { _, item in
-                                previewRow(item)
+        DesireSheetScaffold(
+            icon: unhealthyCount > 0 ? "exclamationmark.triangle.fill" : "checkmark.seal",
+            title: String(localized: "LUT Health Report"),
+            subtitle: String(localized: "Scans LUT files referenced by clips in this project. Media and LUT source files are never modified."),
+            accent: unhealthyCount > 0 ? .orange : .green,
+            width: 720,
+            height: 600,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    summaryRow
+                    if entries.isEmpty {
+                        Text(String(localized: "No LUT references in this project."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                                    healthRow(entry)
+                                }
+                                if !previewItems.isEmpty {
+                                    Divider().padding(.vertical, 2)
+                                    Text(String(localized: "Suggested LUT Relinks"))
+                                        .font(.system(size: 11, weight: .semibold))
+                                    ForEach(Array(previewItems.enumerated()), id: \.offset) { _, item in
+                                        previewRow(item)
+                                    }
+                                }
                             }
+                            .padding(2)
                         }
+                        .accessibilityIdentifier("video.lut.health.list")
                     }
-                    .padding(2)
+                    if let message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("video.lut.health.message")
+                    }
                 }
-                .accessibilityIdentifier("video.lut.health.list")
-            }
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("video.lut.health.message")
-            }
-            footer
-        }
-        .padding(16)
-        .frame(width: 720, height: 600)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { footerContent }
+        )
         .accessibilityIdentifier("video.lut.health.sheet")
         .task { await reloadHealth() }
         .alert(String(localized: "Clear selected LUT references?"), isPresented: $showClearConfirm) {
@@ -84,26 +97,6 @@ struct VideoLUTHealthSheet: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "Only removes the LUT reference from affected clips and resets its intensity; other color adjustments are kept. Files on disk are never deleted. One undo reverts the change."))
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: unhealthyCount > 0 ? "exclamationmark.triangle.fill" : "checkmark.seal")
-                .foregroundStyle(unhealthyCount > 0 ? Color.orange : Color.green)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "LUT Health Report"))
-                    .font(.headline)
-                Text(String(localized: "Scans LUT files referenced by clips in this project. Media and LUT source files are never modified."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
         }
     }
 
@@ -285,7 +278,7 @@ struct VideoLUTHealthSheet: View {
             .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
     }
 
-    private var footer: some View {
+    private var footerContent: some View {
         HStack(spacing: 8) {
             Button(String(localized: "Scan Folder…")) { chooseFolder() }
                 .buttonStyle(.bordered)

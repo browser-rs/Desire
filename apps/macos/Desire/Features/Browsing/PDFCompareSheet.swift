@@ -10,7 +10,6 @@ struct PDFCompareSheet: View {
     let bURL: URL
     private let initialReport: PDFCompareCore.Report?
     private let initialVisualReport: PDFVisualDiffCore.Report?
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent
 
     @State private var ignoreWhitespace = true
@@ -70,60 +69,48 @@ struct PDFCompareSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            optionsBar
-            Divider()
-            if loading {
-                ProgressView(String(localized: "Comparing…"))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorText {
-                VStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.secondary)
-                    Text(errorText)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Button(String(localized: "Retry")) { runCompare() }
+        DesireSheetScaffold(
+            icon: "doc.on.doc",
+            title: String(localized: "Compare PDFs"),
+            subtitle: "A: \(aURL.lastPathComponent)  ·  B: \(bURL.lastPathComponent)",
+            width: 880,
+            height: 620,
+            closeTitle: String(localized: "Done"),
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(spacing: 0) {
+                    optionsBar
+                    Divider()
+                    if loading {
+                        ProgressView(String(localized: "Comparing…"))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let errorText {
+                        VStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 24))
+                                .foregroundStyle(.secondary)
+                            Text(errorText)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                            Button(String(localized: "Retry")) { runCompare() }
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let report {
+                        compareBody(report)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let report {
-                compareBody(report)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Divider()
-            footer
-        }
-        .frame(width: 880, height: 620)
+            },
+            footer: { footerContent }
+        )
         .onAppear {
             if initialReport == nil { runCompare() }
         }
         .accessibilityIdentifier("pdf.compare.sheet")
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.on.doc")
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Compare PDFs"))
-                    .font(.system(size: 13.5, weight: .semibold))
-                Text("A: \(aURL.lastPathComponent)  ·  B: \(bURL.lastPathComponent)")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button(String(localized: "Done")) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
     }
 
     private var optionsBar: some View {
@@ -501,7 +488,7 @@ struct PDFCompareSheet: View {
         .textSelection(.enabled)
     }
 
-    private var footer: some View {
+    private var footerContent: some View {
         HStack(spacing: 10) {
             if let savedNote {
                 Text(savedNote)
@@ -529,8 +516,6 @@ struct PDFCompareSheet: View {
                 .disabled(report == nil)
                 .accessibilityIdentifier("pdf.compare.export")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
     }
 
     private func visualPage(_ index: Int) -> PDFVisualDiffCore.PageVisual? {

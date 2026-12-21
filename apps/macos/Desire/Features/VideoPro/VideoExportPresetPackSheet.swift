@@ -243,98 +243,97 @@ struct VideoExportPresetPackExportContent: View {
     let actions: VideoExportPresetPackActions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "shippingbox.and.arrow.up")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Export Preset Pack"))
-                        .font(.headline)
-                    Text(String(localized: "Creates a new folder with presets.json and manifest.json. Existing folders and presets are never modified."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "shippingbox.and.arrow.up",
+            title: String(localized: "Export Preset Pack"),
+            subtitle: String(localized: "Creates a new folder with presets.json and manifest.json. Existing folders and presets are never modified."),
+            width: 720,
+            height: 620,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Close"), action: actions.close)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("video.presets.pack.export.close")
-            }
-            Divider()
-            Text(String(format: String(localized: "%lld preset(s) will be exported."),
-                        Int64(presetNames.count)))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(presetNames.enumerated()), id: \.offset) { _, name in
-                        Text(verbatim: name)
-                            .font(.system(size: 11, design: .monospaced))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(String(format: String(localized: "%lld preset(s) will be exported."),
+                                Int64(presetNames.count)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(presetNames.enumerated()), id: \.offset) { _, name in
+                                Text(verbatim: name)
+                                    .font(.system(size: 11, design: .monospaced))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                    }
+                    .frame(maxHeight: 240)
+                    .background(RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+                    .accessibilityIdentifier("video.presets.pack.export.presets")
+
+                    HStack(spacing: 8) {
+                        Text(directory.isEmpty
+                             ? String(localized: "No folder selected")
+                             : directory)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("video.presets.pack.export.path")
+                        Spacer(minLength: 8)
+                        Button(String(localized: "Choose Folder…"), action: actions.pick)
+                            .disabled(busy)
+                            .accessibilityIdentifier("video.presets.pack.export.pick")
+                    }
+                    if let errorText {
+                        Text(errorText)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("video.presets.pack.export.error")
+                    }
+                    if let receipt {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label(String(localized: "Preset pack exported."), systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.green)
+                            Text(receipt.path)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .textSelection(.enabled)
+                            Text(String(format: String(localized: "%lld preset(s) · %@ · SHA-256 %@"),
+                                        Int64(receipt.count),
+                                        videoPresetPackByteText(receipt.bytes),
+                                        String(receipt.sha256.prefix(16))))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityIdentifier("video.presets.pack.export.result")
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-            }
-            .frame(maxHeight: 240)
-            .background(RoundedRectangle(cornerRadius: 6)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-            .accessibilityIdentifier("video.presets.pack.export.presets")
-
-            HStack(spacing: 8) {
-                Text(directory.isEmpty
-                     ? String(localized: "No folder selected")
-                     : directory)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("video.presets.pack.export.path")
-                Spacer(minLength: 8)
-                Button(String(localized: "Choose Folder…"), action: actions.pick)
-                    .disabled(busy)
-                    .accessibilityIdentifier("video.presets.pack.export.pick")
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("video.presets.pack.export.error")
-            }
-            if let receipt {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label(String(localized: "Preset pack exported."), systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.green)
-                    Text(receipt.path)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .textSelection(.enabled)
-                    Text(String(format: String(localized: "%lld preset(s) · %@ · SHA-256 %@"),
-                                Int64(receipt.count),
-                                videoPresetPackByteText(receipt.bytes),
-                                String(receipt.sha256.prefix(16))))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    if busy { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Button(String(localized: "Export Preset Pack"), action: actions.export)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(busy || directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("video.presets.pack.export.export")
                 }
-                .accessibilityIdentifier("video.presets.pack.export.result")
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
-                Button(String(localized: "Export Preset Pack"), action: actions.export)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(busy || directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("video.presets.pack.export.export")
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("video.presets.pack.export.sheet")
     }
+
 }
 
 // MARK: - Import content
@@ -350,84 +349,76 @@ struct VideoExportPresetPackImportContent: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Divider()
-            pathRow
-            if let plan = state.plan {
-                packSummary(plan)
-                itemList(plan)
-                policyRow(plan)
-                summaryRow(plan)
-                if !state.warnings.isEmpty {
-                    Text(String(format: String(localized: "Warnings: %@"),
-                                state.warnings.joined(separator: ", ")))
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("video.presets.pack.import.warnings")
+        DesireSheetScaffold(
+            icon: "shippingbox.and.arrow.backward",
+            title: String(localized: "Import Preset Pack"),
+            subtitle: String(localized: "Preview incoming presets and name conflicts before applying. Built-in preset names can only be renamed or skipped."),
+            width: 720,
+            height: 620,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close"), action: actions.close)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("video.presets.pack.import.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    pathRow
+                    if let plan = state.plan {
+                        packSummary(plan)
+                        itemList(plan)
+                        policyRow(plan)
+                        summaryRow(plan)
+                        if !state.warnings.isEmpty {
+                            Text(String(format: String(localized: "Warnings: %@"),
+                                        state.warnings.joined(separator: ", ")))
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("video.presets.pack.import.warnings")
+                        }
+                        if plan.blocked {
+                            Text(String(localized: "Built-in preset names can only be renamed or skipped. Choose Rename or Skip."))
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("video.presets.pack.import.blocked")
+                        }
+                    } else if state.errorText == nil && state.resultText == nil {
+                        VStack(spacing: 6) {
+                            Image(systemName: "shippingbox")
+                                .font(.system(size: 22))
+                                .foregroundStyle(.tertiary)
+                            Text(String(localized: "Choose a preset pack folder to preview incoming presets and name conflicts."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    if let errorText = state.errorText {
+                        Text(errorText)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("video.presets.pack.import.error")
+                    }
+                    if let resultText = state.resultText {
+                        Text(resultText)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("video.presets.pack.import.result")
+                    }
                 }
-                if plan.blocked {
-                    Text(String(localized: "Built-in preset names can only be renamed or skipped. Choose Rename or Skip."))
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("video.presets.pack.import.blocked")
-                }
-            } else if state.errorText == nil && state.resultText == nil {
-                VStack(spacing: 6) {
-                    Image(systemName: "shippingbox")
-                        .font(.system(size: 22))
-                        .foregroundStyle(.tertiary)
-                    Text(String(localized: "Choose a preset pack folder to preview incoming presets and name conflicts."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if let errorText = state.errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("video.presets.pack.import.error")
-            }
-            if let resultText = state.resultText {
-                Text(resultText)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("video.presets.pack.import.result")
-            }
-            Spacer(minLength: 0)
-            footer
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { footerContent }
+        )
         .accessibilityIdentifier("video.presets.pack.import.sheet")
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "shippingbox.and.arrow.backward")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Import Preset Pack"))
-                    .font(.headline)
-                Text(String(localized: "Preview incoming presets and name conflicts before applying. Built-in preset names can only be renamed or skipped."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            Button(String(localized: "Close"), action: actions.close)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("video.presets.pack.import.close")
-        }
     }
 
     private var pathRow: some View {
@@ -570,7 +561,7 @@ struct VideoExportPresetPackImportContent: View {
             .accessibilityIdentifier("video.presets.pack.import.summary")
     }
 
-    private var footer: some View {
+    private var footerContent: some View {
         HStack(spacing: 8) {
             Button(String(localized: "Verify Pack…"), action: actions.verify)
                 .disabled(state.busy || trimmedPath.isEmpty)

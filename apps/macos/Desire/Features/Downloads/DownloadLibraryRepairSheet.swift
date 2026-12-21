@@ -40,43 +40,56 @@ struct DownloadLibraryRepairSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            folderRow
-            summaryRow
-            if busy && rows.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(String(localized: "Scanning folder…"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            } else if rows.isEmpty {
-                emptyState
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        ForEach(rows) { row in
-                            rowView(row)
+        DesireSheetScaffold(
+            icon: "wrench.and.screwdriver",
+            title: String(localized: "Repair Download Library"),
+            subtitle: String(localized: "Only history references are updated; files on disk are never changed."),
+            width: 700,
+            height: 580,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    folderRow
+                    summaryRow
+                    if busy && rows.isEmpty {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(String(localized: "Scanning folder…"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    } else if rows.isEmpty {
+                        emptyState
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 6) {
+                                ForEach(rows) { row in
+                                    rowView(row)
+                                }
+                            }
+                            .padding(2)
+                        }
+                        .accessibilityIdentifier("downloads.library.list")
                     }
-                    .padding(2)
+                    if let message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("downloads.library.message")
+                    }
                 }
-                .accessibilityIdentifier("downloads.library.list")
-            }
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("downloads.library.message")
-            }
-            footer
-        }
-        .padding(16)
-        .frame(width: 700, height: 580)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { footerContent }
+        )
         .accessibilityIdentifier("downloads.library.sheet")
         .alert(String(localized: "Remove missing download records?"), isPresented: $showClearConfirm) {
             Button(String(localized: "Remove Missing Records"), role: .destructive) {
@@ -85,26 +98,6 @@ struct DownloadLibraryRepairSheet: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "These download history rows refer to files that no longer exist. Only the history rows are removed; files on disk are not touched."))
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wrench.and.screwdriver")
-                .foregroundStyle(appAccent)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Repair Download Library"))
-                    .font(.headline)
-                Text(String(localized: "Only history references are updated; files on disk are never changed."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(busy)
-                .keyboardShortcut(.cancelAction)
         }
     }
 
@@ -254,7 +247,7 @@ struct DownloadLibraryRepairSheet: View {
         .accessibilityIdentifier("downloads.library.row.\(row.id.uuidString)")
     }
 
-    private var footer: some View {
+    private var footerContent: some View {
         HStack(spacing: 8) {
             Button(String(localized: "Clear Missing Records…")) {
                 showClearConfirm = true

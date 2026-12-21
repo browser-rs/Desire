@@ -2026,3 +2026,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 迁移 4 个文件到 `DesireSheetScaffold`：`MemoryImportPreviewSheet`（输入/预览/结果三态与动态底栏，保留 `memory.import.*` 与关闭时丢弃计划的清理）、`ImagePresetLibrarySheet`（四类计数胶囊/导出导入双栏/消息与替换确认，保留 `image.presetLibrary.*`）、`ImageTemplateLibrarySheet`（模板列表/捕获行/包按钮/导入预览与冲突确认，保留 `image.templates.*`）、`PromotionPostRevisionSheet`（时间线/差异详情双栏与底栏恢复/清空，保留 `promotion.post.revisions.*` 与两处确认对话框）。
 - 巡检修正：`check-sheet-scaffold.py` 的 `SHEET_DEF` 改为要求 `Sheet` 前至少一字符，排除 `SpreadsheetReader.swift` 里的纯数据模型 `struct Sheet`（误报，不需要套 Scaffold），并补 self-test 用例；`SpreadsheetReader.swift` 从基线移除。
 - 基线：移除 5 个文件（174→173 个 `*Sheet` 文件 / 156 Scaffold / 17 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `memory-import-preview`、`image-preset-pack`、`image-template-library`、`promotion-post-revisions` 147/147 全过（`--no-activate` 后台封闭实例）。
+
+
+## 弹窗/Sheet 视觉体系统一 · 第二十二批（Browsing/Downloads/VideoPro，2026-12-22，未发版）
+
+- 迁移 4 个文件到 `DesireSheetScaffold`：`PDFCompareSheet`（选项栏/双栏对比正文与底栏复制/导出，保留 `pdf.compare.*`）、`DownloadLibraryRepairSheet`（目录/摘要/列表/消息与底栏修复操作，保留 `downloads.library.*` 与缺失清理确认）、`VideoExportPresetPackSheet`（同时迁移 `VideoExportPresetPackExportContent` 与 `VideoExportPresetPackImportContent`，保留各自 AX 标识、导入校验与应用语义、导出/导入夹具）、`VideoLUTHealthSheet`（健康摘要/列表/建议重链与底栏操作，保留 `video.lut.health.*` 与清空确认）。
+- 基线：移除 4 个文件（173 个 `*Sheet` / 160 Scaffold / 13 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `pdf-compare`、`download-library-repair`、`video-export-preset-pack`、`video-lut-health` 111/111 全过（`--no-activate` 后台封闭实例）。

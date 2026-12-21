@@ -4,8 +4,6 @@ Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
 Features/Agent/AgentTraceView.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
-Features/Browsing/PDFCompareSheet.swift
-Features/Downloads/DownloadLibraryRepairSheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift
@@ -14,6 +12,4 @@ Features/Sync/SyncSettingsSection.swift
 Features/VideoPro/FrameSequenceSheet.swift
 Features/VideoPro/MultiTrackEditorView.swift
 Features/VideoPro/VideoAnimationSheet.swift
-Features/VideoPro/VideoExportPresetPackSheet.swift
-Features/VideoPro/VideoLUTHealthSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift

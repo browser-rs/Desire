@@ -1924,3 +1924,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - `VideoChannelExportSheet`：Scaffold 渠道/选项卡片、输出目录卡片、结果与 sidecar 卡片（移除嵌套 ScrollView），头部校验/关闭与底栏开始/取消，保留 `video.channelExport.*` 标识。
 - `ProxyCleanupSheet`（`ProxyCleanupContent`）：Scaffold 策略卡片、统计/条目列表与底栏说明/重扫/清理，保留 `video.proxy.cleanup.*` 标识与夹具。
 - 基线：移除 6 个文件（174 个 `*Sheet` / 53 Scaffold / 121 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `video-parity`、`video-channel-export`、`video-proxy-cleanup` 41/41（复测一次 41/41）、`video-delivery-verify`、`video-project-save-history` 29/29、`video-delivery-sidecars` 12/12 全过（`--no-activate` 后台封闭实例，隔离偏好与临时目录已清理）。
+
+## 弹窗/Sheet 视觉体系统一 · 第六批（Promotion / Playbook，2026-12-22，未发版）
+
+- 迁移 10 个 Sheet 到 `DesireSheetScaffold`：`MentionSourceEditorSheet`、`PromotionAccountSessionSheet`（三步卡 + 观察结果卡/提示）、`PromotionReadinessSheet`、`PromotionCompetitorEditorSheet`、`PromotionPrepareSheet`、`PromotionShareSheet`（渠道/文案/二维码卡片 + 底栏复制/打开）、`PromotionReportPackVerifySheet`（含夹具复用）、`PlaybookRunSheet`、`PromotionCampaignEditorSheet`、`PromotionPublicationSheet`；保留 `ops.*` / `promotion.reports.verify.*` 标识、确认对话框与全部审批/只读/身份围栏。
+- 基线：移除 10 个文件（174 个 `*Sheet` / 63 Scaffold / 111 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `promotion-setup`、`promotion-readiness`、`promotion-report-pack-verify`、`promotion-report-snapshot`、`promotion-publication`、`promotion-accounts` 32/32 全过（`--no-activate` 后台封闭实例）。

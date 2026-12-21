@@ -43,69 +43,109 @@ struct PromotionPublicationSheet: View {
 
     var body: some View {
         let current = cadence
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Discourse Publication Review").font(.headline)
-            Text("This action creates a public topic using the selected account. Review the frozen content, site and category. Sending is never retried automatically.")
-                .font(.caption).foregroundStyle(.secondary)
-            Text(cadenceSummary)
-                .font(.caption)
-                .foregroundStyle(current.evaluation.allowed ? Color.secondary : Color.orange)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("ops.publication.cadence")
-            HStack {
-                TextField("Discourse category ID", text: $categoryText)
-                    .accessibilityIdentifier("ops.publication.category")
-                Button("Create Publication Review") {
-                    Task { @MainActor in
-                        let a = await store.create(postID: postID, accountID: accountID,
-                                                   categoryID: Int(categoryText) ?? 0)
-                        attemptID = a?.id
+        DesireSheetScaffold(
+            icon: "paperplane",
+            title: String(localized: "Discourse Publication Review"),
+            subtitle: String(localized: "This action creates a public topic using the selected account. Review the frozen content, site and category. Sending is never retried automatically."),
+            width: 680,
+            height: 680,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSheetNotice(
+                        kind: current.evaluation.allowed ? .info : .warning,
+                        message: cadenceSummary)
+                        .accessibilityIdentifier("ops.publication.cadence")
+                    DesireSectionCard(padding: 10) {
+                        HStack(spacing: 8) {
+                            TextField(String(localized: "Discourse category ID"), text: $categoryText)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityIdentifier("ops.publication.category")
+                            Button(String(localized: "Create Publication Review")) {
+                                Task { @MainActor in
+                                    let a = await store.create(postID: postID, accountID: accountID,
+                                                               categoryID: Int(categoryText) ?? 0)
+                                    attemptID = a?.id
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(store.isWorking || !current.evaluation.allowed)
+                            .accessibilityIdentifier("ops.publication.plan")
+                        }
                     }
-                }.disabled(store.isWorking || !current.evaluation.allowed)
-                    .accessibilityIdentifier("ops.publication.plan")
-            }
-            if let a = attempt {
-                Text(a.origin + " · " + a.username + " · #" + String(a.categoryID))
-                    .font(.callout).textSelection(.enabled)
-                Text(a.id.uuidString + " · " + a.state.rawValue).font(.caption).textSelection(.enabled)
-                ScrollView {
-                    Text(a.title + "\n\n" + a.body).frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }.frame(maxHeight: .infinity)
-                Text("Review expires after five minutes. Changing the draft, account binding or destination requires a new review.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let url = a.verifiedURL, let target = URL(string: url) {
-                    Link("Open Verified Topic", destination: target)
+                    if let a = attempt {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(a.origin + " · " + a.username + " · #" + String(a.categoryID))
+                                    .font(.callout).textSelection(.enabled)
+                                Text(a.id.uuidString + " · " + a.state.rawValue)
+                                    .font(.caption).textSelection(.enabled).foregroundStyle(.secondary)
+                                Text(a.title + "\n\n" + a.body)
+                                    .font(.system(size: 12))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Text(String(localized: "Review expires after five minutes. Changing the draft, account binding or destination requires a new review."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let url = a.verifiedURL, let target = URL(string: url) {
+                            Link(String(localized: "Open Verified Topic"), destination: target)
+                        }
+                        if let code = a.code {
+                            Text(code).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                        if [.outcomeUnknown, .pendingModeration].contains(a.state) {
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    TextField(String(localized: "Candidate post ID for read-only reconciliation"), text: $candidateText)
+                                        .textFieldStyle(.roundedBorder)
+                                    Button(String(localized: "Reconcile Without Resending")) {
+                                        Task { @MainActor in await store.reconcile(a.id, candidatePostID: Int(candidateText)) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .disabled(store.isWorking)
+                                    .accessibilityIdentifier("ops.publication.reconcile")
+                                }
+                            }
+                        }
+                        Button(String(localized: "Approve and Publish Topic")) { confirming = true }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(store.isWorking || a.state != .needsApproval || !current.evaluation.allowed)
+                            .accessibilityIdentifier("ops.publication.approve")
+                    }
+                    if let error = store.lastError {
+                        DesireSheetNotice(kind: .error, message: error)
+                            .textSelection(.enabled)
+                    }
                 }
-                if let code = a.code { Text(code).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-                if [.outcomeUnknown, .pendingModeration].contains(a.state) {
-                    TextField("Candidate post ID for read-only reconciliation", text: $candidateText)
-                    Button("Reconcile Without Resending") {
-                        Task { @MainActor in await store.reconcile(a.id, candidatePostID: Int(candidateText)) }
-                    }.disabled(store.isWorking).accessibilityIdentifier("ops.publication.reconcile")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    if store.isWorking { ProgressView().controlSize(.small) }
                 }
-                Button("Approve and Publish Topic") { confirming = true }
-                    .disabled(store.isWorking || a.state != .needsApproval || !current.evaluation.allowed)
-                    .accessibilityIdentifier("ops.publication.approve")
             }
-            if let error = store.lastError { Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
-            HStack {
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                if store.isWorking { ProgressView().controlSize(.small) }
+        )
+        .confirmationDialog(String(localized: "Submit the reviewed topic now?"), isPresented: $confirming) {
+            Button(String(localized: "Approve and Publish Topic")) {
+                guard let a = attempt else { return }
+                Task { @MainActor in await store.approveAndSubmit(a.id, reviewedHash: a.contentHash) }
             }
-        }.padding(20).frame(width: 680, height: 680)
-            .confirmationDialog("Submit the reviewed topic now?", isPresented: $confirming) {
-                Button("Approve and Publish Topic") {
-                    guard let a = attempt else { return }
-                    Task { @MainActor in await store.approveAndSubmit(a.id, reviewedHash: a.contentHash) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(cadence.evaluation.allowed
-                     ? String(localized: "The local cadence guard allows this submission now.")
-                     : PromotionCadenceService.message(for: cadence.evaluation.blockedBy.first ?? ""))
-            }
-            .accessibilityIdentifier("ops.publication.sheet")
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(cadence.evaluation.allowed
+                 ? String(localized: "The local cadence guard allows this submission now.")
+                 : PromotionCadenceService.message(for: cadence.evaluation.blockedBy.first ?? ""))
+        }
+        .accessibilityIdentifier("ops.publication.sheet")
     }
+
 }

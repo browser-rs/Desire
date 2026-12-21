@@ -20,94 +20,102 @@ struct PromotionCampaignEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("New Campaign")
-                    .font(.system(size: 15, weight: .semibold))
-                Text("Generates per-channel drafts from facts you provide. Nothing is published automatically.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                GridRow {
-                    Text("Version").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("0.8.2", text: $version)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Title").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("Desire v0.8.2 发布", text: $title)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Goal").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("One sentence: what should this campaign achieve?", text: $objective)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Product URL").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("https://desire.mankong.icu/", text: $productURL)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Start").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    DatePicker("", selection: $startDate, displayedComponents: .date)
-                        .labelsHidden()
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Highlights (one per line, 3–5, facts only)")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $highlights)
-                    .font(.system(size: 12))
-                    .frame(height: 84)
-                    .padding(4)
-                    .background(RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(nsColor: .textBackgroundColor)))
-                    .overlay(RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color(nsColor: .separatorColor)))
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Channels").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                HStack(spacing: 12) {
-                    ForEach(PromotionChannel.presets) { channel in
-                        Toggle(channel.platform, isOn: Binding(
-                            get: { selectedSlugs.contains(channel.slug) },
-                            set: { on in
-                                if on { selectedSlugs.insert(channel.slug) }
-                                else { selectedSlugs.remove(channel.slug) }
-                            }))
-                        .toggleStyle(.checkbox)
-                        .font(.system(size: 11.5))
+        DesireSheetScaffold(
+            icon: "megaphone",
+            title: String(localized: "New Campaign"),
+            subtitle: String(localized: "Generates per-channel drafts from facts you provide. Nothing is published automatically."),
+            width: 560,
+            height: 620,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 12) {
+                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                            GridRow {
+                                Text(String(localized: "Version")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField("0.8.2", text: $version)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Title")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField("Desire v0.8.2 发布", text: $title)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Goal")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField("One sentence: what should this campaign achieve?", text: $objective)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Product URL")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField("https://desire.mankong.icu/", text: $productURL)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Start")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                DatePicker("", selection: $startDate, displayedComponents: .date)
+                                    .labelsHidden()
+                            }
+                        }
+                    }
+                    DesireSectionCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(String(localized: "Highlights (one per line, 3–5, facts only)"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                            TextEditor(text: $highlights)
+                                .font(.system(size: 12))
+                                .frame(height: 84)
+                                .padding(4)
+                                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color(nsColor: .textBackgroundColor)))
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor)))
+                        }
+                    }
+                    DesireSectionCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(String(localized: "Channels"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                ForEach(PromotionChannel.presets) { channel in
+                                    Toggle(channel.platform, isOn: Binding(
+                                        get: { selectedSlugs.contains(channel.slug) },
+                                        set: { on in
+                                            if on { selectedSlugs.insert(channel.slug) }
+                                            else { selectedSlugs.remove(channel.slug) }
+                                        }))
+                                    .toggleStyle(.checkbox)
+                                    .font(.system(size: 11.5))
+                                }
+                            }
+                        }
+                    }
+                    if let error = validationError {
+                        DesireSheetNotice(kind: .warning, message: error)
                     }
                 }
-            }
-
-            if let error = validationError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
-            HStack {
-                Text(String(localized: "\(chosenChannels.count) channel(s) · drafts stay in review"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(generated ? String(localized: "Generated") : String(localized: "Generate Drafts")) {
-                    generate()
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(localized: "\(chosenChannels.count) channel(s) · drafts stay in review"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(generated ? String(localized: "Generated") : String(localized: "Generate Drafts")) {
+                        generate()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(validationError != nil || generated)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(validationError != nil || generated)
             }
-        }
-        .padding(18)
-        .frame(width: 560)
+        )
+        .accessibilityIdentifier("promotion.campaign.editor.sheet")
     }
 
     private var validationError: String? {

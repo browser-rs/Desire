@@ -13,81 +13,78 @@ struct PromotionReadinessSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: report.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(report.ready ? Color.green : Color.orange)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Content Readiness"))
-                        .font(.headline)
-                    Text("\(post.platform) · \(post.title)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: report.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+            title: String(localized: "Content Readiness"),
+            subtitle: "\(post.platform) · \(post.title)",
+            accent: report.ready ? .green : .orange,
+            width: 560,
+            height: 430,
+            actions: {
                 Text(report.fingerprint)
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
-            }
-            HStack(spacing: 8) {
-                Text(report.ready ? String(localized: "Ready to prepare") : String(localized: "Not ready to prepare"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(report.ready ? Color.green : Color.orange)
-                if report.blockers.count > 0 {
-                    Text(String(localized: "\(report.blockers.count) blocker(s)"))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.red)
-                }
-                if report.warnings.count > 0 {
-                    Text(String(localized: "\(report.warnings.count) warning(s)"))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.orange)
-                }
-                Spacer()
-            }
-            .accessibilityIdentifier("ops.readiness.summary")
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(report.diagnostics.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text(item.severity.rawValue)
-                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(color(for: item.severity))
-                                .frame(width: 48, alignment: .leading)
-                            Text(item.code.rawValue)
-                                .font(.system(size: 9.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 150, alignment: .leading)
-                            Text(item.message)
-                                .font(.system(size: 10.5))
-                                .textSelection(.enabled)
-                            Spacer(minLength: 0)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        HStack(spacing: 8) {
+                            Text(report.ready ? String(localized: "Ready to prepare") : String(localized: "Not ready to prepare"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(report.ready ? Color.green : Color.orange)
+                            if report.blockers.count > 0 {
+                                Text(String(localized: "\(report.blockers.count) blocker(s)"))
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(.red)
+                            }
+                            if report.warnings.count > 0 {
+                                Text(String(localized: "\(report.warnings.count) warning(s)"))
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(.orange)
+                            }
+                            Spacer()
                         }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 6)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+                        .accessibilityIdentifier("ops.readiness.summary")
                     }
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(report.diagnostics.enumerated()), id: \.offset) { _, item in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(item.severity.rawValue)
+                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(color(for: item.severity))
+                                    .frame(width: 48, alignment: .leading)
+                                Text(item.code.rawValue)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 150, alignment: .leading)
+                                Text(item.message)
+                                    .font(.system(size: 10.5))
+                                    .textSelection(.enabled)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(7)
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.primary.opacity(0.03)))
+                        }
+                    }
+                    .accessibilityIdentifier("ops.readiness.diagnostics")
                 }
-            }
-            .frame(maxHeight: 280)
-            .accessibilityIdentifier("ops.readiness.diagnostics")
-            HStack {
-                Button(String(localized: "Re-check")) {
-                    report = PromotionReadinessService.report(for: post, checkAssets: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Re-check")) {
+                        report = PromotionReadinessService.report(for: post, checkAssets: true)
+                    }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                }
             }
-        }
-        .padding(16)
-        .frame(width: 560, height: 430)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("ops.readiness.sheet")
     }
 

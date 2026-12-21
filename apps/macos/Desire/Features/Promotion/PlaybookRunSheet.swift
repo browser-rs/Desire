@@ -16,82 +16,88 @@ struct PlaybookRunSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playbook.name)
-                    .font(.system(size: 15, weight: .semibold))
-                if !playbook.summary.isEmpty {
-                    Text(playbook.summary)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if playbook.parameters.isEmpty {
-                Text("This playbook takes no parameters.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(playbook.parameters) { parameter in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 4) {
-                            Text(parameter.label)
-                                .font(.system(size: 11.5, weight: .medium))
-                            if parameter.required {
-                                Text("*").foregroundStyle(.red)
-                            }
-                            Spacer()
-                            Text(parameter.key)
-                                .font(.system(size: 9.5, design: .monospaced))
-                                .foregroundStyle(.tertiary)
-                        }
-                        if parameter.choices.isEmpty {
-                            TextField(parameter.placeholder, text: binding(parameter))
-                                .textFieldStyle(.roundedBorder)
-                        } else {
-                            Picker("", selection: binding(parameter)) {
-                                ForEach(parameter.choices, id: \.self) { choice in
-                                    Text(choice).tag(choice)
+        DesireSheetScaffold(
+            icon: "play.circle",
+            title: playbook.name,
+            subtitle: playbook.summary.isEmpty ? nil : playbook.summary,
+            width: 520,
+            height: 520,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if playbook.parameters.isEmpty {
+                        Text(String(localized: "This playbook takes no parameters."))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        DesireSectionCard(padding: 12) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(playbook.parameters) { parameter in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 4) {
+                                            Text(parameter.label)
+                                                .font(.system(size: 11.5, weight: .medium))
+                                            if parameter.required {
+                                                Text("*").foregroundStyle(.red)
+                                            }
+                                            Spacer()
+                                            Text(parameter.key)
+                                                .font(.system(size: 9.5, design: .monospaced))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        if parameter.choices.isEmpty {
+                                            TextField(parameter.placeholder, text: binding(parameter))
+                                                .textFieldStyle(.roundedBorder)
+                                        } else {
+                                            Picker("", selection: binding(parameter)) {
+                                                ForEach(parameter.choices, id: \.self) { choice in
+                                                    Text(choice).tag(choice)
+                                                }
+                                            }
+                                            .labelsHidden()
+                                        }
+                                    }
                                 }
                             }
-                            .labelsHidden()
                         }
                     }
+                    if !missing.isEmpty {
+                        DesireSheetNotice(
+                            kind: .warning,
+                            message: String(localized: "Fill required: ") + missing.map(\.label).joined(separator: ", "))
+                    }
+                    if onRun == nil {
+                        Text(String(localized: "Open this from the Agent window to run it."))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Copy Prompt")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(
+                            PlaybookRun.compose(playbook, values: effectiveValues),
+                            forType: .string)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Run")) {
+                        guard let onRun else { return }
+                        onRun(PlaybookRun.compose(playbook, values: effectiveValues))
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(!missing.isEmpty || onRun == nil)
                 }
             }
-
-            if !missing.isEmpty {
-                Text(String(localized: "Fill required: ") + missing.map(\.label).joined(separator: ", "))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
-            HStack {
-                Button(String(localized: "Copy Prompt")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(
-                        PlaybookRun.compose(playbook, values: effectiveValues),
-                        forType: .string)
-                }
-                .buttonStyle(.bordered)
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(String(localized: "Run")) {
-                    guard let onRun else { return }
-                    onRun(PlaybookRun.compose(playbook, values: effectiveValues))
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!missing.isEmpty || onRun == nil)
-            }
-            if onRun == nil {
-                Text(String(localized: "Open this from the Agent window to run it."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(18)
-        .frame(width: 520)
+        )
         .onAppear {
             for parameter in playbook.parameters where values[parameter.key] == nil {
                 values[parameter.key] = parameter.defaultValue

@@ -10,35 +10,51 @@ struct MentionSourceEditorSheet: View {
     @State private var searchURL = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Add Mention Source")
-                .font(.system(size: 14, weight: .semibold))
-            Text("Use {query} where the keyword goes. Without it, ?q= is appended.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            TextField(String(localized: "Name"), text: $name)
-                .textFieldStyle(.roundedBorder)
-            TextField(String(localized: "Platform"), text: $platform)
-                .textFieldStyle(.roundedBorder)
-            TextField("https://example.com/search?q={query}", text: $searchURL)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(String(localized: "Add")) {
-                    if store.addMentionSource(name: name,
-                                              platform: platform,
-                                              searchURL: searchURL) != nil {
-                        dismiss()
+        DesireSheetScaffold(
+            icon: "dot.radiowaves.left.and.right",
+            title: String(localized: "Add Mention Source"),
+            subtitle: String(localized: "Use {query} where the keyword goes. Without it, ?q= is appended."),
+            width: 460,
+            height: 340,
+            actions: { EmptyView() },
+            content: {
+                DesireSectionCard(padding: 12) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        LabeledContent(String(localized: "Name")) {
+                            TextField(String(localized: "Name"), text: $name)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        LabeledContent(String(localized: "Platform")) {
+                            TextField(String(localized: "Platform"), text: $platform)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        LabeledContent(String(localized: "Search URL")) {
+                            TextField("https://example.com/search?q={query}", text: $searchURL)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 12, design: .monospaced))
+                        }
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
-                          || searchURL.trimmingCharacters(in: .whitespaces).isEmpty)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Add")) {
+                        if store.addMentionSource(name: name,
+                                                  platform: platform,
+                                                  searchURL: searchURL) != nil {
+                            dismiss()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
+                              || searchURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
-        }
-        .padding(18)
-        .frame(width: 460)
+        )
     }
 }

@@ -22,54 +22,58 @@ struct PromotionCompetitorEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "binoculars")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(appAccent)
-                Text(source == nil ? String(localized: "Add Market Source") : String(localized: "Edit Market Source"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "binoculars",
+            title: source == nil
+                ? String(localized: "Add Market Source")
+                : String(localized: "Edit Market Source"),
+            width: 520,
+            height: 380,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            field(String(localized: "Name")) {
+                                TextField("", text: $name)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            field(String(localized: "URL")) {
+                                TextField("https://…", text: $url)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            field(String(localized: "Note")) {
+                                TextField("", text: $note)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            if source != nil {
+                                Toggle(String(localized: "Enabled"), isOn: $enabled)
+                                    .toggleStyle(.checkbox)
+                                    .font(.system(size: 11))
+                            }
+                        }
+                    }
+                    Text(String(localized: "Checked in a background tab; only the page text / opsCompetitor view is compared. No login, no clicks, no bulk crawling."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Save")) { save() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
             }
-            field(String(localized: "Name")) {
-                TextField("", text: $name)
-                    .textFieldStyle(.roundedBorder)
-            }
-            field(String(localized: "URL")) {
-                TextField("https://…", text: $url)
-                    .textFieldStyle(.roundedBorder)
-            }
-            field(String(localized: "Note")) {
-                TextField("", text: $note)
-                    .textFieldStyle(.roundedBorder)
-            }
-            if source != nil {
-                Toggle(String(localized: "Enabled"), isOn: $enabled)
-                    .toggleStyle(.checkbox)
-                    .font(.system(size: 11))
-            }
-            Text(String(localized: "Checked in a background tab; only the page text / opsCompetitor view is compared. No login, no clicks, no bulk crawling."))
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-            if let error {
-                Text(error)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-            }
-            Spacer()
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button(String(localized: "Save")) { save() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-            }
-        }
-        .padding(16)
-        .frame(width: 520, height: 360)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
     }
 
     private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {

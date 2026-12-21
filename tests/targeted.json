@@ -4734,6 +4734,18 @@
           "timeout": 180
         }
       ]
+    },
+    "console-trap-safety": {
+      "what": "console-intercept 站内反调试陷阱安全：有毒 getter/toString 的 console.log 对象/函数不触发页面重载；日志仍落 DevTools 缓存且保留原始值；包装保持 native 外观",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/console-trap-safety-e2e.py"
+          ],
+          "timeout": 120
+        }
+      ]
     }
   }
 }

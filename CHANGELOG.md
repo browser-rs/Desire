@@ -29,6 +29,8 @@
 
 - **Web App 图标选择修正与旧缓存自动修复**：`WebAppManifestCore.bestIcon` 不再把 `sizes:"any"` 的 SVG favicon 当成超大图标排在显式 512 PNG 前面，优先选带显式像素尺寸的位图、SVG 仅作兜底；启动刷新会对所有 Web App（含未安装启动器的列表条目）检测过小/缺失的旧图标缓存，重新抓 manifest 并按新规则更新图标与启动器，避免 48×46 SVG 栅格被放大成糊图。
 - **最小化后点击 Dock 图标窗口不恢复**：`applicationShouldHandleReopen` 之前只返回 `!hasVisibleWindows`，而最小化窗口 `isVisible=false` 时 SwiftUI 的 value-based WindowGroup reopen 不会自动 deminiaturize；现在显式恢复并前置最小化的浏览窗口（无浏览窗时兜底恢复最小化的普通辅助窗），且继续返回 false 防止多建主窗；真正无窗口时仍交给 SwiftUI 新建主窗。
+- **Boss 直聘等反调试站点打开后反复刷新/闪烁**：`console-intercept` 日志钩子之前会同步对 `console.log` 的对象/函数参数做字符串化和属性预览，触发站点反调试陷阱对象的 getter/`toString`（Boss 直聘累计访问后主动重载页面，表现为约每秒整屏闪白）；现在日志路径只用 `typeof`/`Array.isArray` 分类，不读取对象属性、不调用 getter/`toString`/`valueOf`（仍记录对象句柄，DevTools 中按需展开时只读 data descriptor / `getAttribute`，不触发探测 getter），console 包装保持 name/length/toString 的 native 外观。新增 `console-trap-safety` 陷阱页面 E2E。
+
 
 
 

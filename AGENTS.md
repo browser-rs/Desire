@@ -380,6 +380,7 @@ Desire/
 - 历史标题
 - 桌面 UA 是反爬基线
 - 视频下载：装了 ffmpeg 就用它直连 HLS → MP4
+- console 拦截绝不主动内省页面对象
 
 **SwiftUI / 设置 / 视图**
 

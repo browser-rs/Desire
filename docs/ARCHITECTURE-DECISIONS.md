@@ -1112,3 +1112,7 @@
 
 - `OfficeCleanupCore` 定义 docx/pptx/xlsx 能力矩阵与固定宏白名单：DOCX 清批注标记/部件/rels/Content_Types、accept/reject 简单修订（复杂/嵌套跳过并计数）、清宏；PPTX 清旧式批注/commentAuthors/rels/types，检测现代 threaded 批注时拒绝 removeComments（仅宏仍可清），不支持修订；XLSX 仅清宏；非法/空选项 `invalid-input`，签名存在告警 `signature-invalidated`。
 - `OfficeCleanupService` 后台解析源 zip（≤100MB/5000 文件、unsafeMember/符号链接拒绝、主部件/Content_Types 必需、旧格式/OLE `encrypted-or-legacy-format`），解包仅做映射白名单变换；重打包 `zip` + `unzip -t`，二次解包逐文件哈希对比未改部件与编辑结果，语义回读断言批注/修订/宏确实消失；全部通过后才对输出原子替换（overwrite 需显式），失败清理工作/校验/临时目录，源文件只读。
+
+### console 拦截绝不主动内省页面对象（2026-12-22）
+
+- `console-intercept.js` 的日志路径不得对任意页面对象/函数调用 `String`/`toString`/`valueOf`、读取属性或 getter；反调试站点（Boss 直聘）把带计数陷阱的对象传给 `console.log`，预览触发计数 ≥2 即反复刷新页面。日志只用 `typeof` / `Array.isArray` 分类并保存对象句柄；用户显式展开时 `__desireConsole.describe` 只读 data descriptor（accessor 不调用）并用 `getAttribute` 读元素 id/class；console 包装保持 name/length/toString 的 native 外观。回归入口：`tests/console-trap-safety-e2e.py`（`console-trap-safety`）。

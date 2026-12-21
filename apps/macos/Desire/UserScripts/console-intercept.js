@@ -1,9 +1,18 @@
 // console-intercept.js
 // Source: Desire/Features/Browsing/WebView.swift (BrowserState.init, consoleJS)
 // Injected as: WKUserScript @ atDocumentStart, forMainFrameOnly: false
-// Wraps console.{log,warn,error,info,debug} and the global error event,
-// forwarding each message (with source line/column/url when available) to
-// the `devConsole` message handler consumed by the DevTools console panel.
+// Wraps console.{log,warn,error,info,debug} and global error/rejection events,
+// forwarding each message to the `devConsole` message handler consumed by the
+// DevTools console panel.
+//
+// SECURITY: never coerce or introspect arbitrary page values (String(obj),
+// value.toString(), property reads) while logging. Anti-debug pages (e.g.
+// zhipin.com) pass trap objects/functions whose toString/getters count reads
+// and reload/redirect the page once inspected — a console hook that eagerly
+// previews values turns a harmless console.log into a reload loop. Logging
+// therefore only classifies values with `typeof` / `Array.isArray`; object
+// contents are inspected lazily on explicit user expansion via
+// `window.__desireConsole.describe` (data descriptors only, never getters).
 (function() {
     var originalConsole = {
         log: console.log,
@@ -27,91 +36,117 @@
         return id;
     }
 
-    // 值的短预览：对象给前几个键，DOM 元素给标签，数组/NodeList 给长度。
-    // （此前这里直接 JSON.stringify，于是 console.log(document.body) 只显示
-    // "{}"——元素没有可枚举自有属性。）
-    function previewOf(value) {
-        try {
-            if (value === null) return 'null';
-            var type = typeof value;
-            if (type === 'string') return JSON.stringify(value.length > 60 ? value.slice(0, 60) + '…' : value);
-            if (type === 'number' || type === 'boolean' || type === 'undefined') return String(value);
-            if (type === 'function') return 'ƒ ' + (value.name || 'anonymous') + '()';
-            if (value.nodeType === 1) {
-                var tag = value.tagName.toLowerCase();
-                var id = value.id ? '#' + value.id : '';
-                var cls = (value.classList && value.classList.length) ? '.' + Array.prototype.slice.call(value.classList, 0, 2).join('.') : '';
-                return '<' + tag + id + cls + '>';
-            }
-            if (Array.isArray(value)) return 'Array(' + value.length + ')';
-            if (typeof NodeList !== 'undefined' && value instanceof NodeList) return 'NodeList(' + value.length + ')';
-            if (value instanceof Date) return value.toISOString();
-            if (value instanceof Error) return value.name + ': ' + value.message;
-            var ctor = (value.constructor && value.constructor.name) || 'Object';
-            var keys = Object.keys(value);
-            var head = keys.slice(0, 3).map(function(key) {
-                var item = value[key];
-                var kind = typeof item;
-                var text = item === null ? 'null'
-                    : kind === 'object' ? (Array.isArray(item) ? 'Array(' + item.length + ')'
-                        : (item && item.nodeType === 1 ? '<' + item.tagName.toLowerCase() + '>' : '{…}'))
-                    : kind === 'string' ? JSON.stringify(item).slice(0, 20)
-                    : String(item);
-                return key + ': ' + text;
-            }).join(', ');
-            return ctor + ' {' + head + (keys.length > 3 ? ', …' : '') + '}';
-        } catch (e) { return String(value); }
-    }
-
     function refWorthy(value) {
         return value !== null && (typeof value === 'object' || typeof value === 'function');
     }
 
-    // 原生侧按句柄取属性（一层）：`window.__desireConsole.describe('c7')`。
+    /// 无副作用的对象类型标签：不读取任何属性、不调 toString/valueOf。
+    function safeLabel(value) {
+        if (value === null) return 'null';
+        var type = typeof value;
+        if (type === 'function') return 'ƒ function';
+        if (type === 'object') {
+            try {
+                if (Array.isArray(value)) return 'Array';
+            } catch (e) {}
+            return 'Object';
+        }
+        return type;
+    }
+
+    /// 原始值的安全显示（原样展示字符串、数字等；对象只显示类型标签）。
+    function safeText(value) {
+        if (value === null) return 'null';
+        var type = typeof value;
+        if (type === 'string') return value;
+        if (type === 'number' || type === 'boolean' || type === 'undefined') return String(value);
+        if (type === 'bigint') return String(value) + 'n';
+        if (type === 'symbol') return 'Symbol';
+        return safeLabel(value);
+    }
+
+    /// 描述面板里单个属性值的短预览（不做属性读取/强制转换）。
+    function safePreview(value) {
+        try {
+            if (value === null) return 'null';
+            var type = typeof value;
+            if (type === 'string') {
+                return JSON.stringify(value.length > 60 ? value.slice(0, 60) + '…' : value);
+            }
+            if (type === 'number' || type === 'boolean' || type === 'undefined') return String(value);
+            if (type === 'bigint') return String(value) + 'n';
+            if (type === 'symbol') return 'Symbol';
+            return safeLabel(value);
+        } catch (e) { return 'Object'; }
+    }
+
+    /// 原生侧按句柄取属性（一层）：`window.__desireConsole.describe('c7')`。
+    /// 只读 descriptor 的 data value（不触发 accessor getter）；DOM 元素用
+    /// getAttribute 读 id/class，避开站点在 element 上定义的探测 getter。
     window.__desireConsole = {
         describe: function(ref) {
             var value = refs.get(ref);
             if (value === undefined) return JSON.stringify({ error: 'handle expired' });
-            // DOM 元素没有可枚举自有属性（`Object.keys(el)` 是空的），所以单独
-            // 给一组排查时真会看的字段：标签/id/class/属性/文本 + 前几个子元素
-            // （子元素带句柄，可以继续点开）。
-            if (value.nodeType === 1) {
-                var elementProps = [
-                    { name: 'tagName', preview: value.tagName.toLowerCase(), ref: null },
-                    { name: 'id', preview: JSON.stringify(value.id), ref: null },
-                    { name: 'className', preview: JSON.stringify(String(value.className)), ref: null },
-                    { name: 'childElementCount', preview: String(value.childElementCount), ref: null },
-                    { name: 'textContent', preview: previewOf((value.textContent || '').trim().slice(0, 80)), ref: null }
-                ];
-                Array.prototype.slice.call(value.attributes).forEach(function(attr) {
-                    elementProps.push({ name: '@' + attr.name, preview: JSON.stringify(attr.value), ref: null });
-                });
-                Array.prototype.slice.call(value.children, 0, 10).forEach(function(child, index) {
-                    elementProps.push({ name: '[' + index + ']', preview: previewOf(child), ref: registerRef(child) });
-                });
-                return JSON.stringify({
-                    ctor: value.tagName.toLowerCase(),
-                    preview: previewOf(value),
-                    props: elementProps
-                });
-            }
-            var props = [];
             try {
-                Object.keys(value).slice(0, 100).forEach(function(key) {
-                    var item;
-                    try { item = value[key]; } catch (e) { props.push({ name: key, preview: '[getter threw]', ref: null }); return; }
-                    props.push({
-                        name: key,
-                        preview: previewOf(item),
-                        ref: refWorthy(item) ? registerRef(item) : null
+                if (typeof Node !== 'undefined' && value instanceof Node) {
+                    var tagName = '';
+                    try { tagName = String(value.tagName || '').toLowerCase(); } catch (e) {}
+                    var elementId = '', elementClass = '';
+                    try { elementId = value.getAttribute('id') || ''; } catch (e) {}
+                    try { elementClass = value.getAttribute('class') || ''; } catch (e) {}
+                    var elementProps = [
+                        { name: 'tagName', preview: tagName, ref: null },
+                        { name: 'id', preview: JSON.stringify(elementId), ref: null },
+                        { name: 'className', preview: JSON.stringify(elementClass), ref: null }
+                    ];
+                    try {
+                        elementProps.push({ name: 'childElementCount', preview: String(value.childElementCount), ref: null });
+                    } catch (e) {}
+                    try {
+                        var text = String(value.textContent || '').trim().slice(0, 80);
+                        elementProps.push({ name: 'textContent', preview: safePreview(text), ref: null });
+                    } catch (e) {}
+                    try {
+                        Array.prototype.slice.call(value.attributes).forEach(function(attr) {
+                            elementProps.push({ name: '@' + attr.name, preview: JSON.stringify(attr.value), ref: null });
+                        });
+                    } catch (e) {}
+                    try {
+                        Array.prototype.slice.call(value.children, 0, 10).forEach(function(child, index) {
+                            elementProps.push({ name: '[' + index + ']', preview: safeLabel(child), ref: registerRef(child) });
+                        });
+                    } catch (e) {}
+                    return JSON.stringify({
+                        ctor: tagName || 'element',
+                        preview: safeLabel(value),
+                        props: elementProps
                     });
+                }
+                var props = [];
+                try {
+                    Object.getOwnPropertyNames(value).slice(0, 100).forEach(function(key) {
+                        var desc;
+                        try { desc = Object.getOwnPropertyDescriptor(value, key); } catch (e) { return; }
+                        if (!desc) return;
+                        if ('value' in desc) {
+                            props.push({
+                                name: key,
+                                preview: safePreview(desc.value),
+                                ref: refWorthy(desc.value) ? registerRef(desc.value) : null
+                            });
+                        } else {
+                            props.push({ name: key, preview: '[getter]', ref: null });
+                        }
+                    });
+                } catch (e) {}
+                return JSON.stringify({
+                    ctor: safeLabel(value),
+                    preview: safeLabel(value),
+                    props: props
                 });
-            } catch (e) {}
-            return JSON.stringify({
-                ctor: (value.constructor && value.constructor.name) || typeof value,
-                preview: previewOf(value),
-                props: props
-            });
+            } catch (e) {
+                return JSON.stringify({ error: 'describe failed' });
+            }
         }
     };
 
@@ -121,11 +156,11 @@
             var texts = [];
             Array.prototype.slice.call(args).forEach(function(arg) {
                 if (refWorthy(arg)) {
-                    var preview = previewOf(arg);
+                    var preview = safeLabel(arg);
                     parts.push({ type: 'object', ref: registerRef(arg), preview: preview });
                     texts.push(preview);
                 } else {
-                    var text = String(arg);
+                    var text = safeText(arg);
                     parts.push({ type: 'text', text: text });
                     texts.push(text);
                 }
@@ -139,15 +174,15 @@
                 // 协议名 "https"——面板的来源列全页显示 "https"。）
                 var frame = stack.match(/https?:\/\/[^\s)]+:\d+:\d+/) || stack.match(/https?:\/\/[^\s)]+/);
                 if (frame) {
-                    var text = frame[0];
-                    var tail = text.match(/:(\d+):(\d+)$/);
+                    var frameText = frame[0];
+                    var tail = frameText.match(/:(\d+):(\d+)$/);
                     if (tail) {
                         line = parseInt(tail[1], 10);
                         col = parseInt(tail[2], 10);
-                        text = text.slice(0, text.length - tail[0].length);
+                        frameText = frameText.slice(0, frameText.length - tail[0].length);
                     }
                     // 行内脚本/扩展页的来源是 about:blank 之类，不可用时保持 null。
-                    url = /^https?:/.test(text) ? text : null;
+                    url = /^https?:/.test(frameText) ? frameText : null;
                 }
             }
             window.webkit.messageHandlers.devConsole.postMessage({
@@ -160,50 +195,32 @@
             });
         } catch(e) {}
     }
-    console.log = function() { sendToDevTools('log', arguments); originalConsole.log.apply(console, arguments); };
-    console.warn = function() { sendToDevTools('warn', arguments); originalConsole.warn.apply(console, arguments); };
-    console.error = function() { sendToDevTools('error', arguments); originalConsole.error.apply(console, arguments); };
-    console.info = function() { sendToDevTools('info', arguments); originalConsole.info.apply(console, arguments); };
-    console.debug = function() { sendToDevTools('debug', arguments); originalConsole.debug.apply(console, arguments); };
-    // 未捕获的 Promise 拒绝（v8 二轮）：现代页面的错误大量走这里，此前
-    // 完全不可见。拒因是 Error 时从 reason.stack 提取源（第一帧即抛点，
-    // 比拦截器自己的调用栈准确）。
-    window.addEventListener('unhandledrejection', function(e) {
-        try {
-            var reason = e.reason;
-            var payload;
-            if (reason instanceof Error) {
-                payload = sourcePayload('Unhandled rejection: ' + (reason.message || String(reason)), reason.stack);
-            } else {
-                var text = 'Unhandled rejection: ' + previewOf(reason);
-                payload = { level: 'error', message: text, parts: [{ type: 'text', text: text }],
-                            url: null, line: null, column: null };
-            }
-            window.webkit.messageHandlers.devConsole.postMessage(payload);
-        } catch (err) {}
-    });
 
-    // window error 事件：带事件自带的 filename/lineno/colno（比 stack 解析
-    // 准确）；资源加载错误（无 message）跳过——网络面板已记录。
-    window.addEventListener('error', function(e) {
-        if (e.message && e.filename) {
-            window.webkit.messageHandlers.devConsole.postMessage({
-                level: 'error',
-                message: e.message,
-                parts: [{ type: 'text', text: e.message }],
-                url: e.filename,
-                line: e.lineno,
-                column: e.colno
+    function wrapMethod(level, original) {
+        if (typeof original !== 'function') return original;
+        var wrapped = function() {
+            sendToDevTools(level, arguments);
+            return original.apply(console, arguments);
+        };
+        try { Object.defineProperty(wrapped, 'name', { value: original.name }); } catch (e) {}
+        try { Object.defineProperty(wrapped, 'length', { value: original.length }); } catch (e) {}
+        try {
+            Object.defineProperty(wrapped, 'toString', {
+                value: Function.prototype.toString.bind(original)
             });
-        } else if (e.message) {
-            sendToDevTools('error', [e.message]);
-        }
-    });
+        } catch (e) {}
+        return wrapped;
+    }
+    console.log = wrapMethod('log', originalConsole.log);
+    console.warn = wrapMethod('warn', originalConsole.warn);
+    console.error = wrapMethod('error', originalConsole.error);
+    console.info = wrapMethod('info', originalConsole.info);
+    console.debug = wrapMethod('debug', originalConsole.debug);
 
     /// 从 Error.stack 提取 {url,line,column} 的首帧（未捕获异常路径专用）。
     function sourcePayload(message, stack) {
         var url = null, line = null, col = null;
-        if (stack) {
+        if (typeof stack === 'string') {
             var frame = stack.match(/https?:\/\/[^\s)]+:\d+:\d+/) || stack.match(/https?:\/\/[^\s)]+/);
             if (frame) {
                 var text = frame[0];
@@ -220,4 +237,46 @@
                  parts: [{ type: 'text', text: message }],
                  url: url, line: line, column: col };
     }
+
+    // 未捕获的 Promise 拒绝（v8 二轮）：只通过 descriptor 读 Error 的 data
+    // message/stack，不触发恶意 getter。
+    window.addEventListener('unhandledrejection', function(e) {
+        try {
+            var reason = e.reason;
+            var message = 'Unhandled rejection: ' + safeText(reason);
+            var stack = null;
+            if (reason !== null && typeof reason === 'object') {
+                try {
+                    var messageDesc = Object.getOwnPropertyDescriptor(reason, 'message');
+                    if (messageDesc && typeof messageDesc.value === 'string' && messageDesc.value) {
+                        message = 'Unhandled rejection: ' + messageDesc.value;
+                    }
+                } catch (err) {}
+                try {
+                    var stackDesc = Object.getOwnPropertyDescriptor(reason, 'stack');
+                    if (stackDesc && typeof stackDesc.value === 'string') stack = stackDesc.value;
+                } catch (err) {}
+            }
+            window.webkit.messageHandlers.devConsole.postMessage(sourcePayload(message, stack));
+        } catch (err) {}
+    });
+
+    // window error 事件：带事件自带的 filename/lineno/colno（比 stack 解析
+    // 准确）；资源加载错误（无 message）跳过——网络面板已记录。
+    window.addEventListener('error', function(e) {
+        try {
+            if (e.message && e.filename) {
+                window.webkit.messageHandlers.devConsole.postMessage({
+                    level: 'error',
+                    message: e.message,
+                    parts: [{ type: 'text', text: e.message }],
+                    url: e.filename,
+                    line: e.lineno,
+                    column: e.colno
+                });
+            } else if (e.message) {
+                sendToDevTools('error', [e.message]);
+            }
+        } catch (err) {}
+    });
 })();

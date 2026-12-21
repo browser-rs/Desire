@@ -1958,3 +1958,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 折叠：新增 Foundation-only `AgentConversationOutlineCore`（按用户消息分轮、预览归一化/截断、耗时文案、消息→轮定位；进 `tests/run.sh` SOURCES + harness 断言）与 `AgentTurnSummaryBar`（已工作耗时/工具数/Working…，折叠显示最终回复预览）；`AgentPanel` 按轮渲染，用户消息始终可见、回复组默认展开可手动折叠，流式尾轮实时预览；查找/搜索跳转前自动展开目标折叠轮。
 - 消息条：新增 `AgentMessageOutlineRail`（按轮刻度，悬停/点选预览卡显示提问+回复摘要+工具数/耗时+跳到这一轮；点击刻度展开折叠轮并滚动跳转，2.5 秒后收起选中卡；宽窗时对齐居中内容列左缘）。`DesireSheetScaffold` 先前新增的 `titleIdentifier` 继续保留。
 - 调试/测试：`POST /diag/agent-queue`（DEBUG-only，seed/state/clear，发 bridge ep 文档）供 UI E2E；新增 `tests/agent-chat-outline-e2e.py` 并登记 `tests/targeted.json` 的 `agent-chat-outline`（借用前台、自动跳过首启引导、归还前台，34/34）；本地化新增 4 键并补全 3 个时长键中文译文（共 **10760** 键）；Debug 构建 0 error / 0 warning（首次全模块后增量）；`tests/run.sh` 纯逻辑 **10490/0**；定向 `agent-find` 16/16；目视核对排队条、折叠摘要条与消息条预览卡布局。
+
+## Boss 直聘打开前后反复闪烁修复（2026-12-22，未发版）
+
+- 现象：封闭实例访问 `https://www.zhipin.com/`（落到 `/shenzhen/?seoRefer=index`）后每约 1.1 秒整屏重载一次，帧采样交替出现整屏白帧（DOM 6412→29、`performance.now` 重置、`document.referrer` 等于当前 URL）。
+- 根因定位：同一页面在裸 WKWebView（相同 UA/配置、无注入脚本）稳定不重载；逐个注入内置 UserScript 二分，锁定 `console-intercept.js`。站点 `security/121/geek/index.js` 与 `main.js` 的防调试逻辑把带陷阱的对象/函数传给 `console.log`（`toString` 计数、`this.div` 的 `id` getter 计数，≥2 次即调用页面重载）；旧钩子为了做预览对参数执行 `String()` / 属性读取，反复触发陷阱。单测验证 `String(obj)` 即足以触发，仅固定字符串 postMessage 或只做 `typeof` 不触发。
+- 修复：`UserScripts/console-intercept.js` 日志路径改用无副作用 `typeof` / `Array.isArray` 类型标签（对象→`Object`、数组→`Array`、函数→`ƒ function`），保留对象句柄；`__desireConsole.describe` 只在显式展开时读 data descriptor（accessor 显示 `[getter]`）、DOM 元素用 `getAttribute('id'/'class')` 避开站点 getter；console 包装补 `name`/`length`/原生 `toString` 外观；未捕获 Promise 拒绝也只读 descriptor 的 message/stack。
+- 验证：新增 `tests/console-trap-safety-e2e.py`（本地毒 getter/toString 陷阱页，页面不重载、计数 0、`/console` 仍收到字符串/原始值/安全对象占位、native 外观）**10/10**，登记 `tests/targeted.json` 的 `console-trap-safety`；本地裸 WebKit 注入全部内置脚本 + Boss 页面稳定；封闭 Desire 实例访问 Boss 首页连续 8 次采样 `performance.now` 单调增长、DOM 节点恒 6413、无重载、截图正常；Debug 增量构建 0 error / 0 warning。

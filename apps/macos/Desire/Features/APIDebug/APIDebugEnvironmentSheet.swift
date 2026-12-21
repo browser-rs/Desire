@@ -19,30 +19,34 @@ struct APIDebugEnvironmentSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(appAccent)
-                Text(String(localized: "Environments"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "slider.horizontal.3",
+            title: String(localized: "Environments"),
+            width: 680,
+            height: 460,
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            Divider()
-            HStack(spacing: 0) {
-                environmentList
-                    .frame(width: 176)
-                Divider()
-                environmentDetail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .frame(width: 650, height: 410)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            content: {
+                HStack(spacing: 0) {
+                    environmentList
+                        .frame(width: 176)
+                    Divider()
+                    environmentDetail
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+            },
+            footer: { EmptyView() }
+        )
     }
 
     private var environmentList: some View {

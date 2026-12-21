@@ -27,50 +27,61 @@ struct PDFWatermarkSheet: View {
     let onApply: (PDFWatermarkDraft) -> PDFSecurityExportOutcome
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Add a text watermark to a copy"))
-                .font(.system(size: 13, weight: .semibold))
-            TextField(String(localized: "Watermark text"), text: $draft.text)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("watermark-text")
-            sliderRow(String(localized: "Opacity"), value: $draft.opacity,
-                      range: 0.05...1, step: nil, valueText: "\(Int((draft.opacity * 100).rounded()))%",
-                      identifier: "watermark-opacity")
-            sliderRow(String(localized: "Angle"), value: $draft.angle,
-                      range: 0...90, step: 5, valueText: "\(Int(draft.angle))°",
-                      identifier: "watermark-angle")
-            sliderRow(String(localized: "Font size"), value: $draft.fontSize,
-                      range: 12...120, step: 4, valueText: "\(Int(draft.fontSize)) pt",
-                      identifier: "watermark-size")
-            Text(String(localized: "Every page is redrawn as an image with the watermark tiled across it."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("watermark-cancel")
-                Button(String(localized: "Add Watermark…")) {
-                    switch onApply(draft) {
-                    case .saved: dismiss()
-                    case .cancelled: break
-                    case .failed(let message): failure = message
+        DesireSheetScaffold(
+            icon: "textformat.abc",
+            title: String(localized: "Add a text watermark to a copy"),
+            width: 380,
+            height: 420,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField(String(localized: "Watermark text"), text: $draft.text)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityIdentifier("watermark-text")
+                            sliderRow(String(localized: "Opacity"), value: $draft.opacity,
+                                      range: 0.05...1, step: nil, valueText: "\(Int((draft.opacity * 100).rounded()))%",
+                                      identifier: "watermark-opacity")
+                            sliderRow(String(localized: "Angle"), value: $draft.angle,
+                                      range: 0...90, step: 5, valueText: "\(Int(draft.angle))°",
+                                      identifier: "watermark-angle")
+                            sliderRow(String(localized: "Font size"), value: $draft.fontSize,
+                                      range: 12...120, step: 4, valueText: "\(Int(draft.fontSize)) pt",
+                                      identifier: "watermark-size")
+                        }
+                    }
+                    Text(String(localized: "Every page is redrawn as an image with the watermark tiled across it."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let failure {
+                        DesireSheetNotice(kind: .warning, message: failure)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("watermark-apply")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("watermark-cancel")
+                    Button(String(localized: "Add Watermark…")) {
+                        switch onApply(draft) {
+                        case .saved: dismiss()
+                        case .cancelled: break
+                        case .failed(let message): failure = message
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("watermark-apply")
+                }
             }
-            if let failure {
-                Text(failure)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(16)
-        .frame(width: 340)
+        )
     }
 
     /// 标签 + 滑块 + 当前值一行。
@@ -131,48 +142,58 @@ struct PDFPasswordSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Save a copy that needs a password to open"))
-                .font(.system(size: 13, weight: .semibold))
-            SecureField(String(localized: "Password"), text: $password)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("lock-password")
-            SecureField(String(localized: "Confirm password"), text: $confirmation)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("lock-confirm")
-            if !confirmation.isEmpty, confirmation != password {
-                Text(String(localized: "Passwords do not match"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-            }
-            Text(String(localized: "The password is only used to write the copy — it is not stored."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("lock-cancel")
-                Button(String(localized: "Save Locked Copy…")) {
-                    switch onSave(password) {
-                    case .saved: dismiss()
-                    case .cancelled: break
-                    case .failed(let message): failure = message
+        DesireSheetScaffold(
+            icon: "lock.doc",
+            title: String(localized: "Save a copy that needs a password to open"),
+            width: 380,
+            height: 380,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            SecureField(String(localized: "Password"), text: $password)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityIdentifier("lock-password")
+                            SecureField(String(localized: "Confirm password"), text: $confirmation)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityIdentifier("lock-confirm")
+                            if !confirmation.isEmpty, confirmation != password {
+                                DesireSheetNotice(kind: .warning, message: String(localized: "Passwords do not match"))
+                            }
+                        }
+                    }
+                    Text(String(localized: "The password is only used to write the copy — it is not stored."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let failure {
+                        DesireSheetNotice(kind: .warning, message: failure)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(password.isEmpty || password != confirmation)
-                .accessibilityIdentifier("lock-apply")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("lock-cancel")
+                    Button(String(localized: "Save Locked Copy…")) {
+                        switch onSave(password) {
+                        case .saved: dismiss()
+                        case .cancelled: break
+                        case .failed(let message): failure = message
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(password.isEmpty || password != confirmation)
+                    .accessibilityIdentifier("lock-apply")
+                }
             }
-            if let failure {
-                Text(failure)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(16)
-        .frame(width: 340)
+        )
     }
+
 }

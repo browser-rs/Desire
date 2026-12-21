@@ -25,86 +25,80 @@ struct PromotionMetricsImportSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Import Metrics"))
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(String(localized: "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title; same-day rows replace only when source and window match, otherwise a new snapshot is appended."))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down",
+            title: String(localized: "Import Metrics"),
+            subtitle: String(localized: "CSV/TSV export from a platform dashboard. Matched by URL first, then exact title; same-day rows replace only when source and window match, otherwise a new snapshot is appended."),
+            width: 660,
+            height: 560,
+            actions: {
                 Button(String(localized: "Choose File…")) { chooseFile() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-            if !fileName.isEmpty {
-                Text(fileName)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
-            if let error {
-                Text(error)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-            }
-            if let result {
-                HStack(spacing: 10) {
-                    Text(String(localized: "\(result.rows.count) rows"))
-                    Text(String(localized: "delimiter: \(result.delimiter)"))
-                    Text(String(localized: "\(matchedCount) matched"))
-                        .foregroundStyle(matchedCount > 0 ? Color.secondary : Color.orange)
-                    if result.skippedRows > 0 {
-                        Text(String(localized: "\(result.skippedRows) skipped"))
-                            .foregroundStyle(.orange)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !fileName.isEmpty {
+                        Text(fileName)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
-                }
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(.secondary)
-                ForEach(result.errors, id: \.self) { err in
-                    Text(err)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        headerRow
-                        ForEach(matches.prefix(30)) { match in
-                            rowView(match)
+                    if let error {
+                        DesireSheetNotice(kind: .warning, message: error)
+                    }
+                    if let result {
+                        DesireSectionCard(padding: 10) {
+                            HStack(spacing: 10) {
+                                Text(String(localized: "\(result.rows.count) rows"))
+                                Text(String(localized: "delimiter: \(result.delimiter)"))
+                                Text(String(localized: "\(matchedCount) matched"))
+                                    .foregroundStyle(matchedCount > 0 ? Color.secondary : Color.orange)
+                                if result.skippedRows > 0 {
+                                    Text(String(localized: "\(result.skippedRows) skipped"))
+                                        .foregroundStyle(.orange)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
                         }
+                        if !result.errors.isEmpty {
+                            DesireSheetNotice(kind: .warning,
+                                              message: result.errors.joined(separator: "\n"))
+                        }
+                        DesireSectionCard(padding: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                headerRow
+                                ForEach(matches.prefix(30)) { match in
+                                    rowView(match)
+                                }
+                            }
+                        }
+                        if let message {
+                            DesireSheetNotice(kind: .success, message: message)
+                        }
+                    } else {
+                        Text(String(localized: "No file selected."))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
                     }
                 }
-                .frame(maxHeight: 260)
-                if let message {
-                    Text(message)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Import Matched")) { importMatched() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(matchedCount == 0)
                 }
-            } else {
-                Text(String(localized: "No file selected."))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
             }
-            Spacer()
-            HStack {
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button(String(localized: "Import Matched")) { importMatched() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(matchedCount == 0)
-            }
-        }
-        .padding(16)
-        .frame(width: 640, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .onAppear {
             if let initialFileURL, result == nil {
                 load(initialFileURL)

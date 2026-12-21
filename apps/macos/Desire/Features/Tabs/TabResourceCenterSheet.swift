@@ -40,54 +40,73 @@ struct TabResourceCenterSheet: View {
     private var playingCount: Int { items.filter(\.isPlayingAudio).count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            HStack(spacing: 8) {
-                Button(String(localized: "Suspend Background Tabs")) {
-                    manager.suspendAllBackgroundTabs()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(manager.tabs.count <= 1)
-                Button(String(localized: "Close Duplicates")) {
-                    confirmsCloseDuplicates = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(duplicates.isEmpty)
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-            }
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+        DesireSheetScaffold(
+            icon: "gauge.with.dots.needle.33percent",
+            title: String(localized: "Tab Resources"),
+            subtitle: String(localized: "\(manager.tabs.count) tabs · \(suspendedCount) suspended · \(playingCount) playing audio · \(duplicates.count) duplicate group(s)"),
+            width: 680,
+            height: 600,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
                     if !duplicates.isEmpty {
-                        sectionTitle(String(localized: "Duplicate pages"))
-                        VStack(spacing: 0) {
-                            ForEach(Array(duplicates.enumerated()), id: \.offset) { _, group in
-                                duplicateRow(group)
-                                Divider().opacity(0.35)
+                        VStack(alignment: .leading, spacing: 5) {
+                            sectionTitle(String(localized: "Duplicate pages"))
+                            DesireSectionCard(padding: 4) {
+                                VStack(spacing: 0) {
+                                    ForEach(Array(duplicates.enumerated()), id: \.offset) { index, group in
+                                        duplicateRow(group)
+                                            .padding(.horizontal, 8)
+                                        if index < duplicates.count - 1 {
+                                            Divider().opacity(0.35)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                    sectionTitle(String(localized: "By site"))
-                    VStack(spacing: 0) {
-                        ForEach(hosts, id: \.host) { row in
-                            hostRow(row)
-                            Divider().opacity(0.35)
+                    VStack(alignment: .leading, spacing: 5) {
+                        sectionTitle(String(localized: "By site"))
+                        DesireSectionCard(padding: 4) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(hosts.enumerated()), id: \.element.host) { index, row in
+                                    hostRow(row)
+                                        .padding(.horizontal, 8)
+                                    if index < hosts.count - 1 {
+                                        Divider().opacity(0.35)
+                                    }
+                                }
+                            }
                         }
                     }
+                    Text(String(localized: "Memory use per tab isn't exposed by WebKit. Suspending a tab frees its live page while keeping a restorable snapshot; pinned, incognito, split-pane and the current tab are never suspended."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Suspend Background Tabs")) {
+                        manager.suspendAllBackgroundTabs()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(manager.tabs.count <= 1)
+                    Button(String(localized: "Close Duplicates")) {
+                        confirmsCloseDuplicates = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(duplicates.isEmpty)
+                    Spacer()
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
                 }
             }
-            Text(String(localized: "Memory use per tab isn't exposed by WebKit. Suspending a tab frees its live page while keeping a restorable snapshot; pinned, incognito, split-pane and the current tab are never suspended."))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(20)
-        .frame(width: 640, height: 560)
+        )
         .alert(String(localized: "Close extra copies?"), isPresented: $confirmsCloseDuplicates) {
             Button(String(localized: "Cancel"), role: .cancel) {}
             Button(String(localized: "Close Extras"), role: .destructive) {
@@ -108,21 +127,6 @@ struct TabResourceCenterSheet: View {
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tab Resources")
-                    .font(.system(size: 16, weight: .semibold))
-                Text(String(localized: "\(manager.tabs.count) tabs · \(suspendedCount) suspended · \(playingCount) playing audio · \(duplicates.count) duplicate group(s)"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "gauge.with.dots.needle.33percent")
-                .font(.system(size: 18))
-                .foregroundStyle(appAccent)
-        }
-    }
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)

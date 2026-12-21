@@ -1,11 +1,9 @@
 # 旧 Sheet 待迁移基线（v0.9.47 U-01A 生成）
 # 规则：新增 *Sheet 必须用 DesireSheetScaffold；迁移完成必须从此文件删除对应行。
-Features/APIDebug/APIDebugEnvironmentSheet.swift
 Features/Agent/AgentArchiveSheet.swift
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
 Features/Agent/AgentTraceView.swift
-Features/Agent/AgentVariantCompareSheet.swift
 Features/Agent/ApprovalHistoryAuditSheet.swift
 Features/Agent/ApprovalPolicyTransferSheet.swift
 Features/Agent/FormFillPreviewSheet.swift
@@ -22,16 +20,12 @@ Features/Agent/SkillEffectReportSheet.swift
 Features/Agent/SkillHistorySheet.swift
 Features/Agent/SkillImportPreviewSheet.swift
 Features/Agent/SpreadsheetReader.swift
-Features/Agent/ToolSitePolicySheet.swift
 Features/BrowserImport/BrowserImportSheet.swift
 Features/Browsing/PDFCompareSheet.swift
-Features/Browsing/PDFSecuritySheets.swift
-Features/Browsing/SpreadsheetConditionalSheet.swift
 Features/Browsing/SpreadsheetStructureSheet.swift
 Features/ContentBlocking/FilterListCleanupSheet.swift
 Features/ContentBlocking/FilterListHistorySheet.swift
 Features/ContentBlocking/FilterManifestImportSheet.swift
-Features/Datasets/DatasetCollectSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
 Features/Excerpts/ExcerptsPanel.swift
 Features/ImagePro/ImageAlphaTrimSheet.swift
@@ -49,9 +43,6 @@ Features/PageWatch/PageWatchCenterSheet.swift
 Features/Promotion/CompetitorHistorySheet.swift
 Features/Promotion/PromotionCadenceSheet.swift
 Features/Promotion/PromotionCalendarConflictsSheet.swift
-Features/Promotion/PromotionCampaignAssetsSheet.swift
-Features/Promotion/PromotionIdentityHistorySheet.swift
-Features/Promotion/PromotionMetricsImportSheet.swift
 Features/Promotion/PromotionPostRevisionSheet.swift
 Features/Promotion/PromotionPublicationAuditSheet.swift
 Features/Promotion/PromotionReplySheet.swift
@@ -61,7 +52,6 @@ Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift
 Features/Settings/GeneralSettingsSection.swift
 Features/Sync/SyncSettingsSection.swift
-Features/Tabs/TabResourceCenterSheet.swift
 Features/VideoPro/FrameSequenceSheet.swift
 Features/VideoPro/MultiTrackEditorView.swift
 Features/VideoPro/MulticamSheet.swift

@@ -1970,3 +1970,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 10 个文件到 `DesireSheetScaffold`：`ImageExportReportSheet`、`ImagePrintSheet`、`SkillGallerySheet`、`PaymentCardsSection`（私有 `PaymentCardEditorSheet`）、`SkillContractSheet`、`DPPStudioExecutionSheet`、`FilterManifestExportSheet`、`AgentMemoryConflictSheet`、`ModelProfileImportSheet`、`PlaybookEditorSheet`；快照夹具（`SkillContractFixtureView`、`DPPStudioExecutionFixtureView`、`ModelProfileImportFixtureView`）保持不变，`image.export.report.*` / `dppstudio.execute.*` / `filter.manifest.export.*` / `agent.profiles.import.*` 等标识保留。
 - 基线：移除 10 个文件（174 个 `*Sheet` / 101 Scaffold / 73 旧 Sheet）；本地化新增 1 键至 **10761**（三语齐全/格式零问题）；Debug 增量构建 0 error / 0 warning；定向 E2E `filter-list-manifest`、`image-export-integrity`、`skill-contract`、`dpp-studio-execution` 15/15、`model-profile-portable` 19/19 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第十二批（PDF/Agent/Browsing/Tabs/Promotion/APIDebug，2026-12-22，未发版）
+
+- 迁移 10 个文件到 `DesireSheetScaffold`：`PromotionCampaignAssetsSheet`、`PDFSecuritySheets`（`PDFWatermarkSheet` 与 `PDFPasswordSheet`）、`ToolSitePolicySheet`、`SpreadsheetConditionalSheet`、`DatasetCollectSheet`、`AgentVariantCompareSheet`、`TabResourceCenterSheet`、`PromotionIdentityHistorySheet`、`APIDebugEnvironmentSheet`、`PromotionMetricsImportSheet`；保留 `watermark-*` / `lock-*` / `agent.sitePolicy.*` / `ops.identityHistory.*` 等 AX 标识、快照夹具与页面内确认对话框。
+- 基线：移除 10 个文件（174 个 `*Sheet` / 111 Scaffold / 63 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `pdf-security`、`agent-site-policy`、`operations-identity-history`、`xlsx-conditional` 18/18、`dataset-diff` 11/11 全过（`--no-activate` 后台封闭实例）。

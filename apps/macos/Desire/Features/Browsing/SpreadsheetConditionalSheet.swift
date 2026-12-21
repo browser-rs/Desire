@@ -25,121 +25,125 @@ struct SpreadsheetConditionalSheet: View {
     @State private var errorText: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(String(localized: "Conditional Formatting"))
-                    .font(.system(size: 13, weight: .semibold))
-                Text(sheetName)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            if !rules.isEmpty {
-                Text(String(localized: "Existing rules"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-                            HStack(spacing: 6) {
-                                Button {
-                                    if removing.contains(index) {
-                                        removing.remove(index)
-                                    } else {
-                                        removing.insert(index)
+        DesireSheetScaffold(
+            icon: "tablecells.badge.ellipsis",
+            title: String(localized: "Conditional Formatting"),
+            subtitle: sheetName,
+            width: 600,
+            height: 540,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !rules.isEmpty {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(String(localized: "Existing rules"))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+                                        HStack(spacing: 6) {
+                                            Button {
+                                                if removing.contains(index) {
+                                                    removing.remove(index)
+                                                } else {
+                                                    removing.insert(index)
+                                                }
+                                            } label: {
+                                                Image(systemName: removing.contains(index)
+                                                      ? "checkmark.circle.fill" : "circle")
+                                                    .foregroundStyle(removing.contains(index)
+                                                                     ? AnyShapeStyle(.red)
+                                                                     : AnyShapeStyle(.secondary))
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel(Text(String(localized: "Mark rule for removal")))
+                                            Text(summary(index: index, rule: rule))
+                                                .font(.system(size: 10.5, design: .monospaced))
+                                                .strikethrough(removing.contains(index))
+                                                .lineLimit(2)
+                                            Spacer(minLength: 4)
+                                        }
                                     }
-                                } label: {
-                                    Image(systemName: removing.contains(index)
-                                          ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(removing.contains(index)
-                                                         ? AnyShapeStyle(.red)
-                                                         : AnyShapeStyle(.secondary))
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text(String(localized: "Mark rule for removal")))
-                                Text(summary(index: index, rule: rule))
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .strikethrough(removing.contains(index))
-                                    .lineLimit(2)
-                                Spacer(minLength: 4)
                             }
                         }
                     }
-                }
-                .frame(maxHeight: 130)
-            }
-            Divider()
-            Text(String(localized: "Add a rule"))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-            Picker(String(localized: "Rule type"), selection: $kind) {
-                Text(String(localized: "Cell value")).tag("cellIs")
-                Text(String(localized: "Data bar")).tag("dataBar")
-                Text(String(localized: "Color scale")).tag("colorScale")
-                Text(String(localized: "Icon set")).tag("iconSet")
-                Text(String(localized: "Top 10")).tag("top10")
-            }
-            .labelsHidden()
-            HStack(spacing: 8) {
-                Text("Range")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextField("A1:A10", text: $sqref)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(width: 140)
-                switch kind {
-                case "cellIs":
-                    Picker(String(localized: "Operator"), selection: $operatorName) {
-                        Text(">").tag("greaterThan")
-                        Text("≥").tag("greaterThanOrEqual")
-                        Text("<").tag("lessThan")
-                        Text("≤").tag("lessThanOrEqual")
-                        Text("=").tag("equal")
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text(String(localized: "Add a rule"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Picker(String(localized: "Rule type"), selection: $kind) {
+                                Text(String(localized: "Cell value")).tag("cellIs")
+                                Text(String(localized: "Data bar")).tag("dataBar")
+                                Text(String(localized: "Color scale")).tag("colorScale")
+                                Text(String(localized: "Icon set")).tag("iconSet")
+                                Text(String(localized: "Top 10")).tag("top10")
+                            }
+                            .labelsHidden()
+                            HStack(spacing: 8) {
+                                Text(String(localized: "Range"))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                TextField("A1:A10", text: $sqref)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .frame(width: 140)
+                                switch kind {
+                                case "cellIs":
+                                    Picker(String(localized: "Operator"), selection: $operatorName) {
+                                        Text(">").tag("greaterThan")
+                                        Text("≥").tag("greaterThanOrEqual")
+                                        Text("<").tag("lessThan")
+                                        Text("≤").tag("lessThanOrEqual")
+                                        Text("=").tag("equal")
+                                    }
+                                    .labelsHidden()
+                                    .frame(width: 70)
+                                    TextField(String(localized: "Value"), text: $value)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 70)
+                                    fillField
+                                case "top10":
+                                    TextField(String(localized: "Rank"), text: $rankText)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 50)
+                                    fillField
+                                case "dataBar":
+                                    colorField(String(localized: "Color hex"), text: $color)
+                                case "colorScale":
+                                    colorField(String(localized: "Low"), text: $colorLow)
+                                    colorField(String(localized: "Mid"), text: $colorMid)
+                                    colorField(String(localized: "High"), text: $colorHigh)
+                                default:
+                                    Picker(String(localized: "Icon set"), selection: $iconSetName) {
+                                        Text("3Arrows").tag("3Arrows")
+                                        Text("3TrafficLights1").tag("3TrafficLights1")
+                                    }
+                                    .labelsHidden()
+                                    .frame(width: 150)
+                                }
+                            }
+                        }
                     }
-                    .labelsHidden()
-                    .frame(width: 70)
-                    TextField(String(localized: "Value"), text: $value)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 70)
-                    fillField
-                case "top10":
-                    TextField(String(localized: "Rank"), text: $rankText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 50)
-                    fillField
-                case "dataBar":
-                    colorField(String(localized: "Color hex"), text: $color)
-                case "colorScale":
-                    colorField(String(localized: "Low"), text: $colorLow)
-                    colorField(String(localized: "Mid"), text: $colorMid)
-                    colorField(String(localized: "High"), text: $colorHigh)
-                default:
-                    Picker(String(localized: "Icon set"), selection: $iconSetName) {
-                        Text("3Arrows").tag("3Arrows")
-                        Text("3TrafficLights1").tag("3TrafficLights1")
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
                     }
-                    .labelsHidden()
-                    .frame(width: 150)
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Apply")) { apply() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                 }
             }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                Button(String(localized: "Apply")) { apply() }
-                    .buttonStyle(.borderedProminent)
-            }
-            .font(.system(size: 12))
-        }
-        .padding(14)
-        .frame(width: 560)
+        )
         .onAppear { if sqref.isEmpty { sqref = suggestedSqref } }
     }
 

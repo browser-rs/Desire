@@ -28,10 +28,12 @@ struct AgentVariantCompareSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(String(localized: "Compare answers"))
-                    .font(.system(size: 13, weight: .semibold))
+        DesireSheetScaffold(
+            icon: "rectangle.split.2x1",
+            title: String(localized: "Compare answers"),
+            showsFooter: true,
+            scrollsContent: false,
+            actions: {
                 if let diff, diff.hasChanges {
                     Text("+\(diff.added)")
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -44,64 +46,54 @@ struct AgentVariantCompareSheet: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                 }
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            if variants.count < 2 {
-                Text(String(localized: "Regenerate once to collect a second answer, then compare them here."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HStack(alignment: .top, spacing: 8) {
-                    pane(isRight: false)
-                    Button {
-                        swap(&leftID, &rightID)
-                    } label: {
-                        Image(systemName: "arrow.left.arrow.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 22, height: 22)
-                            .contentShape(Rectangle())
+            },
+            content: {
+                if variants.count < 2 {
+                    DesireSheetEmptyState(
+                        symbol: "rectangle.split.2x1",
+                        title: String(localized: "Regenerate once to collect a second answer, then compare them here."))
+                } else {
+                    HStack(alignment: .top, spacing: 8) {
+                        pane(isRight: false)
+                        Button {
+                            swap(&leftID, &rightID)
+                        } label: {
+                            Image(systemName: "arrow.left.arrow.right")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(String(localized: "Swap sides"))
+                        .padding(.top, 6)
+                        pane(isRight: true)
                     }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "Swap sides"))
-                    .padding(.top, 6)
-                    pane(isRight: true)
+                    .padding(.vertical, 2)
                 }
-                .padding(12)
-            }
-
-            Divider()
-
-            HStack(spacing: 10) {
-                Text(String(localized: "Switching does not call the model — the selected answer is what the next turn sees."))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                if let onRegenerate {
-                    Button(String(localized: "Regenerate")) {
-                        onRegenerate()
-                        dismiss()
+            },
+            footer: {
+                HStack(spacing: 10) {
+                    Text(String(localized: "Switching does not call the model — the selected answer is what the next turn sees."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if let onRegenerate {
+                        Button(String(localized: "Regenerate")) {
+                            onRegenerate()
+                            dismiss()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .font(.system(size: 11))
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
                 }
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .font(.system(size: 11))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-        }
+        )
         .frame(minWidth: 820, idealWidth: 900, minHeight: 560)
         .onAppear(perform: pickPair)
         .onChange(of: variants) { _, _ in pickPair() }

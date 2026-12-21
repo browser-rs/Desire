@@ -24,35 +24,32 @@ struct PromotionCampaignAssetsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "photo.on.rectangle.angled")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Campaign Assets"))
-                        .font(.headline)
-                    Text(campaign.title)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        DesireSheetScaffold(
+            icon: "photo.on.rectangle.angled",
+            title: String(localized: "Campaign Assets"),
+            subtitle: campaign.title,
+            width: 640,
+            height: 500,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let errorMessage {
+                        DesireSheetNotice(kind: .warning, message: errorMessage)
+                            .accessibilityIdentifier("ops.campaign.assets.error")
+                    }
+                    CampaignAssetRecordList(records: records, includesLegacy: includesLegacy)
                 }
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .keyboardShortcut(.cancelAction)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                }
             }
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .accessibilityIdentifier("ops.campaign.assets.error")
-            }
-            CampaignAssetRecordList(records: records, includesLegacy: includesLegacy)
-        }
-        .padding(16)
-        .frame(width: 620, height: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("ops.campaign.assets.sheet")
     }
 
@@ -71,8 +68,7 @@ struct CampaignAssetRecordList: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("ops.campaign.assets.empty")
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                     if includesLegacy {
                         Text(String(localized: "Legacy assets have no source metadata; provenance was never recorded for them."))
                             .font(.system(size: 10))
@@ -129,12 +125,13 @@ struct CampaignAssetRecordList: View {
                                     .lineLimit(2)
                             }
                         }
-                        .padding(7)
-                        .background(RoundedRectangle(cornerRadius: 6)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
                         .accessibilityIdentifier("ops.campaign.assets.row")
                     }
-                }
             }
             .accessibilityIdentifier("ops.campaign.assets.list")
         }

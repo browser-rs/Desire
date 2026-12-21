@@ -20,128 +20,134 @@ struct DatasetCollectSheet: View {
     @State private var resultPath: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Collect Table")
-                    .font(.system(size: 15, weight: .semibold))
-                Text("Deterministic DOM collection → CSV in Downloads. No per-row model calls.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                GridRow {
-                    Text("URL").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("https://…", text: $url)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Row selector").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField(".item", text: $rowSelector)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 12, design: .monospaced))
-                }
-                GridRow {
-                    Text("Pagination").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    Picker("", selection: $pagination) {
-                        ForEach(DatasetSpec.Pagination.allCases, id: \.self) { mode in
-                            Text(mode.label).tag(mode)
+        DesireSheetScaffold(
+            icon: "tablecells",
+            title: String(localized: "Collect Table"),
+            subtitle: String(localized: "Deterministic DOM collection → CSV in Downloads. No per-row model calls."),
+            width: 640,
+            height: 640,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 12) {
+                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                            GridRow {
+                                Text(String(localized: "URL")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField("https://…", text: $url)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Row selector")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField(".item", text: $rowSelector)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 12, design: .monospaced))
+                            }
+                            GridRow {
+                                Text(String(localized: "Pagination")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                Picker("", selection: $pagination) {
+                                    ForEach(DatasetSpec.Pagination.allCases, id: \.self) { mode in
+                                        Text(mode.label).tag(mode)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 220)
+                            }
+                            if pagination == .nextButton {
+                                GridRow {
+                                    Text(String(localized: "Next selector")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                    TextField(".next", text: $nextSelector)
+                                        .textFieldStyle(.roundedBorder)
+                                        .font(.system(size: 12, design: .monospaced))
+                                }
+                            }
+                            if pagination == .urlTemplate {
+                                GridRow {
+                                    Text(String(localized: "URL template")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                    TextField("https://…/page/{page}", text: $urlTemplate)
+                                        .textFieldStyle(.roundedBorder)
+                                        .font(.system(size: 12, design: .monospaced))
+                                }
+                            }
+                            GridRow {
+                                Text(String(localized: "Max pages")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                Stepper("\(maxPages)", value: $maxPages, in: 1...50)
+                            }
+                            GridRow {
+                                Text(String(localized: "File name")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField("dataset", text: $fileName)
+                                    .textFieldStyle(.roundedBorder)
+                            }
                         }
                     }
-                    .labelsHidden()
-                    .frame(width: 220)
-                }
-                if pagination == .nextButton {
-                    GridRow {
-                        Text("Next selector").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        TextField(".next", text: $nextSelector)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
+                    DesireSectionCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(String(localized: "Fields (one key=selector per line)"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                            TextEditor(text: $fieldsText)
+                                .font(.system(size: 12, design: .monospaced))
+                                .frame(height: 80)
+                                .padding(4)
+                                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color(nsColor: .textBackgroundColor)))
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+                        }
+                    }
+                    if let resultText {
+                        DesireSheetNotice(kind: resultPath == nil ? .info : .success, message: resultText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
                     }
                 }
-                if pagination == .urlTemplate {
-                    GridRow {
-                        Text("URL template").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        TextField("https://…/page/{page}", text: $urlTemplate)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    if running {
+                        ProgressView().controlSize(.small)
                     }
-                }
-                GridRow {
-                    Text("Max pages").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    Stepper("\(maxPages)", value: $maxPages, in: 1...50)
-                }
-                GridRow {
-                    Text("File name").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("dataset", text: $fileName)
-                        .textFieldStyle(.roundedBorder)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Fields (one key=selector per line)")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $fieldsText)
-                    .font(.system(size: 12, design: .monospaced))
-                    .frame(height: 80)
-                    .padding(4)
-                    .background(RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(nsColor: .textBackgroundColor)))
-                    .overlay(RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color(nsColor: .separatorColor)))
-            }
-
-            if let resultText {
-                Text(resultText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack {
-                if running {
-                    ProgressView().controlSize(.small)
-                }
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                if let resultPath {
-                    Button(String(localized: "Show in Finder")) {
-                        NSWorkspace.shared.activateFileViewerSelecting(
-                            [URL(fileURLWithPath: resultPath)])
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    if let resultPath {
+                        Button(String(localized: "Show in Finder")) {
+                            NSWorkspace.shared.activateFileViewerSelecting(
+                                [URL(fileURLWithPath: resultPath)])
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.bordered)
-                }
-                Button(String(localized: "Collect")) { start() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(running || url.trimmingCharacters(in: .whitespaces).isEmpty
+                    Button(String(localized: "Collect")) { start() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(running || url.trimmingCharacters(in: .whitespaces).isEmpty
+                                  || rowSelector.trimmingCharacters(in: .whitespaces).isEmpty
+                                  || DatasetSpec.parseFields(fieldsText).isEmpty)
+                    Menu {
+                        Button(String(localized: "Every hour")) {
+                            scheduleSpec(.everyMinutes(60))
+                        }
+                        Button(String(localized: "Daily at 09:00")) {
+                            scheduleSpec(.daily(hour: 9, minute: 0))
+                        }
+                        Button(String(localized: "Daily at 18:00")) {
+                            scheduleSpec(.daily(hour: 18, minute: 0))
+                        }
+                    } label: {
+                        Image(systemName: "clock")
+                            .frame(width: 24, height: 24)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty
                               || rowSelector.trimmingCharacters(in: .whitespaces).isEmpty
                               || DatasetSpec.parseFields(fieldsText).isEmpty)
-                // 定时采集（v0.8.20 融合 12）：先存命名规格，再挂调度。
-                Menu {
-                    Button(String(localized: "Every hour")) {
-                        scheduleSpec(.everyMinutes(60))
-                    }
-                    Button(String(localized: "Daily at 09:00")) {
-                        scheduleSpec(.daily(hour: 9, minute: 0))
-                    }
-                    Button(String(localized: "Daily at 18:00")) {
-                        scheduleSpec(.daily(hour: 18, minute: 0))
-                    }
-                } label: {
-                    Image(systemName: "clock")
+                    .help(String(localized: "Save as a named spec and schedule periodic collection"))
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty
-                          || rowSelector.trimmingCharacters(in: .whitespaces).isEmpty
-                          || DatasetSpec.parseFields(fieldsText).isEmpty)
-                .help(String(localized: "Save as a named spec and schedule periodic collection"))
             }
-        }
-        .padding(18)
-        .frame(width: 620)
+        )
         .onAppear {
             if url.isEmpty {
                 url = TabSessionCoordinator.shared.activeTabManager?.selectedTab?

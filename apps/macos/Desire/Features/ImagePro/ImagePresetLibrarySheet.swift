@@ -9,7 +9,6 @@ struct ImagePresetLibrarySheet: View {
     @ObservedObject private var exportStore = ImageExportPresetStore.shared
     @ObservedObject private var textStore = ImageTextPresetStore.shared
     @ObservedObject private var brushStore = ImageBrushPresetStore.shared
-    @Environment(\.dismiss) private var dismiss
 
     @State private var exportAdjust = true
     @State private var exportExport = true
@@ -57,34 +56,37 @@ struct ImagePresetLibrarySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            countsRow
-            Divider()
-            HStack(alignment: .top, spacing: 16) {
-                exportSection
-                Divider()
-                importSection
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(messageIsError ? Color.red : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("image.presetLibrary.message")
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 760, height: 640)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "square.stack.3d.up",
+            title: String(localized: "Preset Pack Library"),
+            subtitle: String(localized: "Packages contain preset values only; no images, layers or document content."),
+            width: 760,
+            height: 640,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    countsRow
+                    Divider()
+                    HStack(alignment: .top, spacing: 16) {
+                        exportSection
+                        Divider()
+                        importSection
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    if let message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(messageIsError ? Color.red : Color.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("image.presetLibrary.message")
+                    }
+                }
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityIdentifier("image.presetLibrary.sheet")
         .onChange(of: policy) { _, _ in refreshPreview() }
         .alert(String(localized: "Replace existing presets?"), isPresented: $showReplaceConfirm) {
@@ -94,21 +96,6 @@ struct ImagePresetLibrarySheet: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "Same-name presets are overwritten in place and keep their existing IDs. Built-in brushes are never modified."))
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "square.stack.3d.up")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Preset Pack Library"))
-                    .font(.headline)
-                Text(String(localized: "Packages contain preset values only; no images, layers or document content."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
         }
     }
 

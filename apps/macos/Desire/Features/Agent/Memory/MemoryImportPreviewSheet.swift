@@ -43,51 +43,48 @@ struct MemoryImportPreviewSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if let receipt {
-                resultView(receipt)
-            } else if let plan {
-                planView(plan)
-            } else {
-                inputView
-            }
-            if let errorCode {
-                errorBanner(errorCode)
-            }
-            if let plan, receipt == nil {
-                footer(plan)
-            }
-            if receipt != nil {
-                HStack {
-                    Spacer()
-                    Button(String(localized: "Done")) { close() }
-                        .buttonStyle(.borderedProminent)
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down",
+            title: String(localized: "Import Memory Knowledge Base"),
+            subtitle: String(localized: "Preview first. Only clean new memories are imported; existing memories are never replaced or evicted."),
+            width: 700,
+            height: 600,
+            showsFooter: plan != nil || receipt != nil,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close")) { close() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let receipt {
+                        resultView(receipt)
+                    } else if let plan {
+                        planView(plan)
+                    } else {
+                        inputView
+                    }
+                    if let errorCode {
+                        errorBanner(errorCode)
+                    }
+                }
+            },
+            footer: {
+                if let plan, receipt == nil {
+                    footer(plan)
+                } else if receipt != nil {
+                    HStack {
+                        Spacer()
+                        Button(String(localized: "Done")) { close() }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
             }
-        }
-        .padding(16)
-        .frame(width: 700, height: 600)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("memory.import.preview")
         .onAppear { loadInitialIfNeeded() }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "square.and.arrow.down")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Import Memory Knowledge Base"))
-                    .font(.headline)
-                Text(String(localized: "Preview first. Only clean new memories are imported; existing memories are never replaced or evicted."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { close() }
-                .keyboardShortcut(.cancelAction)
-        }
     }
 
     private var inputView: some View {

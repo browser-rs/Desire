@@ -2019,3 +2019,10 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 5 个文件到 `DesireSheetScaffold`：`ImageProjectAuditSheet`（路径/审计按钮、诊断滚动区、备份与历史列表及全部确认框，保留 `image.sourceRelink.open`/`image.compact.open`/`image.project.*`）、`FilterListCleanupContent`（内部迁移并复用清洗夹具：统计卡/样本/清理预览/底栏保存与取消，保留 `filters.cleanup.*`）、`VideoBulkRelinkSheet`（目录扫描行/候选映射列表/底栏应用，保留 `video.relink.*`）、`PromotionCalendarConflictsSheet`（摘要/刷新、冲突列表/建议改期/底栏操作，保留 `promotion.calendar.conflicts.*`）、`ExcerptBacklinkSheet`（摘录内容副标题与引用命中列表）。
 - 基线：移除 5 个文件（174 个 `*Sheet` / 152 Scaffold / 22 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `filter-list-cleanup`、`image-project-collect`、`image-project-history-manage`、`promotion-calendar-conflicts`、`video-project-relink` 133/133 全过（`--no-activate` 后台封闭实例）；`ExcerptBacklinkSheet` 无独立 E2E，静态解析/编译与约定巡检通过。
+
+
+## 弹窗/Sheet 视觉体系统一 · 第二十一批（Agent/ImagePro/Promotion，2026-12-22，未发版）
+
+- 迁移 4 个文件到 `DesireSheetScaffold`：`MemoryImportPreviewSheet`（输入/预览/结果三态与动态底栏，保留 `memory.import.*` 与关闭时丢弃计划的清理）、`ImagePresetLibrarySheet`（四类计数胶囊/导出导入双栏/消息与替换确认，保留 `image.presetLibrary.*`）、`ImageTemplateLibrarySheet`（模板列表/捕获行/包按钮/导入预览与冲突确认，保留 `image.templates.*`）、`PromotionPostRevisionSheet`（时间线/差异详情双栏与底栏恢复/清空，保留 `promotion.post.revisions.*` 与两处确认对话框）。
+- 巡检修正：`check-sheet-scaffold.py` 的 `SHEET_DEF` 改为要求 `Sheet` 前至少一字符，排除 `SpreadsheetReader.swift` 里的纯数据模型 `struct Sheet`（误报，不需要套 Scaffold），并补 self-test 用例；`SpreadsheetReader.swift` 从基线移除。
+- 基线：移除 5 个文件（174→173 个 `*Sheet` 文件 / 156 Scaffold / 17 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `memory-import-preview`、`image-preset-pack`、`image-template-library`、`promotion-post-revisions` 147/147 全过（`--no-activate` 后台封闭实例）。

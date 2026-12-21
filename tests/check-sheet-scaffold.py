@@ -13,7 +13,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = ROOT / "apps/macos/Desire"
 BASELINE = ROOT / "tests/sheet-migration-baseline.txt"
-SHEET_DEF = re.compile(r"\bstruct\s+[A-Za-z0-9_]*Sheet\b")
+SHEET_DEF = re.compile(r"\bstruct\s+[A-Za-z0-9_]+Sheet\b")
 
 
 def strip_comments(text: str) -> str:
@@ -58,6 +58,7 @@ def self_test() -> int:
         "Features/A/NewSheet.swift": "import SwiftUI\nstruct NewSheet: View { var body: some View { DesireSheetScaffold(icon: \"x\", title: \"t\", actions: {}, content: {}, footer: {}) } }\n",
         "Features/A/Scaffold.swift": "import SwiftUI\nstruct DesireSheetScaffold<C: View>: View { var body: some View { EmptyView() } }\n",
         "Features/A/CommentOnly.swift": "// struct FakeSheet\nstruct Helper: View { var body: some View { EmptyView() } }\n",
+        "Features/A/Model.swift": "struct Sheet { var rows: [[String]] }\n",
     }
     sheets, scaffolded = scan_texts(texts)
     assert sheets == {"Features/A/OldSheet.swift", "Features/A/NewSheet.swift"}, sheets

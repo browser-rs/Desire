@@ -40,60 +40,77 @@ struct PromotionPostRevisionSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            currentLine
-            if revisions.loadWarning != nil {
-                Text(String(localized: "Revision history file was unreadable; starting with an empty history."))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .accessibilityIdentifier("promotion.post.revisions.warning")
-            }
-            if entries.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "clock").font(.system(size: 22)).foregroundStyle(.tertiary)
-                    Text(post == nil
-                         ? String(localized: "Post not found.")
-                         : String(localized: "No revisions recorded for this post yet."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(format: String(localized: "Post Revisions · %@"),
+                         post?.title ?? postID.uuidString),
+            subtitle: postID.uuidString,
+            width: 680,
+            height: 560,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("promotion.post.revisions.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    currentLine
+                    if revisions.loadWarning != nil {
+                        Text(String(localized: "Revision history file was unreadable; starting with an empty history."))
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("promotion.post.revisions.warning")
+                    }
+                    if entries.isEmpty {
+                        VStack(spacing: 6) {
+                            Image(systemName: "clock").font(.system(size: 22)).foregroundStyle(.tertiary)
+                            Text(post == nil
+                                 ? String(localized: "Post not found.")
+                                 : String(localized: "No revisions recorded for this post yet."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("promotion.post.revisions.empty")
+                    } else {
+                        HStack(alignment: .top, spacing: 12) {
+                            timeline
+                            Divider()
+                            detailPane
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                    if let resultText {
+                        Text(resultText)
+                            .font(.caption)
+                            .foregroundStyle(resultIsError ? Color.red : Color.secondary)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("promotion.post.revisions.result")
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("promotion.post.revisions.empty")
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    timeline
-                    Divider()
-                    detailPane
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            if let resultText {
-                Text(resultText)
-                    .font(.caption)
-                    .foregroundStyle(resultIsError ? Color.red : Color.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("promotion.post.revisions.result")
-            }
-            HStack(spacing: 8) {
-                Button(String(localized: "Restore This Version…")) {
-                    pendingRestoreID = selectedEntry?.id
-                }
-                .disabled(selectedEntry == nil || !isEditable)
-                .accessibilityIdentifier("promotion.post.revisions.restore")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Restore This Version…")) {
+                        pendingRestoreID = selectedEntry?.id
+                    }
+                    .disabled(selectedEntry == nil || !isEditable)
+                    .accessibilityIdentifier("promotion.post.revisions.restore")
 
-                Button(String(localized: "Clear History…")) {
-                    confirmingClear = true
-                }
-                .disabled(entries.isEmpty)
-                .accessibilityIdentifier("promotion.post.revisions.clear")
+                    Button(String(localized: "Clear History…")) {
+                        confirmingClear = true
+                    }
+                    .disabled(entries.isEmpty)
+                    .accessibilityIdentifier("promotion.post.revisions.clear")
 
-                Spacer()
+                    Spacer()
+                }
             }
-        }
-        .padding(18)
-        .frame(width: 680, height: 560)
+        )
         .accessibilityIdentifier("promotion.post.revisions.sheet")
         .confirmationDialog(
             String(localized: "Restore this revision?"),
@@ -119,26 +136,6 @@ struct PromotionPostRevisionSheet: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "This removes only locally saved revisions for this post. The post itself and publication records stay untouched."))
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(format: String(localized: "Post Revisions · %@"),
-                            post?.title ?? postID.uuidString))
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(postID.uuidString)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("promotion.post.revisions.close")
         }
     }
 

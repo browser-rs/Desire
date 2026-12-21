@@ -3,14 +3,9 @@
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
 Features/Agent/AgentTraceView.swift
-Features/Agent/Memory/MemoryImportPreviewSheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
-Features/Agent/SpreadsheetReader.swift
 Features/Browsing/PDFCompareSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
-Features/ImagePro/ImagePresetLibrarySheet.swift
-Features/ImagePro/ImageTemplateLibrarySheet.swift
-Features/Promotion/PromotionPostRevisionSheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift

@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 struct ImageTemplateLibrarySheet: View {
     let session: ImageEditorSession?
     @ObservedObject private var store = ImageTemplateStore.shared
-    @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
     @State private var selectedID: UUID?
@@ -52,76 +51,61 @@ struct ImageTemplateLibrarySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if store.templates.isEmpty {
-                        Text(String(localized: "No templates yet."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 12)
-                    } else {
-                        ForEach(store.templates) { template in
-                            templateRow(template)
+        DesireSheetScaffold(
+            icon: "square.stack.3d.up",
+            title: String(localized: "Templates"),
+            subtitle: "\(ImageEditorTemplate.all.count) \(String(localized: "Built-in")) · \(store.templates.count) \(String(localized: "Custom")) / \(ImageTemplateCore.maxTemplates)",
+            width: 820,
+            height: 700,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if store.templates.isEmpty {
+                                Text(String(localized: "No templates yet."))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 12)
+                            } else {
+                                ForEach(store.templates) { template in
+                                    templateRow(template)
+                                }
+                            }
+                            if let warning = store.loadWarning {
+                                Text(warning)
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
                         }
+                        .padding(4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if let warning = store.loadWarning {
-                        Text(warning)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
+                    .frame(minHeight: 150, maxHeight: 220)
+                    .background(RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5)))
+                    .accessibilityIdentifier("image.templates.list")
+
+                    captureRow
+                    Divider()
+                    packButtons
+                    previewPanel
+
+                    Text(message ?? "")
+                        .font(.caption)
+                        .foregroundStyle(messageIsError ? Color.red : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
+                        .accessibilityIdentifier("image.templates.result")
                 }
-                .padding(4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(minHeight: 150, maxHeight: 220)
-            .background(RoundedRectangle(cornerRadius: 6)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5)))
-            .accessibilityIdentifier("image.templates.list")
-
-            captureRow
-            Divider()
-            packButtons
-            previewPanel
-
-            Text(message ?? "")
-                .font(.caption)
-                .foregroundStyle(messageIsError ? Color.red : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
-                .accessibilityIdentifier("image.templates.result")
-
-            HStack {
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 820, height: 700)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityIdentifier("image.templates.sheet")
         .onChange(of: policy) { _, _ in refreshPreview() }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "square.stack.3d.up")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Templates"))
-                    .font(.headline)
-                Text(verbatim: "\(ImageEditorTemplate.all.count) \(String(localized: "Built-in")) · \(store.templates.count) \(String(localized: "Custom")) / \(ImageTemplateCore.maxTemplates)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
     }
 
     private func metaText(_ template: ImageTemplateCore.Template) -> String {

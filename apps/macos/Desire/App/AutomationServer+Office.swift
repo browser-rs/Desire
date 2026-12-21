@@ -295,6 +295,55 @@ extension AutomationServer {
         }
     }
 
+    /// `POST /documents/presentation/text-slide`（v0.9.47 O-20）：插入纯文字页。
+    static func presentationInsertTextSlide(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "path and output are required"]
+        }
+        if body["body"] != nil && body["bodyLines"] != nil {
+            return ["ok": false, "code": "invalid-input", "error": "use body or bodyLines, not both"]
+        }
+        let title = Self.string(body, "title") ?? ""
+        let bodyText: String
+        if let lines = body["bodyLines"] as? [String] {
+            bodyText = lines.joined(separator: "\n")
+        } else if let raw = body["body"] as? String {
+            bodyText = raw
+        } else if body["bodyLines"] != nil {
+            return ["ok": false, "code": "invalid-input", "error": "bodyLines must be an array of strings"]
+        } else {
+            bodyText = ""
+        }
+        let afterRaw = (body["after"] as? NSNumber)?.intValue
+        let afterIndex: Int? = {
+            guard let afterRaw, afterRaw > 0 else { return nil }
+            return afterRaw - 1
+        }()
+        let sourceURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let outputURL = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        do {
+            let result = try PresentationTextSlideInsert.insert(
+                from: sourceURL, title: title, body: bodyText,
+                afterSlideIndex: afterIndex, to: outputURL)
+            return ["ok": true, "path": outputURL.path, "slides": result.slides,
+                    "slidePath": result.slidePath, "position": result.position]
+        } catch let error as PresentationTextSlideInsert.InsertError {
+            let code: String
+            switch error {
+            case .samePath: code = "same-path"
+            case .outputExists: code = "output-exists"
+            case .unreadableSource, .malformedPackage: code = "malformed-package"
+            case .slideIndexOutOfRange: code = "invalid-input"
+            case .invalidContent: code = "invalid-input"
+            case .ioFailed: code = "io-failed"
+            }
+            return ["ok": false, "code": code, "error": error.localizedDescription]
+        } catch {
+            return ["ok": false, "code": "io-failed", "error": error.localizedDescription]
+        }
+    }
+
     /// `POST /documents/presentation/replace-image`：替换既有 slide 的一张
     /// 图片，保留 `<p:pic>` 的 xfrm/crop；输出新文件（v0.9.18 ⑦-1）。
     static func presentationReplaceImage(_ body: [String: Any]) -> [String: Any] {

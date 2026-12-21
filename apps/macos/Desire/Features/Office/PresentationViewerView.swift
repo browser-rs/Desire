@@ -21,6 +21,7 @@ struct PresentationViewerView: View {
     @State private var exporting = false
     /// 幻灯片文字编辑（v0.9.5 件 7-1）：只对 .pptx 开放。
     @State private var showTextEditor = false
+    @State private var showTextSlideSheet = false
     /// 主题色板（v0.9.18 ⑦-1）：dk1/lt1/accent1-6。
     @State private var themeColors: [PPTXImageReplaceCore.ThemeColor] = []
     /// 图片缩略图（v0.9.19 ⑦-2）：包内 media 路径 → NSImage（懒加载）。
@@ -102,6 +103,12 @@ struct PresentationViewerView: View {
             PresentationTextEditorSheet(fileURL: fileURL) {
                 load()
                 flash(String(localized: "Slide text saved · backup: .pptx.bak"))
+            }
+        }
+        .sheet(isPresented: $showTextSlideSheet) {
+            PresentationTextSlideSheet(fileURL: fileURL,
+                                       slideTitles: (document?.slides ?? []).map(\.title)) { message in
+                flashNote = message
             }
         }
         .sheet(isPresented: $showPreflight) {
@@ -246,6 +253,11 @@ struct PresentationViewerView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(document == nil || exporting)
+            Button(String(localized: "Insert Text Slide…")) { showTextSlideSheet = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(document == nil || exporting)
+                .accessibilityIdentifier("pptx-insert-text-slide")
             Button(String(localized: "Compatibility…")) { showPreflight = true }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -292,6 +304,9 @@ struct PresentationViewerView: View {
                 .disabled(document == nil)
                 Button(String(localized: "Insert Image Slide…")) { insertImageSlide() }
                     .disabled(document == nil || exporting)
+                Button(String(localized: "Insert Text Slide…")) { showTextSlideSheet = true }
+                    .disabled(document == nil || exporting)
+                    .accessibilityIdentifier("pptx-insert-text-slide")
                 Button(String(localized: "Compatibility…")) { showPreflight = true }
                     .disabled(document == nil)
                 Button(String(localized: "Clean Copy")) { showCleanup = true }

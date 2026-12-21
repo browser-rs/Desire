@@ -88,7 +88,8 @@ nonisolated enum PPTXSlideStructureCore {
 
     /// 复制：在 index 之后插入新条目（id 与 rId 由 IO 层分配）。
     static func inserting(_ xml: String, after index: Int,
-                          slideID: Int, relationshipID: String)
+                          slideID: Int, relationshipID: String,
+                          hidden: Bool? = nil)
         -> Result<String, StructureError> {
         guard var entries = entries(xml) else { return .failure(.malformed) }
         guard index >= 0, index < entries.count else {
@@ -96,7 +97,7 @@ nonisolated enum PPTXSlideStructureCore {
         }
         let position = min(index + 1, entries.count)
         entries.insert(Entry(slideID: slideID, relationshipID: relationshipID,
-                             hidden: entries[index].hidden),
+                             hidden: hidden ?? entries[index].hidden),
                        at: position)
         return rebuilding(xml, entries: entries).map { Result.success($0) }
             ?? .failure(.malformed)

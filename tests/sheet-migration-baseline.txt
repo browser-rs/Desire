@@ -1,6 +1,5 @@
 # 旧 Sheet 待迁移基线（v0.9.47 U-01A 生成）
 # 规则：新增 *Sheet 必须用 DesireSheetScaffold；迁移完成必须从此文件删除对应行。
-Features/Agent/AgentArchiveSheet.swift
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
 Features/Agent/AgentTraceView.swift
@@ -14,10 +13,8 @@ Features/Excerpts/ExcerptsPanel.swift
 Features/ImagePro/ImagePresetLibrarySheet.swift
 Features/ImagePro/ImageProjectAuditSheet.swift
 Features/ImagePro/ImageTemplateLibrarySheet.swift
-Features/MCP/MCPCatalogSheet.swift
 Features/Promotion/PromotionCalendarConflictsSheet.swift
 Features/Promotion/PromotionPostRevisionSheet.swift
-Features/Promotion/PromotionReplySheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift
@@ -25,10 +22,8 @@ Features/Settings/GeneralSettingsSection.swift
 Features/Sync/SyncSettingsSection.swift
 Features/VideoPro/FrameSequenceSheet.swift
 Features/VideoPro/MultiTrackEditorView.swift
-Features/VideoPro/MulticamSheet.swift
 Features/VideoPro/VideoAnimationSheet.swift
 Features/VideoPro/VideoBulkRelinkSheet.swift
 Features/VideoPro/VideoExportPresetPackSheet.swift
 Features/VideoPro/VideoLUTHealthSheet.swift
-Features/VideoPro/VideoMixSnapshotsSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift

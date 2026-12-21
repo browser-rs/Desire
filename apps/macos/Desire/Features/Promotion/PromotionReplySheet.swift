@@ -4,7 +4,6 @@ import SwiftUI
 /// Mark replied。绝不自动发送。
 struct PromotionReplySheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appAccent) private var appAccent
     @ObservedObject private var store = PromotionStore.shared
     @ObservedObject private var replyTemplates = PromotionReplyTemplateStore.shared
     let interaction: PromotionInteraction
@@ -29,173 +28,193 @@ struct PromotionReplySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            VStack(alignment: .leading, spacing: 4) {
-                Text(interaction.text)
-                    .font(.system(size: 11.5))
-                    .textSelection(.enabled)
-                    .lineLimit(6)
-                if let post = interaction.postTitle, !post.isEmpty {
-                    Text("「\(post)」")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+        let authorName = interaction.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? String(localized: "Author unknown (search snippet)")
+            : interaction.author
+        DesireSheetScaffold(
+            icon: "bubble.left.and.bubble.right",
+            title: "\(interaction.platform) · \(authorName)",
+            subtitle: interaction.kind.rawValue + (interaction.evidenceKind.map { " · \($0)" } ?? ""),
+            width: 540,
+            height: templatePreview == nil ? 520 : 650,
+            scrollsContent: false,
+            actions: {
+                if let url = interaction.url ?? interaction.postURL, let link = URL(string: url) {
+                    Link(destination: link) {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(String(localized: "Context"))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Text(contextAssessment.level.rawValue)
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(contextAssessment.level == .threadBound ? Color.secondary : Color.orange)
-                    if let source = interaction.sourceLabel, !source.isEmpty {
-                        Text(String(localized: "Source: \(source)"))
-                            .font(.system(size: 9.5))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(interaction.text)
+                            .font(.system(size: 11.5))
+                            .textSelection(.enabled)
+                            .lineLimit(6)
+                        if let post = interaction.postTitle, !post.isEmpty {
+                            Text("「\(post)」")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "Context"))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text(contextAssessment.level.rawValue)
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(contextAssessment.level == .threadBound ? Color.secondary : Color.orange)
+                            if let source = interaction.sourceLabel, !source.isEmpty {
+                                Text(String(localized: "Source: \(source)"))
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        if interaction.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(String(localized: "Author unknown (search snippet) — do not pretend the source name is the author."))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.orange)
+                        }
+                        if let thread = interaction.threadURL, !thread.isEmpty {
+                            Text(String(localized: "Thread: \(thread)"))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        } else if let postURL = interaction.postURL, !postURL.isEmpty {
+                            Text(String(localized: "Thread: \(postURL)"))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        if let evidence = interaction.replyEvidence {
+                            Text(String(localized: "Reply evidence: \(evidence.kind.rawValue) · not platform-verified"))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("ops.reply.evidence")
+                        }
+                        if !contextAssessment.blockers.isEmpty {
+                            Text(String(localized: "Blocked: ") + contextAssessment.blockers.joined(separator: " · "))
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.red)
+                                .accessibilityIdentifier("ops.reply.blockers")
+                        }
+                        if !contextAssessment.warnings.isEmpty {
+                            Text(String(localized: "Warnings: ") + contextAssessment.warnings.joined(separator: " · "))
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.orange)
+                        }
+                        Text(String(localized: "Replied means marked by user/agent; there is no platform verification receipt."))
+                            .font(.system(size: 9))
                             .foregroundStyle(.tertiary)
-                            .lineLimit(1)
                     }
-                    Spacer(minLength: 0)
-                }
-                if interaction.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(String(localized: "Author unknown (search snippet) — do not pretend the source name is the author."))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.orange)
-                }
-                if let thread = interaction.threadURL, !thread.isEmpty {
-                    Text(String(localized: "Thread: \(thread)"))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else if let postURL = interaction.postURL, !postURL.isEmpty {
-                    Text(String(localized: "Thread: \(postURL)"))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                if let evidence = interaction.replyEvidence {
-                    Text(String(localized: "Reply evidence: \(evidence.kind.rawValue) · not platform-verified"))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("ops.reply.evidence")
-                }
-                if !contextAssessment.blockers.isEmpty {
-                    Text(String(localized: "Blocked: ") + contextAssessment.blockers.joined(separator: " · "))
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("ops.reply.blockers")
-                }
-                if !contextAssessment.warnings.isEmpty {
-                    Text(String(localized: "Warnings: ") + contextAssessment.warnings.joined(separator: " · "))
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(.orange)
-                }
-                Text(String(localized: "Replied means marked by user/agent; there is no platform verification receipt."))
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 7)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
-            .accessibilityIdentifier("ops.reply.context")
-            HStack(spacing: 6) {
-                Text(String(localized: "Operations Account"))
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Picker("", selection: $selectedAccountID) {
-                    Text(String(localized: "Select an account…")).tag(UUID?.none)
-                    ForEach(store.accounts.filter(\.isActive)) { account in
-                        Text("\(account.platform) · \(account.handle)").tag(Optional(account.id))
+                    .padding(7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 7)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
+                    .accessibilityIdentifier("ops.reply.context")
+                    HStack(spacing: 6) {
+                        Text(String(localized: "Operations Account"))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Picker("", selection: $selectedAccountID) {
+                            Text(String(localized: "Select an account…")).tag(UUID?.none)
+                            ForEach(store.accounts.filter(\.isActive)) { account in
+                                Text("\(account.platform) · \(account.handle)").tag(Optional(account.id))
+                            }
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .accessibilityIdentifier("ops.reply.account")
+                        if selectedAccountID == nil {
+                            Text(String(localized: "Account context is required — the default browser session is never used."))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        templateMenu
+                        Spacer()
+                        if let onSendToAgent {
+                            Button(String(localized: "Ask Agent to Draft")) {
+                                _ = store.replyInteraction(id: interaction.id, reply: text.isEmpty ? nil : text, status: nil)
+                                onSendToAgent(PromotionReplyDesk.draftPrompt(for: interaction))
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    if templatePreview != nil {
+                        templatePreviewPane
+                    }
+                    TextEditor(text: $text)
+                        .font(.system(size: 12))
+                        .frame(minHeight: 110)
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5))
+                    if let result {
+                        Text(result.message)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(result.ok ? Color.secondary : Color.orange)
                     }
                 }
-                .labelsHidden()
-                .controlSize(.small)
-                .accessibilityIdentifier("ops.reply.account")
-                if selectedAccountID == nil {
-                    Text(String(localized: "Account context is required — the default browser session is never used."))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.orange)
-                }
-            }
-            HStack(spacing: 8) {
-                templateMenu
-                Spacer()
-                if let onSendToAgent {
-                    Button(String(localized: "Ask Agent to Draft")) {
-                        _ = store.replyInteraction(id: interaction.id, reply: text.isEmpty ? nil : text, status: nil)
-                        onSendToAgent(PromotionReplyDesk.draftPrompt(for: interaction))
-                        dismiss()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-            if templatePreview != nil {
-                templatePreviewPane
-            }
-            TextEditor(text: $text)
-                .font(.system(size: 12))
-                .frame(minHeight: 110)
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5))
-            if let result {
-                Text(result.message)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(result.ok ? Color.secondary : Color.orange)
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                Button(String(localized: "Ignore")) {
-                    _ = store.replyInteraction(id: interaction.id, reply: nil, status: .ignored,
-                                               source: "user")
-                    dismiss()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                if interaction.status != .replied {
-                    Button(String(localized: "Mark Replied")) {
-                        _ = store.replyInteraction(id: interaction.id,
-                                                   reply: text.isEmpty ? nil : text,
-                                                   status: .replied,
-                                                   evidenceKind: .manualMark,
-                                                   accountID: selectedAccountID ?? interaction.accountID,
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Ignore")) {
+                        _ = store.replyInteraction(id: interaction.id, reply: nil, status: .ignored,
                                                    source: "user")
                         dismiss()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(working || !contextAssessment.canMarkReplied)
-                    .help(String(localized: "Marks replied locally; this is never a platform verification receipt."))
-                    .accessibilityIdentifier("ops.reply.markReplied")
-                }
-                Button {
-                    runFill()
-                } label: {
-                    if working {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text(String(localized: "Open & Fill"))
+                    if interaction.status != .replied {
+                        Button(String(localized: "Mark Replied")) {
+                            _ = store.replyInteraction(id: interaction.id,
+                                                       reply: text.isEmpty ? nil : text,
+                                                       status: .replied,
+                                                       evidenceKind: .manualMark,
+                                                       accountID: selectedAccountID ?? interaction.accountID,
+                                                       source: "user")
+                            dismiss()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(working || !contextAssessment.canMarkReplied)
+                        .help(String(localized: "Marks replied locally; this is never a platform verification receipt."))
+                        .accessibilityIdentifier("ops.reply.markReplied")
                     }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(working || selectedAccountID == nil
-                          || !contextAssessment.canPrepare
-                          || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("ops.reply.fill")
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
+                    Button {
+                        runFill()
+                    } label: {
+                        if working {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(String(localized: "Open & Fill"))
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .disabled(working || selectedAccountID == nil
+                              || !contextAssessment.canPrepare
+                              || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("ops.reply.fill")
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
             }
-        }
-        .padding(16)
-        .frame(width: 540, height: templatePreview == nil ? 430 : 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .sheet(isPresented: $showTemplateManager) {
             PromotionReplyTemplateSheet()
         }
@@ -327,31 +346,6 @@ struct PromotionReplySheet: View {
                                           name: template.name, render: rendered)
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(appAccent)
-            VStack(alignment: .leading, spacing: 1) {
-                let authorName = interaction.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    ? String(localized: "Author unknown (search snippet)")
-                    : interaction.author
-                Text("\(interaction.platform) · \(authorName)")
-                    .font(.system(size: 12.5, weight: .semibold))
-                Text(interaction.kind.rawValue + (interaction.evidenceKind.map { " · \($0)" } ?? ""))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
-            }
-            Spacer()
-            if let url = interaction.url ?? interaction.postURL, let link = URL(string: url) {
-                Link(destination: link) {
-                    Image(systemName: "arrow.up.right.square")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
 
     private func runFill() {
         let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)

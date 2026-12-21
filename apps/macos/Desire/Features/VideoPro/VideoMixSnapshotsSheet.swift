@@ -53,13 +53,15 @@ struct VideoMixSnapshotsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Mix Snapshots"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "slider.horizontal.3",
+            title: String(localized: "Mix Snapshots"),
+            width: 600,
+            height: 500,
+            closeTitle: String(localized: "Done"),
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Import Mix Pack")) { showImportPack = true }
                     .controlSize(.small)
                     .accessibilityIdentifier("video.mixsnapshot.import")
@@ -67,66 +69,67 @@ struct VideoMixSnapshotsSheet: View {
                     .controlSize(.small)
                     .disabled(snapshotList.isEmpty)
                     .accessibilityIdentifier("video.mixsnapshot.export")
-                Button(String(localized: "Done")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            Text(String(localized: "Save the current track mute, solo and gain settings as a named project snapshot. Applying a snapshot is one undo step and never copies clips, effects or audio files."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                TextField(String(localized: "Snapshot name"), text: $newName)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .onSubmit { saveCurrent() }
-                    .accessibilityIdentifier("video.mixsnapshot.name")
-                Button(String(localized: "Save Current Mix…")) { saveCurrent() }
-                    .controlSize(.small)
-                    .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("video.mixsnapshot.save")
-            }
-            if ignoredCount > 0 {
-                Text(String(format: String(localized: "%lld unsupported snapshot item(s) are kept read-only and ignored."),
-                            ignoredCount))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("video.mixsnapshot.ignored")
-            }
-            if snapshotList.isEmpty {
-                Text(String(localized: "No mix snapshots saved in this project."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(snapshotList) { snapshot in
-                            row(snapshot)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(String(localized: "Save the current track mute, solo and gain settings as a named project snapshot. Applying a snapshot is one undo step and never copies clips, effects or audio files."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        TextField(String(localized: "Snapshot name"), text: $newName)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .onSubmit { saveCurrent() }
+                            .accessibilityIdentifier("video.mixsnapshot.name")
+                        Button(String(localized: "Save Current Mix…")) { saveCurrent() }
+                            .controlSize(.small)
+                            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .accessibilityIdentifier("video.mixsnapshot.save")
+                    }
+                    if ignoredCount > 0 {
+                        Text(String(format: String(localized: "%lld unsupported snapshot item(s) are kept read-only and ignored."),
+                                    ignoredCount))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("video.mixsnapshot.ignored")
+                    }
+                    if snapshotList.isEmpty {
+                        Text(String(localized: "No mix snapshots saved in this project."))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(snapshotList) { snapshot in
+                                    row(snapshot)
+                                }
+                            }
                         }
                     }
+                    if let selected {
+                        selectedDetail(selected)
+                    }
+                    if let note {
+                        Text(note)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("video.mixsnapshot.note")
+                    }
+                    if let errorText {
+                        Text(errorText)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("video.mixsnapshot.error")
+                    }
                 }
-            }
-            if let selected {
-                selectedDetail(selected)
-            }
-            if let note {
-                Text(note)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("video.mixsnapshot.note")
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("video.mixsnapshot.error")
-            }
-        }
-        .padding(18)
-        .frame(width: 600, height: 500)
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityIdentifier("video.mixsnapshot.sheet")
         .sheet(isPresented: $showImportPack) {
             VideoMixImportSheet(store: store)

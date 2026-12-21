@@ -33,16 +33,25 @@ struct MulticamSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            if let group {
-                groupView(group)
-            } else {
-                createView
-            }
-        }
-        .frame(width: 760, height: 640)
+        DesireSheetScaffold(
+            icon: "rectangle.stack.badge.person.crop",
+            title: String(localized: "Multicam"),
+            subtitle: String(localized: "Manual sync offsets + angle cuts; thumbnails show the frame near the playhead."),
+            width: 760,
+            height: 640,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                if let group {
+                    groupView(group)
+                } else {
+                    createView
+                }
+            },
+            footer: { EmptyView() }
+        )
         .onAppear {
             if let group {
                 selection = Set(group.angles.compactMap { angle in
@@ -135,24 +144,6 @@ struct MulticamSheet: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "rectangle.stack.badge.person.crop")
-                .foregroundStyle(appAccent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "Multicam"))
-                    .font(.system(size: 13, weight: .semibold))
-                Text(String(localized: "Manual sync offsets + angle cuts; thumbnails show the frame near the playhead."))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        }
-        .padding(12)
-    }
 
     private var createView: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -197,7 +188,6 @@ struct MulticamSheet: View {
             }
             .padding(.bottom, 8)
         }
-        .padding(12)
     }
 
     private func groupView(_ group: MulticamCore.Group) -> some View {
@@ -330,7 +320,6 @@ struct MulticamSheet: View {
             }
             .padding(.bottom, 8)
         }
-        .padding(12)
     }
 
     private func angleCard(_ angle: MulticamCore.Angle, group: MulticamCore.Group) -> some View {

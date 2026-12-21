@@ -31,71 +31,63 @@ struct MCPCatalogSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Prompts & Resources")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(serverName)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "books.vertical",
+            title: "Prompts & Resources",
+            subtitle: serverName,
+            width: 620,
+            height: 540,
+            scrollsContent: false,
+            actions: {
                 if isLoading { ProgressView().controlSize(.small) }
                 Button(String(localized: "Refresh")) {
                     Task { await refreshCatalog() }
                 }
                 .disabled(isLoading)
                 .accessibilityIdentifier("mcp.catalog.refresh")
-            }
-            .padding(14)
-
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let errorMessage, !errorMessage.isEmpty {
-                        Text(errorMessage)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.red)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if catalog.isEmpty && !isLoading && (errorMessage ?? "").isEmpty {
-                        Text("No prompts or resources.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    if !catalog.prompts.isEmpty {
-                        Text("Prompts")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(catalog.prompts, id: \.name) { prompt in
-                            promptCard(prompt)
+            },
+            content: {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let errorMessage, !errorMessage.isEmpty {
+                            Text(errorMessage)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.red)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                    }
-                    if !catalog.resources.isEmpty {
-                        Text("Resources")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(catalog.resources, id: \.uri) { resource in
-                            resourceCard(resource)
+                        if catalog.isEmpty && !isLoading && (errorMessage ?? "").isEmpty {
+                            Text("No prompts or resources.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        if !catalog.prompts.isEmpty {
+                            Text("Prompts")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            ForEach(catalog.prompts, id: \.name) { prompt in
+                                promptCard(prompt)
+                            }
+                        }
+                        if !catalog.resources.isEmpty {
+                            Text("Resources")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            ForEach(catalog.resources, id: \.uri) { resource in
+                                resourceCard(resource)
+                            }
                         }
                     }
                 }
-                .padding(14)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                }
             }
-
-            Divider()
-
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(12)
-        }
-        .frame(width: 620, height: 540)
+        )
         .task {
             guard initialCatalog == nil else { return }
             catalog = store.catalog(serverName: serverName) ?? MCPCatalogCore.Catalog()

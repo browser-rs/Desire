@@ -64,29 +64,74 @@ struct AgentArchiveSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            searchBar
-            if let plan = plan {
-                previewBanner(plan)
-            } else if !messages.isEmpty && selection.isEmpty {
-                banner(String(localized: "Select at least one archived turn to restore."),
-                       icon: "checklist", color: .gray)
+        DesireSheetScaffold(
+            icon: "archivebox",
+            title: String(localized: "Archived Turns"),
+            subtitle: conversationTitle.isEmpty ? nil : conversationTitle,
+            width: 560,
+            height: 520,
+            scrollsContent: false,
+            actions: {
+                HStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        statChip(String(localized: "\(stats.total) total"))
+                        statChip(String(localized: "\(stats.user) user"))
+                        statChip(String(localized: "\(stats.assistant) assistant"))
+                        statChip(String(localized: "\(stats.tool) tool"))
+                    }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Close"))
+                    .accessibilityIdentifier("agent.archive.close")
+                }
+            },
+            content: {
+                VStack(spacing: 0) {
+                    searchBar
+                    if let plan = plan {
+                        previewBanner(plan)
+                    } else if !messages.isEmpty && selection.isEmpty {
+                        banner(String(localized: "Select at least one archived turn to restore."),
+                               icon: "checklist", color: .gray)
+                    }
+                    if let noticeText {
+                        banner(noticeText, icon: "checkmark.circle", color: .green)
+                    }
+                    if let errorText {
+                        banner(errorText, icon: "exclamationmark.triangle", color: .orange)
+                    }
+                    Divider()
+                    self.content
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                         ? String(localized: "\(messages.count) archived entries")
+                         : String(localized: "\(filtered.count) of \(messages.count) archived entries"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button(String(localized: "Copy All")) { copyAll() }
+                        .disabled(messages.isEmpty)
+                        .accessibilityIdentifier("agent.archive.copy")
+                    Button(String(localized: "Clear Archive…")) { confirmClear = true }
+                        .disabled(messages.isEmpty)
+                        .accessibilityIdentifier("agent.archive.clear")
+                    Button(String(localized: "Restore Selected (\(selection.count))")) { confirmRestore = true }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(messages.isEmpty || selection.isEmpty)
+                        .accessibilityIdentifier("agent.archive.restore")
+                }
             }
-            if let noticeText {
-                banner(noticeText, icon: "checkmark.circle", color: .green)
-            }
-            if let errorText {
-                banner(errorText, icon: "exclamationmark.triangle", color: .orange)
-            }
-            Divider()
-            content
-            Divider()
-            footer
-        }
-        .frame(minWidth: 520, minHeight: 420)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("agent.archive.sheet")
         .alert(String(localized: "Restore archived turns?"), isPresented: $confirmRestore) {
             Button(String(localized: "Cancel"), role: .cancel) {}
@@ -110,43 +155,6 @@ struct AgentArchiveSheet: View {
         } message: {
             Text(String(localized: "The archive is backed up to .archive.json.bak and then removed from this conversation."))
         }
-    }
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "archivebox")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Archived Turns"))
-                    .font(.headline)
-                if !conversationTitle.isEmpty {
-                    Text(conversationTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                HStack(spacing: 10) {
-                    statChip(String(localized: "\(stats.total) total"))
-                    statChip(String(localized: "\(stats.user) user"))
-                    statChip(String(localized: "\(stats.assistant) assistant"))
-                    statChip(String(localized: "\(stats.tool) tool"))
-                }
-            }
-            Spacer(minLength: 0)
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .help(String(localized: "Close"))
-            .accessibilityIdentifier("agent.archive.close")
-        }
-        .padding(14)
     }
 
     private func statChip(_ text: String) -> some View {
@@ -182,7 +190,6 @@ struct AgentArchiveSheet: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
-        .padding(.horizontal, 14)
         .padding(.vertical, 8)
     }
 
@@ -206,7 +213,7 @@ struct AgentArchiveSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background((plan.fitsBudget ? Color.green : Color.orange).opacity(0.08))
         .accessibilityIdentifier("agent.archive.preview.summary")
@@ -222,7 +229,7 @@ struct AgentArchiveSheet: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(color.opacity(0.08))
     }
@@ -259,7 +266,7 @@ struct AgentArchiveSheet: View {
                         row(message, offset: offset)
                     }
                 }
-                .padding(14)
+                .padding(2)
             }
         }
     }
@@ -350,27 +357,6 @@ struct AgentArchiveSheet: View {
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                 ? String(localized: "\(messages.count) archived entries")
-                 : String(localized: "\(filtered.count) of \(messages.count) archived entries"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            Button(String(localized: "Copy All")) { copyAll() }
-                .disabled(messages.isEmpty)
-                .accessibilityIdentifier("agent.archive.copy")
-            Button(String(localized: "Clear Archive…")) { confirmClear = true }
-                .disabled(messages.isEmpty)
-                .accessibilityIdentifier("agent.archive.clear")
-            Button(String(localized: "Restore Selected (\(selection.count))")) { confirmRestore = true }
-                .buttonStyle(.borderedProminent)
-                .disabled(messages.isEmpty || selection.isEmpty)
-                .accessibilityIdentifier("agent.archive.restore")
-        }
-        .padding(12)
-    }
 
     private func copyAll() {
         let all = messages.map { "[\($0.role.rawValue)] \(AgentArchiveCore.messageText($0))" }

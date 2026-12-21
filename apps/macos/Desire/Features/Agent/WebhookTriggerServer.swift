@@ -287,14 +287,25 @@ final class WebhookTriggerServer: ObservableObject {
                     if attempt.isValid { break }
                 }
                 guard result.isValid else {
-                    AgentScheduler.shared.noteSkipReason(
-                        taskID: id, reason: result.skipReason ?? "signature-invalid")
+                    let reason = result.skipReason ?? "signature-invalid"
+                    if let task = AgentScheduler.shared.tasks.first(where: { $0.id == id }) {
+                        let outcome = reason.hasPrefix("timestamp")
+                            ? TriggerDecisionLogCore.Outcome.timestampInvalid
+                            : TriggerDecisionLogCore.Outcome.signatureInvalid
+                        recordTaskDecision(task, outcome: outcome, reasonCode: reason)
+                    }
+                    AgentScheduler.shared.noteSkipReason(taskID: id, reason: reason)
                     Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
                     return
                 }
                 if requireTimestamp, case .valid(let usedTimestamp?) = result {
                     guard replayGuard.accept(taskID: id, timestamp: usedTimestamp,
                                              signature: signature, now: now) else {
+                        if let task = AgentScheduler.shared.tasks.first(where: { $0.id == id }) {
+                            recordTaskDecision(task,
+                                               outcome: TriggerDecisionLogCore.Outcome.replayDetected,
+                                               reasonCode: TriggerDecisionLogCore.Outcome.replayDetected)
+                        }
                         AgentScheduler.shared.noteSkipReason(taskID: id, reason: "replay-detected")
                         Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
                         return
@@ -309,20 +320,50 @@ final class WebhookTriggerServer: ObservableObject {
                     let detail = evaluation.failures.prefix(2).joined(separator: "; ")
                     AgentScheduler.shared.noteSkipReason(
                         taskID: id, reason: "conditions-unmet" + (detail.isEmpty ? "" : ": " + detail))
+                    recordTaskDecision(task,
+                                       outcome: TriggerDecisionLogCore.Outcome.conditionsUnmet,
+                                       reasonCode: TriggerDecisionLogCore.Outcome.conditionsUnmet,
+                                       detail: "conditions-unmet")
                     Self.respond(connection, status: 200,
                                  body: #"{"ok":true,"fired":false,"reason":"conditions-unmet"}"#)
                     return
                 }
             }
             let context = WebhookTriggerCore.context(body: body, contentType: contentType)
-            let fired = TaskTriggerCenter.shared.fire(
+            let firedOutcome = TaskTriggerCenter.shared.fireWithDecision(
                 taskID: id, kind: .webhook, force: false, context: context)
-            if fired {
-                Self.respond(connection, status: 200, body: #"{"ok":true,"fired":true}"#)
+            if firedOutcome.fired {
+                var payload: [String: Any] = ["ok": true, "fired": true]
+                if let runID = firedOutcome.runID {
+                    payload["runId"] = runID.uuidString
+                }
+                Self.respond(connection, status: 200, body: Self.jsonBody(payload))
             } else {
                 Self.respond(connection, status: 429, body: #"{"ok":false,"reason":"throttled"}"#)
             }
         }
+    }
+
+    @MainActor
+    private func recordTaskDecision(_ task: AgentScheduler.ScheduledTask,
+                                    outcome: String, reasonCode: String,
+                                    detail: String? = nil, runID: UUID? = nil) {
+        TriggerDecisionLogStore.shared.record(
+            surface: TriggerDecisionLogCore.Surface.task,
+            targetID: task.id, targetName: task.name,
+            source: TriggerDecisionLogCore.Source.webhook,
+            outcome: outcome, reasonCode: reasonCode, detail: detail, runID: runID)
+    }
+
+    @MainActor
+    private func recordWorkflowDecision(_ workflow: Workflow,
+                                        outcome: String, reasonCode: String,
+                                        detail: String? = nil, runID: UUID? = nil) {
+        TriggerDecisionLogStore.shared.record(
+            surface: TriggerDecisionLogCore.Surface.workflow,
+            targetID: workflow.id, targetName: workflow.name,
+            source: TriggerDecisionLogCore.Source.webhook,
+            outcome: outcome, reasonCode: reasonCode, detail: detail, runID: runID)
     }
 
     @MainActor
@@ -361,12 +402,18 @@ final class WebhookTriggerServer: ObservableObject {
             case .unsigned:
                 break
             case .credentialsUnavailable:
+                recordWorkflowDecision(workflow,
+                                       outcome: TriggerDecisionLogCore.Outcome.credentialsUnavailable,
+                                       reasonCode: TriggerDecisionLogCore.Outcome.credentialsUnavailable)
                 noteWorkflowAuthFailure(id, reason: "credentials-unavailable", now: now)
                 Self.log.notice("workflow webhook auth workflow=\(id.uuidString, privacy: .public) reason=credentials-unavailable")
                 Self.respond(connection, status: 503,
                              body: #"{"ok":false,"error":"credentials unavailable"}"#)
                 return
             case .rejected(let reason):
+                recordWorkflowDecision(workflow,
+                                       outcome: TriggerDecisionLogCore.Outcome.signatureInvalid,
+                                       reasonCode: reason)
                 noteWorkflowAuthFailure(id, reason: reason, now: now)
                 Self.log.notice("workflow webhook auth workflow=\(id.uuidString, privacy: .public) reason=\(reason, privacy: .public)")
                 Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
@@ -377,6 +424,9 @@ final class WebhookTriggerServer: ObservableObject {
                     if workflowReplayGuard.contains(taskID: id, timestamp: usedTimestamp,
                                                     signature: auth.signature, now: nowInt,
                                                     window: WorkflowWebhookSigningCore.authReplayWindowSeconds) {
+                        recordWorkflowDecision(workflow,
+                                               outcome: TriggerDecisionLogCore.Outcome.replayDetected,
+                                               reasonCode: TriggerDecisionLogCore.Outcome.replayDetected)
                         noteWorkflowAuthFailure(id, reason: "replay-detected", now: now)
                         Self.log.notice("workflow webhook auth workflow=\(id.uuidString, privacy: .public) reason=replay-detected")
                         Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
@@ -386,11 +436,17 @@ final class WebhookTriggerServer: ObservableObject {
                 acceptedAuth = auth
             }
             guard workflow.webhook?.enabled == true else {
+                recordWorkflowDecision(workflow,
+                                       outcome: TriggerDecisionLogCore.Outcome.disabled,
+                                       reasonCode: TriggerDecisionLogCore.Outcome.disabled)
                 Self.respond(connection, status: 422,
                              body: Self.jsonBody(["ok": false, "error": "workflow webhook is disabled"]))
                 return
             }
             if let reason = WorkflowWebhookCore.preflightFailure(for: workflow) {
+                recordWorkflowDecision(workflow,
+                                       outcome: TriggerDecisionLogCore.Outcome.invalid,
+                                       reasonCode: "preflight")
                 Self.respond(connection, status: 422,
                              body: Self.jsonBody(["ok": false, "error": reason]))
                 return
@@ -398,6 +454,9 @@ final class WebhookTriggerServer: ObservableObject {
             let values: [String: String]
             switch WorkflowWebhookCore.decodePayload(rawBody, workflow: workflow) {
             case .failure(let failure):
+                recordWorkflowDecision(workflow,
+                                       outcome: TriggerDecisionLogCore.Outcome.invalid,
+                                       reasonCode: "decode-failed")
                 Self.respond(connection, status: 400,
                              body: Self.jsonBody(["ok": false, "error": failure.message]))
                 return
@@ -406,6 +465,9 @@ final class WebhookTriggerServer: ObservableObject {
             }
             if (webhookRunCounts[id] ?? 0) >= WorkflowWebhookCore.maxConcurrentPerWorkflow
                 || globalWebhookRuns >= WorkflowWebhookCore.maxGlobalConcurrent {
+                recordWorkflowDecision(workflow,
+                                       outcome: TriggerDecisionLogCore.Outcome.busy,
+                                       reasonCode: TriggerDecisionLogCore.Outcome.busy)
                 Self.respond(connection, status: 429,
                              body: #"{"ok":false,"error":"workflow busy"}"#,
                              headers: ["Retry-After": "1"])
@@ -419,6 +481,9 @@ final class WebhookTriggerServer: ObservableObject {
                                                  signature: auth.signature, now: nowInt,
                                                  window: WorkflowWebhookSigningCore.authReplayWindowSeconds,
                                                  maxEntries: WorkflowWebhookSigningCore.maxAuthReplayEntries) else {
+                    recordWorkflowDecision(workflow,
+                                           outcome: TriggerDecisionLogCore.Outcome.replayDetected,
+                                           reasonCode: TriggerDecisionLogCore.Outcome.replayDetected)
                     noteWorkflowAuthFailure(id, reason: "replay-detected", now: now)
                     Self.respond(connection, status: 401, body: WebhookSignatureCore.status401)
                     return
@@ -426,15 +491,22 @@ final class WebhookTriggerServer: ObservableObject {
             }
             webhookRunCounts[id, default: 0] += 1
             globalWebhookRuns += 1
+            let runID = UUID()
+            recordWorkflowDecision(workflow,
+                                   outcome: TriggerDecisionLogCore.Outcome.accepted,
+                                   reasonCode: TriggerDecisionLogCore.Outcome.accepted,
+                                   runID: runID)
             Self.respond(connection, status: 202,
                          body: Self.jsonBody([
                             "ok": true,
                             "accepted": true,
                             "workflowID": workflow.id.uuidString,
+                            "runId": runID.uuidString,
                          ]))
             Task { @MainActor [weak self] in
                 defer { self?.finishWorkflowWebhookRun(id) }
-                _ = await WorkflowScheduledRunner.run(workflow, trigger: "webhook", inputs: values)
+                _ = await WorkflowScheduledRunner.run(
+                    workflow, trigger: "webhook", inputs: values, runID: runID)
             }
         }
     }

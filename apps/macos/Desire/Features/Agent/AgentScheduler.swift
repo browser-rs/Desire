@@ -257,16 +257,19 @@ final class AgentScheduler: ObservableObject {
     /// 事件触发投递：与定时任务同一条 deliver 链，提示词前注明来源；
     /// context（v0.9.20 ④-1，订阅源新文章）作为**不可信上下文**附在来源行后，
     /// 并在投递目标会话登记污点（后续敏感动作会带来源确认）。
-    func triggerEvent(taskID: UUID, reason: String, context: String? = nil) {
-        guard let task = tasks.first(where: { $0.id == taskID }), task.isEnabled else { return }
+    @discardableResult
+    func triggerEvent(taskID: UUID, reason: String, context: String? = nil) -> UUID? {
+        guard let task = tasks.first(where: { $0.id == taskID }), task.isEnabled else { return nil }
+        let runID = UUID()
         var note = String(localized: "Event trigger: \(reason)")
         if let context, !context.isEmpty {
             note += "\n\n" + context
             deliveryTarget?.registerTriggerTaint(tool: reason)
         }
         note += "\n\n"
-        deliver(task: task, promptOverride: note + task.prompt,
+        deliver(task: task, runID: runID, promptOverride: note + task.prompt,
                 catchUp: false, scheduledFor: Date())
+        return runID
     }
 
     /// 记录触发时间（节流用；不影响定时补跑的 lastFiredAt）。

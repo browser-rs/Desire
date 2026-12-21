@@ -67,9 +67,10 @@ enum WorkflowPlayer {
                     inputs: [String: String] = [:],
                     in webView: WKWebView, trigger: String = "manual",
                     host: WorkflowTabHost? = nil,
-                    traceID: UUID? = nil) async -> RunResult {
+                    traceID: UUID? = nil,
+                    runID explicitRunID: UUID? = nil) async -> RunResult {
         let started = Date()
-        let runID = UUID()
+        let runID = explicitRunID ?? UUID()
         let context = WorkflowPlaybackContext(mainWebView: webView, host: host)
         let steps = WorkflowLogic.stepsForReplay(workflow, values: values)
         var preflightError: String?
@@ -264,8 +265,9 @@ enum WorkflowPlayer {
     /// 敏感步骤阻断的定时/离屏预检失败也要留一条运行记录（v0.9.25 ③-1）。
     static func recordPreflightFailure(_ workflow: Workflow, message: String,
                                        kind: Workflow.Step.Kind, index: Int,
-                                       trigger: String, traceID: UUID? = nil) -> RunResult {
-        let runID = UUID()
+                                       trigger: String, traceID: UUID? = nil,
+                                       runID explicitRunID: UUID? = nil) -> RunResult {
+        let runID = explicitRunID ?? UUID()
         let failure = WorkflowFailureCore.classify(kind: kind.rawValue,
                                                    message: message)
         let step = StepResult(index: index, kind: kind, ok: false,

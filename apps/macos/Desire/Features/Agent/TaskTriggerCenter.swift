@@ -66,6 +66,14 @@ final class TaskTriggerCenter: ObservableObject {
     private func startMonitor(taskID: UUID, path: String) {
         let fd = open(path, O_EVTONLY)
         guard fd >= 0 else {
+            if let task = AgentScheduler.shared.tasks.first(where: { $0.id == taskID }) {
+                TriggerDecisionLogStore.shared.record(
+                    surface: TriggerDecisionLogCore.Surface.task,
+                    targetID: task.id, targetName: task.name,
+                    source: TriggerDecisionLogCore.Source.folder,
+                    outcome: TriggerDecisionLogCore.Outcome.ignored,
+                    reasonCode: "path-unreadable")
+            }
             Self.log.info("folder trigger path unavailable: \(path, privacy: .public)")
             return
         }
@@ -96,23 +104,66 @@ final class TaskTriggerCenter: ObservableObject {
         }
     }
 
+    private func triggerSource(_ kind: EventTriggerCore.TriggerKind) -> String {
+        switch kind {
+        case .folder: return TriggerDecisionLogCore.Source.folder
+        case .deeplink: return TriggerDecisionLogCore.Source.deeplink
+        case .feed: return TriggerDecisionLogCore.Source.feed
+        case .webhook: return TriggerDecisionLogCore.Source.webhook
+        case .manual: return TriggerDecisionLogCore.Source.manual
+        }
+    }
+
     /// 触发一次（节流后）。返回是否真的投递。
     @discardableResult
     func fire(taskID: UUID, kind: EventTriggerCore.TriggerKind,
               force: Bool = false, context: String? = nil) -> Bool {
-        guard let task = AgentScheduler.shared.tasks.first(where: { $0.id == taskID }),
-              task.isEnabled else { return false }
+        fireWithDecision(taskID: taskID, kind: kind, force: force, context: context).fired
+    }
+
+    /// 触发一次并带回本次 runID（v0.9.46 W-18）：决策日志唯一在
+    /// fired/throttled/disabled 处记一次，副手/响应复用同一 runID。
+    @discardableResult
+    func fireWithDecision(taskID: UUID, kind: EventTriggerCore.TriggerKind,
+                          force: Bool = false, context: String? = nil)
+        -> (fired: Bool, runID: UUID?) {
+        guard let task = AgentScheduler.shared.tasks.first(where: { $0.id == taskID }) else {
+            return (false, nil)
+        }
+        let source = triggerSource(kind)
+        guard task.isEnabled else {
+            TriggerDecisionLogStore.shared.record(
+                surface: TriggerDecisionLogCore.Surface.task,
+                targetID: task.id, targetName: task.name, source: source,
+                outcome: TriggerDecisionLogCore.Outcome.disabled,
+                reasonCode: TriggerDecisionLogCore.Outcome.disabled)
+            return (false, nil)
+        }
         let minInterval = EventTriggerCore.minIntervalSeconds(task.trigger?.minIntervalSeconds,
                                                               kind: kind)
         guard force || EventTriggerCore.shouldFire(lastTriggeredAt: task.lastTriggeredAt,
                                                     now: Date(),
                                                     minInterval: minInterval) else {
+            TriggerDecisionLogStore.shared.record(
+                surface: TriggerDecisionLogCore.Surface.task,
+                targetID: task.id, targetName: task.name, source: source,
+                outcome: TriggerDecisionLogCore.Outcome.throttled,
+                reasonCode: TriggerDecisionLogCore.Outcome.throttled)
             Self.log.info("trigger throttled: \(task.name, privacy: .public)")
-            return false
+            return (false, nil)
         }
         AgentScheduler.shared.noteTriggered(taskID: taskID)
-        AgentScheduler.shared.triggerEvent(taskID: taskID, reason: kind.rawValue, context: context)
-        return true
+        let runID = AgentScheduler.shared.triggerEvent(
+            taskID: taskID, reason: kind.rawValue, context: context)
+        if let runID {
+            TriggerDecisionLogStore.shared.record(
+                surface: TriggerDecisionLogCore.Surface.task,
+                targetID: task.id, targetName: task.name, source: source,
+                outcome: TriggerDecisionLogCore.Outcome.fired,
+                reasonCode: TriggerDecisionLogCore.Outcome.fired,
+                runID: runID)
+        }
+        return (true, runID)
     }
 
     /// 订阅源抓取到新文章（v0.9.20 ④-1）：命中 .feed 触发器的启用任务各投递
@@ -139,6 +190,13 @@ final class TaskTriggerCenter: ObservableObject {
                 let reason = filtered.reasons.isEmpty ? "filtered"
                     : filtered.reasons.prefix(3).joined(separator: "; ")
                 AgentScheduler.shared.noteSkipReason(taskID: task.id, reason: reason)
+                TriggerDecisionLogStore.shared.record(
+                    surface: TriggerDecisionLogCore.Surface.task,
+                    targetID: task.id, targetName: task.name,
+                    source: TriggerDecisionLogCore.Source.feed,
+                    outcome: TriggerDecisionLogCore.Outcome.filtered,
+                    reasonCode: TriggerDecisionLogCore.Outcome.filtered,
+                    detail: filtered.dropped > 0 ? "dropped \(filtered.dropped)" : nil)
                 Self.log.info("feed filtered out \(filtered.dropped, privacy: .public) item(s) for \(task.name, privacy: .public)")
                 continue
             }
@@ -152,13 +210,25 @@ final class TaskTriggerCenter: ObservableObject {
     /// `desire://task/<name>`：找启用的同名深链任务并触发。
     @discardableResult
     func handleDeeplink(_ name: String) -> Bool {
-        guard let task = AgentScheduler.shared.tasks.first(where: { task in
-            guard task.isEnabled, let trigger = task.trigger,
-                  trigger.kind == .deeplink else { return false }
-            return trigger.value.caseInsensitiveCompare(name) == .orderedSame
-                || task.name.caseInsensitiveCompare(name) == .orderedSame
-        }) else { return false }
-        return fire(taskID: task.id, kind: .deeplink)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let candidates = AgentScheduler.shared.tasks.filter { task in
+            guard let trigger = task.trigger, trigger.kind == .deeplink else { return false }
+            return trigger.value.caseInsensitiveCompare(trimmed) == .orderedSame
+                || task.name.caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+        if let task = candidates.first(where: { $0.isEnabled }) {
+            return fire(taskID: task.id, kind: .deeplink)
+        }
+        if let task = candidates.first(where: { !$0.isEnabled }) {
+            TriggerDecisionLogStore.shared.record(
+                surface: TriggerDecisionLogCore.Surface.task,
+                targetID: task.id, targetName: task.name,
+                source: TriggerDecisionLogCore.Source.deeplink,
+                outcome: TriggerDecisionLogCore.Outcome.disabled,
+                reasonCode: TriggerDecisionLogCore.Outcome.disabled)
+        }
+        return false
     }
 
     /// 桥 `GET /agent/tasks/triggers`：可查的触发面（不含路径正文）。

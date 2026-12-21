@@ -18,14 +18,15 @@ enum WorkflowScheduledRunner {
     /// Webhook 触发用同一离线执行器；有显式输入时由 Webhook 校验后传入。
     static func run(_ workflow: Workflow, trigger: String = "scheduled",
                     inputs: [String: String] = [:],
-                    traceID: UUID? = nil) async -> WorkflowPlayer.RunResult {
+                    traceID: UUID? = nil,
+                    runID: UUID? = nil) async -> WorkflowPlayer.RunResult {
         if let failure = preflightFailure(for: workflow, trigger: trigger) {
             return WorkflowPlayer.recordPreflightFailure(
                 workflow,
                 message: failure.message,
                 kind: failure.kind,
                 index: failure.index,
-                trigger: trigger, traceID: traceID)
+                trigger: trigger, traceID: traceID, runID: runID)
         }
         let config = WKWebViewConfiguration()
         // v0.9.3 件 3-1：用录制时所在档案/容器，而不是一律 Default。
@@ -34,7 +35,8 @@ enum WorkflowScheduledRunner {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = BrowserState._desktopSafariUA
         return await WorkflowPlayer.run(workflow, values: [:], inputs: inputs,
-                                        in: webView, trigger: trigger, traceID: traceID)
+                                        in: webView, trigger: trigger,
+                                        traceID: traceID, runID: runID)
     }
 
     private static func preflightFailure(for workflow: Workflow,

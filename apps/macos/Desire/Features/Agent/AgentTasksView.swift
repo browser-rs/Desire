@@ -21,6 +21,7 @@ struct AgentTasksView: View {
     var onBack: () -> Void
 
     @State private var isCreating = false
+    @State private var showTriggerLog = false
     /// 导入结果提示（v0.8.20）。
     @State private var importNote: String?
 
@@ -47,6 +48,9 @@ struct AgentTasksView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $isCreating) {
             AgentTaskEditorSheet()
+        }
+        .sheet(isPresented: $showTriggerLog) {
+            TriggerDecisionLogSheet()
         }
     }
 
@@ -437,6 +441,17 @@ struct AgentTasksView: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Capsule().fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+            Button {
+                showTriggerLog = true
+            } label: {
+                Image(systemName: "list.bullet.clipboard")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Trigger Log…"))
+            .accessibilityIdentifier("tasks.triggerLog.open")
             // 任务 JSON 导出/导入（v0.8.20 查缺补漏：桥端点已有、UI 补上）。
             Menu {
                 Button(String(localized: "Export Tasks…")) { exportTasksJSON() }

@@ -10,46 +10,50 @@ struct TabLifecycleSheet: View {
     private var summary: TabLifecycleCore.Counts { report.summary }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "rectangle.stack.badge.person.crop")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "Tab Lifecycle"))
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(summaryLine)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "rectangle.stack.badge.person.crop",
+            title: String(localized: "Tab Lifecycle"),
+            subtitle: summaryLine,
+            width: 620,
+            height: 430,
+            showsFooter: false,
+            actions: {
                 Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("tabs.lifecycle.close")
-            }
-            if report.tabs.isEmpty {
-                Text(String(localized: "No tabs in this window."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(report.tabs, id: \.id) { row in
-                            rowView(row)
-                            Divider()
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if report.tabs.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "rectangle.stack",
+                            title: String(localized: "No tabs in this window."))
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(report.tabs.enumerated()), id: \.offset) { index, row in
+                                rowView(row)
+                                if index < report.tabs.count - 1 {
+                                    Divider().opacity(0.5)
+                                }
+                            }
                         }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
                     }
+                    Text(String(localized: "Waiting tabs keep their saved page state and load only when opened; reading this list never creates a web view."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.03)))
-            }
-            Text(String(localized: "Waiting tabs keep their saved page state and load only when opened; reading this list never creates a web view."))
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .frame(width: 620, height: 430)
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabs.lifecycle.sheet")
     }

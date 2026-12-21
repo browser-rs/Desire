@@ -33,84 +33,73 @@ struct ReaderColorsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "paintpalette")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Custom reader colors"))
-                    .font(.headline)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "paintpalette",
+            title: String(localized: "Custom reader colors"),
+            width: 440,
+            height: 460,
+            actions: {
                 Button {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 24, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.primary.opacity(0.05)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("reader.colors.close")
-            }
-            .padding(14)
-            Divider()
-
-            VStack(alignment: .leading, spacing: 12) {
-                colorRow(String(localized: "Background"), hex: $backgroundHex,
-                         id: "background", fallback: ReaderThemeCore.defaultPalette.background)
-                colorRow(String(localized: "Text"), hex: $textHex,
-                         id: "text", fallback: ReaderThemeCore.defaultPalette.text)
-                colorRow(String(localized: "Accent"), hex: $accentHex,
-                         id: "accent", fallback: ReaderThemeCore.defaultPalette.accent)
-
-                if let warning = ReaderThemeCore.warning(palette: previewPalette) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.orange)
-                        Text(warning)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                        Spacer(minLength: 0)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            colorRow(String(localized: "Background"), hex: $backgroundHex,
+                                     id: "background", fallback: ReaderThemeCore.defaultPalette.background)
+                            colorRow(String(localized: "Text"), hex: $textHex,
+                                     id: "text", fallback: ReaderThemeCore.defaultPalette.text)
+                            colorRow(String(localized: "Accent"), hex: $accentHex,
+                                     id: "accent", fallback: ReaderThemeCore.defaultPalette.accent)
+                        }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.orange.opacity(0.10)))
-                    .accessibilityIdentifier("reader.colors.contrastWarning")
+                    if let warning = ReaderThemeCore.warning(palette: previewPalette) {
+                        DesireSheetNotice(kind: .warning, message: warning)
+                            .accessibilityIdentifier("reader.colors.contrastWarning")
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .accessibilityIdentifier("reader.colors.error")
+                    }
+                    preview
                 }
-                if let errorText {
-                    Text(errorText)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("reader.colors.error")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Reset to defaults")) {
+                        let defaults = ReaderThemeCore.defaultPalette
+                        backgroundHex = defaults.background
+                        textHex = defaults.text
+                        accentHex = defaults.accent
+                        errorText = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("reader.colors.reset")
+                    Spacer(minLength: 0)
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Apply")) { apply() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("reader.colors.apply")
                 }
-
-                preview
             }
-            .padding(14)
-
-            Divider()
-            HStack(spacing: 8) {
-                Button(String(localized: "Reset to defaults")) {
-                    let defaults = ReaderThemeCore.defaultPalette
-                    backgroundHex = defaults.background
-                    textHex = defaults.text
-                    accentHex = defaults.accent
-                    errorText = nil
-                }
-                .accessibilityIdentifier("reader.colors.reset")
-                Spacer(minLength: 0)
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Apply")) { apply() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("reader.colors.apply")
-            }
-            .padding(12)
-        }
-        .frame(minWidth: 420, minHeight: 360)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("reader.colors.sheet")
     }
 

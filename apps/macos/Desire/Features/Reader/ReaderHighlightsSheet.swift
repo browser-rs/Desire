@@ -14,109 +14,106 @@ struct ReaderHighlightsSheet: View {
     @State private var relatedRequest: SemanticRelatedRequest?
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("Highlights")
-                    .font(.headline)
-                Spacer()
-                Button("Export as .md") { exportToFile() }
-                Button("Copy Markdown") {
+        DesireSheetScaffold(
+            icon: "highlighter",
+            title: String(localized: "Highlights"),
+            width: 440,
+            height: 460,
+            actions: {
+                Button(String(localized: "Export as .md")) { exportToFile() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button(String(localized: "Copy Markdown")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(store.markdown(for: url), forType: .string)
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(items.isEmpty)
-                Button("Close", action: onClose)
-            }
-            .padding()
-            Divider()
-            if items.isEmpty {
-                VStack(spacing: 8) {
-                    Spacer()
-                    Image(systemName: "highlighter")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.tertiary)
-                    Text("No highlights on this page")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text("Select text in the reader, then press the highlighter button.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List {
-                    ForEach(items) { item in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .top, spacing: 8) {
-                                Button {
-                                    onJump(item.id)
-                                } label: {
-                                    Text(item.quote)
-                                        .font(.system(size: 12))
-                                        .lineLimit(3)
-                                        .multilineTextAlignment(.leading)
-                                }
-                                .buttonStyle(.plain)
-                                Spacer(minLength: 6)
-                                Menu {
-                                    ForEach(ReaderHighlight.Color.allCases, id: \.self) { color in
-                                        Button(color.title) {
-                                            store.setColor(item.id, color)
+                Button(String(localized: "Close"), action: onClose)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                if items.isEmpty {
+                    DesireSheetEmptyState(
+                        symbol: "highlighter",
+                        title: String(localized: "No highlights on this page"),
+                        message: String(localized: "Select text in the reader, then press the highlighter button."))
+                } else {
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(items) { item in
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Button {
+                                            onJump(item.id)
+                                        } label: {
+                                            Text(item.quote)
+                                                .font(.system(size: 12))
+                                                .lineLimit(3)
+                                                .multilineTextAlignment(.leading)
                                         }
+                                        .buttonStyle(.plain)
+                                        Spacer(minLength: 6)
+                                        Menu {
+                                            ForEach(ReaderHighlight.Color.allCases, id: \.self) { color in
+                                                Button(color.title) {
+                                                    store.setColor(item.id, color)
+                                                }
+                                            }
+                                        } label: {
+                                            Circle()
+                                                .fill(swatch(item.color))
+                                                .frame(width: 13, height: 13)
+                                        }
+                                        .menuStyle(.borderlessButton)
+                                        .fixedSize()
+                                        Button {
+                                            ExcerptStore.shared.add(
+                                                kind: .readerHighlight,
+                                                title: url,
+                                                source: url,
+                                                content: item.quote,
+                                                note: item.note)
+                                        } label: {
+                                            Image(systemName: "text.quote")
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help(String(localized: "Save to Excerpts"))
+                                        Button {
+                                            relatedRequest = SemanticRelatedRequest(
+                                                title: String(item.quote.prefix(60)),
+                                                query: [item.quote, item.note ?? ""].joined(separator: " "),
+                                                excludingID: "highlight:\(item.id.uuidString)")
+                                        } label: {
+                                            Image(systemName: "sparkles")
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help(String(localized: "Find Related"))
+                                        Button {
+                                            store.delete(item.id)
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.system(size: 10))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .foregroundStyle(.secondary)
                                     }
-                                } label: {
-                                    Circle()
-                                        .fill(swatch(item.color))
-                                        .frame(width: 12, height: 12)
+                                    TextField(String(localized: "Note (optional)"),
+                                              text: Binding(get: { item.note ?? "" },
+                                                            set: { store.setNote(item.id, note: $0) }))
+                                        .textFieldStyle(.roundedBorder)
+                                        .font(.system(size: 11))
                                 }
-                                .menuStyle(.borderlessButton)
-                                .fixedSize()
-                                Button {
-                                    ExcerptStore.shared.add(
-                                        kind: .readerHighlight,
-                                        title: url,
-                                        source: url,
-                                        content: item.quote,
-                                        note: item.note)
-                                } label: {
-                                    Image(systemName: "text.quote")
-                                }
-                                .buttonStyle(.plain)
-                                .help("Save to Excerpts")
-                                Button {
-                                    relatedRequest = SemanticRelatedRequest(
-                                        title: String(item.quote.prefix(60)),
-                                        query: [item.quote, item.note ?? ""].joined(separator: " "),
-                                        excludingID: "highlight:\(item.id.uuidString)")
-                                } label: {
-                                    Image(systemName: "sparkles")
-                                }
-                                .buttonStyle(.plain)
-                                .help(String(localized: "Find Related"))
-                                Button {
-                                    store.delete(item.id)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 10))
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
                             }
-                            TextField("Note (optional)",
-                                      text: Binding(get: { item.note ?? "" },
-                                                    set: { store.setNote(item.id, note: $0) }))
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 2)
                     }
                 }
-                .listStyle(.inset)
-            }
-        }
-        .frame(width: 440, height: 460)
+            },
+            footer: { EmptyView() }
+        )
         .sheet(item: $relatedRequest) { SemanticRelatedSheet(request: $0) }
     }
 

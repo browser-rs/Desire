@@ -29,74 +29,86 @@ struct BackupImportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Import backup")
-                .font(.headline)
-            Text(detailLine)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            if !preview.supported {
-                Text("This backup was written by a newer app version and cannot be imported.")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
-            Picker("Mode", selection: $mode) {
-                Text("Merge").tag(BackupService.Mode.merge)
-                Text("Replace").tag(BackupService.Mode.replace)
-            }
-            .pickerStyle(.segmented)
-
-            Text(mode == .merge
-                 ? "Merge adds missing items and leaves current data in place (settings are untouched)."
-                 : "Replace overwrites the selected domains with the backup.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            if preview.encrypted {
-                SecureField("Passphrase", text: $passphrase)
-                    .textFieldStyle(.roundedBorder)
-                Text("Encrypted backup — all domains will be restored with the chosen mode.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(BackupArchive.Domain.allCases, id: \.self) { domain in
-                            if let count = preview.counts[domain.rawValue] {
-                                Toggle(isOn: Binding(
-                                    get: { selected.contains(domain) },
-                                    set: { on in
-                                        if on { selected.insert(domain) } else { selected.remove(domain) }
-                                    })) {
-                                    HStack {
-                                        Text(domain.title)
-                                        Spacer()
-                                        Text("\(count)")
-                                            .monospacedDigit()
-                                            .foregroundStyle(.secondary)
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down.on.square",
+            title: String(localized: "Import backup"),
+            subtitle: detailLine,
+            width: 460,
+            height: 520,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !preview.supported {
+                        DesireSheetNotice(
+                            kind: .warning,
+                            message: String(localized: "This backup was written by a newer app version and cannot be imported."))
+                    }
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Picker(String(localized: "Mode"), selection: $mode) {
+                                Text(String(localized: "Merge")).tag(BackupService.Mode.merge)
+                                Text(String(localized: "Replace")).tag(BackupService.Mode.replace)
+                            }
+                            .pickerStyle(.segmented)
+                            Text(mode == .merge
+                                 ? String(localized: "Merge adds missing items and leaves current data in place (settings are untouched).")
+                                 : String(localized: "Replace overwrites the selected domains with the backup."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if preview.encrypted {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                SecureField(String(localized: "Passphrase"), text: $passphrase)
+                                    .textFieldStyle(.roundedBorder)
+                                Text(String(localized: "Encrypted backup — all domains will be restored with the chosen mode."))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(BackupArchive.Domain.allCases, id: \.self) { domain in
+                                if let count = preview.counts[domain.rawValue] {
+                                    Toggle(isOn: Binding(
+                                        get: { selected.contains(domain) },
+                                        set: { on in
+                                            if on { selected.insert(domain) } else { selected.remove(domain) }
+                                        })) {
+                                        HStack {
+                                            Text(domain.title)
+                                            Spacer()
+                                            Text("\(count)")
+                                                .monospacedDigit()
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.primary.opacity(0.03)))
                                 }
                             }
                         }
                     }
-                    .padding(.trailing, 4)
                 }
-                .frame(maxHeight: 220)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(mode == .replace ? String(localized: "Replace…") : String(localized: "Merge")) { apply() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(!preview.supported
+                                  || (preview.encrypted ? passphrase.isEmpty : selected.isEmpty))
+                }
             }
-
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button(mode == .replace ? "Replace…" : "Merge") { apply() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!preview.supported
-                              || (preview.encrypted ? passphrase.isEmpty : selected.isEmpty))
-            }
-        }
-        .padding(20)
-        .frame(width: 440)
+        )
     }
 
     private func apply() {

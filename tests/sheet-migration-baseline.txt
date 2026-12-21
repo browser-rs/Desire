@@ -60,7 +60,6 @@ Features/ImagePro/ImageTemplateLibrarySheet.swift
 Features/Jobs/RunTraceSheet.swift
 Features/MCP/MCPCatalogSheet.swift
 Features/MCP/MCPToolInventorySheet.swift
-Features/Notifications/NotificationActionSettingsSheet.swift
 Features/Notifications/NotificationHistorySheet.swift
 Features/PageWatch/PageWatchCenterSheet.swift
 Features/PrivacyMode/PrivacyScopeSheet.swift
@@ -77,16 +76,11 @@ Features/Promotion/PromotionReplySheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionRunbookStepEditorSheet.swift
 Features/Promotion/PromotionView.swift
-Features/Reader/ReaderColorsSheet.swift
-Features/Reader/ReaderHighlightsSheet.swift
 Features/Reader/ReaderView.swift
 Features/Settings/ArchiveRulesEditorSheet.swift
-Features/Settings/BackupImportSheet.swift
 Features/Settings/GeneralSettingsSection.swift
 Features/Sync/SyncOnboardingSheet.swift
-Features/Sync/SyncQRLoginSheet.swift
 Features/Sync/SyncSettingsSection.swift
-Features/Tabs/TabLifecycleSheet.swift
 Features/Tabs/TabResourceCenterSheet.swift
 Features/VideoPro/FrameSequenceSheet.swift
 Features/VideoPro/MultiTrackEditorView.swift

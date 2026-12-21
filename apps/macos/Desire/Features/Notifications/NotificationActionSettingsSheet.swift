@@ -17,63 +17,71 @@ struct NotificationActionSettingsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: "hand.tap")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Notification Action Buttons"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "hand.tap",
+            title: String(localized: "Notification Action Buttons"),
+            width: 560,
+            height: 480,
+            actions: {
                 Button(String(localized: "Reset Defaults")) { resetDefaults() }
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityIdentifier("notifaction.reset")
-                Button(String(localized: "Done")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-
-            Text(String(localized: "Choose which shortcut buttons appear on each notification. Hiding only affects new notifications; clicking the notification body still opens its default view."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(spacing: 0) {
-                ForEach(Array(NotificationActionCore.Category.allCases.enumerated()), id: \.offset) { index, category in
-                    HStack(alignment: .center, spacing: 12) {
-                        Text(categoryTitle(category))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .frame(width: 150, alignment: .leading)
-                        HStack(spacing: 14) {
-                            ForEach(NotificationActionCore.actions(for: category), id: \.id) { descriptor in
-                                if let action = NotificationActionCore.Action(rawValue: descriptor.id) {
-                                    Toggle(isOn: binding(category: category, action: action)) {
-                                        Text(actionTitle(descriptor.titleKey))
-                                            .font(.system(size: 11.5))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(String(localized: "Choose which shortcut buttons appear on each notification. Hiding only affects new notifications; clicking the notification body still opens its default view."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 0) {
+                        ForEach(Array(NotificationActionCore.Category.allCases.enumerated()), id: \.offset) { index, category in
+                            HStack(alignment: .center, spacing: 12) {
+                                Text(categoryTitle(category))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .frame(width: 150, alignment: .leading)
+                                HStack(spacing: 14) {
+                                    ForEach(NotificationActionCore.actions(for: category), id: \.id) { descriptor in
+                                        if let action = NotificationActionCore.Action(rawValue: descriptor.id) {
+                                            Toggle(isOn: binding(category: category, action: action)) {
+                                                Text(actionTitle(descriptor.titleKey))
+                                                    .font(.system(size: 11.5))
+                                            }
+                                            .toggleStyle(.checkbox)
+                                            .controlSize(.small)
+                                            .accessibilityIdentifier("notifaction.\(category.rawValue).\(descriptor.id)")
+                                        }
                                     }
-                                    .toggleStyle(.checkbox)
-                                    .controlSize(.small)
-                                    .accessibilityIdentifier("notifaction.\(category.rawValue).\(descriptor.id)")
                                 }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            if index < NotificationActionCore.Category.allCases.count - 1 {
+                                Divider().opacity(0.5)
                             }
                         }
-                        Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    if index < NotificationActionCore.Category.allCases.count - 1 {
-                        Divider()
-                    }
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+                    Text(String(localized: "Hiding all actions still lets you click the notification body to open its default view."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 8)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
-
-            Text(String(localized: "Hiding all actions still lets you click the notification body to open its default view."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(18)
-        .frame(width: 560)
+        )
         .accessibilityIdentifier("notifaction.sheet")
     }
 

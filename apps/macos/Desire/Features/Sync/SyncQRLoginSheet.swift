@@ -16,39 +16,53 @@ struct SyncQRLoginSheet: View {
     @State private var ticket = ""
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("用 iPhone 扫码登录")
-                .font(.headline)
-            Group {
-                if let qrImage {
-                    Image(nsImage: qrImage)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 180, height: 180)
-                        .cornerRadius(6)
-                } else {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.primary.opacity(0.05))
-                        .frame(width: 180, height: 180)
-                        .overlay { ProgressView() }
+        DesireSheetScaffold(
+            icon: "qrcode",
+            title: String(localized: "用 iPhone 扫码登录"),
+            width: 360,
+            height: 440,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(spacing: 16) {
+                    Group {
+                        if let qrImage {
+                            Image(nsImage: qrImage)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 180, height: 180)
+                                .cornerRadius(6)
+                        } else {
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.primary.opacity(0.05))
+                                .frame(width: 180, height: 180)
+                                .overlay { ProgressView() }
+                        }
+                    }
+                    Text(statusText)
+                        .font(.footnote)
+                        .foregroundStyle(expired ? Color.orange : .secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("取消") { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                    if expired {
+                        Button("重新生成") { start() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .keyboardShortcut(.defaultAction)
+                    }
                 }
             }
-            Text(statusText)
-                .font(.footnote)
-                .foregroundStyle(expired ? Color.orange : .secondary)
-                .multilineTextAlignment(.center)
-            HStack {
-                Button("取消") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                if expired {
-                    Button("重新生成") { start() }
-                        .keyboardShortcut(.defaultAction)
-                }
-            }
-        }
-        .padding(28)
-        .frame(width: 320)
+        )
         .onAppear { start() }
         .onDisappear { pollTask?.cancel() }
     }

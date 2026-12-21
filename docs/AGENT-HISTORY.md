@@ -1935,3 +1935,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 迁移 11 个 Sheet 到 `DesireSheetScaffold`：`APIDebugSaveSheet`、`APIDebugCurlSheet`、`ScheduledDownloadSheet`、`DownloadPreviewSheet`（保留 QuickLook 全幅预览 + Show in Finder/关闭）、`ModeGuideSheet`、`LayerStackSheet`、`MCPGuardsSheet`、`JobChainResumeSheet`、`DiagnosticsUploadSheet`、`ConversationTrashSheet`、`WhatsNewSheet`。
 - `DesireSheetScaffold` 新增可选 `titleIdentifier`（默认 nil），`JobChainResumeSheet` 用其保留 `jobs.chain.sheet.title` AX 标识。
 - 基线：移除 11 个文件（174 个 `*Sheet` / 74 Scaffold / 100 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `conversation-trash`、`job-chain`（含 E82）、`api-debug` 23/23、`api-debug-reliability` 20/20 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第八批（Reader / Tabs / Notifications / Sync / Backup，2026-12-22，未发版）
+
+- 迁移 6 个 Sheet 到 `DesireSheetScaffold`：`ReaderColorsSheet`（配色行卡片 + 对比度/错误提示 + 预览）、`ReaderHighlightsSheet`（高亮卡片、颜色菜单/复制/相关/删除/备注保留）、`TabLifecycleSheet`（生命周期行卡片 + `tabs.lifecycle.*` 标识保留）、`NotificationActionSettingsSheet`（动作矩阵卡片 + `notifaction.*` 标识保留）、`SyncQRLoginSheet`（二维码/状态居中 + 底栏取消/重新生成）、`BackupImportSheet`（模式/域勾选/口令卡片 + 底栏合并/替换）。
+- 基线：移除 6 个文件（174 个 `*Sheet` / 80 Scaffold / 94 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `reader-colors`、`notification-actions`、`tab-lifecycle` 19/19 全过（`--no-activate` 后台封闭实例）。

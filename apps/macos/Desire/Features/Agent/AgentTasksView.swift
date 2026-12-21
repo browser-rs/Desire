@@ -33,7 +33,7 @@ struct AgentTasksView: View {
                 emptyState
             } else {
                 ScrollView {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 10) {
                         weekCalendarSection
                         nextRunsSection
                         runTimeline
@@ -41,7 +41,8 @@ struct AgentTasksView: View {
                             AgentTaskCard(task: task, preference: preference)
                         }
                     }
-                    .padding(12)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
                 }
             }
             crewReportTemplateSection
@@ -107,9 +108,11 @@ struct AgentTasksView: View {
                 }
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.48)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private func weekDayCard(_ day: SurveillanceWeek.Day) -> some View {
@@ -266,9 +269,11 @@ struct AgentTasksView: View {
                         }
                     }
                 }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.48)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
             }
         }
     }
@@ -336,8 +341,11 @@ struct AgentTasksView: View {
                 .foregroundStyle(.tertiary)
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.48)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     /// crew 报告模板编辑（v0.8.18 基础件 6）：占位符
@@ -377,37 +385,51 @@ struct AgentTasksView: View {
     }
 
     private var crewTemplateEditor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Crew Report Template")
-                .font(.system(size: 13, weight: .semibold))
-            Text(String(localized: "Placeholders: {{objective}} {{done}} {{failed}} {{duration}} {{usage}} and {{tasks}} (per-task sections). Empty = built-in structure."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            TextEditor(text: $reportTemplateDraft)
-                .font(.system(size: 11, design: .monospaced))
-                .frame(width: 420, height: 180)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
-            HStack {
-                Button(String(localized: "Reset to Built-in")) {
-                    AppPrefs.defaults.removeObject(forKey: "crew.reportTemplate")
-                    reportTemplateDraft = ""
-                }
-                Spacer()
-                Button(String(localized: "Cancel")) { showReportTemplateEditor = false }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Save")) {
-                    let trimmed = reportTemplateDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if trimmed.isEmpty {
+        DesireSheetScaffold(
+            icon: "doc.plaintext",
+            title: String(localized: "Crew Report Template"),
+            subtitle: String(localized: "Placeholders: {{objective}} {{done}} {{failed}} {{duration}} {{usage}} and {{tasks}} (per-task sections). Empty = built-in structure."),
+            width: 520,
+            height: 360,
+            actions: {},
+            content: {
+                TextEditor(text: $reportTemplateDraft)
+                    .font(.system(size: 11, design: .monospaced))
+                    .padding(6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(nsColor: .textBackgroundColor))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                    )
+                    .frame(minHeight: 170)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Reset to Built-in")) {
                         AppPrefs.defaults.removeObject(forKey: "crew.reportTemplate")
-                    } else {
-                        AppPrefs.defaults.set(trimmed, forKey: "crew.reportTemplate")
+                        reportTemplateDraft = ""
                     }
-                    showReportTemplateEditor = false
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    Spacer()
+                    Button(String(localized: "Cancel")) { showReportTemplateEditor = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Save")) {
+                        let trimmed = reportTemplateDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if trimmed.isEmpty {
+                            AppPrefs.defaults.removeObject(forKey: "crew.reportTemplate")
+                        } else {
+                            AppPrefs.defaults.set(trimmed, forKey: "crew.reportTemplate")
+                        }
+                        showReportTemplateEditor = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                 }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(16)
+            })
     }
 
     /// 导出/导入任务配置（v0.8.20 替人干活 18）。
@@ -431,78 +453,77 @@ struct AgentTasksView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 10) {
             HoverIcon(systemName: "chevron.left", action: onBack, help: "Back")
-            Image(systemName: "clock.badge.checkmark")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-            Text("Tasks")
-                .font(.system(size: 13, weight: .semibold))
-            Spacer()
-            Text("\(store.tasks.count)")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
-            Button {
-                showTriggerLog = true
-            } label: {
-                Image(systemName: "list.bullet.clipboard")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 22)
+                .accessibilityIdentifier("tasks.back")
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(appAccent.opacity(0.13))
+                Image(systemName: "clock.badge.checkmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(appAccent)
             }
-            .buttonStyle(.plain)
-            .help(String(localized: "Trigger Log…"))
-            .accessibilityIdentifier("tasks.triggerLog.open")
-            // 任务 JSON 导出/导入（v0.8.20 查缺补漏：桥端点已有、UI 补上）。
-            Menu {
-                Button(String(localized: "Export Tasks…")) { exportTasksJSON() }
-                Button(String(localized: "Import Tasks…")) { importTasksJSON() }
-                Divider()
-                Button(String(localized: "Automation Pack…")) { showAutomationPack = true }
-            } label: {
-                Image(systemName: "square.and.arrow.up.on.square")
-                    .font(.system(size: 12))
+            .frame(width: 36, height: 36)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 7) {
+                    Text(String(localized: "Tasks"))
+                        .font(.system(size: 16, weight: .semibold))
+                    Text("\(store.tasks.count)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+                Text(store.tasks.isEmpty
+                     ? String(localized: "Scheduled prompts and event triggers")
+                     : String(format: String(localized: "%lld enabled · %lld total"),
+                              Int64(store.tasks.filter(\.isEnabled).count),
+                              Int64(store.tasks.count)))
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 22)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(String(localized: "Share task configs as JSON"))
-            HoverIcon(systemName: "plus.bubble", action: { isCreating = true }, help: "New Task")
+            Spacer(minLength: 12)
+            HStack(spacing: 4) {
+                HoverIcon(systemName: "list.bullet.clipboard",
+                          action: { showTriggerLog = true },
+                          help: String(localized: "Trigger Log…"))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("tasks.triggerLog.open")
+                HoverMenu(systemName: "square.and.arrow.up.on.square",
+                          help: String(localized: "Share task configs as JSON")) {
+                    Button(String(localized: "Export Tasks…")) { exportTasksJSON() }
+                    Button(String(localized: "Import Tasks…")) { importTasksJSON() }
+                    Divider()
+                    Button(String(localized: "Automation Pack…")) { showAutomationPack = true }
+                }
+                Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
+                Button {
+                    isCreating = true
+                } label: {
+                    Label(String(localized: "New Task"), systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .accessibilityIdentifier("tasks.new")
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
         .overlay(alignment: .bottom) {
-            Divider().opacity(0.6)
+            Divider().opacity(0.5)
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            ZStack {
-                Circle()
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
-                    .frame(width: 48, height: 48)
-                Image(systemName: "clock.badge.checkmark")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.tertiary)
-            }
-            Text("No scheduled tasks yet.")
-                .font(.system(size: 13, weight: .semibold))
-            Text("Prompts that re-run automatically while the app is open. Ask the agent to create one, e.g. 「每天 9 点总结我的待办」.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(2)
-                .padding(.horizontal, 24)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
+        DesireSheetEmptyState(
+            symbol: "clock.badge.checkmark",
+            title: String(localized: "No scheduled tasks yet."),
+            message: String(localized: "Prompts that re-run automatically while the app is open. Ask the agent to create one, e.g. 「每天 9 点总结我的待办」."),
+            actionTitle: String(localized: "New Task"),
+            action: { isCreating = true })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -555,30 +576,16 @@ struct AgentTaskEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "clock.badge.checkmark")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text("New Task")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 10) {
+        DesireSheetScaffold(
+            icon: "clock.badge.checkmark",
+            title: String(localized: "New Task"),
+            subtitle: String(localized: "Run a prompt or event trigger on a schedule"),
+            width: 540,
+            height: 700,
+            actions: {},
+            content: {
+                DesireSectionCard {
+                    VStack(alignment: .leading, spacing: 12) {
                 Text("Name")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -592,8 +599,11 @@ struct AgentTaskEditorSheet: View {
                 TextEditor(text: $prompt)
                     .font(.system(size: 12))
                     .frame(height: 84)
+                    .padding(4)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color(nsColor: .textBackgroundColor)))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
                     )
 
@@ -631,8 +641,8 @@ struct AgentTaskEditorSheet: View {
                             Button(String(localized: "Generate")) {
                                 triggerSigningSecret = WebhookSignatureCore.newSecret()
                             }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                             .accessibilityIdentifier("task.trigger.generateSecret")
                             Button {
                                 guard !triggerSigningSecret.isEmpty else { return }
@@ -764,26 +774,24 @@ struct AgentTaskEditorSheet: View {
 
 Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
                 .font(.system(size: 11))
-                if let failureText {
-                    Text(failureText)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.red)
+                    if let failureText {
+                        DesireSheetNotice(kind: .error, message: failureText)
+                    }
+                    }
                 }
-
-                HStack {
+            },
+            footer: {
+                HStack(spacing: 8) {
                     Spacer()
                     Button(String(localized: "Cancel")) { dismiss() }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
+                        .keyboardShortcut(.cancelAction)
                     Button(String(localized: "Save")) { save() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(!canSave)
+                        .accessibilityIdentifier("task.editor.save")
                 }
-                .font(.system(size: 12))
-            }
-            .padding(14)
-        }
-        .frame(width: 400)
+            })
     }
 
     private var canSave: Bool {
@@ -838,7 +846,8 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
                     failureText = nil
                 }
                 .font(.system(size: 11))
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .accessibilityIdentifier("task.condition.add")
             }
         }
@@ -1010,6 +1019,7 @@ private struct AgentTaskCard: View {
     var preference: AgentPreferenceStore? = nil
     @State private var showRuns = false
     @State private var showConfigHistory = false
+    @State private var isHovered = false
 
     /// 最近一次失败（v0.8.82 批 4）：类别 + 指引，替代只有一行 lastResult。
     private var lastFailure: (category: TaskFailureClassify.Category, message: String)? {
@@ -1042,32 +1052,18 @@ private struct AgentTaskCard: View {
                         .help(String(localized: "Runs deferred to quiet-hours end"))
                 }
                 Spacer(minLength: 8)
-                Button {
-                    showRuns = true
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Run history"))
-                .help(String(localized: "Run history"))
-                Menu {
+                HoverIcon(systemName: "clock.arrow.circlepath",
+                          action: { showRuns = true },
+                          help: String(localized: "Run history"))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("task.runs.open")
+                HoverMenu(systemName: "ellipsis.circle",
+                          help: String(localized: "Task options")) {
                     Button(String(localized: "Config History…")) {
                         showConfigHistory = true
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
                 .accessibilityIdentifier("task.config.history.open")
-                .help(String(localized: "Task options"))
                 if let upstream = store.chainPredecessor(of: task.name) {
                     Button {
                         _ = store.continueChain(from: task.name)
@@ -1078,9 +1074,10 @@ private struct AgentTaskCard: View {
                             Text("Continue")
                                 .font(.system(size: 10.5, weight: .medium))
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4.5)
+                        .background(Capsule().fill(Color.primary.opacity(0.055)))
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
                         .foregroundStyle(.primary)
                     }
                     .buttonStyle(.plain)
@@ -1097,25 +1094,20 @@ private struct AgentTaskCard: View {
                         Text("Run now")
                             .font(.system(size: 10.5, weight: .medium))
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4.5)
                     .background(Capsule().fill(appAccent.opacity(0.12)))
+                    .overlay(Capsule().strokeBorder(appAccent.opacity(0.18), lineWidth: 0.5))
                     .foregroundStyle(appAccent)
                 }
                 .buttonStyle(.plain)
                 .disabled(!task.isEnabled)
                 .opacity(task.isEnabled ? 1 : 0.4)
                 .help("Run now")
-                Button {
-                    store.remove(task.id)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.red.opacity(0.8))
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .help("Delete task")
+                HoverIcon(systemName: "trash",
+                          action: { store.remove(task.id) },
+                          help: String(localized: "Delete task"))
+                    .foregroundStyle(.red.opacity(0.85))
             }
 
             Text(task.prompt)
@@ -1337,11 +1329,18 @@ private struct AgentTaskCard: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(10)
+        .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isHovered
+                      ? Color.primary.opacity(0.055)
+                      : Color(nsColor: .controlBackgroundColor).opacity(0.45))
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(isHovered ? 0.11 : 0.06), lineWidth: 0.5)
+        )
+        .onHover { hovering in isHovered = hovering }
         .sheet(isPresented: $showConfigHistory) {
             TaskConfigHistorySheet(taskID: task.id)
         }
@@ -1508,48 +1507,51 @@ private struct AgentTaskRunsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(String(localized: "Run history · \(task.name)"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Run history · \(task.name)"),
+            subtitle: task.recurrenceText,
+            width: 620,
+            height: 600,
+            actions: {
                 Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            if let note {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            if runs.isEmpty {
-                Text(String(localized: "No runs yet."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(runs) { run in
-                            runRow(run)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let note {
+                        DesireSheetNotice(kind: .info, message: note)
+                    }
+                    if runs.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "clock",
+                            title: String(localized: "No runs yet."))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 18)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(runs) { run in
+                                runRow(run)
+                            }
                         }
                     }
                 }
-            }
-            HStack(spacing: 8) {
-                Button(String(localized: "Export History…")) { showExportSheet = true }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("task.runs.export")
-                Button(String(localized: "Clean Up…")) { showCleanupSheet = true }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("task.runs.cleanup")
-                Spacer()
-            }
-        }
-        .padding(16)
-        .frame(width: 560, height: 500)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Export History…")) { showExportSheet = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("task.runs.export")
+                    Button(String(localized: "Clean Up…")) { showCleanupSheet = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("task.runs.cleanup")
+                    Spacer()
+                }
+            })
         .alert(String(localized: "Replay Run"), isPresented: Binding(
             get: { replayTarget != nil },
             set: { if !$0 { replayTarget = nil } }
@@ -1694,9 +1696,15 @@ private struct AgentTaskRunsSheet: View {
                 .accessibilityIdentifier("task.run.replay.\(run.id.uuidString)")
             }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 7)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
     }
 
     private func icon(_ run: AgentScheduler.RunRecord) -> String {

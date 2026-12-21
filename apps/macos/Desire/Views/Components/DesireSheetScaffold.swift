@@ -15,6 +15,8 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
     var closeTitle: String? = nil
     var closeIsDefault: Bool = false
     var showsFooter: Bool = true
+    /// true = 内容放进统一 ScrollView；false = 由调用方自行管理滚动/列表（书签/历史等面板）。
+    var scrollsContent: Bool = true
     let content: Content
     let actions: Actions
     let footer: Footer
@@ -32,6 +34,7 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
          closeTitle: String? = nil,
          closeIsDefault: Bool = false,
          showsFooter: Bool = true,
+         scrollsContent: Bool = true,
          @ViewBuilder actions: () -> Actions,
          @ViewBuilder content: () -> Content,
          @ViewBuilder footer: () -> Footer) {
@@ -45,6 +48,7 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
         self.closeTitle = closeTitle
         self.closeIsDefault = closeIsDefault
         self.showsFooter = showsFooter
+        self.scrollsContent = scrollsContent
         self.actions = actions()
         self.content = content()
         self.footer = footer()
@@ -58,11 +62,18 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
             VStack(spacing: 0) {
                 header
                 Divider().opacity(0.5)
-                ScrollView {
+                if scrollsContent {
+                    ScrollView {
+                        content
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
                     content
                         .padding(.horizontal, 20)
                         .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 if showsFooter {
                     Divider().opacity(0.5)

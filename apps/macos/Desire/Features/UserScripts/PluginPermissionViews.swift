@@ -231,36 +231,58 @@ struct PluginInstallSheet: View {
     @State private var trusted = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    PluginPermissionList(
-                        summary: inspection.summary,
-                        hostPermissions: inspection.hostPermissions,
-                        optionalPermissions: inspection.summary.optionalCapabilities,
-                        riskLevel: inspection.summary.riskLevel,
-                        assessment: inspection.capability)
-                    if inspection.permissionsExpanded && inspection.isUpdate {
-                        Label("This version requests new permissions compared with the installed one.",
-                              systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+        DesireSheetScaffold(
+            icon: "shippingbox",
+            title: inspection.isUpdate
+                ? String(localized: "Update Extension")
+                : String(localized: "Install Extension"),
+            subtitle: "\(inspection.name) · v\(inspection.version)",
+            width: 620,
+            height: 600,
+            actions: {
+                if !inspection.author.isEmpty {
+                    Text("by \(inspection.author)")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    DesireSectionCard {
+                        PluginPermissionList(
+                            summary: inspection.summary,
+                            hostPermissions: inspection.hostPermissions,
+                            optionalPermissions: inspection.summary.optionalCapabilities,
+                            riskLevel: inspection.summary.riskLevel,
+                            assessment: inspection.capability)
                     }
-                    Divider()
-                    packageDetails
+                    if inspection.permissionsExpanded && inspection.isUpdate {
+                        DesireSheetNotice(
+                            kind: .warning,
+                            message: String(localized: "This version requests new permissions compared with the installed one."))
+                    }
+                    DesireSectionCard {
+                        packageDetails
+                    }
                     Toggle("I trust this package and understand it can read and change data on the sites it matches.",
                            isOn: $trusted)
                         .toggleStyle(.checkbox)
-                        .font(.caption)
+                        .font(.system(size: 11.5))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(16)
-            }
-            Divider()
-            footer
-        }
-        .frame(width: 560, height: 520)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("Cancel", action: onCancel)
+                        .keyboardShortcut(.cancelAction)
+                    Button(inspection.isUpdate ? "Update" : "Install", action: onInstall)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!trusted)
+                        .keyboardShortcut(.defaultAction)
+                }
+            })
+        .accessibilityIdentifier("plugin.install.sheet")
     }
 
     private var header: some View {
@@ -376,54 +398,45 @@ struct PluginPermissionSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: current.toolbarIcon)
-                    .font(.title2)
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(current.name).font(.headline)
-                    Text("v\(current.version)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(16)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    PluginPermissionList(
-                        summary: summary,
-                        hostPermissions: permissions.hosts,
-                        optionalPermissions: summary.optionalCapabilities,
-                        riskLevel: summary.riskLevel,
-                        assessment: capability,
-                        optionalState: optionalState,
-                        optionalPluginID: current.id.uuidString,
-                        onGrantOptional: grant,
-                        onRevokeOptional: revoke)
+        DesireSheetScaffold(
+            icon: current.toolbarIcon,
+            title: current.name,
+            subtitle: "v\(current.version)",
+            width: 580,
+            height: 600,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    DesireSectionCard {
+                        PluginPermissionList(
+                            summary: summary,
+                            hostPermissions: permissions.hosts,
+                            optionalPermissions: summary.optionalCapabilities,
+                            riskLevel: summary.riskLevel,
+                            assessment: capability,
+                            optionalState: optionalState,
+                            optionalPluginID: current.id.uuidString,
+                            onGrantOptional: grant,
+                            onRevokeOptional: revoke)
+                    }
                     if let permissionMessage {
-                        Text(permissionMessage)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        DesireSheetNotice(kind: .warning, message: permissionMessage)
                             .accessibilityIdentifier("plugin.optional.message")
                     }
-                    Divider()
-                    sourceDetails
+                    DesireSectionCard {
+                        sourceDetails
+                    }
                 }
-                .padding(16)
-            }
-            Divider()
-            HStack {
-                Spacer()
-                Button("Done", action: onClose)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(16)
-        }
-        .frame(width: 500, height: 480)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button("Done", action: onClose)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+            })
+        .accessibilityIdentifier("plugin.permission.sheet")
     }
 
     private var sourceDetails: some View {

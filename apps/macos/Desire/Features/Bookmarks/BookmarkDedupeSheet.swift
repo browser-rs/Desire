@@ -12,61 +12,58 @@ struct BookmarkDedupeSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "doc.on.doc")
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Find Duplicate Bookmarks")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(plan.hasDuplicates
-                         ? String(localized: "\(plan.duplicateCount) duplicate(s) in \(plan.groups.count) group(s) — the first in each group is kept, tags are merged.")
-                         : String(localized: "No duplicate bookmarks — nothing to merge."))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Close") { dismiss() }
-                    .buttonStyle(.borderless)
-            }
-            Toggle(String(localized: "Merge duplicates across folders"), isOn: $crossFolder)
-                .toggleStyle(.checkbox)
-                .font(.system(size: 11))
-            Divider()
-            if plan.hasDuplicates {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(plan.groups) { group in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(group.folderPath)
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                                row(group.keep, kept: true)
-                                ForEach(group.duplicates) { duplicate in
-                                    row(duplicate, kept: false)
+        DesireSheetScaffold(
+            icon: "doc.on.doc",
+            title: String(localized: "Find Duplicate Bookmarks"),
+            subtitle: plan.hasDuplicates
+                ? String(localized: "\(plan.duplicateCount) duplicate(s) in \(plan.groups.count) group(s) — the first in each group is kept, tags are merged.")
+                : String(localized: "No duplicate bookmarks — nothing to merge."),
+            width: 660,
+            height: 600,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(String(localized: "Merge duplicates across folders"), isOn: $crossFolder)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 11.5))
+                    if plan.hasDuplicates {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(plan.groups) { group in
+                                DesireSectionCard {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(group.folderPath)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                        row(group.keep, kept: true)
+                                        ForEach(group.duplicates) { duplicate in
+                                            row(duplicate, kept: false)
+                                        }
+                                    }
                                 }
                             }
                         }
+                    } else {
+                        DesireSheetEmptyState(
+                            symbol: "checkmark.circle",
+                            title: String(localized: "No duplicate bookmarks — nothing to merge."))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 22)
                     }
                 }
-                .frame(maxHeight: 430)
-            } else {
-                Spacer()
-            }
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button(String(localized: "Merge")) {
-                    _ = store.applyDedupe(plan)
-                    dismiss()
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Merge")) {
+                        _ = store.applyDedupe(plan)
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!plan.hasDuplicates)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(!plan.hasDuplicates)
-            }
-        }
-        .padding(16)
-        .frame(width: 640, height: 560)
+            })
     }
 
     private func row(_ entry: BookmarkDedupeCore.Entry, kept: Bool) -> some View {
@@ -95,9 +92,11 @@ struct BookmarkDedupeSheet: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 5)
-            .fill(kept ? Color.green.opacity(0.07) : Color.clear))
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(kept ? Color.green.opacity(0.08) : Color.primary.opacity(0.035))
+        )
     }
 }

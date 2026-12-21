@@ -14,38 +14,28 @@ struct HistoryInsightsView: View {
 
     var body: some View {
         let data = insights
-        VStack(spacing: 0) {
-            header(data)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    topSitesSection(data.topSites)
-                    hourlySection(data.hourly)
-                    weekSection(data.lastSevenDays)
+        DesireSheetScaffold(
+            icon: "chart.bar.xaxis",
+            title: String(localized: "History Insights"),
+            subtitle: String(format: String(localized: "%lld visits · %lld sites"),
+                             Int64(data.totalVisits), Int64(data.uniqueSites)),
+            width: 580,
+            height: 640,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    DesireSectionCard { topSitesSection(data.topSites) }
+                    DesireSectionCard { hourlySection(data.hourly) }
+                    DesireSectionCard { weekSection(data.lastSevenDays) }
                 }
-                .padding(14)
-            }
-        }
-        .frame(width: 460, height: 520)
-    }
-
-    private func header(_ data: HistoryInsights) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "chart.bar.xaxis")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(appAccent)
-            Text(String(localized: "History Insights"))
-                .font(.system(size: 13, weight: .semibold))
-            Spacer()
-            Text(String(localized: "\(data.totalVisits) visits · \(data.uniqueSites) sites"))
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(.tertiary)
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.plain)
-                .font(.caption)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Close")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+            })
     }
 
     private func topSitesSection(_ sites: [HistoryInsights.Site]) -> some View {

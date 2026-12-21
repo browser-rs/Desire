@@ -13,85 +13,86 @@ struct BookmarkImportDedupeSheet: View {
     private let maxRows = 60
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Import Bookmarks")
-                .font(.headline)
-            Text(sourceName)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 4) {
-                LabeledContent(String(localized: "Bookmarks in file"), value: "\(plan.total)")
-                LabeledContent(String(localized: "New bookmarks"), value: "\(plan.fresh)")
-                if !plan.existingDuplicates.isEmpty {
-                    LabeledContent(String(localized: "Already in your library"),
-                                   value: "\(plan.existingDuplicates.count)")
-                }
-                if !plan.innerDuplicates.isEmpty {
-                    LabeledContent(String(localized: "Duplicates within the file"),
-                                   value: "\(plan.innerDuplicates.count)")
-                }
-            }
-            .font(.callout)
-
-            if plan.hasDuplicates {
-                Text("Duplicate entries are skipped by default. \"Import All\" keeps both copies.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(duplicateRows.prefix(maxRows).enumerated()), id: \.offset) { _, row in
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 6) {
-                                    Text(row.title.isEmpty ? row.url : row.title)
-                                        .font(.caption)
-                                        .lineLimit(1)
-                                    Text(row.kind.isExisting
-                                         ? String(localized: "in library")
-                                         : String(localized: "in file")
-                                    )
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(.quaternary, in: Capsule())
-                                }
-                                Text(row.url)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down",
+            title: String(localized: "Import Bookmarks"),
+            subtitle: sourceName,
+            width: 540,
+            height: 600,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    DesireSectionCard {
+                        VStack(alignment: .leading, spacing: 6) {
+                            LabeledContent(String(localized: "Bookmarks in file"), value: "\(plan.total)")
+                            LabeledContent(String(localized: "New bookmarks"), value: "\(plan.fresh)")
+                            if !plan.existingDuplicates.isEmpty {
+                                LabeledContent(String(localized: "Already in your library"),
+                                               value: "\(plan.existingDuplicates.count)")
+                            }
+                            if !plan.innerDuplicates.isEmpty {
+                                LabeledContent(String(localized: "Duplicates within the file"),
+                                               value: "\(plan.innerDuplicates.count)")
                             }
                         }
-                        if duplicateRows.count > maxRows {
-                            Text(String(localized: "…and more") + " (\(duplicateRows.count - maxRows))")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                    }
+                    if plan.hasDuplicates {
+                        Text(String(localized: "Duplicate entries are skipped by default. \"Import All\" keeps both copies."))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        DesireSectionCard {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(duplicateRows.prefix(maxRows).enumerated()), id: \.offset) { _, row in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(row.title.isEmpty ? row.url : row.title)
+                                                .font(.system(size: 11.5, weight: .medium))
+                                                .lineLimit(1)
+                                            Text(row.kind.isExisting
+                                                 ? String(localized: "in library")
+                                                 : String(localized: "in file"))
+                                                .font(.system(size: 9.5))
+                                                .foregroundStyle(.secondary)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Capsule().fill(Color.primary.opacity(0.055)))
+                                        }
+                                        Text(row.url)
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+                                }
+                                if duplicateRows.count > maxRows {
+                                    Text(String(localized: "…and more") + " (\(duplicateRows.count - maxRows))")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(height: 180)
-                .padding(8)
-                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
-            }
-
-            HStack {
-                Spacer()
-                Button("Cancel") { onCancel() }
-                    .keyboardShortcut(.cancelAction)
-                if plan.hasDuplicates {
-                    Button("Import All") { onCommit(true) }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { onCancel() }
+                        .keyboardShortcut(.cancelAction)
+                    if plan.hasDuplicates {
+                        Button(String(localized: "Import All")) { onCommit(true) }
+                            .buttonStyle(.bordered)
+                    }
+                    Button(plan.hasDuplicates
+                           ? String(localized: "Import New Only") + " · \(plan.fresh)"
+                           : String(localized: "Import")) {
+                        onCommit(false)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                 }
-                Button(plan.hasDuplicates
-                       ? String(localized: "Import New Only") + " · \(plan.fresh)"
-                       : String(localized: "Import")) {
-                    onCommit(false)
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 460)
+            })
     }
 
     private var duplicateRows: [BookmarkImportDedupe.Row] {

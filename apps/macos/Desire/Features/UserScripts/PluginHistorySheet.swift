@@ -6,6 +6,7 @@ struct PluginHistorySheet: View {
     let pluginID: UUID
     let fallbackName: String
     @ObservedObject var store: PluginStore
+    @Environment(\.appAccent) private var appAccent: Color
     @Environment(\.dismiss) private var dismiss
 
     @State private var rows: [PluginHistoryService.Entry] = []
@@ -41,37 +42,43 @@ struct PluginHistorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if let current = currentPlugin {
-                currentSummary(current)
-            }
-            if rows.isEmpty {
-                emptyState
-            } else {
-                historyList
-            }
-            if let selected {
-                detailView(selected)
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("plugin.history.error")
-            }
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("plugin.history.result")
-            }
-            actionRow
-        }
-        .padding(18)
-        .frame(width: 680, height: 600)
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Extension History"),
+            subtitle: pluginName,
+            width: 720,
+            height: 620,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("plugin.history.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let current = currentPlugin {
+                        currentSummary(current)
+                    }
+                    if rows.isEmpty {
+                        emptyState
+                    } else {
+                        historyList
+                    }
+                    if let selected {
+                        detailView(selected)
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .accessibilityIdentifier("plugin.history.error")
+                    }
+                    if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("plugin.history.result")
+                    }
+                }
+            },
+            footer: { actionRow })
         .accessibilityIdentifier("plugin.history.sheet")
         .onAppear { reload() }
         .onChange(of: pluginID) { _, _ in reload() }
@@ -141,29 +148,21 @@ struct PluginHistorySheet: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "clock")
-                .font(.system(size: 22))
-                .foregroundStyle(.tertiary)
-            Text(String(localized: "No saved versions yet"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityIdentifier("plugin.history.empty")
+        DesireSheetEmptyState(
+            symbol: "clock",
+            title: String(localized: "No saved versions yet"),
+            message: String(localized: "Versions are saved automatically before edits and updates."))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .accessibilityIdentifier("plugin.history.empty")
     }
 
     private var historyList: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ForEach(rows) { row in
-                    rowView(row)
-                    Divider()
-                }
+        VStack(spacing: 6) {
+            ForEach(rows) { row in
+                rowView(row)
             }
         }
-        .frame(maxHeight: 190)
         .accessibilityIdentifier("plugin.history.list")
     }
 
@@ -202,8 +201,21 @@ struct PluginHistorySheet: View {
                     .foregroundStyle(.tint)
             }
         }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(selectedID == row.id
+                      ? appAccent.opacity(0.11)
+                      : Color(nsColor: .controlBackgroundColor).opacity(0.42))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(selectedID == row.id
+                              ? appAccent.opacity(0.25)
+                              : Color.primary.opacity(0.055), lineWidth: 0.5)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onTapGesture {
             selectedID = row.id
             refreshSelection()
@@ -234,8 +246,14 @@ struct PluginHistorySheet: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
         .accessibilityIdentifier("plugin.history.diff")
     }
 
@@ -332,19 +350,22 @@ struct PluginHistorySheet: View {
 
     private var actionRow: some View {
         HStack(spacing: 8) {
+            Spacer()
             Button(String(localized: "Restore This Version…")) {
                 restoreTarget = selected
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
             .disabled(selected?.valid != true || currentPlugin == nil)
             .accessibilityIdentifier("plugin.history.restore")
 
             Button(String(localized: "Clear History…")) {
                 confirmingClear = true
             }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
             .disabled(rows.isEmpty)
             .accessibilityIdentifier("plugin.history.clear")
-
-            Spacer()
         }
     }
 

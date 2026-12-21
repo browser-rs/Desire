@@ -33,12 +33,13 @@ final class PluginsWindowController {
         let view = PluginPanel(store: pluginStore)
         let hosting = NSHostingView(rootView: view.appAccent(AppAccent.current))
         let newWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 640),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         newWindow.title = String(localized: "Plugins")
+        newWindow.minSize = NSSize(width: 700, height: 480)
         newWindow.contentView = hosting
         newWindow.isReleasedWhenClosed = false
         newWindow.center()

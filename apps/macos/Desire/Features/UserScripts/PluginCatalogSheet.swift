@@ -17,37 +17,53 @@ struct PluginCatalogSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            if catalog.entries.isEmpty {
-                EmptyState(message: String(localized: "No catalog entries yet. You can still install a local .msex package."))
-            } else {
-                List {
-                    ForEach(visibleEntries) { entry in
-                        row(entry)
+        DesireSheetScaffold(
+            icon: "square.grid.2x2",
+            title: String(localized: "Extension Catalog"),
+            subtitle: catalog.sourceDescription,
+            width: 720,
+            height: 600,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSearchField(placeholder: String(localized: "Search extensions"),
+                                      text: $query)
+                        .accessibilityIdentifier("plugin.catalog.search")
+                    if let errorMessage {
+                        DesireSheetNotice(kind: .error, message: errorMessage)
+                    }
+                    if catalog.entries.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "square.grid.2x2",
+                            title: String(localized: "No catalog entries yet. You can still install a local .msex package."),
+                            message: nil)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                    } else if visibleEntries.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "magnifyingglass",
+                            title: String(localized: "No matching extensions"),
+                            message: String(localized: "Try a different name or keyword."))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(visibleEntries) { entry in
+                                row(entry)
+                            }
+                        }
                     }
                 }
-            }
-            Divider()
-            HStack {
-                Text(catalog.sourceDescription)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(12)
-        }
-        .frame(width: 640, height: 520)
-        .alert("Install Failed", isPresented: .init(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } })) {
-            Button("OK") { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+            })
+        .accessibilityIdentifier("plugin.catalog.sheet")
     }
 
     private var header: some View {
@@ -138,7 +154,15 @@ struct PluginCatalogSheet: View {
                       : String(localized: "Install this extension."))
             }
         }
-        .padding(.vertical, 4)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
     }
 
     private func install(_ entry: PluginCatalogEntry) {

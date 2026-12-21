@@ -22,6 +22,7 @@ struct BookmarkPanel: View {
     @State private var selectedIDs: Set<UUID> = []
     @State private var isSelecting = false
     @State private var expandedFolders: Set<UUID> = []
+    @State private var hoveredRowID: UUID?
     /// 导入去重向导的待确认项（nil = 无）。仅当解析结果里有重复时才出现——
     /// 全新导入维持"直接进库"的原行为。
     @State private var pendingImport: PendingBookmarkImport?
@@ -41,16 +42,32 @@ struct BookmarkPanel: View {
         store.bookmarks.flatMap { $0.flattened() }.filter { $0.0.isFolder }
     }
 
+    private var allItems: [(Bookmark, Int)] {
+        store.bookmarks.flatMap { $0.flattened() }
+    }
+
+    private var leafCount: Int { allItems.filter { $0.0.isLeaf }.count }
+    private var folderCount: Int { allItems.filter { $0.0.isFolder }.count }
+
+    private var subtitle: String {
+        String(format: String(localized: "%lld bookmarks · %lld folders"),
+               Int64(leafCount), Int64(folderCount))
+    }
+
+    private var isFiltering: Bool {
+        selectedTag != nil || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var flatItems: [FlatBookmark] {
         if let tag = selectedTag {
-            return store.bookmarks.flatMap { $0.flattened() }
+            return allItems
                 .filter { $0.0.isLeaf && $0.0.tags?.contains(tag) == true }
                 .map { FlatBookmark(id: $0.0.id, bookmark: $0.0, level: 0) }
         }
         guard !searchText.isEmpty else {
             return flattenBookmarks(store.bookmarks, level: 0)
         }
-        return store.bookmarks.flatMap { $0.flattened() }.filter { item in
+        return allItems.filter { item in
             item.0.title.localizedCaseInsensitiveContains(searchText) ||
             (item.0.url?.localizedCaseInsensitiveContains(searchText) ?? false) ||
             (item.0.tags?.contains { $0.localizedCaseInsensitiveContains(searchText) } ?? false)
@@ -69,147 +86,135 @@ struct BookmarkPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Header
-            HStack {
-                Text("Bookmarks").font(.headline)
-                Spacer()
-
-                // Selection mode toggle
-                Button {
-                    isSelecting.toggle()
-                    if !isSelecting { selectedIDs.removeAll() }
-                } label: {
-                    Image(systemName: isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
-                        .foregroundStyle(isSelecting ? appAccent : .secondary)
-                }
-                .buttonStyle(.plain)
-                .help(isSelecting ? "Done Selecting" : "Select Multiple")
-                .accessibilityLabel(Text(isSelecting ? "Done Selecting" : "Select Multiple"))
-
-                if isSelecting && !selectedIDs.isEmpty {
-                    Button {
-                        deleteSelected()
-                    } label: {
-                        Image(systemName: "trash")
-                            .foregroundStyle(.red)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Delete Selected (\(selectedIDs.count))")
-                    .accessibilityLabel(Text("Delete Selected"))
-                }
-
-                Divider().frame(height: 16)
-
-                Button("", systemImage: "stethoscope") { showHealthSheet = true }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .help("Check for Dead Links…")
-                    .accessibilityLabel(Text("Check for Dead Links…"))
-                Button("", systemImage: "doc.on.doc") { showDedupe = true }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .help("Find Duplicate Bookmarks…")
-                    .accessibilityLabel(Text("Find Duplicate Bookmarks…"))
-                if store.canUndoDedupe {
-                    Button("", systemImage: "arrow.uturn.backward") {
-                        _ = store.undoDedupe()
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .help("Undo Duplicate Merge")
-                    .accessibilityLabel(Text("Undo Duplicate Merge"))
-                }
-                Menu {
-                    Button("HTML") { store.exportToHTML() }
-                    Button("JSON") { store.exportJSON() }
-                    Button("CSV") { store.exportCSV() }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(.plain)
-                .fixedSize()
-                .help("Export")
-                .accessibilityLabel(Text("Export"))
-                Menu {
-                    ForEach(BookmarkImportService.ImportSource.allCases) { source in
-                        Button {
-                            importFrom(source)
-                        } label: {
-                            Label(source.displayName, systemImage: source.icon)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
-                        .labelStyle(.iconOnly)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 24, height: 24)
-                .help("Import")
-                .accessibilityLabel(Text("Import"))
-                Button("", systemImage: "folder.badge.plus") { showNewFolder = true }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .help("New Folder")
-                    .accessibilityLabel(Text("New Folder"))
-                Button("Close", action: onClose)
-            }
-            .padding()
-
-            // Search
-            if !store.bookmarks.isEmpty {
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                    TextField("Search Bookmarks…", text: $searchText)
-                        .textFieldStyle(.plain)
-                }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-            }
-
-            // 标签过滤条（v0.8.6）：有标签才出现；点击切换过滤。
-            if !store.allTags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(store.allTags, id: \.self) { tag in
-                            Button {
-                                selectedTag = selectedTag == tag ? nil : tag
-                            } label: {
-                                Text(tag)
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 3)
-                                    .background(
-                                        Capsule().fill(selectedTag == tag ? appAccent.opacity(0.18) : Color.secondary.opacity(0.09))
-                                    )
-                                    .foregroundStyle(selectedTag == tag ? appAccent : Color.secondary)
+        DesireSheetScaffold(
+            icon: "bookmark.fill",
+            title: String(localized: "Bookmarks"),
+            subtitle: subtitle,
+            width: 520,
+            height: 600,
+            showsFooter: isSelecting,
+            scrollsContent: false,
+            actions: {
+                HStack(spacing: 4) {
+                    HoverIcon(systemName: isSelecting ? "checkmark.circle.fill" : "checkmark.circle",
+                              action: toggleSelecting,
+                              help: isSelecting ? String(localized: "Done Selecting")
+                                                : String(localized: "Select Multiple"))
+                        .foregroundStyle(isSelecting ? appAccent : Color.secondary)
+                        .accessibilityIdentifier("bookmark.select")
+                    if !store.bookmarks.isEmpty {
+                        HoverMenu(systemName: "ellipsis.circle",
+                                  help: String(localized: "More")) {
+                            Button(String(localized: "Check for Dead Links…")) {
+                                showHealthSheet = true
                             }
-                            .buttonStyle(.plain)
+                            Button(String(localized: "Find Duplicate Bookmarks…")) {
+                                showDedupe = true
+                            }
+                            if store.canUndoDedupe {
+                                Button(String(localized: "Undo Duplicate Merge")) {
+                                    _ = store.undoDedupe()
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("bookmark.tools")
+                        Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
+                    }
+                    HoverMenu(systemName: "square.and.arrow.up", help: String(localized: "Export")) {
+                        Button("HTML") { store.exportToHTML() }
+                        Button("JSON") { store.exportJSON() }
+                        Button("CSV") { store.exportCSV() }
+                    }
+                    .disabled(store.bookmarks.isEmpty)
+                    HoverMenu(systemName: "square.and.arrow.down", help: String(localized: "Import")) {
+                        ForEach(BookmarkImportService.ImportSource.allCases) { source in
+                            Button {
+                                importFrom(source)
+                            } label: {
+                                Label(source.displayName, systemImage: source.icon)
+                            }
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
+                    HoverIcon(systemName: "folder.badge.plus",
+                              action: { showNewFolder = true },
+                              help: String(localized: "New Folder"))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("bookmark.newFolder")
+                    Button(String(localized: "Close"), action: onClose)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("bookmark.close")
                 }
-            }
-
-            // Content
-            if flatItems.isEmpty {
-                EmptyState(message: searchText.isEmpty ? String(localized: "No Bookmarks") : String(localized: "No Matching Bookmarks"))
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(flatItems.enumerated()), id: \.element.id) { _, item in
-                            bookmarkRow(item)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !store.bookmarks.isEmpty {
+                        DesireSearchField(placeholder: String(localized: "Search Bookmarks…"),
+                                          text: $searchText)
+                            .accessibilityIdentifier("bookmark.search")
+                    }
+                    if !store.allTags.isEmpty {
+                        tagFilterBar
+                    }
+                    if flatItems.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "bookmark",
+                            title: searchText.isEmpty
+                                ? String(localized: "No Bookmarks")
+                                : String(localized: "No Matching Bookmarks"),
+                            message: searchText.isEmpty
+                                ? String(localized: "Bookmark pages from the toolbar to find them here.")
+                                : String(localized: "Try a different title, URL or tag."))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 4) {
+                                ForEach(Array(flatItems.enumerated()), id: \.element.id) { _, item in
+                                    bookmarkRow(item)
+                                }
+                            }
+                            .padding(.vertical, 2)
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-            }
-        }
-        .frame(width: 420, height: 500)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(format: String(localized: "%lld selected"), Int64(selectedIDs.count)))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Menu {
+                        Button(String(localized: "Root")) {
+                            _ = store.move(ids: selectedIDs, toFolder: nil)
+                        }
+                        if !folderChoices.isEmpty { Divider() }
+                        ForEach(Array(folderChoices.enumerated()), id: \.offset) { _, entry in
+                            Button(String(repeating: "  ", count: entry.1) + entry.0.title) {
+                                _ = store.move(ids: selectedIDs, toFolder: entry.0.id)
+                            }
+                        }
+                    } label: {
+                        Label(String(localized: "Move to…"), systemImage: "folder")
+                    }
+                    .menuStyle(.button)
+                    .controlSize(.small)
+                    .fixedSize()
+                    .disabled(selectedIDs.isEmpty)
+                    Button(String(localized: "Tags…")) { showBatchTags = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(selectedIDs.isEmpty)
+                    Button(String(localized: "Delete"), role: .destructive) { deleteSelected() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(selectedIDs.isEmpty)
+                }
+            })
         .sheet(isPresented: $showEditor) {
             if let bookmark = editingBookmark {
                 BookmarkEditor(bookmark: bookmark) { updated in
@@ -221,28 +226,7 @@ struct BookmarkPanel: View {
             }
         }
         .sheet(isPresented: $showNewFolder) {
-            VStack(spacing: 16) {
-                Text("New Folder").font(.headline)
-                TextField("Folder Name", text: $newFolderName)
-                    .textFieldStyle(.roundedBorder)
-                HStack(spacing: 12) {
-                    Button("Cancel") {
-                        newFolderName = ""
-                        showNewFolder = false
-                    }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                    Button("Create") {
-                        let name = newFolderName.trimmingCharacters(in: .whitespaces)
-                        store.addFolder(title: name.isEmpty ? String(localized: "New Folder") : name)
-                        newFolderName = ""
-                        showNewFolder = false
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-            .padding(20)
-            .frame(width: 300)
+            newFolderSheet
         }
         .sheet(isPresented: $showHealthSheet) {
             BookmarkHealthSheet(store: store,
@@ -263,165 +247,250 @@ struct BookmarkPanel: View {
         .sheet(isPresented: $showBatchTags) {
             BookmarkBatchTagsSheet(store: store, ids: selectedIDs)
         }
-        .safeAreaInset(edge: .bottom) {
-            // 多选操作条（v0.8.25）：移动 / 批量标签（删除仍在头部）。
-            if isSelecting && !selectedIDs.isEmpty {
-                HStack(spacing: 10) {
-                    Text(String(localized: "\(selectedIDs.count) selected"))
-                        .font(.caption)
-                    Spacer()
-                    Menu {
-                        Button(String(localized: "Root")) {
-                            _ = store.move(ids: selectedIDs, toFolder: nil)
-                        }
-                        if !folderChoices.isEmpty { Divider() }
-                        ForEach(folderChoices, id: \.0.id) { folder, level in
-                            Button(String(repeating: "  ", count: level) + folder.title) {
-                                _ = store.move(ids: selectedIDs, toFolder: folder.id)
-                            }
-                        }
+        .sheet(item: $relatedRequest) { SemanticRelatedSheet(request: $0) }
+    }
+
+    private var tagFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(store.allTags, id: \.self) { tag in
+                    let active = selectedTag == tag
+                    Button {
+                        selectedTag = active ? nil : tag
                     } label: {
-                        Label(String(localized: "Move to…"), systemImage: "folder")
+                        Text(tag)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(active
+                                ? appAccent.opacity(0.16)
+                                : Color.primary.opacity(0.055)))
+                            .overlay(Capsule().strokeBorder(active
+                                ? appAccent.opacity(0.25)
+                                : Color.primary.opacity(0.06), lineWidth: 0.5))
+                            .foregroundStyle(active ? appAccent : Color.secondary)
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    Button(String(localized: "Tags…")) { showBatchTags = true }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.bar)
+            }
+        }
+    }
+
+    private func toggleSelecting() {
+        isSelecting.toggle()
+        if !isSelecting { selectedIDs.removeAll() }
+    }
+
+    private func toggleSelected(_ id: UUID) {
+        if selectedIDs.contains(id) {
+            selectedIDs.remove(id)
+        } else {
+            selectedIDs.insert(id)
+        }
+    }
+
+    private func toggleExpanded(_ id: UUID) {
+        withAnimation(.easeInOut(duration: 0.15)) {
+            if expandedFolders.contains(id) {
+                expandedFolders.remove(id)
+            } else {
+                expandedFolders.insert(id)
             }
         }
     }
 
     @ViewBuilder
     private func bookmarkRow(_ item: FlatBookmark) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                // Selection checkbox (when in selecting mode)
-                if isSelecting {
-                    Button {
-                        if selectedIDs.contains(item.id) {
-                            selectedIDs.remove(item.id)
-                        } else {
-                            selectedIDs.insert(item.id)
-                        }
-                    } label: {
-                        Image(systemName: selectedIDs.contains(item.id) ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(selectedIDs.contains(item.id) ? appAccent : .secondary)
-                            .font(.system(size: 14))
-                    }
-                    .buttonStyle(.plain)
-                }
+        let bookmark = item.bookmark
+        let selected = selectedIDs.contains(item.id)
+        let hovered = hoveredRowID == item.id
+        let expanded = expandedFolders.contains(item.id)
+        let canExpand = bookmark.isFolder && !bookmark.children.isEmpty && !isFiltering
 
-                // Folder expand/collapse
-                if item.bookmark.isFolder && !searchText.isEmpty {
-                    Button {
-                        if expandedFolders.contains(item.id) {
-                            expandedFolders.remove(item.id)
-                        } else {
-                            expandedFolders.insert(item.id)
-                        }
-                    } label: {
-                        Image(systemName: expandedFolders.contains(item.id) ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
+        HStack(spacing: 8) {
+            if canExpand {
+                Button {
+                    toggleExpanded(bookmark.id)
+                } label: {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 14, height: 24)
+                        .contentShape(Rectangle())
                 }
-
-                if let url = item.bookmark.url {
-                    FaviconView(urlString: url, size: 16)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.bookmark.title)
-                            .font(.system(size: 13, weight: .medium))
-                            .lineLimit(1)
-                        Text(url)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                } else {
-                    Image(systemName: "folder.fill")
-                        .foregroundStyle(appAccent)
-                        .font(.system(size: 14))
-                    Text(item.bookmark.title)
-                        .font(.system(size: 13, weight: .medium))
-                    Spacer()
-                    if !searchText.isEmpty {
-                        Text("\(item.bookmark.children.count)")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                    }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(expanded ? String(localized: "Collapse")
+                                                   : String(localized: "Expand")))
+            }
+            if isSelecting {
+                Button {
+                    toggleSelected(item.id)
+                } label: {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15))
+                        .foregroundStyle(selected ? appAccent : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(selected ? String(localized: "Deselect")
+                                                  : String(localized: "Select")))
+            }
+            iconTile(bookmark)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bookmark.title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                if bookmark.isFolder {
+                    Text(String(format: String(localized: "%lld items"),
+                                Int64(bookmark.children.count)))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if let url = bookmark.url {
+                    Text(url)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
-            .padding(.leading, CGFloat(item.level * 16 + (isSelecting ? 0 : 8)))
-            .padding(.vertical, 6)
-            .padding(.trailing, 8)
-            .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(selectedIDs.contains(item.id) ? appAccent.opacity(0.1) : Color.clear)
-            )
-            .onTapGesture {
-                if isSelecting {
-                    if selectedIDs.contains(item.id) {
-                        selectedIDs.remove(item.id)
-                    } else {
-                        selectedIDs.insert(item.id)
-                    }
-                } else {
-                    if let url = item.bookmark.url {
-                        onSelect(url)
-                    } else if item.bookmark.isFolder {
-                        if expandedFolders.contains(item.id) {
-                            expandedFolders.remove(item.id)
-                        } else {
-                            expandedFolders.insert(item.id)
-                        }
-                    }
-                }
-            }
-            .contextMenu {
-                if let url = item.bookmark.url {
-                    Button("Open in New Tab") { onSelect(url) }
-                    Button("Copy Link") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(url, forType: .string)
-                    }
-                    Menu("Send to…") {
-                        Button("Whiteboard") {
-                            SendTo.whiteboardNote(
-                                title: item.bookmark.title,
-                                content: "[\(item.bookmark.title)](\(url))")
-                        }
-                        Button("Excerpts") {
-                            SendTo.excerptLink(title: item.bookmark.title, url: url)
-                        }
-                        Button("Agent") {
-                            SendTo.agentDraft(
-                                String(localized: "Take a look at this page and summarize what's worth knowing: \(url)"))
-                        }
-                    }
-                    Button(String(localized: "Find Related")) {
-                        let tags = (item.bookmark.tags ?? []).joined(separator: " ")
-                        relatedRequest = SemanticRelatedRequest(
-                            title: item.bookmark.title,
-                            query: [item.bookmark.title, tags].joined(separator: " "),
-                            excludingID: "bookmark:\(item.bookmark.id.uuidString)")
-                    }
-                    Divider()
-                }
-                Button("Edit…") { startEditing(item.bookmark) }
-                Button("Delete", role: .destructive) { onDelete(item.bookmark) }
-            }
-
-            Divider()
+            Spacer(minLength: 8)
         }
-        .sheet(item: $relatedRequest) { SemanticRelatedSheet(request: $0) }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(selected
+                      ? appAccent.opacity(0.11)
+                      : (hovered
+                         ? Color.primary.opacity(0.06)
+                         : Color(nsColor: .controlBackgroundColor).opacity(0.42)))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(selected
+                              ? appAccent.opacity(0.25)
+                              : Color.primary.opacity(hovered ? 0.10 : 0.055),
+                              lineWidth: 0.5)
+        )
+        .padding(.leading, CGFloat(item.level) * 14)
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onHover { hovering in
+            if hovering {
+                hoveredRowID = item.id
+            } else if hoveredRowID == item.id {
+                hoveredRowID = nil
+            }
+        }
+        .onTapGesture {
+            if isSelecting {
+                toggleSelected(item.id)
+            } else if bookmark.isFolder {
+                if canExpand { toggleExpanded(bookmark.id) }
+            } else if let url = bookmark.url {
+                onSelect(url)
+            }
+        }
+        .contextMenu {
+            if let url = bookmark.url {
+                Button("Open in New Tab") { onSelect(url) }
+                Button("Copy Link") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(url, forType: .string)
+                }
+                Menu("Send to…") {
+                    Button("Whiteboard") {
+                        SendTo.whiteboardNote(
+                            title: bookmark.title,
+                            content: "[\(bookmark.title)](\(url))")
+                    }
+                    Button("Excerpts") {
+                        SendTo.excerptLink(title: bookmark.title, url: url)
+                    }
+                    Button("Agent") {
+                        SendTo.agentDraft(
+                            String(localized: "Take a look at this page and summarize what's worth knowing: \(url)"))
+                    }
+                }
+                Button(String(localized: "Find Related")) {
+                    let tags = (bookmark.tags ?? []).joined(separator: " ")
+                    relatedRequest = SemanticRelatedRequest(
+                        title: bookmark.title,
+                        query: [bookmark.title, tags].joined(separator: " "),
+                        excludingID: "bookmark:\(bookmark.id.uuidString)")
+                }
+                Divider()
+            }
+            Button("Edit…") { startEditing(bookmark) }
+            Button("Delete", role: .destructive) { onDelete(bookmark) }
+        }
+    }
+
+    private func iconTile(_ bookmark: Bookmark) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(bookmark.isFolder
+                      ? appAccent.opacity(0.12)
+                      : Color.primary.opacity(0.055))
+            if bookmark.isFolder {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(appAccent)
+            } else if let url = bookmark.url {
+                FaviconView(urlString: url, size: 16)
+            } else {
+                Image(systemName: "bookmark")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 28, height: 28)
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
+    }
+
+    private var newFolderSheet: some View {
+        DesireSheetScaffold(
+            icon: "folder.badge.plus",
+            title: String(localized: "New Folder"),
+            subtitle: String(localized: "Create a folder to organize bookmarks."),
+            width: 390,
+            height: 230,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(String(localized: "Folder Name"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("", text: $newFolderName,
+                              prompt: Text(String(localized: "Folder Name")))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12.5))
+                        .onSubmit { createFolderFromSheet() }
+                        .accessibilityIdentifier("bookmark.newFolder.name")
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) {
+                        newFolderName = ""
+                        showNewFolder = false
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Create")) { createFolderFromSheet() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("bookmark.newFolder.create")
+                }
+            })
+    }
+
+    private func createFolderFromSheet() {
+        let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.addFolder(title: name.isEmpty ? String(localized: "New Folder") : name)
+        newFolderName = ""
+        showNewFolder = false
     }
 
     private func startEditing(_ bookmark: Bookmark) {
@@ -466,51 +535,69 @@ private struct BookmarkEditor: View {
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text(bookmark.isFolder ? "Edit Folder" : "Edit Bookmark").font(.headline)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Name").font(.caption).foregroundStyle(.secondary)
-                TextField("Name", text: $bookmark.title)
-                    .textFieldStyle(.roundedBorder)
-            }
-
-            if bookmark.isLeaf {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("URL").font(.caption).foregroundStyle(.secondary)
-                    TextField("URL", text: Binding(
-                        get: { bookmark.url ?? "" },
-                        set: { bookmark.url = $0.isEmpty ? nil : $0 }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Tags").font(.caption).foregroundStyle(.secondary)
-                    TextField("tag1, tag2", text: Binding(
-                        get: { bookmark.tags?.joined(separator: ", ") ?? "" },
-                        set: { newValue in
-                            let parts = newValue
-                                .split(separator: ",")
-                                .map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }
-                            bookmark.tags = parts.isEmpty ? nil : parts
+        DesireSheetScaffold(
+            icon: bookmark.isFolder ? "folder.fill" : "bookmark.fill",
+            title: bookmark.isFolder
+                ? String(localized: "Edit Folder")
+                : String(localized: "Edit Bookmark"),
+            subtitle: String(localized: "Changes are saved to this profile's bookmarks."),
+            width: 460,
+            height: bookmark.isLeaf ? CGFloat(410) : CGFloat(280),
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    field(String(localized: "Name")) {
+                        TextField("Name", text: $bookmark.title)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12.5))
+                    }
+                    if bookmark.isLeaf {
+                        field(String(localized: "URL")) {
+                            TextField("URL", text: Binding(
+                                get: { bookmark.url ?? "" },
+                                set: { bookmark.url = $0.isEmpty ? nil : $0 }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12.5))
                         }
-                    ))
-                    .textFieldStyle(.roundedBorder)
+                        field(String(localized: "Tags")) {
+                            TextField("tag1, tag2", text: Binding(
+                                get: { bookmark.tags?.joined(separator: ", ") ?? "" },
+                                set: { newValue in
+                                    let parts = newValue
+                                        .split(separator: ",")
+                                        .map { $0.trimmingCharacters(in: .whitespaces) }
+                                        .filter { !$0.isEmpty }
+                                    bookmark.tags = parts.isEmpty ? nil : parts
+                                }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12.5))
+                        }
+                    }
                 }
-            }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel"), action: onCancel)
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Save")) { onSave(bookmark) }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+            })
+    }
 
-            HStack(spacing: 12) {
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                Button("Save") { onSave(bookmark) }
-                    .buttonStyle(.borderedProminent)
-            }
+    @ViewBuilder
+    private func field<Content: View>(_ label: String,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+            content()
         }
-        .padding(20)
-        .frame(width: 380)
     }
 }
 
@@ -537,33 +624,41 @@ private struct BookmarkBatchTagsSheet: View {
     @State private var text = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Tags for \(ids.count) bookmark(s)"))
-                .font(.system(size: 13, weight: .semibold))
-            Picker("Action", selection: $mode) {
-                ForEach(Mode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+        DesireSheetScaffold(
+            icon: "tag.fill",
+            title: String(localized: "Tags for \(ids.count) bookmark(s)"),
+            subtitle: String(localized: "Add, remove or replace tags on the selected bookmarks."),
+            width: 440,
+            height: 330,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Action", selection: $mode) {
+                        ForEach(Mode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    TextField("tag1, tag2", text: $text)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12.5))
+                        .onSubmit { apply() }
+                    Text(String(localized: "Separate tags with commas, 、 or ;"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
                 }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            TextField("tag1, tag2", text: $text)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { apply() }
-            Text(String(localized: "Separate tags with commas, 、 or ;"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Apply")) { apply() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(16)
-        .frame(width: 360)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Apply")) { apply() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                }
+            })
     }
 
     private func apply() {
@@ -579,5 +674,5 @@ private struct BookmarkBatchTagsSheet: View {
 
 #Preview {
     BookmarkPanel(store: BookmarkStore(), onSelect: { _ in }, onDelete: { _ in }, onClose: {})
-        .frame(width: 420, height: 500)
+        .frame(width: 520, height: 600)
 }

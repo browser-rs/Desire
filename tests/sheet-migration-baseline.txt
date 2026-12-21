@@ -8,7 +8,6 @@ Features/Agent/AgentArchiveSheet.swift
 Features/Agent/AgentMemoryConflictSheet.swift
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
-Features/Agent/AgentTasksView.swift
 Features/Agent/AgentTraceView.swift
 Features/Agent/AgentVariantCompareSheet.swift
 Features/Agent/ApprovalHistoryAuditSheet.swift
@@ -35,10 +34,6 @@ Features/Agent/SkillHistorySheet.swift
 Features/Agent/SkillImportPreviewSheet.swift
 Features/Agent/SpreadsheetReader.swift
 Features/Agent/ToolSitePolicySheet.swift
-Features/Bookmarks/BookmarkDedupeSheet.swift
-Features/Bookmarks/BookmarkHealthSheet.swift
-Features/Bookmarks/BookmarkImportDedupeSheet.swift
-Features/Bookmarks/BookmarkPanel.swift
 Features/BrowserImport/BrowserImportSheet.swift
 Features/Browsing/PDFCleanupSheet.swift
 Features/Browsing/PDFCompareSheet.swift
@@ -62,7 +57,6 @@ Features/Excerpts/ExcerptsPanel.swift
 Features/Excerpts/ReviewSheet.swift
 Features/FormAutofill/CSVImportSheet.swift
 Features/FormAutofill/PaymentCardsSection.swift
-Features/History/HistoryPanel.swift
 Features/ImagePro/FrameAnimationSheet.swift
 Features/ImagePro/ImageAlphaTrimSheet.swift
 Features/ImagePro/ImageBatchEXIFSheet.swift
@@ -116,7 +110,6 @@ Features/Reader/ReaderColorsSheet.swift
 Features/Reader/ReaderHighlightsSheet.swift
 Features/Reader/ReaderView.swift
 Features/ReadingList/ReadingListPanel.swift
-Features/Search/SemanticRelatedSheet.swift
 Features/Settings/ArchiveRulesEditorSheet.swift
 Features/Settings/BackupImportSheet.swift
 Features/Settings/GeneralSettingsSection.swift
@@ -125,9 +118,6 @@ Features/Sync/SyncQRLoginSheet.swift
 Features/Sync/SyncSettingsSection.swift
 Features/Tabs/TabLifecycleSheet.swift
 Features/Tabs/TabResourceCenterSheet.swift
-Features/UserScripts/PluginCatalogSheet.swift
-Features/UserScripts/PluginHistorySheet.swift
-Features/UserScripts/PluginPermissionViews.swift
 Features/VideoPro/FrameSequenceSheet.swift
 Features/VideoPro/KeyframeCurveSheet.swift
 Features/VideoPro/MultiTrackEditorView.swift

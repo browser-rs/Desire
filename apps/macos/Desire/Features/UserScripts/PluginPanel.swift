@@ -23,9 +23,22 @@ struct PluginPanel: View {
     @State private var showImportPicker = false
     @State private var importError: String?
     @State private var activeSheet: PluginSheet?
+    @State private var query = ""
+    @State private var hoveredID: UUID?
 
-    private var enabledPlugins: [Plugin]  { store.plugins.filter { $0.isEnabled } }
-    private var disabledPlugins: [Plugin] { store.plugins.filter { !$0.isEnabled } }
+    private var visiblePlugins: [Plugin] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return store.plugins }
+        return store.plugins.filter { plugin in
+            plugin.name.localizedCaseInsensitiveContains(trimmed)
+                || plugin.description.localizedCaseInsensitiveContains(trimmed)
+                || plugin.author.localizedCaseInsensitiveContains(trimmed)
+                || plugin.urlPatterns.contains { $0.localizedCaseInsensitiveContains(trimmed) }
+        }
+    }
+
+    private var enabledPlugins: [Plugin] { visiblePlugins.filter { $0.isEnabled } }
+    private var disabledPlugins: [Plugin] { visiblePlugins.filter { !$0.isEnabled } }
 
     private struct PendingInstall: Identifiable {
         let id = UUID()
@@ -52,35 +65,34 @@ struct PluginPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            if store.plugins.isEmpty {
-                EmptyState(message: String(localized: "No Plugins"))
-            } else {
-                List {
-                    if !enabledPlugins.isEmpty {
-                        Section {
-                            ForEach(enabledPlugins) { plugin in
-                                pluginRow(plugin)
+        ZStack {
+            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+            VStack(spacing: 0) {
+                toolbar
+                Divider().opacity(0.5)
+                if store.plugins.isEmpty {
+                    emptyState
+                } else if visiblePlugins.isEmpty {
+                    noResultsState
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            if !enabledPlugins.isEmpty {
+                                pluginSection(title: String(localized: "Enabled"),
+                                              plugins: enabledPlugins)
                             }
-                        } header: {
-                            sectionHeader("Enabled", count: enabledPlugins.count)
-                        }
-                    }
-                    if !disabledPlugins.isEmpty {
-                        Section {
-                            ForEach(disabledPlugins) { plugin in
-                                pluginRow(plugin)
+                            if !disabledPlugins.isEmpty {
+                                pluginSection(title: String(localized: "Disabled"),
+                                              plugins: disabledPlugins)
                             }
-                        } header: {
-                            sectionHeader("Disabled", count: disabledPlugins.count)
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
                     }
                 }
             }
         }
-        .frame(minWidth: 560, minHeight: 420)
+        .frame(minWidth: 680, minHeight: 460)
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .install(let pending):
@@ -118,51 +130,102 @@ struct PluginPanel: View {
         }
     }
 
-    private var header: some View {
+    private var toolbar: some View {
         HStack(spacing: 8) {
-            Text("Plugins")
-                .font(.title2.bold())
+            DesireSearchField(placeholder: String(localized: "Search plugins"), text: $query)
+                .frame(width: 210)
             Text("\(store.plugins.count)")
-                .font(.caption.bold())
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(appAccent.opacity(0.15)))
-                .foregroundStyle(appAccent)
-            Spacer()
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2.5)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .accessibilityLabel(Text(String(format: String(localized: "%lld plugins"), Int64(store.plugins.count))))
+            Spacer(minLength: 8)
             Button {
-                let p = Plugin(
-                    name: String(localized: "New Plugin"),
-                    jsCode: "// Plugin JavaScript code\nconsole.log('Desire plugin loaded');"
-                )
-                store.add(p)
-                activeSheet = .editor(p)
+                addNewPlugin()
             } label: {
-                Label("Add", systemImage: "plus")
+                Label(String(localized: "Add"), systemImage: "plus")
             }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityIdentifier("plugin.add")
             Button {
                 showImportPicker = true
             } label: {
-                Label("Import", systemImage: "square.and.arrow.up.on.square")
+                Label(String(localized: "Import"), systemImage: "square.and.arrow.down")
             }
-            // R2 归一：扩展包装载（.msex / .safariextension / zip·crx·xpi）——
-            // 原 Safari 扩展系统的导入能力并入此处（档位 B）。
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityIdentifier("plugin.import")
             Button {
                 installPackage()
             } label: {
-                Label("Install Package", systemImage: "shippingbox")
+                Label(String(localized: "Install Package"), systemImage: "shippingbox")
             }
-            // 目录（v0.9.7 件 ①-2）：随包/用户本地目录，条目带校验和与权限。
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityIdentifier("plugin.installPackage")
             Button {
                 activeSheet = .catalog
             } label: {
-                Image(systemName: "square.grid.2x2")
+                Label(String(localized: "Extension Catalog"), systemImage: "square.grid.2x2")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Extension Catalog")
-            .accessibilityLabel("Extension Catalog")
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(String(localized: "Extension Catalog"))
+            .accessibilityIdentifier("plugin.catalog")
         }
-        .padding()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private var emptyState: some View {
+        DesireSheetEmptyState(
+            symbol: "puzzlepiece.extension",
+            title: String(localized: "No Plugins"),
+            message: String(localized: "Add a plugin, import a .desireplugin, or install an extension package."),
+            actionTitle: String(localized: "Add Plugin"),
+            action: { addNewPlugin() })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var noResultsState: some View {
+        DesireSheetEmptyState(
+            symbol: "magnifyingglass",
+            title: String(localized: "No Matching Plugins"),
+            message: String(localized: "Try a different name, author or site pattern."))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func pluginSection(title: String, plugins: [Plugin]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("\(plugins.count)")
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(Color.primary.opacity(0.06)))
+                Spacer()
+            }
+            .padding(.horizontal, 2)
+            ForEach(plugins) { plugin in
+                pluginRow(plugin)
+            }
+        }
+    }
+
+    private func addNewPlugin() {
+        let plugin = Plugin(
+            name: String(localized: "New Plugin"),
+            jsCode: "// Plugin JavaScript code\nconsole.log('Desire plugin loaded');"
+        )
+        store.add(plugin)
+        activeSheet = .editor(plugin)
     }
 
     /// 扩展包装载：.msex（Chrome MV3 子集）与 Safari 扩展包（目录 /
@@ -205,16 +268,82 @@ struct PluginPanel: View {
         }
     }
 
-    private func sectionHeader(_ title: LocalizedStringKey, count: Int) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-            Text("(\(count))")
-                .foregroundStyle(.secondary)
-        }
-    }
-
     private func pluginRow(_ plugin: Plugin) -> some View {
-        HStack(spacing: 10) {
+        let hovered = hoveredID == plugin.id
+        return HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(plugin.isEnabled
+                          ? appAccent.opacity(0.13)
+                          : Color.primary.opacity(0.05))
+                Image(systemName: plugin.icon ?? "puzzlepiece.extension.fill")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(plugin.isEnabled ? appAccent : Color.secondary)
+            }
+            .frame(width: 40, height: 40)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
+            )
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(plugin.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                    Text("v\(plugin.version)")
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(Color.primary.opacity(0.055)))
+                    if isUnsigned(plugin) {
+                        Text("Unsigned")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(Color.orange.opacity(0.14)))
+                            .foregroundStyle(.orange)
+                    }
+                    if plugin.pinned == true {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(.tertiary)
+                            .help(String(localized: "Pinned to toolbar"))
+                    }
+                }
+                if !plugin.description.isEmpty {
+                    Text(plugin.description)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    if !plugin.author.isEmpty {
+                        Label("by \(plugin.author)", systemImage: "person")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                    if !plugin.urlPatterns.isEmpty {
+                        Label(plugin.urlPatterns.joined(separator: ", "), systemImage: "globe")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                    ForEach(plugin.commands?.filter { $0.key != nil } ?? [], id: \.name) { command in
+                        Label("\(command.description) · \(ExtensionCommandsCore.display(command.key ?? ""))",
+                              systemImage: "command")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            Spacer(minLength: 8)
+
             Toggle("", isOn: Binding(
                 get: { plugin.isEnabled },
                 set: { enabled in
@@ -224,116 +353,63 @@ struct PluginPanel: View {
                 }
             ))
             .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .help(plugin.isEnabled ? String(localized: "Disable") : String(localized: "Enable"))
+            .accessibilityLabel(Text(plugin.name))
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(plugin.name)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
-                if !plugin.description.isEmpty {
-                    Text(plugin.description)
-                        .font(.caption)
+            HStack(spacing: 2) {
+                if plugin.optionsPage != nil {
+                    HoverIcon(systemName: "gearshape",
+                              action: { ExtensionOptionsWindowController.shared.open(pluginID: plugin.id) },
+                              help: String(localized: "Options"))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 }
-                HStack(spacing: 6) {
-                    Text("v\(plugin.version)")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    if !plugin.author.isEmpty {
-                        Text("by \(plugin.author)")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                    if !plugin.urlPatterns.isEmpty {
-                        Text(plugin.urlPatterns.joined(separator: ", "))
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                    if let commands = plugin.commands, !commands.isEmpty {
-                        ForEach(commands.filter { $0.key != nil }, id: \.name) { command in
-                            Text("\(command.description) · \(ExtensionCommandsCore.display(command.key ?? ""))")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
-                    }
-                    if isUnsigned(plugin) {
-                        Text("Unsigned")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.orange.opacity(0.14)))
-                            .foregroundStyle(.orange)
-                    }
+                if hasPermissions(plugin) {
+                    HoverIcon(systemName: "shield.lefthalf.filled",
+                              action: { activeSheet = .permissions(plugin) },
+                              help: String(localized: "Permissions"))
+                        .foregroundStyle(.secondary)
                 }
+                HoverIcon(systemName: "clock.arrow.circlepath",
+                          action: { activeSheet = .history(plugin) },
+                          help: String(localized: "History"))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("plugin.history.open.\(plugin.id.uuidString)")
+                HoverIcon(systemName: "pencil",
+                          action: { activeSheet = .editor(plugin) },
+                          help: String(localized: "Edit"))
+                    .foregroundStyle(.secondary)
+                HoverIcon(systemName: "square.and.arrow.up",
+                          action: { exportPlugin(plugin) },
+                          help: String(localized: "Export"))
+                    .foregroundStyle(.secondary)
+                HoverIcon(systemName: "trash",
+                          action: { store.remove(plugin) },
+                          help: String(localized: "Delete"))
+                    .foregroundStyle(.red.opacity(0.85))
             }
-
-            Spacer()
-
-            if plugin.optionsPage != nil {
-                Button {
-                    ExtensionOptionsWindowController.shared.open(pluginID: plugin.id)
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(String(localized: "Options"))
-                .accessibilityLabel(String(localized: "Options"))
-            }
-
-            if hasPermissions(plugin) {
-                Button {
-                    activeSheet = .permissions(plugin)
-                } label: {
-                    Image(systemName: "shield.lefthalf.filled")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Permissions")
-                .accessibilityLabel("Permissions")
-            }
-
-            Button {
-                activeSheet = .history(plugin)
-            } label: {
-                Image(systemName: "clock.arrow.circlepath")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help(String(localized: "History"))
-            .accessibilityLabel(String(localized: "History"))
-            .accessibilityIdentifier("plugin.history.open.\(plugin.id.uuidString)")
-
-            Button {
-                activeSheet = .editor(plugin)
-            } label: {
-                Image(systemName: "pencil")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Edit")
-
-            Button {
-                exportPlugin(plugin)
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Export")
-
-            Button {
-                store.remove(plugin)
-            } label: {
-                Image(systemName: "trash")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Delete")
+            .padding(.top, 1)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(hovered
+                      ? Color.primary.opacity(0.06)
+                      : Color(nsColor: .controlBackgroundColor).opacity(0.50))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(hovered ? 0.12 : 0.06), lineWidth: 0.5)
+        )
+        .onHover { hovering in
+            if hovering {
+                hoveredID = plugin.id
+            } else if hoveredID == plugin.id {
+                hoveredID = nil
+            }
+        }
     }
 
     private func hasPermissions(_ plugin: Plugin) -> Bool {
@@ -381,99 +457,140 @@ private struct PluginEditor: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text("Edit Plugin").font(.headline)
-                Spacer()
-                Button("Cancel") {
-                    dismiss()
-                }
-                Button("Save") {
-                    editablePlugin.urlPatterns = urlPatternsText
-                        .components(separatedBy: "\n")
-                        .map { $0.trimmingCharacters(in: .whitespaces) }
-                        .filter { !$0.isEmpty }
-                    editablePlugin.excludePatterns = excludePatternsText
-                        .components(separatedBy: "\n")
-                        .map { $0.trimmingCharacters(in: .whitespaces) }
-                        .filter { !$0.isEmpty }
-                    if let current = store.plugins.first(where: { $0.id == editablePlugin.id }) {
-                        // v0.9.43 B-14：手动保存覆盖前先捕获当前版本；失败不关闭
-                        // 编辑器、不调用 store.update。
-                        if case .failure(let failure) = PluginHistoryService.shared.capture(
-                            plugin: current, reason: .edit) {
-                            errorText = "Error: \(failure.rawValue)"
-                            return
+        DesireSheetScaffold(
+            icon: "pencil",
+            title: String(localized: "Edit Plugin"),
+            subtitle: editablePlugin.name,
+            width: 640,
+            height: 660,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .accessibilityIdentifier("plugin.history.save.error")
+                    }
+                    DesireSectionCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 10) {
+                                labeledField(String(localized: "Name")) {
+                                    TextField("Name", text: $editablePlugin.name)
+                                }
+                                labeledField(String(localized: "Version")) {
+                                    TextField("Version", text: $editablePlugin.version)
+                                        .frame(width: 70)
+                                }
+                                labeledField(String(localized: "Author")) {
+                                    TextField("Author", text: $editablePlugin.author)
+                                }
+                            }
+                            labeledField(String(localized: "Description")) {
+                                TextField("Description", text: $editablePlugin.description)
+                            }
+                            HStack(spacing: 12) {
+                                Picker(String(localized: "Run At"), selection: $editablePlugin.runAt) {
+                                    ForEach(RunAt.allCases, id: \.self) { at in
+                                        Text(at.rawValue.replacingOccurrences(of: "_", with: " ")).tag(at)
+                                    }
+                                }
+                                .frame(maxWidth: 220)
+                                Spacer()
+                                Toggle(String(localized: "Enabled"), isOn: $editablePlugin.isEnabled)
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                            }
                         }
                     }
-                    errorText = nil
-                    store.update(editablePlugin)
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-            }
-
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("plugin.history.save.error")
-            }
-
-            HStack(spacing: 8) {
-                TextField("Name", text: $editablePlugin.name)
-                    .frame(width: 180)
-                TextField("Version", text: $editablePlugin.version)
-                    .frame(width: 60)
-                TextField("Author", text: $editablePlugin.author)
-                    .frame(width: 120)
-            }
-
-            TextField("Description", text: $editablePlugin.description)
-
-            HStack {
-                Picker("Run At", selection: $editablePlugin.runAt) {
-                    ForEach(RunAt.allCases, id: \.self) { at in
-                        Text(at.rawValue.replacingOccurrences(of: "_", with: " ")).tag(at)
+                    HStack(alignment: .top, spacing: 12) {
+                        DesireSectionCard {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(String(localized: "URL Match Patterns (one per line)"))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                TextEditor(text: $urlPatternsText)
+                                    .codeEditorStyle()
+                                    .frame(height: 78)
+                            }
+                        }
+                        DesireSectionCard {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(String(localized: "Exclude Patterns (one per line)"))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                TextEditor(text: $excludePatternsText)
+                                    .codeEditorStyle()
+                                    .frame(height: 78)
+                            }
+                        }
+                    }
+                    DesireSectionCard {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(String(localized: "JavaScript Code"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            TextEditor(text: $editablePlugin.jsCode)
+                                .codeEditorStyle()
+                                .frame(minHeight: 120)
+                        }
+                    }
+                    DesireSectionCard {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(String(localized: "CSS Code"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            TextEditor(text: $editablePlugin.cssCode)
+                                .codeEditorStyle()
+                                .frame(minHeight: 80)
+                        }
                     }
                 }
-                .frame(width: 200)
-                Spacer()
-                Toggle("Enabled", isOn: $editablePlugin.isEnabled)
-            }
-
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("URL Match Patterns (one per line)").font(.caption)
-                    TextEditor(text: $urlPatternsText)
-                        .codeEditorStyle()
-                        .frame(height: 80)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Save")) { saveEdited() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("plugin.editor.save")
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Exclude Patterns (one per line)").font(.caption)
-                    TextEditor(text: $excludePatternsText)
-                        .codeEditorStyle()
-                        .frame(height: 80)
-                }
-            }
+            })
+    }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("JavaScript Code").font(.caption)
-                TextEditor(text: $editablePlugin.jsCode)
-                    .codeEditorStyle()
-                    .frame(minHeight: 120)
-            }
+    private func labeledField<Content: View>(_ label: String,
+                                             @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            content()
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12))
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("CSS Code").font(.caption)
-                TextEditor(text: $editablePlugin.cssCode)
-                    .codeEditorStyle()
-                    .frame(minHeight: 80)
+    private func saveEdited() {
+        editablePlugin.urlPatterns = urlPatternsText
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        editablePlugin.excludePatterns = excludePatternsText
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        if let current = store.plugins.first(where: { $0.id == editablePlugin.id }) {
+            // v0.9.43 B-14：手动保存覆盖前先捕获当前版本；失败不关闭
+            // 编辑器、不调用 store.update。
+            if case .failure(let failure) = PluginHistoryService.shared.capture(
+                plugin: current, reason: .edit) {
+                errorText = "Error: \(failure.rawValue)"
+                return
             }
         }
-        .padding()
-        .frame(width: 560, height: 560)
+        errorText = nil
+        store.update(editablePlugin)
+        dismiss()
     }
 }
 

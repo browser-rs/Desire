@@ -30,6 +30,7 @@ struct HistoryPanel: View {
     @State private var contentSearchTask: Task<Void, Never>?
     /// 历史洞察面板（v0.8.25）。
     @State private var showInsights = false
+    @State private var hoveredRowID: UUID?
 
     enum GroupMode: String, CaseIterable {
         case date, site, timeline
@@ -195,319 +196,137 @@ struct HistoryPanel: View {
         return formatter.localizedString(for: date, relativeTo: Date())
     }
 
+    private var groupedSections: [(String, [HistoryEntry])] {
+        groupMode == .date ? dateGrouped : siteGrouped
+    }
+
+    private var historySubtitle: String {
+        let total = store.entries.count
+        return total == 0
+            ? String(localized: "Search, group and clean your local browsing history")
+            : String(format: String(localized: "%lld visits · local browsing history"), Int64(total))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("History").font(.headline)
-                Spacer()
-                if !store.entries.isEmpty {
-                    Button {
-                        showInsights = true
-                    } label: {
-                        Image(systemName: "chart.bar.xaxis")
-                            .font(.system(size: 11))
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "History"),
+            subtitle: historySubtitle,
+            width: 600,
+            height: 640,
+            showsFooter: isSelecting,
+            scrollsContent: false,
+            actions: {
+                HStack(spacing: 4) {
+                    if !store.entries.isEmpty {
+                        HoverIcon(systemName: "chart.bar.xaxis",
+                                  action: { showInsights = true },
+                                  help: String(localized: "History insights"))
                             .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("History insights")
-                    .accessibilityLabel(Text("History insights"))
-                }
-                if !store.entries.isEmpty {
-                    Button(isSelecting ? "Done" : "Select") {
-                        isSelecting.toggle()
-                        if !isSelecting { selectedIDs.removeAll() }
-                    }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                }
-                if !store.entries.isEmpty {
-                    Button("Dedupe…") {
-                        dedupeGroups = HistoryDedupePlan.duplicateGroups(store.entries)
-                    }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                }
-                if !store.entries.isEmpty {
-                    Menu {
-                        Button("JSON") { store.exportJSON() }
-                        Button("CSV") { store.exportCSV() }
-                    } label: {
-                        Label("Export", systemImage: "square.and.arrow.up")
+                            .accessibilityIdentifier("history.insights")
+                        HoverIcon(systemName: isSelecting ? "checkmark.circle.fill" : "checkmark.circle",
+                                  action: toggleSelecting,
+                                  help: isSelecting ? String(localized: "Done Selecting")
+                                                    : String(localized: "Select"))
+                            .foregroundStyle(isSelecting ? appAccent : Color.secondary)
+                            .accessibilityIdentifier("history.select")
+                        HoverIcon(systemName: "arrow.triangle.merge",
+                                  action: { dedupeGroups = HistoryDedupePlan.duplicateGroups(store.entries) },
+                                  help: String(localized: "Merge Duplicate History"))
                             .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("history.dedupe")
+                        Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
+                        HoverMenu(systemName: "square.and.arrow.up",
+                                  help: String(localized: "Export")) {
+                            Button("JSON") { store.exportJSON() }
+                            Button("CSV") { store.exportCSV() }
+                        }
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                }
-                Menu {
-                    Button("JSON / CSV…") { importLight() }
-                } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
-                        .foregroundStyle(.secondary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                if !store.entries.isEmpty {
-                    Menu {
-                        Button("Clear Today") {
-                            clearHistory(.today)
-                        }
-                        Button("Clear Yesterday") {
-                            clearHistory(.yesterday)
-                        }
-                        Button("Clear This Week") {
-                            clearHistory(.thisWeek)
-                        }
-                        Button("Clear This Month") {
-                            clearHistory(.thisMonth)
-                        }
-                        Divider()
-                        Button("Clear All", role: .destructive) {
-                            store.clearAll()
-                        }
-                    } label: {
-                        Label("Clear", systemImage: "trash")
-                            .foregroundStyle(.secondary)
+                    HoverMenu(systemName: "square.and.arrow.down",
+                              help: String(localized: "Import")) {
+                        Button("JSON / CSV…") { importLight() }
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
+                    if !store.entries.isEmpty {
+                        HoverMenu(systemName: "trash",
+                                  help: String(localized: "Clear History")) {
+                            Button(String(localized: "Clear Today")) { clearHistory(.today) }
+                            Button(String(localized: "Clear Yesterday")) { clearHistory(.yesterday) }
+                            Button(String(localized: "Clear This Week")) { clearHistory(.thisWeek) }
+                            Button(String(localized: "Clear This Month")) { clearHistory(.thisMonth) }
+                            Divider()
+                            Button(String(localized: "Clear All"), role: .destructive) {
+                                store.clearAll()
+                            }
+                        }
+                    }
+                    Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
+                    Button(String(localized: "Close"), action: onClose)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("history.close")
                 }
-                Button("Close", action: onClose)
-            }
-            .padding()
-
-            if !store.entries.isEmpty {
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !store.entries.isEmpty {
+                        HStack(spacing: 8) {
+                            DesireSearchField(placeholder: String(localized: "Search History…"),
+                                              text: $searchText)
+                                .accessibilityIdentifier("history.search")
+                            Picker("Group by", selection: $groupMode) {
+                                Image(systemName: "calendar").tag(GroupMode.date)
+                                Image(systemName: "globe").tag(GroupMode.site)
+                                Image(systemName: "chart.bar").tag(GroupMode.timeline)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 124)
+                            .accessibilityIdentifier("history.groupMode")
+                            archiveSearchButton
+                        }
+                    }
+                    if let siteFilter {
+                        siteFilterBar(siteFilter)
+                    }
+                    if let archiveError {
+                        DesireSheetNotice(kind: .error, message: archiveError)
+                            .accessibilityIdentifier("history.archive.error")
+                    }
+                    if let importNote {
+                        DesireSheetNotice(kind: .success, message: importNote)
+                            .accessibilityIdentifier("history.import.note")
+                    }
+                    if filtered.isEmpty && archiveHits.isEmpty && contentHits.isEmpty && !archiveLoading {
+                        DesireSheetEmptyState(
+                            symbol: "clock.arrow.circlepath",
+                            title: searchText.isEmpty
+                                ? String(localized: "No Browsing History")
+                                : String(localized: "No Matching Records"),
+                            message: searchText.isEmpty
+                                ? String(localized: "Pages you visit will appear here.")
+                                : String(localized: "Try a different search or filter."))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        historyContent
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: {
                 HStack(spacing: 8) {
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-                        TextField("Search History…", text: $searchText)
-                            .textFieldStyle(.plain)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color(nsColor: .controlBackgroundColor))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-
-                    Picker("Group by", selection: $groupMode) {
-                        Image(systemName: "calendar").tag(GroupMode.date)
-                        Image(systemName: "globe").tag(GroupMode.site)
-                        Image(systemName: "chart.bar").tag(GroupMode.timeline)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 100)
-
-                    Button { searchArchive() } label: {
-                        if archiveLoading {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            Image(systemName: "cloud")
-                                .font(.system(size: 12))
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              || archiveLoading)
-                    .help("Search the encrypted history archive")
-                }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-            }
-
-            if let siteFilter {
-                HStack(spacing: 5) {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 10))
-                    Text(siteFilter)
-                        .font(.caption)
-                    Button("Clear") { self.siteFilter = nil }
-                        .buttonStyle(.plain)
-                        .font(.caption)
+                    Text(String(format: String(localized: "%lld selected"), Int64(selectedIDs.count)))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Spacer()
+                    Button(String(localized: "Delete"), role: .destructive) {
+                        deleteSelected()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(selectedIDs.isEmpty)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
-            }
-
-            if let archiveError {
-                Text(archiveError)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 4)
-            }
-
-            if filtered.isEmpty && archiveHits.isEmpty && contentHits.isEmpty && !archiveLoading {
-                EmptyState(message: searchText.isEmpty ? String(localized: "No Browsing History") : String(localized: "No Matching Records"))
-            } else {
-                Group {
-                    if groupMode == .timeline {
-                        timelineSection
-                    } else {
-                    List {
-                    if !contentHits.isEmpty {
-                        Section(String(localized: "Found in page text")) {
-                            ForEach(contentHits, id: \.record.url) { hit in
-                                Button {
-                                    onSelect(hit.record.url)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(hit.record.title)
-                                            .font(.system(size: 12.5, weight: .medium))
-                                            .lineLimit(1)
-                                        Text(hit.record.url)
-                                            .font(.system(size: 10.5))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                        Text(hit.snippet)
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(2)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 2)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    if archiveLoading || !archiveHits.isEmpty {
-                        Section(String(localized: "Cloud archive")) {
-                            if archiveLoading {
-                                HStack(spacing: 6) {
-                                    ProgressView().controlSize(.mini)
-                                    Text("Searching archive…")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            } else {
-                                ForEach(Array(archiveHits.enumerated()), id: \.offset) { _, hit in
-                                    EntryRow(title: hit.title, subtitle: hit.url,
-                                             badgeText: hit.visitCount > 1 ? "×\(hit.visitCount)" : nil,
-                                             trailingText: relativeTime(hit.timestamp),
-                                             action: { onSelect(hit.url) })
-                                }
-                            }
-                        }
-                    }
-                    let sections = groupMode == .date ? dateGrouped : siteGrouped
-                    ForEach(sections, id: \.0) { sectionTitle, entries in
-                        Section {
-                            if groupMode != .site || !collapsedDomains.contains(sectionTitle) {
-                            ForEach(entries) { entry in
-                                HStack(spacing: 8) {
-                                    if isSelecting {
-                                        Image(systemName: selectedIDs.contains(entry.id)
-                                              ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(selectedIDs.contains(entry.id)
-                                                             ? AnyShapeStyle(.tint)
-                                                             : AnyShapeStyle(.secondary))
-                                    }
-                                    EntryRow(
-                                        title: entry.title,
-                                        subtitle: entry.url,
-                                        badgeText: entry.visitCount > 1 ? "×\(entry.visitCount)" : nil,
-                                        trailingText: groupMode == .site ? relativeTime(entry.timestamp) : nil,
-                                        action: {
-                                            if isSelecting {
-                                                if selectedIDs.contains(entry.id) {
-                                                    selectedIDs.remove(entry.id)
-                                                } else {
-                                                    selectedIDs.insert(entry.id)
-                                                }
-                                            } else {
-                                                onSelect(entry.url)
-                                            }
-                                        }
-                                    )
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) {
-                                        store.removeEntry(id: entry.id)
-                                    } label: {
-                                        Image(systemName: "trash")
-                                    }
-                                }
-                                .contextMenu {
-                                    Button("Open in New Tab") { onSelect(entry.url) }
-                                    Button("Copy Link") {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(entry.url, forType: .string)
-                                    }
-                                    Menu("Send to…") {
-                                        Button("Whiteboard") {
-                                            SendTo.whiteboardNote(
-                                                title: entry.title,
-                                                content: "[\(entry.title)](\(entry.url))")
-                                        }
-                                        Button("Excerpts") {
-                                            SendTo.excerptLink(title: entry.title, url: entry.url)
-                                        }
-                                        Button("Agent") {
-                                            SendTo.agentDraft(
-                                                String(localized: "Take a look at this page and summarize what's worth knowing: \(entry.url)"))
-                                        }
-                                    }
-                                    Divider()
-                                    Button("Delete", role: .destructive) { store.removeEntry(id: entry.id) }
-                                    // 按域名批量清理（v0.8.11）：任意分组模式都可用了
-                                    //（此前只在"站点"分组里出现，用户在日期模式下找不到）；
-                                    // 确认弹窗带估删条数。
-                                    if let domain = domainFromURL(entry.url) {
-                                        let count = store.entries.filter {
-                                            domainFromURL($0.url) == domain
-                                        }.count
-                                        Button("Delete All from \"\(domain)\" (\(count))", role: .destructive) {
-                                            pendingDomainWipe = (domain, count)
-                                        }
-                                    }
-                                }
-                            }
-                            }
-                        } header: {
-                            HStack(spacing: 4) {
-                                if groupMode == .site {
-                                    Image(systemName: collapsedDomains.contains(sectionTitle)
-                                          ? "chevron.right" : "chevron.down")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Text(sectionTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                if groupMode == .site {
-                                    Button {
-                                        siteFilter = sectionTitle
-                                    } label: {
-                                        Image(systemName: "line.3.horizontal.decrease.circle")
-                                            .font(.system(size: 10))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("Only this site")
-                                }
-                                Text("\(entries.count)")
-                                    .font(.caption)
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                guard groupMode == .site else { return }
-                                if collapsedDomains.contains(sectionTitle) {
-                                    collapsedDomains.remove(sectionTitle)
-                                } else {
-                                    collapsedDomains.insert(sectionTitle)
-                                }
-                            }
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                    }
-                }
-            }
-        }
+            })
         .sheet(item: Binding(
             get: { dedupeGroups.map { DedupeBox(groups: $0) } },
             set: { dedupeGroups = $0?.groups })) { box in
@@ -553,24 +372,309 @@ struct HistoryPanel: View {
             }
         }
         .onDisappear { contentSearchTask?.cancel() }
-        .safeAreaInset(edge: .bottom) {
-            if isSelecting && !selectedIDs.isEmpty {
-                HStack(spacing: 10) {
-                    Text(String(localized: "Selected") + " \(selectedIDs.count)")
-                        .font(.caption)
-                    Spacer()
-                    Button(String(localized: "Delete"), role: .destructive) {
-                        deleteSelected()
-                    }
-                    .buttonStyle(.borderedProminent)
+    }
+
+    private func toggleSelecting() {
+        isSelecting.toggle()
+        if !isSelecting { selectedIDs.removeAll() }
+    }
+
+    private var archiveSearchButton: some View {
+        Group {
+            if archiveLoading {
+                ProgressView()
                     .controlSize(.small)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.bar)
+                    .frame(width: 28, height: 28)
+            } else {
+                HoverIcon(systemName: "icloud.and.arrow.down",
+                          action: searchArchive,
+                          disabled: searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          help: String(localized: "Search the encrypted history archive"))
+                    .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 420, height: 500)
+    }
+
+    private func siteFilterBar(_ domain: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(appAccent)
+            Text(domain)
+                .font(.system(size: 11.5, weight: .medium))
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Button {
+                siteFilter = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(String(localized: "Clear")))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(appAccent.opacity(0.10)))
+        .overlay(Capsule().strokeBorder(appAccent.opacity(0.18), lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private var historyContent: some View {
+        if groupMode == .timeline {
+            ScrollView {
+                timelineSection
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List {
+                if !contentHits.isEmpty {
+                    Section {
+                        ForEach(contentHits, id: \.record.url) { hit in
+                            contentHitRow(hit)
+                        }
+                    } header: {
+                        sectionTitleHeader(String(localized: "Found in page text"))
+                    }
+                }
+                if archiveLoading || !archiveHits.isEmpty {
+                    Section {
+                        if archiveLoading {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.mini)
+                                Text("Searching archive…")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 6)
+                        } else {
+                            ForEach(Array(archiveHits.enumerated()), id: \.offset) { _, hit in
+                                cloudHitRow(hit)
+                            }
+                        }
+                    } header: {
+                        sectionTitleHeader(String(localized: "Cloud archive"))
+                    }
+                }
+                ForEach(groupedSections, id: \.0) { sectionTitle, entries in
+                    Section {
+                        if groupMode != .site || !collapsedDomains.contains(sectionTitle) {
+                            ForEach(entries) { entry in
+                                historyEntryRow(entry, sectionTitle: sectionTitle)
+                            }
+                        }
+                    } header: {
+                        sectionHeader(sectionTitle, entries: entries)
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func sectionTitleHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 3)
+    }
+
+    private func sectionHeader(_ title: String, entries: [HistoryEntry]) -> some View {
+        HStack(spacing: 6) {
+            if groupMode == .site {
+                Image(systemName: collapsedDomains.contains(title) ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer()
+            if groupMode == .site {
+                Button {
+                    siteFilter = title
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .help("Only this site")
+            }
+            Text("\(entries.count)")
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(Color.primary.opacity(0.055)))
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard groupMode == .site else { return }
+            withAnimation(.easeInOut(duration: 0.15)) {
+                if collapsedDomains.contains(title) {
+                    collapsedDomains.remove(title)
+                } else {
+                    collapsedDomains.insert(title)
+                }
+            }
+        }
+    }
+
+    private func rowBackground(selected: Bool, hovered: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(selected
+                  ? appAccent.opacity(0.11)
+                  : (hovered
+                     ? Color.primary.opacity(0.06)
+                     : Color(nsColor: .controlBackgroundColor).opacity(0.42)))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected
+                                  ? appAccent.opacity(0.25)
+                                  : Color.primary.opacity(hovered ? 0.10 : 0.055),
+                                  lineWidth: 0.5)
+            )
+    }
+
+    private func historyEntryRow(_ entry: HistoryEntry, sectionTitle: String) -> some View {
+        let selected = selectedIDs.contains(entry.id)
+        let hovered = hoveredRowID == entry.id
+        return HStack(spacing: 8) {
+            if isSelecting {
+                Button {
+                    if selected {
+                        selectedIDs.remove(entry.id)
+                    } else {
+                        selectedIDs.insert(entry.id)
+                    }
+                } label: {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15))
+                        .foregroundStyle(selected ? appAccent : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(selected ? String(localized: "Deselect")
+                                                  : String(localized: "Select")))
+            }
+            EntryRow(
+                title: entry.title.isEmpty ? entry.url : entry.title,
+                subtitle: entry.url,
+                badgeText: entry.visitCount > 1 ? "×\(entry.visitCount)" : nil,
+                trailingText: groupMode == .site ? relativeTime(entry.timestamp) : nil,
+                action: {
+                    if isSelecting {
+                        if selected {
+                            selectedIDs.remove(entry.id)
+                        } else {
+                            selectedIDs.insert(entry.id)
+                        }
+                    } else {
+                        onSelect(entry.url)
+                    }
+                })
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(rowBackground(selected: selected, hovered: hovered))
+        .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .onHover { hovering in
+            if hovering {
+                hoveredRowID = entry.id
+            } else if hoveredRowID == entry.id {
+                hoveredRowID = nil
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                store.removeEntry(id: entry.id)
+            } label: {
+                Image(systemName: "trash")
+            }
+        }
+        .contextMenu {
+            Button("Open in New Tab") { onSelect(entry.url) }
+            Button("Copy Link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(entry.url, forType: .string)
+            }
+            Menu("Send to…") {
+                Button("Whiteboard") {
+                    SendTo.whiteboardNote(
+                        title: entry.title,
+                        content: "[\(entry.title)](\(entry.url))")
+                }
+                Button("Excerpts") {
+                    SendTo.excerptLink(title: entry.title, url: entry.url)
+                }
+                Button("Agent") {
+                    SendTo.agentDraft(
+                        String(localized: "Take a look at this page and summarize what's worth knowing: \(entry.url)"))
+                }
+            }
+            Divider()
+            Button("Delete", role: .destructive) { store.removeEntry(id: entry.id) }
+            if let domain = domainFromURL(entry.url) {
+                let count = store.entries.filter {
+                    domainFromURL($0.url) == domain
+                }.count
+                Button("Delete All from \"\(domain)\" (\(count))", role: .destructive) {
+                    pendingDomainWipe = (domain, count)
+                }
+            }
+        }
+    }
+
+    private func cloudHitRow(_ hit: HistoryArchiveSearch.Hit) -> some View {
+        EntryRow(title: hit.title, subtitle: hit.url,
+                 badgeText: hit.visitCount > 1 ? "×\(hit.visitCount)" : nil,
+                 trailingText: relativeTime(hit.timestamp),
+                 action: { onSelect(hit.url) })
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(rowBackground(selected: false, hovered: false))
+            .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    private func contentHitRow(_ hit: HistoryContentHit) -> some View {
+        Button {
+            onSelect(hit.record.url)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hit.record.title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                Text(hit.record.url)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(hit.snippet)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(rowBackground(selected: false, hovered: false))
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     private typealias ClearRange = HistoryClearRange.Period
@@ -620,48 +724,42 @@ private struct HistoryDedupeSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.triangle.merge")
-                    .foregroundStyle(appAccent)
-                Text("Merge Duplicate History")
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Button(String(localized: "Merge All")) {
-                    mergeAll()
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(completed.count == groups.count)
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(14)
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(groups.filter { !completed.contains($0.key) }, id: \.key) { group in
-                        groupCard(group)
-                    }
-                    if completed.count == groups.count {
-                        Text(String(localized: "All duplicates merged"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 20)
+        DesireSheetScaffold(
+            icon: "arrow.triangle.merge",
+            title: String(localized: "Merge Duplicate History"),
+            subtitle: String(format: String(localized: "%lld duplicate group(s)"),
+                             Int64(groups.filter { !completed.contains($0.key) }.count)),
+            width: 620,
+            height: 560,
+            actions: {
+                Button(String(localized: "Merge All")) { mergeAll() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(completed.count == groups.count)
+                    .accessibilityIdentifier("history.dedupe.mergeAll")
+            },
+            content: {
+                if completed.count == groups.count {
+                    DesireSheetEmptyState(
+                        symbol: "checkmark.circle",
+                        title: String(localized: "All duplicates merged"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(groups.filter { !completed.contains($0.key) }, id: \.key) { group in
+                            groupCard(group)
+                        }
                     }
                 }
-                .padding(14)
-            }
-        }
-        .frame(width: 560, height: 480)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Close")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+            })
+        .accessibilityIdentifier("history.dedupe.sheet")
     }
 
     private func groupCard(_ group: HistoryDedupePlan.DuplicateGroup) -> some View {
@@ -694,7 +792,14 @@ private struct HistoryDedupeSheet: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor).opacity(0.5)))
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
     }
 
     private func mergeAll() {

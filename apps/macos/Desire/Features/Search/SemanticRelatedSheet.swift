@@ -24,34 +24,21 @@ struct SemanticRelatedSheet: View {
     @State private var indexOff = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Related Saved Items"))
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(request.title)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        DesireSheetScaffold(
+            icon: "sparkles",
+            title: String(localized: "Related Saved Items"),
+            subtitle: request.title,
+            width: 520,
+            height: 480,
+            actions: {},
+            content: { content },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Close")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
                 }
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(14)
-            Divider()
-            content
-        }
-        .frame(width: 460, height: 360)
+            })
         .task {
             let store = SemanticIndexStore.shared
             indexOff = !store.isEnabled
@@ -72,13 +59,10 @@ struct SemanticRelatedSheet: View {
     @ViewBuilder
     private var content: some View {
         if loading {
-            VStack {
-                Spacer()
-                ProgressView()
-                    .controlSize(.small)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity)
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
         } else if indexOff {
             emptyState(icon: "sparkles",
                        text: String(localized: "Semantic search is off. Turn it on in Settings › Search & Index."))
@@ -86,51 +70,52 @@ struct SemanticRelatedSheet: View {
             emptyState(icon: "magnifyingglass",
                        text: String(localized: "Nothing related found yet."))
         } else {
-            List(hits, id: \.id) { hit in
-                Button {
-                    open(hit)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: icon(for: hit.source))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 16)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(hit.title.isEmpty ? hit.subtitle : hit.title)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(hits, id: \.id) { hit in
+                    Button {
+                        open(hit)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: icon(for: hit.source))
                                 .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1)
-                            Text(hit.snippet)
-                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 18)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hit.title.isEmpty ? hit.subtitle : hit.title)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
+                                Text(hit.snippet)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 6)
+                            Text(String(format: "%.2f", Double(hit.score)))
+                                .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(.tertiary)
-                                .lineLimit(1)
                         }
-                        Spacer(minLength: 6)
-                        Text(String(format: "%.2f", Double(hit.score)))
-                            .font(.system(size: 9.5, design: .monospaced))
-                            .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.42))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.5)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-            .listStyle(.inset)
         }
     }
 
     private func emptyState(icon: String, text: String) -> some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: icon)
-                .font(.system(size: 22))
-                .foregroundStyle(.tertiary)
-            Text(text)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
+        DesireSheetEmptyState(symbol: icon, title: text)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
     }
 
     private static func isOpenable(_ url: String) -> Bool {

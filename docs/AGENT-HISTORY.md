@@ -1914,3 +1914,13 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - Office：`OfficeMetadataSheet`（`OfficeMetadataContent` + 夹具复用 Scaffold，属性/自定义属性/警告/保留开关分区卡片化，字段行与 `office.metadata.*` 标识保留）、`OfficeSourceConflictSheet`（Scaffold + 冲突说明/版本摘要卡 + 底栏取消/另存/重载）、`PPTXCommentSheet` 与 `PPTXCropSheet`（Scaffold 表单卡片 + 提示条 + 固定底栏，保留 `pptx.comments.*` / `pptx.crop.*` 与冲突 Sheet）。
 - PDF：`PDFCleanupSheet`（Scaffold，预览指标/选项/结果卡片化，关闭/导出保留 `pdf.cleanup.*`）、`PDFCompressSheet`（预设卡 + 压缩提示条 + 底栏）、`PDFPageInsertSheet`（Scaffold，页范围/位置表单与实时预检、`pdf.page.insert.*` 全保留）、`PDFPreflightSheet`（Scaffold 只读报告分区卡片 + 提示条，`pdf.preflight.*` 保留）。
 - 基线：移除 8 个文件（174 个 `*Sheet` / 47 Scaffold / 127 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `pdf-compress`、`pptx-comments`、`pptx-image-crop` 18/18、`pdf-preflight`、`office-conflict-coverage`、`office-metadata-sanitize`、`pdf-cleanup`、`pdf-insert-pages` 36/36 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第五批（VideoPro，2026-12-22，未发版）
+
+- `KeyframeCurveSheet`：Scaffold + 曲线卡片 + 复制/粘贴头操作 + 底栏关闭；Canvas 改用环境 `appAccent`（移除 `.accentColor`）。
+- `VideoParitySheet`：Scaffold 报告卡片/空态/错误提示，保留 `video.parity.run` / `.error` 与夹具；`VideoParityFixtureView` 不变。
+- `VideoProjectBackupsSheet`（`VideoProjectBackupsContent`）：Scaffold 列表卡片/空态/错误与消息提示、头部刷新/关闭与底栏历史说明，保留 `video.backups.*` 标识与夹具。
+- `VideoChannelExportVerifySheet`：Scaffold 文件夹/深度校验卡片、消息提示、报告区与底栏校验/取消，保留 `video.channelVerify.*` 与夹具；`VideoDeliveryVerifyReportView` 共用不变。
+- `VideoChannelExportSheet`：Scaffold 渠道/选项卡片、输出目录卡片、结果与 sidecar 卡片（移除嵌套 ScrollView），头部校验/关闭与底栏开始/取消，保留 `video.channelExport.*` 标识。
+- `ProxyCleanupSheet`（`ProxyCleanupContent`）：Scaffold 策略卡片、统计/条目列表与底栏说明/重扫/清理，保留 `video.proxy.cleanup.*` 标识与夹具。
+- 基线：移除 6 个文件（174 个 `*Sheet` / 53 Scaffold / 121 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `video-parity`、`video-channel-export`、`video-proxy-cleanup` 41/41（复测一次 41/41）、`video-delivery-verify`、`video-project-save-history` 29/29、`video-delivery-sidecars` 12/12 全过（`--no-activate` 后台封闭实例，隔离偏好与临时目录已清理）。

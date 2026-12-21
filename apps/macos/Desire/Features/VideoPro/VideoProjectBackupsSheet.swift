@@ -96,51 +96,50 @@ private struct VideoProjectBackupsContent: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Project Backups")).font(.headline)
-                    Text(targetName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Project Backups"),
+            subtitle: targetName,
+            width: 640,
+            height: 480,
+            actions: {
                 if busy { ProgressView().controlSize(.small) }
                 Button(String(localized: "Refresh"), action: onRefresh)
                     .buttonStyle(.bordered).controlSize(.small).disabled(busy)
                 Button(String(localized: "Close"), action: onClose)
                     .buttonStyle(.bordered).controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            Text(String(localized: "Backups are local copies of the .dtl project file. Media files are never modified."))
-                .font(.caption).foregroundStyle(.secondary)
-            if let error {
-                Text(error).font(.caption).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("video.backups.error")
-            } else if let message {
-                Text(message).font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("video.backups.message")
-            }
-            if entries.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "archivebox").font(.system(size: 20)).foregroundStyle(.secondary)
-                    Text(String(localized: "No project backups yet.")).font(.caption).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        ForEach(entries) { entry in
-                            row(entry)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Backups are local copies of the .dtl project file. Media files are never modified."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                            .accessibilityIdentifier("video.backups.error")
+                    } else if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("video.backups.message")
+                    }
+                    if entries.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "archivebox",
+                            title: String(localized: "No project backups yet."))
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 7) {
+                            ForEach(entries) { entry in
+                                row(entry)
+                            }
                         }
-                    }.padding(2)
+                    }
                 }
+            },
+            footer: {
+                Text(String(localized: "History keeps the previous .bak and the latest 3 generations."))
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(String(localized: "History keeps the previous .bak and the latest 3 generations."))
-                .font(.caption2).foregroundStyle(.tertiary)
-        }
-        .padding(16)
-        .frame(width: 640, height: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("video.backups.sheet")
     }
 
@@ -173,10 +172,12 @@ private struct VideoProjectBackupsContent: View {
                 .disabled(busy || !entry.valid)
                 .accessibilityIdentifier("video.backups.restore.\(entry.id)")
         }
-        .padding(8)
+        .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private func title(for entry: VideoProjectSaveService.ListedBackup) -> String {

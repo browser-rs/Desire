@@ -21,18 +21,13 @@ struct VideoChannelExportSheet: View {
     @State private var showVerify = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "rectangle.stack.badge.plus")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Channel Export Pack"))
-                        .font(.headline)
-                    Text(String(localized: "Sequential local export of channel canvases and covers into ChannelExports/<project>-<timestamp>/ with manifest.json."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "rectangle.stack.badge.plus",
+            title: String(localized: "Channel Export Pack"),
+            subtitle: String(localized: "Sequential local export of channel canvases and covers into ChannelExports/<project>-<timestamp>/ with manifest.json."),
+            width: 620,
+            height: 520,
+            actions: {
                 Button(String(localized: "Verify Existing Pack…")) { showVerify = true }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -42,106 +37,110 @@ struct VideoChannelExportSheet: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(running)
-            }
-            Text(String(localized: "Built-in channel sizes are local defaults, not official platform specifications."))
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Channels"))
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                ForEach(VideoChannelExportCore.builtins, id: \.slug) { profile in
-                    Toggle(isOn: Binding(
-                        get: { selectedChannels.contains(profile.slug) },
-                        set: { on in
-                            if on { selectedChannels.insert(profile.slug) }
-                            else { selectedChannels.remove(profile.slug) }
-                        })) {
-                        Text("\(profile.displayName) · \(profile.recommendedFor)")
-                            .font(.system(size: 10.5))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Built-in channel sizes are local defaults, not official platform specifications."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(String(localized: "Channels"))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            ForEach(VideoChannelExportCore.builtins, id: \.slug) { profile in
+                                Toggle(isOn: Binding(
+                                    get: { selectedChannels.contains(profile.slug) },
+                                    set: { on in
+                                        if on { selectedChannels.insert(profile.slug) }
+                                        else { selectedChannels.remove(profile.slug) }
+                                    })) {
+                                    Text("\(profile.displayName) · \(profile.recommendedFor)")
+                                        .font(.system(size: 10.5))
+                                }
+                                .toggleStyle(.checkbox)
+                                .accessibilityIdentifier("video.channelExport.channel.\(profile.slug)")
+                            }
+                            Toggle(String(localized: "Cover frames (15% / 50% / 85%)"), isOn: $covers)
+                                .toggleStyle(.checkbox)
+                                .font(.system(size: 10.5))
+                                .accessibilityIdentifier("video.channelExport.covers")
+                            HStack(spacing: 12) {
+                                Toggle(String(localized: "Include subtitles"), isOn: $includeSubtitles)
+                                    .toggleStyle(.checkbox)
+                                    .font(.system(size: 10.5))
+                                    .accessibilityIdentifier("video.channelExport.subtitles")
+                                Picker("", selection: $subtitleFormat) {
+                                    Text("SRT").tag("srt")
+                                    Text("VTT").tag("vtt")
+                                    Text("ASS").tag("ass")
+                                }
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .frame(width: 74)
+                                .disabled(!includeSubtitles)
+                                Picker("", selection: $subtitleTracks) {
+                                    Text(String(localized: "All text tracks")).tag("all")
+                                    Text(String(localized: "Bilingual")).tag("bilingual")
+                                }
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .frame(width: 118)
+                                .disabled(!includeSubtitles)
+                                Toggle(String(localized: "Include chapters"), isOn: $includeChapters)
+                                    .toggleStyle(.checkbox)
+                                    .font(.system(size: 10.5))
+                                    .accessibilityIdentifier("video.channelExport.chapters")
+                            }
+                        }
                     }
-                    .toggleStyle(.checkbox)
-                    .accessibilityIdentifier("video.channelExport.channel.\(profile.slug)")
+                    DesireSectionCard(padding: 10) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "Output directory"))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            TextField("", text: $directory)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .accessibilityIdentifier("video.channelExport.directory")
+                            Button(String(localized: "Choose…")) { chooseDirectory() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(running)
+                        }
+                    }
+                    if let message, !message.isEmpty {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("video.channelExport.message")
+                    }
+                    if let result {
+                        resultList(result)
+                    }
                 }
-                Toggle(String(localized: "Cover frames (15% / 50% / 85%)"), isOn: $covers)
-                    .toggleStyle(.checkbox)
-                    .font(.system(size: 10.5))
-                    .accessibilityIdentifier("video.channelExport.covers")
-                HStack(spacing: 12) {
-                    Toggle(String(localized: "Include subtitles"), isOn: $includeSubtitles)
-                        .toggleStyle(.checkbox)
-                        .font(.system(size: 10.5))
-                        .accessibilityIdentifier("video.channelExport.subtitles")
-                    Picker("", selection: $subtitleFormat) {
-                        Text("SRT").tag("srt")
-                        Text("VTT").tag("vtt")
-                        Text("ASS").tag("ass")
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 74)
-                    .disabled(!includeSubtitles)
-                    Picker("", selection: $subtitleTracks) {
-                        Text(String(localized: "All text tracks")).tag("all")
-                        Text(String(localized: "Bilingual")).tag("bilingual")
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 118)
-                    .disabled(!includeSubtitles)
-                    Toggle(String(localized: "Include chapters"), isOn: $includeChapters)
-                        .toggleStyle(.checkbox)
-                        .font(.system(size: 10.5))
-                        .accessibilityIdentifier("video.channelExport.chapters")
-                }
-            }
-            HStack(spacing: 6) {
-                Text(String(localized: "Output directory"))
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                TextField("", text: $directory)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .accessibilityIdentifier("video.channelExport.directory")
-                Button(String(localized: "Choose…")) { chooseDirectory() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(running)
-            }
-            if let message, !message.isEmpty {
-                Text(message)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("video.channelExport.message")
-            }
-            if let result {
-                resultList(result)
-            }
-            Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                if running {
-                    ProgressView().controlSize(.small)
-                    Button(String(localized: "Cancel")) {
-                        task?.cancel()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("video.channelExport.cancel")
-                } else {
-                    Button(String(localized: "Start Export")) { start() }
-                        .buttonStyle(.borderedProminent)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    if running {
+                        ProgressView().controlSize(.small)
+                        Button(String(localized: "Cancel")) {
+                            task?.cancel()
+                        }
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .disabled(selectedChannels.isEmpty
-                                  || directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                  || store.projectDuration <= 0)
-                        .accessibilityIdentifier("video.channelExport.start")
+                        .accessibilityIdentifier("video.channelExport.cancel")
+                    } else {
+                        Button(String(localized: "Start Export")) { start() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(selectedChannels.isEmpty
+                                      || directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                      || store.projectDuration <= 0)
+                            .accessibilityIdentifier("video.channelExport.start")
+                    }
                 }
             }
-        }
-        .padding(16)
-        .frame(width: 620, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("video.channelExport.sheet")
         .sheet(isPresented: $showVerify) {
             VideoChannelExportVerifySheet()
@@ -194,7 +193,7 @@ struct VideoChannelExportSheet: View {
     private func resultList(_ response: [String: Any]) -> some View {
         let manifest = response["manifest"] as? [String: Any] ?? [:]
         let records = manifest["records"] as? [[String: Any]] ?? []
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             if let path = response["manifestPath"] as? String {
                 Text(path)
                     .font(.system(size: 9.5, design: .monospaced))
@@ -202,7 +201,7 @@ struct VideoChannelExportSheet: View {
                     .textSelection(.enabled)
                     .lineLimit(1)
             }
-            ScrollView {
+            DesireSectionCard(padding: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(records.enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 6) {
@@ -224,7 +223,6 @@ struct VideoChannelExportSheet: View {
                     }
                 }
             }
-            .frame(maxHeight: 150)
             if let sides = manifest["sidecars"] as? [[String: Any]], !sides.isEmpty {
                 Text(String(localized: "Sidecars"))
                     .font(.system(size: 10, weight: .medium))
@@ -250,6 +248,7 @@ struct VideoChannelExportSheet: View {
             }
         }
     }
+
 }
 
 /// 离屏快照夹具（`videochannelexport`）：固定 manifest 摘要。

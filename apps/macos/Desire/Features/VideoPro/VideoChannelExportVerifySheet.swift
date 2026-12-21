@@ -13,68 +13,70 @@ struct VideoChannelExportVerifySheet: View {
     @State private var task: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.shield")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Verify Delivery Pack"))
-                        .font(.headline)
-                    Text(String(localized: "Read-only check of manifest status, file existence, byte counts and SHA-256. Never modifies or repairs files."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "checkmark.shield",
+            title: String(localized: "Verify Delivery Pack"),
+            subtitle: String(localized: "Read-only check of manifest status, file existence, byte counts and SHA-256. Never modifies or repairs files."),
+            width: 680,
+            height: 520,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Close")) { cancel() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-            HStack(spacing: 8) {
-                TextField(String(localized: "Pack folder"), text: $directory)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                    .accessibilityIdentifier("video.channelVerify.directory")
-                Button(String(localized: "Choose Folder…")) { chooseFolder() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-            HStack(spacing: 10) {
-                Toggle(String(localized: "Verify SHA-256 (deep)"), isOn: $deep)
-                    .toggleStyle(.checkbox)
-                    .font(.caption)
-                    .disabled(running)
-                    .accessibilityIdentifier("video.channelVerify.deep")
-                Spacer()
-                if running {
-                    Button(String(localized: "Cancel")) { cancel() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                TextField(String(localized: "Pack folder"), text: $directory)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .accessibilityIdentifier("video.channelVerify.directory")
+                                Button(String(localized: "Choose Folder…")) { chooseFolder() }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                            }
+                            Toggle(String(localized: "Verify SHA-256 (deep)"), isOn: $deep)
+                                .toggleStyle(.checkbox)
+                                .font(.caption)
+                                .disabled(running)
+                                .accessibilityIdentifier("video.channelVerify.deep")
+                        }
+                    }
+                    if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("video.channelVerify.message")
+                    }
+                    if let report {
+                        VideoDeliveryVerifyReportView(report: report)
+                    } else {
+                        Text(String(localized: "Choose a folder that directly contains manifest.json (the ChannelExports/<project>-<timestamp>/ folder)."))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    }
                 }
-                Button(String(localized: "Verify")) { run() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(running || directory.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityIdentifier("video.channelVerify.run")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    if running { ProgressView().controlSize(.small) }
+                    Spacer()
+                    if running {
+                        Button(String(localized: "Cancel")) { cancel() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                    Button(String(localized: "Verify")) { run() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(running || directory.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("video.channelVerify.run")
+                }
             }
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("video.channelVerify.message")
-            }
-            Divider()
-            if let report {
-                VideoDeliveryVerifyReportView(report: report)
-            } else {
-                Text(String(localized: "Choose a folder that directly contains manifest.json (the ChannelExports/<project>-<timestamp>/ folder)."))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            }
-        }
-        .padding(16)
-        .frame(width: 680, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("video.channelVerify.sheet")
         .onDisappear { task?.cancel() }
     }

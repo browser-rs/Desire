@@ -8,43 +8,57 @@ struct VideoParitySheet: View {
     @State private var errorText: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(String(localized: "Export Parity"))
-                    .font(.headline)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "checkmark.shield",
+            title: String(localized: "Export Parity"),
+            width: 600,
+            height: 420,
+            actions: {
                 Button(String(localized: "Run Again")) { run() }
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(busy)
                     .accessibilityIdentifier("video.parity.run")
-                Button(String(localized: "Done")) { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-                    .controlSize(.small)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Reference: export-equivalent (full resolution, proxy disabled, export loudness). Preview differences are listed separately and are not failures."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if busy {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text(String(localized: "Running…"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .accessibilityIdentifier("video.parity.error")
+                    }
+                    if let report = store.lastParity {
+                        DesireSectionCard(padding: 10) {
+                            VideoParityReportView(report: report)
+                        }
+                    } else {
+                        DesireSheetEmptyState(
+                            symbol: "checkmark.shield",
+                            title: String(localized: "No parity report yet. Run the check after a successful export."))
+                    }
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
-            Text(String(localized: "Reference: export-equivalent (full resolution, proxy disabled, export loudness). Preview differences are listed separately and are not failures."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if busy {
-                ProgressView().controlSize(.small)
-            }
-            if let errorText {
-                Label(errorText, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("video.parity.error")
-            }
-            if let report = store.lastParity {
-                VideoParityReportView(report: report)
-            } else {
-                Text(String(localized: "No parity report yet. Run the check after a successful export."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(16)
-        .frame(minWidth: 520, idealWidth: 600, minHeight: 360)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("video.parity.sheet")
     }
 

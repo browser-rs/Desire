@@ -153,54 +153,51 @@ struct ProxyCleanupContent: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Divider()
-            policyControls
-            Divider()
-            statsAndItems
-            if let message = errorMessage ?? resultMessage {
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(errorMessage != nil ? Color.red : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("video.proxy.cleanup.result")
-            }
-            footer
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "internaldrive",
+            title: String(localized: "Proxy Storage"),
+            subtitle: String(localized: "Review cached proxy files under VideoProProxies. Source media, projects and exports are never touched."),
+            width: 760,
+            height: 600,
+            scrollsContent: false,
+            actions: {
+                if busy { ProgressView().controlSize(.small) }
+                Button(String(localized: "Close"), action: onClose)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("video.proxy.cleanup.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    policyControls
+                    Divider().opacity(0.5)
+                    statsAndItems
+                    if let message = errorMessage ?? resultMessage {
+                        if errorMessage != nil {
+                            DesireSheetNotice(kind: .error, message: message)
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("video.proxy.cleanup.result")
+                        } else {
+                            Text(verbatim: message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("video.proxy.cleanup.result")
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: { footer }
+        )
         .accessibilityIdentifier("video.proxy.cleanup.sheet")
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "internaldrive")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Proxy Storage"))
-                    .font(.headline)
-                Text(String(localized: "Review cached proxy files under VideoProProxies. Source media, projects and exports are never touched."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            if busy {
-                ProgressView().controlSize(.small)
-            }
-            Button(String(localized: "Close"), action: onClose)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("video.proxy.cleanup.close")
-        }
-    }
-
     private var policyControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        DesireSectionCard(padding: 10) {
+            VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Text(String(localized: "Disk budget"))
                     .font(.caption)
@@ -238,6 +235,7 @@ struct ProxyCleanupContent: View {
                     .disabled(busy)
                     .accessibilityIdentifier("video.proxy.cleanup.policy.orphans")
             }
+        }
         }
     }
 
@@ -326,9 +324,11 @@ struct ProxyCleanupContent: View {
                 .foregroundStyle(.tertiary)
                 .frame(width: 122, alignment: .trailing)
         }
-        .padding(7)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private func reasonTitle(_ reason: ProxyCacheCleanupCore.Reason) -> String {

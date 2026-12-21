@@ -1,6 +1,6 @@
 # v0.9.47 规划稿（2026-12-21）—— 用得顺 · 查得清 · 补得全
 
-> **状态**：**已实现（未发版，2026-12-22）**。分支 `feat/v0.9.47`（基线 `main` / `29620c30`；规划提交 `14ee9b1b`）八主题八项 + 贯穿 ⑩ U-01 全部落地：`7e67b60b`(U-01A)、`10f1bb92`(B-21)、`12e73f1b`(A-17)、`d12d0769`(F-17)、`8eedff03`(I-18)、`d495096f`(V-19)、`ed4f3600`(O-20)、`cc51a675`(P-18)、`72599f6f`(W-19)、`767d92e6`(U-01B 12 Sheet 迁移 + 6 快照)、`559b8462`(桥/测试/本地化/BRIDGE 接线)。harness **10476/0**、本地化 **10696** 键、Debug 构建 0 error / 0 warning、新增/回归 E2E 全部通过（详见 §17）；未推送、未合 main、未发版（等用户明确说「发」）。
+> **状态**：**已发版（2026-12-22，tag `v0.9.47` → `caa8dc4d` / 构建 **688**；闸门回执 `eb63ffae`；`release/v0.9.47` 已合回 main 并推送）**。分支 `feat/v0.9.47`（基线 `main` / `29620c30`）八主题八项 + 贯穿 ⑩ U-01 全部落地并通过发版：规划 `14ee9b1b` → `7e67b60b`(U-01A) → `10f1bb92`(B-21) → `12e73f1b`(A-17) → `d12d0769`(F-17) → `8eedff03`(I-18) → `d495096f`(V-19) → `ed4f3600`(O-20) → `cc51a675`(P-18) → `72599f6f`(W-19) → `767d92e6`(U-01B) → `559b8462`(接线) → `ce860f45`(文档) → `8316824b`(What's New 0.9.47) → `eb63ffae`(闸门回执) → `caa8dc4d`(release freeze)。harness **10476/0**、本地化 **10704** 键、What's New **53** 个版本记录最新 **0.9.47**、Release 增量构建/冒烟 **48/48**、Rust 闸门全过、双架构 Release 各 **0 警告** 并以 Apple Development 新证书 `9243E9F9…` 签名上传（资产/SHA 见 §18）。
 > **基线**：`main` / `29620c30`。**v0.9.46 已发版**（2026-12-21，tag `v0.9.46` → `e9e97137` / 构建 **687**；闸门回执 `c81d614b`；harness 10351/0、本地化 10591 键、八项 E2E 190/190；见 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md) §16/§17）。**当前 `main` 另含四项 v0.9.46 之后的未发版改动**：Web App 启动器独立兜底图标（`2674cfc7`）、Web Apps 管理器/Manifest 更新页重做（`9eaf43e9`）、共享 Sheet 组件与首批 6 个弹窗迁移（`03c811d7`）、CLI/Sheet 规划输入（`29620c30`）；当前基线 harness **10355/0**、本地化 **10595** 键、定向登记 **385** 面、`CHANGELOG.md [Unreleased]` 已记三项用户可见改动（见 §10）。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) 候补池（§2.9 未取候选 + §2.11 用户输入）、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md) 及七份主题分析、[OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)、[VIDEOPRO-PROFESSIONAL-UPGRADE.md](VIDEOPRO-PROFESSIONAL-UPGRADE.md)、[APIDEBUG-IMPROVEMENTS.md](APIDEBUG-IMPROVEMENTS.md)。分析/候补只作取项辅助，不是事实结论或范围约束。2026-12-21 对 `main` `29620c30` 重新逐项 grep/读码复核，纳入并引用候选 ID：**B-21、A-17、F-17、W-19（新增候补）、V-19、I-18、O-20、P-18、U-01**。
 > **版本号规则**：0.9 段内按 patch `0.9.47` 排；每项独立提交/独立构建；不推送、不合 main、不发版直到用户明确说「发」。
@@ -19,7 +19,7 @@
 > | 8 | ⑧ 运营能力 | **P-18 实验决策证据快照与本地决策历史** | M | harness `PromotionExperimentDecisionCore`；E2E `promotion-experiment-decisions` |
 > | 9 | 贯穿 ⑩ 可发现性 | **U-01 Sheet/弹窗统一视觉体系（二批迁移 + 新 Sheet 接入 + 防回归）** | L | `check-sheet-scaffold.py`；E2E `sheet-design` |
 >
-> **最终闸门（规划中，发版后回填）**：`bash tests/run.sh`（目标全绿，新增断言约 70–90）；9 个新定向套件 + 相关回归面；`tests/run-190.sh` **一次**（B-21 改启动/深链/控制面路径）、`tests/agent-eval.py` **一次**（无新工具名，但启动与工具描述路径有改动）；本地化三语覆盖/格式/冲突检查；What's New ≥3 条三语；`scripts/release-gates.sh 0.9.47` Release 增量构建 + 冒烟；双架构 Release clean（警告仅记录不阻塞）；无 Rust 改动（`release.sh` 仍跑 `scripts/check-rust.sh`）。数字发版后回填 §17/§18。
+> **最终闸门（已通过，2026-12-22；实际数字见 §17/§18：harness 10476/0、本地化 10704、What's New 53 条最新 0.9.47、闸门回执 eb63ffae、双架构各 0 警告）**：`bash tests/run.sh`（目标全绿，新增断言约 70–90）；9 个新定向套件 + 相关回归面；`tests/run-190.sh` **一次**（B-21 改启动/深链/控制面路径）、`tests/agent-eval.py` **一次**（无新工具名，但启动与工具描述路径有改动）；本地化三语覆盖/格式/冲突检查；What's New ≥3 条三语；`scripts/release-gates.sh 0.9.47` Release 增量构建 + 冒烟；双架构 Release clean（警告仅记录不阻塞）；无 Rust 改动（`release.sh` 仍跑 `scripts/check-rust.sh`）。数字发版后回填 §17/§18。
 > **不做**：不新增同步域（服务端 19 域白名单固定）；不新增 Agent 工具名/`toolDefs` 数量（V-19 仅在既有 `videoEditor` 工具动作说明追加 `colorlook` op，若实现阶段评审认为不必暴露给 Agent 则只留 `/video/edit` 桥与 UI）；不改 DPP 协议/schema/合并优先级；不做 XLSX 工作表管理（O-19，结构前置未评估完）；不做书签健康重定向预览（B-18）；不把剩余 150+ 旧 Sheet 一次性全迁；不做 CLI 新窗口/通用 raw API 代理/远程控制；不做 Website 改版；不新增 Rust extractor；不重开 App Sandbox；不改更新/签名体系（仅把 CLI helper 纳入现有签名链路）。
 
 ---
@@ -1244,6 +1244,14 @@ DesireSheetScaffold
 
 ---
 
-## 18. 发版记录
+## 18. 发版记录（2026-12-22）
 
-（待用户明确说「发」后按 `docs/VERSION-PLANNING.md` 回填：tag → SHA、构建号、闸门回执、双架构资产/大小/SHA-256、证书/签名说明、190/agent-eval/冒烟/本地化/What's New 实际数字。）
+- 用户明确说「发」。`feat/v0.9.47` 快进合入 `main` 并推送（`8316824b` 为 What's New/文档最后一笔；随后 `release-gates` 在 main 提交回执 `eb63ffae`：**releaseBuild=passed（增量 Release 构建零警告）**、**smoke=passed（48/48）**；harness/190/agentEval/perf skipped）。
+- `DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh bash scripts/release.sh 0.9.47`：创建并推送 `release/v0.9.47`，冻结提交 **`caa8dc4dd32a2ca6ef110db68ce21a409250489f`**（版本 **0.9.47** / 构建 **688**；CHANGELOG 冻结、website zh/en/llms.txt/sitemap + pbxproj 同步；脚本内 `tests/run.sh` **10476/0**、本地化 **10704** 键（格式串 1330 键 0 问题）、What's New **53** 个版本记录最新 **0.9.47**、`scripts/check-rust.sh` fmt/clippy/test 全过、`check-gate-receipt.py` 通过）。
+- 本地双架构 Release（`scripts/release-local.sh`，Xcode **27.3**）**arm64 / x86_64 各 0 警告**；Apple Development 新证书（SHA-1 `9243E9F928CEC9363DB7224355A66A0BC1E542BA`，Team `F8JZTX6J52`，`apple-env.sh`）签名；app + sidecar + `Contents/Helpers/desire` CLI（arm64/x86_64）签名/架构校验通过；无 Rosetta，跳过 x86_64 sidecar/CLI 执行握手（架构与签名已校验）。
+- 发布资产（远端 digest 与本地三方一致，解包版本/架构/签名通过）：
+  - arm64 `Desire-v0.9.47-macos-arm64.zip` **83,067,343 B** SHA-256 `5e94f064fb0589f5ce8bd54f52e97a4bdd5e1f2177f02200bb0b9c21a4963108`
+  - x86_64 `Desire-v0.9.47-macos-x86_64.zip` **87,335,375 B** SHA-256 `6145db4b5b7791c6b01a4fd6176777a7640233733b23400fe7098bc4d132b620`
+  - `SHASUMS256.txt` **195 B** SHA-256 `f11295ecc691366d85d57ca4131e8f1c6487cc1315d187ea6982985270b96542`
+  - `rollout.json` **35 B** SHA-256 `65f74b5f312aedf27b41fbb2ca31a6d520b2e97af287fc9a20a2a3ad8ab23e94`
+- tag `v0.9.47` → `caa8dc4dd32a2ca6ef110db68ce21a409250489f`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.47 ；`release/v0.9.47` 已 ff 合回 `main` 并推送；文档回填本文件 §17/§18、`docs/ROADMAP.md`、`docs/README.md`、`docs/ROADMAP-BACKLOG.md`、`docs/AGENT-HISTORY.md`（tag 仍指 `caa8dc4d`）。差量包未构建（可选资产）。

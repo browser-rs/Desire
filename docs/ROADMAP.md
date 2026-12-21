@@ -21,7 +21,7 @@
 > **更早发版**：v0.9.41（2026-12-19，构建 682，tag `v0.9.41` → `b53e610b`；闸门回执 `2d2b85ae`、Release 构建零警告、冒烟 48/48）——《维护有据 · 恢复有路 · 发布有度》八主题八项；详见 [ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15。
 > **更早版本**：[v0.9.40 规划与发版记录](ROADMAP-0.9.40-PLAN.md)（已发版，2026-12-19，tag `v0.9.40` → `310bcc46` / 构建 681；闸门回执 `016121a2`）；[v0.9.39 规划与发版记录](ROADMAP-0.9.39-PLAN.md) 已发版（tag `v0.9.39` → `8313cfb7` / 构建 680；§14/§15）；[v0.9.38 规划稿](ROADMAP-0.9.38-PLAN.md) 已发版（§14/§15）；[v0.9.37 规划稿](ROADMAP-0.9.37-PLAN.md) 已发版（§15/§15.5）；[v0.9.36 规划稿](ROADMAP-0.9.36-PLAN.md) 已发版（§14/§14.1）；[v0.9.35 规划稿](ROADMAP-0.9.35-PLAN.md) 已发版（§15/§15.3）。
 > **本版并入的先行专项（已随 v0.9.46 发布）**：VideoPro 专业化首批+第二批（`f90ac1b9`/`18a49bd2`/`ea86a29d`；文档 `9ebc6b36`）与 APIDebug 优化专项（`bbd98c13`；文档 `d42bac84`）；详见 [VIDEOPRO-PROFESSIONAL-UPGRADE.md](VIDEOPRO-PROFESSIONAL-UPGRADE.md)、[APIDEBUG-IMPROVEMENTS.md](APIDEBUG-IMPROVEMENTS.md) 与 [v0.9.46 规划稿](ROADMAP-0.9.46-PLAN.md) §9。
-> **后续版本**：候补池见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（持续参考；下一版本规划见上）。
+> **后续版本**：候补池见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（持续参考；下一版本规划见上）。**下版规划输入（待规划）**：`desire` CLI（B-21）与弹窗/Sheet 统一视觉体系（U-01）；共享 Sheet 组件已先行落地并迁移首批弹窗，详见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) §2.11。
 >
 > **后续版本参考**：[后续版本规划参考（0.9.38+ 候补池）](ROADMAP-BACKLOG.md)（按分析候选 ID 维护跨版本候补、建议主题与取项检查；非交付承诺，后续规划持续引用并先复核源码）。
 

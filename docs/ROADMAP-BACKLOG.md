@@ -247,6 +247,15 @@
 
 > 规划稿 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md)（仅规划文档，未实施、未推送、未发版）；基线 `main` / `d42bac84`（v0.9.45 已发版 + 未发版先行专项 VideoPro 专业化首批+第二批 `f90ac1b9`/`18a49bd2`/`ea86a29d` 与 APIDebug 优化专项 `bbd98c13`）。八主题八项：**V-18** 时间线 In/Out 点与范围导出（⑤ P0 旗舰）、**B-17** Reader 视图内查找与打印一致（①）、**A-18** 会话 fork 谱系与分支导航（②）、**F-18** DPP Action 参数契约审批前预检（③；兼作 ⑪ DPP 盘点项，不改协议/schema/适配器优先级）、**W-18** 触发决策日志与 webhook runId 关联（④）、**I-17** `.desimage` 帧序列/逐帧延时往返（⑥）、**O-21** CSV/TSV 保存保留原始方言（⑦）、**P-19** Runbook 自定义步骤/备注/手动完成记录（⑧）。可选轨道：⑪ 由 F-18 承担；⑫ Website 无改版；⑬ desire-tools 无 Rust 改动。未取候选 B-18/A-17/F-17/V-19/I-18/O-19/O-20/P-18 与本页 §2.9 保留；先行专项剩余路线（APIDebug SSE 解析/多请求标签页/草稿保护/响应另存/WebSocket 扩展；VideoPro 实时效果帧管线/纵向虚拟化/锚点缩放/工作区记忆/专业工具事务/导出可靠性）保留后续迭代，不因本版未选而丢弃。
 
+### 2.11 v0.9.47 规划输入（2026-12-21，待规划，不预占版本号）
+
+> 用户 2026-12-21 明确的两项下版规划输入：`desire` CLI 与弹窗/Sheet 统一视觉体系；另保留 §2.9 未取候选（B-18/A-17/F-17/V-19/I-18/O-19/O-20/P-18）与先行专项后续路线供下版取项。正式规划稿需按 `VERSION-PLANNING.md` 覆盖八主题并重新取证。
+
+| 建议ID | 主题 | 候选 | 关键证据/方向 | 状态 |
+|---|---|---|---|---|
+| B-21 | ① 浏览器基础 | `desire` 浏览器 CLI | 当前无面向用户的 `desire` 命令：已有 `--automation` 127.0.0.1:8799 JSON 桥、`--mcp-server` 8798 MCP、内嵌 `desire-tools` sidecar 与服务端 `desire-admin`。建议原生 Swift CLI + LaunchServices 无桥命令（`open/search/internal/status?`），控制命令走显式 opt-in 本地 token/Unix socket（不静默无令牌开 `--automation`），统一 `--json`、退出码、`install-cli`；打包进 app 并纳入签名/资产校验；不加新 Agent 工具名/同步域/Rust 命令 | 下版规划候选（待引用） |
+| U-01 | 贯穿 ⑩ 可发现性 | 弹窗/Sheet 统一视觉体系与分批迁移 | 266 处 `.sheet`，73 个固定宽度 `*Sheet` 布局粗糙且按钮/内边距/列表/空态各异。已落地共享 `DesireSheetScaffold`/`DesireSectionCard` 并迁移 Web Apps 管理器/Manifest 更新、Web App 安装、密码生成/编辑、下载检查、自定义过滤 URL、站点字体；剩余 Promotion/VideoPro/ImagePro/Office/Agent/Downloads/Bookmarks 等按审计分批迁移，补离屏快照/视觉走查，保持功能/桥/快照/AX/三语不变 | 先行落地部分 + 下版规划候选 |
+
 ## 3. 建议的后续阶段与候选主题（相对阶段，不预占版本号）
 
 以下只用于下一次规划讨论时缩小范围；每个候选进入版本前必须重新取证、估算，并满足 §0 与其来源报告的门槛。具体版本号由用户决定，不把候选表当成排期承诺。

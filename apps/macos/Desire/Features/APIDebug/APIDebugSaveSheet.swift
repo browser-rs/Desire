@@ -13,36 +13,42 @@ struct APIDebugSaveSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 7) {
-                Image(systemName: "square.and.arrow.down")
-                    .foregroundStyle(appAccent)
-                Text(String(localized: "Save Request"))
-                    .font(.system(size: 13, weight: .semibold))
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down",
+            title: String(localized: "Save Request"),
+            width: 360,
+            height: 210,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField(String(localized: "Untitled Request"), text: $name)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                        .onSubmit { save() }
+                        .accessibilityIdentifier("apiDebug.save.name")
+                    Text(store.selectedSavedID == nil
+                         ? String(localized: "Saved locally in Collections.")
+                         : String(localized: "Updates the selected saved request."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Save")) { save() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .tint(appAccent)
+                        .accessibilityIdentifier("apiDebug.save.confirm")
+                }
             }
-            TextField(String(localized: "Untitled Request"), text: $name)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12))
-                .onSubmit { save() }
-                .accessibilityIdentifier("apiDebug.save.name")
-            Text(store.selectedSavedID == nil
-                 ? String(localized: "Saved locally in Collections.")
-                 : String(localized: "Updates the selected saved request."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Save")) { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .tint(appAccent)
-                    .accessibilityIdentifier("apiDebug.save.confirm")
-            }
-        }
-        .padding(16)
-        .frame(width: 360)
+        )
     }
 
     private func save() {

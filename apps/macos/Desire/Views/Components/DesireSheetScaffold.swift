@@ -8,6 +8,7 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
     let icon: String
     let title: String
     var subtitle: String? = nil
+    var titleIdentifier: String? = nil
     var accent: Color? = nil
     var width: CGFloat? = nil
     var height: CGFloat? = nil
@@ -27,6 +28,7 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
     init(icon: String,
          title: String,
          subtitle: String? = nil,
+         titleIdentifier: String? = nil,
          accent: Color? = nil,
          width: CGFloat? = nil,
          height: CGFloat? = nil,
@@ -41,6 +43,7 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
         self.icon = icon
         self.title = title
         self.subtitle = subtitle
+        self.titleIdentifier = titleIdentifier
         self.accent = accent
         self.width = width
         self.height = height
@@ -99,9 +102,16 @@ struct DesireSheetScaffold<Content: View, Actions: View, Footer: View>: View {
             .frame(width: 38, height: 38)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .lineLimit(1)
+                if let titleIdentifier {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
+                        .accessibilityIdentifier(titleIdentifier)
+                } else {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
+                }
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.system(size: 11.5))

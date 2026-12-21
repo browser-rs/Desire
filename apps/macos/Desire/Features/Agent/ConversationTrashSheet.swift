@@ -9,68 +9,66 @@ struct ConversationTrashSheet: View {
     @State private var showPurgeConfirm = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "trash")
-                    .foregroundStyle(.secondary)
-                Text("Trash")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "trash",
+            title: String(localized: "Trash"),
+            width: 620,
+            height: 420,
+            actions: {
                 Button(String(localized: "Empty Trash")) { purgeAll() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(items.isEmpty)
-                Button(String(localized: "Done")) { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-            }
-            .padding(12)
-            Divider()
-            if items.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.tertiary)
-                    Text("Trash is empty")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List {
-                    ForEach(items) { conv in
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(conv.title)
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .lineLimit(1)
-                                Text(subtitle(for: conv))
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
+            },
+            content: {
+                if items.isEmpty {
+                    DesireSheetEmptyState(
+                        symbol: "trash",
+                        title: String(localized: "Trash is empty"))
+                } else {
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(items) { conv in
+                            DesireSectionCard(padding: 10) {
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(conv.title)
+                                            .font(.system(size: 12.5, weight: .medium))
+                                            .lineLimit(1)
+                                        Text(subtitle(for: conv))
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button(String(localized: "Restore")) {
+                                        conversationStore.restore([conv.id])
+                                        reload()
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    Button(role: .destructive) {
+                                        pendingPurge = conv
+                                        showPurgeConfirm = true
+                                    } label: {
+                                        Text(String(localized: "Delete Permanently"))
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
                             }
-                            Spacer()
-                            Button(String(localized: "Restore")) {
-                                conversationStore.restore([conv.id])
-                                reload()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            Button(role: .destructive) {
-                                pendingPurge = conv
-                                showPurgeConfirm = true
-                            } label: {
-                                Text(String(localized: "Delete Permanently"))
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
                         }
-                        .padding(.vertical, 2)
                     }
                 }
-                .listStyle(.inset)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
-        }
-        .frame(width: 620, height: 420)
+        )
         .onAppear(perform: reload)
         .alert(String(localized: "Delete Forever?"), isPresented: $showPurgeConfirm) {
             Button(String(localized: "Delete"), role: .destructive) {

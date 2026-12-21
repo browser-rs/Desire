@@ -9,39 +9,39 @@ struct DownloadPreviewSheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "eye")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(fileURL.lastPathComponent)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Button("Show in Finder") {
+        DesireSheetScaffold(
+            icon: "eye",
+            title: fileURL.lastPathComponent,
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Show in Finder")) {
                     NSWorkspace.shared.activateFileViewerSelecting([fileURL])
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 Button {
                     onClose()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.primary.opacity(0.05)))
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.escape)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            Divider()
-            QuickLookPreview(url: fileURL)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+            },
+            content: {
+                QuickLookPreview(url: fileURL)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            },
+            footer: { EmptyView() }
+        )
         .frame(minWidth: 640, idealWidth: 800, minHeight: 460, idealHeight: 560)
     }
+
 }
 
 /// QLPreviewView 的 SwiftUI 封装（macOS 26：Quartz 框架的非弃用路径）。

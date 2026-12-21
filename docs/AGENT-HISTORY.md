@@ -1929,3 +1929,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 10 个 Sheet 到 `DesireSheetScaffold`：`MentionSourceEditorSheet`、`PromotionAccountSessionSheet`（三步卡 + 观察结果卡/提示）、`PromotionReadinessSheet`、`PromotionCompetitorEditorSheet`、`PromotionPrepareSheet`、`PromotionShareSheet`（渠道/文案/二维码卡片 + 底栏复制/打开）、`PromotionReportPackVerifySheet`（含夹具复用）、`PlaybookRunSheet`、`PromotionCampaignEditorSheet`、`PromotionPublicationSheet`；保留 `ops.*` / `promotion.reports.verify.*` 标识、确认对话框与全部审批/只读/身份围栏。
 - 基线：移除 10 个文件（174 个 `*Sheet` / 63 Scaffold / 111 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `promotion-setup`、`promotion-readiness`、`promotion-report-pack-verify`、`promotion-report-snapshot`、`promotion-publication`、`promotion-accounts` 32/32 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第七批（跨模块小弹窗，2026-12-22，未发版）
+
+- 迁移 11 个 Sheet 到 `DesireSheetScaffold`：`APIDebugSaveSheet`、`APIDebugCurlSheet`、`ScheduledDownloadSheet`、`DownloadPreviewSheet`（保留 QuickLook 全幅预览 + Show in Finder/关闭）、`ModeGuideSheet`、`LayerStackSheet`、`MCPGuardsSheet`、`JobChainResumeSheet`、`DiagnosticsUploadSheet`、`ConversationTrashSheet`、`WhatsNewSheet`。
+- `DesireSheetScaffold` 新增可选 `titleIdentifier`（默认 nil），`JobChainResumeSheet` 用其保留 `jobs.chain.sheet.title` AX 标识。
+- 基线：移除 11 个文件（174 个 `*Sheet` / 74 Scaffold / 100 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `conversation-trash`、`job-chain`（含 E82）、`api-debug` 23/23、`api-debug-reliability` 20/20 全过（`--no-activate` 后台封闭实例）。

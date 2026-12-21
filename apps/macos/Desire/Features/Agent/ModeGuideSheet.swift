@@ -7,27 +7,37 @@ struct ModeGuideSheet: View {
     var onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(appAccent)
-                Text(mode.title)
-                    .font(.system(size: 15, weight: .semibold))
-                Spacer()
-            }
-            Text(mode.detail)
-                .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(String(localized: "You can switch anytime from the Mode menu (⌃⌘1–3)."))
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-            if mode != .browser {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(String(localized: "How should the agent's browser relate to your logins?"))
-                        .font(.system(size: 11.5, weight: .medium))
-                    HStack(spacing: 8) {
+        DesireSheetScaffold(
+            icon: "sparkles",
+            title: mode.title,
+            width: 440,
+            height: 340,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(mode.detail)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(String(localized: "You can switch anytime from the Mode menu (⌃⌘1–3)."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                    if mode != .browser {
+                        DesireSectionCard(padding: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(String(localized: "How should the agent's browser relate to your logins?"))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                Text(String(localized: "You can change this later in Settings › Usage Mode."))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    if mode != .browser {
                         Button(String(localized: "Isolated container (recommended)")) {
                             AppModeStore.shared.setAgentSharesUserProfile(false)
                             onClose()
@@ -41,20 +51,14 @@ struct ModeGuideSheet: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     }
-                    Text(String(localized: "You can change this later in Settings › Usage Mode."))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(String(localized: "Got it")) { onClose() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
                 }
             }
-            HStack {
-                Spacer()
-                Button(String(localized: "Got it")) { onClose() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 420)
+        )
     }
+
 }

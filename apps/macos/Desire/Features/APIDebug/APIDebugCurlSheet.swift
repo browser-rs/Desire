@@ -9,45 +9,47 @@ struct APIDebugCurlSheet: View {
     @State private var errorText: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                Image(systemName: "terminal")
-                    .foregroundStyle(appAccent)
-                Text(String(localized: "Import cURL"))
-                    .font(.system(size: 13, weight: .semibold))
+        DesireSheetScaffold(
+            icon: "terminal",
+            title: String(localized: "Import cURL"),
+            subtitle: String(localized: "Paste a cURL command. Method, URL, headers, body, and basic auth are imported."),
+            width: 560,
+            height: 400,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextEditor(text: $text)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .frame(height: 180)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(nsColor: .textBackgroundColor).opacity(0.85)))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45), lineWidth: 0.5))
+                        .accessibilityIdentifier("apiDebug.curl.text")
+                    if let errorText {
+                        DesireSheetNotice(kind: .warning, message: errorText)
+                            .accessibilityIdentifier("apiDebug.curl.error")
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Import")) { importCurl() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .tint(appAccent)
+                        .accessibilityIdentifier("apiDebug.curl.import")
+                }
             }
-            Text(String(localized: "Paste a cURL command. Method, URL, headers, body, and basic auth are imported."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            TextEditor(text: $text)
-                .font(.system(size: 11.5, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .frame(height: 180)
-                .background(RoundedRectangle(cornerRadius: 7)
-                    .fill(Color(nsColor: .textBackgroundColor).opacity(0.85)))
-                .overlay(RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45), lineWidth: 0.5))
-                .accessibilityIdentifier("apiDebug.curl.text")
-            if let errorText {
-                Text(verbatim: errorText)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .accessibilityIdentifier("apiDebug.curl.error")
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Import")) { importCurl() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .tint(appAccent)
-                    .accessibilityIdentifier("apiDebug.curl.import")
-            }
-        }
-        .padding(16)
-        .frame(width: 560)
+        )
     }
 
     private func importCurl() {

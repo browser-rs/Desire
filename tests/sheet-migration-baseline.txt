@@ -1,9 +1,6 @@
 # 旧 Sheet 待迁移基线（v0.9.47 U-01A 生成）
 # 规则：新增 *Sheet 必须用 DesireSheetScaffold；迁移完成必须从此文件删除对应行。
-App/DiagnosticsUploadSheet.swift
-Features/APIDebug/APIDebugCurlSheet.swift
 Features/APIDebug/APIDebugEnvironmentSheet.swift
-Features/APIDebug/APIDebugSaveSheet.swift
 Features/Agent/AgentArchiveSheet.swift
 Features/Agent/AgentMemoryConflictSheet.swift
 Features/Agent/AgentSettingsSection.swift
@@ -12,11 +9,9 @@ Features/Agent/AgentTraceView.swift
 Features/Agent/AgentVariantCompareSheet.swift
 Features/Agent/ApprovalHistoryAuditSheet.swift
 Features/Agent/ApprovalPolicyTransferSheet.swift
-Features/Agent/ConversationTrashSheet.swift
 Features/Agent/FormFillPreviewSheet.swift
 Features/Agent/Memory/MemoryImportPreviewSheet.swift
 Features/Agent/MemoryScopeCorrectionSheet.swift
-Features/Agent/ModeGuideSheet.swift
 Features/Agent/ModelProfileHealthSheet.swift
 Features/Agent/ModelProfileImportSheet.swift
 Features/Agent/PageProtocol/DPPAdapterCheckupSheet.swift
@@ -46,9 +41,7 @@ Features/ContentBlocking/FilterManifestExportSheet.swift
 Features/ContentBlocking/FilterManifestImportSheet.swift
 Features/Datasets/DatasetCollectSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
-Features/Downloads/DownloadPreviewSheet.swift
 Features/Downloads/DownloadVerificationSheet.swift
-Features/Downloads/ScheduledDownloadSheet.swift
 Features/Excerpts/ExcerptsPanel.swift
 Features/Excerpts/ReviewSheet.swift
 Features/FormAutofill/CSVImportSheet.swift
@@ -64,11 +57,8 @@ Features/ImagePro/ImageProjectAuditSheet.swift
 Features/ImagePro/ImageProjectCompactSheet.swift
 Features/ImagePro/ImageSourceRelinkSheet.swift
 Features/ImagePro/ImageTemplateLibrarySheet.swift
-Features/ImagePro/LayerStackSheet.swift
-Features/Jobs/JobChainResumeSheet.swift
 Features/Jobs/RunTraceSheet.swift
 Features/MCP/MCPCatalogSheet.swift
-Features/MCP/MCPGuardsSheet.swift
 Features/MCP/MCPToolInventorySheet.swift
 Features/Notifications/NotificationActionSettingsSheet.swift
 Features/Notifications/NotificationHistorySheet.swift
@@ -109,5 +99,4 @@ Features/VideoPro/VideoLUTHealthSheet.swift
 Features/VideoPro/VideoMixSnapshotsSheet.swift
 Features/VideoPro/VideoMixTransferSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift
-Features/WhatsNew/WhatsNewSheet.swift
 Features/Whiteboard/BoardGallerySheet.swift

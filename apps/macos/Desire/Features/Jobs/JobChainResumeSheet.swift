@@ -24,57 +24,65 @@ struct JobChainResumeSheet: View {
     private var rowsHeight: CGFloat { min(CGFloat(drafts.count), 6) * 30 + 4 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Continue “\(chain.run.name)” · step \(stepNumber)"))
-                .font(.system(size: 15, weight: .semibold))
-                .accessibilityIdentifier("jobs.chain.sheet.title")
-            if let reason = chain.run.stopReason {
-                Text(reason)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Text("This step may have left partial results behind. Finished steps are not re-run.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(drafts.keys.sorted(), id: \.self) { key in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(key)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 120, alignment: .leading)
-                            TextField(String(localized: "Value"), text: binding(for: key))
-                                .textFieldStyle(.roundedBorder)
-                                .controlSize(.small)
-                                .font(.system(size: 11))
-                                .accessibilityLabel(key)
-                                .accessibilityIdentifier("jobs.chain.sheet.param.\(key)")
+        DesireSheetScaffold(
+            icon: "arrow.clockwise.circle",
+            title: String(localized: "Continue “\(chain.run.name)” · step \(stepNumber)"),
+            titleIdentifier: "jobs.chain.sheet.title",
+            width: 500,
+            height: 380,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let reason = chain.run.stopReason {
+                        Text(reason)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(String(localized: "This step may have left partial results behind. Finished steps are not re-run."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(drafts.keys.sorted(), id: \.self) { key in
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(key)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 120, alignment: .leading)
+                                    TextField(String(localized: "Value"), text: binding(for: key))
+                                        .textFieldStyle(.roundedBorder)
+                                        .controlSize(.small)
+                                        .font(.system(size: 11))
+                                        .accessibilityLabel(key)
+                                        .accessibilityIdentifier("jobs.chain.sheet.param.\(key)")
+                                }
+                            }
                         }
                     }
                 }
-                .padding(.vertical, 2)
-            }
-            .frame(height: rowsHeight)
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) {
-                    onDone(nil)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) {
+                        onDone(nil)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("jobs.chain.sheet.cancel")
+                    Button(String(localized: "Continue")) {
+                        onDone(drafts)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("jobs.chain.sheet.continue")
                 }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("jobs.chain.sheet.cancel")
-                Button(String(localized: "Continue")) {
-                    onDone(drafts)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("jobs.chain.sheet.continue")
             }
-        }
-        .padding(20)
-        .frame(width: 500)
+        )
     }
 
     private func binding(for key: String) -> Binding<String> {

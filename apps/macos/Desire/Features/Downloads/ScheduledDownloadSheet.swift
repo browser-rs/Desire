@@ -9,30 +9,42 @@ struct ScheduledDownloadSheet: View {
     @State private var errorText: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Schedule Download")
-                .font(.system(size: 16, weight: .semibold))
-            TextField("https://example.com/file.zip", text: $urlText)
-                .textFieldStyle(.roundedBorder)
-            TextField("Filename (optional)", text: $filename)
-                .textFieldStyle(.roundedBorder)
-            DatePicker("Start at", selection: $startAt,
-                       in: Date()..., displayedComponents: [.date, .hourAndMinute])
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Schedule Download"),
+            width: 460,
+            height: 320,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField(String(localized: "https://example.com/file.zip"), text: $urlText)
+                                .textFieldStyle(.roundedBorder)
+                            TextField(String(localized: "Filename (optional)"), text: $filename)
+                                .textFieldStyle(.roundedBorder)
+                            DatePicker(String(localized: "Start at"), selection: $startAt,
+                                       in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                        }
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Schedule")) { schedule() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Schedule") { schedule() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(20)
-        .frame(width: 460)
+        )
     }
 
     private func schedule() {

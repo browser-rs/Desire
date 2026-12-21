@@ -21,30 +21,41 @@ struct MCPGuardsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Argument Guards — \(serverName)")
-                .font(.system(size: 14, weight: .semibold))
-            Text("JSON array. Each rule: {tool, argument, mode, value}. Modes: prefix, suffix, contains, notContains, regex. All matching rules must pass before the tool runs.")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            TextEditor(text: $text)
-                .font(.system(size: 11, design: .monospaced))
-                .frame(minHeight: 220)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-            if let error {
-                Text(error)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
+        DesireSheetScaffold(
+            icon: "shield.lefthalf.filled",
+            title: String(localized: "Argument Guards — \(serverName)"),
+            subtitle: String(localized: "JSON array. Each rule: {tool, argument, mode, value}. Modes: prefix, suffix, contains, notContains, regex. All matching rules must pass before the tool runs."),
+            width: 560,
+            height: 440,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextEditor(text: $text)
+                        .font(.system(size: 11, design: .monospaced))
+                        .frame(minHeight: 220)
+                        .padding(5)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(nsColor: .textBackgroundColor).opacity(0.85)))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45), lineWidth: 0.5))
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Save")) { save() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Save") { save() }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 560, height: 420)
+        )
     }
 
     private func save() {

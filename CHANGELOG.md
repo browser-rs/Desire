@@ -6,6 +6,8 @@
 - **Office / PDF 深层弹窗统一 Sheet 体系**：办公文档属性脱敏、源文件冲突、PPTX 批注/图片裁剪与 PDF 清理副本、压缩、工作台插入页、兼容性预检迁移到 `DesireSheetScaffold`，统一头部图标/标题/副标题、分区卡片、提示条与固定底栏，保留原有源文件保护、冲突处理、字段校验、AX 标识与离屏快照。
 - **VideoPro 深层弹窗统一 Sheet 体系**：关键帧曲线、导出对齐报告、工程备份历史、渠道交付包校验、渠道多画幅导出与代理缓存清理迁移到 `DesireSheetScaffold`，统一头部标题/说明、分区卡片、提示条与固定底栏，保留原有只读/保护语义、校验逻辑、AX 标识与离屏快照。
 - **Promotion / Playbook 弹窗统一 Sheet 体系**：提及来源、账号浏览器会话、内容就绪预检、发布准备、竞品/市场来源编辑、分享面板、周报交付包核验、Playbook 运行、战役编辑与 Discourse 发布审阅迁移到 `DesireSheetScaffold`，统一头部摘要、分区卡片、提示条与底栏操作，保留全部审批/只读/身份校验语义与 AX 标识。
+- **多模块小弹窗统一 Sheet 体系**：API 调试保存/cURL 导入、定时下载与文件 QuickLook 预览、模式引导、图层对齐堆叠、MCP 参数守卫、作业链续跑、诊断上传、会话回收站与 What's New 迁移到 `DesireSheetScaffold`；`DesireSheetScaffold` 新增可选 `titleIdentifier` 以保留已有窗口标题 AX 标识。
+
 
 
 

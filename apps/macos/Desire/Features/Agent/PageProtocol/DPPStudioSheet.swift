@@ -9,6 +9,19 @@ struct DPPStudioRequest: Identifiable {
     var platform: String?
 }
 
+/// v0.9.46 F-18：Studio 校验区的只读 Action 参数契约行。
+private struct ActionContractRow: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let params: [String]
+
+    init(name: String, params: [String]) {
+        self.id = name
+        self.name = name
+        self.params = params
+    }
+}
+
 /// DPP Studio（v0.8.3）：自定义运营适配包的创作台。
 ///
 /// 流程：模板/已装包 → 编辑协议 JSON → 校验（结构 + `ops/1` 安全契约）→
@@ -38,6 +51,7 @@ struct DPPStudioSheet: View {
     // v0.9.34 F-04：结构化诊断/只读预览/验证指纹（verifiedAt 只在预览通过后写）
     @State private var diagnostics: [DPPStudioValidationCore.Diagnostic] = []
     @State private var actionPlans: [DPPStudioValidationCore.ActionPlan] = []
+    @State private var actionContractRows: [ActionContractRow] = []
     @State private var trialPlans: [String: DPPStudioActionPlanCore.Plan] = [:]
     @State private var trialReceipt: DPPStudioActionPlanCore.Receipt?
     @State private var trialMessage: String?
@@ -275,7 +289,7 @@ struct DPPStudioSheet: View {
 
     @ViewBuilder
     private var validationBlock: some View {
-        if !diagnostics.isEmpty || !actionPlans.isEmpty
+        if !diagnostics.isEmpty || !actionPlans.isEmpty || !actionContractRows.isEmpty
             || !repairSuggestions.isEmpty || repairMessage != nil {
             VStack(alignment: .leading, spacing: 6) {
                 DPPStudioDiagnosticsView(
@@ -308,6 +322,27 @@ struct DPPStudioSheet: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .accessibilityIdentifier("dppstudio.history.open")
+                if !actionContractRows.isEmpty {
+                    // v0.9.46 F-18：只读参数契约摘要，供作者对照 required/typed 参数。
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "Action Contract"))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(actionContractRows) { row in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(row.name)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                Text(row.params.isEmpty
+                                     ? String(localized: "no parameters")
+                                     : row.params.joined(separator: "  "))
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("dppstudio.actionContract")
+                }
             }
         } else if !errors.isEmpty || !warnings.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
@@ -837,6 +872,7 @@ struct DPPStudioSheet: View {
         testView = viewNames.first ?? ""
         diagnostics = []
         actionPlans = []
+        actionContractRows = []
         trialPlans = [:]
         trialReceipt = nil
         trialMessage = nil
@@ -897,6 +933,7 @@ struct DPPStudioSheet: View {
         warnings = []
         diagnostics = []
         actionPlans = []
+        actionContractRows = []
         trialPlans = [:]
         trialReceipt = nil
         trialMessage = nil
@@ -946,6 +983,15 @@ struct DPPStudioSheet: View {
         validationReport = report
         diagnostics = report.diagnostics
         actionPlans = report.actionPlans
+        actionContractRows = (decoded.proto?.actions ?? []).map { action in
+            let params = DPPActionArgumentCore.describeParams(action.params).map { row -> String in
+                let paramName = row["name"] as? String ?? ""
+                let type = row["type"] as? String ?? "string"
+                let required = (row["required"] as? Bool) == true ? "*" : ""
+                return "\(paramName):\(type)\(required)"
+            }
+            return ActionContractRow(name: action.name, params: params)
+        }
         let draft = DPPStudioRepairCore.DraftInput(
             name: name, hosts: hostList, pathPrefixes: pathList)
         repairSuggestions = DPPStudioRepairCore.suggestions(report: report, draft: draft)
@@ -1399,6 +1445,7 @@ struct DPPStudioSheet: View {
         verifiedAtStamp = nil
         diagnostics = []
         actionPlans = []
+        actionContractRows = []
         errors = []
         warnings = []
         validationReport = DPPStudioValidationCore.Report()

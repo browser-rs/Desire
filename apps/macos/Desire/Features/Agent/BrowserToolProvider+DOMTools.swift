@@ -1456,33 +1456,17 @@ extension BrowserToolProvider {
             // effects: outbound / danger: true 的强制审批不在本工具里做——
             // AgentSessionStore.effectiveRisk 在闸门处读取动作声明并升级为
             // .dangerous（协议声明能力 ≠ 授权，DPP-PROTOCOL §6.1）。
-            let actionArgs = (args["args"] as? [String: Any]) ?? [:]
-            let actionURLBefore = dppWebView.url?.absoluteString
-            // 必填参数校验（此前 params.required 只透传不校验）。
-            if let params = action.params {
-                let missing = params
-                    .filter { $0.value.required == true && actionArgs[$0.key] == nil }
-                    .map(\.key).sorted()
-                if !missing.isEmpty {
-                    return Self.fail("Action '\(actionName)' missing required argument(s): \(missing.joined(separator: ", "))")
-                }
-                // 声明了类型的参数做基本校验（命中即失败，让模型自查）
-                for (key, spec) in params {
-                    guard let value = actionArgs[key] else { continue }
-                    switch spec.type?.lowercased() {
-                    case "number":
-                        guard Double("\(value)") != nil else {
-                            return Self.fail("Action '\(actionName)' argument '\(key)' expects a number, got '\(value)'")
-                        }
-                    case "boolean":
-                        guard Bool("\(value)") != nil else {
-                            return Self.fail("Action '\(actionName)' argument '\(key)' expects a boolean, got '\(value)'")
-                        }
-                    default:
-                        break
-                    }
-                }
+            let rawActionArgs = (args["args"] as? [String: Any]) ?? [:]
+            let actionArgs: [String: String]
+            switch DPPActionArgumentCore.validate(
+                action: action, actionName: actionName, args: rawActionArgs,
+                availableActions: protocolSnapshot.actions.map(\.name)) {
+            case .success(let normalized):
+                actionArgs = normalized
+            case .failure(let issue):
+                return Self.fail(issue.message)
             }
+            let actionURLBefore = dppWebView.url?.absoluteString
             // 前置条件：precondition 选择器必须存在（此前声明被直接丢弃）。
             if let precondition = action.precondition, !precondition.isEmpty {
                 // callAsyncJavaScript 把 body 包进 async function——布尔结果

@@ -50,22 +50,52 @@ nonisolated enum DPPStudioValidationCore {
         }
     }
 
+    /// Action 参数契约预检结果（v0.9.46 F-18）：只在 validate 显式带 preflightAction
+    /// 时产出，旧调用/旧测试的响应键不变。
+    struct ActionPreflight: Equatable, Sendable {
+        var action: String
+        var valid: Bool
+        var code: String?
+        var message: String?
+        var missing: [String]
+        var invalid: [String]
+        var normalizedArgCount: Int
+
+        var bridgeJSON: [String: Any] {
+            var json: [String: Any] = [
+                "action": action,
+                "valid": valid,
+                "missing": missing,
+                "invalid": invalid,
+                "normalizedArgCount": normalizedArgCount,
+            ]
+            if let code { json["code"] = code }
+            if let message { json["message"] = message }
+            return json
+        }
+    }
+
     struct Report: Equatable, Sendable {
         var diagnostics: [Diagnostic] = []
         var actionPlans: [ActionPlan] = []
+        var actionPreflight: ActionPreflight? = nil
 
         var errorsCount: Int { diagnostics.filter { $0.severity == .error }.count }
         var warningsCount: Int { diagnostics.filter { $0.severity == .warning }.count }
         var valid: Bool { errorsCount == 0 }
 
         var bridgeJSON: [String: Any] {
-            [
+            var json: [String: Any] = [
                 "valid": valid,
                 "errors": errorsCount,
                 "warnings": warningsCount,
                 "diagnostics": diagnostics.map(\.bridgeJSON),
                 "actionPlans": actionPlans.map(\.bridgeJSON),
             ]
+            if let actionPreflight {
+                json["actionPreflight"] = actionPreflight.bridgeJSON
+            }
+            return json
         }
     }
 
@@ -80,7 +110,9 @@ nonisolated enum DPPStudioValidationCore {
                          pathPrefixes: [String],
                          downloadErrors: [String] = [],
                          downloadWarnings: [String] = [],
-                         includeDecodeWarnings: Bool = true) -> Report {
+                         includeDecodeWarnings: Bool = true,
+                         preflightAction: String? = nil,
+                         preflightArgs: [String: Any]? = nil) -> Report {
         var report = Report()
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedName.isEmpty {
@@ -121,6 +153,12 @@ nonisolated enum DPPStudioValidationCore {
                 severity: .error, code: "protocol-unreadable", path: "protocol",
                 message: message))
             report.diagnostics = canonical(report.diagnostics)
+            if let preflightAction {
+                report.actionPreflight = ActionPreflight(
+                    action: preflightAction, valid: false, code: "no-protocol",
+                    message: "No readable protocol", missing: [], invalid: [],
+                    normalizedArgCount: 0)
+            }
             return report
         }
 
@@ -267,6 +305,25 @@ nonisolated enum DPPStudioValidationCore {
 
         report.diagnostics = canonical(report.diagnostics)
         report.actionPlans.sort { $0.name < $1.name }
+        if let preflightAction {
+            let match = proto.actions.first(where: { $0.name == preflightAction })
+            switch DPPActionArgumentCore.validate(
+                action: match, actionName: preflightAction,
+                args: preflightArgs ?? [:],
+                availableActions: proto.actions.map(\.name)) {
+            case .success(let normalized):
+                report.actionPreflight = ActionPreflight(
+                    action: preflightAction, valid: true, code: nil, message: nil,
+                    missing: [], invalid: [],
+                    normalizedArgCount: normalized.count)
+            case .failure(let issue):
+                report.actionPreflight = ActionPreflight(
+                    action: preflightAction, valid: false,
+                    code: issue.code.rawValue, message: issue.message,
+                    missing: issue.missing, invalid: issue.invalid,
+                    normalizedArgCount: 0)
+            }
+        }
         return report
     }
 

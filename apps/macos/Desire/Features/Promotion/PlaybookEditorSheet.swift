@@ -27,103 +27,115 @@ struct PlaybookEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(initial.name.isEmpty ? "New Playbook" : "Edit Playbook")
-                .font(.system(size: 15, weight: .semibold))
-
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                GridRow {
-                    Text("Name").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("Weekly competitor scan", text: $name)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Summary").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("One line shown in the list", text: $summary)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Skill").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    TextField("Optional skill name (useSkill)", text: $skillName)
-                        .textFieldStyle(.roundedBorder)
-                }
-                GridRow {
-                    Text("Output").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    Picker("", selection: $output) {
-                        ForEach(Playbook.Output.allCases, id: \.self) { output in
-                            Text(output.label).tag(output)
+        DesireSheetScaffold(
+            icon: "book.closed",
+            title: initial.name.isEmpty
+                ? String(localized: "New Playbook")
+                : String(localized: "Edit Playbook"),
+            width: 680,
+            height: 620,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 12) {
+                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                            GridRow {
+                                Text(String(localized: "Name")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField(String(localized: "Weekly competitor scan"), text: $name)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Summary")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField(String(localized: "One line shown in the list"), text: $summary)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Skill")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                TextField(String(localized: "Optional skill name (useSkill)"), text: $skillName)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text(String(localized: "Output")).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                Picker("", selection: $output) {
+                                    ForEach(Playbook.Output.allCases, id: \.self) { output in
+                                        Text(output.label).tag(output)
+                                    }
+                                }
+                                .labelsHidden()
+                            }
                         }
                     }
-                    .labelsHidden()
+                    DesireSectionCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(String(localized: "Instructions"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                            TextEditor(text: $instructions)
+                                .font(.system(size: 12))
+                                .frame(height: 110)
+                                .padding(4)
+                                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color(nsColor: .textBackgroundColor)))
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+                        }
+                    }
+                    DesireSectionCard(padding: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(String(localized: "Parameters"))
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button(String(localized: "Add Parameter")) {
+                                    parameters.append(.init(key: "", label: ""))
+                                }
+                                .controlSize(.small)
+                                .buttonStyle(.bordered)
+                            }
+                            ForEach($parameters) { parameter in
+                                HStack(spacing: 6) {
+                                    TextField(String(localized: "key"), text: parameter.key)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 92)
+                                    TextField(String(localized: "Label"), text: parameter.label)
+                                        .textFieldStyle(.roundedBorder)
+                                    TextField(String(localized: "default"), text: parameter.defaultValue)
+                                        .textFieldStyle(.roundedBorder)
+                                    TextField(String(localized: "choices, comma separated"), text: choicesBinding(parameter))
+                                        .textFieldStyle(.roundedBorder)
+                                    Toggle(String(localized: "req"), isOn: parameter.required)
+                                        .toggleStyle(.checkbox)
+                                        .font(.system(size: 10))
+                                    Button {
+                                        parameters.removeAll { $0.id == parameter.wrappedValue.id }
+                                    } label: {
+                                        Image(systemName: "minus.circle")
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    if let error {
+                        DesireSheetNotice(kind: .warning, message: error)
+                    }
                 }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Instructions")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $instructions)
-                    .font(.system(size: 12))
-                    .frame(height: 110)
-                    .padding(4)
-                    .background(RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(nsColor: .textBackgroundColor)))
-                    .overlay(RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color(nsColor: .separatorColor)))
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Parameters")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+            },
+            footer: {
+                HStack(spacing: 8) {
                     Spacer()
-                    Button(String(localized: "Add Parameter")) {
-                        parameters.append(.init(key: "", label: ""))
-                    }
-                    .controlSize(.small)
-                    .buttonStyle(.bordered)
-                }
-                ForEach($parameters) { parameter in
-                    HStack(spacing: 6) {
-                        TextField("key", text: parameter.key)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 92)
-                        TextField("Label", text: parameter.label)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("default", text: parameter.defaultValue)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("choices, comma separated", text: choicesBinding(parameter))
-                            .textFieldStyle(.roundedBorder)
-                        Toggle("req", isOn: parameter.required)
-                            .toggleStyle(.checkbox)
-                            .font(.system(size: 10))
-                        Button {
-                            parameters.removeAll { $0.id == parameter.wrappedValue.id }
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                    }
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Save")) { save() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                 }
             }
-
-            if let error {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(String(localized: "Save")) { save() }
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(18)
-        .frame(width: 680)
+        )
+        .accessibilityIdentifier("promotion.playbook.editor.sheet")
     }
 
     private func choicesBinding(_ parameter: Binding<Playbook.Parameter>) -> Binding<String> {

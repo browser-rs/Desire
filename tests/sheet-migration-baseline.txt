@@ -2,7 +2,6 @@
 # 规则：新增 *Sheet 必须用 DesireSheetScaffold；迁移完成必须从此文件删除对应行。
 Features/APIDebug/APIDebugEnvironmentSheet.swift
 Features/Agent/AgentArchiveSheet.swift
-Features/Agent/AgentMemoryConflictSheet.swift
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
 Features/Agent/AgentTraceView.swift
@@ -12,18 +11,14 @@ Features/Agent/ApprovalPolicyTransferSheet.swift
 Features/Agent/FormFillPreviewSheet.swift
 Features/Agent/Memory/MemoryImportPreviewSheet.swift
 Features/Agent/ModelProfileHealthSheet.swift
-Features/Agent/ModelProfileImportSheet.swift
 Features/Agent/PageProtocol/DPPAdapterCheckupSheet.swift
 Features/Agent/PageProtocol/DPPAdapterHistoryDiffSheet.swift
 Features/Agent/PageProtocol/DPPAdapterHistorySheet.swift
 Features/Agent/PageProtocol/DPPSelectorHealthSheet.swift
 Features/Agent/PageProtocol/DPPStudioDraftReviewSheet.swift
-Features/Agent/PageProtocol/DPPStudioExecutionSheet.swift
 Features/Agent/PageProtocol/DPPStudioReceiptHistorySheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
-Features/Agent/SkillContractSheet.swift
 Features/Agent/SkillEffectReportSheet.swift
-Features/Agent/SkillGallerySheet.swift
 Features/Agent/SkillHistorySheet.swift
 Features/Agent/SkillImportPreviewSheet.swift
 Features/Agent/SpreadsheetReader.swift
@@ -35,18 +30,14 @@ Features/Browsing/SpreadsheetConditionalSheet.swift
 Features/Browsing/SpreadsheetStructureSheet.swift
 Features/ContentBlocking/FilterListCleanupSheet.swift
 Features/ContentBlocking/FilterListHistorySheet.swift
-Features/ContentBlocking/FilterManifestExportSheet.swift
 Features/ContentBlocking/FilterManifestImportSheet.swift
 Features/Datasets/DatasetCollectSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
 Features/Excerpts/ExcerptsPanel.swift
-Features/FormAutofill/PaymentCardsSection.swift
 Features/ImagePro/ImageAlphaTrimSheet.swift
 Features/ImagePro/ImageBatchEXIFSheet.swift
-Features/ImagePro/ImageExportReportSheet.swift
 Features/ImagePro/ImageFrameSequenceSheet.swift
 Features/ImagePro/ImagePresetLibrarySheet.swift
-Features/ImagePro/ImagePrintSheet.swift
 Features/ImagePro/ImageProjectAuditSheet.swift
 Features/ImagePro/ImageProjectCompactSheet.swift
 Features/ImagePro/ImageSourceRelinkSheet.swift
@@ -56,7 +47,6 @@ Features/MCP/MCPCatalogSheet.swift
 Features/MCP/MCPToolInventorySheet.swift
 Features/PageWatch/PageWatchCenterSheet.swift
 Features/Promotion/CompetitorHistorySheet.swift
-Features/Promotion/PlaybookEditorSheet.swift
 Features/Promotion/PromotionCadenceSheet.swift
 Features/Promotion/PromotionCalendarConflictsSheet.swift
 Features/Promotion/PromotionCampaignAssetsSheet.swift

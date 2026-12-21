@@ -13,51 +13,66 @@ struct ImagePrintSheet: View {
     @State private var margins = 12.0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Print Image"))
-                .font(.system(size: 12, weight: .semibold))
-            HStack {
-                Text(String(localized: "Paper"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Picker("", selection: $paper) {
-                    Text("A4").tag("A4")
-                    Text("Letter").tag("Letter")
+        DesireSheetScaffold(
+            icon: "printer",
+            title: String(localized: "Print Image"),
+            width: 340,
+            height: 380,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(String(localized: "Paper"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Picker("", selection: $paper) {
+                                    Text("A4").tag("A4")
+                                    Text("Letter").tag("Letter")
+                                }
+                                .labelsHidden()
+                                .frame(width: 120)
+                            }
+                            Toggle(String(localized: "Landscape"), isOn: $landscape)
+                                .font(.system(size: 10.5))
+                            Toggle(String(localized: "Fit to page"), isOn: $fit)
+                                .font(.system(size: 10.5))
+                            HStack {
+                                Text(String(localized: "Margins"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                Slider(value: $margins, in: 0...50)
+                                Text(verbatim: "\(Int(margins)) pt")
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                        }
+                    }
+                    if let image = session.document.composite() {
+                        let info = ImagePrintCore.preflight(
+                            imageWidth: image.width, imageHeight: image.height,
+                            paper: paper, landscape: landscape, fit: fit, margins: margins)
+                        Text(String(localized: "Printed at \(Int(info.scale * 100))% on \(paper)\(landscape ? " landscape" : "")"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .labelsHidden()
-                .frame(width: 120)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Print…")) { printDocument() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
             }
-            Toggle(String(localized: "Landscape"), isOn: $landscape)
-                .font(.system(size: 10.5))
-            Toggle(String(localized: "Fit to page"), isOn: $fit)
-                .font(.system(size: 10.5))
-            HStack {
-                Text(String(localized: "Margins"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Slider(value: $margins, in: 0...50)
-                Text(verbatim: "\(Int(margins)) pt")
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .frame(width: 44, alignment: .trailing)
-            }
-            if let image = session.document.composite() {
-                let info = ImagePrintCore.preflight(
-                    imageWidth: image.width, imageHeight: image.height,
-                    paper: paper, landscape: landscape, fit: fit, margins: margins)
-                Text(String(localized: "Printed at \(Int(info.scale * 100))% on \(paper)\(landscape ? " landscape" : "")"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(String(localized: "Print…")) { printDocument() }
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(14)
-        .frame(width: 300)
+        )
     }
 
     private func printDocument() {

@@ -224206,6 +224206,28 @@
           }
         }
       }
+    },
+    "No skills in the gallery yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No skills in the gallery yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画廊里还没有技能。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "畫廊裡還沒有技能。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

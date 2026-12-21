@@ -13,130 +13,128 @@ struct ModelProfileImportSheet: View {
     @State private var busy = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.arrow.down")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Import Model Profiles"))
-                        .font(.headline)
-                    Text(fileName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down",
+            title: String(localized: "Import Model Profiles"),
+            subtitle: fileName,
+            width: 660,
+            height: 470,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-            Text(String(format: String(localized: "%lld profile(s) in pack · %lld sensitive header(s) will be stripped"),
-                        preview.items.count, preview.strippedHeaderCount))
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(preview.strippedHeaderCount > 0 ? .orange : .secondary)
-            if preview.existingNameConflictCount > 0 || preview.endpointConflictCount > 0 {
-                Text(String(format: String(localized: "%lld name conflict(s) · %lld endpoint overlap(s)"),
-                            preview.existingNameConflictCount, preview.endpointConflictCount))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(preview.items.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: item.nameConflict ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(item.nameConflict ? Color.orange : Color.green)
-                                .padding(.top, 1)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(item.name)
-                                        .font(.system(size: 12, weight: .medium))
-                                    if item.nameConflict {
-                                        Text(String(localized: "Name already exists"))
-                                            .font(.system(size: 9.5, weight: .semibold))
-                                            .foregroundStyle(.orange)
-                                    }
-                                    if item.endpointConflict {
-                                        Text(String(localized: "Endpoint already exists"))
-                                            .font(.system(size: 9.5))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(format: String(localized: "%lld profile(s) in pack · %lld sensitive header(s) will be stripped"),
+                                preview.items.count, preview.strippedHeaderCount))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(preview.strippedHeaderCount > 0 ? .orange : .secondary)
+                    if preview.existingNameConflictCount > 0 || preview.endpointConflictCount > 0 {
+                        Text(String(format: String(localized: "%lld name conflict(s) · %lld endpoint overlap(s)"),
+                                    preview.existingNameConflictCount, preview.endpointConflictCount))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(preview.items.enumerated()), id: \.offset) { _, item in
+                            DesireSectionCard(padding: 8) {
+                                HStack(alignment: .top, spacing: 8) {
+                                    Image(systemName: item.nameConflict ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(item.nameConflict ? Color.orange : Color.green)
+                                        .padding(.top, 1)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(item.name)
+                                                .font(.system(size: 12, weight: .medium))
+                                            if item.nameConflict {
+                                                Text(String(localized: "Name already exists"))
+                                                    .font(.system(size: 9.5, weight: .semibold))
+                                                    .foregroundStyle(.orange)
+                                            }
+                                            if item.endpointConflict {
+                                                Text(String(localized: "Endpoint already exists"))
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            if item.strippedHeaders > 0 {
+                                                Text(String(format: String(localized: "%lld sensitive header(s) stripped"), item.strippedHeaders))
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.orange)
+                                            }
+                                        }
+                                        Text("\(item.endpoint) · \(item.model.isEmpty ? String(localized: "no model") : item.model)")
+                                            .font(.system(size: 10))
                                             .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
                                     }
-                                    if item.strippedHeaders > 0 {
-                                        Text(String(format: String(localized: "%lld sensitive header(s) stripped"), item.strippedHeaders))
-                                            .font(.system(size: 9.5))
-                                            .foregroundStyle(.orange)
-                                    }
+                                    Spacer(minLength: 0)
                                 }
-                                Text("\(item.endpoint) · \(item.model.isEmpty ? String(localized: "no model") : item.model)")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
                             }
                         }
-                        .padding(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 6)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
                     }
-                }
-            }
-            .accessibilityIdentifier("agent.profiles.import.list")
-            if let resultMessage {
-                Text(resultMessage)
-                    .font(.caption)
-                    .foregroundStyle(resultOK == true ? Color.green : Color.orange)
-                    .accessibilityIdentifier("agent.profiles.import.result")
-            } else {
-                Picker(String(localized: "Duplicate names"), selection: $policy) {
-                    Text(String(localized: "Rename duplicates")).tag(ModelProfilePortableCore.ConflictPolicy.rename)
-                    Text(String(localized: "Skip duplicates")).tag(ModelProfilePortableCore.ConflictPolicy.skip)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 320)
-                .accessibilityIdentifier("agent.profiles.import.policy")
-                Text(String(localized: "Imported profiles get new identities and never overwrite existing profiles or copy API keys."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                if resultMessage == nil {
-                    Button(String(localized: "Cancel")) { dismiss() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button(String(localized: "Import Profiles")) {
-                        busy = true
-                        let outcome = onImport(policy)
-                        busy = false
-                        resultOK = outcome.ok
-                        if outcome.ok {
-                            resultMessage = String(format: String(localized: "Imported %lld profile(s), skipped %lld"),
-                                                   outcome.imported.count, outcome.skippedCount)
-                        } else {
-                            resultMessage = outcome.code.map(ModelProfilePortableService.message)
-                                ?? String(localized: "Profile import failed")
+                    .accessibilityIdentifier("agent.profiles.import.list")
+                    if let resultMessage {
+                        DesireSheetNotice(kind: resultOK == true ? .success : .warning,
+                                          message: resultMessage)
+                            .accessibilityIdentifier("agent.profiles.import.result")
+                    } else {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Picker(String(localized: "Duplicate names"), selection: $policy) {
+                                    Text(String(localized: "Rename duplicates")).tag(ModelProfilePortableCore.ConflictPolicy.rename)
+                                    Text(String(localized: "Skip duplicates")).tag(ModelProfilePortableCore.ConflictPolicy.skip)
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(width: 320)
+                                .accessibilityIdentifier("agent.profiles.import.policy")
+                                Text(String(localized: "Imported profiles get new identities and never overwrite existing profiles or copy API keys."))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(busy)
-                    .accessibilityIdentifier("agent.profiles.import.confirm")
-                } else {
-                    Button(String(localized: "Done")) { dismiss() }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    if resultMessage == nil {
+                        Button(String(localized: "Cancel")) { dismiss() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        Button(String(localized: "Import Profiles")) {
+                            busy = true
+                            let outcome = onImport(policy)
+                            busy = false
+                            resultOK = outcome.ok
+                            if outcome.ok {
+                                resultMessage = String(format: String(localized: "Imported %lld profile(s), skipped %lld"),
+                                                       outcome.imported.count, outcome.skippedCount)
+                            } else {
+                                resultMessage = outcome.code.map(ModelProfilePortableService.message)
+                                    ?? String(localized: "Profile import failed")
+                            }
+                        }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .accessibilityIdentifier("agent.profiles.import.done")
+                        .disabled(busy)
+                        .accessibilityIdentifier("agent.profiles.import.confirm")
+                    } else {
+                        Button(String(localized: "Done")) { dismiss() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("agent.profiles.import.done")
+                    }
                 }
             }
-        }
-        .padding(16)
-        .frame(width: 660, height: 470)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("agent.profiles.import.sheet")
     }
+
 }
 
 /// 离屏快照夹具（`modelprofileimport`）：固定 2 项预览在 init 备好。

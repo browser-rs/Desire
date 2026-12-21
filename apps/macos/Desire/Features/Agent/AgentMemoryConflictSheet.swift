@@ -50,97 +50,98 @@ struct AgentMemoryConflictSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.triangle.branch")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(appAccent)
-                Text(String(localized: "Related Memory — Review"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-            }
-
-            Text("The new memory below looks related to existing ones (approximate match — same subject bucket with high word overlap). Keep what you want; nothing is deleted silently.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "New memory"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(currentManualText)
-                    .font(.system(size: 12))
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(appAccent.opacity(0.08)))
-            }
-
-            if !relatedFacts.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(localized: "Related existing memories"))
-                        .font(.system(size: 11, weight: .medium))
+        DesireSheetScaffold(
+            icon: "arrow.triangle.branch",
+            title: String(localized: "Related Memory — Review"),
+            width: 560,
+            height: 560,
+            actions: {
+                Button(String(localized: "Cancel")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "The new memory below looks related to existing ones (approximate match — same subject bucket with high word overlap). Keep what you want; nothing is deleted silently."))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                    ScrollView {
+                        .fixedSize(horizontal: false, vertical: true)
+                    DesireSectionCard(padding: 10) {
                         VStack(alignment: .leading, spacing: 4) {
+                            Text(String(localized: "New memory"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Text(currentManualText)
+                                .font(.system(size: 12))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    if !relatedFacts.isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(String(localized: "Related existing memories"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
                             ForEach(relatedFacts) { fact in
-                                HStack(alignment: .top, spacing: 6) {
-                                    Text(fact.content)
-                                        .font(.system(size: 12))
-                                        .lineLimit(3)
-                                    Spacer()
-                                    if fact.pinned {
-                                        Image(systemName: "pin.fill")
-                                            .font(.system(size: 9))
-                                            .foregroundStyle(.secondary)
+                                DesireSectionCard(padding: 8) {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Text(fact.content)
+                                            .font(.system(size: 12))
+                                            .lineLimit(4)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer(minLength: 0)
+                                        if fact.pinned {
+                                            Image(systemName: "pin.fill")
+                                                .font(.system(size: 9))
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
                                 }
-                                .padding(8)
-                                .background(RoundedRectangle(cornerRadius: 6)
-                                    .fill(Color.secondary.opacity(0.08)))
                             }
                         }
                     }
-                    .frame(maxHeight: 140)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Picker(String(localized: "Resolution"), selection: $resolution) {
+                                Text(String(localized: "Keep the New One")).tag(AgentMemoryStore.ConflictResolution.keepNew)
+                                Text(String(localized: "Keep the Old One(s)")).tag(AgentMemoryStore.ConflictResolution.keepOld)
+                                Text(String(localized: "Keep Both")).tag(AgentMemoryStore.ConflictResolution.keepBoth)
+                                Text(String(localized: "Merge into One")).tag(AgentMemoryStore.ConflictResolution.merge)
+                            }
+                            .pickerStyle(.radioGroup)
+                            if resolution == .merge {
+                                TextEditor(text: $mergeText)
+                                    .font(.system(size: 12))
+                                    .frame(height: 64)
+                                    .padding(4)
+                                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(Color(nsColor: .textBackgroundColor)))
+                                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+                            }
+                        }
+                    }
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Apply")) { apply() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(resolution == .merge
+                                  && mergeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-
-            Picker(String(localized: "Resolution"), selection: $resolution) {
-                Text("Keep the New One").tag(AgentMemoryStore.ConflictResolution.keepNew)
-                Text("Keep the Old One(s)").tag(AgentMemoryStore.ConflictResolution.keepOld)
-                Text("Keep Both").tag(AgentMemoryStore.ConflictResolution.keepBoth)
-                Text("Merge into One").tag(AgentMemoryStore.ConflictResolution.merge)
-            }
-            .pickerStyle(.radioGroup)
-            .onAppear {
-                if mergeText.isEmpty {
-                    mergeText = MemoryConflict.defaultMergedText(
-                        new: currentManualText,
-                        related: relatedFacts.map(\.content))
-                }
-            }
-
-            if resolution == .merge {
-                TextEditor(text: $mergeText)
-                    .font(.system(size: 12))
-                    .frame(height: 64)
-                    .overlay(RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
-            }
-
-            HStack {
-                Spacer()
-                Button(String(localized: "Apply")) { apply() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(resolution == .merge
-                              && mergeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        )
+        .onAppear {
+            if mergeText.isEmpty {
+                mergeText = MemoryConflict.defaultMergedText(
+                    new: currentManualText,
+                    related: relatedFacts.map(\.content))
             }
         }
-        .padding(20)
-        .frame(width: 520)
     }
 
     private func apply() {

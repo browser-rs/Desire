@@ -88,64 +88,80 @@ private struct PaymentCardEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(card == nil ? "Add Payment Card" : "Edit Payment Card")
-                .font(.system(size: 14, weight: .semibold))
-            Text(card == nil
-                 ? "The number is saved in the keychain. CVV is never stored — you will enter it on the site if asked."
-                 : "Leave the card number blank to keep the current number. CVV is never stored.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            TextField("Label (optional)", text: $label)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(String(localized: "Label (optional)"))
-            TextField("Cardholder name", text: $holder)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(String(localized: "Cardholder name"))
-            TextField(card == nil ? "Card number" : "Card number (leave blank to keep)",
-                      text: $number)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
-                .accessibilityLabel(String(localized: "Card number"))
-            HStack(spacing: 8) {
-                Stepper(value: $month, in: 1...12) {
-                    Text(String(format: String(localized: "Expiry month: %02d"), month))
-                }
-                Stepper(value: $year,
-                        in: Calendar.current.component(.year, from: Date())...(Calendar.current.component(.year, from: Date()) + 20)) {
-                    Text(verbatim: "\(year)")
-                }
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Save") {
-                    do {
-                        if let card {
-                            _ = try store.update(card, label: label, cardholder: holder,
-                                                 number: number.isEmpty ? nil : number,
-                                                 expiryMonth: month, expiryYear: year)
-                        } else {
-                            _ = try store.add(label: label, cardholder: holder,
-                                              number: number, expiryMonth: month,
-                                              expiryYear: year)
+        DesireSheetScaffold(
+            icon: card == nil ? "creditcard.fill" : "creditcard",
+            title: card == nil
+                ? String(localized: "Add Payment Card")
+                : String(localized: "Edit Payment Card"),
+            width: 420,
+            height: 420,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(card == nil
+                         ? String(localized: "The number is saved in the keychain. CVV is never stored — you will enter it on the site if asked.")
+                         : String(localized: "Leave the card number blank to keep the current number. CVV is never stored."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField(String(localized: "Label (optional)"), text: $label)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel(String(localized: "Label (optional)"))
+                            TextField(String(localized: "Cardholder name"), text: $holder)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel(String(localized: "Cardholder name"))
+                            TextField(card == nil
+                                      ? String(localized: "Card number")
+                                      : String(localized: "Card number (leave blank to keep)"),
+                                      text: $number)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 12, design: .monospaced))
+                                .accessibilityLabel(String(localized: "Card number"))
+                            HStack(spacing: 8) {
+                                Stepper(value: $month, in: 1...12) {
+                                    Text(String(format: String(localized: "Expiry month: %02d"), month))
+                                }
+                                Stepper(value: $year,
+                                        in: Calendar.current.component(.year, from: Date())...(Calendar.current.component(.year, from: Date()) + 20)) {
+                                    Text(verbatim: "\(year)")
+                                }
+                            }
                         }
-                        dismiss()
-                    } catch {
-                        errorText = error.localizedDescription
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(holder.isEmpty || (card == nil && number.isEmpty))
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Save")) {
+                        do {
+                            if let card {
+                                _ = try store.update(card, label: label, cardholder: holder,
+                                                     number: number.isEmpty ? nil : number,
+                                                     expiryMonth: month, expiryYear: year)
+                            } else {
+                                _ = try store.add(label: label, cardholder: holder,
+                                                  number: number, expiryMonth: month,
+                                                  expiryYear: year)
+                            }
+                            dismiss()
+                        } catch {
+                            errorText = error.localizedDescription
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(holder.isEmpty || (card == nil && number.isEmpty))
+                }
             }
-        }
-        .padding(18)
-        .frame(width: 400)
+        )
     }
 }

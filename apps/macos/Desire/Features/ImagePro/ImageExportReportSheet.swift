@@ -17,70 +17,78 @@ struct ImageExportReportSheet: View {
     private var report: ImageExportIntegrityCore.Report { context.report }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Text(String(format: String(localized: "Export report · %@"),
-                            report.format.rawValue.uppercased()))
-                    .font(.system(size: 14, weight: .semibold))
-            }
-            Text(String(localized: "Some content was skipped, flattened or downgraded in this external format."))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 5) {
-                row(String(localized: "Layers"), "\(report.layers)")
-                row(String(localized: "Groups"), "\(report.groups)")
-                row(String(localized: "Skipped"), "\(report.skipped)")
-                row(String(localized: "Flattened groups"), "\(report.flattenedGroups)")
-                row(String(localized: "Flattened vector masks"), "\(report.flattenedVectorMasks)")
-                row(String(localized: "Bit depth"),
-                    report.downgradedTo8Bit
-                    ? String(localized: "8-bit (downgraded)")
-                    : String(localized: "Preserved"))
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(report.notices, id: \.self) { notice in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(notice.count)×")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.orange)
-                            .frame(minWidth: 24, alignment: .trailing)
-                        Text(noticeLabel(notice.code))
-                            .font(.system(size: 11.5))
-                            .fixedSize(horizontal: false, vertical: true)
+        DesireSheetScaffold(
+            icon: "exclamationmark.triangle.fill",
+            title: String(format: String(localized: "Export report · %@"),
+                         report.format.rawValue.uppercased()),
+            accent: .orange,
+            width: 480,
+            height: 470,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Some content was skipped, flattened or downgraded in this external format."))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            row(String(localized: "Layers"), "\(report.layers)")
+                            row(String(localized: "Groups"), "\(report.groups)")
+                            row(String(localized: "Skipped"), "\(report.skipped)")
+                            row(String(localized: "Flattened groups"), "\(report.flattenedGroups)")
+                            row(String(localized: "Flattened vector masks"), "\(report.flattenedVectorMasks)")
+                            row(String(localized: "Bit depth"),
+                                report.downgradedTo8Bit
+                                ? String(localized: "8-bit (downgraded)")
+                                : String(localized: "Preserved"))
+                        }
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("image.export.report.notice.\(notice.code.rawValue)")
+                    if !report.notices.isEmpty {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(report.notices, id: \.self) { notice in
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        Text("\(notice.count)×")
+                                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(.orange)
+                                            .frame(minWidth: 24, alignment: .trailing)
+                                        Text(noticeLabel(notice.code))
+                                            .font(.system(size: 11.5))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("image.export.report.notice.\(notice.code.rawValue)")
+                                }
+                            }
+                        }
+                    }
+                    if let url = context.outputURL {
+                        Label(url.lastPathComponent, systemImage: "doc")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    if context.outputURL != nil {
+                        Button(String(localized: "Reveal in Finder")) { onReveal() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("image.export.report.reveal")
+                    }
+                    Button(String(localized: "Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("image.export.report.done")
                 }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.orange.opacity(0.07)))
-            if let url = context.outputURL {
-                Label(url.lastPathComponent, systemImage: "doc")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                if context.outputURL != nil {
-                    Button(String(localized: "Reveal in Finder")) { onReveal() }
-                        .accessibilityIdentifier("image.export.report.reveal")
-                }
-                Button(String(localized: "Done")) { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("image.export.report.done")
-            }
-        }
-        .padding(16)
-        .frame(width: 460)
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("image.export.report")
     }

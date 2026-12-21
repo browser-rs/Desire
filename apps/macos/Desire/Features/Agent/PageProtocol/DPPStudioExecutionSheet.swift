@@ -18,70 +18,75 @@ struct DPPStudioExecutionSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "hand.raised.fill")
-                    .foregroundStyle(Color.orange)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Review & Run Once"))
-                        .font(.headline)
-                    Text(actionName)
+        DesireSheetScaffold(
+            icon: "hand.raised.fill",
+            title: String(localized: "Review & Run Once"),
+            subtitle: actionName,
+            accent: .orange,
+            width: 620,
+            height: 460,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "This will run local steps on the current page once. Values stay hidden; no navigation, submit, upload or outbound action is allowed."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-            }
-            Text(String(localized: "This will run local steps on the current page once. Values stay hidden; no navigation, submit, upload or outbound action is allowed."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(plan.steps.enumerated()), id: \.offset) { _, step in
-                        HStack(spacing: 8) {
-                            Text("\(step.index)")
-                                .font(.system(size: 9.5, design: .monospaced))
-                                .foregroundStyle(.tertiary)
-                                .frame(width: 18, alignment: .leading)
-                            Text(step.op.rawValue)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .frame(width: 46, alignment: .leading)
-                            Text(step.selector)
-                                .font(.system(size: 10, design: .monospaced))
-                            if step.value != nil {
-                                Text(String(localized: "value hidden"))
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(plan.steps.enumerated()), id: \.offset) { _, step in
+                                HStack(spacing: 8) {
+                                    Text("\(step.index)")
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(.tertiary)
+                                        .frame(width: 18, alignment: .leading)
+                                    Text(step.op.rawValue)
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .frame(width: 46, alignment: .leading)
+                                    Text(step.selector)
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    if step.value != nil {
+                                        Text(String(localized: "value hidden"))
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
                             }
-                            Spacer(minLength: 0)
                         }
                     }
+                    Text(String(localized: "Plan hash: \(plan.planHash)"))
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .textSelection(.enabled)
+                    DesireSectionCard(padding: 10) {
+                        Toggle(String(localized: "I understand this changes page state and approve one local run"),
+                               isOn: $confirmed)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                            .accessibilityIdentifier("dppstudio.execute.confirm")
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel"), action: onCancel)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Approve & Run Once"), action: onApprove)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(!confirmed || !plan.canApprove)
+                        .accessibilityIdentifier("dppstudio.execute.approve")
                 }
             }
-            .frame(maxHeight: 200)
-            Text(String(localized: "Plan hash: \(plan.planHash)"))
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundStyle(.tertiary)
-            Toggle(String(localized: "I understand this changes page state and approve one local run"),
-                   isOn: $confirmed)
-                .toggleStyle(.checkbox)
-                .font(.caption)
-                .accessibilityIdentifier("dppstudio.execute.confirm")
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel"), action: onCancel)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button(String(localized: "Approve & Run Once"), action: onApprove)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(!confirmed || !plan.canApprove)
-                    .accessibilityIdentifier("dppstudio.execute.approve")
-            }
-        }
-        .padding(16)
-        .frame(width: 620, height: 460)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("dppstudio.execution.sheet")
     }
+
 }
 
 /// 离屏快照夹具（`dppstudioexecution`）：固定 plan/receipt。

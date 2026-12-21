@@ -22,113 +22,117 @@ struct FilterManifestExportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.arrow.up")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Export subscription manifest"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "square.and.arrow.up",
+            title: String(localized: "Export subscription manifest"),
+            width: 600,
+            height: 480,
+            actions: {
                 Button(String(localized: "Cancel")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            Text(String(localized: "Review the URL subscriptions to include. Full source URLs are shown — check for query credentials before sharing."))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if omittedLocalCount > 0 {
-                Text(String(format: String(localized: "%lld local list(s) are not included — import their rule files separately."),
-                            omittedLocalCount))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("filter.manifest.export.omittedLocal")
-            }
-            if entries.isEmpty {
-                Text(String(localized: "No URL subscriptions to export."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
-                            HStack(alignment: .top, spacing: 8) {
-                                Toggle("", isOn: Binding(
-                                    get: { selected.contains(index) },
-                                    set: { on in
-                                        if on { selected.insert(index) } else { selected.remove(index) }
-                                    }))
-                                .labelsHidden()
-                                .controlSize(.small)
-                                .accessibilityLabel(Text(entry.name))
-                                .accessibilityIdentifier("filter.manifest.export.row.\(index)")
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        Text(entry.name)
-                                            .font(.system(size: 12, weight: .medium))
-                                        Text(entry.enabled
-                                             ? String(localized: "Enabled")
-                                             : String(localized: "Disabled"))
-                                            .font(.system(size: 9.5, weight: .semibold))
-                                            .foregroundStyle(entry.enabled ? Color.green : Color.secondary)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Review the URL subscriptions to include. Full source URLs are shown — check for query credentials before sharing."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if omittedLocalCount > 0 {
+                        DesireSheetNotice(
+                            kind: .warning,
+                            message: String(format: String(localized: "%lld local list(s) are not included — import their rule files separately."),
+                                            omittedLocalCount))
+                            .accessibilityIdentifier("filter.manifest.export.omittedLocal")
+                    }
+                    if entries.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "square.and.arrow.up",
+                            title: String(localized: "No URL subscriptions to export."))
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                                DesireSectionCard(padding: 8) {
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Toggle("", isOn: Binding(
+                                            get: { selected.contains(index) },
+                                            set: { on in
+                                                if on { selected.insert(index) } else { selected.remove(index) }
+                                            }))
+                                        .labelsHidden()
+                                        .controlSize(.small)
+                                        .accessibilityLabel(Text(entry.name))
+                                        .accessibilityIdentifier("filter.manifest.export.row.\(index)")
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(entry.name)
+                                                    .font(.system(size: 12, weight: .medium))
+                                                Text(entry.enabled
+                                                     ? String(localized: "Enabled")
+                                                     : String(localized: "Disabled"))
+                                                    .font(.system(size: 9.5, weight: .semibold))
+                                                    .foregroundStyle(entry.enabled ? Color.green : Color.secondary)
+                                            }
+                                            Text(entry.url)
+                                                .font(.system(size: 10.5, design: .monospaced))
+                                                .foregroundStyle(.secondary)
+                                                .textSelection(.enabled)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                                .accessibilityIdentifier("filter.manifest.export.url.\(index)")
+                                        }
+                                        Spacer(minLength: 0)
                                     }
-                                    Text(entry.url)
-                                        .font(.system(size: 10.5, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .accessibilityIdentifier("filter.manifest.export.url.\(index)")
                                 }
-                                Spacer(minLength: 0)
                             }
-                            .padding(7)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
                         }
                     }
-                }
-            }
-            if let savedPath {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: String(localized: "Exported %lld subscriptions."), selected.count))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.green)
-                    Text(savedPath)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                }
-                .accessibilityIdentifier("filter.manifest.export.result")
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Text(String(format: String(localized: "Selected: %lld"), selected.count))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if savedPath != nil {
-                    Button(String(localized: "Done")) { dismiss() }
-                        .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("filter.manifest.export.done")
-                } else {
-                    Button(String(format: String(localized: "Export %lld subscriptions…"), selected.count)) {
-                        export()
+                    if let savedPath {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(String(format: String(localized: "Exported %lld subscriptions."), selected.count))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.green)
+                                Text(savedPath)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                                    .lineLimit(2)
+                                    .truncationMode(.middle)
+                            }
+                        }
+                        .accessibilityIdentifier("filter.manifest.export.result")
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(selected.isEmpty)
-                    .accessibilityIdentifier("filter.manifest.export.action")
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(format: String(localized: "Selected: %lld"), selected.count))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if savedPath != nil {
+                        Button(String(localized: "Done")) { dismiss() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .keyboardShortcut(.defaultAction)
+                            .accessibilityIdentifier("filter.manifest.export.done")
+                    } else {
+                        Button(String(format: String(localized: "Export %lld subscriptions…"), selected.count)) {
+                            export()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(selected.isEmpty)
+                        .accessibilityIdentifier("filter.manifest.export.action")
+                    }
                 }
             }
-        }
-        .padding(18)
-        .frame(width: 600, height: 460)
+        )
         .accessibilityIdentifier("filter.manifest.export.sheet")
     }
 

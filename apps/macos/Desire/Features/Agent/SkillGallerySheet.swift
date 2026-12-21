@@ -22,51 +22,47 @@ struct SkillGallerySheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "sparkles.rectangle.stack")
-                    .foregroundStyle(appAccent)
-                Text("Skill Gallery")
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "sparkles.rectangle.stack",
+            title: String(localized: "Skill Gallery"),
+            width: 500,
+            height: 460,
+            actions: {
                 Button(String(localized: "Refresh")) { load() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                Button(String(localized: "Done")) { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            switch loadPhase {
-            case .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .failed(let message):
-                VStack(spacing: 8) {
-                    Image(systemName: "wifi.exclamationmark")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.tertiary)
-                    Text(String(localized: "Couldn't load the gallery: \(message)"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .loaded:
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(entries) { entry in
-                            row(entry)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            },
+            content: {
+                switch loadPhase {
+                case .loading:
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                case .failed(let message):
+                    DesireSheetEmptyState(
+                        symbol: "wifi.exclamationmark",
+                        title: String(localized: "Couldn't load the gallery: \(message)"))
+                case .loaded:
+                    if entries.isEmpty {
+                        DesireSheetEmptyState(symbol: "sparkles", title: String(localized: "No skills in the gallery yet."))
+                    } else {
+                        VStack(alignment: .leading, spacing: 7) {
+                            ForEach(entries) { entry in
+                                row(entry)
+                            }
                         }
                     }
-                    .padding(14)
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
                 }
             }
-        }
-        .frame(width: 480, height: 420)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .task { load() }
     }
 
@@ -107,7 +103,10 @@ struct SkillGallerySheet: View {
             .disabled(isInstalled || isInstalling)
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private func load() {

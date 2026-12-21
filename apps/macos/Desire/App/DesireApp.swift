@@ -82,6 +82,8 @@ struct DesireApp: App {
         // Localhost-only test automation bridge — inert unless the app is
         // launched with --automation (external drivers: curl / CI).
         AutomationServer.shared.startIfRequested()
+        // Explicit opt-in local CLI control socket (v0.9.47 B-21); inert unless enabled.
+        CLIControlService.shared.startIfEnabled()
         // Desire as an MCP server (external AI clients drive the browser) —
         // gated behind --mcp-server like the bridge's --automation.
         MCPService.shared.startIfRequested()
@@ -493,6 +495,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.app.info("desire://task/\(taskName, privacy: .public) fired=\(fired, privacy: .public)")
             if fired { return }
         }
+        // CLI 搜索深链（v0.9.47 B-21）：用当前搜索引擎在新标签打开。
+        if let query = CLIContractCore.searchQuery(from: url) {
+            let settings = Settings()
+            let destination = URLResolution.resolve(query, settings: settings)
+            let finalURL: URL?
+            switch destination {
+            case .search(let q, let engine):
+                finalURL = URLResolution.searchURL(query: q, target: engine)
+            case .url(let resolved):
+                finalURL = URL(string: resolved)
+            case nil:
+                finalURL = nil
+            }
+            if let finalURL {
+                NSApp.activate(ignoringOtherApps: true)
+                pendingOpenURLs.append(finalURL)
+                flushPendingOpenURLs()
+            }
+            return
+        }
         NSApp.activate(ignoringOtherApps: true)
         pendingOpenURLs.append(url)
         flushPendingOpenURLs()
@@ -536,6 +558,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 冷启动带 URL 启动（默认浏览器点链接拉起 app）：窗口装配晚于
         // didFinishLaunching，走重试 flush。
         schedulePendingURLRetry()
+        // CLI 控制 socket 已在 init 读过偏好；窗口就绪后确保开启态已监听（幂等）。
+        CLIControlService.shared.startIfEnabled()
     }
 
     /// 注册 desire:// 并设为默认处理程序（v0.8.34）：更新/拷贝后的 App 若还没被

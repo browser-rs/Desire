@@ -45,6 +45,12 @@ security import "$P12" -k "$KC" -P "$MACOS_SIGNING_PASSWORD" -T /usr/bin/codesig
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
   -k "$MACOS_SIGNING_KEYCHAIN_PASSWORD" "$KC" >/dev/null
 
+CLI="$APP/Contents/Helpers/desire"
+if [ -x "$CLI" ]; then
+  codesign --force --options runtime --timestamp=none \
+    --keychain "$KC" --sign "$IDENTITY" "$CLI"
+  codesign --verify --strict --verbose=2 "$CLI"
+fi
 codesign --force --deep --options runtime --timestamp=none \
   --keychain "$KC" --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"

@@ -45259,6 +45259,132 @@ testV0946ImageFrameRoundtrip()
 testV0946SpreadsheetDialect()
 testV0946PromotionRunbookEdit()
 
+func testV0947CLIContractCore() {
+    // openURL validation
+    if case .success(let url) = CLIContractCore.openURL(from: "https://example.com/a?b=1") {
+        check("B-21 open: https url", url.absoluteString == "https://example.com/a?b=1")
+    } else { check("B-21 open: https url", false) }
+    if case .success(let url) = CLIContractCore.openURL(from: "example.com/path") {
+        check("B-21 open: bare host -> https", url.absoluteString == "https://example.com/path")
+    } else { check("B-21 open: bare host -> https", false) }
+    if case .success(let url) = CLIContractCore.openURL(from: "https://example.com") {
+        check("B-21 open: host", url.host == "example.com")
+    } else { check("B-21 open: host", false) }
+    check("B-21 open: reject desire://task",
+          CLIContractCore.openURL(from: "desire://task/foo") == .failure(.invalidURL))
+    check("B-21 open: reject javascript",
+          CLIContractCore.openURL(from: "javascript:alert(1)") == .failure(.invalidURL))
+    check("B-21 open: reject missing path",
+          CLIContractCore.openURL(from: "/tmp/no-such-desire-cli-file-\(UUID().uuidString)") == .failure(.invalidURL))
+    let tmpFile = FileManager.default.temporaryDirectory.appendingPathComponent("cli-open-\(UUID().uuidString).txt")
+    FileManager.default.createFile(atPath: tmpFile.path, contents: Data("x".utf8))
+    if case .success(let url) = CLIContractCore.openURL(from: tmpFile.path) {
+        check("B-21 open: existing file path", url.isFileURL && url.lastPathComponent == tmpFile.lastPathComponent)
+    } else { check("B-21 open: existing file path", false) }
+    try? FileManager.default.removeItem(at: tmpFile)
+
+    // search deep link + validation
+    let link = CLIContractCore.searchLink(query: "hello world & 你好")
+    check("B-21 search: link", link != nil && link?.scheme == "desire" && link?.host == "cli")
+    check("B-21 search: roundtrip", link.flatMap(CLIContractCore.searchQuery(from:)) == "hello world & 你好")
+    check("B-21 search: reject empty", CLIContractCore.searchLink(query: "   ") == nil)
+    check("B-21 search: reject newline", CLIContractCore.searchLink(query: "a\nb") == nil)
+    check("B-21 search: reject too long",
+          CLIContractCore.searchLink(query: String(repeating: "a", count: CLIContractCore.maxQueryCharacters + 1)) == nil)
+    check("B-21 search: query from other url", CLIContractCore.searchQuery(from: URL(string: "https://example.com")!) == nil)
+
+    // internal page allowlist
+    check("B-21 internal: apidebug", CLIContractCore.internalLink(page: "apiDebug")?.absoluteString == "desire://apidebug")
+    check("B-21 internal: videopro", CLIContractCore.internalLink(page: "videopro")?.absoluteString == "desire://videopro")
+    check("B-21 internal: reject task", CLIContractCore.internalLink(page: "task") == nil)
+    check("B-21 internal: reject webapp", CLIContractCore.internalLink(page: "webapp") == nil)
+    check("B-21 internal: reject path", CLIContractCore.internalLink(page: "../settings") == nil)
+    check("B-21 internal: allowlist nonempty", CLIContractCore.allowedInternalPages.contains("settings"))
+
+    // paths + token
+    let dataDir = URL(fileURLWithPath: "/tmp/desire-cli-test-\(UUID().uuidString)", isDirectory: true)
+    let p1 = CLIContractCore.paths(bundleID: "me.siwi.Desire", dataDir: dataDir, uid: 501)
+    let p2 = CLIContractCore.paths(bundleID: "me.siwi.Desire", dataDir: dataDir, uid: 501)
+    let pDebug = CLIContractCore.paths(bundleID: "me.siwi.Desire.debug", dataDir: dataDir, uid: 501)
+    check("B-21 paths: deterministic", p1 == p2)
+    check("B-21 paths: bundle id isolated", p1.socketURL != pDebug.socketURL && p1.tokenURL != pDebug.tokenURL)
+    check("B-21 paths: socket short & under tmp", p1.socketURL.path.hasPrefix("/tmp/desire-cli-501/")
+          && p1.socketURL.path.utf8.count < 100 && p1.socketURL.pathExtension == "sock")
+    check("B-21 paths: token under data dir", p1.tokenURL.path.hasPrefix(dataDir.path + "/cli/")
+          && p1.tokenURL.pathExtension == "token")
+    let t1 = CLIContractCore.generateToken() ?? ""
+    let t2 = CLIContractCore.generateToken() ?? ""
+    check("B-21 token: 64 hex + distinct", t1.count == 64 && t2.count == 64 && t1 != t2
+          && t1.allSatisfy { $0.isHexDigit } && CLIContractCore.constantTimeEquals(t1, t1))
+    check("B-21 token: mismatch/length", !CLIContractCore.constantTimeEquals(t1, t2)
+          && !CLIContractCore.constantTimeEquals(t1, String(t1.dropLast()))
+          && !CLIContractCore.constantTimeEquals("", ""))
+
+    // request codec
+    let req = CLIContractCore.Request(token: t1, command: "navigate", params: ["url": "https://a.test", "tab": "u"])
+    let encoded = CLIContractCore.encodeRequest(req) ?? Data()
+    check("B-21 request: encode newline", encoded.last == 0x0A && encoded.count < CLIContractCore.maxRequestBytes)
+    let decoded = CLIContractCore.decodeRequest(Data(encoded.dropLast()))
+    check("B-21 request: decode roundtrip", decoded == req)
+    check("B-21 request: reject wrong version",
+          CLIContractCore.decodeRequest(Data("{\"v\":2,\"token\":\"t\",\"command\":\"tabs\"}".utf8)) == nil)
+    check("B-21 request: reject garbage", CLIContractCore.decodeRequest(Data("not-json".utf8)) == nil)
+    let line = CLIContractCore.encodeLine(["ok": true, "n": 1])
+    check("B-21 line: valid json newline",
+          line != nil && line?.last == 0x0A
+          && (try? JSONSerialization.jsonObject(with: Data((line ?? Data()).dropLast()))) != nil)
+    check("B-21 line: invalid object nil", CLIContractCore.encodeLine(["bad": Double.nan]) == nil)
+
+    // install-cli symlink semantics in a temp dir (never ~/.local/bin)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cli-install-\(UUID().uuidString)", isDirectory: true)
+    let binDir = root.appendingPathComponent("bin", isDirectory: true)
+    let fakeCLI = root.appendingPathComponent("fake-desire", isDirectory: false)
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: fakeCLI.path, contents: Data("#!/bin/sh\nexit 0\n".utf8),
+                                   attributes: [.posixPermissions: 0o755])
+    do {
+        let link = try CLIContractCore.installSymlink(cliURL: fakeCLI, directory: binDir, force: false)
+        check("B-21 install: creates symlink", link.lastPathComponent == "desire"
+              && (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil)
+        let again = try CLIContractCore.installSymlink(cliURL: fakeCLI, directory: binDir, force: false)
+        check("B-21 install: idempotent", again == link)
+        let other = root.appendingPathComponent("other")
+        FileManager.default.createFile(atPath: other.path, contents: Data("#!/bin/sh\nexit 0\n".utf8),
+                                       attributes: [.posixPermissions: 0o755])
+        do {
+            _ = try CLIContractCore.installSymlink(cliURL: other, directory: binDir, force: false)
+            check("B-21 install: conflict without force", false)
+        } catch let failure as CLIContractCore.Failure {
+            if case .installConflict = failure { check("B-21 install: conflict without force", true) }
+            else { check("B-21 install: conflict without force", false) }
+        }
+        let replaced = try CLIContractCore.installSymlink(cliURL: other, directory: binDir, force: true)
+        let dest = try FileManager.default.destinationOfSymbolicLink(atPath: replaced.path)
+        check("B-21 install: force replaces symlink", dest == other.resolvingSymlinksInPath().path)
+        let directoryConflict = root.appendingPathComponent("dir-as-link", isDirectory: true)
+        try FileManager.default.createDirectory(at: directoryConflict.appendingPathComponent("desire"),
+                                                withIntermediateDirectories: true)
+        do {
+            _ = try CLIContractCore.installSymlink(cliURL: other, directory: directoryConflict, force: true)
+            check("B-21 install: directory is not replaced", false)
+        } catch let failure as CLIContractCore.Failure {
+            if case .installConflict = failure { check("B-21 install: directory is not replaced", true) }
+            else { check("B-21 install: directory is not replaced", false) }
+        } catch {
+            check("B-21 install: directory is not replaced", false)
+        }
+    } catch {
+        check("B-21 install: temp symlink flow", false)
+    }
+    try? FileManager.default.removeItem(at: root)
+    try? FileManager.default.removeItem(at: dataDir)
+    check("B-21 exit codes", CLIContractCore.exitCode(for: .usage("x")) == 2
+          && CLIContractCore.exitCode(for: .controlUnreachable) == 3
+          && CLIContractCore.exitCode(for: .controlDisabled) == 4
+          && CLIContractCore.exitCode(for: .installConflict("x")) == 5)
+}
+testV0947CLIContractCore()
+
 let viewport = TimelineViewportCore.window(offset: 10000, width: 800)
 check("timeline overscan contains viewport", viewport.contains(10000) && viewport.contains(10800))
 check("timeline excludes distant clip", !TimelineViewportCore.intersects(start: 0, duration: 1, pixelsPerSecond: 60, window: viewport))

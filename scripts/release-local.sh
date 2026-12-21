@@ -116,14 +116,18 @@ verify_app() { # verify_app <arch> <app>
   ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
   [ "$ver" = "$V" ] || die "$arch 产物版本是 ${ver}，不是 ${V}"
   build_num=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")
-  local bin_archs side side_archs
+  local bin_archs side side_archs cli cli_archs
   bin_archs=$(lipo -archs "$app/Contents/MacOS/Desire")
   [[ "$bin_archs" == *"$arch"* ]] || die "$arch 主程序架构不符：${bin_archs}"
   side="$app/Contents/MacOS/desire-tools"
   [ -x "$side" ] || die "$arch 产物缺少 sidecar：$side"
   side_archs=$(lipo -archs "$side")
   [[ "$side_archs" == *"$arch"* ]] || die "$arch sidecar 架构不符：${side_archs}"
-  echo "$arch ✓ 版本 ${ver}（构建 ${build_num}），主程序 ${bin_archs}，sidecar ${side_archs}"
+  cli="$app/Contents/Helpers/desire"
+  [ -x "$cli" ] || die "$arch 产物缺少 CLI helper：$cli"
+  cli_archs=$(lipo -archs "$cli")
+  [[ "$cli_archs" == *"$arch"* ]] || die "$arch CLI helper 架构不符：${cli_archs}"
+  echo "$arch ✓ 版本 ${ver}（构建 ${build_num}），主程序 ${bin_archs}，sidecar ${side_archs}，CLI ${cli_archs}"
 }
 
 build_one() { # build_one <arch> <dd> <app>
@@ -178,14 +182,18 @@ sign_app() { # sign_app <arch> <app>
   codesign --verify --deep --strict "$app" || die "$arch app 签名校验失败：$app"
   local side="$app/Contents/MacOS/desire-tools"
   codesign --verify --strict "$side" || die "$arch sidecar 签名校验失败：$side"
+  local cli="$app/Contents/Helpers/desire"
+  [ -x "$cli" ] || die "$arch 缺少 CLI helper：$cli"
+  codesign --verify --strict "$cli" || die "$arch CLI 签名校验失败：$cli"
   if [ "$arch" = "x86_64" ] && ! arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
-    echo "⚠ 本机无 Rosetta，跳过 x86_64 sidecar 执行握手（架构 $(lipo -archs "$side") 与签名已校验）"
+    echo "⚠ 本机无 Rosetta，跳过 x86_64 sidecar/CLI 执行握手（架构 $(lipo -archs "$side")/$(lipo -archs "$cli") 与签名已校验）"
   else
     "$side" info | grep -q '"protocol":1' || die "$arch sidecar 握手失败"
+    "$cli" version --json | grep -q '"appVersion":"'"$V"'"' || die "$arch CLI 握手失败"
   fi
   local sig
   sig=$(codesign -dv "$app" 2>&1 | grep '^Signature=' | head -1 || true)
-  echo "$arch 签名 ✓ ${sig:-Signature=?}；sidecar $(lipo -archs "$side") sha256=$(shasum -a 256 "$side" | cut -d' ' -f1)"
+  echo "$arch 签名 ✓ ${sig:-Signature=?}；sidecar $(lipo -archs "$side") sha256=$(shasum -a 256 "$side" | cut -d' ' -f1)；CLI $(lipo -archs "$cli") sha256=$(shasum -a 256 "$cli" | cut -d' ' -f1)"
 }
 
 package_one() { # package_one <arch> <app>

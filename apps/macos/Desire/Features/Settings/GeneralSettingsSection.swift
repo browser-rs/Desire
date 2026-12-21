@@ -882,6 +882,10 @@ struct GeneralSettingsSection: View {
                 }
             }
 
+            // MARK: - Command Line (v0.9.47 B-21)
+
+            CLIControlSettingsSection()
+
             // MARK: - Profiles
 
             ProfilesSection()

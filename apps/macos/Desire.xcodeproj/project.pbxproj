@@ -69,6 +69,7 @@
 				46CA33FE2FF7C10000E5D4E8 /* Frameworks */,
 				46CA33FF2FF7C10000E5D4E8 /* Resources */,
 				4D45534944E00000000000A1 /* Build Rust sidecar */,
+				4D45534944E00000000000A2 /* Build CLI helper */,
 			);
 			buildRules = (
 			);
@@ -146,6 +147,22 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
 			shellScript = "bash \"$SRCROOT/../../scripts/build-sidecar.sh\"\n";
+		};
+		4D45534944E00000000000A2 /* Build CLI helper */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build CLI helper";
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(WRAPPER_NAME)/Contents/Helpers/desire",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "bash \"$SRCROOT/../../scripts/build-cli.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

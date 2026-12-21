@@ -4612,5 +4612,18 @@
         }
       ]
     }
+,
+    "desire-cli": {
+      "what": "desire CLI（v0.9.47 B-21）：离线 open/search/internal 与自属 app 投递、version/status、tabs/navigate 经 opt-in Unix socket、0700/0600 权限与 token rotate/disable 清理、install-cli 软链接幂等/冲突/force、不触碰安装版",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/desire-cli-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    }
   }
 }

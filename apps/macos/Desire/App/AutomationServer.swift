@@ -1347,6 +1347,8 @@ final class AutomationServer {
         ep("POST", "/mcp/guards", "Replace an MCP server's argument guards (checked before approval)", params: ["name:string", "guards:array"], example: #"-d '{"name":"local","guards":[{"tool":"writeThing","argument":"path","mode":"prefix","value":"/tmp/agent"}]}'"#)
         ep("GET", "/mcp/elicitation", "Pending MCP elicitation form (if any)", example: "…/mcp/elicitation")
         ep("POST", "/mcp/elicitation/resolve", "Answer the pending elicitation form", params: ["action:string (accept|decline|cancel)", "content?:object"], example: #"-d '{"action":"accept","content":{"name":"x"}}'"#)
+        ep("GET", "/cli/control", "CLI local control status (enabled/running/socket/token paths; never returns the token; v0.9.47 B-21)", example: "…/cli/control")
+        ep("POST", "/cli/control", "Enable/disable or rotate the opt-in CLI local control socket (test/automation helper; same service as Settings; v0.9.47 B-21)", params: ["enabled?:bool", "rotate?:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/protocol/inspect", "Inspect the DPP protocol of the current page (views/signals/actions/context/warnings)", params: [], example: "…/protocol/inspect")
         ep("GET", "/search/everything", "Unified search across open tabs / history / bookmarks / reading list (Search Everywhere panel query)", params: ["q:string"], example: "…/search/everything?q=github")
         ep("POST", "/find/other-tabs", "Find text inside every open tab (all windows): per-tab match count + first-hit snippet (same scan as the find bar's other-tabs popover)", params: ["q:string", "exclude?:uuid"], example: #"-d '{"q":"invoice"}'"#)
@@ -3345,6 +3347,13 @@ case ("GET", "/state"):
                 return try Self.json(Self.promotionRunbookMove(body))
             case ("POST", "/promotion/runbook/step/mark"):
                 return try Self.json(Self.promotionRunbookMark(body))
+
+            case ("GET", "/cli/control"):
+                return try Self.json(CLIControlService.shared.bridgeStatus())
+            case ("POST", "/cli/control"):
+                return try Self.json(CLIControlService.shared.bridgeSet(
+                    enabled: body["enabled"] as? Bool,
+                    rotate: (body["rotate"] as? Bool) ?? false))
 
             case ("GET", "/protocol/inspect"):
                 // index? 指定标签（多窗口下 deliveryTarget 的窗口未必是

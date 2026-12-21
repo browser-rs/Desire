@@ -2001,3 +2001,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 5 个文件到 `DesireSheetScaffold`：`PromotionRunbookStepEditorSheet`（字段表单/字数与错误提示、保留 `ops.runbook.step.*`）、`DPPSelectorHealthSheet`（只读历史列表/空态、保留清空确认与适配器体检 Sheet）、`CompetitorHistorySheet`（双栏历史列表/详情、保留 changesOnly 与行标识）、`ImageProjectCompactSheet`（预览/孤儿列表/底栏另存与覆盖确认）、`ApprovalHistoryAuditSheet`（筛选区/预览卡/导出核验结果与问题列表）。
 - 基线：移除 5 个文件（174 个 `*Sheet` / 137 Scaffold / 37 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `promotion-runbook-edit`、`dpp-selector-health`、`promotion-competitor-history`、`image-project-compact`、`approval-history-audit` 139/139 全过（`--no-activate` 后台封闭实例）。
+
+
+## 弹窗/Sheet 视觉体系统一 · 第十八批（Agent/BrowserImport/ImagePro/VideoPro，2026-12-22，未发版）
+
+- 迁移 5 个文件到 `DesireSheetScaffold`：`ApprovalPolicyTransferPreviewSheet`（迁移预览摘要/条目卡片/风险提示与底栏选择计数/应用取消，保留 `agent.policyTransfer.*`）、`DPPStudioDraftReviewSheet`（基础变化横幅/风险标记/差异滚动区与底栏保存取消，保留 `dppstudio.draftReview*`）、`BrowserImportSheet`（检测档案列表/预览/导入报告，保留 `CSVImportSheet` 嵌套弹窗）、`ImageBatchEXIFSheet`（源/输出目录与字段表单、清理开关、结果/补跑面板与底栏运行，保留 `imagebexif.*` 与 `image.batch.exif.*`）、`VideoMixImportSheet`（方案预览卡片/冲突策略/底栏应用，保留 `video.mixpack.import.*`）。
+- 基线：移除 5 个文件（174 个 `*Sheet` / 142 Scaffold / 32 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `agent-policy-transfer`、`dpp-studio-draft`、`image-batch-exif`、`image-batch-exif-retry`、`video-mix-pack` 113/113 全过（`--no-activate` 后台封闭实例）；`BrowserImportSheet` 无独立 E2E，静态解析/编译与约定巡检通过。

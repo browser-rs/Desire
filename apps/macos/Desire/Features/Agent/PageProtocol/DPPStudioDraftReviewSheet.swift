@@ -21,65 +21,55 @@ struct DPPStudioDraftReviewSheet: View {
     let onConfirm: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if context.baseChanged {
-                baseChangedBanner
-            }
-            riskSection
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let report = context.report {
-                        metadataSection(report)
-                        namedSection(String(localized: "Hosts"), report.hosts)
-                        namedSection(String(localized: "Path Prefixes"), report.pathPrefixes)
-                        protocolSection(report)
-                        downloadSection(report)
-                    } else {
-                        newAdapterSection
-                    }
+        DesireSheetScaffold(
+            icon: "doc.on.doc",
+            title: String(localized: "Review Replacement"),
+            subtitle: subtitleText,
+            width: 720,
+            height: 600,
+            scrollsContent: false,
+            actions: {
+                if context.report?.truncated == true {
+                    Text(String(localized: "truncated"))
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(2)
-            }
-            .accessibilityIdentifier("dppstudio.draftReview.content")
-            Divider()
-            footer
-        }
-        .padding(16)
-        .frame(width: 720, height: 600)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if context.baseChanged {
+                        baseChangedBanner
+                    }
+                    riskSection
+                    Divider()
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let report = context.report {
+                                metadataSection(report)
+                                namedSection(String(localized: "Hosts"), report.hosts)
+                                namedSection(String(localized: "Path Prefixes"), report.pathPrefixes)
+                                protocolSection(report)
+                                downloadSection(report)
+                            } else {
+                                newAdapterSection
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(2)
+                    }
+                    .accessibilityIdentifier("dppstudio.draftReview.content")
+                }
+            },
+            footer: { footerContent }
+        )
         .accessibilityIdentifier("dppstudio.draftReview")
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.on.doc")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Review Replacement"))
-                    .font(.headline)
-                if let installed = context.installedName, !installed.isEmpty {
-                    Text("\(installed) → \(context.targetName)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text(context.targetName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer()
-            if context.report?.truncated == true {
-                Text(String(localized: "truncated"))
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
-            }
+    private var subtitleText: String {
+        if let installed = context.installedName, !installed.isEmpty {
+            return "\(installed) → \(context.targetName)"
         }
+        return context.targetName
     }
 
     private var baseChangedBanner: some View {
@@ -259,7 +249,7 @@ struct DPPStudioDraftReviewSheet: View {
         }
     }
 
-    private var footer: some View {
+    private var footerContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(context.newAdapter || context.installedName == nil
                  ? String(localized: "Saving leaves the new adapter disabled until you enable it.")

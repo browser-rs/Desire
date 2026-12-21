@@ -26,84 +26,89 @@ struct ApprovalPolicyTransferPreviewSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: preview.kind == .restore
-                      ? "arrow.uturn.backward.circle" : "square.and.arrow.down")
-                    .foregroundStyle(.secondary)
-                Text(preview.kind == .restore
-                     ? String(localized: "Restore site rule backup")
-                     : String(localized: "Import site rules"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        let title = preview.kind == .restore
+            ? String(localized: "Restore site rule backup")
+            : String(localized: "Import site rules")
+        DesireSheetScaffold(
+            icon: preview.kind == .restore
+                ? "arrow.uturn.backward.circle" : "square.and.arrow.down",
+            title: title,
+            width: 700,
+            height: 560,
+            scrollsContent: false,
+            actions: {
                 if busy { ProgressView().controlSize(.small) }
-            }
-            summary
-            if preview.entries.isEmpty {
-                Text(String(localized: "No host site rules to review."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(preview.entries, id: \.entryID) { entry in
-                            row(entry)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    summary
+                    if preview.entries.isEmpty {
+                        Text(String(localized: "No host site rules to review."))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(preview.entries, id: \.entryID) { entry in
+                                    row(entry)
+                                }
+                            }
                         }
                     }
-                }
-            }
-            Text(preview.kind == .restore
-                 ? String(localized: "Rules that still match the migration result are selected by default. Rules changed since then are conflicts and need an explicit choice; rules created later are never removed.")
-                 : String(localized: "Only new deny rules are selected by default. Conflicts keep your local rule unless you choose to override; allow rules (including relaxations) must be selected individually. Existing global modes, access levels, force-confirm and DPP guards are never changed."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let outcome, outcome.ok {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(format: String(localized: "Applied %lld rules."), outcome.applied))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.green)
-                    if !outcome.changes.isEmpty {
-                        Text(outcome.changes.map { change in
-                            "\(change.toolName) · \(change.host) → "
-                                + (change.resultDecision.map(decisionLabel) ?? String(localized: "Ask (no rule)"))
-                        }.joined(separator: "  ·  "))
-                        .font(.system(size: 9.5, design: .monospaced))
+                    Text(preview.kind == .restore
+                         ? String(localized: "Rules that still match the migration result are selected by default. Rules changed since then are conflicts and need an explicit choice; rules created later are never removed.")
+                         : String(localized: "Only new deny rules are selected by default. Conflicts keep your local rule unless you choose to override; allow rules (including relaxations) must be selected individually. Existing global modes, access levels, force-confirm and DPP guards are never changed."))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let outcome, outcome.ok {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(format: String(localized: "Applied %lld rules."), outcome.applied))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.green)
+                            if !outcome.changes.isEmpty {
+                                Text(outcome.changes.map { change in
+                                    "\(change.toolName) · \(change.host) → "
+                                        + (change.resultDecision.map(decisionLabel) ?? String(localized: "Ask (no rule)"))
+                                }.joined(separator: "  ·  "))
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(3)
+                            }
+                        }
+                        .accessibilityIdentifier("agent.policyTransfer.result")
+                    }
+                    if let errorText {
+                        Text(errorText)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("agent.policyTransfer.error")
                     }
                 }
-                .accessibilityIdentifier("agent.policyTransfer.result")
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("agent.policyTransfer.error")
-            }
-            HStack {
-                Text(String(format: String(localized: "Selected: %lld"), selected.count))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if outcome?.ok == true {
-                    Button(String(localized: "Done")) { dismiss() }
-                        .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("agent.policyTransfer.done")
-                } else {
-                    Button(actionTitle) { apply() }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(busy || selected.isEmpty || preview.selectableCount == 0)
-                        .accessibilityIdentifier("agent.policyTransfer.apply")
+            },
+            footer: {
+                HStack {
+                    Text(String(format: String(localized: "Selected: %lld"), selected.count))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if outcome?.ok == true {
+                        Button(String(localized: "Done")) { dismiss() }
+                            .keyboardShortcut(.defaultAction)
+                            .accessibilityIdentifier("agent.policyTransfer.done")
+                    } else {
+                        Button(actionTitle) { apply() }
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(busy || selected.isEmpty || preview.selectableCount == 0)
+                            .accessibilityIdentifier("agent.policyTransfer.apply")
+                    }
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .disabled(busy)
                 }
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .disabled(busy)
             }
-        }
-        .padding(18)
-        .frame(width: 700, height: 560)
+        )
         .accessibilityIdentifier("agent.policyTransfer.sheet")
     }
 

@@ -28,95 +28,96 @@ struct VideoMixImportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "shippingbox.and.arrow.backward").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Import Mix Pack")).font(.headline)
-                    Text(String(localized: "Tracks are matched by name and kind. Snapshots only; media is never included."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "shippingbox.and.arrow.backward",
+            title: String(localized: "Import Mix Pack"),
+            subtitle: String(localized: "Tracks are matched by name and kind. Snapshots only; media is never included."),
+            width: 720,
+            height: 600,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("video.mixpack.import.close")
-            }
-
-            HStack(spacing: 8) {
-                Button(String(localized: "Choose Mix Pack…")) { chooseFile() }
-                    .disabled(busy)
-                    .accessibilityIdentifier("video.mixpack.import.pick")
-                if let outcome {
-                    Text(String(format: String(localized: "%lld snapshot(s) · %lld existing in project"),
-                                Int64(outcome.plan.pack.snapshots.count),
-                                Int64(outcome.plan.existingCount)))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-
-            if let outcome {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(outcome.plan.snapshots.enumerated()), id: \.offset) { _, snapshot in
-                            snapshotCard(snapshot, outcome: outcome)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Button(String(localized: "Choose Mix Pack…")) { chooseFile() }
+                            .disabled(busy)
+                            .accessibilityIdentifier("video.mixpack.import.pick")
+                        if let outcome {
+                            Text(String(format: String(localized: "%lld snapshot(s) · %lld existing in project"),
+                                        Int64(outcome.plan.pack.snapshots.count),
+                                        Int64(outcome.plan.existingCount)))
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
                         }
-                    }.padding(2)
-                }
-                .frame(maxHeight: 310)
-                .accessibilityIdentifier("video.mixpack.import.preview")
+                        Spacer()
+                    }
 
+                    if let outcome {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(Array(outcome.plan.snapshots.enumerated()), id: \.offset) { _, snapshot in
+                                    snapshotCard(snapshot, outcome: outcome)
+                                }
+                            }.padding(2)
+                        }
+                        .frame(maxHeight: 310)
+                        .accessibilityIdentifier("video.mixpack.import.preview")
+
+                        HStack(spacing: 8) {
+                            Picker(String(localized: "Name conflict"), selection: $policy) {
+                                Text(String(localized: "Rename")).tag(VideoMixTransferCore.ConflictPolicy.rename)
+                                Text(String(localized: "Skip")).tag(VideoMixTransferCore.ConflictPolicy.skip)
+                                Text(String(localized: "Replace")).tag(VideoMixTransferCore.ConflictPolicy.replace)
+                            }
+                            .frame(width: 250)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("video.mixpack.import.policy")
+                            if policy == .replace {
+                                Toggle(String(localized: "Confirm replacing existing snapshots"), isOn: $confirmReplace)
+                                    .toggleStyle(.checkbox)
+                                    .font(.caption)
+                                    .accessibilityIdentifier("video.mixpack.import.confirmReplace")
+                            }
+                            Spacer()
+                            Text(String(format: String(localized: "%lld selected"), Int64(selected.count)))
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if resultText == nil {
+                        VStack(spacing: 6) {
+                            Image(systemName: "shippingbox").font(.system(size: 22)).foregroundStyle(.tertiary)
+                            Text(String(localized: "Choose a mix pack JSON file to preview track mapping and name conflicts."))
+                                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+
+                    if let errorText {
+                        Text(errorText).font(.caption).foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("video.mixpack.import.error")
+                    }
+                    if let resultText {
+                        Text(resultText).font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary).textSelection(.enabled)
+                            .accessibilityIdentifier("video.mixpack.import.result")
+                    }
+                }
+            },
+            footer: {
                 HStack(spacing: 8) {
-                    Picker(String(localized: "Name conflict"), selection: $policy) {
-                        Text(String(localized: "Rename")).tag(VideoMixTransferCore.ConflictPolicy.rename)
-                        Text(String(localized: "Skip")).tag(VideoMixTransferCore.ConflictPolicy.skip)
-                        Text(String(localized: "Replace")).tag(VideoMixTransferCore.ConflictPolicy.replace)
-                    }
-                    .frame(width: 250)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("video.mixpack.import.policy")
-                    if policy == .replace {
-                        Toggle(String(localized: "Confirm replacing existing snapshots"), isOn: $confirmReplace)
-                            .toggleStyle(.checkbox)
-                            .font(.caption)
-                            .accessibilityIdentifier("video.mixpack.import.confirmReplace")
-                    }
+                    if busy { ProgressView().controlSize(.small) }
                     Spacer()
-                    Text(String(format: String(localized: "%lld selected"), Int64(selected.count)))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    Button(String(localized: "Apply Mix Snapshots")) { applyPack() }
+                        .disabled(busy || outcome == nil || selected.isEmpty)
+                        .accessibilityIdentifier("video.mixpack.import.apply")
                 }
-            } else if resultText == nil {
-                VStack(spacing: 6) {
-                    Image(systemName: "shippingbox").font(.system(size: 22)).foregroundStyle(.tertiary)
-                    Text(String(localized: "Choose a mix pack JSON file to preview track mapping and name conflicts."))
-                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-
-            if let errorText {
-                Text(errorText).font(.caption).foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("video.mixpack.import.error")
-            }
-            if let resultText {
-                Text(resultText).font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary).textSelection(.enabled)
-                    .accessibilityIdentifier("video.mixpack.import.result")
-            }
-
-            HStack(spacing: 8) {
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
-                Button(String(localized: "Apply Mix Snapshots")) { applyPack() }
-                    .disabled(busy || outcome == nil || selected.isEmpty)
-                    .accessibilityIdentifier("video.mixpack.import.apply")
-            }
-        }
-        .padding(18)
-        .frame(width: 720, height: 600)
+        )
         .accessibilityIdentifier("video.mixpack.import.sheet")
     }
 

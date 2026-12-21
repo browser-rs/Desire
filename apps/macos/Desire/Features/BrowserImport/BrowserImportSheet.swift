@@ -26,40 +26,34 @@ struct BrowserImportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Import Browser Data")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Bring over bookmarks, history and home/startup pages. Passwords stay CSV-only.")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down",
+            title: "Import Browser Data",
+            subtitle: "Bring over bookmarks, history and home/startup pages. Passwords stay CSV-only.",
+            width: 620,
+            height: 560,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let report {
+                        reportView(report)
+                    } else {
+                        profilesView
+                        if let preview {
+                            previewView(preview)
+                        }
+                    }
+                    if let errorText {
+                        Text(errorText)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.red)
+                    }
                 }
-                Spacer()
-                Button("Close") { dismiss() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let report {
-                reportView(report)
-            } else {
-                profilesView
-                if let preview {
-                    previewView(preview)
-                }
-            }
-
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .frame(width: 620, height: 560)
+            },
+            footer: { EmptyView() }
+        )
         .task {
             profiles = BrowserImportService.detectedProfiles()
             if selectedID == nil { selectedID = profiles.first?.id }

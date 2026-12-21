@@ -4,17 +4,13 @@ Features/Agent/AgentArchiveSheet.swift
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
 Features/Agent/AgentTraceView.swift
-Features/Agent/ApprovalPolicyTransferSheet.swift
 Features/Agent/Memory/MemoryImportPreviewSheet.swift
-Features/Agent/PageProtocol/DPPStudioDraftReviewSheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
 Features/Agent/SpreadsheetReader.swift
-Features/BrowserImport/BrowserImportSheet.swift
 Features/Browsing/PDFCompareSheet.swift
 Features/ContentBlocking/FilterListCleanupSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
 Features/Excerpts/ExcerptsPanel.swift
-Features/ImagePro/ImageBatchEXIFSheet.swift
 Features/ImagePro/ImagePresetLibrarySheet.swift
 Features/ImagePro/ImageProjectAuditSheet.swift
 Features/ImagePro/ImageTemplateLibrarySheet.swift
@@ -35,5 +31,4 @@ Features/VideoPro/VideoBulkRelinkSheet.swift
 Features/VideoPro/VideoExportPresetPackSheet.swift
 Features/VideoPro/VideoLUTHealthSheet.swift
 Features/VideoPro/VideoMixSnapshotsSheet.swift
-Features/VideoPro/VideoMixTransferSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift

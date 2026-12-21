@@ -33,99 +33,96 @@ struct ImageBatchEXIFSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Text(String(localized: "Batch EXIF / Privacy"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.borderless)
-            }
-            Text(String(localized: "Writes cleaned copies into a new folder. Source files are never modified."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        DesireSheetScaffold(
+            icon: "photo",
+            title: String(localized: "Batch EXIF / Privacy"),
+            subtitle: String(localized: "Writes cleaned copies into a new folder. Source files are never modified."),
+            width: 560,
+            height: 700,
+            closeTitle: String(localized: "Close"),
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack(spacing: 6) {
+                        TextField(String(localized: "Source Folder"), text: $folderPath)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityIdentifier("imagebexif.folder")
+                        Button(String(localized: "Choose Folder…")) { chooseFolder() }
+                            .controlSize(.small)
+                    }
+                    TextField(String(localized: "Output Folder (blank = MetadataCleaned)"),
+                              text: $outputPath)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("imagebexif.output")
+                    Toggle(String(localized: "Include subfolders"), isOn: $recursive)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
 
-            HStack(spacing: 6) {
-                TextField(String(localized: "Source Folder"), text: $folderPath)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("imagebexif.folder")
-                Button(String(localized: "Choose Folder…")) { chooseFolder() }
-                    .controlSize(.small)
-            }
-            TextField(String(localized: "Output Folder (blank = MetadataCleaned)"),
-                      text: $outputPath)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("imagebexif.output")
-            Toggle(String(localized: "Include subfolders"), isOn: $recursive)
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
+                    Divider()
 
-            Divider()
+                    VStack(alignment: .leading, spacing: 5) {
+                        field(String(localized: "Title"), $titleText)
+                        HStack(spacing: 8) {
+                            field(String(localized: "Artist"), $artistText)
+                            field(String(localized: "Copyright"), $copyrightText)
+                        }
+                        field(String(localized: "Description"), $descriptionText)
+                        field(String(localized: "Keywords (comma separated)"), $keywordsText)
+                    }
 
-            VStack(alignment: .leading, spacing: 5) {
-                field(String(localized: "Title"), $titleText)
-                HStack(spacing: 8) {
-                    field(String(localized: "Artist"), $artistText)
-                    field(String(localized: "Copyright"), $copyrightText)
+                    Divider()
+
+                    Toggle(String(localized: "Clear GPS"), isOn: $clearGPS)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("imagebexif.clearGPS")
+                    Toggle(String(localized: "Clear ALL metadata (overrides fields)"), isOn: $clearAll)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("imagebexif.clearAll")
+                    if clearAll {
+                        Text(String(localized: "Clear ALL removes Exif, TIFF, IPTC, GPS and XMP; the fields above are ignored."))
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if clearGPS {
+                        Text(String(localized: "Clear GPS removes the GPS dictionary only; use Clear ALL to also remove XMP."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if running {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(String(localized: "Processing images…"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let errorText, !errorText.isEmpty {
+                        Text(errorText)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let outcome {
+                        resultSection(outcome)
+                    }
                 }
-                field(String(localized: "Description"), $descriptionText)
-                field(String(localized: "Keywords (comma separated)"), $keywordsText)
-            }
-
-            Divider()
-
-            Toggle(String(localized: "Clear GPS"), isOn: $clearGPS)
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-                .accessibilityIdentifier("imagebexif.clearGPS")
-            Toggle(String(localized: "Clear ALL metadata (overrides fields)"), isOn: $clearAll)
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-                .accessibilityIdentifier("imagebexif.clearAll")
-            if clearAll {
-                Text(String(localized: "Clear ALL removes Exif, TIFF, IPTC, GPS and XMP; the fields above are ignored."))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if clearGPS {
-                Text(String(localized: "Clear GPS removes the GPS dictionary only; use Clear ALL to also remove XMP."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if running {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(String(localized: "Processing images…"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Run")) { run() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(running || folderPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("imagebexif.run")
                 }
             }
-            if let errorText, !errorText.isEmpty {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let outcome {
-                resultSection(outcome)
-            }
-
-            Spacer(minLength: 0)
-
-            HStack {
-                Spacer()
-                Button(String(localized: "Run")) { run() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(running || folderPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("imagebexif.run")
-            }
-        }
-        .padding(16)
-        .frame(width: 560, height: 700)
+        )
         .accessibilityIdentifier("imagebatchexif.sheet")
     }
 

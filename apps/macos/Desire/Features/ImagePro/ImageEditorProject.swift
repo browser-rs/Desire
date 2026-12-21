@@ -29,6 +29,9 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
     var activeLayerID: UUID
     var layers: [LayerRecord]
     var groups: [GroupRecord]
+    /// 帧序列 / 逐帧延时（v0.9.46 I-17）：Optional；旧工程缺键 = nil，无帧项目不写键。
+    var frameSequence: [UUID]? = nil
+    var frameDelays: [Double]? = nil
 
     nonisolated struct LayerRecord: Codable, Equatable, Sendable {
         var id: UUID
@@ -139,6 +142,31 @@ nonisolated extension ImageEditorProjectManifest {
             [LayerRecord].self, forKey: AnyCodingKey("layers"))) ?? nil) ?? []
         groups = ((try? raw.decodeIfPresent(
             [GroupRecord].self, forKey: AnyCodingKey("groups"))) ?? nil) ?? []
+        frameSequence = (try? raw.decodeIfPresent(
+            [UUID].self, forKey: AnyCodingKey("frameSequence"))) ?? nil
+        frameDelays = (try? raw.decodeIfPresent(
+            [Double].self, forKey: AnyCodingKey("frameDelays"))) ?? nil
+    }
+
+    /// 显式编码（v0.9.46 I-17）：nil 的可选字段不写键（旧项目/无帧项目字节不新增键），
+    /// 避免合成行为差异。
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: AnyCodingKey.self)
+        try c.encode(version, forKey: AnyCodingKey("version"))
+        try c.encode(canvasWidth, forKey: AnyCodingKey("canvasWidth"))
+        try c.encode(canvasHeight, forKey: AnyCodingKey("canvasHeight"))
+        try c.encodeIfPresent(cropX, forKey: AnyCodingKey("cropX"))
+        try c.encodeIfPresent(cropY, forKey: AnyCodingKey("cropY"))
+        try c.encodeIfPresent(cropWidth, forKey: AnyCodingKey("cropWidth"))
+        try c.encodeIfPresent(cropHeight, forKey: AnyCodingKey("cropHeight"))
+        try c.encode(workingSpace, forKey: AnyCodingKey("workingSpace"))
+        try c.encode(bitDepth, forKey: AnyCodingKey("bitDepth"))
+        try c.encodeIfPresent(sourceProfileName, forKey: AnyCodingKey("sourceProfileName"))
+        try c.encode(activeLayerID, forKey: AnyCodingKey("activeLayerID"))
+        try c.encode(layers, forKey: AnyCodingKey("layers"))
+        try c.encode(groups, forKey: AnyCodingKey("groups"))
+        try c.encodeIfPresent(frameSequence, forKey: AnyCodingKey("frameSequence"))
+        try c.encodeIfPresent(frameDelays, forKey: AnyCodingKey("frameDelays"))
     }
 }
 

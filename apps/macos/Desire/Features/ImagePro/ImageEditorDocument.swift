@@ -77,6 +77,9 @@ final class ImageEditorDocument: ObservableObject {
     @Published private(set) var suggestedFrameAnimationDuration: Double? = nil
     /// 动图导入保留的逐帧延时（秒，v0.9.25 ⑥-2）；nil = 统一帧时长。
     @Published private(set) var frameDelays: [Double]? = nil
+    /// 最近一次工程恢复的帧数据降级警告（v0.9.46 I-17；`frames-invalid` /
+    /// `frame-delays-invalid`）；新文档/保存后清 nil。
+    private(set) var frameLoadWarning: String? = nil
     @Published private(set) var isDirty = false
     /// 调整/滤镜的实时预览（不落库、不进历史；保存/导出不含预览）。
     @Published private(set) var previewAdjust: ImageAdjustParams?
@@ -314,6 +317,7 @@ final class ImageEditorDocument: ObservableObject {
         activeLayerID = layers[0].id
         selectedLayerIDs = [layers[0].id]
         frameSequence = layers.map(\.id)
+        frameLoadWarning = nil
         suggestedFrameAnimationDuration = min(FrameAnimationCore.maxDuration,
                                               max(FrameAnimationCore.minDuration, frameDuration))
         self.frameDelays = frameDelays.flatMap {
@@ -509,6 +513,7 @@ final class ImageEditorDocument: ObservableObject {
 
     func markSaved() {
         isDirty = false
+        frameLoadWarning = nil
     }
 
     // MARK: - 图层
@@ -760,9 +765,20 @@ final class ImageEditorDocument: ObservableObject {
         compositeCache = nil
         displayCache = nil
         originalImage = nil
-        frameSequence = nil
-        frameDelays = nil
-        suggestedFrameAnimationDuration = nil
+        let sanitizedFrames = ImageFrameRoundtripCore.sanitize(
+            frameSequence: manifest.frameSequence,
+            frameDelays: manifest.frameDelays,
+            layerIDs: Set(manifest.layers.map(\.id)))
+        frameSequence = sanitizedFrames.frameSequence
+        frameDelays = sanitizedFrames.frameDelays
+        if let firstDelay = sanitizedFrames.frameDelays?.first {
+            suggestedFrameAnimationDuration = min(
+                FrameAnimationCore.maxDuration,
+                max(FrameAnimationCore.minDuration, firstDelay))
+        } else {
+            suggestedFrameAnimationDuration = nil
+        }
+        frameLoadWarning = sanitizedFrames.warning?.rawValue
         isDirty = false
         revision += 1
     }
@@ -2474,6 +2490,7 @@ final class ImageEditorDocument: ObservableObject {
         frameSequence = nil
         frameDelays = nil
         suggestedFrameAnimationDuration = nil
+        frameLoadWarning = nil
         undoStack.removeAll()
         redoStack.removeAll()
         historyTitles = []

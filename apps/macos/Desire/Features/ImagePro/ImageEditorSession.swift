@@ -183,6 +183,7 @@ final class ImageEditorSession: ObservableObject {
     }
 
     private var pendingDraftNotice: PendingDraftNotice?
+    private var pendingFrameWarningText: String?
     private(set) var lastDraftSaveOutcome: ImageEditorDraft.SaveOutcome?
     private(set) var lastDraftRestoreOutcome: DraftRestoreOutcome?
     private(set) var lastDraftNoticeCode: String?
@@ -259,6 +260,7 @@ final class ImageEditorSession: ObservableObject {
                     groups: Self.layerGroups(from: draft.envelope.manifest),
                     originalImage: image, originalName: resolved)
                 document = base
+                flashFrameWarningIfNeeded(immediately: false)
                 pendingDraftNotice = .structured(
                     layers: draft.envelope.manifest.layers.count)
             case .legacy(let draftImage, _):
@@ -323,6 +325,7 @@ final class ImageEditorSession: ObservableObject {
                 flash(loaded.warnings.isEmpty
                       ? String(localized: "Loaded \(url.lastPathComponent)")
                       : String(localized: "OpenRaster imported with \(loaded.warnings.count) warning(s)"))
+                flashFrameWarningIfNeeded()
                 return true
             } catch {
                 flash(String(localized: "OpenRaster import failed: \(error.localizedDescription)"))
@@ -423,6 +426,7 @@ final class ImageEditorSession: ObservableObject {
         self.downsampledFrom = downsampledFrom
         flashDraftNotice(.structured(
             layers: draft.envelope.manifest.layers.count))
+        flashFrameWarningIfNeeded()
     }
 
     /// 新建文档（模板）：重置当前编辑器内容。普通尺寸当场生效；大图先过护栏
@@ -510,6 +514,10 @@ final class ImageEditorSession: ObservableObject {
             pendingDraftNotice = nil
             flashDraftNotice(notice)
         }
+        if let text = pendingFrameWarningText {
+            pendingFrameWarningText = nil
+            flash(text)
+        }
         installKeyMonitor()
     }
 
@@ -562,6 +570,25 @@ final class ImageEditorSession: ObservableObject {
     }
 
     // MARK: - 提示
+
+    /// 工程/草稿恢复后若帧数据被降级（v0.9.46 I-17），给一次短提示并返回 true。
+    @discardableResult
+    private func flashFrameWarningIfNeeded(immediately: Bool = true) -> Bool {
+        guard let raw = document.frameLoadWarning else { return false }
+        let text: String
+        if raw == ImageFrameRoundtripCore.Warning.droppedFrames.rawValue {
+            text = String(localized: "Frame sequence ignored (invalid data)")
+        } else {
+            text = String(localized: "Frame delays reset (invalid data)")
+        }
+        if immediately {
+            pendingFrameWarningText = nil
+            flash(text)
+        } else {
+            pendingFrameWarningText = text
+        }
+        return true
+    }
 
     func flash(_ text: String) {
         statusNote = text
@@ -744,6 +771,7 @@ final class ImageEditorSession: ObservableObject {
             lastDraftNoticeCode = nil
             flashDraftNotice(.structured(
                 layers: draft.envelope.manifest.layers.count))
+            flashFrameWarningIfNeeded()
             return true
         case .legacy(let image, _):
             if draftSourceKey != targetKey { persistCurrentDraftIfNeeded() }
@@ -802,7 +830,9 @@ final class ImageEditorSession: ObservableObject {
             canvas.updateContent(display: document.canvasSize,
                                  base: document.canvasSize, ops: [])
             canvas.recomputeFit()
-            flash(String(localized: "Project opened"))
+            if !flashFrameWarningIfNeeded() {
+                flash(String(localized: "Project opened"))
+            }
             return true
         } catch {
             flash(String(localized: "Project open failed: \(error.localizedDescription)"))
@@ -885,7 +915,9 @@ final class ImageEditorSession: ObservableObject {
             sourceProfileName: document.pixelFormat.sourceProfileName,
             activeLayerID: document.activeLayerID,
             layers: records,
-            groups: groups)
+            groups: groups,
+            frameSequence: document.frameSequence,
+            frameDelays: document.frameDelays)
     }
 
     private static func layerGroups(from manifest: ImageEditorProjectManifest)
@@ -1293,6 +1325,7 @@ final class ImageEditorSession: ObservableObject {
             lastDraftNoticeCode = nil
             flash(String(format: String(localized: "Recovered %lld layers from draft"),
                          Int64(layers)))
+            flashFrameWarningIfNeeded()
             return outcome
         case .legacy(let image, let code):
             installLegacyDraft(image)

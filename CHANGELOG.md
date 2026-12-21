@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.46] - 2026-12-21
 ### Added
 
 - **时间线 In/Out 点与范围导出（v0.9.46 V-18，P0 旗舰）**：VideoPro 时间线支持 In/Out 标记与拖拽范围，保存工程保留范围；导出/队列/重试/parity 默认按有效范围并同步偏移参考帧/音频测量，支持显式 in/out 覆盖与严格校验；非法范围拒绝零写；`POST /video/edit action:"range"`、range overlay 与 `videotimelinerange` 快照。

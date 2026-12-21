@@ -1474,14 +1474,35 @@ enum ImageEditorCommands {
                     default: options.metadata = .preserve
                     }
                 }
+                var watermark: ImageWatermarkParams?
+                if let raw = body["watermark"] as? [String: Any] {
+                    let kind: ImageWatermarkParams.Kind = ((raw["kind"] as? String)?.lowercased() == "image") ? .image : .text
+                    var params = ImageWatermarkParams(
+                        kind: kind,
+                        text: raw["text"] as? String ?? "",
+                        imagePath: raw["imagePath"] as? String ?? "",
+                        position: Int(Self.number(raw["position"]) ?? 8))
+                    params.opacity = Self.number(raw["opacity"]) ?? 0.6
+                    params.scale = Self.number(raw["scale"]) ?? 0.04
+                    params.rotation = Self.number(raw["rotation"]) ?? 0
+                    params.tile = (raw["tile"] as? Bool) ?? false
+                    params.tileSpacing = Self.number(raw["tileSpacing"]) ?? 0.25
+                    params.colorHex = raw["colorHex"] as? String ?? "#FFFFFF"
+                    watermark = ImageWatermarkParams.clamped(params)
+                }
                 let ok = session.export(format: format,
                                         to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath),
                                         quality: quality, scale: scale,
-                                        options: options)
+                                        options: options, watermark: watermark)
+                if !ok, let code = session.lastExportErrorCode {
+                    return ["error": ImageWatermarkValidation.message(for: code),
+                            "code": code]
+                }
                 if format.lowercased() == "psd" {
                     var payload: [String: Any] = [
                         "ok": ok, "path": path,
                         "downgradedTo8Bit": session.lastExportDowngradedTo8Bit,
+                        "watermarkApplied": watermark != nil && ok,
                     ]
                     if let report = session.lastExportReport {
                         payload["exportReport"] = report.bridgeJSON
@@ -1503,7 +1524,9 @@ enum ImageEditorCommands {
                     }
                     return payload
                 }
-                return ["ok": ok, "path": path]
+                var payload: [String: Any] = ["ok": ok, "path": path]
+                if watermark != nil { payload["watermarkApplied"] = ok }
+                return payload
             case "zoom", "fit":
                 if action == "fit" || (body["scale"] as? String) == "fit" {
                     session.canvas.fit()

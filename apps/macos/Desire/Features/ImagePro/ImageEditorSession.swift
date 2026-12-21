@@ -1458,12 +1458,26 @@ final class ImageEditorSession: ObservableObject {
     private(set) var lastOpenRasterExport: OpenRasterIO.ExportResult?
     /// 最近一次 PSD/ORA 导出降级报告（v0.9.32 I-02；仅内存态）。
     @Published private(set) var lastExportReport: ImageExportIntegrityCore.Report?
+    /// 最近一次导出拒绝/失败码（v0.9.47 I-18）。
+    private(set) var lastExportErrorCode: String?
 
     func export(format: String, to url: URL, quality: Double = 0.92,
-                scale: Double = 1, options: ImageSaveOptions = .default) -> Bool {
+                scale: Double = 1, options: ImageSaveOptions = .default,
+                watermark: ImageWatermarkParams? = nil) -> Bool {
         lastExportDowngradedTo8Bit = false
         lastOpenRasterExport = nil
         lastExportReport = nil
+        lastExportErrorCode = nil
+        if let watermark {
+            if !ImageWatermarkValidation.supportsWatermark(format: format) {
+                lastExportErrorCode = ImageWatermarkValidation.unsupportedFormatCode
+                return false
+            }
+            if let code = ImageWatermarkValidation.code(watermark) {
+                lastExportErrorCode = code
+                return false
+            }
+        }
         if format.lowercased() == "ora" {
             do {
                 let result = try OpenRasterIO.export(document: document, to: url)
@@ -1537,9 +1551,16 @@ final class ImageEditorSession: ObservableObject {
             }
         }
         let needsBackdrop = ["jpg", "jpeg"].contains(format.lowercased())
-        let output = ImageEditorRaster.flattened(source,
-                                                 over: needsBackdrop ? CGColor(gray: 1, alpha: 1) : nil)
-        guard let output else { return false }
+        let flattened = ImageEditorRaster.flattened(source,
+                                                    over: needsBackdrop ? CGColor(gray: 1, alpha: 1) : nil)
+        guard var output = flattened else { return false }
+        if let watermark {
+            guard let rendered = ImageWatermarkRenderer.render(output, params: watermark) else {
+                lastExportErrorCode = ImageWatermarkValidation.renderFailedCode
+                return false
+            }
+            output = rendered
+        }
         do {
             var saveOptions = options
             saveOptions.quality = quality

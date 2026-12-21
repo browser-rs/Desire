@@ -12,6 +12,8 @@ struct ImageEditorView: View {
     /// 可同屏堆叠的检查器（v0.8.87 件 11）：同一列竖向分屏，顺序=打开顺序。
     @State private var inspectors: [Inspector] = []
     @State private var exportFormat = "png"
+    @State private var watermarkEnabled = false
+    @State private var watermark = ImageWatermarkParams(kind: .text)
     /// 导出选项（v0.8.54 批 7）：质量与缩放，随导出面板调整。
     @AppStorage("imagePro.exportQuality", store: AppPrefs.defaults) private var exportQuality: Double = 0.92
     @AppStorage("imagePro.exportScale", store: AppPrefs.defaults) private var exportScale: Double = 1
@@ -591,11 +593,14 @@ struct ImageEditorView: View {
                         }
                     })
             }
-            .popover(isPresented: $showExportSheet, arrowEdge: .bottom) {
-                ImageExportOptionsSheet(format: $exportFormat, quality: $exportQuality,
-                                        scale: $exportScale, profile: $exportProfile,
-                                        depth: $exportDepth, dpi: $exportDPI,
-                                        sharpen: $outputSharpen) { format in
+            .sheet(isPresented: $showExportSheet) {
+                ImageExportSheet(format: $exportFormat, quality: $exportQuality,
+                                 scale: $exportScale, profile: $exportProfile,
+                                 depth: $exportDepth, dpi: $exportDPI,
+                                 sharpen: $outputSharpen,
+                                 watermarkEnabled: $watermarkEnabled,
+                                 watermark: $watermark,
+                                 previewSource: exportWatermarkPreviewSource()) { format in
                     export(as: format)
                 }
             }
@@ -1558,6 +1563,17 @@ struct ImageEditorView: View {
         }
     }
 
+    private func exportWatermarkPreviewSource() -> CGImage? {
+        guard let composite = session.document.composite() else { return nil }
+        let source = session.document.croppedForExport(composite)
+        let maxSide = max(source.width, source.height)
+        guard maxSide > 480 else { return source }
+        let scale = Double(480) / Double(maxSide)
+        let width = max(1, Int(Double(source.width) * scale))
+        let height = max(1, Int(Double(source.height) * scale))
+        return ImageTransforms.resized(source, width: width, height: height)
+    }
+
     private func export(as format: String) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = session.fileURL.map {
@@ -1578,185 +1594,14 @@ struct ImageEditorView: View {
         options.outputSharpen = outputSharpen
         let ok = session.export(format: format, to: url,
                                 quality: exportQuality, scale: exportScale,
-                                options: options)
+                                options: options,
+                                watermark: watermarkEnabled ? watermark : nil)
+        if !ok, let code = session.lastExportErrorCode {
+            session.flash(ImageWatermarkValidation.message(for: code))
+            return
+        }
         if ok, let report = session.lastExportReport, report.hasLoss {
             exportReportContext = ImageExportReportContext(outputURL: url, report: report)
-        }
-    }
-}
-
-/// 导出选项弹层（v0.8.54 批 7）：质量滑块 + 缩放步进（进 AppStorage 记忆）。
-struct ImageExportOptionsSheet: View {
-    @ObservedObject private var presetStore = ImageExportPresetStore.shared
-    @State private var showSavePreset = false
-    @State private var presetName = ""
-    @Binding var format: String
-    @Binding var quality: Double
-    @Binding var scale: Double
-    @Binding var profile: String
-    @Binding var depth: Int
-    @Binding var dpi: Double
-    @Binding var sharpen: Double
-    let onExport: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    private func apply(_ preset: ImageExportPreset) {
-        format = preset.format
-        quality = preset.quality
-        scale = preset.scale
-        profile = preset.profile
-        depth = preset.bitDepth
-        dpi = preset.dpi
-        sharpen = preset.outputSharpen
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(String(localized: "Export Image"))
-                    .font(.system(size: 12, weight: .semibold))
-                Spacer()
-                Menu {
-                    ForEach(presetStore.presets) { preset in
-                        Button(preset.name) { apply(preset) }
-                    }
-                    Divider()
-                    Button(String(localized: "Save Current as Preset…")) {
-                        presetName = ""
-                        showSavePreset = true
-                    }
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 10.5))
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-            }
-            Picker("", selection: $format) {
-                Text("PNG").tag("png")
-                Text("JPEG").tag("jpg")
-                Text("WebP").tag("webp")
-                Text("HEIF").tag("heic")
-                Text("TIFF").tag("tiff")
-                Text("PSD").tag("psd")
-                Text("ORA").tag("ora")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            if format == "psd" {
-                Text(String(localized: "PSD: 8-bit RGB, layer groups/masks, names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped."))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if format == "ora" {
-                Text(String(localized: "OpenRaster: layered PNG stack (stack.xml); adjustment layers are skipped and unsupported blend modes fall back to normal."))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if format == "jpg" || format == "webp" || format == "heic" {
-                HStack {
-                    Text(String(localized: "Quality"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                    Slider(value: $quality, in: 0.3...1)
-                    Text(verbatim: "\(Int(quality * 100))%")
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .frame(width: 34, alignment: .trailing)
-                }
-            }
-            HStack {
-                Text(String(localized: "Scale"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Slider(value: $scale, in: 0.1...3)
-                Text(verbatim: String(format: "%.0f%%", scale * 100))
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .frame(width: 44, alignment: .trailing)
-            }
-            HStack {
-                Text(String(localized: "Output Sharpen"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Slider(value: $sharpen, in: 0...1)
-                Text(verbatim: String(format: "%.0f%%", sharpen * 100))
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .frame(width: 34, alignment: .trailing)
-            }
-            HStack(spacing: 6) {
-                Text(String(localized: "Color Profile"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Picker("", selection: $profile) {
-                    Text(String(localized: "Preserve")).tag("preserve")
-                    Text(verbatim: "sRGB").tag("srgb")
-                    Text(verbatim: "Display P3").tag("p3")
-                    Text(verbatim: "Adobe RGB").tag("adobe")
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: 150)
-            }
-            HStack(spacing: 6) {
-                Text(String(localized: "Bit Depth"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Picker("", selection: $depth) {
-                    Text(String(localized: "Auto")).tag(0)
-                    Text(verbatim: "8-bit").tag(8)
-                    Text(verbatim: "16-bit").tag(16)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 150)
-                .disabled(!ImageSaveOptions.supportsDeepColor(format))
-            }
-            HStack(spacing: 6) {
-                Text(verbatim: "DPI")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                TextField("", value: $dpi, format: .number)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 70)
-                if dpi <= 0 {
-                    Text(String(localized: "Auto"))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.tertiary)
-                }
-                Spacer()
-            }
-            Button(String(localized: "Choose File…")) {
-                dismiss()
-                onExport(format)
-            }
-            .buttonStyle(.borderedProminent)
-            .frame(maxWidth: .infinity)
-        }
-        .padding(14)
-        .frame(width: 340)
-        .sheet(isPresented: $showSavePreset) {
-            VStack(spacing: 10) {
-                Text(String(localized: "Save Preset"))
-                    .font(.system(size: 12, weight: .semibold))
-                TextField(String(localized: "Preset name"), text: $presetName)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 220)
-                HStack {
-                    Button(String(localized: "Cancel")) { showSavePreset = false }
-                    Button(String(localized: "Save")) {
-                        _ = presetStore.save(ImageExportPreset(
-                            name: presetName, format: format, quality: quality,
-                            scale: scale, profile: profile, bitDepth: depth,
-                            dpi: dpi, outputSharpen: sharpen))
-                        showSavePreset = false
-                    }
-                    .disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .padding(16)
         }
     }
 }

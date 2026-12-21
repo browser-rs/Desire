@@ -6,7 +6,7 @@ import Foundation
 ///
 /// **刻意只 import Foundation**：随会话文件落盘（Conversation.planSteps），
 /// 要进 `tests/run.sh` 的纯逻辑 harness。
-struct AgentPlanStep: Identifiable, Codable {
+nonisolated struct AgentPlanStep: Identifiable, Codable {
     /// 视图标识而已，不参与编解码（每次载入新生成）。
     var id = UUID()
     let content: String

@@ -304,6 +304,15 @@ struct AgentPanel: View {
                 onNewChat: { store.clear() }
             )
 
+            if let currentID = store.conversationId,
+               let lineage = ConversationForkCore.summary(
+                   for: currentID, in: conversationStore.conversations),
+               lineage.isFork {
+                ConversationLineageBar(summary: lineage) { target in
+                    store.loadConversation(target)
+                }
+            }
+
             if let warning = store.injectionWarning {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.shield")

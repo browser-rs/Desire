@@ -375,6 +375,27 @@ struct AgentHistoryListView: View {
         }
     }
 
+    @ViewBuilder
+    private func lineageMenuItems(_ conv: Conversation) -> some View {
+        if let summary = ConversationForkCore.summary(
+            for: conv.id, in: conversationStore.conversations), summary.isFork {
+            if let parent = summary.parent {
+                Button(String(localized: "Go to Parent")) { onSelect(parent.id) }
+            }
+            if summary.siblingCount > 1, let index = summary.siblingIndex {
+                Button(String(localized: "Previous Sibling")) {
+                    let previous = (index - 1 + summary.siblingCount) % summary.siblingCount
+                    onSelect(summary.siblings[previous].id)
+                }
+                Button(String(localized: "Next Sibling")) {
+                    let next = (index + 1) % summary.siblingCount
+                    onSelect(summary.siblings[next].id)
+                }
+            }
+            Divider()
+        }
+    }
+
     private func confirmDelete(_ conv: Conversation) {
         confirmDelete(ids: [conv.id])
     }
@@ -476,7 +497,9 @@ struct AgentHistoryListView: View {
                             },
                             onBeginRename: { renamingID = conv.id },
                             onEndRename: { if renamingID == conv.id { renamingID = nil } },
-                            liveBadge: liveInfo(for: conv.id)
+                            liveBadge: liveInfo(for: conv.id),
+                            lineage: ConversationForkCore.summary(
+                                for: conv.id, in: conversationStore.conversations)
                         )
                         .tag(conv.id)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -500,6 +523,7 @@ struct AgentHistoryListView: View {
                             } else {
                                 Button("Open") { onSelect(conv.id) }
                                 Button("Open in New Window") { openInNewWindow(conv.id) }
+                                lineageMenuItems(conv)
                                 Button("Rename") { renamingID = conv.id }
                                 Button(conv.pinnedAt == nil ? "Pin" : "Unpin") {
                                     conversationStore.setPinned(conv.pinnedAt == nil,
@@ -589,6 +613,7 @@ private struct ConversationRow: View {
     let onEndRename: () -> Void
     /// 跨窗徽标：该对话正被哪个窗口的会话装载（含运行中状态）——nil = 没有窗口打开它
     var liveBadge: (window: String, busy: Bool)? = nil
+    var lineage: ConversationForkCore.LineageSummary? = nil
 
     @State private var isEditing = false
     @State private var editTitle = ""
@@ -641,6 +666,13 @@ private struct ConversationRow: View {
                             .foregroundStyle(.secondary)
                             .help(String(localized: "Pinned"))
                     }
+                    if conversation.forkOrigin != nil {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(appAccent)
+                            .help(String(localized: "Forked conversation"))
+                            .accessibilityIdentifier("agent.conversation.forkBadge")
+                    }
                     if let live = liveBadge {
                         HStack(spacing: 3) {
                             if live.busy {
@@ -666,6 +698,20 @@ private struct ConversationRow: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .fixedSize()
+                }
+                if conversation.forkOrigin != nil {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 8.5))
+                        if let parent = lineage?.parent {
+                            Text(String(format: String(localized: "From: %@"), parent.title))
+                        } else {
+                            Text(String(localized: "Source conversation unavailable"))
+                        }
+                    }
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
                 // 内容预览：让列表有"内容感"，不点开也能想起那条说过什么
                 if let preview {

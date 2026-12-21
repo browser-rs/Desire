@@ -1851,7 +1851,7 @@ extension AutomationServer {
         let store = AppState.live?.conversationStore ?? ConversationStore()
         let rows = store.conversations.prefix(max(1, limit)).map { conv -> [String: Any] in
             let first = conv.messages.first(where: { $0.role == .user })?.content ?? ""
-            return [
+            var row: [String: Any] = [
                 "id": conv.id.uuidString,
                 "title": conv.title,
                 "updatedAt": ISO.string(from: conv.updatedAt),
@@ -1859,6 +1859,13 @@ extension AutomationServer {
                 "firstMessage": String(first.prefix(80)),
                 "profileID": conv.profileID?.uuidString ?? "",
             ]
+            if let origin = conv.forkOrigin {
+                row["forkParentID"] = origin.parentConversationID.uuidString
+                if let parentMessageID = origin.parentMessageID {
+                    row["forkOriginMessageID"] = parentMessageID.uuidString
+                }
+            }
+            return row
         }
         return ["count": rows.count, "conversations": Array(rows)]
     }

@@ -1,6 +1,12 @@
 import Foundation
 
-struct Conversation: Identifiable, Codable {
+nonisolated struct Conversation: Identifiable, Codable {
+    /// fork 来源（v0.9.46 A-18）：仅新 fork 写入；旧会话/旧版 fork 缺键 nil，不推断。
+    nonisolated struct ForkOrigin: Codable, Equatable, Sendable {
+        var parentConversationID: UUID
+        var parentMessageID: UUID?
+        var forkedAt: Date
+    }
     let id: UUID
     var title: String
     var createdAt: Date
@@ -52,14 +58,17 @@ struct Conversation: Identifiable, Codable {
     var lastCompaction: CompactionRecord? = nil
     /// 已归档轮次的用量账本（v0.9.34 A-04）：按日+模型 token，不存 USD。
     var compactedUsage: UsageLedger? = nil
+    /// fork 来源谱系（v0.9.46 A-18）：Optional；旧会话文件缺键 = nil。
+    var forkOrigin: ForkOrigin? = nil
 }
 
-extension Conversation {
+nonisolated extension Conversation {
     private enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, pinnedAt, deletedAt, messages, inputHistory
         case planSteps, turnActive, directive, budgetStopLevel, pendingApproval
         case queuedMessages, profileID, contextPackIDs, modelProfileID, planMode
         case workingDirectory, answerVariants, lastCompaction, compactedUsage
+        case forkOrigin
     }
 
     /// 手写 Codable：新增持久字段全部 Optional + decodeIfPresent（旧会话文件
@@ -88,6 +97,7 @@ extension Conversation {
         answerVariants = try c.decodeIfPresent([String: [AnswerVariant]].self, forKey: .answerVariants)
         lastCompaction = try c.decodeIfPresent(CompactionRecord.self, forKey: .lastCompaction)
         compactedUsage = try c.decodeIfPresent(UsageLedger.self, forKey: .compactedUsage)
+        forkOrigin = try c.decodeIfPresent(ForkOrigin.self, forKey: .forkOrigin)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -114,6 +124,7 @@ extension Conversation {
         try c.encodeIfPresent(answerVariants, forKey: .answerVariants)
         try c.encodeIfPresent(lastCompaction, forKey: .lastCompaction)
         try c.encodeIfPresent(compactedUsage, forKey: .compactedUsage)
+        try c.encodeIfPresent(forkOrigin, forKey: .forkOrigin)
     }
 }
 

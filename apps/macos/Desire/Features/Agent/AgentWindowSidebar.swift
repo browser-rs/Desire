@@ -277,7 +277,9 @@ struct AgentWindowSidebar: View {
                         ForEach(group.items) { conv in
                             AgentWindowSidebarRow(
                                 conversation: conv,
-                                isCurrent: conv.id == sessionStore.conversationId
+                                isCurrent: conv.id == sessionStore.conversationId,
+                                lineage: ConversationForkCore.summary(
+                                    for: conv.id, in: conversationStore.conversations)
                             )
                             .tag(conv.id)
                         }
@@ -310,7 +312,9 @@ struct AgentWindowSidebar: View {
                     ForEach(group.items) { conv in
                         AgentWindowSidebarRow(
                             conversation: conv,
-                            isCurrent: conv.id == sessionStore.conversationId
+                            isCurrent: conv.id == sessionStore.conversationId,
+                            lineage: ConversationForkCore.summary(
+                                for: conv.id, in: conversationStore.conversations)
                         )
                         .tag(conv.id)
                         .contextMenu {
@@ -318,6 +322,7 @@ struct AgentWindowSidebar: View {
                                 sessionStore.loadConversation(conv.id)
                                 onActivateChat()
                             }
+                            lineageMenuItems(for: conv)
                             Button("Rename") { renameConversation(conv) }
                             Divider()
                             Button("Delete", role: .destructive) { confirmDelete(conv) }
@@ -333,6 +338,34 @@ struct AgentWindowSidebar: View {
             if let id = sessionStore.conversationId,
                let conv = conversationStore.conversations.first(where: { $0.id == id }) {
                 confirmDelete(conv)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func lineageMenuItems(for conv: Conversation) -> some View {
+        if let summary = ConversationForkCore.summary(
+            for: conv.id, in: conversationStore.conversations), summary.isFork {
+            if let parent = summary.parent {
+                Button(String(localized: "Go to Parent")) {
+                    sessionStore.loadConversation(parent.id)
+                    onActivateChat()
+                }
+            }
+            if summary.siblingCount > 1, let index = summary.siblingIndex {
+                Button(String(localized: "Previous Sibling")) {
+                    let previous = (index - 1 + summary.siblingCount) % summary.siblingCount
+                    sessionStore.loadConversation(summary.siblings[previous].id)
+                    onActivateChat()
+                }
+                Button(String(localized: "Next Sibling")) {
+                    let next = (index + 1) % summary.siblingCount
+                    sessionStore.loadConversation(summary.siblings[next].id)
+                    onActivateChat()
+                }
+            }
+            if summary.parent != nil || summary.siblingCount > 1 {
+                Divider()
             }
         }
     }
@@ -406,6 +439,7 @@ private struct AgentWindowSidebarRow: View {
     @Environment(\.appAccent) private var appAccent: Color
     let conversation: Conversation
     let isCurrent: Bool
+    var lineage: ConversationForkCore.LineageSummary? = nil
 
     var body: some View {
         HStack(spacing: 8) {
@@ -414,11 +448,34 @@ private struct AgentWindowSidebarRow: View {
                 .foregroundStyle(isCurrent ? appAccent : Color.secondary)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
-                Text(conversation.title)
-                    .font(.system(size: 12.5, weight: isCurrent ? .semibold : .medium))
-                    .foregroundStyle(.primary)
+                HStack(spacing: 4) {
+                    Text(conversation.title)
+                        .font(.system(size: 12.5, weight: isCurrent ? .semibold : .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if conversation.forkOrigin != nil {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(appAccent)
+                            .help(String(localized: "Forked conversation"))
+                            .accessibilityIdentifier("agent.conversation.forkBadge")
+                    }
+                }
+                if conversation.forkOrigin != nil {
+                    HStack(spacing: 4) {
+                        if let parent = lineage?.parent {
+                            Text(String(format: String(localized: "From: %@"), parent.title))
+                        } else {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 8))
+                            Text(String(localized: "Source conversation unavailable"))
+                        }
+                    }
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .truncationMode(.tail)
+                }
                 HStack(spacing: 4) {
                     Text("\(conversation.messages.count) 条")
                     Text(verbatim: "·")

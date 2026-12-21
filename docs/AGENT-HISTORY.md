@@ -1876,3 +1876,16 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 用户反馈 Web App 弹窗列表与更新页面太粗糙。`WebAppsPanel` 改为卡片式列表（图标/名称/域名/共享登录或隔离徽章/最近访问、搜索过滤、胶囊 Open 菜单与启动器/检查更新/删除紧凑动作、悬停高亮、空态与无结果态、DV 列表截断）；`WebAppManifestUpdateSheet` 改为头部 + 可滚动内容 + 固定底栏，状态摘要卡（Breaking 徽章/变更计数）、Changes 卡片（field 胶囊、before→after 行、风险胶囊、警告）、History 卡片（保存数/无效忽略、图标保存标记、Restore 按钮、空态）与页脚安全说明/Apply；`WebAppManifestUpdateSheet` 固定 760×680，`WebAppManifestUpdatePreview` 自适应离屏快照 720×600。
 - 本地化新增 4 键（`Shared sign-in`/`Isolated`/`Changes`/`Breaking` 三语；本地化 10595 键）。验证：Debug 增量构建 0 error / 0 warning；`webapp-manifest-update` E2E 33/33、`webapp-launcher` E2E 18/18；离屏快照 `webappmanifestupdate` 与真实管理器 Sheet 截图目视确认布局/层级/滚动正常；`check-localization-coverage`/`check-localized-formats` 通过。
+
+## v0.9.47 实施增补（2026-12-22，分支 `feat/v0.9.47`，未发版）
+
+- **交付**：八主题八项 + U-01 全部落地（规划 `14ee9b1b`；提交 `7e67b60b` U-01A、`10f1bb92` B-21、`12e73f1b` A-17、`d12d0769` F-17、`8eedff03` I-18、`d495096f` V-19、`ed4f3600` O-20、`cc51a675` P-18、`72599f6f` W-19、`767d92e6` U-01B、`559b8462` 桥/测试/本地化/文档接线）。
+- **验证**：harness **10476/0**；本地化 **10696** 键（三语覆盖/格式 1330 键 0 问题）；定向登记 **394** 面；新 E2E `desire-cli` 31/31、`monthly-usage-report` 11/11、`dpp-provenance` 13/13、`automation-pack` 15/15、`video-color-look` 23/23、`image-export-watermark` 11/11、`pptx-text-slide` 15/15、`promotion-experiment-decisions` 21/21、`sheet-design` 23/23；迁移回归抽跑 office-preflight 7/7、task-config-history 57/57、workflow-config-history 60/60、trigger-decision-log 30/30、promotion-runbook-edit 33/33、promotion-report-snapshot 16/16、office-backup-history 17/17、office-cleanup-copy 33/33；Debug 构建 0 error / 0 warning；未推送、未发版。
+- **口径与实现要点**：
+  - W-19 pack 的日期使用 ISO 字符串编码，`decodeAndVerify` 必须配同款自定义 dateDecodingStrategy（默认 JSONDecoder 期望秒数会让导出回读全失败）；导入只 skip/rename，无 replace，新任务禁用、新工作流 webhook 关闭/offerOff。
+  - V-19 `ColorLook` 作为 `TimelineCore.Project` Optional 字段手写编解码，空列表归一回 nil；`.dtlpack` gatherReferences/remap 把 `colorLooks[].grade.lutPath` 与 clip LUT 同等收集/重映射；`VideoProCommands.actionNames` 与工具/桥 action 描述三处同步（video-pro-actions 64/64/64）。
+  - I-18 把水印参数/校验拆到 Foundation-only `ImageWatermarkCore.swift`（harness 可测），稳定错误码 `watermark-empty-text/image-missing/unsupported-format/invalid-params/render-failed`；`ImageExportSheet` 用 Scaffold 760×580 替换旧 popover（旧 `ImageExportOptionsSheet` 退场），预览目前同步渲染（≤480 源 + 水印），导出仍只在最终栅格尺寸叠加。
+  - P-18 历史裁剪 `prune` 同 `capturedAt` 必须保持原顺序（编码精度到秒，若按 UUID 次级排序会把同一秒内的新决策挤乱）；坏条目宽容跳过并 `loadWarning`；未就绪/不可比 confirm 校验前置于写入。
+  - O-20 输出新 pptx、显式 `hidden:false`、独立回读与 `unzip -t`；`/documents/presentation` 回读是 Markdown 大纲（`slides` 为数量），不是结构化 bullet 数组。
+  - U-01B 12 Sheet 迁移保留原 AX/业务逻辑；基线删除后 174 Sheet 文件 / 24 Scaffold / 150 legacy；`AutomationServer+V0947Fixtures.swift` 注册 6 个代表快照 + W-19/V-19/I-18/O-20 夹具。
+- **未决**：发版（版本号/CHANGELOG 冻结/What's New 0.9.47/闸门回执/双架构 Release/本地化与 190/agent-eval）等用户说「发」；I-18 异步防抖预览与 V-19 Look LUT 跨机重链回归可后续加强。

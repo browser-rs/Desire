@@ -1,8 +1,28 @@
 ## [Unreleased]
+### Added
+
+- **`desire` 原生 CLI 与本机控制（v0.9.47 B-21，P0 旗舰）**：随 app 分发 `Contents/Helpers/desire`（原生 Swift）：离线 `open/search/internal/version/help/install-cli` 经 LaunchServices 指向自属 app 与 `desire://cli/search` 深链；控制面需显式开启 Settings → Command Line → Local Control，仅 Unix socket（0700/0600）+ token 文件鉴权，提供 `status/tabs/navigate`（窗口 sessionKey、标签 UUID、复用桥解析/内置页/本地文件），无 TCP/JS/页面文本/文件/Agent 动作；`--json` 与稳定退出码；`/cli/control` 管理端点；构建/签名/发布脚本纳入 helper 架构与签名校验。
+- **月度用量/成本报告与可核验导出包（v0.9.47 A-17）**：新增 `MonthlyUsageReportCore/Service/Sheet`，自然月统计 tokens/成本/模型/逐日/预算（含归档账本与 compaction 用量，成本三态 known/partial/unknown 与未定价模型提示）；`GET /agent/usage-report`、`POST /agent/usage-report/export`（新建 `UsageReport-YYYY-MM/` 三文件 0600 不覆盖）与 `verify`（固定文件集/SHA/内容哈希/CSV 表头，篡改/额外/缺失检出）；`agentmonthlyreport` 快照。
+- **DPP 生效声明来源/优先级只读检查器（v0.9.47 F-17）**：`GET /protocol/inspect` 新增 `provenance`（verified、pageLayer、adapterApplied/Current/Candidates、frames、fields、collections、ignore、shadowed 上限 200），按页面原生（L3>L2>L1>L0）>适配包>跨源 frame>站点 well-known>pageMap 重放验证且不改合并/动作/审批；解析层只保留临时 `__declaredSource` 不泄漏到协议/工具输出；DevTools DPP 页签新增 Sources & priority 与视图/动作来源标签。
+- **任务/工作流脱敏配置迁移包（v0.9.47 W-19）**：新增 `AutomationPackCore/Service/Sheet`（schema `desire-automation-pack/1`），显式白名单导出（剥离 profile/container/context pack 绑定、本机触发、敏感输入/步骤、webhook 密钥，保留脱敏标记）；`/automation/pack/export|preview|apply` 支持哈希校验、冲突 skip/rename（无 replace）、新任务默认禁用、工作流 webhook 关闭且 `offerOnVisit=false`、引用重写与不可解析警告；`automationpack` 快照。
+- **VideoPro 工程内自定义调色 Look 库（v0.9.47 V-19）**：`TimelineCore.ColorLook` 随 `.dtl` Optional 编解码（旧工程无键字节不变、坏条目宽容丢弃），支持保存/重命名/删除/应用（一次 undo 复制完整 grade）与冲突/中性/上限校验；调色检查器预设菜单与 Look 管理 Sheet；`/video/edit colorlook` 命令；`.dtlpack` 对 Look LUT 同 clips 一样收集/重映射；`videocolorlook` 快照。
+- **ImagePro 单图导出水印与实时预览（v0.9.47 I-18）**：水印参数/校验抽为 `ImageWatermarkCore` 并统一稳定错误码（空文本/坏图/非法参数/PSD·ORA 不支持/渲染失败）；导出 Sheet（`DesireSheetScaffold` 双栏）复用 `ImageWatermarkRenderer` 展示实时预览并支持文字/图片水印、九宫位置、透明度/缩放/旋转/平铺/颜色；栅格格式在最终输出尺寸叠加水印且失败不写文件，`/image/edit export` 支持 `watermark` 并返回 `watermarkApplied`；`imageexportwatermark` 快照。
+- **PPTX 插入纯文字页（v0.9.47 O-20）**：`PPTXTextSlideCore` 与 `PresentationTextSlideInsert` 支持在末尾或指定页后插入标题+要点的新页（输出新 `.pptx`、绝不覆盖源、其余部件保留、独立回读与 `unzip -t` 校验、新页显式显示不继承隐藏）；`/documents/presentation/text-slide` 与查看器 Insert Text Slide… Sheet、错误码与 `pptxtextslide` 快照。
+- **实验决策证据快照与本地决策历史（v0.9.47 P-18）**：新增 `PromotionExperimentDecisionCore/Service/HistorySheet`，记录决策时冻结报告与样本（≤200 条截断标记）到本地实验历史（不新增同步域），未就绪/不可比需 `confirm:true`，同决策不重复，历史写失败回滚实验变更，宽容加载坏条目并警告；`/promotion/experiment/decision|decisions|decisions/detail`、实验列表历史入口与 `promotionexperimenthistory` 快照。
+
+
+
+
+
+
+
+
 ### Changed
 
 - **Web Apps 管理器与 Manifest 更新页界面重做**：管理器（`WebAppsPanel`）改为卡片式应用列表，补齐应用图标/名称/域名/共享登录或隔离徽章/最近访问、搜索过滤、胶囊式 Open 菜单与启动器/检查更新/删除紧凑动作、悬停高亮和空态；Manifest 更新页（`WebAppManifestUpdateSheet`）改为状态摘要 + 变更/历史分区卡片布局，展示 Breaking 徽章、变更计数、before→after 字段行、警告、历史图标保存标记与固定底部说明/主操作，保留全部原功能、桥、快照夹具与 AX 标识。
 - **弹窗/Sheet 视觉体系开始统一**：新增共享 `DesireSheetScaffold`（统一窗口背景、图标/标题/副标题/操作头、滚动内容、固定底栏与关闭键）与 `DesireSectionCard`；迁移 Web App 安装、密码生成器/编辑器、下载检查、自定义过滤列表 URL、站点字体等弹窗，保留原功能与 AX 标识。
+- **Sheet/弹窗统一视觉体系扩展（v0.9.47 U-01）**：新增共享 `DesireSheetNotice`/`DesireSheetEmptyState` 组件与 `check-sheet-scaffold.py` 防回退基线；12 个高流量旧 Sheet（Promotion experiment/report/runbook/business pack、Task/Workflow 配置历史、Trigger 决策日志、Task 运行归档/清理、Office preflight/cleanup/backup history、Presentation 文本编辑器）迁移到 `DesireSheetScaffold`，本版新 Sheet 全部原生接入；`sheet-design` 快照与 AX 回归。
+
 
 
 ### Fixed

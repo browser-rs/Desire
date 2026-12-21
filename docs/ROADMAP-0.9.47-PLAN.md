@@ -1,6 +1,6 @@
 # v0.9.47 规划稿（2026-12-21）—— 用得顺 · 查得清 · 补得全
 
-> **状态**：**规划中**（待用户过目；未获回复按 §0.3 默认决策开工）。分支 `feat/v0.9.47`（基线 `main` / `29620c30`；本规划提交见 §16；**未推送、未实现、未发版**）。
+> **状态**：**已实现（未发版，2026-12-22）**。分支 `feat/v0.9.47`（基线 `main` / `29620c30`；规划提交 `14ee9b1b`）八主题八项 + 贯穿 ⑩ U-01 全部落地：`7e67b60b`(U-01A)、`10f1bb92`(B-21)、`12e73f1b`(A-17)、`d12d0769`(F-17)、`8eedff03`(I-18)、`d495096f`(V-19)、`ed4f3600`(O-20)、`cc51a675`(P-18)、`72599f6f`(W-19)、`767d92e6`(U-01B 12 Sheet 迁移 + 6 快照)、`559b8462`(桥/测试/本地化/BRIDGE 接线)。harness **10476/0**、本地化 **10696** 键、Debug 构建 0 error / 0 warning、新增/回归 E2E 全部通过（详见 §17）；未推送、未合 main、未发版（等用户明确说「发」）。
 > **基线**：`main` / `29620c30`。**v0.9.46 已发版**（2026-12-21，tag `v0.9.46` → `e9e97137` / 构建 **687**；闸门回执 `c81d614b`；harness 10351/0、本地化 10591 键、八项 E2E 190/190；见 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md) §16/§17）。**当前 `main` 另含四项 v0.9.46 之后的未发版改动**：Web App 启动器独立兜底图标（`2674cfc7`）、Web Apps 管理器/Manifest 更新页重做（`9eaf43e9`）、共享 Sheet 组件与首批 6 个弹窗迁移（`03c811d7`）、CLI/Sheet 规划输入（`29620c30`）；当前基线 harness **10355/0**、本地化 **10595** 键、定向登记 **385** 面、`CHANGELOG.md [Unreleased]` 已记三项用户可见改动（见 §10）。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) 候补池（§2.9 未取候选 + §2.11 用户输入）、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md) 及七份主题分析、[OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)、[VIDEOPRO-PROFESSIONAL-UPGRADE.md](VIDEOPRO-PROFESSIONAL-UPGRADE.md)、[APIDEBUG-IMPROVEMENTS.md](APIDEBUG-IMPROVEMENTS.md)。分析/候补只作取项辅助，不是事实结论或范围约束。2026-12-21 对 `main` `29620c30` 重新逐项 grep/读码复核，纳入并引用候选 ID：**B-21、A-17、F-17、W-19（新增候补）、V-19、I-18、O-20、P-18、U-01**。
 > **版本号规则**：0.9 段内按 patch `0.9.47` 排；每项独立提交/独立构建；不推送、不合 main、不发版直到用户明确说「发」。
@@ -1219,7 +1219,28 @@ DesireSheetScaffold
 
 ## 17. 实施记录
 
-（待开工；每项落地后按模板追加：提交 SHA、改动文件、harness/定向/回归/快照数字、偏差与未决。）
+**2026-12-22 实施完成（未发版）**——本分支交付八主题八项 + U-01；未调用发版流程、未推送、未合 main。
+
+| 项 | 提交 | 交付与验证 |
+|---|---|---|
+| U-01A | `7e67b60b` | `DesireSheetScaffold` 已有组件扩展 `DesireSheetNotice`/`DesireSheetEmptyState`；`check-sheet-scaffold.py` + 基线并入 `tests/run.sh`；3 个旧 Sheet error banner 收敛。基线 174 个 `*Sheet` 文件，迁移前 163 旧。 |
+| B-21 | `10f1bb92` | 原生 Swift `desire` CLI（`applications/DesireCLI` 源码在 `apps/macos/DesireCLI` + `Features/CLIControl`；离线 open/search/internal + Settings Command Line + 显式开启 Unix socket/token 控制 + `desire://cli/search`）；`scripts/build-cli.sh`、pbxproj 构建阶段、`sign-app.sh`/`release-local.sh` 校验；`desire-cli` E2E **31/31**；harness `CLIContractCore`。 |
+| A-17 | `12e73f1b` | `MonthlyUsageReportCore/Service/Sheet` + `/agent/usage-report`（查询/export/verify）+ `agentmonthlyreport`；`monthly-usage-report` E2E **11/11**（快照 Retina 2x 断言按长宽比修正）；harness 月份/成本/CSV/打包/篡改。 |
+| F-17 | `d12d0769` | `DPPProvenanceCore/Service` + `/protocol/inspect provenance` + DevTools DPP Sources & priority；`__declaredSource` 不入协议输出；`dpp-provenance` E2E **13/13**；harness 重放/遮盖/帧/桥形状（`revisedAt` 比较归一化）。 |
+| W-19 | `72599f6f` | `AutomationPackCore/Service/Sheet`（`desire-automation-pack/1`，≤1MB/≤200/≤64KB/白名单脱敏、contentHash、skip/rename、引用重写、新任务 disabled/工作流 webhook off/offerOnVisit false）；`/automation/pack/export|preview|apply`；`automation-pack` E2E **15/15**；快照 `automationpack`；harness 零密钥泄漏/篡改/冲突/ISO 解码回归。 |
+| V-19 | `d495096f` | `ColorLookCore/Sheet/Fixture` + `TimelineCore.Project.colorLooks` Optional 手写编解码 + `VideoEditorStore` + 调色检查器菜单 + `/video/edit colorlook`（三处 action 文档同步）+ `.dtlpack` 收集/重映射 Look LUT；`video-color-look` E2E **23/23**；快照 `videocolorlook`；harness 保存/重命名/应用/undo/损坏宽容/旧工程无键/包 LUT 往返。 |
+| I-18 | `8eedff03` | 拆分 `ImageWatermarkCore`（稳定错误码 `watermark-empty-text/image-missing/unsupported-format/invalid-params/render-failed`）；新 `ImageExportSheet`（`DesireSheetScaffold` 760×580，左导出设置/右预览+水印，`ImageExportOptionsSheet` popover 退场）；`ImageEditorSession.export(watermark:)` 在最终输出叠加、PSD/ORA 拒绝零写；`/image/edit export` 解析 watermark 并返回 `watermarkApplied`；`image-export-watermark` E2E **11/11**（PNG 像素探针/JPEG/错误码/源文件不变/快照 `imageexportwatermark`）；harness 参数/校验/格式/往返。偏差：预览为同步计算（最长边 480，未做 1024/120ms 后台防抖）；水印仅本次导出状态不写预设。 |
+| O-20 | `ed4f3600` | `PPTXTextSlideCore` + `PresentationTextSlideInsert` + `PresentationTextSlideSheet` + 查看器菜单 + `/documents/presentation/text-slide`；输出新 `.pptx`、其余部件保留、`unzip -t` + 独立回读、新页显式显示；`pptx-text-slide` E2E **15/15**（末尾/指定页后/错误码/源不变/快照 `pptxtextslide`）；harness XML/校验/插入语义。 |
+| P-18 | `cc51a675` | `PromotionExperimentDecisionCore/Service/HistorySheet` + `PromotionStore.removeExperiment` 清理 + PromotionView 历史按钮/决策确认 + 三桥端点 + `promotionexperimenthistory`；`promotion-experiment-decisions` E2E **21/21**（重启种子、冻结不变、二次决策、同决策、confirm-required、宽容加载、篡改拒绝）；harness 冻结/截断/裁剪/同时间稳定排序回归。修复：prune 同 `capturedAt` 改按原顺序稳定排序（避免同秒决策按 UUID 乱序）。 |
+| U-01B | `767d92e6` | 12 个旧 Sheet 迁移到 `DesireSheetScaffold`（Promotion experiment/report/runbook/business pack、Task/Workflow config history、Trigger decision log、Task run archive/cleanup、Office preflight/cleanup/backup history、Presentation text editor），保留 AX/business 逻辑；基线条目删除（现 174 Sheet 文件 / 24 Scaffold / 150 legacy）；6 个新快照 + `sheet-design` E2E **23/23**。 |
+| 接线 | `559b8462` | `AutomationServer.swift` 新路由/快照调用、`Localizable.xcstrings` 10696 键（新增三语）、`tests/main.swift` 新增各 Core harness 断言、`tests/run.sh` SOURCES、`tests/targeted.json` 394 面、`docs/BRIDGE.md` 全部新端点说明、`videoEditor` 工具/桥 `colorlook` action 文档同步（`video-pro-actions` 64/64/64）。 |
+
+**验证汇总**：
+- `bash tests/run.sh`：**10476/0**；静态门含 `check-sheet-scaffold.py`（自测+基线）、`check-conventions.py`、`check-routes.py`、`check-targeted.py`、`video-pro-actions.py`、本地化覆盖 **10696** 键/格式 1330 键 0 问题。
+- 新功能 E2E：`desire-cli` 31/31、`monthly-usage-report` 11/11、`dpp-provenance` 13/13、`automation-pack` 15/15、`video-color-look` 23/23、`image-export-watermark` 11/11、`pptx-text-slide` 15/15、`promotion-experiment-decisions` 21/21、`sheet-design` 23/23。
+- 迁移回归（抽跑）：`office-preflight` 7/7、`task-config-history` 57/57、`workflow-config-history` 60/60、`trigger-decision-log` 30/30、`promotion-runbook-edit` 33/33、`promotion-report-snapshot` 16/16、`office-backup-history` 17/17、`office-cleanup-copy` 33/33。
+- 构建：Debug 增量构建 **0 error / 0 warning**（`/tmp/desire-build-v0947-inc3.log`）。
+- 未决：发布阶段（标签/版本号/What's New 0.9.47/Release 双架构/闸门回执）等用户说「发」；`ImageExportSheet` 预览异步防抖、`.dtlpack` Look LUT 跨机重链回归可在后续迭代加强。
 
 ---
 

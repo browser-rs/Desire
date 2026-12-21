@@ -18,6 +18,9 @@ python3 tests/check-capture-actions.py
 python3 tests/check-instance-targeting.py
 # 约定遵从巡检（v0.8.95 件 7）：AGENTS 里"出现就一定错"的禁用模式。
 python3 tests/check-conventions.py
+# Sheet 统一外框巡检（v0.9.47 U-01A）：新增 *Sheet 必须用 Scaffold 或显式入基线。
+python3 tests/check-sheet-scaffold.py --self-test
+python3 tests/check-sheet-scaffold.py
 # 定向检查登记表（v0.8.92 件 8）：改动面 → 检查的引用（脚本/节/块/用例号）有效。
 python3 tests/check-targeted.py
 # 被 .gitignore 忽略的源文件（v0.8.92 件 1）：`credentials*` 在大小写不敏感的文件系统上

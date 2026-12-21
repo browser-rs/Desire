@@ -46,22 +46,7 @@ struct AddCustomFilterURLSheet: View {
                         }
                     }
                     if let errorText {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.red)
-                                .padding(.top, 1)
-                            Text(errorText)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.red)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.red.opacity(0.08)))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.red.opacity(0.18), lineWidth: 0.5))
+                        DesireSheetNotice(kind: .error, message: errorText)
                     }
                 }
             },

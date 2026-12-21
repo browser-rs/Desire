@@ -669,9 +669,14 @@ nonisolated enum TimelineCore {
         /// 项目内轨道混音方案（v0.9.30 ⑤-1）：nil = 旧工程/无方案；封装保留
         /// 未知/损坏条目的 opaque 内容，编码时原位写回。
         var mixSnapshots: VideoMixSnapshotCollection? = nil
+        /// 时间线导出范围（v0.9.46 V-18）：绝对秒；两端齐备且合法才生效。
+        /// Optional + decodeIfPresent：旧 `.dtl` 缺键为 nil（全片导出）。
+        var rangeStart: Double? = nil
+        var rangeEnd: Double? = nil
 
         private enum CodingKeys: String, CodingKey {
             case title, sources, markers, canvas, loudnessTarget, multicam, tracks, mixSnapshots
+            case rangeStart, rangeEnd
         }
 
         init(title: String = "未命名工程",
@@ -685,7 +690,9 @@ nonisolated enum TimelineCore {
                  Track(kind: .video, name: "主视频"),
                  Track(kind: .audio, name: "音频 1"),
              ],
-             mixSnapshots: VideoMixSnapshotCollection? = nil) {
+             mixSnapshots: VideoMixSnapshotCollection? = nil,
+             rangeStart: Double? = nil,
+             rangeEnd: Double? = nil) {
             self.title = title
             self.sources = sources
             self.markers = markers
@@ -694,6 +701,8 @@ nonisolated enum TimelineCore {
             self.multicam = multicam
             self.tracks = tracks
             self.mixSnapshots = mixSnapshots
+            self.rangeStart = rangeStart
+            self.rangeEnd = rangeEnd
         }
 
         init(from decoder: Decoder) throws {
@@ -711,6 +720,8 @@ nonisolated enum TimelineCore {
             ]
             mixSnapshots = try c.decodeIfPresent(VideoMixSnapshotCollection.self,
                                                  forKey: .mixSnapshots)
+            rangeStart = try c.decodeIfPresent(Double.self, forKey: .rangeStart)
+            rangeEnd = try c.decodeIfPresent(Double.self, forKey: .rangeEnd)
         }
 
         func encode(to encoder: Encoder) throws {
@@ -723,6 +734,8 @@ nonisolated enum TimelineCore {
             try c.encodeIfPresent(multicam, forKey: .multicam)
             try c.encode(tracks, forKey: .tracks)
             try c.encodeIfPresent(mixSnapshots, forKey: .mixSnapshots)
+            try c.encodeIfPresent(rangeStart, forKey: .rangeStart)
+            try c.encodeIfPresent(rangeEnd, forKey: .rangeEnd)
         }
     }
 
@@ -1378,6 +1391,28 @@ nonisolated enum TimelineCore {
     }
 
     // MARK: - 查询
+
+    // MARK: - 时间线导出范围（v0.9.46 V-18）
+
+    /// 有效时间线范围（两端齐备且合法）；无效/缺失 = nil（全片导出）。
+    static func projectRange(_ project: Project) -> (start: Double, end: Double)? {
+        TimelineRangeCore.effective(start: project.rangeStart, end: project.rangeEnd,
+                                    duration: projectDuration(project))
+    }
+
+    static func withRange(_ project: Project, start: Double, end: Double) -> Project {
+        var updated = project
+        updated.rangeStart = start
+        updated.rangeEnd = end
+        return updated
+    }
+
+    static func clearingRange(_ project: Project) -> Project {
+        var updated = project
+        updated.rangeStart = nil
+        updated.rangeEnd = nil
+        return updated
+    }
 
     static func projectDuration(_ project: Project) -> Double {
         project.tracks.flatMap { $0.clips }.map { $0.end }.max() ?? 0

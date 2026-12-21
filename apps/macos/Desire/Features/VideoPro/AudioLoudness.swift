@@ -40,8 +40,11 @@ nonisolated enum AudioLoudness {
     }
 
     /// 测整条混音（导出的两遍法用）：读合成里全部音轨经 audioMix 之后的信号。
-    static func measureMix(composition: AVComposition, audioMix: AVAudioMix?) async -> LoudnessCore.Result? {
-        await read(asset: composition, range: CMTimeRange(start: .zero, duration: composition.duration),
+    /// `range` 非 nil 时只测该区间（v0.9.46 V-18：范围导出的 parity）。
+    static func measureMix(composition: AVComposition, audioMix: AVAudioMix?,
+                           range: CMTimeRange? = nil) async -> LoudnessCore.Result? {
+        await read(asset: composition,
+                   range: range ?? CMTimeRange(start: .zero, duration: composition.duration),
                    mix: audioMix)
     }
 

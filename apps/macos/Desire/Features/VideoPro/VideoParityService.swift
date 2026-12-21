@@ -16,7 +16,9 @@ enum VideoParityService {
 
     static func run(project: TimelineCore.Project, destination: URL,
                     preset: VideoExportPreset?, targetHeight: Double?,
-                    forceAudioOnly: Bool, times: [Double],
+                    forceAudioOnly: Bool,
+                    range: (start: Double, end: Double)? = nil,
+                    times: [Double],
                     thresholds: VideoParityCore.Thresholds,
                     includeAudio: Bool, preview: PreviewInfo,
                     context: String, stale: Bool) async throws -> VideoParityCore.Report {
@@ -36,7 +38,8 @@ enum VideoParityService {
         }
         let expected = VideoExportVerification.expected(
             project: referenceProject, preset: preset, targetHeight: targetHeight,
-            forceAudioOnly: forceAudioOnly, range: nil)
+            forceAudioOnly: forceAudioOnly, range: range)
+        let rangeStart = range.map { max(0, $0.start) } ?? 0
         let fps = Double(preset?.frameRate ?? 0) > 0
             ? Double(preset?.frameRate ?? 30)
             : Double(referenceProject.canvas?.frameRate ?? 30)
@@ -78,14 +81,15 @@ enum VideoParityService {
 
         var frameSamples: [VideoParityCore.FrameSample] = []
         for time in times {
-            let cm = CMTime(seconds: time, preferredTimescale: 600)
-            guard let refImage = try? await referenceGenerator.image(at: cm).image,
+            let refCM = CMTime(seconds: rangeStart + time, preferredTimescale: 600)
+            let exportCM = CMTime(seconds: time, preferredTimescale: 600)
+            guard let refImage = try? await referenceGenerator.image(at: refCM).image,
                   let refPixels = rgbaBytes(from: refImage) else {
                 frameSamples.append(VideoParityCore.failedFrame(
                     timestamp: time, code: .frameDecodeFailed))
                 continue
             }
-            guard let exportImage = try? await exportGenerator.image(at: cm).image,
+            guard let exportImage = try? await exportGenerator.image(at: exportCM).image,
                   let exportPixels = rgbaBytes(from: exportImage) else {
                 frameSamples.append(VideoParityCore.failedFrame(
                     timestamp: time, code: .frameDecodeFailed))
@@ -100,8 +104,13 @@ enum VideoParityService {
 
         var audioSample: VideoParityCore.AudioSample? = nil
         if includeAudio {
+            let audioRange: CMTimeRange? = range.map {
+                CMTimeRange(start: CMTime(seconds: max(0, $0.start), preferredTimescale: 600),
+                            duration: CMTime(seconds: max(0.001, $0.end - $0.start),
+                                             preferredTimescale: 600))
+            }
             let refLoudness = await AudioLoudness.measureMix(
-                composition: composition, audioMix: composed.audioMix)
+                composition: composition, audioMix: composed.audioMix, range: audioRange)
             let exportLoudness = await AudioLoudness.measure(
                 url: destination, start: 0, length: 0, maxSeconds: 900)
             if expected.hasAudio || refLoudness != nil || exportLoudness != nil {

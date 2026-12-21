@@ -198,14 +198,18 @@ nonisolated enum VideoExportEngine {
             throw Failure.setup(writer.error?.localizedDescription
                                 ?? reader.error?.localizedDescription ?? "start failed")
         }
-        writer.startSession(atSourceTime: .zero)
-        let duration = max(0.01, composition.duration.seconds)
+        // 范围导出：reader.timeRange 从 range.start 开始，采样 PTS 保留时间线绝对时刻，
+        // 因此 writer 会话必须从同一时刻起算（否则输出会带前导空段、时长多出 range.start）。
+        writer.startSession(atSourceTime: CMTime(seconds: range?.start ?? 0,
+                                                 preferredTimescale: 600))
+        let duration = max(0.01, range.map { $0.end - $0.start } ?? composition.duration.seconds)
+        let rangeStart = range?.start ?? 0
 
         await withTaskCancellationHandler {
             await pumpAll(videoInput: videoInput, videoAdaptor: videoAdaptor,
                           videoOutput: videoOutput,
                           audioInput: audioInput, audioOutput: audioOutput,
-                          duration: duration, progress: progress)
+                          duration: duration, rangeStart: rangeStart, progress: progress)
         } onCancel: {
             reader.cancelReading()
             writer.cancelWriting()
@@ -252,6 +256,7 @@ nonisolated enum VideoExportEngine {
                                             audioInput: AVAssetWriterInput?,
                                             audioOutput: AVAssetReaderOutput?,
                                             duration: Double,
+                                            rangeStart: Double = 0,
                                             progress: (@Sendable (Double) -> Void)?) async {
         nonisolated(unsafe) let vIn = videoInput
         nonisolated(unsafe) let vAdaptor = videoAdaptor
@@ -273,7 +278,7 @@ nonisolated enum VideoExportEngine {
                     if let sample = vOut.copyNextSampleBuffer() {
                         let time = CMSampleBufferGetPresentationTimeStamp(sample)
                         if let progress, duration > 0 {
-                            progress(min(1, max(0, time.seconds / duration)))
+                            progress(min(1, max(0, (time.seconds - rangeStart) / duration)))
                         }
                         copied += 1
                         let appendedOK: Bool

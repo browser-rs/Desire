@@ -272,6 +272,8 @@ final class VideoEditorStore: ObservableObject {
     private var lastExportTargetHeight: Double?
     private var lastExportAudioOnly = false
     private var lastParityRunning = false
+    /// 最近一次成功导出所用的时间线范围（nil = 全片；v0.9.46 V-18）。
+    private var lastExportRange: (start: Double, end: Double)?
 
     private struct ExportRetryContext {
         let project: TimelineCore.Project
@@ -279,6 +281,7 @@ final class VideoEditorStore: ObservableObject {
         let audioOnly: Bool
         let presetName: String?
         let destination: URL
+        let range: (start: Double, end: Double)?
     }
     private var lastExportRetry: ExportRetryContext?
     /// 片段导出 GIF/APNG（v0.9.25 ⑤-1）的独立进度状态。
@@ -488,6 +491,92 @@ final class VideoEditorStore: ObservableObject {
         }
         rebuildPreview()
         scheduleDraftSave()
+    }
+
+    /// 只改工程元数据（当前用于时间线导出范围）：入 undo、落草稿，但**不重建预览合成**
+    /// ——范围不改变合成输入，避免一次标记触发整段预览重算/闪动。
+    private func commitMetadata(_ newProject: TimelineCore.Project) {
+        guard newProject != project else { return }
+        pushUndo()
+        project = newProject
+        scheduleDraftSave()
+    }
+
+    // MARK: - 时间线导出范围（v0.9.46 V-18）
+
+    /// 当前工程有效范围（两端齐备且合法）；nil = 全片。
+    var effectiveRange: (start: Double, end: Double)? {
+        TimelineCore.projectRange(project)
+    }
+
+    @discardableResult
+    func markInAtPlayhead(at explicitAt: Double? = nil)
+        -> Result<TimelineRangeCore.RangeEdit, TimelineRangeCore.RangeError> {
+        let result = TimelineRangeCore.markIn(currentStart: project.rangeStart,
+                                              currentEnd: project.rangeEnd,
+                                              at: explicitAt ?? playhead,
+                                              duration: projectDuration)
+        guard case .success(let edit) = result else { return result }
+        var updated = project
+        updated.rangeStart = edit.start
+        updated.rangeEnd = edit.end
+        commitMetadata(updated)
+        return .success(edit)
+    }
+
+    @discardableResult
+    func markOutAtPlayhead(at explicitAt: Double? = nil)
+        -> Result<TimelineRangeCore.RangeEdit, TimelineRangeCore.RangeError> {
+        let result = TimelineRangeCore.markOut(currentStart: project.rangeStart,
+                                               currentEnd: project.rangeEnd,
+                                               at: explicitAt ?? playhead,
+                                               duration: projectDuration)
+        guard case .success(let edit) = result else { return result }
+        var updated = project
+        updated.rangeStart = edit.start
+        updated.rangeEnd = edit.end
+        commitMetadata(updated)
+        return .success(edit)
+    }
+
+    @discardableResult
+    func setRange(start: Double, end: Double)
+        -> Result<(start: Double, end: Double), TimelineRangeCore.RangeError> {
+        let result = TimelineRangeCore.validate(start: start, end: end, duration: projectDuration)
+        guard case .success(let range) = result else { return result }
+        commitMetadata(TimelineCore.withRange(project, start: range.start, end: range.end))
+        return .success(range)
+    }
+
+    func clearRange() {
+        commitMetadata(TimelineCore.clearingRange(project))
+    }
+
+    /// 状态/诊断用范围摘要（含待配对端点与上次导出/重试范围）。
+    func rangeSummary() -> [String: Any] {
+        var out: [String: Any] = [
+            "in": project.rangeStart ?? NSNull(),
+            "out": project.rangeEnd ?? NSNull(),
+            "effective": NSNull(),
+            "duration": projectDuration,
+            "exportDuration": projectDuration,
+            "lastRange": NSNull(),
+            "retryRange": NSNull(),
+        ]
+        if let range = effectiveRange {
+            out["effective"] = ["start": range.start, "end": range.end]
+            out["exportDuration"] = range.end - range.start
+        }
+        if let last = lastExportRange {
+            out["lastRange"] = ["start": last.start, "end": last.end]
+        }
+        if let retry = lastExportRetry?.range {
+            out["retryRange"] = ["start": retry.start, "end": retry.end]
+        }
+        if project.rangeStart != nil || project.rangeEnd != nil, effectiveRange == nil {
+            out["invalid"] = true
+        }
+        return out
     }
 
     // MARK: - 草稿（崩溃恢复）
@@ -3525,7 +3614,7 @@ final class VideoEditorStore: ObservableObject {
         exportState = .running(0)
         startExportTask(project: snapshot, destination: destination,
                         targetHeight: height, audioOnly: audioOnly,
-                        preset: preset, range: nil)
+                        preset: preset, range: TimelineCore.projectRange(snapshot))
     }
 
     /// 手动重试上一次失败的直接导出（使用失败时的工程快照与目标；不自动重试）。
@@ -3538,7 +3627,7 @@ final class VideoEditorStore: ObservableObject {
         exportState = .running(0)
         startExportTask(project: context.project, destination: context.destination,
                         targetHeight: context.targetHeight, audioOnly: context.audioOnly,
-                        preset: preset, range: nil)
+                        preset: preset, range: context.range)
     }
 
     private func startExportTask(project: TimelineCore.Project,
@@ -3556,6 +3645,7 @@ final class VideoEditorStore: ObservableObject {
         lastExportObservation = nil
         lastParity = nil
         lastExportFingerprint = nil
+        lastExportRange = nil
         exportTask = Task { [weak self] in
             do {
                 let result = try await VideoExportAttempt.run(
@@ -3578,6 +3668,7 @@ final class VideoEditorStore: ObservableObject {
                     self?.lastExportRetry = nil
                     self?.lastParity = nil
                     self?.lastExportFingerprint = Self.projectFingerprint(project)
+                    self?.lastExportRange = range
                     self?.lastExportPresetName = preset?.name
                     self?.lastExportTargetHeight = targetHeight
                     self?.lastExportAudioOnly = audioOnly
@@ -3600,7 +3691,7 @@ final class VideoEditorStore: ObservableObject {
                     self?.lastExportRetry = ExportRetryContext(
                         project: project, targetHeight: targetHeight,
                         audioOnly: audioOnly, presetName: preset?.name,
-                        destination: destination)
+                        destination: destination, range: range)
                     self?.exportState = .idle
                 }
             } catch {
@@ -3615,7 +3706,7 @@ final class VideoEditorStore: ObservableObject {
                     self?.lastExportRetry = ExportRetryContext(
                         project: project, targetHeight: targetHeight,
                         audioOnly: audioOnly, presetName: preset?.name,
-                        destination: destination)
+                        destination: destination, range: range)
                     self?.exportState = .failed(error.localizedDescription)
                 }
             }
@@ -3649,6 +3740,7 @@ final class VideoEditorStore: ObservableObject {
                 report["videoHeight"] = size.height
             }
         }
+        report["range"] = rangeSummary()
         report["lastParity"] = lastParity.map { VideoParityCore.bridgeJSON($0) } ?? NSNull()
         report["canParity"] = lastExportVerified && lastExportDestination != nil
             && lastExportFingerprint != nil
@@ -3703,9 +3795,12 @@ final class VideoEditorStore: ObservableObject {
             : VideoExportPresetStore.shared.preset(named: lastExportPresetName ?? selectedExportPresetName)
         let targetHeight = lastExportFingerprint != nil ? lastExportTargetHeight : exportTargetHeight
         let audioOnly = lastExportFingerprint != nil ? lastExportAudioOnly : exportAudioOnly
+        let range = explicitDestination != nil
+            ? effectiveRange
+            : (lastExportRange ?? effectiveRange)
         let expectedDuration = VideoExportVerification.expected(
             project: project, preset: preset, targetHeight: targetHeight,
-            forceAudioOnly: audioOnly, range: nil).durationSeconds
+            forceAudioOnly: audioOnly, range: range).durationSeconds
         let sampleTimes = try VideoParityCore.validatedTimes(times, duration: expectedDuration)
         let sourcePaths = Set(project.tracks.flatMap(\.clips).compactMap { $0.sourceURL?.path })
         let usedProxy = lastPreviewSources.contains { !sourcePaths.contains($0) }
@@ -3717,6 +3812,7 @@ final class VideoEditorStore: ObservableObject {
         let report = try await VideoParityService.run(
             project: project, destination: destination, preset: preset,
             targetHeight: targetHeight, forceAudioOnly: audioOnly,
+            range: range,
             times: sampleTimes, thresholds: thresholds, includeAudio: includeAudio,
             preview: preview, context: context, stale: false)
         lastParity = report
@@ -3738,13 +3834,15 @@ final class VideoEditorStore: ObservableObject {
 
     /// 命令/桥直接导出成功后的报告更新（只存状态与回读元数据）。
     func noteExportSuccess(destination: URL,
-                           observation: VideoExportDiagnosisCore.Verification.Observation?) {
+                           observation: VideoExportDiagnosisCore.Verification.Observation?,
+                           range: (start: Double, end: Double)? = nil) {
         lastExportFailure = nil
         lastExportDestination = destination
         lastExportVerified = true
         lastExportObservation = observation
         lastExportRetry = nil
         lastParity = nil
+        lastExportRange = range
         lastExportFingerprint = Self.projectFingerprint(project)
         lastExportPresetName = selectedExportPresetName.isEmpty ? nil : selectedExportPresetName
         lastExportTargetHeight = exportTargetHeight

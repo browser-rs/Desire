@@ -385,6 +385,8 @@ enum VideoProCommands {
                 }
             case "marker":
                 return try markerOp(body, store: store)
+            case "range":
+                return rangeOp(body, store: store)
             case "ripple":
                 return try rippleOp(body, store: store)
             case "scene":
@@ -744,6 +746,7 @@ enum VideoProCommands {
                 "loudnessTarget": project.loudnessTarget ?? NSNull(),
                 "pps": store.pixelsPerSecond,
                 "export": export,
+                "range": store.rangeSummary(),
                 "exportReport": store.exportReport(),
                 "queue": VideoExportQueue.shared.entries.map { $0.state },
                 "exportQueue": VideoExportQueue.shared.entries.map { $0.bridgeJSON },
@@ -757,7 +760,7 @@ enum VideoProCommands {
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
-        "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple", "smartcut", "scopes",
+        "titlestyle", "audionorm", "duck", "speedramp", "marker", "range", "ripple", "smartcut", "scopes",
         "autoreframe",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "mixsnapshot", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
@@ -1596,6 +1599,61 @@ enum VideoProCommands {
                 "portrait": canvas.isPortrait]
     }
 
+    /// 时间线导出范围（v0.9.46 V-18）：op status（默认）/ set {in,out} / mark {edge:in|out, at?} / clear。
+    private static func rangeOp(_ body: [String: Any],
+                                store: VideoEditorStore) -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "status"
+        func failure(_ code: String) -> [String: Any] {
+            ["ok": false, "code": code, "error": "Error: \(code)"]
+        }
+        switch op {
+        case "status":
+            return ["ok": true, "range": store.rangeSummary()]
+        case "set":
+            guard let start = Self.number(body["in"]),
+                  let end = Self.number(body["out"]) else {
+                return failure("invalid-range")
+            }
+            switch store.setRange(start: start, end: end) {
+            case .success(let range):
+                return ["ok": true, "range": store.rangeSummary(),
+                        "effective": ["start": range.start, "end": range.end]]
+            case .failure:
+                return failure("invalid-range")
+            }
+        case "mark":
+            guard let edge = (body["edge"] as? String)?.lowercased(),
+                  edge == "in" || edge == "out" else {
+                return failure("invalid-input")
+            }
+            var explicitAt: Double? = nil
+            if let raw = body["at"], !(raw is NSNull) {
+                guard let parsed = Self.number(raw) else { return failure("invalid-range") }
+                explicitAt = parsed
+            }
+            let result: Result<TimelineRangeCore.RangeEdit, TimelineRangeCore.RangeError>
+            if edge == "in" {
+                result = store.markInAtPlayhead(at: explicitAt)
+            } else {
+                result = store.markOutAtPlayhead(at: explicitAt)
+            }
+            switch result {
+            case .success(let edit):
+                var out: [String: Any] = ["ok": true, "range": store.rangeSummary()]
+                if edit.clearedOut { out["clearedOut"] = true }
+                if edit.clearedIn { out["clearedIn"] = true }
+                return out
+            case .failure:
+                return failure("invalid-range")
+            }
+        case "clear":
+            store.clearRange()
+            return ["ok": true, "range": store.rangeSummary()]
+        default:
+            return failure("invalid-input")
+        }
+    }
+
     private static func markerOp(_ body: [String: Any],
                                  store: VideoEditorStore) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? "add"
@@ -2121,11 +2179,33 @@ enum VideoProCommands {
         return out
     }
 
-    private static func exportRange(_ body: [String: Any], duration: Double) -> (start: Double, end: Double)? {
-        let start = max(0, Self.number(body["in"]) ?? 0)
-        let end = Self.number(body["out"]) ?? duration
-        guard start < end - 0.01, end > 0.01 else { return nil }
-        return (start, min(end, max(start + 0.01, duration)))
+    /// 导出范围解析（v0.9.46 V-18）：显式 `in`/`out` 优先（任一出现即按显式，缺省 0/duration，
+    /// 严格校验，非法返回 `invalid-range`）；都未给时采用工程保存的有效范围（nil = 全片）。
+    private static func exportRange(_ body: [String: Any], duration: Double,
+                                    projectRange: (start: Double, end: Double)?)
+        -> Result<(start: Double, end: Double)?, TimelineRangeCore.RangeError> {
+        let hasIn = body["in"] != nil && !(body["in"] is NSNull)
+        let hasOut = body["out"] != nil && !(body["out"] is NSNull)
+        guard hasIn || hasOut else { return .success(projectRange) }
+        var start = 0.0
+        var end = duration
+        if hasIn {
+            guard let value = Self.number(body["in"]) else { return .failure(.invalidInput) }
+            start = value
+        }
+        if hasOut {
+            guard let value = Self.number(body["out"]) else { return .failure(.invalidInput) }
+            end = value
+        }
+        switch TimelineRangeCore.validate(start: start, end: end, duration: duration) {
+        case .success(let range): return .success(range)
+        case .failure(let error): return .failure(error)
+        }
+    }
+
+    private static func rangeJSON(_ range: (start: Double, end: Double)?) -> Any {
+        guard let range else { return NSNull() }
+        return ["start": range.start, "end": range.end]
     }
 
     /// 出片配方（v0.8.90）：op list（默认）| apply {name 或 path} | export {name, path}。
@@ -2832,12 +2912,20 @@ enum VideoProCommands {
             let requested = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
             let destination = requested.deletingPathExtension()
                 .appendingPathExtension(preset.fileExtension)
-            let range = Self.exportRange(body, duration: TimelineCore.projectDuration(store.project))
+            let duration = TimelineCore.projectDuration(store.project)
+            let range: (start: Double, end: Double)?
+            switch Self.exportRange(body, duration: duration, projectRange: store.effectiveRange) {
+            case .success(let resolved): range = resolved
+            case .failure:
+                return ["ok": false, "code": "invalid-range", "error": "Error: invalid-range"]
+            }
             if (body["queue"] as? Bool) == true {
                 let job = VideoExportQueue.shared.enqueue(project: store.project, preset: preset,
                                                           destination: destination, range: range)
                 return ["ok": true, "queued": true, "job": job.uuidString,
-                        "path": destination.path, "preset": preset.name]
+                        "path": destination.path, "preset": preset.name,
+                        "range": Self.rangeJSON(range),
+                        "exportDuration": TimelineRangeCore.rangeDuration(range, projectDuration: duration)]
             }
             let exportJob = JobStore.shared.start(
                 title: String(localized: "Timeline export"), kind: .media,
@@ -2854,10 +2942,13 @@ enum VideoProCommands {
                                        detail: destination.lastPathComponent,
                                        artifactURL: destination.path)
                 store.noteExportSuccess(destination: destination,
-                                        observation: result.observation)
+                                        observation: result.observation,
+                                        range: range)
                 var payload: [String: Any] = ["ok": true, "path": destination.path,
                                               "preset": preset.name,
-                                              "duration": TimelineCore.projectDuration(store.project),
+                                              "duration": duration,
+                                              "range": Self.rangeJSON(range),
+                                              "exportDuration": TimelineRangeCore.rangeDuration(range, projectDuration: duration),
                                               "verified": true]
                 if let size = result.observation.videoSize {
                     payload["width"] = size.width
@@ -2883,7 +2974,13 @@ enum VideoProCommands {
         }
         store.exportAudioOnly = ext == "m4a"
         let destination = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-        let range = Self.exportRange(body, duration: TimelineCore.projectDuration(store.project))
+        let duration = TimelineCore.projectDuration(store.project)
+        let range: (start: Double, end: Double)?
+        switch Self.exportRange(body, duration: duration, projectRange: store.effectiveRange) {
+        case .success(let resolved): range = resolved
+        case .failure:
+            return ["ok": false, "code": "invalid-range", "error": "Error: invalid-range"]
+        }
         let exportJob = JobStore.shared.start(
             title: String(localized: "Timeline export"),
             kind: .media, detail: store.project.title, source: "videopro")
@@ -2900,9 +2997,12 @@ enum VideoProCommands {
                                    detail: destination.lastPathComponent,
                                    artifactURL: destination.path)
             store.noteExportSuccess(destination: destination,
-                                    observation: result.observation)
+                                    observation: result.observation,
+                                    range: range)
             return ["ok": true, "path": destination.path,
-                    "duration": TimelineCore.projectDuration(store.project),
+                    "duration": duration,
+                    "range": Self.rangeJSON(range),
+                    "exportDuration": TimelineRangeCore.rangeDuration(range, projectDuration: duration),
                     "verified": true]
         } catch {
             let failure = VideoExportDiagnosis.classify(error)
@@ -2947,6 +3047,7 @@ enum VideoProCommands {
                 includeAudio: includeAudio)
             var payload = VideoParityCore.bridgeJSON(report)
             payload["ok"] = true
+            payload["range"] = store.rangeSummary()
             payload["report"] = VideoParityCore.bridgeJSON(report)
             return payload
         } catch let error as VideoParityCore.VideoParityError {

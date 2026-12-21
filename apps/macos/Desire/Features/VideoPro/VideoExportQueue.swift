@@ -24,6 +24,8 @@ final class VideoExportQueue: ObservableObject {
         var retryOf: UUID? = nil
         var retriedBy: UUID? = nil
         var verified: Bool = false
+        var rangeStart: Double? = nil
+        var rangeEnd: Double? = nil
 
         var bridgeJSON: [String: Any] {
             var out: [String: Any] = [
@@ -42,6 +44,11 @@ final class VideoExportQueue: ObservableObject {
             out["retryOf"] = retryOf?.uuidString ?? NSNull()
             out["retriedBy"] = retriedBy?.uuidString ?? NSNull()
             if let issues, !issues.isEmpty { out["issues"] = issues }
+            if let rangeStart, let rangeEnd {
+                out["range"] = ["start": rangeStart, "end": rangeEnd]
+            } else {
+                out["range"] = NSNull()
+            }
             return out
         }
     }
@@ -83,7 +90,8 @@ final class VideoExportQueue: ObservableObject {
             title: String(localized: "Export: \(destination.lastPathComponent)"),
             kind: .media, detail: preset.name, source: "videopro")
         entries.append(Entry(id: job, title: destination.lastPathComponent,
-                             destination: destination, state: "queued"))
+                             destination: destination, state: "queued",
+                             rangeStart: range?.start, rangeEnd: range?.end))
         let payload = Payload(project: project, preset: preset,
                               destination: destination, range: range)
         payloads[job] = payload
@@ -110,7 +118,8 @@ final class VideoExportQueue: ObservableObject {
         entries[index].retriedBy = newJob
         payloads.removeValue(forKey: jobID)
         var next = Entry(id: newJob, title: entry.title,
-                         destination: payload.destination, state: "queued")
+                         destination: payload.destination, state: "queued",
+                         rangeStart: payload.range?.start, rangeEnd: payload.range?.end)
         next.retryOf = jobID
         entries.append(next)
         payloads[newJob] = payload

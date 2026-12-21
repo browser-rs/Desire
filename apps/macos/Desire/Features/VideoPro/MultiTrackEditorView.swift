@@ -50,6 +50,8 @@ struct MultiTrackEditorView: View {
     /// 片段导出 GIF/APNG 弹层（v0.9.25 ⑤-1）。
     @State private var showAnimationSheet = false
     @State private var showFrameSequenceSheet = false
+    /// 时间线范围操作提示（v0.9.46 V-18）。
+    @State private var rangeNotice: String?
     /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
     @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
     private var sidebarCollapsed = false
@@ -197,6 +199,7 @@ struct MultiTrackEditorView: View {
     private var timelinePane: some View {
         VStack(spacing: 0) {
             zoomRow.padding(.horizontal, 10).padding(.vertical, 6)
+            rangeBar.padding(.horizontal, 10).padding(.bottom, 5)
             Divider()
             ScrollView(.vertical) {
                 EditorTimeline(store: store, accent: appAccent,
@@ -205,6 +208,98 @@ struct MultiTrackEditorView: View {
             }
         }.frame(minHeight: 180, idealHeight: 280)
             .accessibilityIdentifier("video.workspace.timeline")
+    }
+
+    /// 时间线 In/Out 导出范围工具条（v0.9.46 V-18）。
+    private var rangeBar: some View {
+        let duration = store.projectDuration
+        let range = store.effectiveRange
+        return HStack(spacing: 7) {
+            Button(String(localized: "In")) {
+                switch store.markInAtPlayhead() {
+                case .success(let edit):
+                    if edit.clearedOut {
+                        showRangeNotice(String(localized: "Out point cleared (must be after In)"))
+                    } else { rangeNotice = nil }
+                case .failure:
+                    showRangeNotice(String(localized: "Cannot set an In point on this timeline"))
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .disabled(duration <= 0)
+            .help(String(localized: "Set In point at playhead (I)"))
+            .accessibilityIdentifier("video.range.in")
+
+            Button(String(localized: "Out")) {
+                switch store.markOutAtPlayhead() {
+                case .success(let edit):
+                    if edit.clearedIn {
+                        showRangeNotice(String(localized: "In point cleared (must be before Out)"))
+                    } else { rangeNotice = nil }
+                case .failure:
+                    showRangeNotice(String(localized: "Cannot set an Out point on this timeline"))
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .disabled(duration <= 0)
+            .help(String(localized: "Set Out point at playhead (O)"))
+            .accessibilityIdentifier("video.range.out")
+
+            Button(String(localized: "Clear")) {
+                store.clearRange()
+                rangeNotice = nil
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .disabled(store.project.rangeStart == nil && store.project.rangeEnd == nil)
+            .help(String(localized: "Clear timeline In/Out range"))
+            .accessibilityIdentifier("video.range.clear")
+
+            Text(rangeLabel(duration: duration, range: range))
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundStyle(range == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(appAccent))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .accessibilityIdentifier("video.range.label")
+
+            if let message = rangeNotice {
+                Text(message)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func rangeLabel(duration: Double, range: (start: Double, end: Double)?) -> String {
+        if let range {
+            return String(format: String(localized: "Range %@ – %@ (%.2fs)"),
+                          MediaEditCore.formatTime(range.start),
+                          MediaEditCore.formatTime(range.end),
+                          range.end - range.start)
+        }
+        if store.project.rangeStart != nil || store.project.rangeEnd != nil {
+            if let start = store.project.rangeStart, store.project.rangeEnd == nil {
+                return String(format: String(localized: "In %@ · Out not set"),
+                              MediaEditCore.formatTime(start))
+            }
+            if let end = store.project.rangeEnd, store.project.rangeStart == nil {
+                return String(format: String(localized: "Out %@ · In not set"),
+                              MediaEditCore.formatTime(end))
+            }
+            return String(localized: "Saved range is invalid — exporting full timeline")
+        }
+        return String(localized: "Full timeline")
+    }
+
+    private func showRangeNotice(_ message: String) {
+        rangeNotice = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            if rangeNotice == message { rangeNotice = nil }
+        }
     }
 
     /// 主编辑区顶栏：侧栏开合 + 项目画布菜单（画布是全书签设置，不塞窄侧栏）。
@@ -780,6 +875,8 @@ struct MultiTrackEditorView: View {
             ("Delete", String(localized: "Delete Selected")),
             ("⌃K", String(localized: "Add or Remove Keyframe at Playhead")),
             ("M", String(localized: "Add a chapter marker at the playhead (M)")),
+            ("I", String(localized: "Set In point at playhead (I)")),
+            ("O", String(localized: "Set Out point at playhead (O)")),
             ("F", String(localized: "Freeze the current frame for 1 second")),
         ]
         return VStack(alignment: .leading, spacing: 5) {
@@ -1310,6 +1407,21 @@ struct MultiTrackEditorView: View {
                           || (store.exportAudioOnly
                               && !store.project.tracks.contains { $0.kind == .video && !$0.clips.isEmpty }
                               && false))
+                .help(store.effectiveRange.map { range in
+                    String(format: String(localized: "Exports %@ – %@ (%.2fs)"),
+                           MediaEditCore.formatTime(range.start),
+                           MediaEditCore.formatTime(range.end),
+                           range.end - range.start)
+                } ?? String(localized: "Export Timeline"))
+                if let range = store.effectiveRange {
+                    Text(String(format: String(localized: "Range %.2fs"), range.end - range.start))
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(appAccent)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(appAccent.opacity(0.12)))
+                        .accessibilityIdentifier("video.export.rangeChip")
+                }
             case .running(let progress):
                 ProgressView(value: progress)
                     .frame(maxWidth: 260)
@@ -1769,6 +1881,109 @@ private struct PlayerSurfaceOnly: NSViewRepresentable {
     }
 }
 
+// MARK: - 时间线范围叠加（v0.9.46 V-18）
+
+/// 时间线 In/Out 区域与可拖边界：只绘制可见范围与两个手柄；区域填充/线不拦截
+/// 鼠标（allowHitTesting(false)），只有边界手柄可拖；松手才一次提交范围。
+private struct TimelineRangeOverlay: View {
+    @ObservedObject var store: VideoEditorStore
+    let accent: Color
+    let totalWidth: CGFloat
+    let totalHeight: CGFloat
+
+    @State private var dragRange: (start: Double, end: Double)?
+
+    private enum Edge { case inPoint, outPoint }
+
+    var body: some View {
+        Group {
+            if let range = dragRange ?? store.effectiveRange {
+                let pps = max(1, store.pixelsPerSecond)
+                let x = CGFloat(range.start * pps)
+                let width = CGFloat(max(1, (range.end - range.start) * pps))
+                let areaHeight = max(0, totalHeight - MultiTrackEditorView.rulerHeight)
+                Rectangle()
+                    .fill(accent.opacity(dragRange == nil ? 0.10 : 0.18))
+                    .frame(width: width, height: areaHeight)
+                    .offset(x: x, y: MultiTrackEditorView.rulerHeight)
+                    .allowsHitTesting(false)
+                Rectangle()
+                    .fill(accent.opacity(0.75))
+                    .frame(width: 1.5, height: areaHeight)
+                    .offset(x: x, y: MultiTrackEditorView.rulerHeight)
+                    .allowsHitTesting(false)
+                Rectangle()
+                    .fill(accent.opacity(0.75))
+                    .frame(width: 1.5, height: areaHeight)
+                    .offset(x: x + width, y: MultiTrackEditorView.rulerHeight)
+                    .allowsHitTesting(false)
+                handle(edge: .inPoint, range: range)
+                    .offset(x: max(0, x - 6), y: 2)
+                handle(edge: .outPoint, range: range)
+                    .offset(x: min(max(0, totalWidth - 12), x + width - 6), y: 2)
+            } else {
+                pendingMarker(store.project.rangeStart)
+                pendingMarker(store.project.rangeEnd)
+            }
+        }
+        .frame(width: totalWidth, height: totalHeight, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func pendingMarker(_ time: Double?) -> some View {
+        if let time, time.isFinite, time >= 0 {
+            let x = CGFloat(min(time, max(store.projectDuration, 0)) * max(1, store.pixelsPerSecond))
+            Rectangle()
+                .fill(accent.opacity(0.55))
+                .frame(width: 1, height: max(0, totalHeight - MultiTrackEditorView.rulerHeight))
+                .offset(x: x, y: MultiTrackEditorView.rulerHeight)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func handle(edge: Edge, range: (start: Double, end: Double)) -> some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(accent)
+            .frame(width: 12, height: 16)
+            .overlay(
+                Image(systemName: edge == .inPoint
+                      ? "arrowtriangle.right.fill"
+                      : "arrowtriangle.left.fill")
+                    .font(.system(size: 5))
+                    .foregroundStyle(Color.white)
+            )
+            .contentShape(Rectangle())
+            .help(edge == .inPoint
+                  ? String(localized: "Drag In point")
+                  : String(localized: "Drag Out point"))
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        guard let current = store.effectiveRange else { return }
+                        let pps = max(1, store.pixelsPerSecond)
+                        let delta = Double(value.translation.width) / pps
+                        let duration = store.projectDuration
+                        if edge == .inPoint {
+                            let start = min(max(0, current.start + delta),
+                                            max(0, current.end - TimelineRangeCore.minRangeSeconds))
+                            dragRange = (start, current.end)
+                        } else {
+                            let end = min(max(current.start + TimelineRangeCore.minRangeSeconds,
+                                              current.end + delta),
+                                          max(current.start + TimelineRangeCore.minRangeSeconds, duration))
+                            dragRange = (current.start, end)
+                        }
+                    }
+                    .onEnded { _ in
+                        if let pending = dragRange {
+                            _ = store.setRange(start: pending.start, end: pending.end)
+                        }
+                        dragRange = nil
+                    }
+            )
+    }
+}
+
 // MARK: - 时间线
 
 private struct EditorTimeline: View {
@@ -1797,6 +2012,8 @@ private struct EditorTimeline: View {
                     }
                 }
                 .padding(.top, MultiTrackEditorView.rulerHeight)
+                TimelineRangeOverlay(store: store, accent: accent,
+                                     totalWidth: totalWidth, totalHeight: totalHeight)
                 // 标记/章节（v0.8.89）：标尺上三角 + 名字，点击跳转、右键改名/删除
                 ForEach(store.project.markers) { marker in
                     Button {
@@ -1917,6 +2134,24 @@ private struct EditorTimeline: View {
             // M：播放头加章节标记（⌘M 留给系统最小化，不接）
             if !NSEvent.modifierFlags.contains(.command) {
                 store.addMarkerAtPlayhead()
+                return .handled
+            }
+            return .ignored
+        }
+        .onKeyPress("i") {
+            // I：播放头设范围 In（v0.9.46 V-18）
+            if !NSEvent.modifierFlags.contains(.command)
+                && !NSEvent.modifierFlags.contains(.control) {
+                _ = store.markInAtPlayhead()
+                return .handled
+            }
+            return .ignored
+        }
+        .onKeyPress("o") {
+            // O：播放头设范围 Out（v0.9.46 V-18）
+            if !NSEvent.modifierFlags.contains(.command)
+                && !NSEvent.modifierFlags.contains(.control) {
+                _ = store.markOutAtPlayhead()
                 return .handled
             }
             return .ignored

@@ -2,14 +2,10 @@
 # 规则：新增 *Sheet 必须用 DesireSheetScaffold；迁移完成必须从此文件删除对应行。
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
-Features/Agent/AgentTraceView.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
-Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift
 Features/Settings/GeneralSettingsSection.swift
 Features/Sync/SyncSettingsSection.swift
-Features/VideoPro/FrameSequenceSheet.swift
 Features/VideoPro/MultiTrackEditorView.swift
-Features/VideoPro/VideoAnimationSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift

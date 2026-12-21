@@ -77,25 +77,38 @@ struct PromotionReplyTemplateSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            if store.loadWarning != nil {
-                Text(String(localized: "Some saved templates could not be read; starting with an empty library."))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .accessibilityIdentifier("ops.replyTemplates.warning")
-            }
-            HStack(alignment: .top, spacing: 12) {
-                templateList
-                Divider()
-                editorPane
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            footer
-        }
-        .padding(16)
-        .frame(width: 720, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "text.bubble",
+            title: String(localized: "Reply Templates"),
+            subtitle: String(localized: "Templates only fill the reply draft; nothing is sent automatically."),
+            width: 720,
+            height: 560,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("ops.replyTemplates.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if store.loadWarning != nil {
+                        Text(String(localized: "Some saved templates could not be read; starting with an empty library."))
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("ops.replyTemplates.warning")
+                    }
+                    HStack(alignment: .top, spacing: 12) {
+                        templateList
+                        Divider()
+                        editorPane
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            },
+            footer: { footerContent }
+        )
         .accessibilityIdentifier("ops.replyTemplates.sheet")
         .onAppear { loadInitialSelection() }
         .sheet(isPresented: $showHistory) {
@@ -116,21 +129,6 @@ struct PromotionReplyTemplateSheet: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "text.bubble").foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Reply Templates")).font(.headline)
-                Text(String(localized: "Templates only fill the reply draft; nothing is sent automatically."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("ops.replyTemplates.close")
-        }
-    }
 
     private var templateList: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -342,7 +340,7 @@ struct PromotionReplyTemplateSheet: View {
         }
     }
 
-    private var footer: some View {
+    private var footerContent: some View {
         HStack(spacing: 8) {
             Button(String(localized: "Save")) { save() }
                 .buttonStyle(.borderedProminent)
@@ -473,64 +471,67 @@ private struct ReplyTemplateHistoryView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.tint)
-                Text(String(localized: "Template history")).font(.headline)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Template history"),
+            subtitle: current.map { String(localized: "Current: \($0.name)") },
+            width: 560,
+            height: 460,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("ops.replyTemplates.history.close")
-            }
-            if let current {
-                Text(String(localized: "Current: \(current.name)"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            if entries.isEmpty {
-                Text(String(localized: "No version history yet."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("ops.replyTemplates.history.empty")
-            } else {
-                HStack(alignment: .top, spacing: 10) {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 4) {
-                            ForEach(entries, id: \.id) { entry in
-                                historyRow(entry)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if entries.isEmpty {
+                        Text(String(localized: "No version history yet."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityIdentifier("ops.replyTemplates.history.empty")
+                    } else {
+                        HStack(alignment: .top, spacing: 10) {
+                            ScrollView {
+                                LazyVStack(alignment: .leading, spacing: 4) {
+                                    ForEach(entries, id: \.id) { entry in
+                                        historyRow(entry)
+                                    }
+                                }
+                                .padding(2)
                             }
+                            .frame(width: 220)
+                            .accessibilityIdentifier("ops.replyTemplates.history.list")
+                            Divider()
+                            historyDetail
                         }
-                        .padding(2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
-                    .frame(width: 220)
-                    .accessibilityIdentifier("ops.replyTemplates.history.list")
-                    Divider()
-                    historyDetail
+                    if let resultText {
+                        Text(resultText)
+                            .font(.caption)
+                            .foregroundStyle(resultIsError ? Color.red : Color.secondary)
+                            .accessibilityIdentifier("ops.replyTemplates.history.result")
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            if let resultText {
-                Text(resultText)
-                    .font(.caption)
-                    .foregroundStyle(resultIsError ? Color.red : Color.secondary)
-                    .accessibilityIdentifier("ops.replyTemplates.history.result")
-            }
-            HStack(spacing: 8) {
-                Button(String(localized: "Restore This Version…")) {
-                    pendingRestoreID = selectedEntry?.id
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Restore This Version…")) {
+                        pendingRestoreID = selectedEntry?.id
+                    }
+                    .disabled(selectedEntry == nil || current == nil)
+                    .accessibilityIdentifier("ops.replyTemplates.history.restore")
+                    Button(String(localized: "Clear History…")) { pendingClear = true }
+                        .disabled(entries.isEmpty)
+                        .accessibilityIdentifier("ops.replyTemplates.history.clear")
+                    Spacer()
                 }
-                .disabled(selectedEntry == nil || current == nil)
-                .accessibilityIdentifier("ops.replyTemplates.history.restore")
-                Button(String(localized: "Clear History…")) { pendingClear = true }
-                    .disabled(entries.isEmpty)
-                    .accessibilityIdentifier("ops.replyTemplates.history.clear")
-                Spacer()
             }
-        }
-        .padding(16)
-        .frame(width: 560, height: 460)
+        )
         .onAppear {
             if selectedVersionID == nil { selectedVersionID = entries.first?.id }
         }

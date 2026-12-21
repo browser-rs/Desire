@@ -332,39 +332,48 @@ struct AgentTraceView: View {
 
     /// 规则草稿 sheet：可编辑，逐行追加进"输出规则"（去重、空行忽略）。
     private var ruleDraftSheet: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Write failure patterns into Output Rules…"))
-                .font(.system(size: 13, weight: .semibold))
-            Text("These rules go into <output_rules> of every future turn. Edit or delete lines before adding.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextEditor(text: Binding(
-                get: { ruleDraftText ?? "" },
-                set: { ruleDraftText = $0 }))
-                .font(.system(size: 12))
-                .frame(minHeight: 120)
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { ruleDraftText = nil }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                Button(String(localized: "Add to Output Rules")) {
-                    let lines = (ruleDraftText ?? "")
-                        .split(separator: "\n")
-                        .map { $0.trimmingCharacters(in: .whitespaces) }
-                        .filter { !$0.isEmpty }
-                    for line in lines where !preference.outputRules.contains(line) {
-                        preference.outputRules.append(line)
-                    }
-                    ruleDraftText = nil
+        DesireSheetScaffold(
+            icon: "list.bullet.rectangle",
+            title: String(localized: "Write failure patterns into Output Rules…"),
+            width: 480,
+            height: 340,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("These rules go into <output_rules> of every future turn. Edit or delete lines before adding.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextEditor(text: Binding(
+                        get: { ruleDraftText ?? "" },
+                        set: { ruleDraftText = $0 }))
+                        .font(.system(size: 12))
+                        .frame(minHeight: 120)
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
                 }
-                .buttonStyle(.borderedProminent)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { ruleDraftText = nil }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Add to Output Rules")) {
+                        let lines = (ruleDraftText ?? "")
+                            .split(separator: "\n")
+                            .map { $0.trimmingCharacters(in: .whitespaces) }
+                            .filter { !$0.isEmpty }
+                        for line in lines where !preference.outputRules.contains(line) {
+                            preference.outputRules.append(line)
+                        }
+                        ruleDraftText = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
             }
-        }
-        .padding(20)
-        .frame(width: 480)
+        )
     }
 
     /// 导出**全量轨迹** JSONL（v0.8.80 批 6）：一行一个回合，字段与桥
@@ -684,24 +693,31 @@ private struct WorkflowSaveSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Save as workflow")
-                .font(.headline)
-            Text("\(draft.host) · \(draft.steps.count) step(s)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Save") { save() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        DesireSheetScaffold(
+            icon: "flowchart",
+            title: "Save as workflow",
+            subtitle: "\(draft.host) · \(draft.steps.count) step(s)",
+            width: 420,
+            height: 220,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                TextField("Name", text: $name)
+                    .textFieldStyle(.roundedBorder)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button("Cancel") { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Save") { save() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
-        }
-        .padding(20)
-        .frame(width: 360)
+        )
     }
 
     private func save() {

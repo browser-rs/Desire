@@ -102,182 +102,183 @@ struct FrameSequenceSheetContent: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "photo.stack")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Export Frame Sequence"))
-                    .font(.system(size: 13, weight: .semibold))
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Format"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("", selection: $format) {
-                    Text("PNG").tag(FrameSequenceExportCore.Format.png)
-                    Text("JPEG").tag(FrameSequenceExportCore.Format.jpg)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .disabled(running)
-                .accessibilityIdentifier("video.frames.format")
-            }
-            if format == .jpg {
-                HStack(spacing: 8) {
-                    Text(String(localized: "JPEG quality"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Slider(value: $quality, in: 0.5...1, step: 0.05)
+        DesireSheetScaffold(
+            icon: "photo.stack",
+            title: String(localized: "Export Frame Sequence"),
+            width: 440,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(String(localized: "Format"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Picker("", selection: $format) {
+                            Text("PNG").tag(FrameSequenceExportCore.Format.png)
+                            Text("JPEG").tag(FrameSequenceExportCore.Format.jpg)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
                         .disabled(running)
-                    Text(String(format: "%.2f", quality))
-                        .font(.system(size: 11, design: .monospaced))
-                        .frame(width: 36, alignment: .trailing)
-                }
-            }
-
-            HStack(spacing: 8) {
-                Text(String(localized: "Range (seconds)"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextField("0", text: $startText)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 62)
-                    .disabled(running)
-                    .accessibilityIdentifier("video.frames.start")
-                Text(String(localized: "to"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextField(String(format: "%.2f", duration), text: $endText)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 62)
-                    .disabled(running)
-                    .accessibilityIdentifier("video.frames.end")
-                Text(String(format: "%.2f s total", duration))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 10) {
-                Text(String(localized: "Frame rate"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Stepper(value: $fps, in: 1...60, step: 1) {
-                    Text(String(format: "%.0f fps", fps))
-                        .font(.system(size: 11, design: .monospaced))
-                        .frame(width: 52, alignment: .leading)
-                }
-                .disabled(running)
-                .accessibilityIdentifier("video.frames.fps")
-                Text(String(localized: "Max width"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("", selection: $maxWidth) {
-                    ForEach(FrameSequenceExportCore.MaxWidth.allCases, id: \.self) { width in
-                        Text(width.pixelWidth.map { "\($0) px" } ?? String(localized: "Source"))
-                            .tag(width)
+                        .accessibilityIdentifier("video.frames.format")
                     }
-                }
-                .labelsHidden()
-                .frame(width: 100)
-                .disabled(running)
-                .accessibilityIdentifier("video.frames.width")
-            }
+                    if format == .jpg {
+                        HStack(spacing: 8) {
+                            Text(String(localized: "JPEG quality"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                            Slider(value: $quality, in: 0.5...1, step: 0.05)
+                                .disabled(running)
+                            Text(String(format: "%.2f", quality))
+                                .font(.system(size: 11, design: .monospaced))
+                                .frame(width: 36, alignment: .trailing)
+                        }
+                    }
 
-            HStack(spacing: 8) {
-                Text(String(localized: "Prefix"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextField("frame", text: $prefix)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 140)
-                    .disabled(running)
-                    .accessibilityIdentifier("video.frames.prefix")
-                if case .success(let plan) = planned {
-                    Text(FrameSequenceExportCore.fileName(prefix: prefix, index: 1,
-                                                          format: plan.format))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
+                    HStack(spacing: 8) {
+                        Text(String(localized: "Range (seconds)"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        TextField("0", text: $startText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 62)
+                            .disabled(running)
+                            .accessibilityIdentifier("video.frames.start")
+                        Text(String(localized: "to"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        TextField(String(format: "%.2f", duration), text: $endText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 62)
+                            .disabled(running)
+                            .accessibilityIdentifier("video.frames.end")
+                        Text(String(format: "%.2f s total", duration))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
 
-            HStack(spacing: 8) {
-                Text(String(localized: "Folder"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextField(String(localized: "Empty folder for the frames"), text: $directoryText)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11))
-                    .disabled(running)
-                    .accessibilityIdentifier("video.frames.directory")
-                Button(String(localized: "Choose…")) { chooseDirectory() }
-                    .disabled(running)
-                    .accessibilityIdentifier("video.frames.choose")
-            }
+                    HStack(spacing: 10) {
+                        Text(String(localized: "Frame rate"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Stepper(value: $fps, in: 1...60, step: 1) {
+                            Text(String(format: "%.0f fps", fps))
+                                .font(.system(size: 11, design: .monospaced))
+                                .frame(width: 52, alignment: .leading)
+                        }
+                        .disabled(running)
+                        .accessibilityIdentifier("video.frames.fps")
+                        Text(String(localized: "Max width"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Picker("", selection: $maxWidth) {
+                            ForEach(FrameSequenceExportCore.MaxWidth.allCases, id: \.self) { width in
+                                Text(width.pixelWidth.map { "\($0) px" } ?? String(localized: "Source"))
+                                    .tag(width)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 100)
+                        .disabled(running)
+                        .accessibilityIdentifier("video.frames.width")
+                    }
 
-            switch state {
-            case .idle, .failed:
-                planSummary
-                if case .failed(let message) = state {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.red)
+                    HStack(spacing: 8) {
+                        Text(String(localized: "Prefix"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        TextField("frame", text: $prefix)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 140)
+                            .disabled(running)
+                            .accessibilityIdentifier("video.frames.prefix")
+                        if case .success(let plan) = planned {
+                            Text(FrameSequenceExportCore.fileName(prefix: prefix, index: 1,
+                                                                  format: plan.format))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Text(String(localized: "Folder"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        TextField(String(localized: "Empty folder for the frames"), text: $directoryText)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11))
+                            .disabled(running)
+                            .accessibilityIdentifier("video.frames.directory")
+                        Button(String(localized: "Choose…")) { chooseDirectory() }
+                            .disabled(running)
+                            .accessibilityIdentifier("video.frames.choose")
+                    }
+
+                    switch state {
+                    case .idle, .failed:
+                        planSummary
+                        if case .failed(let message) = state {
+                            Label(message, systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    case .running(let fraction):
+                        HStack(spacing: 8) {
+                            ProgressView(value: fraction)
+                                .frame(maxWidth: 260)
+                            Text("\(Int((fraction * 100).rounded()))%")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityIdentifier("video.frames.progress")
+                    case .done(let url):
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                            Text(url.path)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+
+                    Text(String(localized: "Numbered PNG/JPEG files into an empty folder. No audio. Max 120 seconds / 1800 frames."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            case .running(let fraction):
-                HStack(spacing: 8) {
-                    ProgressView(value: fraction)
-                        .frame(maxWidth: 260)
-                    Text("\(Int((fraction * 100).rounded()))%")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("video.frames.progress")
-            case .done(let url):
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                    Text(url.path)
-                        .font(.system(size: 11))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-
-            Text(String(localized: "Numbered PNG/JPEG files into an empty folder. No audio. Max 120 seconds / 1800 frames."))
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack {
-                Spacer()
-                switch state {
-                case .running:
-                    Button(String(localized: "Cancel")) { onCancelRunning() }
-                        .accessibilityIdentifier("video.frames.cancel")
-                case .done(let url):
-                    Button(String(localized: "Show in Finder")) { onReveal(url) }
-                    Button(String(localized: "Done")) { onDone() }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    switch state {
+                    case .running:
+                        Button(String(localized: "Cancel")) { onCancelRunning() }
+                            .accessibilityIdentifier("video.frames.cancel")
+                    case .done(let url):
+                        Button(String(localized: "Show in Finder")) { onReveal(url) }
+                        Button(String(localized: "Done")) { onDone() }
+                            .keyboardShortcut(.defaultAction)
+                            .accessibilityIdentifier("video.frames.done")
+                    case .idle, .failed:
+                        Button(String(localized: "Cancel")) { onDone() }
+                            .keyboardShortcut(.cancelAction)
+                        Button(String(localized: "Export…")) {
+                            guard case .success(let plan) = planned,
+                                  let directory = resolvedDirectory else { return }
+                            onExport(plan, directory, prefix)
+                        }
                         .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("video.frames.done")
-                case .idle, .failed:
-                    Button(String(localized: "Cancel")) { onDone() }
-                        .keyboardShortcut(.cancelAction)
-                    Button(String(localized: "Export…")) {
-                        guard case .success(let plan) = planned,
-                              let directory = resolvedDirectory else { return }
-                        onExport(plan, directory, prefix)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canExport)
+                        .accessibilityIdentifier("video.frames.export")
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canExport)
-                    .accessibilityIdentifier("video.frames.export")
                 }
             }
-        }
-        .padding(14)
-        .frame(width: 440)
+        )
         .accessibilityIdentifier("video.frames.sheet")
     }
 

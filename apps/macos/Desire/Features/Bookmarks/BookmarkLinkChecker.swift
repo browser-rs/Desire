@@ -20,6 +20,7 @@ final class BookmarkLinkChecker: ObservableObject {
         let title: String
         let url: String
         let destination: String
+        var bookmarkID: UUID? = nil
     }
 
     @Published private(set) var isRunning = false
@@ -60,7 +61,8 @@ final class BookmarkLinkChecker: ObservableObject {
                 case .ok:
                     break
                 case .redirected(let destination):
-                    redirectList.append(RedirectNote(title: bookmark.title, url: url, destination: destination))
+                    redirectList.append(RedirectNote(title: bookmark.title, url: url,
+                                                     destination: destination, bookmarkID: bookmark.id))
                 case .dead(let reason):
                     deadList.append(DeadLink(title: bookmark.title, url: url, reason: reason))
                 }

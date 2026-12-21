@@ -14,9 +14,25 @@ struct BookmarkHealthSheet: View {
     @State private var removedURLs: Set<String> = []
     @State private var limit = 100
     @State private var didSeedSelection = false
+    @State private var selectedRedirectIDs: Set<UUID> = []
+    @State private var showRedirectConfirm = false
+    @State private var redirectNotice: String?
+    @State private var redirectError: String?
 
     private var deadRows: [BookmarkLinkChecker.DeadLink] {
         checker.dead.filter { !removedURLs.contains($0.url) }
+    }
+
+    private var redirectPlan: BookmarkRedirectPlanCore.Plan? {
+        let entries: [BookmarkRedirectPlanCore.Entry] = checker.redirected.compactMap { row in
+            let id = row.bookmarkID ?? store.find(url: row.url)?.id
+            guard let id else { return nil }
+            return BookmarkRedirectPlanCore.Entry(id: id, title: row.title,
+                                                  oldURL: row.url, destination: row.destination)
+        }
+        guard !entries.isEmpty else { return nil }
+        if case .success(let plan) = store.makeRedirectPlan(entries: entries) { return plan }
+        return nil
     }
 
     var body: some View {
@@ -101,10 +117,24 @@ struct BookmarkHealthSheet: View {
                     HStack { Spacer() }
                 }
             })
-        .onAppear { seedSelectionIfNeeded() }
         .onChange(of: checker.lastReportAt) { _, _ in
             didSeedSelection = false
             seedSelectionIfNeeded()
+            if let plan = redirectPlan {
+                selectedRedirectIDs = plan.defaultSelectedIDs
+            }
+            redirectNotice = nil
+            redirectError = nil
+        }
+        .onAppear {
+            seedSelectionIfNeeded()
+            if let plan = redirectPlan { selectedRedirectIDs = plan.defaultSelectedIDs }
+        }
+        .alert(String(localized: "Update bookmark URLs?"), isPresented: $showRedirectConfirm) {
+            Button(String(localized: "Cancel"), role: .cancel) {}
+            Button(String(localized: "Update Bookmarks")) { applyRedirects() }
+        } message: {
+            Text(String(format: String(localized: "Update %lld bookmark URL(s)? Only the URL changes; sync will push the edit."), selectedRedirectIDs.count))
         }
     }
 
@@ -175,30 +205,135 @@ struct BookmarkHealthSheet: View {
     private var redirectedSection: some View {
         DesireSectionCard {
             VStack(alignment: .leading, spacing: 8) {
-                Text(String(localized: "Redirected (update manually — nothing is changed here)"))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(checker.redirected, id: \.url) { row in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.title)
-                                .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1)
-                            Text(row.url + "  →  " + row.destination)
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .truncationMode(.middle)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.primary.opacity(0.035))
-                        )
+                HStack(spacing: 8) {
+                    Text(String(localized: "Redirected — review before updating"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if store.canUndoRedirectUpdate {
+                        Button(String(localized: "Undo Update")) { undoRedirects() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("bookmark.health.redirect.undo")
                     }
                 }
+                if let plan = redirectPlan {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(plan.items) { item in
+                            HStack(alignment: .top, spacing: 8) {
+                                if item.selectable {
+                                    Toggle("", isOn: Binding(
+                                        get: { selectedRedirectIDs.contains(item.id) },
+                                        set: { on in
+                                            if on { selectedRedirectIDs.insert(item.id) }
+                                            else { selectedRedirectIDs.remove(item.id) }
+                                        }))
+                                    .labelsHidden()
+                                    .toggleStyle(.checkbox)
+                                    .accessibilityIdentifier("bookmark.health.redirect.select.\(item.id.uuidString)")
+                                } else {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.orange)
+                                        .frame(width: 14)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .lineLimit(1)
+                                    Text(item.oldURL + "  →  " + item.destination)
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .truncationMode(.middle)
+                                    if !item.selectable {
+                                        Text(redirectReason(item))
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.primary.opacity(0.035)))
+                            .accessibilityIdentifier("bookmark.health.redirect.row.\(item.id.uuidString)")
+                        }
+                    }
+                    HStack {
+                        Spacer()
+                        Button(String(format: String(localized: "Update Selected (%lld)"), selectedRedirectIDs.count)) {
+                            showRedirectConfirm = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(selectedRedirectIDs.isEmpty)
+                        .accessibilityIdentifier("bookmark.health.redirect.update")
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(checker.redirected, id: \.url) { row in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                                Text(row.url + "  →  " + row.destination)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2).truncationMode(.middle)
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.primary.opacity(0.035)))
+                        }
+                    }
+                }
+                if let redirectNotice {
+                    DesireSheetNotice(kind: .success, message: redirectNotice)
+                }
+                if let redirectError {
+                    DesireSheetNotice(kind: .error, message: redirectError)
+                }
+            }
+        }
+    }
+
+    private func redirectReason(_ item: BookmarkRedirectPlanCore.PlanItem) -> String {
+        switch item.classification {
+        case .alreadyUpdated: return String(localized: "Already points to the new URL")
+        case .stale: return String(localized: "This bookmark changed since the check")
+        case .invalidDestination: return String(localized: "Invalid destination URL")
+        case .loop: return String(localized: "Redirect loop")
+        case .duplicateDestination: return String(localized: "Conflict: destination already bookmarked")
+        case .updatable: return ""
+        }
+    }
+
+    private func applyRedirects() {
+        guard let plan = redirectPlan else { return }
+        switch store.applyRedirectPlan(plan, planID: plan.planID,
+                                       selected: selectedRedirectIDs,
+                                       confirm: true) {
+        case .success(let count):
+            redirectError = nil
+            redirectNotice = String(format: String(localized: "Updated %lld bookmark URL(s)."), count)
+            selectedRedirectIDs = []
+        case .failure(let error):
+            redirectError = error.code
+        }
+    }
+
+    private func undoRedirects() {
+        switch store.undoLastRedirectUpdate() {
+        case .success(let count):
+            redirectError = nil
+            redirectNotice = String(format: String(localized: "Restored %lld bookmark URL(s)."), count)
+        case .failure(let error):
+            if case .conflict(let ids) = error {
+                redirectError = String(format: String(localized: "%lld bookmark(s) changed since the update; nothing was undone."), ids.count)
+            } else {
+                redirectError = String(localized: "Nothing to undo.")
             }
         }
     }

@@ -1640,6 +1640,10 @@ final class AutomationServer {
         }
 
         do {
+            if let handled = await Self.v0948Endpoint(method: method, path: path,
+                                                     query: query, body: body) {
+                return try Self.json(handled)
+            }
             switch (method, path) {
             case ("GET", "/"):
                 return try Self.json(Self.index())

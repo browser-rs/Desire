@@ -68,17 +68,36 @@ nonisolated enum SpreadsheetReader {
     /// 工作表清单（v0.8.13 基础件 1）：sheetIndex → 显示名（workbook.xml 顺序）。
     /// 表格查看器底部标签栏的数据源；非 xlsx 返回空。
     static func sheetList(of url: URL) -> [(index: Int, name: String)] {
-        guard let xml = unzipEntry(url, "xl/workbook.xml") else { return [] }
+        guard let xml = unzipEntry(url, "xl/workbook.xml"),
+              let rels = unzipEntry(url, "xl/_rels/workbook.xml.rels") else { return [] }
+        if case .success(let info) = XLSXSheetStructureCore.parseWorkbook(
+            workbookXML: String(decoding: xml, as: UTF8.self),
+            relsXML: String(decoding: rels, as: UTF8.self)) {
+            return info.sheets.enumerated().map { (index: $0.offset + 1, name: $0.element.name) }
+        }
         return parseSheetNames(xml: xml).enumerated()
             .map { (index: $0.offset + 1, name: $0.element) }
+    }
+
+    /// 返回带稳定 partPath 的工作表引用（v0.9.48 O-19）。
+    static func sheetRefs(of url: URL) -> [XLSXSheetStructureCore.SheetRef] {
+        guard let xml = unzipEntry(url, "xl/workbook.xml"),
+              let rels = unzipEntry(url, "xl/_rels/workbook.xml.rels") else { return [] }
+        guard case .success(let info) = XLSXSheetStructureCore.parseWorkbook(
+            workbookXML: String(decoding: xml, as: UTF8.self),
+            relsXML: String(decoding: rels, as: UTF8.self)) else { return [] }
+        return info.sheets
     }
 
     nonisolated static func readXLSX(from url: URL, sheetIndex: Int = 1, maxRows: Int = 200, maxCols: Int = 40) -> Sheet? {
         let index = max(1, sheetIndex)
         let shared = unzipEntry(url, "xl/sharedStrings.xml").map(parseSharedStrings) ?? []
-        guard let sheetXML = unzipEntry(url, "xl/worksheets/sheet\(index).xml") else { return nil }
         let workbookXML = unzipEntry(url, "xl/workbook.xml")
         let workbookText = workbookXML.map { String(decoding: $0, as: UTF8.self) }
+        let relsText = unzipEntry(url, "xl/_rels/workbook.xml.rels").map { String(decoding: $0, as: UTF8.self) }
+        let partPath = XLSXSheetStructureCore.partPath(
+            workbookXML: workbookText, relsXML: relsText, ordinal: index)
+        guard let sheetXML = unzipEntry(url, partPath) else { return nil }
         let calcSettings = SpreadsheetFormulaCore.parseCalcSettings(workbookText)
         // 上限随调用方的 maxRows 走（v0.9.19 F9）：此前 parseSheet 默认 5,000
         // 静默封顶，20,000/100,000 的请求被挡在半路，xlsx→csv 丢行且无提示。

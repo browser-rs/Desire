@@ -186,6 +186,80 @@ class BookmarkStore: ObservableObject {
         save()
     }
 
+    // MARK: - 重定向批量更新与一步撤销（v0.9.48 B-18）
+
+    private struct RedirectUndoUpdate {
+        var id: UUID
+        var oldURL: String
+        var newURL: String
+    }
+
+    private var redirectUndoUpdates: [RedirectUndoUpdate]?
+    @Published private(set) var canUndoRedirectUpdate = false
+
+    private var redirectLeaves: [BookmarkRedirectPlanCore.Leaf] {
+        allBookmarks.compactMap { b in
+            guard let url = b.url else { return nil }
+            return BookmarkRedirectPlanCore.Leaf(id: b.id, title: b.title, url: url)
+        }
+    }
+
+    func makeRedirectPlan(entries: [BookmarkRedirectPlanCore.Entry]) -> Result<BookmarkRedirectPlanCore.Plan, BookmarkRedirectPlanCore.ApplyError> {
+        BookmarkRedirectPlanCore.makePlan(bookmarks: redirectLeaves, entries: entries)
+    }
+
+    /// 应用已确认的重定向计划：整批校验通过后一次重建索引/保存；不改标题/文件夹/标签。
+    func applyRedirectPlan(_ plan: BookmarkRedirectPlanCore.Plan,
+                           planID: String, selected: Set<UUID>,
+                           confirm: Bool) -> Result<Int, BookmarkRedirectPlanCore.ApplyError> {
+        let updates: [(id: UUID, oldURL: String, newURL: String)]
+        switch BookmarkRedirectPlanCore.validatedUpdates(
+            plan: plan, planID: planID, selected: selected, confirm: confirm,
+            current: redirectLeaves) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): updates = value
+        }
+        let now = Date()
+        for update in updates {
+            _ = bookmarks.update(id: update.id) { node in
+                node.url = update.newURL
+                node.updatedAt = now
+            }
+        }
+        rebuildURLIndex()
+        save()
+        redirectUndoUpdates = updates.map { RedirectUndoUpdate(id: $0.id, oldURL: $0.oldURL, newURL: $0.newURL) }
+        canUndoRedirectUpdate = true
+        return .success(updates.count)
+    }
+
+    func undoLastRedirectUpdate() -> Result<Int, BookmarkRedirectPlanCore.UndoError> {
+        guard let undo = redirectUndoUpdates else { return .failure(.noUndo) }
+        let tuple = undo.map { (id: $0.id, oldURL: $0.oldURL, newURL: $0.newURL) }
+        let validated: [(id: UUID, oldURL: String, newURL: String)]
+        switch BookmarkRedirectPlanCore.validatedUndo(updates: tuple, current: redirectLeaves) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): validated = value
+        }
+        let now = Date()
+        for update in validated {
+            _ = bookmarks.update(id: update.id) { node in
+                node.url = update.oldURL
+                node.updatedAt = now
+            }
+        }
+        rebuildURLIndex()
+        save()
+        redirectUndoUpdates = nil
+        canUndoRedirectUpdate = false
+        return .success(validated.count)
+    }
+
+    func clearRedirectUndo() {
+        redirectUndoUpdates = nil
+        canUndoRedirectUpdate = false
+    }
+
     // MARK: - 批量编辑（v0.8.25）
 
     /// 把选中节点移到目标文件夹（nil = 根）。移进自己/子孙、目标不是文件夹、

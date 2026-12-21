@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// 工程内自定义调色 Look 管理 Sheet（v0.9.47 V-19）。
@@ -8,6 +9,8 @@ struct ColorLookSheet: View {
     @State private var name = ""
     @State private var renamingID: UUID?
     @State private var errorText: String?
+    @State private var packRequest: ColorLookPackRequest?
+    @State private var packMessage: String?
 
     private var looks: [TimelineCore.ColorLook] { store.project.colorLooks ?? [] }
 
@@ -18,7 +21,17 @@ struct ColorLookSheet: View {
             subtitle: String(localized: "Saved in this project and carried with the .dtl project."),
             width: 480,
             height: 500,
-            actions: {},
+            actions: {
+                Button(String(localized: "Export Pack…")) { exportPack() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(looks.isEmpty)
+                    .accessibilityIdentifier("video.colorlook.pack.export")
+                Button(String(localized: "Import Pack…")) { choosePack() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("video.colorlook.pack.import")
+            },
             content: {
                 VStack(alignment: .leading, spacing: 10) {
                     if looks.isEmpty {
@@ -75,6 +88,9 @@ struct ColorLookSheet: View {
                                 }
                             }
                         }
+                    }
+                    if let packMessage {
+                        DesireSheetNotice(kind: .success, message: packMessage)
                     }
                     if let errorText {
                         DesireSheetNotice(kind: .error, message: errorText)
@@ -135,5 +151,46 @@ struct ColorLookSheet: View {
                 }
             })
         .accessibilityIdentifier("video.colorlook.sheet")
+        .sheet(item: $packRequest) { request in
+            ColorLookPackSheet(store: store, preview: request.preview) { count in
+                packMessage = String(format: String(localized: "Imported %lld Look(s)."), count)
+                errorText = nil
+            }
+        }
+    }
+
+    private func exportPack() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Export Here")
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        do {
+            let url = try VideoColorLookPackService.export(store: store, toParent: parent)
+            packMessage = String(format: String(localized: "Exported Look pack to %@"), url.path)
+            errorText = nil
+        } catch let error as VideoColorLookPackService.Failure {
+            errorText = error.message
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func choosePack() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let preview = try VideoColorLookPackService.preview(packURL: url)
+            packRequest = ColorLookPackRequest(preview: preview)
+            errorText = nil
+        } catch let error as VideoColorLookPackService.Failure {
+            errorText = error.message
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 }

@@ -4611,8 +4611,7 @@
           "timeout": 240
         }
       ]
-    }
-,
+    },
     "desire-cli": {
       "what": "desire CLI（v0.9.47 B-21）：离线 open/search/internal 与自属 app 投递、version/status、tabs/navigate 经 opt-in Unix socket、0700/0600 权限与 token rotate/disable 清理、install-cli 软链接幂等/冲突/force、不触碰安装版",
       "checks": [
@@ -4624,8 +4623,7 @@
           "timeout": 300
         }
       ]
-    }
-,
+    },
     "monthly-usage-report": {
       "what": "月度用量/成本报告（v0.9.47 A-17）：自然月报告/三成本态/预算、导出 pack 0600 不覆盖、verify 通过/篡改/额外文件/缺失、快照 agentmonthlyreport",
       "checks": [
@@ -4637,8 +4635,7 @@
           "timeout": 240
         }
       ]
-    }
-,
+    },
     "dpp-provenance": {
       "what": "DPP 生效声明来源/优先级检查器（v0.9.47 F-17）：inspect provenance verified/pageLayer/adapter candidates/collections/shadowed、协议输出无内部键、既有字段不变、DevTools DPP 快照、适配器切换不改已解析协议",
       "checks": [
@@ -4744,6 +4741,18 @@
             "tests/console-trap-safety-e2e.py"
           ],
           "timeout": 120
+        }
+      ]
+    },
+    "v0948-features": {
+      "what": "v0.9.48 新功能桥验收：B-18 书签重定向 plan/apply/undo；A-19 草稿 set/state/clear；F-19 DPP 更新预览拒绝；O-19 XLSX 工作表 rename/add/duplicate/move/delete 与重读；I-19 批量水印 start/manifest/retry；P-20 日历 ICS preview/export；W-20 schedules 可读",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0948-features-e2e.py"
+          ],
+          "timeout": 180
         }
       ]
     }

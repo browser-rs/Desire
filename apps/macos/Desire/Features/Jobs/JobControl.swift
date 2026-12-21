@@ -24,6 +24,14 @@ enum JobControl {
             }
             return .success(String(localized: "Cancellation requested for the batch edit."))
         }
+        if job.source == "image-batch-watermark" {
+            guard job.state == .running,
+                  ImageBatchWatermarkStore.shared.cancel(jobID: id) else {
+                return .failure(CommandLaunchError(
+                    String(localized: "That batch is not running (state: \(job.state.label))")))
+            }
+            return .success(String(localized: "Cancellation requested for the batch watermark."))
+        }
         if job.source == "office-batch" {
             guard job.state == .running,
                   OfficeBatchStore.shared.cancel(jobID: id) else {

@@ -79,6 +79,10 @@ final class AgentScheduler: ObservableObject {
         var dependsOn: [String]? = nil
         /// 等待依赖的起始时刻（非 nil = 等待中；随任务落盘，重启后仍等待）。
         var pendingSince: Date? = nil
+        /// 定时工作流非敏感输入覆盖（v0.9.48 W-20；Optional，旧文件缺键 = 使用默认值）。
+        var workflowInputs: [String: String]? = nil
+        /// 保存调度时的 workflow 输入声明签名（变化 → needs-review 阻断）。
+        var workflowInputSignature: String? = nil
 
         /// 事件触发配置：文件夹监控或 `desire://task/<name>` 深链。
         struct TaskTrigger: Codable, Equatable {
@@ -572,11 +576,26 @@ final class AgentScheduler: ObservableObject {
     @discardableResult
     func scheduleWorkflow(_ workflow: Workflow,
                           recurrence: ScheduledTask.Recurrence,
-                          trigger: ScheduledTask.TaskTrigger? = nil) -> ScheduledTask? {
+                          trigger: ScheduledTask.TaskTrigger? = nil,
+                          inputs: [String: String]? = nil) -> ScheduledTask? {
+        let normalized: [String: String]
+        switch WorkflowScheduleInputCore.normalizedOverrides(workflow, overrides: inputs) {
+        case .failure: return nil
+        case .success(let values):
+            // 仅持久化显式传入的非敏感覆盖；默认值不复制进任务文件。
+            normalized = values.filter { key, _ in (inputs?[key] ?? "").isEmpty == false }
+        }
         removeWorkflowSchedule(workflow.id)
-        return addBuiltin(name: workflow.name, recurrence: recurrence,
-                          kind: "workflow:\(workflow.id.uuidString)",
-                          trigger: trigger)
+        guard let task = addBuiltin(name: workflow.name, recurrence: recurrence,
+                                    kind: "workflow:\(workflow.id.uuidString)",
+                                    trigger: trigger) else { return nil }
+        if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
+            tasks[idx].workflowInputs = normalized.isEmpty ? nil : normalized
+            tasks[idx].workflowInputSignature = WorkflowScheduleInputCore.signature(for: workflow)
+            save()
+            return tasks[idx]
+        }
+        return task
     }
 
     func workflowSchedule(for workflowID: UUID) -> ScheduledTask? {
@@ -1640,7 +1659,27 @@ final class AgentScheduler: ObservableObject {
                         }
                         return
                     }
-                    let result = await WorkflowScheduledRunner.run(workflow, traceID: runID)
+                    let scheduleTask = self?.tasks.first(where: { $0.id == task.id })
+                    let preflight = WorkflowScheduleInputCore.preflight(
+                        workflow: workflow,
+                        savedSignature: scheduleTask?.workflowInputSignature,
+                        savedInputs: scheduleTask?.workflowInputs)
+                    guard preflight.ready else {
+                        let code = preflight.failure?.code ?? "needs-review"
+                        let message = preflight.failure?.message ?? "workflow preflight failed"
+                        self?.updateRun(id: runID) {
+                            $0.status = "failed"
+                            $0.finishedAt = Date()
+                            $0.error = "\(code): \(message)"
+                        }
+                        if let i = self?.tasks.firstIndex(where: { $0.id == task.id }) {
+                            self?.tasks[i].lastResult = "failed — \(code): \(message)"
+                        }
+                        Self.log.info("Scheduled workflow '\(workflow.name, privacy: .public)' blocked: \(code, privacy: .public)")
+                        return
+                    }
+                    let result = await WorkflowScheduledRunner.run(workflow, inputs: preflight.inputs,
+                                                                   traceID: runID)
                     let failed = result.results.first(where: { !$0.ok })
                     self?.updateRun(id: runID) {
                         $0.status = result.ok ? "success" : "failed"

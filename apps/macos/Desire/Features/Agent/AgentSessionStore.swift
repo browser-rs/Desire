@@ -394,7 +394,7 @@ class AgentSessionStore: ObservableObject {
     /// has its completion handler bound to ITS turn, not to whichever turn
     /// happens to end first.
     struct QueuedMessage: Identifiable {
-        let id = UUID()
+        let id: UUID
         var text: String
         let images: [String]?
         var onTurnFinish: ((TurnOutcome) -> Void)? = nil
@@ -402,7 +402,24 @@ class AgentSessionStore: ObservableObject {
         var origin: TurnOrigin = .user
         var attachments: [AttachmentCore.Attachment] = []
         var quote: QuotedMessage? = nil
+
+        init(id: UUID = UUID(), text: String, images: [String]?,
+             onTurnFinish: ((TurnOutcome) -> Void)? = nil,
+             origin: TurnOrigin = .user,
+             attachments: [AttachmentCore.Attachment] = [],
+             quote: QuotedMessage? = nil) {
+            self.id = id
+            self.text = text
+            self.images = images
+            self.onTurnFinish = onTurnFinish
+            self.origin = origin
+            self.attachments = attachments
+            self.quote = quote
+        }
     }
+
+    /// 当前会话输入草稿内存态（v0.9.48 A-19）；loadConversation 恢复 / update 写回。
+    private(set) var currentInputDraft: AgentInputDraft?
 
     /// Input typed mid-turn, flushed by `processLoop` when the turn ends
     /// cleanly. The panel renders a queue strip from this.
@@ -2043,6 +2060,55 @@ class AgentSessionStore: ObservableObject {
         saveCurrentConversation()
     }
 
+    /// 更新当前会话输入草稿并落盘（面板 debounce 后调用；v0.9.48 A-19）。
+    func updateCurrentInputDraft(text: String, quoted: QuotedMessage?,
+                                images: [String], attachments: [AttachmentCore.Attachment]) {
+        let trimmedImages = images.isEmpty ? nil : images
+        let trimmedFiles = attachments.isEmpty ? nil : attachments
+        if text.isEmpty && quoted == nil && trimmedImages == nil && trimmedFiles == nil {
+            guard currentInputDraft != nil else { return }
+            currentInputDraft = nil
+            if conversationId != nil { saveCurrentConversation() }
+            return
+        }
+        let draft = AgentInputDraft(text: text, quoted: quoted,
+                                    images: trimmedImages, attachments: trimmedFiles,
+                                    updatedAt: Date())
+        guard currentInputDraft != draft else { return }
+        currentInputDraft = draft
+        if conversationId != nil { saveCurrentConversation() }
+    }
+
+    /// 切走时把旧会话草稿直接写回旧会话文件（conversationId 已切到新会话后调用）。
+    func persistInputDraft(for id: UUID?, text: String, quoted: QuotedMessage?,
+                           images: [String], attachments: [AttachmentCore.Attachment]) {
+        guard let id else { return }
+        let draft: AgentInputDraft? = (text.isEmpty && quoted == nil && images.isEmpty && attachments.isEmpty)
+            ? nil
+            : AgentInputDraft(text: text, quoted: quoted,
+                              images: images.isEmpty ? nil : images,
+                              attachments: attachments.isEmpty ? nil : attachments,
+                              updatedAt: Date())
+        if id == conversationId {
+            currentInputDraft = draft
+            saveCurrentConversation()
+            return
+        }
+        guard var conv = conversationStore.conversations.first(where: { $0.id == id }) else { return }
+        conv.inputDraft = draft
+        conversationStore.save(conv)
+    }
+
+    /// 当前会话恢复出来的草稿（面板切换后读取）。
+    func restoredInputDraft() -> AgentInputDraft? { currentInputDraft }
+
+    /// 发送/排队/清空后清理草稿内存态（若需要落盘由调用方 save）。
+    func clearCurrentInputDraft() {
+        guard currentInputDraft != nil else { return }
+        currentInputDraft = nil
+        if conversationId != nil { saveCurrentConversation() }
+    }
+
     /// 移除队列里的某一条（队列条每行右侧的 ✕）。此前只能整条清空。
     /// 排队条"立即执行"：把该条提到队首；若正有回合在跑则取消之，
     /// 等循环退出后立即以这条消息开新回合（插队语义，非顺序等待）。
@@ -2512,6 +2578,7 @@ class AgentSessionStore: ObservableObject {
         // The next conversation must be able to earn its own generated title.
         titleGenerated = false
         queuedMessages.removeAll()
+        currentInputDraft = nil
         isPaused = false
         usagePromptTokens = 0
         usageCompletionTokens = 0
@@ -2653,9 +2720,20 @@ class AgentSessionStore: ObservableObject {
         awaitingQuestion = false
         currentAction = nil
         isNewChatIntentional = false
-        // 排队消息随会话恢复（v0.8.80 批 6）：锁屏/重启后仍在；旧会话无此字段。
-        queuedMessages = (conv.queuedMessages ?? []).map {
-            QueuedMessage(text: $0, images: nil, origin: .system)
+        // 输入草稿随会话恢复（v0.9.48 A-19）。
+        currentInputDraft = conv.inputDraft
+        // 排队消息完整恢复（v0.9.48 A-19）：新记录全字段；旧字符串回退保持旧行为。
+        if let records = conv.queuedDraftRecords, !records.isEmpty {
+            queuedMessages = records.map { rec in
+                let origin: TurnOrigin = rec.origin == "system" ? .system : .user
+                return QueuedMessage(id: rec.id, text: rec.text, images: rec.images,
+                                     origin: origin, attachments: rec.attachments ?? [],
+                                     quote: rec.quote)
+            }
+        } else {
+            queuedMessages = (conv.queuedMessages ?? []).map {
+                QueuedMessage(text: $0, images: nil, origin: .system)
+            }
         }
         isPaused = false
         usagePromptTokens = 0
@@ -2811,7 +2889,15 @@ class AgentSessionStore: ObservableObject {
                 return copy
             }
         }
+        let draftRecords: [AgentQueuedDraft]? = queuedMessages.isEmpty ? nil : queuedMessages.map { q in
+            AgentQueuedDraft(id: q.id, text: q.text, images: q.images,
+                             attachments: q.attachments.isEmpty ? nil : q.attachments,
+                             quote: q.quote,
+                             origin: q.origin == .system ? "system" : "user")
+        }
         var conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory, answerVariants: persistedVariants.isEmpty ? nil : persistedVariants)
+        conv.inputDraft = currentInputDraft
+        conv.queuedDraftRecords = draftRecords
         conv.lastCompaction = lastCompaction
         conv.compactedUsage = compactedUsage
         conversationStore.save(conv)

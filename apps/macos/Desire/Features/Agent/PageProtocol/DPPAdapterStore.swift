@@ -454,6 +454,76 @@ final class DPPAdapterStore: ObservableObject {
     /// 任何静态托管都能当包源。http 不落地（协议降级拒收）。
     /// 校验和（v0.9.7 ⑩）：URL 可带 `?sha256=` / `#sha256=`，或显式传
     /// `expectedSHA256`；给了就必须与原始字节一致。新包默认禁用。
+    /// 更新预检（v0.9.48 F-19）：只下载/校验/解析，不写盘；与安装共享同一份 payload。
+    struct PreparedRemoteUpdate {
+        var preview: ImportPreview
+        var rawSHA256: String
+        var signatureState: String
+        var signerFingerprint: String?
+        var pinState: String
+        var sourceURL: String
+    }
+
+    func prepareRemoteUpdate(_ urlString: String) async throws -> PreparedRemoteUpdate {
+        guard let url = URL(string: urlString), url.scheme == "https" else {
+            throw ImportError.invalid("URL must be https (http is rejected — adapter packages control selectors and actions for a host)")
+        }
+        let (data, response) = try await ProxyEnvironment.session.data(from: url)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw ImportError.invalid("server returned \((response as? HTTPURLResponse)?.statusCode ?? -1)")
+        }
+        guard data.count < 2_000_000 else {
+            throw ImportError.invalid("package over 2MB — not a declaration")
+        }
+        let actualHash = DPPAdapterSupplyCore.rawDigest(data)
+        if let expected = DPPAdapterSupplyCore.expectedChecksum(in: urlString)?
+            .trimmingCharacters(in: .whitespaces).lowercased(),
+           expected != actualHash {
+            throw ImportError.checksumMismatch(expected: expected, actual: actualHash)
+        }
+        let payload = try Self.verifiedPayload(data, remote: true)
+        let preview = try inspect(payload)
+        try Self.enforcePin(preview)
+        var signatureState = "unsigned-local-only"
+        var fingerprint: String? = nil
+        if let envelope = DPPAdapterSigningCore.parseEnvelope(data) {
+            let trusted = Set(DPPAdapterTrustStore.shared.keys.keys)
+            switch DPPAdapterSigningCore.verify(envelope, trustedFingerprints: trusted) {
+            case .signed(let fp):
+                signatureState = "signed-trusted"
+                fingerprint = fp
+            case .unknownKey(let fp):
+                signatureState = "signed-untrusted"
+                fingerprint = fp
+            case .invalidSignature:
+                signatureState = "invalid-signature"
+            case .malformed:
+                signatureState = "malformed"
+            }
+        }
+        var pinState = "none"
+        if let pinned = DPPAdapterTrustStore.shared.pinnedVersion(adapter: preview.adapter.name) {
+            if let version = preview.adapter.version {
+                pinState = version > pinned ? "upgrade" : (version == pinned ? "same" : "downgrade")
+            } else {
+                pinState = "same"
+            }
+        }
+        return PreparedRemoteUpdate(preview: preview, rawSHA256: actualHash,
+                                    signatureState: signatureState,
+                                    signerFingerprint: fingerprint,
+                                    pinState: pinState, sourceURL: urlString)
+    }
+
+    /// 使用预检时校验过的同一份 payload 安装（不二次下载；仍需用户 confirm）。
+    func installPreparedRemoteUpdate(_ prepared: PreparedRemoteUpdate,
+                                     confirmUpdate: Bool) throws -> DPPAdapter {
+        if prepared.preview.needsConfirmation && !confirmUpdate {
+            throw ImportError.needsConfirmation(prepared.preview)
+        }
+        return try persist(prepared.preview, source: prepared.sourceURL, disableIfNew: true)
+    }
+
     @discardableResult
     func installFromURL(_ urlString: String, confirmUpdate: Bool = false,
                         expectedSHA256: String? = nil) async throws -> DPPAdapter {

@@ -45935,6 +45935,155 @@ func testAgentConversationOutlineCore() {
 }
 testAgentConversationOutlineCore()
 
+func testV0948Core() {
+    // B-18 bookmark redirect plan
+    let b1 = UUID(), b2 = UUID(), b3 = UUID()
+    let leaves = [
+        BookmarkRedirectPlanCore.Leaf(id: b1, title: "Old", url: "https://old.example/a"),
+        BookmarkRedirectPlanCore.Leaf(id: b2, title: "Bad", url: "https://old.example/b"),
+        BookmarkRedirectPlanCore.Leaf(id: b3, title: "Same", url: "https://old.example/c"),
+    ]
+    let entries = [
+        BookmarkRedirectPlanCore.Entry(id: b1, title: "Old", oldURL: "https://old.example/a", destination: "https://new.example/a"),
+        BookmarkRedirectPlanCore.Entry(id: b2, title: "Bad", oldURL: "https://old.example/b", destination: "ftp://bad.example/b"),
+        BookmarkRedirectPlanCore.Entry(id: b3, title: "Same", oldURL: "https://old.example/c", destination: "https://old.example/c"),
+    ]
+    if case .success(let plan) = BookmarkRedirectPlanCore.makePlan(bookmarks: leaves, entries: entries) {
+        check("B-18 plan classification", plan.items[0].classification == .updatable
+              && plan.items[1].classification == .invalidDestination
+              && plan.items[2].classification == .loop)
+        check("B-18 plan hash stable", plan.planID == BookmarkRedirectPlanCore.makePlan(bookmarks: leaves, entries: entries).value?.planID)
+        if case .success(let updates) = BookmarkRedirectPlanCore.validatedUpdates(
+            plan: plan, planID: plan.planID,
+            selected: [b1], confirm: true, current: leaves) {
+            check("B-18 apply validate", updates.count == 1 && updates[0].newURL == "https://new.example/a")
+        } else { check("B-18 apply validate", false) }
+        check("B-18 stale/confirm reject",
+              { if case .failure(.stalePlan) = BookmarkRedirectPlanCore.validatedUpdates(
+                    plan: plan, planID: plan.planID, selected: [b1], confirm: true,
+                    current: [.init(id: b1, title: "Old", url: "https://changed.example")]) { return true }
+                return false }())
+    } else { check("B-18 plan", false) }
+
+    // A-19 draft codec
+    let draft = AgentInputDraft(text: String(repeating: "a", count: 250_000), quoted: nil, images: ["data:image/png;base64,AA=="], attachments: nil)
+    let encoded = try? JSONEncoder().encode(draft)
+    let decoded = encoded.flatMap { try? JSONDecoder().decode(AgentInputDraft.self, from: $0) }
+    check("A-19 draft clamp/roundtrip", (decoded?.text.count ?? 0) == AgentInputDraft.maxTextChars && decoded?.images?.count == 1)
+
+    // O-19 workbook parse/rename/delete core
+    let wb = "<?xml version=\"1.0\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Alpha\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Beta\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>"
+    let rels = "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>"
+    if case .success(let renamed) = XLSXSheetStructureCore.rename(workbookXML: wb, relsXML: rels, ordinal: 2, newName: "Report", allSheetXMLs: ["", ""]) {
+        let info = XLSXSheetStructureCore.parseWorkbook(workbookXML: renamed, relsXML: rels).value
+        check("O-19 rename", info?.sheets[1].name == "Report" && info?.sheets[1].partPath == "xl/worksheets/sheet2.xml")
+        let reordered = XLSXSheetStructureCore.reorder(workbookXML: renamed, relsXML: rels, from: 1, to: 2).value
+        let info2 = XLSXSheetStructureCore.parseWorkbook(workbookXML: reordered ?? "", relsXML: rels).value
+        check("O-19 reorder stable paths", info2?.sheets[0].name == "Report" && info2?.sheets[0].partPath == "xl/worksheets/sheet2.xml")
+    } else { check("O-19 rename", false) }
+    if case .success(let add) = XLSXSheetStructureCore.add(
+        workbookXML: wb, relsXML: rels,
+        contentTypesXML: "<Types></Types>", name: "Data 2026", afterOrdinal: 1,
+        usedPartPaths: ["xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"]) {
+        check("O-19 add", add.newSheet.partPath == "xl/worksheets/sheet3.xml" && add.newSheet.sheetID == 3)
+    } else { check("O-19 add", false) }
+    if case .failure(.lastSheet) = XLSXSheetStructureCore.delete(
+        workbookXML: wb, relsXML: rels, contentTypesXML: "<Types></Types>",
+        ordinal: 1, sheetXMLs: []), false { check("O-19 delete guard", false) }
+    let singleWB = "<workbook><sheets><sheet name=\"Only\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+    check("O-19 last sheet guard", {
+        if case .failure(.lastSheet) = XLSXSheetStructureCore.delete(
+            workbookXML: singleWB, relsXML: rels, contentTypesXML: "<Types></Types>",
+            ordinal: 1, sheetXMLs: []) { return true }
+        return false
+    }())
+    check("O-19 formula ref guard", {
+        if case .failure(.formulaReference) = XLSXSheetStructureCore.rename(
+            workbookXML: wb, relsXML: rels, ordinal: 1, newName: "X",
+            allSheetXMLs: ["", "<f>Alpha!A1</f>"]) { return true }
+        return false
+    }())
+    check("O-19 invalid name", XLSXSheetStructureCore.validName("a/b") == nil
+          && XLSXSheetStructureCore.validName("Valid") == "Valid")
+
+    // P-20 ICS
+    let entries20 = [
+        PromotionCalendar.Entry(id: "post-1", date: Date(timeIntervalSince1970: 1_800_000_000),
+                                kind: .draft, title: "Hello, world; test\nline", platform: "X"),
+        PromotionCalendar.Entry(id: "step-1", date: Date(timeIntervalSince1970: 1_800_086_400),
+                                kind: .runbook, title: "Follow up", done: true),
+    ]
+    var opts = PromotionCalendarICSCore.Options()
+    opts.runbookDone = true
+    let preview = PromotionCalendarICSCore.preview(entries20, options: opts)
+    check("P-20 counts", preview.counts.total == 2 && preview.counts.drafts == 1 && preview.counts.runbook == 1)
+    if case .success(let ics) = PromotionCalendarICSCore.build(entries20, options: opts,
+                                                               now: Date(timeIntervalSince1970: 1_800_000_000)) {
+        check("P-20 ICS structure", ics.contains("BEGIN:VCALENDAR") && ics.contains("BEGIN:VEVENT")
+              && ics.contains("END:VCALENDAR") && ics.contains("DTSTART;VALUE=DATE:")
+              && ics.contains("Hello\\, world\\; test\\nline") && ics.hasSuffix("END:VCALENDAR\r\n"))
+        check("P-20 deterministic UID", ics.contains("UID:post-") || ics.contains("UID:step-"))
+    } else { check("P-20 ICS build", false) }
+    var optsEmpty = PromotionCalendarICSCore.Options(); optsEmpty.drafts = false; optsEmpty.published = false; optsEmpty.campaigns = false; optsEmpty.runbook = false
+    check("P-20 empty selection", {
+        if case .failure(.emptySelection) = PromotionCalendarICSCore.build(entries20, options: optsEmpty) { return true }
+        return false
+    }())
+
+    // V-20 Look pack core
+    check("V-20 unique name", VideoColorLookPackCore.uniqueName("Warm", existing: ["warm"]) == "Warm (2)")
+    var grade = TimelineCore.ColorGrade(); grade.exposure = 0.5
+    let pack = VideoColorLookPackCore.PackLook(name: "Warm", grade: VideoColorLookPackCore.filteredGrade(grade))
+    let pdata = VideoColorLookPackCore.encode([pack])
+    let pdec = pdata.flatMap { VideoColorLookPackCore.decode([VideoColorLookPackCore.PackLook].self, from: $0) }
+    check("V-20 roundtrip/grade", pdec?.first?.name == "Warm" && pdec?.first?.grade.exposure == 0.5)
+    check("V-20 conflict plan", {
+        if case .success(let plan) = VideoColorLookPackCore.makePlan(incoming: ["Warm", "Cool"], existing: ["Warm"], policy: .rename) {
+            return plan[0].action == "rename" && plan[0].finalName == "Warm (2)" && plan[1].action == "add"
+        }
+        return false
+    }())
+
+    // I-19 batch watermark manifest
+    let item1 = ImageBatchWatermarkManifestCore.Item(sourceRelativePath: "a.png", state: .done, attempts: 1)
+    let item2 = ImageBatchWatermarkManifestCore.Item(sourceRelativePath: "b.png", state: .failed, attempts: 1, errorCode: "load-failed")
+    let manifest = ImageBatchWatermarkManifestCore.Manifest(folder: "/tmp/f", outputDir: "/tmp/f/Watermarked",
+                                                             operation: ImageWatermarkParams(kind: .text, text: "©"),
+                                                             items: [item1, item2], jobID: UUID())
+    let mdata = ImageBatchWatermarkManifestCore.encode(manifest)
+    let mdec = mdata.flatMap { ImageBatchWatermarkManifestCore.decode($0) }
+    check("I-19 manifest roundtrip", mdec?.items.count == 2 && mdec?.summary.done == 1 && mdec?.summary.failed == 1)
+    check("I-19 retry indices", mdec.map { ImageBatchWatermarkManifestCore.failedIndices($0) } == [1])
+
+    // W-20 workflow schedule inputs
+    let wfInput = Workflow.Input(name: "city", required: true, type: "string")
+    let wf = Workflow(name: "W", host: "example.com", startURL: "https://example.com", steps: [], inputs: [wfInput])
+    if case .success(let vals) = WorkflowScheduleInputCore.normalizedOverrides(wf, overrides: ["city": "Shanghai"]) {
+        check("W-20 inputs resolve", vals["city"] == "Shanghai")
+    } else { check("W-20 inputs resolve", false) }
+    check("W-20 unknown/sensitive reject", {
+        if case .failure(.unknownInput) = WorkflowScheduleInputCore.normalizedOverrides(wf, overrides: ["nope": "1"]) { return true }
+        return false
+    }())
+    let sig1 = WorkflowScheduleInputCore.signature(for: wf)
+    let wf2 = Workflow(name: "W", host: "example.com", startURL: "https://example.com", steps: [], inputs: [Workflow.Input(name: "city", required: false, type: "string")])
+    check("W-20 signature changes", sig1 != WorkflowScheduleInputCore.signature(for: wf2))
+    let pre = WorkflowScheduleInputCore.preflight(workflow: wf, savedSignature: sig1, savedInputs: ["city": "Shanghai"])
+    check("W-20 preflight ready", pre.ready && pre.inputs["city"] == "Shanghai")
+
+    // F-19 DPP update preview
+    check("F-19 https validation", DPPAdapterUpdatePreviewCore.validSourceURL("https://example.com/a.json") != nil
+          && DPPAdapterUpdatePreviewCore.validSourceURL("http://example.com/a.json") == nil)
+    check("F-19 TTL", DPPAdapterUpdatePreviewCore.planExpired(createdAt: Date(timeIntervalSince1970: 100), now: Date(timeIntervalSince1970: 1000)))
+    check("F-19 plan hash stable", DPPAdapterUpdatePreviewCore.planHash(
+        name: "a", sourceURL: "https://x", rawSHA256: "aa", installedPackageHash: "bb",
+        signatureState: "signed-trusted", signerFingerprint: "sha256:cc", pinState: "upgrade")
+          == DPPAdapterUpdatePreviewCore.planHash(
+        name: "a", sourceURL: "https://x", rawSHA256: "aa", installedPackageHash: "bb",
+        signatureState: "signed-trusted", signerFingerprint: "sha256:cc", pinState: "upgrade"))
+}
+testV0948Core()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

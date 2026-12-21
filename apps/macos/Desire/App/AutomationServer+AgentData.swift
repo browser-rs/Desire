@@ -1242,6 +1242,17 @@ extension AutomationServer {
             ]
             if let last = task.lastFiredAt { row["lastFiredAt"] = formatter.string(from: last) }
             if let result = task.lastResult { row["lastResult"] = result }
+            if let inputs = task.workflowInputs { row["inputs"] = inputs }
+            if let workflow = WorkflowStore.shared.workflows.first(where: { $0.id == workflowID }) {
+                let preflight = WorkflowScheduleInputCore.preflight(
+                    workflow: workflow, savedSignature: task.workflowInputSignature,
+                    savedInputs: task.workflowInputs)
+                row["ready"] = preflight.ready
+                if let failure = preflight.failure { row["reason"] = failure.code }
+            } else {
+                row["ready"] = false
+                row["reason"] = "workflow-not-found"
+            }
             return row
         }
         return ["schedules": rows]
@@ -1271,6 +1282,22 @@ extension AutomationServer {
         }
         if let inputError = WorkflowInputsCore.preflightFailure(inputs: workflow.inputs) {
             return ["error": inputError]
+        }
+        var scheduleInputs: [String: String]? = nil
+        if let rawInputs = body["inputs"] as? [String: Any] {
+            var parsed: [String: String] = [:]
+            for (key, value) in rawInputs {
+                if let text = value as? String { parsed[key] = text }
+                else if let number = value as? NSNumber { parsed[key] = number.stringValue }
+            }
+            scheduleInputs = parsed
+        }
+        if let scheduleInputs {
+            switch WorkflowScheduleInputCore.normalizedOverrides(workflow, overrides: scheduleInputs) {
+            case .failure(let failure):
+                return ["ok": false, "code": failure.code, "error": "Error: \(failure.message)"]
+            case .success: break
+            }
         }
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         if let dailyAt = Self.string(body, "dailyAt") {
@@ -1310,7 +1337,7 @@ extension AutomationServer {
             }
         }
         guard let task = AgentScheduler.shared.scheduleWorkflow(
-            workflow, recurrence: recurrence, trigger: trigger) else {
+            workflow, recurrence: recurrence, trigger: trigger, inputs: scheduleInputs) else {
             return ["error": "could not schedule workflow"]
         }
         var result: [String: Any] = ["ok": true, "workflowID": workflow.id.uuidString,

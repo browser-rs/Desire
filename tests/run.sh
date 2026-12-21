@@ -839,6 +839,13 @@ SOURCES=(
   apps/macos/Desire/Features/APIDebug/APIDebugModels.swift
   apps/macos/Desire/Features/APIDebug/APIDebugCore.swift
   apps/macos/Desire/Features/APIDebug/APIDebugAICore.swift
+  apps/macos/Desire/Features/Bookmarks/BookmarkRedirectPlanCore.swift
+  apps/macos/Desire/Features/Office/XLSXSheetStructureCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoColorLookPackCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageBatchWatermarkManifestCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionCalendarICSCore.swift
+  apps/macos/Desire/Features/Workflows/WorkflowScheduleInputCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterUpdatePreviewCore.swift
   apps/macos/Desire/Features/CLIControl/CLIContractCore.swift
   apps/macos/Desire/Features/Agent/MonthlyUsageReportCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPProvenanceCore.swift

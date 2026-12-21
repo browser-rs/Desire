@@ -24,6 +24,7 @@ struct DPPSettingsSection: View {
     @State private var updateReports: [String: DPPAdapterUpdateChecker.Result] = [:]
     @State private var updateShown: String?
     @State private var updating: String?
+    @State private var updatePreviewRequest: DPPAdapterUpdatePreviewRequest?
     @State private var historyAdapter: String?
     @State private var selectorHealthAdapter: String?
     /// 逐动作放行清单（v0.9.2 件 13）：设置页可查/可吊销。
@@ -92,6 +93,12 @@ struct DPPSettingsSection: View {
             }
             adaptersBlock
             actionApprovalsBlock
+        }
+        .sheet(item: $updatePreviewRequest) { request in
+            DPPAdapterUpdatePreviewSheet(plan: request.plan) { name in
+                updateReports[name] = .init(name: name, status: .upToDate,
+                                            message: String(localized: "Installed the latest package"))
+            }
         }
         .onAppear { actionApprovalRules = DPPActionApprovals.shared.all() }
         .alert(
@@ -509,6 +516,23 @@ struct DPPSettingsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if report.status == .updateAvailable, let source = adapter.sourceURL,
                    !source.isEmpty {
+                    Button(String(localized: "Review Update…")) {
+                        Task { @MainActor in
+                            updating = adapter.name
+                            switch await DPPAdapterUpdatePreviewService.preview(name: adapter.name) {
+                            case .success(let plan):
+                                updatePreviewRequest = DPPAdapterUpdatePreviewRequest(plan: plan)
+                            case .failure(let error):
+                                updateReports[adapter.name] = .init(
+                                    name: adapter.name, status: .failed,
+                                    message: error.localizedDescription)
+                            }
+                            updating = nil
+                        }
+                    }
+                    .controlSize(.small)
+                    .disabled(updating != nil)
+                    .accessibilityIdentifier("dpp.adapterUpdate.review")
                     Button(String(localized: "Install Update")) {
                         Task { @MainActor in
                             updating = adapter.name

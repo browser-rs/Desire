@@ -892,6 +892,69 @@ struct SpreadsheetViewerView: View {
         .padding(.vertical, 5)
     }
 
+    // MARK: - Worksheet structure (v0.9.48 O-19)
+
+    private func addSheet() {
+        performSheetOp(.add(name: nil, after: activeSheetIndex), activeAfter: activeSheetIndex + 1)
+    }
+
+    private func duplicateSheet() {
+        performSheetOp(.duplicate(activeSheetIndex, name: nil), activeAfter: activeSheetIndex + 1)
+    }
+
+    private func moveSheet(by delta: Int) {
+        let to = activeSheetIndex + delta
+        guard to >= 1, to <= sheets.count else { return }
+        performSheetOp(.move(activeSheetIndex, to: to), activeAfter: to)
+    }
+
+    private func renameSheetPrompt() {
+        guard let current = sheets.first(where: { $0.index == activeSheetIndex }) else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Rename Sheet")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        field.stringValue = current.name
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Rename"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        performSheetOp(.rename(activeSheetIndex, name: field.stringValue), activeAfter: activeSheetIndex)
+    }
+
+    private func deleteSheetPrompt() {
+        guard let current = sheets.first(where: { $0.index == activeSheetIndex }) else { return }
+        let alert = NSAlert()
+        alert.messageText = String(format: String(localized: "Delete worksheet “%@”?"), current.name)
+        alert.informativeText = String(localized: "A backup is kept in Office backup history; the other worksheets are not changed.")
+        alert.addButton(withTitle: String(localized: "Delete"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let next = max(1, min(activeSheetIndex, sheets.count - 1))
+        performSheetOp(.delete(activeSheetIndex), activeAfter: next)
+    }
+
+    private func performSheetOp(_ op: XLSXSheetStructureService.Op, activeAfter: Int) {
+        if hasUnsavedChanges {
+            let result = saveWithResult()
+            guard result["ok"] as? Bool == true else { return }
+        }
+        do {
+            let outcome = try XLSXSheetStructureService.perform(path: fileURL.path, op: op)
+            sheets = outcome.sheets.enumerated().map { (index: $0.offset + 1, name: $0.element.name) }
+            sheetBuffers.removeAll(); originalBuffers.removeAll(); sheetFormulas.removeAll()
+            sheetRowNumbers.removeAll(); sheetDisplayRows.removeAll(); sheetStructures.removeAll()
+            sheetCalcSettings.removeAll(); sheetConditional.removeAll(); sheetConditionalValues.removeAll()
+            dirtySheets.removeAll(); hasUnsavedChanges = false
+            activeSheetIndex = max(1, min(sheets.count, activeAfter))
+            load()
+            flash(String(localized: "Worksheet updated"))
+        } catch let failure as XLSXSheetStructureService.Failure {
+            flash(failure.message)
+        } catch {
+            flash(error.localizedDescription)
+        }
+    }
+
     private var sheetTabs: some View {
         HStack(spacing: 4) {
             Image(systemName: "rectangle.on.rectangle")
@@ -919,6 +982,34 @@ struct SpreadsheetViewerView: View {
                 .background(
                     Capsule().fill(activeSheetIndex == sheet.index ? appAccent.opacity(0.12) : Color.secondary.opacity(0.08))
                 )
+            }
+            if isXLSX {
+                Menu {
+                    Button(String(localized: "Add Sheet")) { addSheet() }
+                        .accessibilityIdentifier("spreadsheet.sheet.add")
+                    Button(String(localized: "Duplicate Sheet")) { duplicateSheet() }
+                        .accessibilityIdentifier("spreadsheet.sheet.duplicate")
+                    Button(String(localized: "Rename Sheet…")) { renameSheetPrompt() }
+                        .accessibilityIdentifier("spreadsheet.sheet.rename")
+                    Divider()
+                    Button(String(localized: "Move Left")) { moveSheet(by: -1) }
+                        .disabled(activeSheetIndex <= 1)
+                        .accessibilityIdentifier("spreadsheet.sheet.moveLeft")
+                    Button(String(localized: "Move Right")) { moveSheet(by: 1) }
+                        .disabled(activeSheetIndex >= sheets.count)
+                        .accessibilityIdentifier("spreadsheet.sheet.moveRight")
+                    Divider()
+                    Button(String(localized: "Delete Sheet…"), role: .destructive) { deleteSheetPrompt() }
+                        .disabled(sheets.count <= 1)
+                        .accessibilityIdentifier("spreadsheet.sheet.delete")
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 11))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(String(localized: "Manage worksheets"))
+                .accessibilityIdentifier("spreadsheet.sheet.menu")
             }
         }
         .padding(.horizontal, 12)

@@ -48,6 +48,7 @@ struct ImageEditorView: View {
     @State private var showDeleteBrushPreset = false
     @State private var showCanvasSize = false
     @State private var showBatchEXIFSheet = false
+    @State private var showBatchWatermarkSheet = false
     @State private var showProjectAuditSheet = false
     @State private var showSourceRelinkSheet = false
     @State private var showPresetLibrary = false
@@ -147,6 +148,9 @@ struct ImageEditorView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $showPrintSheet) {
             ImagePrintSheet(session: session)
+        }
+        .sheet(isPresented: $showBatchWatermarkSheet) {
+            ImageBatchWatermarkSheet()
         }
         .sheet(isPresented: $showBatchEXIFSheet) {
             ImageBatchEXIFSheet()
@@ -480,6 +484,8 @@ struct ImageEditorView: View {
                 Button(String(localized: "Export Actions…")) { exportActionsFromPanel() }
                 Button(String(localized: "Replay Actions on Folder…")) { replayActionsFromPanel() }
                 Button(String(localized: "Batch EXIF / Privacy…")) { showBatchEXIFSheet = true }
+                Button(String(localized: "Batch Watermark…")) { showBatchWatermarkSheet = true }
+                    .accessibilityIdentifier("image.batchWatermark.open")
                 Button(String(localized: "Project Health…")) { showProjectAuditSheet = true }
                     .accessibilityIdentifier("image.project.health")
                 Button(String(localized: "Preset Library…")) { showPresetLibrary = true }

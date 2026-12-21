@@ -1,0 +1,326 @@
+import Foundation
+
+/// XLSX 工作表结构操作 IO（v0.9.48 O-19）：解包 → 纯逻辑 XML 变换 → 重打包 →
+/// `unzip -t` → 独立回读；原地修改先用 Office 备份历史并支持失败回滚。
+enum XLSXSheetStructureService {
+    enum Op {
+        case add(name: String?, after: Int?)
+        case duplicate(Int, name: String?)
+        case rename(Int, name: String)
+        case delete(Int)
+        case move(Int, to: Int)
+    }
+
+    struct Outcome {
+        var outputURL: URL
+        var sheets: [XLSXSheetStructureCore.SheetRef]
+    }
+
+    struct Failure: LocalizedError {
+        var code: String
+        var message: String
+        var errorDescription: String? { message }
+        init(_ code: String, _ message: String) {
+            self.code = code
+            self.message = message
+        }
+        init(core: XLSXSheetStructureCore.Failure) {
+            let text: String
+            switch core {
+            case .malformedWorkbook: text = String(localized: "The workbook structure is invalid.")
+            case .malformedRels: text = String(localized: "The workbook relationships are invalid.")
+            case .invalidIndex: text = String(localized: "That worksheet no longer exists.")
+            case .invalidName: text = String(localized: "Sheet names must be 1–31 characters and cannot contain : \\ / ? * [ ].")
+            case .duplicateName: text = String(localized: "A worksheet with that name already exists.")
+            case .lastSheet: text = String(localized: "A workbook must keep at least one worksheet.")
+            case .formulaReference: text = String(localized: "Another sheet or formula references this name; formula rewriting is not supported.")
+            case .unsupportedContent: text = String(localized: "This sheet contains drawings, tables, links or other content that cannot be duplicated safely.")
+            case .tooManySheets: text = String(localized: "The workbook already has the maximum number of worksheets.")
+            case .unsupportedFile: text = String(localized: "Only .xlsx workbooks support worksheet operations.")
+            }
+            self.code = core.code
+            self.message = text
+        }
+    }
+
+    static func inspect(path: String) throws -> [XLSXSheetStructureCore.SheetRef] {
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard url.pathExtension.lowercased() == "xlsx" else {
+            throw Failure(core: .unsupportedFile)
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw Failure("io-failed", String(localized: "The workbook file was not found."))
+        }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-sheets-inspect-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        guard let unzip = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-q", "-o", url.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else {
+            throw Failure("malformed-package", String(localized: "Could not unpack the workbook."))
+        }
+        let workbook = try readText(dir.appendingPathComponent("xl/workbook.xml"))
+        let rels = try readText(dir.appendingPathComponent("xl/_rels/workbook.xml.rels"))
+        switch XLSXSheetStructureCore.parseWorkbook(workbookXML: workbook, relsXML: rels) {
+        case .success(let info): return info.sheets
+        case .failure(let failure): throw Failure(core: failure)
+        }
+    }
+
+    static func perform(path: String, op: Op, output: String? = nil) throws -> Outcome {
+        let fm = FileManager.default
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard source.pathExtension.lowercased() == "xlsx" else {
+            throw Failure(core: .unsupportedFile)
+        }
+        guard fm.fileExists(atPath: source.path) else {
+            throw Failure("io-failed", String(localized: "The workbook file was not found."))
+        }
+        let destination: URL
+        if let output, !output.isEmpty {
+            destination = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+            if destination.standardizedFileURL == source.standardizedFileURL {
+                throw Failure("same-path", String(localized: "Output must differ from the source workbook."))
+            }
+            if fm.fileExists(atPath: destination.path) {
+                throw Failure("output-exists", String(localized: "The output file already exists."))
+            }
+        } else {
+            destination = source
+        }
+
+        let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-sheets-op-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        guard let unzip = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-q", "-o", source.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else {
+            throw Failure("malformed-package", String(localized: "Could not unpack the workbook."))
+        }
+
+        let workbookURL = dir.appendingPathComponent("xl/workbook.xml")
+        let relsURL = dir.appendingPathComponent("xl/_rels/workbook.xml.rels")
+        let typesURL = dir.appendingPathComponent("[Content_Types].xml")
+        var workbook = try readText(workbookURL)
+        var rels = try readText(relsURL)
+        var types = try readText(typesURL)
+
+        let info: XLSXSheetStructureCore.WorkbookInfo
+        switch XLSXSheetStructureCore.parseWorkbook(workbookXML: workbook, relsXML: rels) {
+        case .success(let value): info = value
+        case .failure(let failure): throw Failure(core: failure)
+        }
+
+        func usedPartPaths() -> Set<String> {
+            var used = Set(info.sheets.map(\.partPath))
+            let wsDir = dir.appendingPathComponent("xl/worksheets")
+            if let files = try? fm.contentsOfDirectory(atPath: wsDir.path) {
+                for file in files where file.hasSuffix(".xml") {
+                    used.insert("xl/worksheets/\(file)")
+                }
+            }
+            return used
+        }
+
+        func allSheetXMLs(excluding ordinal: Int? = nil) throws -> [String] {
+            var out: [String] = []
+            for (index, ref) in info.sheets.enumerated() {
+                if let ordinal, index + 1 == ordinal { continue }
+                let p = dir.appendingPathComponent(ref.partPath)
+                if let text = try? String(contentsOf: p, encoding: .utf8) { out.append(text) }
+            }
+            return out
+        }
+
+        func sheetRelsText(for partPath: String) -> String? {
+            let partURL = URL(fileURLWithPath: partPath)
+            let relsPath = dir.appendingPathComponent(
+                "xl/worksheets/_rels/\(partURL.lastPathComponent).rels")
+            return try? String(contentsOf: relsPath, encoding: .utf8)
+        }
+
+        func sheetRelsURL(for partPath: String) -> URL {
+            let partURL = URL(fileURLWithPath: partPath)
+            return dir.appendingPathComponent(
+                "xl/worksheets/_rels/\(partURL.lastPathComponent).rels")
+        }
+
+        func write(_ text: String, to url: URL) throws {
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+
+        func applyRecalc() {
+            workbook = SpreadsheetXLSXWriter.workbookXMLWithRecalc(workbook)
+        }
+
+        func clearCalcChainIfNeeded() {
+            let chain = dir.appendingPathComponent("xl/calcChain.xml")
+            if fm.fileExists(atPath: chain.path) { try? fm.removeItem(at: chain) }
+            rels = rels.replacingOccurrences(
+                of: "<Relationship[^>]*Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain\"[^>]*/>",
+                with: "", options: .regularExpression)
+            types = types.replacingOccurrences(
+                of: "<Override PartName=\"/xl/calcChain.xml\"[^>]*/>",
+                with: "", options: .regularExpression)
+        }
+
+        switch op {
+        case .add(let name, let after):
+            if let after, after != 0, after > info.sheets.count {
+                throw Failure(core: .invalidIndex)
+            }
+            let plan: XLSXSheetStructureCore.AddPlan
+            switch XLSXSheetStructureCore.add(
+                workbookXML: workbook, relsXML: rels, contentTypesXML: types,
+                name: name, afterOrdinal: after, usedPartPaths: usedPartPaths()) {
+            case .success(let value): plan = value
+            case .failure(let failure): throw Failure(core: failure)
+            }
+            workbook = plan.workbookXML
+            rels = plan.relsXML
+            types = plan.contentTypesXML
+            try write(XLSXSheetStructureCore.blankSheetXML(),
+                      to: dir.appendingPathComponent(plan.newSheet.partPath))
+            clearCalcChainIfNeeded()
+            applyRecalc()
+
+        case .duplicate(let ordinal, let name):
+            guard ordinal >= 1, ordinal <= info.sheets.count else {
+                throw Failure(core: .invalidIndex)
+            }
+            let sourceRef = info.sheets[ordinal - 1]
+            guard let sourceXML = try? String(contentsOf: dir.appendingPathComponent(sourceRef.partPath), encoding: .utf8) else {
+                throw Failure(core: .malformedWorkbook)
+            }
+            let plan: XLSXSheetStructureCore.AddPlan
+            switch XLSXSheetStructureCore.duplicate(
+                workbookXML: workbook, relsXML: rels, contentTypesXML: types,
+                ordinal: ordinal, name: name, usedPartPaths: usedPartPaths(),
+                sourceXML: sourceXML, sourceRelsXML: sheetRelsText(for: sourceRef.partPath)) {
+            case .success(let value): plan = value
+            case .failure(let failure): throw Failure(core: failure)
+            }
+            workbook = plan.workbookXML
+            rels = plan.relsXML
+            types = plan.contentTypesXML
+            try write(sourceXML, to: dir.appendingPathComponent(plan.newSheet.partPath))
+            clearCalcChainIfNeeded()
+            applyRecalc()
+
+        case .rename(let ordinal, let name):
+            let newWorkbook: String
+            switch XLSXSheetStructureCore.rename(
+                workbookXML: workbook, relsXML: rels, ordinal: ordinal,
+                newName: name, allSheetXMLs: try allSheetXMLs()) {
+            case .success(let value): newWorkbook = value
+            case .failure(let failure): throw Failure(core: failure)
+            }
+            workbook = newWorkbook
+            applyRecalc()
+
+        case .delete(let ordinal):
+            let plan: XLSXSheetStructureCore.DeletePlan
+            switch XLSXSheetStructureCore.delete(
+                workbookXML: workbook, relsXML: rels, contentTypesXML: types,
+                ordinal: ordinal, sheetXMLs: try allSheetXMLs(excluding: ordinal)) {
+            case .success(let value): plan = value
+            case .failure(let failure): throw Failure(core: failure)
+            }
+            workbook = plan.workbookXML
+            rels = plan.relsXML
+            types = plan.contentTypesXML
+            let partURL = dir.appendingPathComponent(plan.deletedPartPath)
+            try? fm.removeItem(at: partURL)
+            try? fm.removeItem(at: sheetRelsURL(for: plan.deletedPartPath))
+            clearCalcChainIfNeeded()
+            applyRecalc()
+
+        case .move(let ordinal, let to):
+            let newWorkbook: String
+            switch XLSXSheetStructureCore.reorder(
+                workbookXML: workbook, relsXML: rels, from: ordinal, to: to) {
+            case .success(let value): newWorkbook = value
+            case .failure(let failure): throw Failure(core: failure)
+            }
+            workbook = newWorkbook
+            clearCalcChainIfNeeded()
+            applyRecalc()
+        }
+
+        try write(workbook, to: workbookURL)
+        try write(rels, to: relsURL)
+        try write(types, to: typesURL)
+
+        // Pack + unzip -t + independent read-back.
+        let tempOut = fm.temporaryDirectory.appendingPathComponent("xlsx-sheets-out-\(UUID().uuidString).xlsx")
+        defer { try? fm.removeItem(at: tempOut) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", tempOut.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", tempOut.path], timeout: 30, discardStdout: true),
+              test.status == 0 else {
+            throw Failure("io-failed", String(localized: "Could not rebuild the workbook."))
+        }
+        let verifyDir = fm.temporaryDirectory.appendingPathComponent("xlsx-sheets-verify-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: verifyDir) }
+        try fm.createDirectory(at: verifyDir, withIntermediateDirectories: true)
+        guard let unzip2 = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-q", "-o", tempOut.path, "-d", verifyDir.path], timeout: 30),
+              unzip2.status == 0 else {
+            throw Failure("verify-failed", String(localized: "The rebuilt workbook could not be re-read."))
+        }
+        let verifyWorkbook = try readText(verifyDir.appendingPathComponent("xl/workbook.xml"))
+        let verifyRels = try readText(verifyDir.appendingPathComponent("xl/_rels/workbook.xml.rels"))
+        let finalInfo: XLSXSheetStructureCore.WorkbookInfo
+        switch XLSXSheetStructureCore.parseWorkbook(workbookXML: verifyWorkbook, relsXML: verifyRels) {
+        case .success(let value): finalInfo = value
+        case .failure: throw Failure("verify-failed", String(localized: "The rebuilt workbook could not be re-read."))
+        }
+        for sheet in finalInfo.sheets where !fm.fileExists(atPath: verifyDir.appendingPathComponent(sheet.partPath).path) {
+            throw Failure("verify-failed", String(localized: "A worksheet part is missing after the operation."))
+        }
+
+        if destination.standardizedFileURL == source.standardizedFileURL {
+            let receipt: OfficeBackupHistoryService.BackupReceipt
+            switch OfficeBackupHistoryService.beginBackup(for: source) {
+            case .failure(let error):
+                throw Failure("backup-failed", error.rawValue)
+            case .success(let value):
+                receipt = value
+            }
+            do {
+                _ = try fm.replaceItemAt(destination, withItemAt: tempOut)
+            } catch {
+                OfficeBackupHistoryService.rollbackBackup(receipt)
+                throw Failure("io-failed", String(localized: "Could not write the workbook."))
+            }
+            OfficeBackupHistoryService.commitBackup(receipt)
+        } else {
+            do {
+                try fm.copyItem(at: tempOut, to: destination)
+            } catch {
+                throw Failure("io-failed", String(localized: "Could not write the output workbook."))
+            }
+        }
+        return Outcome(outputURL: destination, sheets: finalInfo.sheets)
+    }
+
+    private static func readText(_ url: URL) throws -> String {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            throw Failure("malformed-package", String(localized: "The workbook package is missing required parts."))
+        }
+        return text
+    }
+}

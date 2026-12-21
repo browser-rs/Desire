@@ -510,8 +510,14 @@ nonisolated enum SpreadsheetXLSXWriter {
             executable: URL(fileURLWithPath: "/usr/bin/unzip"),
             arguments: ["-q", "-o", file.path, "-d", dir.path],
             timeout: 30), unzip.status == 0 else { return false }
+        let wbPath = dir.appendingPathComponent("xl/workbook.xml")
+        let wbRelsPath = dir.appendingPathComponent("xl/_rels/workbook.xml.rels")
+        let wbText = try? String(contentsOf: wbPath, encoding: .utf8)
+        let wbRels = try? String(contentsOf: wbRelsPath, encoding: .utf8)
         for sheet in sheets {
-            let part = dir.appendingPathComponent("xl/worksheets/sheet\(sheet.index).xml")
+            let partPath = XLSXSheetStructureCore.partPath(
+                workbookXML: wbText, relsXML: wbRels, ordinal: sheet.index)
+            let part = dir.appendingPathComponent(partPath)
             // 未知布局（部件名不是 sheetN.xml）→ 拒绝，绝不写坏。
             guard fm.fileExists(atPath: part.path) else { return false }
             do {
@@ -605,14 +611,19 @@ nonisolated enum SpreadsheetXLSXWriter {
             throw StructureError.message("could not unzip the workbook")
         }
         let index = max(1, sheetIndex)
-        let sheetPart = dir.appendingPathComponent("xl/worksheets/sheet\(index).xml")
+        let wbText = try? String(contentsOf: dir.appendingPathComponent("xl/workbook.xml"), encoding: .utf8)
+        let wbRels = try? String(contentsOf: dir.appendingPathComponent("xl/_rels/workbook.xml.rels"), encoding: .utf8)
+        let partPath = XLSXSheetStructureCore.partPath(
+            workbookXML: wbText, relsXML: wbRels, ordinal: index)
+        let sheetPart = dir.appendingPathComponent(partPath)
         guard fm.fileExists(atPath: sheetPart.path),
               let sheetXML = try? String(contentsOf: sheetPart, encoding: .utf8) else {
             throw StructureError.message(
-                "worksheet part xl/worksheets/sheet\(index).xml not found")
+                "worksheet part \(partPath) not found")
         }
+        let partURL = URL(fileURLWithPath: partPath)
         let relsPart = dir.appendingPathComponent(
-            "xl/worksheets/_rels/sheet\(index).xml.rels")
+            "xl/worksheets/_rels/\(partURL.lastPathComponent).rels")
         let relsXML = try? String(contentsOf: relsPart, encoding: .utf8)
         let applied: SpreadsheetStructureCore.ApplyResult
         switch SpreadsheetStructureCore.apply(edits, sheetXML: sheetXML, relsXML: relsXML) {
@@ -698,11 +709,15 @@ nonisolated enum SpreadsheetXLSXWriter {
             throw StructureError.message("could not unzip the workbook")
         }
         let index = max(1, sheetIndex)
-        let sheetPart = dir.appendingPathComponent("xl/worksheets/sheet\(index).xml")
+        let wbText = try? String(contentsOf: dir.appendingPathComponent("xl/workbook.xml"), encoding: .utf8)
+        let wbRels = try? String(contentsOf: dir.appendingPathComponent("xl/_rels/workbook.xml.rels"), encoding: .utf8)
+        let partPath = XLSXSheetStructureCore.partPath(
+            workbookXML: wbText, relsXML: wbRels, ordinal: index)
+        let sheetPart = dir.appendingPathComponent(partPath)
         guard fm.fileExists(atPath: sheetPart.path),
               let sheetXML = try? String(contentsOf: sheetPart, encoding: .utf8) else {
             throw StructureError.message(
-                "worksheet part xl/worksheets/sheet\(index).xml not found")
+                "worksheet part \(partPath) not found")
         }
         let stylesPart = dir.appendingPathComponent("xl/styles.xml")
         let stylesXML = try? String(contentsOf: stylesPart, encoding: .utf8)

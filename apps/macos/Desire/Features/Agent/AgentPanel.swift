@@ -27,8 +27,8 @@ struct AgentPanel: View {
     @State private var quotedMessage: QuotedMessage?
     /// `@` 引用的标签页（v0.8.22）：发送时读正文注入系统备注。
     @State private var pendingTabRefs: [AgentTabReference] = []
-    /// 每个对话的输入草稿：切走再切回不丢正在打的字（放在内存里，会话级）。
-    @State private var drafts: [UUID: String] = [:]
+    /// 输入草稿保存防抖（v0.9.48 A-19）。
+    @State private var draftSaveTask: Task<Void, Never>?
     @State private var showTrace = false
     @State private var showCostDetails = false
 
@@ -264,6 +264,7 @@ struct AgentPanel: View {
         }
         .onAppear {
             store.refreshArchiveCount()
+            restoreDraftFromStoreIfNeeded()
             if let text = draftInbox.take() {
                 inputText = text
             }
@@ -808,14 +809,20 @@ struct AgentPanel: View {
                 } else {
                     historyIndex = nil
                 }
+                scheduleDraftSave()
             }
+            .onChange(of: quotedMessage) { _, _ in scheduleDraftSave() }
+            .onChange(of: pendingImages) { _, _ in scheduleDraftSave() }
+            .onChange(of: pendingAttachments) { _, _ in scheduleDraftSave() }
             .onChange(of: store.conversationId) { old, new in
                 historyIndex = nil      // 换了对话：历史也跟着换
                 // 换对话时停掉上一段的回复朗读（v0.7.28）。
                 ReaderSpeechService.shared.stop()
-                // 草稿按对话存取：切走时存下、切回时取回（以前切一次就丢）。
-                if let old { drafts[old] = inputText }
-                inputText = new.flatMap { drafts[$0] } ?? ""
+                // 草稿按对话持久化（v0.9.48 A-19）：先把旧会话草稿写回，再恢复新会话草稿。
+                store.persistInputDraft(for: old, text: inputText, quoted: quotedMessage,
+                                        images: pendingImages, attachments: pendingAttachments)
+                restoreDraftFromStoreIfNeeded()
+                _ = new
             }
             .onChange(of: voiceManager.transcribedText) { _, newText in
                 inputText = newText
@@ -825,6 +832,7 @@ struct AgentPanel: View {
                 if !recording, !inputText.trimmingCharacters(in: .whitespaces).isEmpty {
                     let text = inputText
                     inputText = ""
+                    store.clearCurrentInputDraft()
                     // 同一个坑：onChange 回调可能在 SwiftUI 更新事务里执行，直接发
                     // 会让 store 在更新中发布（见 AgentInputBar 回车那段的注释）。
                     Task { @MainActor in store.sendMessage(text) }
@@ -1889,6 +1897,33 @@ struct AgentPanel: View {
         !store.isProcessing && !store.awaitingQuestion && store.messages.last?.role == .assistant
     }
 
+    /// 恢复 store 当前会话草稿到输入区（v0.9.48 A-19）。
+    private func restoreDraftFromStoreIfNeeded() {
+        guard let draft = store.restoredInputDraft() else {
+            inputText = ""
+            quotedMessage = nil
+            pendingImages = []
+            pendingAttachments = []
+            pendingTabRefs = []
+            return
+        }
+        inputText = draft.text
+        quotedMessage = draft.quoted
+        pendingImages = draft.images ?? []
+        pendingAttachments = draft.attachments ?? []
+        pendingTabRefs = []
+    }
+
+    private func scheduleDraftSave() {
+        draftSaveTask?.cancel()
+        draftSaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            store.updateCurrentInputDraft(text: inputText, quoted: quotedMessage,
+                                          images: pendingImages, attachments: pendingAttachments)
+        }
+    }
+
     private func submit() {
         let text = inputText
         let images = pendingImages.isEmpty ? nil : pendingImages
@@ -1898,6 +1933,8 @@ struct AgentPanel: View {
         quotedMessage = nil
         historyIndex = nil            // 输入历史由 sendMessage 记录（按对话）
         inputText = ""
+        draftSaveTask?.cancel()
+        store.clearCurrentInputDraft()
         // 编辑重发：改最后一条用户消息后重跑（图片/引用不参与编辑态）。
         if editingMessageID != nil {
             editingMessageID = nil

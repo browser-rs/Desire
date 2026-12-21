@@ -10,6 +10,7 @@ struct PromotionCalendarSection: View {
     @State private var month = Date()
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: Date())
     @State private var showConflicts = false
+    @State private var showICSExport = false
 
     private var calendar: Calendar { Calendar.current }
     private var conflictWarnings: Int {
@@ -36,6 +37,9 @@ struct PromotionCalendarSection: View {
         }
         .sheet(isPresented: $showConflicts) {
             PromotionCalendarConflictsSheet()
+        }
+        .sheet(isPresented: $showICSExport) {
+            PromotionCalendarICSExportSheet()
         }
     }
 
@@ -65,6 +69,16 @@ struct PromotionCalendarSection: View {
             .buttonStyle(.plain)
             .help(String(localized: "Calendar Conflicts"))
             .accessibilityIdentifier("promotion.calendar.conflicts.button")
+            Button {
+                showICSExport = true
+            } label: {
+                Label(String(localized: "Export ICS"), systemImage: "calendar.badge.plus")
+                    .font(.system(size: 9.5, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "Export this calendar as .ics"))
+            .accessibilityIdentifier("promotion.calendar.ics.open")
             Spacer()
             Button {
                 month = calendar.date(byAdding: .month, value: -1, to: month) ?? month

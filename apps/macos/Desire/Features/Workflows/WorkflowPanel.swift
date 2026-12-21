@@ -16,6 +16,7 @@ struct WorkflowPanel: View {
     @State private var webhookTarget: Workflow?
     @State private var historyTarget: Workflow?
     @State private var configHistoryTarget: Workflow?
+    @State private var scheduleTarget: Workflow?
     @State private var results: [WorkflowPlayer.StepResult] = []
     @State private var note: String?
 
@@ -118,6 +119,9 @@ struct WorkflowPanel: View {
         }
         .sheet(item: $configHistoryTarget) { workflow in
             WorkflowConfigHistorySheet(workflowID: workflow.id)
+        }
+        .sheet(item: $scheduleTarget) { workflow in
+            WorkflowScheduleSheet(workflow: workflow) { note = String(localized: "Workflow schedule saved.") }
         }
     }
 
@@ -268,6 +272,10 @@ struct WorkflowPanel: View {
                 Button(String(localized: "Daily at 18:00")) {
                     schedule(workflow, .daily(hour: 18, minute: 0))
                 }
+                Button(String(localized: "Schedule…")) {
+                    scheduleTarget = workflow
+                }
+                .accessibilityIdentifier("workflow.schedule.open")
                 Divider()
                 Button(String(localized: "Webhook…")) {
                     webhookTarget = workflow

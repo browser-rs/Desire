@@ -2998,6 +2998,21 @@ extension BrowserToolProvider {
             guard !workflow.steps.contains(where: { $0.sensitive }) else {
                 return Self.fail("Workflow \"\(workflow.name)\" has sensitive steps — scheduled runs can't fill values; run it manually")
             }
+            var scheduleInputs: [String: String]? = nil
+            if let rawInputs = args["inputs"] as? [String: Any] {
+                var parsed: [String: String] = [:]
+                for (key, value) in rawInputs {
+                    if let text = value as? String { parsed[key] = text }
+                    else if let number = value as? NSNumber { parsed[key] = number.stringValue }
+                }
+                scheduleInputs = parsed
+            }
+            if let scheduleInputs {
+                switch WorkflowScheduleInputCore.normalizedOverrides(workflow, overrides: scheduleInputs) {
+                case .failure(let failure): return Self.fail(failure.message)
+                case .success: break
+                }
+            }
             let recurrence: AgentScheduler.ScheduledTask.Recurrence
             if let dailyAt = args["dailyAt"] as? String {
                 let parts = dailyAt.split(separator: ":")
@@ -3022,7 +3037,7 @@ extension BrowserToolProvider {
                     minIntervalSeconds: args["triggerMinIntervalSeconds"] as? Int)
             }
             guard let task = AgentScheduler.shared.scheduleWorkflow(
-                workflow, recurrence: recurrence, trigger: trigger) else {
+                workflow, recurrence: recurrence, trigger: trigger, inputs: scheduleInputs) else {
                 return Self.fail("Could not schedule workflow \"\(workflow.name)\"")
             }
             let triggerNote = trigger.map { " Trigger: \($0.kind.rawValue) \($0.value)." } ?? ""

@@ -48,160 +48,157 @@ struct DPPAdapterCheckupSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "checklist.checked").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Adapter Checkup")).font(.headline)
-                    Text(adapterName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "checklist.checked",
+            title: String(localized: "Adapter Checkup"),
+            subtitle: adapterName,
+            width: 700,
+            height: 620,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("dpp.checkup.close")
-            }
-
-            if let adapter {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(adapter.hosts.joined(separator: ", ")) · \(adapter.pathPrefixes.isEmpty ? String(localized: "all paths") : adapter.pathPrefixes.joined(separator: ", "))")
-                        .font(.system(size: 11, weight: .medium))
-                    Text(String(format: String(localized: "%lld saved health snapshot(s) · read-only"), Int64(entries.count)))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-            }
-
-            HStack(spacing: 8) {
-                Picker(String(localized: "Current"), selection: $currentID) {
-                    Text(String(localized: "Latest")).tag(Optional<UUID>.none)
-                    ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-                        Text(entry.capturedAt.formatted(.dateTime.hour().minute().second()))
-                            .tag(Optional(entry.id))
-                    }
-                }
-                .controlSize(.small)
-                .accessibilityIdentifier("dpp.checkup.current")
-                Picker(String(localized: "Baseline"), selection: $baselineID) {
-                    Text(String(localized: "Previous")).tag(Optional<UUID>.none)
-                    ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-                        Text(entry.capturedAt.formatted(.dateTime.hour().minute().second()))
-                            .tag(Optional(entry.id))
-                    }
-                }
-                .controlSize(.small)
-                .accessibilityIdentifier("dpp.checkup.baseline")
-                Spacer()
-            }
-
-            if diffPayload != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: String(localized: "Regressed %lld · improved %lld · appeared %lld · disappeared %lld"),
-                                Int64(summary["regressed"] as? Int ?? 0),
-                                Int64(summary["improved"] as? Int ?? 0),
-                                Int64(summary["appeared"] as? Int ?? 0),
-                                Int64(summary["disappeared"] as? Int ?? 0)))
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(String(format: String(localized: "New missing %lld · invalid %lld · ambiguous %lld · visible Δ %lld"),
-                                Int64(summary["newMissing"] as? Int ?? 0),
-                                Int64(summary["newInvalid"] as? Int ?? 0),
-                                Int64(summary["newAmbiguous"] as? Int ?? 0),
-                                Int64(summary["visibleDelta"] as? Int ?? 0)))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-                .accessibilityIdentifier("dpp.checkup.summary")
-
-                if changes.isEmpty {
-                    Text(String(localized: "No selector changes between these snapshots."))
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 3) {
-                            ForEach(Array(changes.prefix(60).enumerated()), id: \.offset) { _, change in
-                                changeRow(change)
-                            }
-                            if changes.count > 60 {
-                                Text(String(localized: "Change list truncated."))
-                                    .font(.caption2).foregroundStyle(.tertiary)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let adapter {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("\(adapter.hosts.joined(separator: ", ")) · \(adapter.pathPrefixes.isEmpty ? String(localized: "all paths") : adapter.pathPrefixes.joined(separator: ", "))")
+                                    .font(.system(size: 11, weight: .medium))
+                                Text(String(format: String(localized: "%lld saved health snapshot(s) · read-only"), Int64(entries.count)))
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
-                    .frame(maxHeight: 190)
-                    .accessibilityIdentifier("dpp.checkup.changes")
-                }
-            } else {
-                Text(diffError.map { String(format: String(localized: "No regression comparison: %@"), $0) }
-                     ?? String(localized: "No comparable health snapshots yet."))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("dpp.checkup.nodiff")
-            }
-
-            if let errorText {
-                Text(errorText).font(.caption).foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("dpp.checkup.error")
-            }
-            if let resultText {
-                Text(resultText).font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary).textSelection(.enabled)
-                    .accessibilityIdentifier("dpp.checkup.result")
-            }
-            if let verifyResult {
-                let ok = verifyResult["ok"] as? Bool ?? false
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Image(systemName: ok ? "checkmark.seal.fill" : "xmark.seal.fill")
-                            .foregroundStyle(ok ? Color.green : Color.red)
-                        Text(ok ? String(localized: "Checkup Pack Verified") : String(localized: "Checkup Pack Invalid"))
-                            .font(.system(size: 11.5, weight: .semibold))
-                        if !verifyName.isEmpty {
-                            Text(verifyName).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    let issues = verifyResult["issues"] as? [[String: Any]] ?? []
-                    if issues.isEmpty {
-                        Text(String(localized: "No issues found.")).font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
-                                    Text("\((issue["severity"] as? String ?? "error").uppercased()) · \(issue["code"] as? String ?? "") · \(issue["path"] as? String ?? "") — \(issue["detail"] as? String ?? "")")
-                                        .font(.system(size: 9.5, design: .monospaced))
-                                        .foregroundStyle((issue["severity"] as? String) == "error" ? Color.red : Color.orange)
-                                        .textSelection(.enabled)
+                    DesireSectionCard(padding: 10) {
+                        HStack(spacing: 8) {
+                            Picker(String(localized: "Current"), selection: $currentID) {
+                                Text(String(localized: "Latest")).tag(Optional<UUID>.none)
+                                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                                    Text(entry.capturedAt.formatted(.dateTime.hour().minute().second()))
+                                        .tag(Optional(entry.id))
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }.frame(maxHeight: 100)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("dpp.checkup.current")
+                            Picker(String(localized: "Baseline"), selection: $baselineID) {
+                                Text(String(localized: "Previous")).tag(Optional<UUID>.none)
+                                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                                    Text(entry.capturedAt.formatted(.dateTime.hour().minute().second()))
+                                        .tag(Optional(entry.id))
+                                }
+                            }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("dpp.checkup.baseline")
+                            Spacer()
+                        }
+                    }
+                    if diffPayload != nil {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(String(format: String(localized: "Regressed %lld · improved %lld · appeared %lld · disappeared %lld"),
+                                            Int64(summary["regressed"] as? Int ?? 0),
+                                            Int64(summary["improved"] as? Int ?? 0),
+                                            Int64(summary["appeared"] as? Int ?? 0),
+                                            Int64(summary["disappeared"] as? Int ?? 0)))
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(String(format: String(localized: "New missing %lld · invalid %lld · ambiguous %lld · visible Δ %lld"),
+                                            Int64(summary["newMissing"] as? Int ?? 0),
+                                            Int64(summary["newInvalid"] as? Int ?? 0),
+                                            Int64(summary["newAmbiguous"] as? Int ?? 0),
+                                            Int64(summary["visibleDelta"] as? Int ?? 0)))
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("dpp.checkup.summary")
+                        if changes.isEmpty {
+                            Text(String(localized: "No selector changes between these snapshots."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            VStack(alignment: .leading, spacing: 3) {
+                                ForEach(Array(changes.prefix(60).enumerated()), id: \.offset) { _, change in
+                                    changeRow(change)
+                                }
+                                if changes.count > 60 {
+                                    Text(String(localized: "Change list truncated."))
+                                        .font(.caption2).foregroundStyle(.tertiary)
+                                }
+                            }
+                            .accessibilityIdentifier("dpp.checkup.changes")
+                        }
+                    } else {
+                        DesireSheetNotice(
+                            kind: .info,
+                            message: diffError.map { String(format: String(localized: "No regression comparison: %@"), $0) }
+                                ?? String(localized: "No comparable health snapshots yet."))
+                            .accessibilityIdentifier("dpp.checkup.nodiff")
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("dpp.checkup.error")
+                    }
+                    if let resultText {
+                        DesireSheetNotice(kind: .info, message: resultText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("dpp.checkup.result")
+                    }
+                    if let verifyResult {
+                        let ok = verifyResult["ok"] as? Bool ?? false
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: ok ? "checkmark.seal.fill" : "xmark.seal.fill")
+                                        .foregroundStyle(ok ? Color.green : Color.red)
+                                    Text(ok ? String(localized: "Checkup Pack Verified") : String(localized: "Checkup Pack Invalid"))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                    if !verifyName.isEmpty {
+                                        Text(verifyName).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                let issues = verifyResult["issues"] as? [[String: Any]] ?? []
+                                if issues.isEmpty {
+                                    Text(String(localized: "No issues found.")).font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
+                                            Text("\((issue["severity"] as? String ?? "error").uppercased()) · \(issue["code"] as? String ?? "") · \(issue["path"] as? String ?? "") — \(issue["detail"] as? String ?? "")")
+                                                .font(.system(size: 9.5, design: .monospaced))
+                                                .foregroundStyle((issue["severity"] as? String) == "error" ? Color.red : Color.orange)
+                                                .textSelection(.enabled)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("dpp.checkup.issues")
                     }
                 }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-                .accessibilityIdentifier("dpp.checkup.issues")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Export Checkup Pack…")) { exportPack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy || adapter == nil)
+                        .accessibilityIdentifier("dpp.checkup.export")
+                    Button(String(localized: "Verify Pack…")) { verifyPack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy)
+                        .accessibilityIdentifier("dpp.checkup.verify")
+                    if busy { ProgressView().controlSize(.small) }
+                    Spacer()
+                }
             }
-
-            HStack(spacing: 8) {
-                Button(String(localized: "Export Checkup Pack…")) { exportPack() }
-                    .disabled(busy || adapter == nil)
-                    .accessibilityIdentifier("dpp.checkup.export")
-                Button(String(localized: "Verify Pack…")) { verifyPack() }
-                    .disabled(busy)
-                    .accessibilityIdentifier("dpp.checkup.verify")
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
-            }
-        }
-        .padding(18)
-        .frame(width: 680, height: 600)
+        )
         .accessibilityIdentifier("dpp.checkup.sheet")
     }
 
@@ -229,8 +226,8 @@ struct DPPAdapterCheckupSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 6).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 5)
+        .padding(.horizontal, 7).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
     }
 

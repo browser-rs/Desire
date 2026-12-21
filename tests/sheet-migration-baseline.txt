@@ -7,7 +7,6 @@ Features/Agent/AgentTraceView.swift
 Features/Agent/ApprovalHistoryAuditSheet.swift
 Features/Agent/ApprovalPolicyTransferSheet.swift
 Features/Agent/Memory/MemoryImportPreviewSheet.swift
-Features/Agent/PageProtocol/DPPAdapterCheckupSheet.swift
 Features/Agent/PageProtocol/DPPSelectorHealthSheet.swift
 Features/Agent/PageProtocol/DPPStudioDraftReviewSheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
@@ -15,7 +14,6 @@ Features/Agent/SpreadsheetReader.swift
 Features/BrowserImport/BrowserImportSheet.swift
 Features/Browsing/PDFCompareSheet.swift
 Features/ContentBlocking/FilterListCleanupSheet.swift
-Features/ContentBlocking/FilterListHistorySheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
 Features/Excerpts/ExcerptsPanel.swift
 Features/ImagePro/ImageBatchEXIFSheet.swift
@@ -24,11 +22,9 @@ Features/ImagePro/ImageProjectAuditSheet.swift
 Features/ImagePro/ImageProjectCompactSheet.swift
 Features/ImagePro/ImageTemplateLibrarySheet.swift
 Features/MCP/MCPCatalogSheet.swift
-Features/MCP/MCPToolInventorySheet.swift
 Features/Promotion/CompetitorHistorySheet.swift
 Features/Promotion/PromotionCalendarConflictsSheet.swift
 Features/Promotion/PromotionPostRevisionSheet.swift
-Features/Promotion/PromotionPublicationAuditSheet.swift
 Features/Promotion/PromotionReplySheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionRunbookStepEditorSheet.swift

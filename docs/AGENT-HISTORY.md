@@ -1990,3 +1990,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 4 个文件到 `DesireSheetScaffold`：`SkillImportPreviewSheet`（汇总/阻断/契约/风险卡片与底栏安装，保留 `skill.import.*`）、`DPPStudioReceiptHistorySheet`（保留双栏回执列表/详情滚动与导出/清空确认）、`PromotionCadenceSheet`（策略控件/状态卡片与底栏，保留 `promotion.cadence.*`）、`ImageSourceRelinkSheet`（`ImageSourceRelinkContent` 迁移并复用夹具，保留 `image.sourceRelink.*`）。
 - 基线：移除 4 个文件（174 个 `*Sheet` / 128 Scaffold / 46 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `promotion-cadence`、`skill-import-preflight`、`dpp-studio-receipt-history`、`dpp-studio-receipt-export`、`image-source-relink` 21/21 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第十六批（Promotion/Agent/MCP/ContentBlocking，2026-12-22，未发版）
+
+- 迁移 4 个文件到 `DesireSheetScaffold`：`PromotionPublicationAuditSheet`（日期/账号筛选卡、摘要/校验结果卡与底栏导出/核验）、`DPPAdapterCheckupSheet`（适配器摘要/选择卡、变化行卡片）、`MCPToolInventorySheet`（基线卡/变化卡片/空态与底栏，保留 `mcp.inventory.*`）、`FilterListHistorySheet`（当前摘要/历史列表/选中详情卡片，保留确认对话框与 `filter.history.*`）。
+- 基线：移除 4 个文件（174 个 `*Sheet` / 132 Scaffold / 42 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `mcp-tool-inventory`、`promotion-publication-audit`、`filter-list-history`、`dpp-adapter-checkup` 27/27 全过（`--no-activate` 后台封闭实例）。

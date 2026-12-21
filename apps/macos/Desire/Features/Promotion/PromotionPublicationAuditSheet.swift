@@ -51,128 +51,118 @@ struct PromotionPublicationAuditSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "doc.text.magnifyingglass")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Publication Audit"))
-                        .font(.headline)
-                    Text(String(localized: "Exported packs never include post title, body, cookies, headers or keys."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "doc.text.magnifyingglass",
+            title: String(localized: "Publication Audit"),
+            subtitle: String(localized: "Exported packs never include post title, body, cookies, headers or keys."),
+            width: 680,
+            height: 560,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("ops.audit.close")
-            }
-
-            HStack(spacing: 10) {
-                DatePicker(String(localized: "From"), selection: $fromDate, displayedComponents: [.date])
-                    .accessibilityIdentifier("ops.audit.from")
-                DatePicker(String(localized: "To"), selection: $toDate, displayedComponents: [.date])
-                    .accessibilityIdentifier("ops.audit.to")
-                Picker(String(localized: "Account"), selection: $selectedAccountID) {
-                    Text(String(localized: "All Accounts")).tag(Optional<UUID>.none)
-                    ForEach(promotion.accounts) { account in
-                        Text(account.handle).tag(Optional(account.id))
-                    }
-                }
-                .accessibilityIdentifier("ops.audit.account")
-            }
-
-            Group {
-                if let summary {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(String(format: String(localized: "%lld attempts · verified %lld · unknown %lld · pending %lld"),
-                                    Int64(summary.total), Int64(summary.verified),
-                                    Int64(summary.outcomeUnknown), Int64(summary.pendingModeration)))
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(String(format: String(localized: "rejected %lld · invalidated %lld · needs approval %lld · ledger unknown %lld"),
-                                    Int64(summary.rejected), Int64(summary.invalidated),
-                                    Int64(summary.needsApproval), Int64(summary.ledgerByStatus["unknown"] ?? 0)))
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
-                    .accessibilityIdentifier("ops.audit.preview")
-                } else {
-                    Text(previewError ?? String(localized: "No publication attempts in this period."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .accessibilityIdentifier("ops.audit.preview")
-                }
-            }
-
-            HStack(spacing: 8) {
-                Button(String(localized: "Export Audit Pack…")) { exportPack() }
-                    .disabled(busy || summary == nil)
-                    .accessibilityIdentifier("ops.audit.export")
-                Button(String(localized: "Verify Pack…")) { verifyPack() }
-                    .disabled(busy)
-                    .accessibilityIdentifier("ops.audit.verify")
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
-            }
-
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("ops.audit.error")
-            }
-            if let resultText {
-                Text(resultText)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("ops.audit.result")
-            }
-            if let report = verifyReport {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Image(systemName: report.ok ? "checkmark.seal.fill" : "xmark.seal.fill")
-                            .foregroundStyle(report.ok ? Color.green : Color.red)
-                        Text(report.ok ? String(localized: "Audit Pack Verified") : String(localized: "Audit Pack Invalid"))
-                            .font(.system(size: 12, weight: .semibold))
-                        if !verifyName.isEmpty {
-                            Text(verifyName).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    if report.issues.isEmpty {
-                        Text(String(localized: "No issues found."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 3) {
-                                ForEach(Array(report.issues.enumerated()), id: \.offset) { _, issue in
-                                    Text("\(issue.severity.uppercased()) · \(issue.code) · \(issue.path) — \(issue.detail)")
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(issue.severity == "error" ? Color.red : Color.orange)
-                                        .textSelection(.enabled)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        HStack(spacing: 10) {
+                            DatePicker(String(localized: "From"), selection: $fromDate, displayedComponents: [.date])
+                                .accessibilityIdentifier("ops.audit.from")
+                            DatePicker(String(localized: "To"), selection: $toDate, displayedComponents: [.date])
+                                .accessibilityIdentifier("ops.audit.to")
+                            Picker(String(localized: "Account"), selection: $selectedAccountID) {
+                                Text(String(localized: "All Accounts")).tag(Optional<UUID>.none)
+                                ForEach(promotion.accounts) { account in
+                                    Text(account.handle).tag(Optional(account.id))
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }.frame(maxHeight: 110)
+                            .accessibilityIdentifier("ops.audit.account")
+                        }
+                    }
+                    if let summary {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(String(format: String(localized: "%lld attempts · verified %lld · unknown %lld · pending %lld"),
+                                            Int64(summary.total), Int64(summary.verified),
+                                            Int64(summary.outcomeUnknown), Int64(summary.pendingModeration)))
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(String(format: String(localized: "rejected %lld · invalidated %lld · needs approval %lld · ledger unknown %lld"),
+                                            Int64(summary.rejected), Int64(summary.invalidated),
+                                            Int64(summary.needsApproval), Int64(summary.ledgerByStatus["unknown"] ?? 0)))
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("ops.audit.preview")
+                    } else {
+                        DesireSheetEmptyState(
+                            symbol: "doc.text.magnifyingglass",
+                            title: previewError ?? String(localized: "No publication attempts in this period."))
+                            .accessibilityIdentifier("ops.audit.preview")
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("ops.audit.error")
+                    }
+                    if let resultText {
+                        DesireSheetNotice(kind: .info, message: resultText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("ops.audit.result")
+                    }
+                    if let report = verifyReport {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: report.ok ? "checkmark.seal.fill" : "xmark.seal.fill")
+                                        .foregroundStyle(report.ok ? Color.green : Color.red)
+                                    Text(report.ok ? String(localized: "Audit Pack Verified") : String(localized: "Audit Pack Invalid"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                    if !verifyName.isEmpty {
+                                        Text(verifyName).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                if report.issues.isEmpty {
+                                    Text(String(localized: "No issues found."))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        ForEach(Array(report.issues.enumerated()), id: \.offset) { _, issue in
+                                            Text("\(issue.severity.uppercased()) · \(issue.code) · \(issue.path) — \(issue.detail)")
+                                                .font(.system(size: 10, design: .monospaced))
+                                                .foregroundStyle(issue.severity == "error" ? Color.red : Color.orange)
+                                                .textSelection(.enabled)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("ops.audit.issues")
                     }
                 }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-                .accessibilityIdentifier("ops.audit.issues")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Export Audit Pack…")) { exportPack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy || summary == nil)
+                        .accessibilityIdentifier("ops.audit.export")
+                    Button(String(localized: "Verify Pack…")) { verifyPack() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy)
+                        .accessibilityIdentifier("ops.audit.verify")
+                    if busy { ProgressView().controlSize(.small) }
+                    Spacer()
+                }
             }
-            Spacer(minLength: 0)
-        }
-        .padding(18)
-        .frame(width: 660, height: 500)
+        )
         .accessibilityIdentifier("ops.audit.sheet")
     }
 

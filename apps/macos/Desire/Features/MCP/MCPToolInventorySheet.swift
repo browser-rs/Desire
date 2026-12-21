@@ -29,31 +29,39 @@ struct MCPToolInventorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            baselineRow
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("mcp.inventory.message")
-            }
-            if summary.isEmpty {
-                Text(String(localized: "Loading tool inventory…"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if changes.isEmpty {
-                emptyState
-            } else {
-                changeList
-            }
-            footer
-        }
-        .padding(16)
-        .frame(width: 680, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "list.bullet.rectangle",
+            title: String(localized: "MCP Tool Inventory"),
+            subtitle: serverName,
+            width: 700,
+            height: 560,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        baselineRow
+                    }
+                    if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("mcp.inventory.message")
+                    }
+                    if summary.isEmpty {
+                        ProgressView(String(localized: "Loading tool inventory…"))
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                    } else if changes.isEmpty {
+                        emptyState
+                    } else {
+                        changeList
+                    }
+                }
+            },
+            footer: { footer }
+        )
         .accessibilityIdentifier("mcp.inventory.sheet")
         .task {
             if injected == nil { refresh() }
@@ -67,27 +75,6 @@ struct MCPToolInventorySheet: View {
             Text(String(localized: "This only updates the local comparison baseline. It does not enable, disable, or approve any tools or change approvals."))
         }
     }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "list.bullet.rectangle")
-                .foregroundStyle(appAccent)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "MCP Tool Inventory"))
-                    .font(.headline)
-                Text(serverName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
-        }
-    }
-
     private var baselineRow: some View {
         HStack(spacing: 8) {
             Text(String(format: String(localized: "Baseline %@ · Latest %@ · %lld tools"),
@@ -132,14 +119,12 @@ struct MCPToolInventorySheet: View {
     }
 
     private var changeList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(changes.enumerated()), id: \.offset) { _, row in
-                    changeRow(row)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(changes.enumerated()), id: \.offset) { _, row in
+                changeRow(row)
             }
-            .padding(2)
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("mcp.inventory.list")
     }
 
@@ -184,8 +169,10 @@ struct MCPToolInventorySheet: View {
         }
         .padding(7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
         .accessibilityIdentifier("mcp.inventory.row.\(tool)")
     }
 

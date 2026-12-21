@@ -32,142 +32,139 @@ struct FilterListHistorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Filter List History")).font(.headline)
-                    Text(listName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Filter List History"),
+            subtitle: listName,
+            width: 680,
+            height: 600,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("filter.history.close")
-            }
-
-            if let list {
-                HStack(spacing: 10) {
-                    Text(String(format: String(localized: "Current: %lld rules"),
-                                Int64(list.ruleCount ?? 0)))
-                        .font(.system(size: 11, weight: .semibold))
-                    if let updated = list.lastUpdated {
-                        Text(String(format: String(localized: "updated %@"),
-                                    updated.formatted(.dateTime.month().day().hour().minute())))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(String(format: String(localized: "%lld saved version(s)"),
-                                Int64(rows.filter(\.valid).count)))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("filter.history.current")
-            }
-
-            if rows.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "clock").font(.system(size: 22)).foregroundStyle(.tertiary)
-                    Text(String(localized: "No saved versions yet. The next list update keeps the previous rules here."))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("filter.history.empty")
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                            rowView(row)
-                            Divider()
-                        }
-                    }
-                }
-                .frame(maxHeight: 190)
-                .accessibilityIdentifier("filter.history.list")
-            }
-
-            if let selected {
-                VStack(alignment: .leading, spacing: 5) {
-                    if selected.valid, let meta = selected.meta {
-                        Text(String(format: String(localized: "Selected: %@ · %@ · %lld bytes"),
-                                    meta.capturedAt.formatted(.dateTime.month().day().hour().minute()),
-                                    meta.reason, Int64(meta.bytes)))
-                            .font(.system(size: 11, weight: .medium))
-                        if let diff {
-                            Text(String(format: String(localized: "+%lld / −%lld rule lines · %lld unchanged"),
-                                        Int64(diff.addedRules), Int64(diff.removedRules),
-                                        Int64(diff.unchangedRules)))
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("filter.history.diff.summary")
-                            if !diff.sampleAdded.isEmpty || !diff.sampleRemoved.isEmpty {
-                                ScrollView {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        ForEach(Array(diff.sampleAdded.prefix(12).enumerated()), id: \.offset) { _, line in
-                                            Text("+ \(line)")
-                                                .font(.system(size: 10, design: .monospaced))
-                                                .foregroundStyle(.green)
-                                                .lineLimit(1)
-                                        }
-                                        ForEach(Array(diff.sampleRemoved.prefix(12).enumerated()), id: \.offset) { _, line in
-                                            Text("− \(line)")
-                                                .font(.system(size: 10, design: .monospaced))
-                                                .foregroundStyle(.red)
-                                                .lineLimit(1)
-                                        }
-                                        if diff.truncated {
-                                            Text(String(localized: "Sample truncated; only the first rule lines are shown."))
-                                                .font(.caption).foregroundStyle(.tertiary)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let list {
+                        DesireSectionCard(padding: 10) {
+                            HStack(spacing: 10) {
+                                Text(String(format: String(localized: "Current: %lld rules"),
+                                            Int64(list.ruleCount ?? 0)))
+                                    .font(.system(size: 11, weight: .semibold))
+                                if let updated = list.lastUpdated {
+                                    Text(String(format: String(localized: "updated %@"),
+                                                updated.formatted(.dateTime.month().day().hour().minute())))
+                                        .font(.caption).foregroundStyle(.secondary)
                                 }
-                                .frame(maxHeight: 130)
-                                .accessibilityIdentifier("filter.history.diff.samples")
+                                Spacer()
+                                Text(String(format: String(localized: "%lld saved version(s)"),
+                                            Int64(rows.filter(\.valid).count)))
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
                             }
                         }
+                        .accessibilityIdentifier("filter.history.current")
+                    }
+                    if rows.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "clock",
+                            title: String(localized: "No saved versions yet. The next list update keeps the previous rules here."))
+                            .accessibilityIdentifier("filter.history.empty")
                     } else {
-                        Text(String(localized: "This saved version is invalid or corrupted and cannot be restored."))
-                            .font(.caption).foregroundStyle(.red)
-                            .accessibilityIdentifier("filter.history.invalid")
+                        DesireSectionCard(padding: 4) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                                    rowView(row)
+                                        .padding(.horizontal, 8)
+                                    if index < rows.count - 1 {
+                                        Divider().opacity(0.4)
+                                    }
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("filter.history.list")
+                    }
+                    if let selected {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                if selected.valid, let meta = selected.meta {
+                                    Text(String(format: String(localized: "Selected: %@ · %@ · %lld bytes"),
+                                                meta.capturedAt.formatted(.dateTime.month().day().hour().minute()),
+                                                meta.reason, Int64(meta.bytes)))
+                                        .font(.system(size: 11, weight: .medium))
+                                    if let diff {
+                                        Text(String(format: String(localized: "+%lld / −%lld rule lines · %lld unchanged"),
+                                                    Int64(diff.addedRules), Int64(diff.removedRules),
+                                                    Int64(diff.unchangedRules)))
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityIdentifier("filter.history.diff.summary")
+                                        if !diff.sampleAdded.isEmpty || !diff.sampleRemoved.isEmpty {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                ForEach(Array(diff.sampleAdded.prefix(12).enumerated()), id: \.offset) { _, line in
+                                                    Text("+ \(line)")
+                                                        .font(.system(size: 10, design: .monospaced))
+                                                        .foregroundStyle(.green)
+                                                        .lineLimit(1)
+                                                }
+                                                ForEach(Array(diff.sampleRemoved.prefix(12).enumerated()), id: \.offset) { _, line in
+                                                    Text("− \(line)")
+                                                        .font(.system(size: 10, design: .monospaced))
+                                                        .foregroundStyle(.red)
+                                                        .lineLimit(1)
+                                                }
+                                                if diff.truncated {
+                                                    Text(String(localized: "Sample truncated; only the first rule lines are shown."))
+                                                        .font(.caption).foregroundStyle(.tertiary)
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .accessibilityIdentifier("filter.history.diff.samples")
+                                        }
+                                    }
+                                } else {
+                                    Text(String(localized: "This saved version is invalid or corrupted and cannot be restored."))
+                                        .font(.caption).foregroundStyle(.red)
+                                        .accessibilityIdentifier("filter.history.invalid")
+                                }
+                            }
+                        }
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("filter.history.error")
+                    }
+                    if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("filter.history.result")
                     }
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
-            }
-
-            if let errorText {
-                Text(errorText).font(.caption).foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("filter.history.error")
-            }
-            if let message {
-                Text(message).font(.caption).foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("filter.history.result")
-            }
-
-            HStack(spacing: 8) {
-                Button(String(localized: "Restore This Version…")) {
-                    restoreTarget = selected
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Restore This Version…")) {
+                        restoreTarget = selected
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy || selected?.valid != true)
+                    .accessibilityIdentifier("filter.history.restore")
+                    Button(String(localized: "Clear History…")) {
+                        confirmingClear = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy || rows.isEmpty)
+                    .accessibilityIdentifier("filter.history.clear")
+                    if busy { ProgressView().controlSize(.small) }
+                    Spacer()
                 }
-                .disabled(busy || selected?.valid != true)
-                .accessibilityIdentifier("filter.history.restore")
-
-                Button(String(localized: "Clear History…")) {
-                    confirmingClear = true
-                }
-                .disabled(busy || rows.isEmpty)
-                .accessibilityIdentifier("filter.history.clear")
-
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
             }
-        }
-        .padding(18)
-        .frame(width: 640, height: 560)
+        )
         .accessibilityIdentifier("filter.history.sheet")
         .onAppear { reload() }
         .onChange(of: listID) { _, _ in reload() }
@@ -225,7 +222,7 @@ struct FilterListHistorySheet: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .contentShape(Rectangle())
         .onTapGesture {
             if row.valid { selectedID = row.id }

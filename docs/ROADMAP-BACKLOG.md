@@ -2,6 +2,7 @@
 
 > **性质**：跨版本**候补池与取项参考**，不是已批准的版本范围，不预占版本号，也不构成交付承诺。实际范围、优先级和是否发版仍由用户按 [VERSION-PLANNING.md](VERSION-PLANNING.md) 决定。
 > **基线**：**v0.9.41 已发版**（2026-12-19，tag `v0.9.41` → `b53e610b` / 构建 682；[ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `2d2b85ae`、harness 9068/0、本地化 9739 键、What's New 47 个版本记录最新 0.9.41、双架构 Release 各 0 警告）；v0.9.40 已发版（2026-12-19，tag `v0.9.40` → `310bcc46` / 构建 **681**；[ROADMAP-0.9.40-PLAN.md](ROADMAP-0.9.40-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `016121a2`、harness 8901/0、本地化 9545 键、八主题八项 + 用户反馈修复、双架构 Release 0 警告）；v0.9.39 已发版（tag `v0.9.39` → `8313cfb7` / 构建 680；§14/§15）；v0.9.38 已发版（tag `v0.9.38` → `ef6a0519` / 构建 679；§14/§15）。已按 [SIGNING.md](SIGNING.md) 用 Apple Development 签名（Team `F8JZTX6J52`）消除更新后钥匙串重复授权。**v0.9.41 已发版**（2026-12-19，tag `v0.9.41` → `b53e610b` / 构建 682；[ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15：八主题八项各自独立提交，定向 E2E 与相关回归全过，harness 9068/0、本地化 9739 键、双架构 Apple Development 签名上传）。 **v0.9.42 已发版**（2026-12-19，tag `v0.9.42` → `02cbab71` / 构建 683；[ROADMAP-0.9.42-PLAN.md](ROADMAP-0.9.42-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `74d17a5d`、harness 9197/0、本地化 9865 键、What's New 48 个版本记录最新 0.9.42、双架构 Release 各 0 警告）。 **v0.9.43 已发版**（2026-12-19，tag `v0.9.43` → `1764c0c5` / 构建 684；[ROADMAP-0.9.43-PLAN.md](ROADMAP-0.9.43-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `d4ff96af`、harness 9333/0、本地化 10071 键、What's New 49 个版本记录最新 0.9.43、双架构 Release 各 0 警告；八主题八项 + 先行悬浮球打开形式 + 追加 UI 反馈修复）。 **v0.9.44 已发版**（2026-12-20，tag `v0.9.44` → `29969aca` / 构建 685；[ROADMAP-0.9.44-PLAN.md](ROADMAP-0.9.44-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `f35214a7`、harness 9762/0、本地化 10338 键、What's New 50 个版本记录最新 0.9.44、双架构 Release 各 0 警告；八主题八项《补得全 · 验得实 · 回得稳》+ 先行 API 调试面板/VideoPro 独立全屏页）。候选事实来自此前源码抽查与规划稿复核，行号会漂移，进入版本前必须按类型/API/字符串重新查仓。 **v0.9.45 已发版**（2026-12-20，tag `v0.9.45` → `503b3702` / 构建 686；[ROADMAP-0.9.45-PLAN.md](ROADMAP-0.9.45-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `66b0702d`、harness 10164/0、本地化 10495 键、What's New 51 条最新 0.9.45、八主题八项《清得准 · 留得住 · 带得走》、双架构 Release 各 0 警告；arm64 81,697,149 B `5c88b981…`、x86_64 85,958,571 B `5c9f05c7…`）
+> **v0.9.48 规划中（2026-12-22）**：基线 `main` / `409d8dac`（v0.9.47 已发版 + 未发版先行项），[ROADMAP-0.9.48-PLAN.md](ROADMAP-0.9.48-PLAN.md)；八主题八项 B-18/A-19/F-19/W-20/V-20/I-19/O-19（P0 旗舰）/P-20，详见 §2.12；尚未实现/未推送/未发版。
 > **v0.9.47 已发版（2026-12-22，tag `v0.9.47` → `caa8dc4d` / 构建 688）**：八主题八项 + 贯穿 ⑩ U-01（分支 `feat/v0.9.47`，基线 `main` `29620c30`，提交 `7e67b60b`…`559b8462`，harness 10476/0，已发版；详见 [ROADMAP-0.9.47-PLAN.md](ROADMAP-0.9.47-PLAN.md) §17/§18）：**B-21** `desire` CLI（① P0 旗舰）、**A-17** 月度用量/成本报告与本地导出核验（②）、**F-17** DPP 生效声明来源/优先级检查器（③；兼 ⑪ DPP 盘点）、**W-19** 任务/工作流配置迁移包（④，新增候补）、**V-19** 工程内自定义调色 Look 预设库（⑤）、**I-18** 单图导出水印与实时预览（⑥）、**O-20** PPTX 插入文字页（⑦）、**P-18** 实验决策证据快照与本地决策历史（⑧）、**U-01** Sheet 统一视觉体系二批迁移/新 Sheet 接入/静态巡检（贯穿 ⑩）；可选轨道 ⑫ Website 无改版、⑬ desire-tools 无 Rust 改动。详见 [ROADMAP-0.9.47-PLAN.md](ROADMAP-0.9.47-PLAN.md)。
 > **v0.9.46 已发版（2026-12-21，构建 687，tag `v0.9.46` → `e9e97137`；release/v0.9.46 已合回 main；闸门回执 `c81d614b`、harness 10351/0、本地化 10591 键、What's New 52 条最新 0.9.46、八项定向 E2E 190/190、`ball-open-modes` 21/21）**：八主题八项《找得着 · 保得真 · 接得上》：V-18 时间线 In/Out 点与范围导出 P0 旗舰 + B-17 Reader 视图内查找与打印一致 + A-18 会话 fork 谱系与分支导航 + F-18 DPP Action 参数契约审批前预检 + W-18 触发决策日志与 webhook runId 关联 + I-17 `.desimage` 帧序列/逐帧延时往返 + O-21 CSV/TSV 保存保留原始方言 + P-19 Runbook 自定义步骤/备注/手动完成记录；同版交付先行 VideoPro/APIDebug 专项与悬浮球反馈；Apple Development 证书当日被吊销曾按 `legacy-rollback` 用旧自签发布，随后本机换发新 Apple Development 证书 `9243E9F9…` 并重签覆盖最终资产（arm64 82,270,860 B `a9bbb064…`、x86_64 86,520,111 B `3652a137…`，tag/回执不变）；详见 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md) §16/§17。
 > **输入分析**：[2026-12-16 后续改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md)（R1–R10、F1–F9）与 [七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md) 及七份独立报告；**2026-12-17 用户增补第八产品主题 ⑧ 运营能力，运营候选见 §2.8 及 [OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)**；**分析报告仅作取项辅助参考，合理候选保留在候补池按真实样本/证据逐步纳入后续迭代**；[v0.9.30 规划稿](ROADMAP-0.9.30-PLAN.md) 是第一份按本页规则完善设计的版本；[v0.9.31 规划稿](ROADMAP-0.9.31-PLAN.md) 已发版（A-01/F-02/W-02/B-02/O-02）；[v0.9.32 规划稿](ROADMAP-0.9.32-PLAN.md) 已发版（V-02/O-03/O-04/I-02/B-03；tag `v0.9.32` / 构建 673）；[v0.9.33 规划稿](ROADMAP-0.9.33-PLAN.md) 已发版（tag `v0.9.33` → `35672d0f` / 构建 674；七主题七项 B-01/A-02/F-03/W-03/V-04/I-05/W-06 全部交付；合理候选按阶段在后续迭代逐步完善；`ROADMAP-0.9.33-PLAN.md` §14/§14.1）；[v0.9.34 规划稿](ROADMAP-0.9.34-PLAN.md) 已发版（B-05/A-03+A-04/F-04/W-05/V-01/I-03/O-06；tag `v0.9.34` → `2bcf5c09` / 构建 675；§14/§14.1/§14.2）；合理未取候选全部保留于本页并按阶段逐步纳入。
@@ -229,7 +230,7 @@
 | 建议ID | 主题 | 候选 | 关键证据/方向 | 状态 |
 |---|---|---|---|---|
 | B-17 | ① | Reader 视图内查找与打印 | `FindBar`/打印仍作用于隐藏原页；`ReaderController` 无 find | 已发版（v0.9.46；§2） |
-| B-18 | ① | 书签健康重定向预览/批量更新/撤销 | `BookmarkLinkChecker` 已检出 redirect，Health Sheet 仅 manual | 候补 |
+| B-18 | ① | 书签健康重定向预览/批量更新/撤销 | `BookmarkLinkChecker` 已检出 redirect，Health Sheet 仅 manual | 已纳入 v0.9.48 规划（§1） |
 | A-17 | ② | 月度用量/成本报告与本地导出核验 | `UsageStats`/`CostBudget` 已按月/模型派生，Stats 无月报导出 | 已实现（v0.9.47 已发版；§2） |
 | A-18 | ② | 会话 fork 谱系/分支导航 | `forkConversation` 只复制消息/标题，`Conversation` 无 forkOrigin | 已发版（v0.9.46；§3） |
 | F-17 | ③ | DPP 生效声明来源/优先级检查器 | Adapter 选择按名称 `.min`，merge 无来源/遮盖记录 | 已实现（v0.9.47 已发版；§3；兼 ⑪ DPP 盘点） |
@@ -239,7 +240,7 @@
 | V-19 | ⑤ | 工程内自定义调色 Look 预设库 | `ColorPreset` 固定枚举，无 Project look 集合 | 已实现（v0.9.47 已发版；§5） |
 | I-17 | ⑥ | `.desimage` 帧序列/逐帧延时往返 | 帧字段只在内存，重开项目清空并禁用帧编辑器 | 已发版（v0.9.46；§6） |
 | I-18 | ⑥ | ImagePro 单图导出水印与预览 | `ImageWatermarkRenderer` 仅 Agent 工具；导出 UI/桥无 watermark 参数 | 已实现（v0.9.47 已发版；§6） |
-| O-19 | ⑦ | XLSX 工作表新增/复制/重命名/删除/重排 | Sheet tabs 只切换；reader/writer 假设 sheetN 序号；需关系解析前置 | 候补（结构项先评估） |
+| O-19 | ⑦ | XLSX 工作表新增/复制/重命名/删除/重排 | Sheet tabs 只切换；reader/writer 假设 sheetN 序号；需关系解析前置 | 已纳入 v0.9.48 规划（§7 P0 旗舰） |
 | O-20 | ⑦ | PPTX 插入文字页 | 仅 Insert Image Slide；`PPTXSlideStructureCore.inserting` 可复用但需禁隐藏继承 | 已实现（v0.9.47 已发版；§7） |
 | O-21 | ⑦ | CSV/TSV 保存保留分隔符/编码/BOM/换行 | 读取 sniff 但保存固定逗号/UTF-8 LF；S 级数据保持 | 已发版（v0.9.46；§7） |
 | P-18 | ⑧ | 实验决策证据快照与本地决策历史 | `PromotionExperiment.Report` 即时重算；decision 只存最新值 | 已实现（v0.9.47 已发版；§8） |
@@ -257,6 +258,21 @@
 |---|---|---|---|---|
 | B-21 | ① 浏览器基础 | `desire` 浏览器 CLI | 当前无面向用户的 `desire` 命令：已有 `--automation` 127.0.0.1:8799 JSON 桥、`--mcp-server` 8798 MCP、内嵌 `desire-tools` sidecar 与服务端 `desire-admin`。原生 Swift CLI + LaunchServices 无桥命令（`open/search/internal/status`），控制命令走显式 opt-in 本地 token/Unix socket（不静默无令牌开 `--automation`），统一 `--json`、退出码、`install-cli`；打包进 app 并纳入签名/资产校验；不加新 Agent 工具名/同步域/Rust 命令 | 已实现（v0.9.47 已发版；§1） |
 | U-01 | 贯穿 ⑩ 可发现性 | 弹窗/Sheet 统一视觉体系与分批迁移 | 266 处 `.sheet`、174 个 `*Sheet` 文件（167 个未用 Scaffold）；已落地共享 `DesireSheetScaffold`/`DesireSectionCard` 并迁移 6 弹窗 + WebApps 管理器/Manifest 更新。本版补 `DesireSheetNotice`/`DesireSheetEmptyState`、`check-sheet-scaffold.py` 基线巡检、12 个现有高流量 Sheet 迁移与 6 个新 Sheet 接入；保持功能/桥/快照/AX/三语不变 | 已实现并迁移 12 Sheet（v0.9.47 已发版；§9） |
+
+### 2.12 v0.9.48 规划取项与后续（2026-12-22）
+
+> 正式规划稿 [ROADMAP-0.9.48-PLAN.md](ROADMAP-0.9.48-PLAN.md)（**规划中**，2026-12-22，基线 `main` / `409d8dac`，未实现/未推送/未发版）。八主题八项《找得回 · 理得清 · 带得走》：**B-18** 书签健康重定向预览/批量安全更新与一步撤销（①）、**A-19** Agent 会话输入草稿与排队消息完整跨重启恢复（② 新增候补）、**F-19** DPP 适配器更新预检与安全安装（③ 新增候补，兼 ⑪ DPP 盘点）、**W-20** 定时工作流非敏感输入配置与运行前预检（④ 新增候补）、**V-20** 工程自定义调色 Look 跨工程迁移包（⑤ 新增候补）、**I-19** ImagePro 批量水印作业与参数预设（⑥ 新增候补）、**O-19** XLSX 工作表结构管理（⑦ P0 旗舰）、**P-20** 运营日历 ICS 导出（⑧ 新增候补）。可选轨道：⑪ 由 F-19 承担；⑫ Website 无改版；⑬ desire-tools 无 Rust 改动。先行项：v0.9.47 后 main 未发版的 WebApp 图标修复、隐藏面板打磨、Dock 恢复窗口、Agent 聊天队列/折叠/消息条、console 拦截安全化与 Sheet 173/173 全量迁移随本版发布（规划稿 §9）。未取候补与后续路线保留 §2.9/§3/§14.2 不丢弃。
+
+| 建议ID | 主题 | 候选 | 关键证据/方向 | 状态 |
+|---|---|---|---|---|
+| B-18 | ① 浏览器基础 | 书签健康：跨站重定向预览、批量安全更新与一步撤销 | `BookmarkLinkChecker` 已记录 `RedirectNote` 但 `BookmarkHealthSheet.swift` redirect 区仅展示；复用 `BookmarkStore.update`/去重撤销模式；planHash/confirm/stale/undo-conflict 零写 | 已纳入 v0.9.48 规划（§1） |
+| A-19 | ② Agent 基础 | 会话输入草稿与排队消息完整跨重启恢复 | `AgentPanel` `drafts` 仅内存，`AgentSessionStore` 保存队列仅 `queuedMessages.map(\.text)`、恢复丢 images/attachments/quote/origin；新增 Optional `Conversation.inputDraft/queuedDraftRecords`（手写 decodeIfPresent）+ 旧文本兼容 + 草稿不进导出/搜索/预算 | 已纳入 v0.9.48 规划（§2） |
+| F-19 | ③ 融合（兼 ⑪ DPP 盘点） | DPP 适配器更新预检：单次下载、签名/固定版本校验、差异/风险审查与安全安装 | `DPPAdapterUpdateChecker` 只返布尔/message；`DPPSettingsSection` 直接 `installFromURL(confirmUpdate:true)`；无安装前 diff/风险/planHash；复用 F-10 历史快照、F-11 `DPPAdapterHistoryDiffCore`、H 签名/pin 语义 | 已纳入 v0.9.48 规划（§3） |
+| W-20 | ④ 自动化 | 定时工作流非敏感输入配置与运行前预检 | `ScheduledTask` 无 inputs；`scheduleWorkflow` 不传 inputs；`WorkflowScheduledRunner` 默认空导致必填输入无法定时；新增 Optional `workflowInputs/workflowInputSignature`、needs-review 阻断、Schedule Sheet、已有 `scheduleWorkflow` 工具 schema 扩展 | 已纳入 v0.9.48 规划（§4） |
+| V-20 | ⑤ VideoPro | 工程自定义调色 Look 跨工程迁移包（含受管 LUT） | `ColorLook` 仅工程内，`ColorLookSheet` 无导出/导入；`ColorGrading.importLUT` 可复用；`VideoProjectPackCore` 仅整工程打包；新目录包 schema `desire-video-color-look/1` + 冲突预览/一步 undo | 已纳入 v0.9.48 规划（§5） |
+| I-19 | ⑥ ImagePro | 批量水印作业与参数预设（manifest/补跑/取消/UI+Agent 同源） | `ImageBatchWatermarkCore` 仅输出目录/校验；Agent `batchWatermarkImages` 内联无 manifest/补跑；导出预设不含水印；新增 `ImageBatchWatermarkStore/ManifestCore` + 本地水印预设 + Scaffold Sheet/JobDetail | 已纳入 v0.9.48 规划（§6） |
+| O-19 | ⑦ 办公能力 | XLSX 工作表新增/复制/重命名/删除/重排 | `SpreadsheetViewerView` 只切 tabs 且全链按 `activeSheetIndex`；Reader/Writer 按 `sheetN.xml` 假设；需 workbook/rels 稳定 SheetRef；复用 PPTX `PresentationSlideStructure` 关系解析模式与 Office 备份历史 | 已纳入 v0.9.48 规划（§7 P0 旗舰） |
+| P-20 | ⑧ 运营能力 | 运营日历 ICS 导出（帖子计划 + Runbook 步骤） | `PromotionCalendar.entries` 已汇总四类条目但全仓无 ICS 生成/导出；`PromotionCalendarSection` 无入口；纯本地 RFC5545 转义/折行/UID/all-day/选项预览/原子写 | 已纳入 v0.9.48 规划（§8） |
 
 ## 3. 建议的后续阶段与候选主题（相对阶段，不预占版本号）
 

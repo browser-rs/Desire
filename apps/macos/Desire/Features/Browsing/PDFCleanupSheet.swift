@@ -21,20 +21,13 @@ struct PDFCleanupSheet: View {
     @State private var result: [String: Any]?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "doc.on.doc")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Clean Copy"))
-                        .font(.headline)
-                    Text(URL(fileURLWithPath: path).lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "doc.on.doc",
+            title: String(localized: "Clean Copy"),
+            subtitle: URL(fileURLWithPath: path).lastPathComponent,
+            width: 620,
+            height: 560,
+            actions: {
                 if busy { ProgressView().controlSize(.small) }
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
@@ -42,42 +35,41 @@ struct PDFCleanupSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(busy)
                     .accessibilityIdentifier("pdf.cleanup.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Create a new PDF copy with selected metadata, annotations, attachments or outline removed. The source PDF is never modified."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    previewBlock
+                        .accessibilityIdentifier("pdf.cleanup.preview")
+                    optionsBlock
+                        .accessibilityIdentifier("pdf.cleanup.options")
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("pdf.cleanup.error")
+                    }
+                    if let result {
+                        resultBlock(result)
+                            .accessibilityIdentifier("pdf.cleanup.result")
+                    }
+                }
+            },
+            footer: {
+                HStack {
+                    Text(String(localized: "Output will be a new file. Source is never modified."))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(String(localized: "Choose Output…")) { chooseOutput() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(busy || preview == nil)
+                        .accessibilityIdentifier("pdf.cleanup.export")
+                }
             }
-            Text(String(localized: "Create a new PDF copy with selected metadata, annotations, attachments or outline removed. The source PDF is never modified."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            previewBlock
-                .accessibilityIdentifier("pdf.cleanup.preview")
-            optionsBlock
-                .accessibilityIdentifier("pdf.cleanup.options")
-            if let error {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("pdf.cleanup.error")
-            }
-            if let result {
-                resultBlock(result)
-                    .accessibilityIdentifier("pdf.cleanup.result")
-            }
-            Spacer(minLength: 0)
-            HStack {
-                Text(String(localized: "Output will be a new file. Source is never modified."))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                Button(String(localized: "Choose Output…")) { chooseOutput() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(busy || preview == nil)
-                    .accessibilityIdentifier("pdf.cleanup.export")
-            }
-        }
-        .padding(16)
-        .frame(width: 620, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("pdf.cleanup.sheet")
         .task(id: path) { await inspect() }
     }
@@ -88,36 +80,32 @@ struct PDFCleanupSheet: View {
     private var previewBlock: some View {
         if let preview {
             let warnings = displayedWarningRows(preview)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(String(localized: "Preview"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                HStack(alignment: .top, spacing: 18) {
-                    metric(String(localized: "Pages"), "\(intValue(preview["pageCount"]))")
-                    metric(String(localized: "Annotations"), "\(annotationTotal(preview))")
-                    metric(String(localized: "Form fields"), "\(intValue(preview["widgetCount"]))")
-                    metric(String(localized: "Metadata fields"), "\(intValue(preview["metadataKeyCount"]))")
-                    metric(String(localized: "Attachments"), attachmentText(preview))
-                    metric(String(localized: "Outline"), boolText(preview["hasOutline"]))
-                    metric(String(localized: "Signature fields"), boolText(preview["hasSignatureFields"]))
-                }
-                if !warnings.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
-                            Text("⚠ " + warning)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+            DesireSectionCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 18) {
+                        metric(String(localized: "Pages"), "\(intValue(preview["pageCount"]))")
+                        metric(String(localized: "Annotations"), "\(annotationTotal(preview))")
+                        metric(String(localized: "Form fields"), "\(intValue(preview["widgetCount"]))")
+                        metric(String(localized: "Metadata fields"), "\(intValue(preview["metadataKeyCount"]))")
+                        metric(String(localized: "Attachments"), attachmentText(preview))
+                        metric(String(localized: "Outline"), boolText(preview["hasOutline"]))
+                        metric(String(localized: "Signature fields"), boolText(preview["hasSignatureFields"]))
                     }
-                    .accessibilityIdentifier("pdf.cleanup.warnings")
+                    if !warnings.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+                                Text("⚠ " + warning)
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .accessibilityIdentifier("pdf.cleanup.warnings")
+                    }
                 }
             }
         } else if let loadError {
-            Text(loadError)
-                .font(.caption)
-                .foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
+            DesireSheetNotice(kind: .warning, message: loadError)
                 .accessibilityIdentifier("pdf.cleanup.error")
         } else {
             Text(String(localized: "No document cleanup preview loaded."))
@@ -137,7 +125,8 @@ struct PDFCleanupSheet: View {
     }
 
     private var optionsBlock: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        DesireSectionCard(padding: 10) {
+            VStack(alignment: .leading, spacing: 6) {
             Text(String(localized: "Options"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -174,10 +163,8 @@ struct PDFCleanupSheet: View {
             Text(String(localized: "Form widgets are preserved unless form fields are removed."))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+            }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
     }
 
     private func resultBlock(_ result: [String: Any]) -> some View {
@@ -187,7 +174,8 @@ struct PDFCleanupSheet: View {
         let warnings = (verification["warnings"] as? [String]) ?? []
         let issues = (verification["issues"] as? [[String: Any]]) ?? []
         let outputPath = (result["path"] as? String) ?? ""
-        return VStack(alignment: .leading, spacing: 3) {
+        return DesireSectionCard(padding: 10) {
+            VStack(alignment: .leading, spacing: 4) {
             Text(String(localized: "Result"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -217,11 +205,8 @@ struct PDFCleanupSheet: View {
                     .font(.caption2)
                     .foregroundStyle(.red)
             }
+            }
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
     }
 
     // MARK: - 值解析

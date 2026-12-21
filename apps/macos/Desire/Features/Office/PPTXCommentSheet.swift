@@ -28,59 +28,60 @@ struct PPTXCommentSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "text.bubble")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Add Comment"))
-                    .font(.system(size: 13.5, weight: .semibold))
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            Text(String(localized: "Slide \(slideIndex)"))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Author"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                TextField(String(localized: "Author"), text: $author)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
-                    .accessibilityIdentifier("pptx.comments.author")
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Comment"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $text)
-                    .font(.system(size: 12))
-                    .frame(height: 110)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
-                    )
-                    .accessibilityIdentifier("pptx.comments.text")
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Spacer()
-                Button(saving ? String(localized: "Saving…") : String(localized: "Save")) {
-                    save()
+        DesireSheetScaffold(
+            icon: "text.bubble",
+            title: String(localized: "Add Comment"),
+            subtitle: String(localized: "Slide \(slideIndex)"),
+            width: 420,
+            height: 360,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(String(localized: "Author"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                TextField(String(localized: "Author"), text: $author)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 12))
+                                    .accessibilityIdentifier("pptx.comments.author")
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(String(localized: "Comment"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                TextEditor(text: $text)
+                                    .font(.system(size: 12))
+                                    .frame(height: 120)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                    )
+                                    .accessibilityIdentifier("pptx.comments.text")
+                            }
+                        }
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(saving)
-                .accessibilityIdentifier("pptx.comments.save")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(saving ? String(localized: "Saving…") : String(localized: "Save")) {
+                        save()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(saving)
+                    .accessibilityIdentifier("pptx.comments.save")
+                }
             }
-        }
-        .padding(16)
-        .frame(width: 420)
+        )
         .accessibilityIdentifier("pptx.comments.sheet")
         .onAppear {
             if sourceSnapshot == nil {

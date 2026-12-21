@@ -30,64 +30,62 @@ struct PPTXCropSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "crop")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Crop Image"))
-                    .font(.system(size: 13.5, weight: .semibold))
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            if let preview {
-                Image(nsImage: preview)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: 300, maxHeight: 180)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
-            }
-            Text(String(localized: "Slide \(slideIndex) · Picture \(pictureIndex + 1)")
-                 + (pictureName.isEmpty ? "" : " · \(pictureName)"))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(String(localized: "Crop each edge in percent (0–49, opposite edges sum ≤ 98)"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+        DesireSheetScaffold(
+            icon: "crop",
+            title: String(localized: "Crop Image"),
+            subtitle: String(localized: "Slide \(slideIndex) · Picture \(pictureIndex + 1)")
+                + (pictureName.isEmpty ? "" : " · \(pictureName)"),
+            width: 360,
+            height: 330,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let preview {
+                        Image(nsImage: preview)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(maxWidth: 300, maxHeight: 150)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
+                    }
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(String(localized: "Crop each edge in percent (0–49, opposite edges sum ≤ 98)"))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                pctField(String(localized: "Left"), $leftPct)
+                                pctField(String(localized: "Top"), $topPct)
+                            }
+                            HStack(spacing: 8) {
+                                pctField(String(localized: "Right"), $rightPct)
+                                pctField(String(localized: "Bottom"), $bottomPct)
+                            }
+                        }
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                    }
+                }
+            },
+            footer: {
                 HStack(spacing: 8) {
-                    pctField(String(localized: "Left"), $leftPct)
-                    pctField(String(localized: "Top"), $topPct)
-                }
-                HStack(spacing: 8) {
-                    pctField(String(localized: "Right"), $rightPct)
-                    pctField(String(localized: "Bottom"), $bottomPct)
+                    Button(String(localized: "Reset")) {
+                        leftPct = 0; topPct = 0; rightPct = 0; bottomPct = 0
+                        errorText = nil
+                    }
+                    Spacer()
+                    Button(saving ? String(localized: "Saving…") : String(localized: "Apply")) {
+                        save()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(saving)
+                    .accessibilityIdentifier("pptx.crop.apply")
                 }
             }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Button(String(localized: "Reset")) {
-                    leftPct = 0; topPct = 0; rightPct = 0; bottomPct = 0
-                    errorText = nil
-                }
-                Spacer()
-                Button(saving ? String(localized: "Saving…") : String(localized: "Apply")) {
-                    save()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(saving)
-                .accessibilityIdentifier("pptx.crop.apply")
-            }
-        }
-        .padding(16)
-        .frame(width: 360)
+        )
+        .accessibilityIdentifier("pptx.crop.sheet")
         .onAppear {
             if sourceSnapshot == nil { sourceSnapshot = OfficeSourceSnapshot(sourceURL: fileURL) }
             if let initialCrop {
@@ -114,7 +112,6 @@ struct PPTXCropSheet: View {
                     onCancel: { showConflict = false })
             }
         }
-        .accessibilityIdentifier("pptx.crop.sheet")
     }
 
     private func sourceStillMatches() -> Bool {

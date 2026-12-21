@@ -28,19 +28,46 @@ struct PDFPageInsertSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Text(String(localized: "Insert pages from another PDF into the open document. The source PDF is not modified."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            formBlock
-            previewBlock
-            Spacer(minLength: 0)
-            footer
-        }
-        .padding(16)
-        .frame(width: 560, height: 360)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "doc.on.doc",
+            title: String(localized: "Insert Pages from PDF…"),
+            subtitle: headerSubtitle,
+            width: 560,
+            height: 360,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(busy)
+                    .accessibilityIdentifier("pdf.page.insert.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Insert pages from another PDF into the open document. The source PDF is not modified."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    formBlock
+                    previewBlock
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy)
+                        .accessibilityIdentifier("pdf.page.insert.cancel")
+                    Button(String(localized: "Insert Pages")) { applyInsert() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(busy || plan == nil)
+                        .accessibilityIdentifier("pdf.page.insert.apply")
+                }
+            }
+        )
         .accessibilityIdentifier("pdf.page.insert.sheet")
         .task(id: previewKey) {
             if !Task.isCancelled {
@@ -56,73 +83,48 @@ struct PDFPageInsertSheet: View {
 
     // MARK: - 分区
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.on.doc")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Insert Pages from PDF…"))
-                    .font(.headline)
-                if let plan {
-                    Text(String(localized: "\(sourceURL.lastPathComponent) · \(plan.sourcePageCount) pages"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                } else {
-                    Text(verbatim: sourceURL.lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
-                .disabled(busy)
-                .accessibilityIdentifier("pdf.page.insert.close")
+    private var headerSubtitle: String {
+        if let plan {
+            return String(localized: "\(sourceURL.lastPathComponent) · \(plan.sourcePageCount) pages")
         }
+        return sourceURL.lastPathComponent
     }
 
     private var formBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Pages"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                TextField(
-                    "",
-                    text: $rangeText,
-                    prompt: Text(String(localized: "1-based page ranges, e.g. 1-3,7 (comma separated)")))
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(busy)
-                    .accessibilityIdentifier("pdf.page.insert.range")
-                Text(String(localized: "Blank means all pages."))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Position"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Picker("", selection: $position) {
-                    Text(String(localized: "After page \(afterPageNumber)"))
-                        .tag(Position.afterClickedPage)
-                    Text(String(localized: "At end"))
-                        .tag(Position.atEnd)
+        DesireSectionCard(padding: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(localized: "Pages"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    TextField(
+                        "",
+                        text: $rangeText,
+                        prompt: Text(String(localized: "1-based page ranges, e.g. 1-3,7 (comma separated)")))
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(busy)
+                        .accessibilityIdentifier("pdf.page.insert.range")
+                    Text(String(localized: "Blank means all pages."))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .disabled(busy)
-                .accessibilityIdentifier("pdf.page.insert.position")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(localized: "Position"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: $position) {
+                        Text(String(localized: "After page \(afterPageNumber)"))
+                            .tag(Position.afterClickedPage)
+                        Text(String(localized: "At end"))
+                            .tag(Position.atEnd)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .disabled(busy)
+                    .accessibilityIdentifier("pdf.page.insert.position")
+                }
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
     }
 
     @ViewBuilder

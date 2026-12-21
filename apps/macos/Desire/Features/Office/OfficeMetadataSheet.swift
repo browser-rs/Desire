@@ -102,95 +102,104 @@ private struct OfficeMetadataContent: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "text.badge.checkmark").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Document Properties")).font(.headline)
-                    Text(fileName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "text.badge.checkmark",
+            title: String(localized: "Document Properties"),
+            subtitle: fileName,
+            width: 680,
+            height: 540,
+            actions: {
                 if busy { ProgressView().controlSize(.small) }
                 Button(String(localized: "Close"), action: onClose)
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            Text(String(localized: "Document metadata only — body, comments, revisions and macros are untouched."))
-                .font(.caption).foregroundStyle(.secondary)
-            if let inspection {
-                let snapshot = inspection.snapshot
-                Text(snapshot.hasPersonalMetadata
-                     ? String(localized: "Personal metadata found")
-                     : String(localized: "No personal metadata found"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(snapshot.hasPersonalMetadata ? Color.orange : Color.green)
-                    .accessibilityIdentifier("office.metadata.summary")
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        ForEach(snapshot.fields.filter(\.present), id: \.id) { field in
-                            fieldRow(field)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Document metadata only — body, comments, revisions and macros are untouched."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let inspection {
+                        let snapshot = inspection.snapshot
+                        DesireSectionCard {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(snapshot.hasPersonalMetadata
+                                     ? String(localized: "Personal metadata found")
+                                     : String(localized: "No personal metadata found"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(snapshot.hasPersonalMetadata ? Color.orange : Color.green)
+                                    .accessibilityIdentifier("office.metadata.summary")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ForEach(snapshot.fields.filter(\.present), id: \.id) { field in
+                                        fieldRow(field)
+                                    }
+                                }
+                            }
                         }
                         if !snapshot.customProperties.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(String(format: String(localized: "Custom properties (%lld) — values hidden"),
-                                            Int64(snapshot.customProperties.count)))
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                Text(snapshot.customProperties.map(\.name).joined(separator: ", "))
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }.padding(6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: 5)
-                                    .fill(Color.secondary.opacity(0.06)))
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(String(format: String(localized: "Custom properties (%lld) — values hidden"),
+                                                Int64(snapshot.customProperties.count)))
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text(snapshot.customProperties.map(\.name).joined(separator: ", "))
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                         }
-                    }.padding(2)
-                }
-                if !snapshot.warnings.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(snapshot.warnings.enumerated()), id: \.offset) { _, warning in
-                            Text("• " + warningText(warning))
-                                .font(.caption).foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
+                        if !snapshot.warnings.isEmpty {
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    ForEach(Array(snapshot.warnings.enumerated()), id: \.offset) { _, warning in
+                                        Text("• " + warningText(warning))
+                                            .font(.caption).foregroundStyle(.orange)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                        }
+                    } else if error == nil {
+                        if busy { ProgressView().controlSize(.small) } else {
+                            Text(String(localized: "No document metadata loaded."))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle(String(localized: "Keep title"), isOn: Binding(get: { keepTitle }, set: onKeepTitle))
+                                .font(.caption)
+                                .accessibilityIdentifier("office.metadata.keepTitle")
+                            Toggle(String(localized: "Keep subject"), isOn: Binding(get: { keepSubject }, set: onKeepSubject))
+                                .font(.caption)
+                                .accessibilityIdentifier("office.metadata.keepSubject")
+                        }
+                    }
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                            .accessibilityIdentifier("office.metadata.error")
+                    } else if let message {
+                        Text(message).font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("office.metadata.result")
+                    }
                 }
-            } else if error == nil {
-                if busy { ProgressView().controlSize(.small) } else {
-                    Text(String(localized: "No document metadata loaded."))
-                        .font(.caption).foregroundStyle(.secondary)
+            },
+            footer: {
+                HStack {
+                    Text(String(localized: "The source file is never modified. Digital signatures will not verify after sanitizing."))
+                        .font(.caption2).foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(String(localized: "Save Sanitized Copy…"), action: onSave)
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .disabled(busy || inspection == nil)
+                        .accessibilityIdentifier("office.metadata.save")
                 }
             }
-            Toggle(String(localized: "Keep title"), isOn: Binding(get: { keepTitle }, set: onKeepTitle))
-                .font(.caption)
-                .accessibilityIdentifier("office.metadata.keepTitle")
-            Toggle(String(localized: "Keep subject"), isOn: Binding(get: { keepSubject }, set: onKeepSubject))
-                .font(.caption)
-                .accessibilityIdentifier("office.metadata.keepSubject")
-            if let error {
-                Text(error).font(.caption).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("office.metadata.error")
-            } else if let message {
-                Text(message).font(.caption).foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("office.metadata.result")
-            }
-            HStack {
-                Text(String(localized: "The source file is never modified. Digital signatures will not verify after sanitizing."))
-                    .font(.caption2).foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button(String(localized: "Save Sanitized Copy…"), action: onSave)
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .disabled(busy || inspection == nil)
-                    .accessibilityIdentifier("office.metadata.save")
-            }
-        }
-        .padding(16)
-        .frame(width: 680, height: 540)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("office.metadata.sheet")
     }
 
@@ -207,9 +216,11 @@ private struct OfficeMetadataContent: View {
                 .lineLimit(2).truncationMode(.middle)
             Spacer(minLength: 0)
         }
-        .padding(5)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(Color.primary.opacity(0.035)))
         .accessibilityIdentifier("office.metadata.field.\(field.key)")
     }
 

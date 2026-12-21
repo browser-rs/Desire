@@ -35,11 +35,7 @@ Features/Agent/SkillImportPreviewSheet.swift
 Features/Agent/SpreadsheetReader.swift
 Features/Agent/ToolSitePolicySheet.swift
 Features/BrowserImport/BrowserImportSheet.swift
-Features/Browsing/PDFCleanupSheet.swift
 Features/Browsing/PDFCompareSheet.swift
-Features/Browsing/PDFCompressSheet.swift
-Features/Browsing/PDFPageInsertSheet.swift
-Features/Browsing/PDFPreflightSheet.swift
 Features/Browsing/PDFRedactionReportSheet.swift
 Features/Browsing/PDFSecuritySheets.swift
 Features/Browsing/SpreadsheetConditionalSheet.swift
@@ -76,10 +72,6 @@ Features/MCP/MCPGuardsSheet.swift
 Features/MCP/MCPToolInventorySheet.swift
 Features/Notifications/NotificationActionSettingsSheet.swift
 Features/Notifications/NotificationHistorySheet.swift
-Features/Office/OfficeMetadataSheet.swift
-Features/Office/OfficeSourceConflictSheet.swift
-Features/Office/PPTXCommentSheet.swift
-Features/Office/PPTXCropSheet.swift
 Features/PageWatch/PageWatchCenterSheet.swift
 Features/PrivacyMode/PrivacyScopeSheet.swift
 Features/Promotion/CompetitorHistorySheet.swift

@@ -10,91 +10,96 @@ struct PDFPreflightSheet: View {
     @State private var loading = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.shield")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "PDF Compatibility"))
-                        .font(.headline)
-                    Text((path as NSString).lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "checkmark.shield",
+            title: String(localized: "PDF Compatibility"),
+            subtitle: (path as NSString).lastPathComponent,
+            width: 660,
+            height: 560,
+            showsFooter: false,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-            Divider()
-            if loading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let message {
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .accessibilityIdentifier("pdf.preflight.error")
-                Spacer(minLength: 0)
-            } else if let report {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Text((report["summary"] as? String) ?? "")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            Spacer()
-                            if report["scanLimited"] as? Bool == true {
-                                Text(String(localized: "scan limited"))
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(.orange)
-                            }
-                        }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if loading {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, minHeight: 220)
+                    } else if let message {
+                        DesireSheetNotice(kind: .warning, message: message)
+                            .accessibilityIdentifier("pdf.preflight.error")
+                    } else if let report {
                         let features = (report["features"] as? [[String: Any]]) ?? []
-                        if !features.isEmpty {
-                            Text(String(localized: "Features"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            ForEach(Array(features.enumerated()), id: \.offset) { _, feature in
-                                featureRow(feature)
-                            }
-                        }
                         let diagnostics = (report["diagnostics"] as? [[String: Any]]) ?? []
-                        if !diagnostics.isEmpty {
-                            Text(String(localized: "Diagnostics"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            ForEach(Array(diagnostics.enumerated()), id: \.offset) { _, diag in
-                                HStack(alignment: .top, spacing: 6) {
-                                    Text((diag["severity"] as? String) ?? "")
-                                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle((diag["severity"] as? String) == "warning" ? Color.orange : Color.secondary)
-                                        .frame(width: 48, alignment: .leading)
-                                    Text("\((diag["code"] as? String) ?? "") · \((diag["message"] as? String) ?? "")")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                        let risks = (report["actionRisks"] as? [[String: Any]]) ?? []
+                        DesireSectionCard {
+                            HStack(spacing: 8) {
+                                Text((report["summary"] as? String) ?? "")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                Spacer()
+                                if report["scanLimited"] as? Bool == true {
+                                    Text(String(localized: "scan limited"))
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(.orange)
                                 }
                             }
                         }
-                        let risks = (report["actionRisks"] as? [[String: Any]]) ?? []
-                        if !risks.isEmpty {
-                            Text(String(localized: "Actions"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            ForEach(Array(risks.enumerated()), id: \.offset) { _, risk in
-                                let allowed = (risk["allowed"] as? Bool) ?? false
-                                HStack(alignment: .top, spacing: 6) {
-                                    Image(systemName: allowed ? "checkmark.circle" : "xmark.octagon")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(allowed ? Color.secondary : Color.orange)
-                                    Text((risk["action"] as? String) ?? "")
-                                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                        .frame(width: 110, alignment: .leading)
-                                    Text(((risk["code"] as? String).map { "\($0) · " } ?? "") + ((risk["message"] as? String) ?? ""))
-                                        .font(.caption)
+                        if !features.isEmpty {
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(String(localized: "Features"))
+                                        .font(.caption.weight(.semibold))
                                         .foregroundStyle(.secondary)
+                                    ForEach(Array(features.enumerated()), id: \.offset) { _, feature in
+                                        featureRow(feature)
+                                    }
                                 }
-                                .accessibilityIdentifier("pdf.preflight.action.\(risk["action"] as? String ?? "")")
+                            }
+                        }
+                        if !diagnostics.isEmpty {
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 7) {
+                                    Text(String(localized: "Diagnostics"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                    ForEach(Array(diagnostics.enumerated()), id: \.offset) { _, diag in
+                                        HStack(alignment: .top, spacing: 6) {
+                                            Text((diag["severity"] as? String) ?? "")
+                                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                                .foregroundStyle((diag["severity"] as? String) == "warning" ? Color.orange : Color.secondary)
+                                                .frame(width: 48, alignment: .leading)
+                                            Text("\((diag["code"] as? String) ?? "") · \((diag["message"] as? String) ?? "")")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if !risks.isEmpty {
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 7) {
+                                    Text(String(localized: "Actions"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                    ForEach(Array(risks.enumerated()), id: \.offset) { _, risk in
+                                        let allowed = (risk["allowed"] as? Bool) ?? false
+                                        HStack(alignment: .top, spacing: 6) {
+                                            Image(systemName: allowed ? "checkmark.circle" : "xmark.octagon")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(allowed ? Color.secondary : Color.orange)
+                                            Text((risk["action"] as? String) ?? "")
+                                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                                .frame(width: 110, alignment: .leading)
+                                            Text(((risk["code"] as? String).map { "\($0) · " } ?? "") + ((risk["message"] as? String) ?? ""))
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .accessibilityIdentifier("pdf.preflight.action.\(risk["action"] as? String ?? "")")
+                                    }
+                                }
                             }
                         }
                         Text(String(localized: "Preflight is read-only and only reports detected features and action limits; it does not modify the PDF."))
@@ -102,11 +107,9 @@ struct PDFPreflightSheet: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
-            }
-        }
-        .padding(16)
-        .frame(width: 660, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityIdentifier("pdf.preflight.sheet")
         .task { await run() }
     }

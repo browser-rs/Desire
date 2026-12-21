@@ -1908,3 +1908,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 广告拦截：`AdBlockPanel` 迁移 Scaffold，统计、站点与最近拦截卡片化，清空统计保留确认，保留统计/规则/桥接口。
 - 基线：`sheet-migration-baseline.txt` 移除 5 个文件（174 个 `*Sheet` / 39 Scaffold / 135 旧 Sheet）；本地化新增 12 个键至 **10756**（三语齐全/格式 0 问题）；静态门 `check-sheet-scaffold` / `check-conventions` / `check-routes` 通过。
 - 验证：Debug 增量构建 0 error / 0 warning；定向 E2E `workflow-edit` **15/15**、`reading-list-cache` **11/11**、`site-adblock` **8/8**（`--no-activate` 后台封闭实例，全程未占前台）。
+
+## 弹窗/Sheet 视觉体系统一 · 第四批（Office / PDF，2026-12-22，未发版）
+
+- Office：`OfficeMetadataSheet`（`OfficeMetadataContent` + 夹具复用 Scaffold，属性/自定义属性/警告/保留开关分区卡片化，字段行与 `office.metadata.*` 标识保留）、`OfficeSourceConflictSheet`（Scaffold + 冲突说明/版本摘要卡 + 底栏取消/另存/重载）、`PPTXCommentSheet` 与 `PPTXCropSheet`（Scaffold 表单卡片 + 提示条 + 固定底栏，保留 `pptx.comments.*` / `pptx.crop.*` 与冲突 Sheet）。
+- PDF：`PDFCleanupSheet`（Scaffold，预览指标/选项/结果卡片化，关闭/导出保留 `pdf.cleanup.*`）、`PDFCompressSheet`（预设卡 + 压缩提示条 + 底栏）、`PDFPageInsertSheet`（Scaffold，页范围/位置表单与实时预检、`pdf.page.insert.*` 全保留）、`PDFPreflightSheet`（Scaffold 只读报告分区卡片 + 提示条，`pdf.preflight.*` 保留）。
+- 基线：移除 8 个文件（174 个 `*Sheet` / 47 Scaffold / 127 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `pdf-compress`、`pptx-comments`、`pptx-image-crop` 18/18、`pdf-preflight`、`office-conflict-coverage`、`office-metadata-sanitize`、`pdf-cleanup`、`pdf-insert-pages` 36/36 全过（`--no-activate` 后台封闭实例）。

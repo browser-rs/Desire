@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.47] - 2026-12-22
 ### Added
 
 - **`desire` 原生 CLI 与本机控制（v0.9.47 B-21，P0 旗舰）**：随 app 分发 `Contents/Helpers/desire`（原生 Swift）：离线 `open/search/internal/version/help/install-cli` 经 LaunchServices 指向自属 app 与 `desire://cli/search` 深链；控制面需显式开启 Settings → Command Line → Local Control，仅 Unix socket（0700/0600）+ token 文件鉴权，提供 `status/tabs/navigate`（窗口 sessionKey、标签 UUID、复用桥解析/内置页/本地文件），无 TCP/JS/页面文本/文件/Agent 动作；`--json` 与稳定退出码；`/cli/control` 管理端点；构建/签名/发布脚本纳入 helper 架构与签名校验。

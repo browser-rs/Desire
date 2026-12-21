@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.47", highlights: [
+            .init(icon: "terminal",
+                  title: String(localized: "Run `desire` from the terminal"),
+                  detail: String(localized: "A native desire command ships inside the app: open, search and jump to built-in pages offline, and opt in to token-protected local control for status, tabs and navigation over a Unix socket.")),
+            .init(icon: "chart.bar.doc.horizontal",
+                  title: String(localized: "Check monthly usage, DPP sources and sanitized packs"),
+                  detail: String(localized: "Review monthly tokens and cost with a verified export pack; inspect where each DPP declaration came from and what it shadowed; export/import sanitized task and workflow packs with conflict previews.")),
+            .init(icon: "paintpalette",
+                  title: String(localized: "Save color looks, watermark exports and insert text slides"),
+                  detail: String(localized: "VideoPro keeps project-scoped Color Looks with LUTs across .dtl and .dtlpack; Image export adds a watermark sheet with live preview; PPTX inserts a plain text slide into a new copy without touching the source.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "Freeze experiment decisions and unify sheet styling"),
+                  detail: String(localized: "Promotion experiments keep immutable local decision evidence snapshots; twelve high-traffic sheets now share one scaffold with notice/empty states and static regression checks.")),
+        ]),
         .init(version: "0.9.46", highlights: [
             .init(icon: "film",
                   title: String(localized: "Trim video exports to a timeline range"),

@@ -222798,6 +222798,182 @@
           }
         }
       }
+    },
+    "Run `desire` from the terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run `desire` from the terminal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在终端运行 `desire`"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在終端執行 `desire`"
+          }
+        }
+      }
+    },
+    "A native desire command ships inside the app: open, search and jump to built-in pages offline, and opt in to token-protected local control for status, tabs and navigation over a Unix socket.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A native desire command ships inside the app: open, search and jump to built-in pages offline, and opt in to token-protected local control for status, tabs and navigation over a Unix socket."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用内附带原生 `desire` 命令：离线打开、搜索与跳转内置页面，并可显式开启基于 token 的本地控制，通过 Unix socket 查询状态、标签与导航。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 內附原生 `desire` 指令：離線開啟、搜尋與跳轉內建頁面，並可明確開啟以 token 保護的本機控制，透過 Unix socket 查詢狀態、分頁與導覽。"
+          }
+        }
+      }
+    },
+    "Check monthly usage, DPP sources and sanitized packs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check monthly usage, DPP sources and sanitized packs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看月度用量、DPP 来源与脱敏配置包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視月度用量、DPP 來源與去識別化設定包"
+          }
+        }
+      }
+    },
+    "Review monthly tokens and cost with a verified export pack; inspect where each DPP declaration came from and what it shadowed; export/import sanitized task and workflow packs with conflict previews.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review monthly tokens and cost with a verified export pack; inspect where each DPP declaration came from and what it shadowed; export/import sanitized task and workflow packs with conflict previews."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看月度 token 与成本并可核验导出包；检查每条 DPP 声明的来源与被遮盖项；导出/导入脱敏任务与工作流配置包并预览冲突。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視月度 token 與成本並可驗證匯出包；檢查每條 DPP 聲明的來源與被覆蓋項目；匯出/匯入去識別化工作與工作流程設定包並預覽衝突。"
+          }
+        }
+      }
+    },
+    "Save color looks, watermark exports and insert text slides": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save color looks, watermark exports and insert text slides"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存调色 Look、导出加水印与插入文字页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存調色 Look、匯出加浮水印與插入文字頁"
+          }
+        }
+      }
+    },
+    "VideoPro keeps project-scoped Color Looks with LUTs across .dtl and .dtlpack; Image export adds a watermark sheet with live preview; PPTX inserts a plain text slide into a new copy without touching the source.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro keeps project-scoped Color Looks with LUTs across .dtl and .dtlpack; Image export adds a watermark sheet with live preview; PPTX inserts a plain text slide into a new copy without touching the source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 支持随 .dtl 与 .dtlpack 保存工程内调色 Look（含 LUT）；图片导出新增带实时预览的水印面板；PPTX 可向新副本插入纯文字页且不修改源文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 支援隨 .dtl 與 .dtlpack 儲存專案內調色 Look（含 LUT）；圖片匯出新增含即時預覽的浮水印面板；PPTX 可向新副本插入純文字頁且不修改來源檔案。"
+          }
+        }
+      }
+    },
+    "Freeze experiment decisions and unify sheet styling": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freeze experiment decisions and unify sheet styling"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冻结实验决策并统一 Sheet 样式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凍結實驗決策並統一面板樣式"
+          }
+        }
+      }
+    },
+    "Promotion experiments keep immutable local decision evidence snapshots; twelve high-traffic sheets now share one scaffold with notice/empty states and static regression checks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Promotion experiments keep immutable local decision evidence snapshots; twelve high-traffic sheets now share one scaffold with notice/empty states and static regression checks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运营实验保留不可变的本地决策证据快照；十二个高流量 Sheet 统一接入共享外框与提示/空态组件，并加入静态防回退检查。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "營運實驗保留不可變的本機決策證據快照；十二個高流量 Sheet 統一接入共享外框與提示/空狀態元件，並加入靜態防回退檢查。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

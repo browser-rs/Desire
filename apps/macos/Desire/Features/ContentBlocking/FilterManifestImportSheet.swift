@@ -21,91 +21,97 @@ struct FilterManifestImportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.arrow.down")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Import subscription manifest"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                if busy {
-                    ProgressView().controlSize(.small)
-                }
-            }
-            countSummary
-            if preview.omittedLocalCount > 0 {
-                Text(String(format: String(localized: "%lld local list(s) on the source device are not in this manifest — import their rule files separately."),
-                            preview.omittedLocalCount))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("filter.manifest.import.omittedLocal")
-            }
-            if preview.entries.isEmpty {
-                Text(String(localized: "This manifest has no subscriptions."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(preview.entries, id: \.entryID) { entry in
-                            row(entry)
+        DesireSheetScaffold(
+            icon: "square.and.arrow.down",
+            title: String(localized: "Import subscription manifest"),
+            width: 680,
+            height: 560,
+            actions: {
+                if busy { ProgressView().controlSize(.small) }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    countSummary
+                    if preview.omittedLocalCount > 0 {
+                        DesireSheetNotice(
+                            kind: .warning,
+                            message: String(format: String(localized: "%lld local list(s) on the source device are not in this manifest — import their rule files separately."),
+                                            preview.omittedLocalCount))
+                            .accessibilityIdentifier("filter.manifest.import.omittedLocal")
+                    }
+                    if preview.entries.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "square.and.arrow.down",
+                            title: String(localized: "This manifest has no subscriptions."))
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(preview.entries, id: \.entryID) { entry in
+                                row(entry)
+                            }
                         }
                     }
-                }
-            }
-            Toggle(String(localized: "Enable newly imported subscriptions that are marked enabled in the manifest"),
-                   isOn: $enableImported)
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-                .disabled(busy || outcome != nil)
-                .accessibilityIdentifier("filter.manifest.import.enableImported")
-            Text(String(localized: "Imported entries stay disabled by default; existing subscriptions are never changed. Network fetching starts only for newly enabled entries after import."))
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let outcome, outcome.ok {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(format: String(localized: "Imported %lld subscriptions."), outcome.applied))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.green)
-                    if outcome.enabled > 0 {
-                        Text(String(format: String(localized: "Enabled %lld new subscriptions."), outcome.enabled))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Toggle(String(localized: "Enable newly imported subscriptions that are marked enabled in the manifest"),
+                                   isOn: $enableImported)
+                                .toggleStyle(.checkbox)
+                                .controlSize(.small)
+                                .disabled(busy || outcome != nil)
+                                .accessibilityIdentifier("filter.manifest.import.enableImported")
+                            Text(String(localized: "Imported entries stay disabled by default; existing subscriptions are never changed. Network fetching starts only for newly enabled entries after import."))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let outcome, outcome.ok {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(format: String(localized: "Imported %lld subscriptions."), outcome.applied))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.green)
+                                if outcome.enabled > 0 {
+                                    Text(String(format: String(localized: "Enabled %lld new subscriptions."), outcome.enabled))
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("filter.manifest.import.result")
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .accessibilityIdentifier("filter.manifest.import.error")
                     }
                 }
-                .accessibilityIdentifier("filter.manifest.import.result")
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("filter.manifest.import.error")
-            }
-            HStack {
-                Text(String(format: String(localized: "Selected: %lld"), selected.count))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if outcome?.ok == true {
-                    Button(String(localized: "Done")) { dismiss() }
-                        .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("filter.manifest.import.done")
-                } else {
-                    Button(actionTitle) { apply() }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(busy || selected.isEmpty || preview.newCount == 0)
-                        .accessibilityIdentifier("filter.manifest.import.apply")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(format: String(localized: "Selected: %lld"), selected.count))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy)
+                    if outcome?.ok == true {
+                        Button(String(localized: "Done")) { dismiss() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .keyboardShortcut(.defaultAction)
+                            .accessibilityIdentifier("filter.manifest.import.done")
+                    } else {
+                        Button(actionTitle) { apply() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(busy || selected.isEmpty || preview.newCount == 0)
+                            .accessibilityIdentifier("filter.manifest.import.apply")
+                    }
                 }
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .disabled(busy)
             }
-        }
-        .padding(18)
-        .frame(width: 660, height: 540)
+        )
         .accessibilityIdentifier("filter.manifest.import.sheet")
     }
 
@@ -166,8 +172,11 @@ struct FilterManifestImportSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(7)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color.primary.opacity(0.03)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5))
     }
 
     private func classificationLabel(_ entry: FilterListManifestCore.PlanEntry) -> String {

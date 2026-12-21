@@ -132,58 +132,55 @@ struct RunTraceSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .foregroundStyle(.tint)
-                Text(headerTitle)
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "point.3.connected.trianglepath.dotted",
+            title: headerTitle,
+            width: 680,
+            height: 520,
+            showsFooter: false,
+            actions: {
                 Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("run.trace.done")
-            }
-            Divider()
-            if let trace = presentation.trace {
-                if trace.truncated {
-                    Text(String(localized: "Showing the first 64 nodes. Narrow the query or inspect a specific job for the rest."))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !trace.missing.isEmpty {
-                    Text(String(format: String(localized: "%lld missing reference(s) — shown as Missing."),
-                                trace.missing.count))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("run.trace.missing")
-                }
-                if rows.isEmpty {
-                    Text(String(localized: "No linked nodes yet."))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                                rowView(row, index: index)
+            },
+            content: {
+                if let trace = presentation.trace {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if trace.truncated {
+                            DesireSheetNotice(
+                                kind: .warning,
+                                message: String(localized: "Showing the first 64 nodes. Narrow the query or inspect a specific job for the rest."))
+                        }
+                        if !trace.missing.isEmpty {
+                            DesireSheetNotice(
+                                kind: .error,
+                                message: String(format: String(localized: "%lld missing reference(s) — shown as Missing."),
+                                                trace.missing.count))
+                                .accessibilityIdentifier("run.trace.missing")
+                        }
+                        if rows.isEmpty {
+                            DesireSheetEmptyState(
+                                symbol: "point.3.connected.trianglepath.dotted",
+                                title: String(localized: "No linked nodes yet."))
+                        } else {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                    rowView(row, index: index)
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                } else {
+                    DesireSheetNotice(
+                        kind: .info,
+                        message: presentation.errorText ?? String(localized: "No matching run trace was found."))
+                        .accessibilityIdentifier("run.trace.error")
                 }
-            } else {
-                Text(presentation.errorText ?? String(localized: "No matching run trace was found."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .accessibilityIdentifier("run.trace.error")
-            }
-        }
-        .padding(16)
-        .frame(width: 640, height: 480)
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("run.trace.sheet")
         .sheet(item: $openJob) { target in
@@ -261,11 +258,13 @@ struct RunTraceSheet: View {
                 }
             }
         }
-        .padding(.vertical, 3)
-        .padding(.horizontal, 5)
+        .padding(.vertical, 5)
+        .padding(.horizontal, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
             .fill(Color.primary.opacity(node.isMissing ? 0.01 : 0.03)))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trace.node.\(node.id)")
     }

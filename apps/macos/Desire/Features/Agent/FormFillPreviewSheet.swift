@@ -18,90 +18,74 @@ struct FormFillPreviewSheet: View {
     private var draft: FormFillPreviewCore.Draft? { store.draft }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Divider()
-            if let draft {
-                ScrollView {
+        DesireSheetScaffold(
+            icon: "rectangle.and.pencil.and.ellipsis",
+            title: String(localized: "Review Form Fill"),
+            subtitle: draft?.pageURL ?? "",
+            width: 740,
+            height: 600,
+            actions: {
+                Button(String(localized: "Close")) { store.dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            },
+            content: {
+                if let draft {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(draft.rows) { row in
                             rowView(row)
                         }
                     }
+                } else {
+                    DesireSheetEmptyState(
+                        symbol: "rectangle.and.pencil.and.ellipsis",
+                        title: String(localized: "No form preview."))
                 }
-                .frame(maxHeight: 430)
-            } else {
-                Spacer()
-                Text("No form preview.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                Spacer()
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    if let status {
+                        Text(status)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if store.isApplied {
+                        Button(String(localized: "Undo This Fill")) {
+                            Task {
+                                busy = true
+                                let outcome = await store.undo()
+                                status = outcome.message
+                                busy = false
+                                if outcome.ok {
+                                    seedRows()
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy)
+                    }
+                    Button(String(localized: "Cancel")) {
+                        store.dismiss()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(busy)
+                    Button(String(localized: "Apply")) {
+                        Task { await apply() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(busy || draft == nil)
+                }
             }
-            Divider()
-            footer
-        }
-        .padding(16)
-        .frame(width: 720, height: 600)
+        )
         .onAppear(perform: seedRows)
         .onChange(of: draft?.id) { _, _ in seedRows() }
     }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "rectangle.and.pencil.and.ellipsis")
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Review Form Fill")
-                    .font(.system(size: 14, weight: .semibold))
-                Text(draft?.pageURL ?? "")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Spacer()
-            Button("Close") {
-                store.dismiss()
-            }
-            .buttonStyle(.borderless)
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            if let status {
-                Text(status)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer()
-            if store.isApplied {
-                Button("Undo This Fill") {
-                    Task {
-                        busy = true
-                        let outcome = await store.undo()
-                        status = outcome.message
-                        busy = false
-                        if outcome.ok {
-                            seedRows()
-                        }
-                    }
-                }
-                .disabled(busy)
-            }
-            Button("Cancel") {
-                store.dismiss()
-            }
-            .disabled(busy)
-            Button("Apply") {
-                Task { await apply() }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(busy || draft == nil)
-        }
-    }
-
     private func rowView(_ row: FormFillPreviewCore.Row) -> some View {
         let state = rowStates[row.id] ?? RowState(enabled: row.enabled,
                                                   value: row.suggestedValue,
@@ -170,10 +154,12 @@ struct FormFillPreviewSheet: View {
             }
             .padding(.leading, 24)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 6)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(row.issue == nil ? Color.primary.opacity(0.03) : Color.primary.opacity(0.015)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.5))
     }
 
     private func currentText(_ row: FormFillPreviewCore.Row) -> String {

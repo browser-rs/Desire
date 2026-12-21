@@ -25,22 +25,21 @@ struct ImageFrameSequenceSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "film.stack")
-                    .foregroundStyle(appAccent)
-                Text(String(localized: "Edit Frame Sequence"))
-                    .font(.system(size: 13, weight: .semibold))
-                Text(String(localized: "\(frames.count) frame(s)"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "film.stack",
+            title: String(localized: "Edit Frame Sequence"),
+            subtitle: String(localized: "\(frames.count) frame(s)"),
+            width: 660,
+            height: 560,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Reset Timing")) {
                     errorMessage = document.resetFrameDelays()?.rawValue
                     previewing = false
                     previewTask?.cancel()
                 }
-                .font(.caption)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(document.frameDelays == nil)
                 .accessibilityIdentifier("image.frames.reset")
                 Button {
@@ -49,69 +48,56 @@ struct ImageFrameSequenceSheet: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("image.frames.close")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            if frames.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "film")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.tertiary)
-                    Text(String(localized: "This document has no frame sequence. Import an animated image first."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(24)
-            } else {
-                HStack(alignment: .top, spacing: 0) {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(Array(frames.enumerated()), id: \.element.id) { index, frame in
-                                frameRow(index, frame)
-                                Divider().opacity(0.4)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    if frames.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "film",
+                            title: String(localized: "This document has no frame sequence. Import an animated image first."))
+                    } else {
+                        HStack(alignment: .top, spacing: 0) {
+                            ScrollView {
+                                VStack(spacing: 0) {
+                                    ForEach(Array(frames.enumerated()), id: \.element.id) { index, frame in
+                                        frameRow(index, frame)
+                                        Divider().opacity(0.4)
+                                    }
+                                }
                             }
+                            .frame(width: 360)
+                            .frame(maxHeight: .infinity)
+                            Divider()
+                            previewPane
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                    }
-                    .frame(width: 360)
-                    .frame(maxHeight: .infinity)
-                    Divider()
-                    previewPane
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    if let errorMessage {
+                        DesireSheetNotice(kind: .warning, message: errorMessage)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Changes apply immediately and can be undone from the History panel."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(String(localized: "Done")) { close() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("image.frames.done")
                 }
             }
-
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 4)
-            }
-
-            Divider()
-            HStack(spacing: 8) {
-                Text(String(localized: "Changes apply immediately and can be undone from the History panel."))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(String(localized: "Done")) { close() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("image.frames.done")
-            }
-            .padding(12)
-        }
-        .frame(width: 620, height: 500)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("image.frames.sheet")
         .onAppear {
             if selectedFrameID == nil { selectedFrameID = frames.first?.id }

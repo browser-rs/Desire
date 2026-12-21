@@ -12,80 +12,88 @@ struct ImageAlphaTrimSheet: View {
     @State private var applyNote: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "scissors")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Trim Transparent Edges"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "scissors",
+            title: String(localized: "Trim Transparent Edges"),
+            width: 580,
+            height: 500,
+            actions: {
                 Button(String(localized: "Done")) { close() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            sizeSummary
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text(String(localized: "Transparency threshold"))
-                        .font(.system(size: 11, weight: .medium))
-                    Slider(value: $threshold, in: 0...254, step: 1)
-                        .accessibilityIdentifier("image.trim.threshold")
-                    Text(verbatim: "\(Int(threshold.rounded()))")
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .frame(width: 28, alignment: .trailing)
-                }
-                HStack(spacing: 8) {
-                    Text(String(localized: "Padding"))
-                        .font(.system(size: 11, weight: .medium))
-                    TextField(String(localized: "Padding"), value: $padding,
-                              format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
-                        .frame(width: 70)
-                        .accessibilityIdentifier("image.trim.padding")
-                    Text(String(localized: "px"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                    Stepper("", value: $padding, in: 0...1024, step: 1)
-                        .labelsHidden()
-                        .controlSize(.small)
-                    Spacer()
-                }
-                Toggle(String(localized: "Recompute from full canvas (replaces current crop)"),
-                       isOn: $fullCanvas)
-                    .toggleStyle(.checkbox)
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(store.document.cropRect == nil)
-                    .accessibilityIdentifier("image.trim.fullCanvas")
-                Text(String(localized: "Defaults to the current crop when one exists. Scans the visible composite at source precision — hidden layers are preserved and text/shape layers stay editable."))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Divider()
-            previewBox
-            if let applyNote {
-                Text(applyNote)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.green)
-                    .accessibilityIdentifier("image.trim.result")
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { close() }
-                    .accessibilityIdentifier("image.trim.cancel")
-                if let preview = store.preview, preview.status == .changed,
-                   !store.scanning, let crop = preview.suggestedCrop {
-                    Button(String(format: String(localized: "Set Crop %lld × %lld"),
-                                  crop.width, crop.height)) {
-                        apply()
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    sizeSummary
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Text(String(localized: "Transparency threshold"))
+                                    .font(.system(size: 11, weight: .medium))
+                                Slider(value: $threshold, in: 0...254, step: 1)
+                                    .accessibilityIdentifier("image.trim.threshold")
+                                Text(verbatim: "\(Int(threshold.rounded()))")
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .frame(width: 28, alignment: .trailing)
+                            }
+                            HStack(spacing: 8) {
+                                Text(String(localized: "Padding"))
+                                    .font(.system(size: 11, weight: .medium))
+                                TextField(String(localized: "Padding"), value: $padding,
+                                          format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .controlSize(.small)
+                                    .frame(width: 70)
+                                    .accessibilityIdentifier("image.trim.padding")
+                                Text(String(localized: "px"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                Stepper("", value: $padding, in: 0...1024, step: 1)
+                                    .labelsHidden()
+                                    .controlSize(.small)
+                                Spacer()
+                            }
+                            Toggle(String(localized: "Recompute from full canvas (replaces current crop)"),
+                                   isOn: $fullCanvas)
+                                .toggleStyle(.checkbox)
+                                .controlSize(.small)
+                                .disabled(store.document.cropRect == nil)
+                                .accessibilityIdentifier("image.trim.fullCanvas")
+                            Text(String(localized: "Defaults to the current crop when one exists. Scans the visible composite at source precision — hidden layers are preserved and text/shape layers stay editable."))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("image.trim.apply")
+                    previewBox
+                    if let applyNote {
+                        DesireSheetNotice(kind: .success, message: applyNote)
+                            .accessibilityIdentifier("image.trim.result")
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { close() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("image.trim.cancel")
+                    if let preview = store.preview, preview.status == .changed,
+                       !store.scanning, let crop = preview.suggestedCrop {
+                        Button(String(format: String(localized: "Set Crop %lld × %lld"),
+                                      crop.width, crop.height)) {
+                            apply()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("image.trim.apply")
+                    }
                 }
             }
-        }
-        .padding(18)
-        .frame(width: 560, height: 470)
+        )
         .accessibilityIdentifier("image.trim.sheet")
         .onAppear {
             if store.preview == nil, !store.scanning {
@@ -188,8 +196,10 @@ struct ImageAlphaTrimSheet: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private func localizedError(code: String, fallback: String) -> String {

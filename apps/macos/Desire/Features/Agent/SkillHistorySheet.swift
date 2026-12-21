@@ -15,34 +15,37 @@ struct SkillHistorySheet: View {
     @State private var confirmRestore = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider()
-            if versions.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 22))
-                        .foregroundStyle(.tertiary)
-                    Text(String(localized: "No saved versions yet"))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text(String(localized: "Each save, import, update, patch or restore keeps a snapshot here (latest 10)."))
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Version History · \(skillName)"),
+            width: 720,
+            height: 580,
+            showsFooter: true,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                if versions.isEmpty {
+                    DesireSheetEmptyState(
+                        symbol: "clock.arrow.circlepath",
+                        title: String(localized: "No saved versions yet"),
+                        message: String(localized: "Each save, import, update, patch or restore keeps a snapshot here (latest 10)."))
+                } else {
+                    HSplitView {
+                        versionList
+                            .frame(minWidth: 200, idealWidth: 220, maxWidth: 280)
+                        diffPane
+                            .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HSplitView {
-                    versionList
-                        .frame(minWidth: 190, idealWidth: 210, maxWidth: 260)
-                    diffPane
-                        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            Divider()
-            footer
-        }
-        .frame(width: 680, height: 540)
+            },
+            footer: { footer }
+        )
         .onAppear { reload() }
         .alert(String(localized: "Restore This Version"), isPresented: $confirmRestore) {
             Button(String(localized: "Restore"), role: .destructive) { restoreSelected() }
@@ -54,21 +57,6 @@ struct SkillHistorySheet: View {
         }
         .accessibilityIdentifier("skill.history.sheet")
     }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "clock.arrow.circlepath")
-                .foregroundStyle(.secondary)
-            Text(String(localized: "Version History · \(skillName)"))
-                .font(.system(size: 13.5, weight: .semibold))
-            Spacer()
-            Button(String(localized: "Done")) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-
     private var versionList: some View {
         ScrollView {
             VStack(spacing: 4) {
@@ -226,10 +214,10 @@ struct SkillHistorySheet: View {
                 confirmRestore = true
             }
             .disabled(selectedID == nil)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
             .accessibilityIdentifier("skill.history.restore")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
     }
 
     private var selectedVersion: SkillHistoryStore.Version? {

@@ -12,70 +12,65 @@ struct PageWatchCenterSheet: View {
     @State private var expanded: Set<UUID> = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Page Watch Center")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("\(store.watches.count) watched · \(digest.changed) changed · \(digest.alerts) alert(s) · \(digest.errors) error(s) in 24h")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Close") { dismiss() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-            }
-
-            if store.watches.isEmpty {
-                Text("No page watches yet. Add one in Settings ▸ Page Watch.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) {
+        DesireSheetScaffold(
+            icon: "eye",
+            title: String(localized: "Page Watch Center"),
+            subtitle: "\(store.watches.count) watched · \(digest.changed) changed · \(digest.alerts) alert(s) · \(digest.errors) error(s) in 24h",
+            width: 680,
+            height: 580,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                if store.watches.isEmpty {
+                    DesireSheetEmptyState(
+                        symbol: "eye",
+                        title: String(localized: "No page watches yet. Add one in Settings ▸ Page Watch."))
+                } else {
+                    VStack(spacing: 6) {
                         ForEach(store.watches) { watch in
-                            row(watch)
-                            Divider().opacity(0.4)
+                            DesireSectionCard(padding: 8) {
+                                row(watch)
+                            }
                         }
                     }
                 }
-            }
-
-            HStack {
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(digest.text, forType: .string)
-                    copied = true
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(1.2))
-                        copied = false
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(digest.text, forType: .string)
+                        copied = true
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(1.2))
+                            copied = false
+                        }
+                    } label: {
+                        Label(copied ? String(localized: "Copied") : String(localized: "Copy Digest"),
+                              systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
-                } label: {
-                    Label(copied ? "Copied" : "Copy Digest",
-                          systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-
-                Spacer()
-
-                Button {
-                    Task { await checkAll() }
-                } label: {
-                    if store.isChecking {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text("Check All")
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        Task { await checkAll() }
+                    } label: {
+                        if store.isChecking {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(String(localized: "Check All"))
+                        }
                     }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(store.isChecking || store.watches.isEmpty)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(store.isChecking || store.watches.isEmpty)
             }
-        }
-        .padding(20)
-        .frame(width: 640, height: 540)
+        )
         .task { refreshDigest() }
         .onChange(of: store.watches) { _, _ in refreshDigest() }
     }
@@ -165,7 +160,6 @@ struct PageWatchCenterSheet: View {
                     .padding(.top, 4)
             }
         }
-        .padding(.vertical, 7)
     }
 
     /// 最近 12 条变更（新→旧），每条可一键问 Agent。

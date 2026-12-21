@@ -17,61 +17,63 @@ struct ModelProfileHealthSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "waveform.path.ecg").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Model Service Health")).font(.headline)
-                    Text(String(localized: "Checks connectivity only. Never switches services, saves keys or shows response bodies."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "waveform.path.ecg",
+            title: String(localized: "Model Service Health"),
+            subtitle: String(localized: "Checks connectivity only. Never switches services, saves keys or shows response bodies."),
+            width: 700,
+            height: 540,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("agent.health.close")
-            }
-            if let warning = health.loadWarning, !warning.isEmpty {
-                Text(String(format: String(localized: "Saved health file warning: %@"), warning))
-                    .font(.caption).foregroundStyle(.orange)
-                    .accessibilityIdentifier("agent.health.warning")
-            }
-            HStack(spacing: 8) {
-                Button(String(localized: "Check All")) { checkAll() }
-                    .disabled(busy || store.profiles.isEmpty)
-                    .accessibilityIdentifier("agent.health.checkAll")
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
-                Text(String(format: String(localized: "%lld service(s)"), Int64(rows.count)))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-            if let errorText {
-                Text(errorText).font(.caption).foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("agent.health.error")
-            }
-            if rows.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "server.rack").font(.system(size: 22)).foregroundStyle(.tertiary)
-                    Text(String(localized: "No model services configured."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                            rowView(row)
-                                .accessibilityIdentifier("agent.health.row.\(index)")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let warning = health.loadWarning, !warning.isEmpty {
+                        DesireSheetNotice(
+                            kind: .warning,
+                            message: String(format: String(localized: "Saved health file warning: %@"), warning))
+                            .accessibilityIdentifier("agent.health.warning")
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("agent.health.error")
+                    }
+                    if rows.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "server.rack",
+                            title: String(localized: "No model services configured."))
+                    } else {
+                        VStack(spacing: 5) {
+                            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                                rowView(row)
+                                    .accessibilityIdentifier("agent.health.row.\(index)")
+                            }
                         }
                     }
+                    Text(String(localized: "Checks run only when you press Check All; results are stored locally without keys or response content."))
+                        .font(.caption2).foregroundStyle(.tertiary)
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Check All")) { checkAll() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(busy || store.profiles.isEmpty)
+                        .accessibilityIdentifier("agent.health.checkAll")
+                    if busy { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Text(String(format: String(localized: "%lld service(s)"), Int64(rows.count)))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
                 }
             }
-            Text(String(localized: "Checks run only when you press Check All; results are stored locally without keys or response content."))
-                .font(.caption2).foregroundStyle(.tertiary)
-        }
-        .padding(18)
-        .frame(width: 680, height: 540)
+        )
         .accessibilityIdentifier("agent.health.sheet")
     }
 
@@ -140,9 +142,11 @@ struct ModelProfileHealthSheet: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 
     private func icon(category: String, stale: Bool) -> String {

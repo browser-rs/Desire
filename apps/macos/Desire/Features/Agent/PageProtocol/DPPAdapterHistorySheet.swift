@@ -25,83 +25,76 @@ struct DPPAdapterHistorySheet: View {
     private var displayInvalid: Int { injectedInvalidCount ?? invalidCount }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Adapter Version History"))
-                        .font(.headline)
-                    Text(adapterName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Adapter Version History"),
+            subtitle: adapterName,
+            width: 680,
+            height: 520,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-            let current = adapters.adapters.first { $0.name == adapterName }
-            HStack(spacing: 8) {
-                Text(current == nil
-                     ? String(localized: "Adapter is not currently installed")
-                     : String(format: String(localized: "Current: %@"), current?.version.map { "v\($0)" } ?? String(localized: "unversioned")))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                Text((current.map { adapters.isEnabled($0) } ?? false)
-                     ? String(localized: "enabled")
-                     : String(localized: "disabled"))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if displayInvalid > 0 {
-                    Text(String(format: String(localized: "%lld invalid backup(s)"), displayInvalid))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                }
-                Text(String(format: String(localized: "%lld backup(s)"), displayEntries.count))
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-            if displayEntries.isEmpty {
-                Text(String(localized: "No saved adapter versions yet. Replacing an adapter stores a snapshot first."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(displayEntries.enumerated()), id: \.offset) { _, row in
-                            rowView(row)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    let current = adapters.adapters.first { $0.name == adapterName }
+                    DesireSectionCard(padding: 10) {
+                        HStack(spacing: 8) {
+                            Text(current == nil
+                                 ? String(localized: "Adapter is not currently installed")
+                                 : String(format: String(localized: "Current: %@"), current?.version.map { "v\($0)" } ?? String(localized: "unversioned")))
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                            Text((current.map { adapters.isEnabled($0) } ?? false)
+                                 ? String(localized: "enabled")
+                                 : String(localized: "disabled"))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if displayInvalid > 0 {
+                                Text(String(format: String(localized: "%lld invalid backup(s)"), displayInvalid))
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.orange)
+                            }
+                            Text(String(format: String(localized: "%lld backup(s)"), displayEntries.count))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.tertiary)
                         }
                     }
-                    .padding(2)
+                    if displayEntries.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "clock.arrow.circlepath",
+                            title: String(localized: "No saved adapter versions yet. Replacing an adapter stores a snapshot first."))
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(displayEntries.enumerated()), id: \.offset) { _, row in
+                                rowView(row)
+                            }
+                        }
+                        .accessibilityIdentifier("dpp.adapter.history.list")
+                    }
+                    if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("dpp.adapter.history.message")
+                    }
                 }
-                .accessibilityIdentifier("dpp.adapter.history.list")
-            }
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("dpp.adapter.history.message")
-            }
-            HStack {
-                Text(String(localized: "Restoring keeps the current version as a snapshot and leaves the adapter disabled until you enable it."))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                if injectedEntries == nil {
-                    Button(String(localized: "Refresh")) { refresh() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Restoring keeps the current version as a snapshot and leaves the adapter disabled until you enable it."))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if injectedEntries == nil {
+                        Button(String(localized: "Refresh")) { refresh() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
                 }
             }
-        }
-        .padding(16)
-        .frame(width: 640, height: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("dpp.adapter.history.sheet")
         .task { if injectedEntries == nil { refresh() } }
         .sheet(isPresented: Binding(
@@ -179,10 +172,12 @@ struct DPPAdapterHistorySheet: View {
                 }
             }
         }
-        .padding(8)
+        .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
         .accessibilityIdentifier("dpp.adapter.history.row.\(id)")
     }
 

@@ -1975,3 +1975,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 10 个文件到 `DesireSheetScaffold`：`PromotionCampaignAssetsSheet`、`PDFSecuritySheets`（`PDFWatermarkSheet` 与 `PDFPasswordSheet`）、`ToolSitePolicySheet`、`SpreadsheetConditionalSheet`、`DatasetCollectSheet`、`AgentVariantCompareSheet`、`TabResourceCenterSheet`、`PromotionIdentityHistorySheet`、`APIDebugEnvironmentSheet`、`PromotionMetricsImportSheet`；保留 `watermark-*` / `lock-*` / `agent.sitePolicy.*` / `ops.identityHistory.*` 等 AX 标识、快照夹具与页面内确认对话框。
 - 基线：移除 10 个文件（174 个 `*Sheet` / 111 Scaffold / 63 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `pdf-security`、`agent-site-policy`、`operations-identity-history`、`xlsx-conditional` 18/18、`dataset-diff` 11/11 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第十三批（Image/Agent/PageWatch/ContentBlocking/Browsing/Jobs，2026-12-22，未发版）
+
+- 迁移 10 个文件到 `DesireSheetScaffold`：`ImageAlphaTrimSheet`、`ModelProfileHealthSheet`、`FormFillPreviewSheet`、`DPPAdapterHistorySheet`、`PageWatchCenterSheet`、`FilterManifestImportSheet`、`SpreadsheetStructureSheet`、`ImageFrameSequenceSheet`、`SkillHistorySheet`、`RunTraceSheet`；保留 `image.trim.*` / `agent.health.*` / `dpp.adapter.history.*` / `filter.manifest.import.*` / `image.frames.*` / `skill.history.*` / `run.trace.*` 等标识、HSplitView/双栏、确认框与快照夹具。
+- 基线：移除 10 个文件（174 个 `*Sheet` / 121 Scaffold / 53 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `pagewatch`、`xlsx-structure`、`skill-history`、`image-alpha-trim`、`run-trace`、`dpp-adapter-history`、`model-profile-health`、`filter-list-manifest` 24/24 全过；`form-fill-preview` 56/58 的 2 项失败为既有中文界面断言（工具回执/导航错误文案为 zh-Hans，测试仍按英文子串匹配），不涉及本次可视化改动。

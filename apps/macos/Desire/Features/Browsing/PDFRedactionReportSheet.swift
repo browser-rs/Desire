@@ -17,62 +17,71 @@ struct PDFRedactionReportSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: context.report.isVerified
-                      ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(context.report.isVerified ? .green : .orange)
-                Text(context.report.isVerified
-                     ? String(localized: "Redacted copy verified")
-                     : String(localized: "Redaction verification failed"))
-                    .font(.system(size: 14, weight: .semibold))
-            }
-            if context.report.isVerified {
-                Text(String(localized: "Rasterized pages have no selectable text; unredacted pages kept their text and annotations."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                summary
-                Label(context.outputName, systemImage: "doc")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            } else {
-                Text(String(localized: "The unverified copy was removed. The source file was not changed."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(context.report.issues, id: \.self) { issue in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("•")
-                                .font(.system(size: 11))
-                            Text(issueLabel(issue))
-                                .font(.system(size: 11.5))
-                                .fixedSize(horizontal: false, vertical: true)
+        DesireSheetScaffold(
+            icon: context.report.isVerified ? "checkmark.shield.fill" : "exclamationmark.triangle.fill",
+            title: context.report.isVerified
+                ? String(localized: "Redacted copy verified")
+                : String(localized: "Redaction verification failed"),
+            subtitle: context.report.isVerified ? context.outputName : nil,
+            accent: context.report.isVerified ? .green : .orange,
+            width: 480,
+            height: 420,
+            showsFooter: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if context.report.isVerified {
+                        Text(String(localized: "Rasterized pages have no selectable text; unredacted pages kept their text and annotations."))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        DesireSectionCard(padding: 10) {
+                            summary
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("pdf.redaction.issue.\(issue.code.rawValue)")
+                        Label(context.outputName, systemImage: "doc")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        Text(String(localized: "The unverified copy was removed. The source file was not changed."))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(context.report.issues, id: \.self) { issue in
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        Text("•")
+                                            .font(.system(size: 11))
+                                        Text(issueLabel(issue))
+                                            .font(.system(size: 11.5))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("pdf.redaction.issue.\(issue.code.rawValue)")
+                                }
+                            }
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        Spacer()
+                        if context.report.isVerified {
+                            Button(String(localized: "Reveal in Finder")) { onReveal() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .accessibilityIdentifier("pdf.redaction.reveal")
+                        }
+                        Button(String(localized: "Done")) { dismiss() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .keyboardShortcut(.defaultAction)
+                            .accessibilityIdentifier("pdf.redaction.done")
                     }
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                if context.report.isVerified {
-                    Button(String(localized: "Reveal in Finder")) { onReveal() }
-                        .accessibilityIdentifier("pdf.redaction.reveal")
-                }
-                Button(String(localized: "Done")) { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("pdf.redaction.done")
-            }
-        }
-        .padding(16)
-        .frame(width: 460)
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pdf.redaction.report")
     }
@@ -84,9 +93,7 @@ struct PDFRedactionReportSheet: View {
             row(String(localized: "Checked rectangles"), "\(context.report.checkedRects)")
             row(String(localized: "Pages with text removed"), "\(context.report.textRemovedPages.count)")
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
     }
 
     private func row(_ label: String, _ value: String) -> some View {

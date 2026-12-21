@@ -14,90 +14,101 @@ struct ArchiveRulesEditorSheet: View {
     @State private var newConvertTo = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Auto-Archive Rules")
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "archivebox",
+            title: String(localized: "Auto-Archive Rules"),
+            subtitle: String(localized: "First matching rule moves a finished download into the folder (under your download root). Leave either matcher empty to match by the other."),
+            width: 500,
+            height: 480,
+            actions: {
                 Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
-            }
-            Text(String(localized: "First matching rule moves a finished download into the folder (under your download root). Leave either matcher empty to match by the other."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-
-            if rules.isEmpty {
-                Text(String(localized: "No rules — downloads stay in the download folder."))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                    .padding(.vertical, 8)
-            }
-            ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-                HStack(spacing: 8) {
-                    if let ext = rule.ext, !ext.isEmpty {
-                        Text(".\(ext)")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if rules.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "archivebox",
+                            title: String(localized: "No rules — downloads stay in the download folder."))
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+                                HStack(spacing: 8) {
+                                    if let ext = rule.ext, !ext.isEmpty {
+                                        Text(".\(ext)")
+                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                    }
+                                    if let domain = rule.domain, !domain.isEmpty {
+                                        Text(domain)
+                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                    }
+                                    Image(systemName: "arrow.right")
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(.tertiary)
+                                    Text("\(rule.folder)/")
+                                        .font(.system(size: 11, design: .monospaced))
+                                    if let convertTo = rule.convertTo, !convertTo.isEmpty {
+                                        Image(systemName: "arrow.right")
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(.tertiary)
+                                        Text(convertTo)
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundStyle(appAccent)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        rules.remove(at: index)
+                                        DownloadStore.saveArchiveRules(rules)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .foregroundStyle(.red.opacity(0.7))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.primary.opacity(0.03)))
+                            }
+                        }
                     }
-                    if let domain = rule.domain, !domain.isEmpty {
-                        Text(domain)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                TextField(String(localized: "ext (pdf)"), text: $newExt)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .frame(width: 78)
+                                TextField(String(localized: "source domain (arxiv.org)"), text: $newDomain)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .frame(width: 140)
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(.tertiary)
+                                TextField(String(localized: "subfolder (Papers)"), text: $newFolder)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                            }
+                            HStack(spacing: 8) {
+                                TextField(String(localized: "convert to (md, empty = no)"), text: $newConvertTo)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                                Button(String(localized: "Add Rule")) { addRule() }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                    .disabled(newFolder.trimmingCharacters(in: .whitespaces).isEmpty
+                                              || (newExt.trimmingCharacters(in: .whitespaces).isEmpty
+                                                  && newDomain.trimmingCharacters(in: .whitespaces).isEmpty))
+                            }
+                        }
                     }
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.tertiary)
-                    Text("\(rule.folder)/")
-                        .font(.system(size: 11, design: .monospaced))
-                    if let convertTo = rule.convertTo, !convertTo.isEmpty {
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.tertiary)
-                        Text(convertTo)
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(appAccent)
-                    }
-                    Spacer()
-                    Button {
-                        rules.remove(at: index)
-                        DownloadStore.saveArchiveRules(rules)
-                    } label: {
-                        Image(systemName: "trash")
-                            .foregroundStyle(.red.opacity(0.7))
-                    }
-                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
-            }
-
-            Divider()
-            HStack(spacing: 8) {
-                TextField(String(localized: "ext (pdf)"), text: $newExt)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(width: 80)
-                TextField(String(localized: "source domain (arxiv.org)"), text: $newDomain)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(width: 130)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-                TextField(String(localized: "subfolder (Papers)"), text: $newFolder)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(width: 100)
-                TextField(String(localized: "convert to (md, empty = no)"), text: $newConvertTo)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                Button(String(localized: "Add Rule")) { addRule() }
-                    .disabled(newFolder.trimmingCharacters(in: .whitespaces).isEmpty
-                              || (newExt.trimmingCharacters(in: .whitespaces).isEmpty
-                                  && newDomain.trimmingCharacters(in: .whitespaces).isEmpty))
-            }
-        }
-        .padding(16)
-        .frame(width: 460)
+            },
+            footer: { EmptyView() }
+        )
         .onAppear { rules = DownloadStore.loadArchiveRules() }
     }
 

@@ -33,53 +33,57 @@ struct CSVImportSheet: View {
     @State private var busy = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(request.kind.title)
-                    .font(.system(size: 16, weight: .semibold))
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
+        DesireSheetScaffold(
+            icon: request.kind == .paymentCards ? "creditcard" : "mappin.and.ellipse",
+            title: request.kind.title,
+            subtitle: request.url.lastPathComponent,
+            width: 560,
+            height: 440,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                    }
+                    DesireSectionCard(padding: 12) {
+                        preview
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if let issues, !issues.isEmpty {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(String(localized: "Skipped rows"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                ForEach(Array(issues.prefix(6).enumerated()), id: \.offset) { _, issue in
+                                    Text("Line \(issue.line): \(issue.reason)")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.orange)
+                                }
+                                if issues.count > 6 {
+                                    Text(String(localized: "…and \(issues.count - 6) more"))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(imported ? String(localized: "Done") : String(localized: "Import")) {
+                        imported ? dismiss() : runImport()
+                    }
+                    .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-            }
-            Text(request.url.lastPathComponent)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-            }
-            preview
-            if let issues, !issues.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "Skipped rows"))
-                        .font(.system(size: 11, weight: .semibold))
-                    ForEach(Array(issues.prefix(6).enumerated()), id: \.offset) { _, issue in
-                        Text("Line \(issue.line): \(issue.reason)")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.orange)
-                    }
-                    if issues.count > 6 {
-                        Text(String(localized: "…and \(issues.count - 6) more"))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                    }
+                    .disabled(busy || (!imported && validCount == 0))
                 }
             }
-            Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                Button(imported ? String(localized: "Done") : String(localized: "Import")) {
-                    imported ? dismiss() : runImport()
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(busy || (!imported && validCount == 0))
-            }
-        }
-        .padding(18)
-        .frame(width: 560, height: 440)
+        )
         .task { loadPreview() }
     }
 

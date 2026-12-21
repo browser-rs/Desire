@@ -11,7 +11,6 @@ Features/Agent/ApprovalHistoryAuditSheet.swift
 Features/Agent/ApprovalPolicyTransferSheet.swift
 Features/Agent/FormFillPreviewSheet.swift
 Features/Agent/Memory/MemoryImportPreviewSheet.swift
-Features/Agent/MemoryScopeCorrectionSheet.swift
 Features/Agent/ModelProfileHealthSheet.swift
 Features/Agent/ModelProfileImportSheet.swift
 Features/Agent/PageProtocol/DPPAdapterCheckupSheet.swift
@@ -31,7 +30,6 @@ Features/Agent/SpreadsheetReader.swift
 Features/Agent/ToolSitePolicySheet.swift
 Features/BrowserImport/BrowserImportSheet.swift
 Features/Browsing/PDFCompareSheet.swift
-Features/Browsing/PDFRedactionReportSheet.swift
 Features/Browsing/PDFSecuritySheets.swift
 Features/Browsing/SpreadsheetConditionalSheet.swift
 Features/Browsing/SpreadsheetStructureSheet.swift
@@ -43,10 +41,7 @@ Features/Datasets/DatasetCollectSheet.swift
 Features/Downloads/DownloadLibraryRepairSheet.swift
 Features/Downloads/DownloadVerificationSheet.swift
 Features/Excerpts/ExcerptsPanel.swift
-Features/Excerpts/ReviewSheet.swift
-Features/FormAutofill/CSVImportSheet.swift
 Features/FormAutofill/PaymentCardsSection.swift
-Features/ImagePro/FrameAnimationSheet.swift
 Features/ImagePro/ImageAlphaTrimSheet.swift
 Features/ImagePro/ImageBatchEXIFSheet.swift
 Features/ImagePro/ImageExportReportSheet.swift
@@ -77,7 +72,6 @@ Features/Promotion/PromotionReplyTemplateSheet.swift
 Features/Promotion/PromotionRunbookStepEditorSheet.swift
 Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift
-Features/Settings/ArchiveRulesEditorSheet.swift
 Features/Settings/GeneralSettingsSection.swift
 Features/Sync/SyncOnboardingSheet.swift
 Features/Sync/SyncSettingsSection.swift

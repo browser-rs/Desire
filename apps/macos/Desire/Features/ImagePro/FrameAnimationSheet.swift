@@ -33,100 +33,107 @@ struct FrameAnimationSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.stack.3d.up")
-                    .foregroundStyle(.secondary)
-                Text(String(localized: "Frame animation"))
-                    .font(.system(size: 13, weight: .semibold))
-            }
-
-            // 标签放上面：分段控件的标题贴着第一段很挤（截图实踩）。
-            VStack(alignment: .leading, spacing: 3) {
-                // 不与工具页那个"格式化"动作的键重名（"Format" 在那里是动词）。
-                Text(String(localized: "Image format"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("", selection: $format) {
-                    Text("GIF").tag(FrameAnimationCore.Format.gif)
-                    Text("APNG").tag(FrameAnimationCore.Format.apng)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Frame order"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("", selection: $order) {
-                    Text(String(localized: "Bottom to top")).tag(FrameAnimationCore.FrameOrder.bottomUp)
-                    Text(String(localized: "Top to bottom")).tag(FrameAnimationCore.FrameOrder.topDown)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-            }
-
-            if sourceDelays != nil {
-                HStack(spacing: 8) {
-                    Toggle(String(localized: "Use source timing"), isOn: $useSourceTiming)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .accessibilityIdentifier("image.anim.useSource")
-                    Text(String(localized: "Per-frame timing from import"))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 8) {
-                Text(String(localized: "Frame duration"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Slider(value: $frameDuration, in: 0.02...1, step: 0.01)
-                    .disabled(sourceDelays != nil && useSourceTiming)
-                Text(String(format: "%.2f s", frameDuration))
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(width: 52, alignment: .trailing)
-            }
-
-            HStack(spacing: 8) {
-                Toggle(String(localized: "Loop forever"), isOn: $loopForever)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                if !loopForever {
-                    Stepper(value: $loopCount, in: 1...1000) {
-                        Text(String(localized: "Loop count: \(loopCount)"))
-                            .font(.system(size: 11))
+        DesireSheetScaffold(
+            icon: "square.stack.3d.up",
+            title: String(localized: "Frame animation"),
+            width: 380,
+            height: 500,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(String(localized: "Image format"))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                Picker("", selection: $format) {
+                                    Text("GIF").tag(FrameAnimationCore.Format.gif)
+                                    Text("APNG").tag(FrameAnimationCore.Format.apng)
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.segmented)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(String(localized: "Frame order"))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                Picker("", selection: $order) {
+                                    Text(String(localized: "Bottom to top")).tag(FrameAnimationCore.FrameOrder.bottomUp)
+                                    Text(String(localized: "Top to bottom")).tag(FrameAnimationCore.FrameOrder.topDown)
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.segmented)
+                            }
+                        }
                     }
+                    if sourceDelays != nil {
+                        HStack(spacing: 8) {
+                            Toggle(String(localized: "Use source timing"), isOn: $useSourceTiming)
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .accessibilityIdentifier("image.anim.useSource")
+                            Text(String(localized: "Per-frame timing from import"))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Text(String(localized: "Frame duration"))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                Slider(value: $frameDuration, in: 0.02...1, step: 0.01)
+                                    .disabled(sourceDelays != nil && useSourceTiming)
+                                Text(String(format: "%.2f s", frameDuration))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .frame(width: 52, alignment: .trailing)
+                            }
+                            HStack(spacing: 8) {
+                                Toggle(String(localized: "Loop forever"), isOn: $loopForever)
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                                if !loopForever {
+                                    Stepper(value: $loopCount, in: 1...1000) {
+                                        Text(String(localized: "Loop count: \(loopCount)"))
+                                            .font(.system(size: 11))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(String(localized: "\(visibleLayers) visible layer(s) → \(visibleLayers) frame(s)"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    Text(String(localized: "GIF is limited to 256 colors; APNG keeps full color and transparency."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { onCancel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Export")) {
+                        let useSource = sourceDelays != nil && useSourceTiming
+                        onExport(format, order, frameDuration, loopForever ? 0 : loopCount, useSource)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(visibleLayers == 0)
+                    .accessibilityIdentifier("image.anim.export")
                 }
             }
-
-            Text(String(localized: "\(visibleLayers) visible layer(s) → \(visibleLayers) frame(s)"))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            Text(String(localized: "GIF is limited to 256 colors; APNG keeps full color and transparency."))
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { onCancel() }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Export")) {
-                    let useSource = sourceDelays != nil && useSourceTiming
-                    onExport(format, order, frameDuration, loopForever ? 0 : loopCount, useSource)
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(visibleLayers == 0)
-                .accessibilityIdentifier("image.anim.export")
-            }
-        }
-        .padding(14)
-        .frame(width: 380)
+        )
         .accessibilityIdentifier("image.anim.sheet")
     }
+
 }
 
 #Preview {

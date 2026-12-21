@@ -22,42 +22,34 @@ struct ReviewSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            if let current {
-                card(current.entry, current.excerpt)
-            } else {
-                doneState
-            }
-        }
-        .frame(width: 520, height: 430)
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Today's Review"),
+            subtitle: String(localized: "\(queue.due.count) due"),
+            width: 520,
+            height: 430,
+            showsFooter: false,
+            actions: {
+                Button(String(localized: "Close"), action: onClose)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            },
+            content: {
+                if let current {
+                    recentCard(current.entry, current.excerpt)
+                } else {
+                    doneState
+                }
+            },
+            footer: { EmptyView() }
+        )
         .onAppear {
             queue.sync(with: excerpts.excerpts)
             if startDue < 0 { startDue = queue.due.count }
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(appAccent)
-            Text(String(localized: "Today's Review"))
-                .font(.system(size: 13, weight: .semibold))
-            Text(String(localized: "\(queue.due.count) due"))
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(.tertiary)
-            Spacer()
-            Button(String(localized: "Close"), action: onClose)
-                .buttonStyle(.plain)
-                .font(.caption)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-    }
-
-    private func card(_ entry: ReviewEntry, _ excerpt: Excerpt) -> some View {
+    private func recentCard(_ entry: ReviewEntry, _ excerpt: Excerpt) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
                 Text(excerpt.kindLabel)
@@ -73,18 +65,18 @@ struct ReviewSheet: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            ScrollView {
+            DesireSectionCard(padding: 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(excerpt.content)
                         .font(.system(size: 13))
                         .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if let note = excerpt.note, !note.isEmpty {
                         Text(note)
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(appAccent)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(excerpt.title)
                 .font(.system(size: 10))
@@ -99,12 +91,14 @@ struct ReviewSheet: View {
                     Label(String(localized: "Forgot"), systemImage: "arrow.uturn.backward")
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
                 Button {
                     queue.snooze(id: entry.id)
                 } label: {
                     Label(String(localized: "Skip"), systemImage: "clock")
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
                 Spacer()
                 Button {
                     queue.grade(id: entry.id, remembered: true)
@@ -113,9 +107,9 @@ struct ReviewSheet: View {
                     Label(String(localized: "Remembered"), systemImage: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
+                .controlSize(.small)
             }
         }
-        .padding(16)
     }
 
     private var doneState: some View {

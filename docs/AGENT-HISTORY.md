@@ -1940,3 +1940,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 6 个 Sheet 到 `DesireSheetScaffold`：`ReaderColorsSheet`（配色行卡片 + 对比度/错误提示 + 预览）、`ReaderHighlightsSheet`（高亮卡片、颜色菜单/复制/相关/删除/备注保留）、`TabLifecycleSheet`（生命周期行卡片 + `tabs.lifecycle.*` 标识保留）、`NotificationActionSettingsSheet`（动作矩阵卡片 + `notifaction.*` 标识保留）、`SyncQRLoginSheet`（二维码/状态居中 + 底栏取消/重新生成）、`BackupImportSheet`（模式/域勾选/口令卡片 + 底栏合并/替换）。
 - 基线：移除 6 个文件（174 个 `*Sheet` / 80 Scaffold / 94 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `reader-colors`、`notification-actions`、`tab-lifecycle` 19/19 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第九批（归档/涂黑报告/动画/回顾/记忆/CSV，2026-12-22，未发版）
+
+- 迁移 6 个 Sheet 到 `DesireSheetScaffold`：`ArchiveRulesEditorSheet`、`PDFRedactionReportSheet`（含 `pdf.redaction.*` 标识）、`FrameAnimationSheet`（含 `image.anim.*`）、`ReviewSheet`、`MemoryScopeCorrectionSheet`（含 `memory.scope.*`）、`CSVImportSheet`。
+- 基线：移除 6 个文件（174 个 `*Sheet` / 86 Scaffold / 88 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `image-animation`、`pdf-redaction-verify` 16/16 全过（`--no-activate` 后台封闭实例）。

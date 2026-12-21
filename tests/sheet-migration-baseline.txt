@@ -10,9 +10,7 @@ Features/Agent/Memory/MemoryImportPreviewSheet.swift
 Features/Agent/PageProtocol/DPPAdapterCheckupSheet.swift
 Features/Agent/PageProtocol/DPPSelectorHealthSheet.swift
 Features/Agent/PageProtocol/DPPStudioDraftReviewSheet.swift
-Features/Agent/PageProtocol/DPPStudioReceiptHistorySheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
-Features/Agent/SkillImportPreviewSheet.swift
 Features/Agent/SpreadsheetReader.swift
 Features/BrowserImport/BrowserImportSheet.swift
 Features/Browsing/PDFCompareSheet.swift
@@ -24,12 +22,10 @@ Features/ImagePro/ImageBatchEXIFSheet.swift
 Features/ImagePro/ImagePresetLibrarySheet.swift
 Features/ImagePro/ImageProjectAuditSheet.swift
 Features/ImagePro/ImageProjectCompactSheet.swift
-Features/ImagePro/ImageSourceRelinkSheet.swift
 Features/ImagePro/ImageTemplateLibrarySheet.swift
 Features/MCP/MCPCatalogSheet.swift
 Features/MCP/MCPToolInventorySheet.swift
 Features/Promotion/CompetitorHistorySheet.swift
-Features/Promotion/PromotionCadenceSheet.swift
 Features/Promotion/PromotionCalendarConflictsSheet.swift
 Features/Promotion/PromotionPostRevisionSheet.swift
 Features/Promotion/PromotionPublicationAuditSheet.swift

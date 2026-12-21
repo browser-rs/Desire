@@ -17,166 +17,164 @@ struct SkillImportPreviewSheet: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "shippingbox.and.arrow.backward")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Import Skill"))
-                        .font(.headline)
-                    Text((path as NSString).lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "shippingbox.and.arrow.backward",
+            title: String(localized: "Import Skill"),
+            subtitle: (path as NSString).lastPathComponent,
+            width: 640,
+            height: 560,
+            actions: {
                 Button(String(localized: "Cancel")) { close() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            Divider()
-            if let failure {
-                Text(failure)
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .accessibilityIdentifier("skill.import.error")
-                Spacer(minLength: 0)
-            } else if let preview {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 10) {
-                            LabeledContent(String(localized: "Package"), value: "\(preview.kind) · \(preview.shape)")
-                            LabeledContent(String(localized: "Proposed name"), value: preview.proposedName.isEmpty ? "—" : preview.proposedName)
-                            LabeledContent(String(localized: "Files"), value: "\(preview.files.count) · \(preview.totalBytes) B")
-                        }
-                        .font(.caption)
-                        if !preview.description.isEmpty {
-                            Text(preview.description)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        if !preview.blockers.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Label(String(localized: "Blocked"), systemImage: "xmark.octagon.fill")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.red)
-                                ForEach(Array(preview.blockers.enumerated()), id: \.offset) { _, code in
-                                    Text(code)
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(.red)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let failure {
+                        DesireSheetNotice(kind: .warning, message: failure)
+                            .accessibilityIdentifier("skill.import.error")
+                    } else if let preview {
+                        DesireSectionCard(padding: 10) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                LabeledContent(String(localized: "Package"), value: "\(preview.kind) · \(preview.shape)")
+                                LabeledContent(String(localized: "Proposed name"), value: preview.proposedName.isEmpty ? "—" : preview.proposedName)
+                                LabeledContent(String(localized: "Files"), value: "\(preview.files.count) · \(preview.totalBytes) B")
+                                if !preview.description.isEmpty {
+                                    Text(preview.description)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
                                 }
                             }
-                            .padding(8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.red.opacity(0.08)))
+                            .font(.caption)
+                        }
+                        if !preview.blockers.isEmpty {
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label(String(localized: "Blocked"), systemImage: "xmark.octagon.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.red)
+                                    ForEach(Array(preview.blockers.enumerated()), id: \.offset) { _, code in
+                                        Text(code)
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundStyle(.red)
+                                    }
+                                }
+                            }
                             .accessibilityIdentifier("skill.import.blockers")
                         }
                         if let contract = preview.contract,
                            !contract.diagnostics.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(String(localized: "Contract diagnostics"))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                ForEach(Array(contract.diagnostics.enumerated()), id: \.offset) { _, diag in
-                                    HStack(alignment: .top, spacing: 6) {
-                                        Text(diag.severity.rawValue)
-                                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                            .foregroundStyle(diag.severity == .error ? Color.red
-                                                             : (diag.severity == .warning ? Color.orange : Color.secondary))
-                                            .frame(width: 52, alignment: .leading)
-                                        Text(diag.message)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(String(localized: "Contract diagnostics"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                    ForEach(Array(contract.diagnostics.enumerated()), id: \.offset) { _, diag in
+                                        HStack(alignment: .top, spacing: 6) {
+                                            Text(diag.severity.rawValue)
+                                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                                .foregroundStyle(diag.severity == .error ? Color.red
+                                                                 : (diag.severity == .warning ? Color.orange : Color.secondary))
+                                                .frame(width: 52, alignment: .leading)
+                                            Text(diag.message)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
                                     }
                                 }
                             }
-                            .padding(8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 6)
-                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
                             .accessibilityIdentifier("skill.import.contract")
                         }
                         if !preview.warnings.isEmpty {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Label(String(localized: "Warnings"), systemImage: "exclamationmark.triangle")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.orange)
-                                Text(preview.warnings.joined(separator: " · "))
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(.secondary)
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Label(String(localized: "Warnings"), systemImage: "exclamationmark.triangle")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.orange)
+                                    Text(preview.warnings.joined(separator: " · "))
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                             .accessibilityIdentifier("skill.import.warnings")
                         }
                         if !preview.riskSummaries.isEmpty {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(String(localized: "Risk scan"))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.orange)
-                                ForEach(Array(preview.riskSummaries.enumerated()), id: \.offset) { _, line in
-                                    Text(line)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(String(localized: "Risk scan"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.orange)
+                                    ForEach(Array(preview.riskSummaries.enumerated()), id: \.offset) { _, line in
+                                        Text(line)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
                                 }
                             }
                             .accessibilityIdentifier("skill.import.risks")
                         }
                         if preview.existingSameName {
-                            Text(String(localized: "A skill with this name already exists. The current version will be backed up before replacement."))
-                                .font(.caption)
-                                .foregroundStyle(.orange)
+                            DesireSheetNotice(
+                                kind: .warning,
+                                message: String(localized: "A skill with this name already exists. The current version will be backed up before replacement."))
                         } else if preview.backupAvailable {
-                            Text(String(localized: "A previous import backup exists and can be restored later."))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            DesireSheetNotice(
+                                kind: .info,
+                                message: String(localized: "A previous import backup exists and can be restored later."))
                         }
-                        if preview.existingSameName {
-                            Toggle(String(localized: "Replace existing skill (backup will be kept)"),
-                                   isOn: $replaceConfirmed)
-                                .toggleStyle(.checkbox)
-                                .font(.caption)
-                                .accessibilityIdentifier("skill.import.replace")
-                        }
-                        if !preview.warnings.isEmpty {
-                            Toggle(String(localized: "Install anyway despite warnings"),
-                                   isOn: $allowWarnings)
-                                .toggleStyle(.checkbox)
-                                .font(.caption)
-                                .accessibilityIdentifier("skill.import.allowWarnings")
+                        if preview.existingSameName || !preview.warnings.isEmpty {
+                            DesireSectionCard(padding: 10) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    if preview.existingSameName {
+                                        Toggle(String(localized: "Replace existing skill (backup will be kept)"),
+                                               isOn: $replaceConfirmed)
+                                            .toggleStyle(.checkbox)
+                                            .font(.caption)
+                                            .accessibilityIdentifier("skill.import.replace")
+                                    }
+                                    if !preview.warnings.isEmpty {
+                                        Toggle(String(localized: "Install anyway despite warnings"),
+                                               isOn: $allowWarnings)
+                                            .toggleStyle(.checkbox)
+                                            .font(.caption)
+                                            .accessibilityIdentifier("skill.import.allowWarnings")
+                                    }
+                                }
+                            }
                         }
                         if let message {
-                            Text(message)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
+                            DesireSheetNotice(kind: .warning, message: message)
                                 .accessibilityIdentifier("skill.import.message")
                         }
                     }
                 }
-                Divider()
-                HStack {
+            },
+            footer: {
+                HStack(spacing: 8) {
                     Spacer()
-                    Button(String(localized: "Cancel")) { close() }
-                        .buttonStyle(.bordered)
-                    Button(String(localized: "Install Anyway")) { install(preview) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!preview.ok || busy
-                                  || (preview.existingSameName && !replaceConfirmed)
-                                  || (!preview.warnings.isEmpty && !allowWarnings))
-                        .accessibilityIdentifier("skill.import.confirm")
+                    if let preview, failure == nil {
+                        Button(String(localized: "Install Anyway")) { install(preview) }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(!preview.ok || busy
+                                      || (preview.existingSameName && !replaceConfirmed)
+                                      || (!preview.warnings.isEmpty && !allowWarnings))
+                            .accessibilityIdentifier("skill.import.confirm")
+                    }
                 }
             }
-        }
-        .padding(16)
-        .frame(width: 620, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("skill.import.preview")
         .task { load() }
         .onDisappear {
             if deleteOnClose { try? FileManager.default.removeItem(atPath: path) }
         }
     }
-
     private func load() {
         switch SkillPackageImportService.previewForUI(path: path) {
         case .success(let value):

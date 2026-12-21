@@ -134,86 +134,88 @@ private struct ImageSourceRelinkContent: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "link.badge.plus").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Relink Linked Sources")).font(.headline)
-                    Text(String(localized: "Match linked smart-object sources in one folder by name, dimensions and hash. Media files are never modified."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "link.badge.plus",
+            title: String(localized: "Relink Linked Sources"),
+            subtitle: String(localized: "Match linked smart-object sources in one folder by name, dimensions and hash. Media files are never modified."),
+            width: 720,
+            height: 560,
+            actions: {
                 Button(String(localized: "Close"), action: onClose)
                     .buttonStyle(.bordered).controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            HStack(spacing: 8) {
-                TextField(String(localized: "Candidate folder"), text: .constant(folderPath))
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("image.sourceRelink.folder")
-                Button(String(localized: "Choose…"), action: onChooseFolder)
-                    .buttonStyle(.bordered).controlSize(.small)
-                    .accessibilityIdentifier("image.sourceRelink.chooseFolder")
-                Button(String(localized: "Scan"), action: onScan)
-                    .buttonStyle(.bordered).controlSize(.small).disabled(busy)
-                    .accessibilityIdentifier("image.sourceRelink.scan")
-            }
-            Toggle(String(localized: "Accept changed sources (same name and dimensions, different content)"),
-                   isOn: Binding(get: { acceptChanged }, set: onAcceptChanged))
-                .font(.caption)
-                .accessibilityIdentifier("image.sourceRelink.acceptChanged")
-            if let plan {
-                Text(String(format: String(localized: "%lld linked source(s) need attention"),
-                            Int64(plan.rows.count)))
-                    .font(.caption).foregroundStyle(.secondary)
-                if plan.truncated {
-                    Text(String(localized: "Results are truncated to 200 rows."))
-                        .font(.caption2).foregroundStyle(.orange)
-                }
-                if plan.rows.isEmpty {
-                    Text(String(localized: "No linked sources need attention."))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 5) {
-                            ForEach(plan.rows) { row in
-                                rowView(row)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                TextField(String(localized: "Candidate folder"), text: .constant(folderPath))
+                                    .textFieldStyle(.roundedBorder)
+                                    .accessibilityIdentifier("image.sourceRelink.folder")
+                                Button(String(localized: "Choose…"), action: onChooseFolder)
+                                    .buttonStyle(.bordered).controlSize(.small)
+                                    .accessibilityIdentifier("image.sourceRelink.chooseFolder")
+                                Button(String(localized: "Scan"), action: onScan)
+                                    .buttonStyle(.bordered).controlSize(.small).disabled(busy)
+                                    .accessibilityIdentifier("image.sourceRelink.scan")
                             }
-                        }.padding(2)
+                            Toggle(String(localized: "Accept changed sources (same name and dimensions, different content)"),
+                                   isOn: Binding(get: { acceptChanged }, set: onAcceptChanged))
+                                .font(.caption)
+                                .accessibilityIdentifier("image.sourceRelink.acceptChanged")
+                        }
+                    }
+                    if let plan {
+                        Text(String(format: String(localized: "%lld linked source(s) need attention"),
+                                    Int64(plan.rows.count)))
+                            .font(.caption).foregroundStyle(.secondary)
+                        if plan.truncated {
+                            DesireSheetNotice(
+                                kind: .warning,
+                                message: String(localized: "Results are truncated to 200 rows."))
+                        }
+                        if plan.rows.isEmpty {
+                            DesireSheetEmptyState(
+                                symbol: "link",
+                                title: String(localized: "No linked sources need attention."))
+                        } else {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(plan.rows) { row in
+                                    rowView(row)
+                                }
+                            }
+                        }
+                    } else if busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        DesireSheetEmptyState(
+                            symbol: "link.badge.plus",
+                            title: String(localized: "Choose a folder and scan to preview relinks."))
+                    }
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                            .accessibilityIdentifier("image.sourceRelink.error")
+                    } else if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("image.sourceRelink.message")
                     }
                 }
-            } else if busy {
-                ProgressView().controlSize(.small)
-            } else {
-                Text(String(localized: "Choose a folder and scan to preview relinks."))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Applying relinks is one undoable document edit. Source files are read-only."))
+                        .font(.caption2).foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(String(localized: "Apply Relinks"), action: onApply)
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .disabled(busy || selected.isEmpty || plan == nil)
+                        .accessibilityIdentifier("image.sourceRelink.apply")
+                }
             }
-            if let error {
-                Text(error).font(.caption).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("image.sourceRelink.error")
-            } else if let message {
-                Text(message).font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("image.sourceRelink.message")
-            }
-            HStack {
-                Text(String(localized: "Applying relinks is one undoable document edit. Source files are read-only."))
-                    .font(.caption2).foregroundStyle(.tertiary)
-                Spacer()
-                Button(String(localized: "Apply Relinks"), action: onApply)
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .disabled(busy || selected.isEmpty || plan == nil)
-                    .accessibilityIdentifier("image.sourceRelink.apply")
-            }
-        }
-        .padding(16)
-        .frame(width: 720, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("image.sourceRelink.sheet")
     }
-
     private func rowEnabled(_ row: ImageSourceRelinkCore.Row) -> Bool {
         row.state == .matched || (row.state == .changed && acceptChanged)
     }
@@ -269,10 +271,12 @@ private struct ImageSourceRelinkContent: View {
                 }
             }
         }
-        .padding(7)
+        .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
     }
 }
 

@@ -1985,3 +1985,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 3 个文件到 `DesireSheetScaffold`：`VideoClipReplaceSheet`（保留确认/错误提示与 `video.clip.replace.*`）、`SkillEffectReportSheet`（条目/校验结果卡片化与 `skills.effectReport.*`）、`DPPAdapterHistoryDiffSheet`（差异分区与 `dpp.adapter.history.diff.*`）；快照夹具保持不变。
 - 基线：移除 3 个文件（174 个 `*Sheet` / 124 Scaffold / 50 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `video-clip-replace`、`skill-effect-report`、`dpp-adapter-history-diff` 25/25 全过（`--no-activate` 后台封闭实例）。
+
+## 弹窗/Sheet 视觉体系统一 · 第十五批（Agent/Promotion/ImagePro，2026-12-22，未发版）
+
+- 迁移 4 个文件到 `DesireSheetScaffold`：`SkillImportPreviewSheet`（汇总/阻断/契约/风险卡片与底栏安装，保留 `skill.import.*`）、`DPPStudioReceiptHistorySheet`（保留双栏回执列表/详情滚动与导出/清空确认）、`PromotionCadenceSheet`（策略控件/状态卡片与底栏，保留 `promotion.cadence.*`）、`ImageSourceRelinkSheet`（`ImageSourceRelinkContent` 迁移并复用夹具，保留 `image.sourceRelink.*`）。
+- 基线：移除 4 个文件（174 个 `*Sheet` / 128 Scaffold / 46 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `promotion-cadence`、`skill-import-preflight`、`dpp-studio-receipt-history`、`dpp-studio-receipt-export`、`image-source-relink` 21/21 全过（`--no-activate` 后台封闭实例）。

@@ -29,65 +29,70 @@ struct PromotionCadenceSheet: View {
 
     var body: some View {
         let current = status
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "speedometer")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Publishing Cadence")).font(.headline)
-                    Text("\(account.platform) · \(account.handle)")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "speedometer",
+            title: String(localized: "Publishing Cadence"),
+            subtitle: "\(account.platform) · \(account.handle)",
+            width: 640,
+            height: 500,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            Text(String(localized: "Local guard only — not a platform rate limit. It does not change platform limits or publish posts."))
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle(String(localized: "Limit publishing rhythm"), isOn: $enabled)
-                .accessibilityIdentifier("promotion.cadence.enabled")
-            HStack(alignment: .top, spacing: 16) {
-                cadenceField(String(localized: "Max in past 24 hours"), text: $max24Text,
-                             id: "promotion.cadence.max24")
-                cadenceField(String(localized: "Max in past 7 days"), text: $max7Text,
-                             id: "promotion.cadence.max7")
-                cadenceField(String(localized: "Minimum interval (minutes)"), text: $intervalText,
-                             id: "promotion.cadence.interval")
-            }
-            .disabled(!enabled)
-            statusCard(current)
-            if let error {
-                Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("promotion.cadence.error")
-            } else if let message {
-                Text(message).font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("promotion.cadence.message")
-            }
-            Text(String(localized: "Local policy only. Does not publish posts or change platform limits."))
-                .font(.caption2).foregroundStyle(.tertiary)
-            HStack(spacing: 8) {
-                if store.configUnreadable {
-                    Button(String(localized: "Reset Cadence Configuration")) { confirmingReset = true }
-                        .buttonStyle(.bordered).controlSize(.small)
-                        .accessibilityIdentifier("promotion.cadence.reset")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Local guard only — not a platform rate limit. It does not change platform limits or publish posts."))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    DesireSectionCard(padding: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Toggle(String(localized: "Limit publishing rhythm"), isOn: $enabled)
+                                .accessibilityIdentifier("promotion.cadence.enabled")
+                            HStack(alignment: .top, spacing: 16) {
+                                cadenceField(String(localized: "Max in past 24 hours"), text: $max24Text,
+                                             id: "promotion.cadence.max24")
+                                cadenceField(String(localized: "Max in past 7 days"), text: $max7Text,
+                                             id: "promotion.cadence.max7")
+                                cadenceField(String(localized: "Minimum interval (minutes)"), text: $intervalText,
+                                             id: "promotion.cadence.interval")
+                            }
+                            .disabled(!enabled)
+                        }
+                    }
+                    statusCard(current)
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("promotion.cadence.error")
+                    } else if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("promotion.cadence.message")
+                    }
+                    Text(String(localized: "Local policy only. Does not publish posts or change platform limits."))
+                        .font(.caption2).foregroundStyle(.tertiary)
                 }
-                Spacer()
-                Button(String(localized: "Clear Limit")) { clear() }
-                    .buttonStyle(.bordered).controlSize(.small)
-                    .disabled(store.configUnreadable)
-                    .accessibilityIdentifier("promotion.cadence.clear")
-                Button(String(localized: "Save")) { save() }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .disabled(store.configUnreadable)
-                    .accessibilityIdentifier("promotion.cadence.save")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    if store.configUnreadable {
+                        Button(String(localized: "Reset Cadence Configuration")) { confirmingReset = true }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .accessibilityIdentifier("promotion.cadence.reset")
+                    }
+                    Spacer()
+                    Button(String(localized: "Clear Limit")) { clear() }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .disabled(store.configUnreadable)
+                        .accessibilityIdentifier("promotion.cadence.clear")
+                    Button(String(localized: "Save")) { save() }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .disabled(store.configUnreadable)
+                        .accessibilityIdentifier("promotion.cadence.save")
+                }
             }
-        }
-        .padding(16)
-        .frame(width: 620, height: 470)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("promotion.cadence.sheet")
         .alert(String(localized: "Reset cadence configuration?"), isPresented: $confirmingReset) {
             Button(String(localized: "Reset"), role: .destructive) { resetConfig() }
@@ -160,8 +165,10 @@ struct PromotionCadenceSheet: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
         .accessibilityIdentifier("promotion.cadence.status")
     }
 

@@ -12,18 +12,14 @@ struct DPPStudioReceiptHistorySheet: View {
     @State private var exporting = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Local run history"))
-                        .font(.headline)
-                    Text(String(localized: "Action and result only — values are never stored; history is review-only."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Local run history"),
+            subtitle: String(localized: "Action and result only — values are never stored; history is review-only."),
+            width: 800,
+            height: 560,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Copy Summary")) { copySummary() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -41,68 +37,72 @@ struct DPPStudioReceiptHistorySheet: View {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Divider()
-            if store.receipts.isEmpty {
-                Text(String(localized: "No local Studio runs recorded."))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HStack(alignment: .top, spacing: 10) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(store.receipts) { item in
-                                Button { selectedID = item.id } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 5) {
-                                            Text(item.actionName)
-                                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                                .lineLimit(1)
-                                            Text(item.ok ? String(localized: "ok") : String(localized: "blocked"))
-                                                .font(.system(size: 9.5, weight: .semibold))
-                                                .foregroundStyle(item.ok ? Color.secondary : Color.orange)
-                                            Spacer(minLength: 0)
-                                            Text(Self.timestamp(item.finishedAt))
-                                                .font(.system(size: 9, design: .monospaced))
-                                                .foregroundStyle(.tertiary)
-                                        }
-                                        Text("\(item.host) · \(item.code ?? "—") · postcondition \(item.postcondition)")
-                                            .font(.system(size: 9.5))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                        Text(String(localized: "Steps: \(item.okSteps)/\(item.stepCount) ok"))
-                                            .font(.system(size: 9.5))
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                    .padding(6)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(RoundedRectangle(cornerRadius: 6)
-                                        .fill(selectedID == item.id
-                                              ? appAccent.opacity(0.14)
-                                              : Color(nsColor: .controlBackgroundColor).opacity(0.4)))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("dppstudio.history.row.\(item.id.uuidString)")
-                            }
-                        }
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let message {
+                        DesireSheetNotice(kind: .info, message: message)
                     }
-                    .frame(width: 300)
-                    Divider()
-                    detail(store.receipts.first { $0.id == selectedID } ?? store.receipts.first)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    if store.receipts.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "clock.arrow.circlepath",
+                            title: String(localized: "No local Studio runs recorded."))
+                    } else {
+                        HStack(alignment: .top, spacing: 10) {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ForEach(store.receipts) { item in
+                                        Button { selectedID = item.id } label: {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                HStack(spacing: 5) {
+                                                    Text(item.actionName)
+                                                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                                        .lineLimit(1)
+                                                    Text(item.ok ? String(localized: "ok") : String(localized: "blocked"))
+                                                        .font(.system(size: 9.5, weight: .semibold))
+                                                        .foregroundStyle(item.ok ? Color.secondary : Color.orange)
+                                                    Spacer(minLength: 0)
+                                                    Text(Self.timestamp(item.finishedAt))
+                                                        .font(.system(size: 9, design: .monospaced))
+                                                        .foregroundStyle(.tertiary)
+                                                }
+                                                Text("\(item.host) · \(item.code ?? "—") · postcondition \(item.postcondition)")
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                                Text(String(localized: "Steps: \(item.okSteps)/\(item.stepCount) ok"))
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.tertiary)
+                                            }
+                                            .padding(7)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(selectedID == item.id
+                                                      ? appAccent.opacity(0.14)
+                                                      : Color(nsColor: .controlBackgroundColor).opacity(0.4)))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("dppstudio.history.row.\(item.id.uuidString)")
+                                    }
+                                }
+                            }
+                            .frame(width: 300)
+                            .frame(maxHeight: .infinity)
+                            Divider()
+                            ScrollView {
+                                detail(store.receipts.first { $0.id == selectedID } ?? store.receipts.first)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
-            }
-        }
-        .padding(16)
-        .frame(width: 780, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .accessibilityIdentifier("dppstudio.history.sheet")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: { EmptyView() }
+        )
         .onAppear {
             if selectedID == nil { selectedID = store.receipts.first?.id }
         }
@@ -116,8 +116,8 @@ struct DPPStudioReceiptHistorySheet: View {
         } message: {
             Text(String(localized: "This removes local Studio execution receipts only; it does not affect pages or jobs."))
         }
+        .accessibilityIdentifier("dppstudio.history.sheet")
     }
-
     @ViewBuilder
     private func detail(_ item: DPPStudioReceiptHistoryCore.StoredReceipt?) -> some View {
         if let item {
@@ -146,25 +146,23 @@ struct DPPStudioReceiptHistorySheet: View {
                         .foregroundStyle(.orange)
                 }
                 if !item.steps.isEmpty {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 3) {
-                            ForEach(Array(item.steps.enumerated()), id: \.offset) { _, step in
-                                HStack(spacing: 6) {
-                                    Text("\(step.index)")
-                                        .font(.system(size: 9.5, design: .monospaced))
-                                        .foregroundStyle(.tertiary)
-                                        .frame(width: 18, alignment: .leading)
-                                    Text(step.op)
-                                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                        .frame(width: 44, alignment: .leading)
-                                    Text(step.selector)
-                                        .font(.system(size: 9.5, design: .monospaced))
-                                        .lineLimit(1)
-                                    Spacer(minLength: 0)
-                                    Text(step.code.map { "\(step.status) · \($0)" } ?? step.status)
-                                        .font(.system(size: 9.5, design: .monospaced))
-                                        .foregroundStyle(step.status == "ok" ? Color.secondary : Color.orange)
-                                }
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(item.steps.enumerated()), id: \.offset) { _, step in
+                            HStack(spacing: 6) {
+                                Text("\(step.index)")
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
+                                    .frame(width: 18, alignment: .leading)
+                                Text(step.op)
+                                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                    .frame(width: 44, alignment: .leading)
+                                Text(step.selector)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(step.code.map { "\(step.status) · \($0)" } ?? step.status)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(step.status == "ok" ? Color.secondary : Color.orange)
                             }
                         }
                     }

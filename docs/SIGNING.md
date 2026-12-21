@@ -99,3 +99,16 @@ CI（push 触发的构建）不签名，仍用 `CODE_SIGNING_ALLOWED=NO`。
 2026-12-19 已按此完成 **v0.9.40**（构建 681，tag `v0.9.40` → `310bcc46`）：双架构包由
 `Apple Development: WenQiang Zhao (FXD98A98Q5)` / Team `F8JZTX6J52` 签名，两架构 Release
 构建零警告，远端资产 digest 与本地校验三方一致。
+
+2026-12-21 **v0.9.46 签名事件（回退旧自签）**：本机 Apple Development 证书
+（`5080CCBB…`，Team `F8JZTX6J52`）在当日 17:54（UTC+8）被 Apple 吊销（OCSP
+`revoked`；疑似同账号在 MacBook 上 Xcode 自动签名新建/替换证书触发）。Apple Development
+签名后的 arm64 包被 Gatekeeper 判定信任失败并移入废纸篓，释放流程未建 tag。按
+`UpdateSigningPolicyCore` 的 `legacy-rollback` 兼容规则（运行中 Team `F8JZTX6J52` →
+旧自签叶子 `7dee3410…`），改用 `~/.config/desire-signing/env.sh` 的 `Desire Local Signing`
+重跑 `release-local.sh 0.9.46 --from build --reuse-build` 完成双架构签名/上传/回验；
+tag `v0.9.46` → `e9e97137` / 构建 687。v0.9.45 升级会被策略接受，首次读钥匙串可能多授权
+一次；请尽快只在一台 Mac 的 Xcode → Settings → Accounts → Team `F8JZTX6J52` →
+Manage Certificates 生成/导出新的 Apple Development 证书（含私钥 `.p12`）更新
+`apple-env.sh`，下一版按 `apple-team-transition` 切回 Apple 签名。不要把同一 Personal
+Team 在多台 Mac 上同时开自动签名任其各自续期，否则会互相吊销旧证书。

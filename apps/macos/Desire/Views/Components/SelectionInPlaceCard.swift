@@ -4,6 +4,9 @@ import Translation
 /// 划词就地结果卡（v0.7.25 旗舰）：贴在划词处的流式小卡——解释/翻译/词典
 /// 不再绕道 Agent 面板烧回合。状态全在 `SelectionAssistCardModel`，本视图零逻辑。
 struct SelectionInPlaceCard: View {
+    /// 拖动使用固定命名坐标空间（宿主容器提供），卡片移动时不会自我抵消。
+    static let dragCoordinateSpace = "selectionInPlaceCardDrag"
+
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var model: SelectionAssistCardModel
     let onClose: () -> Void
@@ -58,7 +61,8 @@ struct SelectionInPlaceCard: View {
             }
             .contentShape(Rectangle())
             .simultaneousGesture(
-                DragGesture(minimumDistance: 3)
+                DragGesture(minimumDistance: 3,
+                            coordinateSpace: .named(Self.dragCoordinateSpace))
                     .onChanged { value in onDragChanged?(value.translation) }
                     .onEnded { value in onDragEnded?(value.translation) }
             )

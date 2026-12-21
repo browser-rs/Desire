@@ -338,36 +338,32 @@ struct SelectedTabContent: View {
     /// 划词就地卡（v0.7.25 旗舰）：状态 + 锚点（selection 的 viewport 坐标）。
     @State private var assistModel = SelectionAssistCardModel()
     @State private var assistAnchor: CGPoint?
-    /// 划词就地卡拖动偏移（v0.9.43 反馈）：在选区锚点基础上累加，边界夹紧。
-    @State private var assistDragOffset: CGSize = .zero
-    @State private var assistDragBaseOffset: CGSize = .zero
+    /// 新选区/关闭/追问时递增，让拖动宿主重置本地偏移（状态不再挂在整页视图上）。
+    @State private var assistDragResetToken = 0
     /// 就地改写（v0.9.4 件 3-1）：选区落在可编辑元素里时的 DOM 锚点。
     @State private var assistEditAnchor: SelectionEditAnchor?
 
-    private func assistBasePosition(anchor: CGPoint, in size: CGSize) -> CGPoint {
-        let zoom = tab.browser.pageZoom
-        return CGPoint(
-            x: min(max(anchor.x * zoom, 8), max(size.width - 356, 8)),
-            y: min(max(anchor.y * zoom + 10, 8), max(size.height - 336, 8)))
-    }
-
-    private func clampedAssistOrigin(anchor: CGPoint, drag: CGSize, in size: CGSize) -> CGPoint {
-        let base = assistBasePosition(anchor: anchor, in: size)
-        return CGPoint(
-            x: min(max(base.x + drag.width, 8), max(size.width - 356, 8)),
-            y: min(max(base.y + drag.height, 8), max(size.height - 336, 8)))
-    }
-
     private func resetAssistDrag() {
-        assistDragOffset = .zero
-        assistDragBaseOffset = .zero
+        assistDragResetToken &+= 1
+    }
+
+    private func assistCardOverlay(anchor: CGPoint) -> some View {
+        SelectionInPlaceCardDragContainer(
+            anchor: anchor,
+            pageZoom: tab.browser.pageZoom,
+            resetToken: assistDragResetToken
+        ) { onDragChanged, onDragEnded in
+            selectionInPlaceCard(onDragChanged: onDragChanged, onDragEnded: onDragEnded)
+        }
     }
 
     /// 划词工具条构造（0.6.5 拆出——闭包加到 6 个后 body 内 type-check 超时）。
     /// 划词就地结果卡（v0.7.25）：闭包束单拆方法——内联在 body 里会让
     /// 编译器 type-check 超时（0.6.5 同款先例；v0.8.25 加"相关内容"后复现）。
-    @ViewBuilder
-    private func selectionInPlaceCard(anchor: CGPoint, in size: CGSize) -> some View {
+    private func selectionInPlaceCard(
+        onDragChanged: @escaping (CGSize) -> Void,
+        onDragEnded: @escaping (CGSize) -> Void
+    ) -> SelectionInPlaceCard {
         SelectionInPlaceCard(
             model: assistModel,
             onClose: {
@@ -414,17 +410,8 @@ struct SelectedTabContent: View {
             onUndoRewrite: {
                 undoSelectionRewrite()
             },
-            onDragChanged: { translation in
-                let proposed = CGSize(
-                    width: assistDragBaseOffset.width + translation.width,
-                    height: assistDragBaseOffset.height + translation.height)
-                let base = assistBasePosition(anchor: anchor, in: size)
-                let origin = clampedAssistOrigin(anchor: anchor, drag: proposed, in: size)
-                assistDragOffset = CGSize(width: origin.x - base.x, height: origin.y - base.y)
-            },
-            onDragEnded: { _ in
-                assistDragBaseOffset = assistDragOffset
-            }
+            onDragChanged: onDragChanged,
+            onDragEnded: onDragEnded
         )
     }
 
@@ -877,10 +864,7 @@ struct SelectedTabContent: View {
                                     )
                             }
                             if let anchor = assistAnchor {
-                                let origin = clampedAssistOrigin(
-                                    anchor: anchor, drag: assistDragOffset, in: geo.size)
-                                selectionInPlaceCard(anchor: anchor, in: geo.size)
-                                    .offset(x: origin.x, y: origin.y)
+                                assistCardOverlay(anchor: anchor)
                             }
                         }
                         .frame(width: responsiveW, height: responsiveH)

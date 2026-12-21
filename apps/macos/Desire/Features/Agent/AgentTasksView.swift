@@ -21,6 +21,7 @@ struct AgentTasksView: View {
     var onBack: () -> Void
 
     @State private var isCreating = false
+    @State private var showAutomationPack = false
     @State private var showTriggerLog = false
     /// 导入结果提示（v0.8.20）。
     @State private var importNote: String?
@@ -51,6 +52,9 @@ struct AgentTasksView: View {
         }
         .sheet(isPresented: $showTriggerLog) {
             TriggerDecisionLogSheet()
+        }
+        .sheet(isPresented: $showAutomationPack) {
+            AutomationPackSheet()
         }
     }
 
@@ -456,6 +460,8 @@ struct AgentTasksView: View {
             Menu {
                 Button(String(localized: "Export Tasks…")) { exportTasksJSON() }
                 Button(String(localized: "Import Tasks…")) { importTasksJSON() }
+                Divider()
+                Button(String(localized: "Automation Pack…")) { showAutomationPack = true }
             } label: {
                 Image(systemName: "square.and.arrow.up.on.square")
                     .font(.system(size: 12))

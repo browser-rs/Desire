@@ -10,6 +10,7 @@ struct WorkflowPanel: View {
     var onClose: () -> Void
 
     @State private var newName = ""
+    @State private var showAutomationPack = false
     @State private var runTarget: Workflow?
     @State private var editTarget: Workflow?
     @State private var webhookTarget: Workflow?
@@ -65,6 +66,7 @@ struct WorkflowPanel: View {
                 results = stepResults
             }
         }
+        .sheet(isPresented: $showAutomationPack) { AutomationPackSheet() }
         .sheet(item: $editTarget) { workflow in
             // 编辑器只改步骤：关掉后刷新列表（name / 定时不变）。
             WorkflowStepEditorSheet(workflow: workflow) { _ in
@@ -124,6 +126,9 @@ struct WorkflowPanel: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                     Spacer()
+                    Button(String(localized: "Automation Pack…")) { showAutomationPack = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     Menu(String(localized: "Templates")) {
                         ForEach(WorkflowTemplates.all) { template in
                             Button(template.name) { addTemplate(template) }

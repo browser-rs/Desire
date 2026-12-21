@@ -504,6 +504,14 @@ final class WorkflowStore: ObservableObject {
         if let secretRef { attemptWorkflowSecretCleanup(secretRef) }
     }
 
+    /// 自动化配置包导入（v0.9.47 W-19）：只追加新工作流，保留既有条目/密钥/运行记录。
+    func importPackWorkflows(_ items: [Workflow]) {
+        guard !items.isEmpty else { return }
+        workflows.append(contentsOf: items)
+        for workflow in items { captureConfigCreation(workflow, now: workflow.createdAt) }
+        save()
+    }
+
     // MARK: - 备份
 
     /// 备份恢复/批量导入：一律关闭监听、重新生成本机 token，剥离 secretRef，

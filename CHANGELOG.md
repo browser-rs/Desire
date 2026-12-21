@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- **Web Apps 管理器与 Manifest 更新页界面重做**：管理器（`WebAppsPanel`）改为卡片式应用列表，补齐应用图标/名称/域名/共享登录或隔离徽章/最近访问、搜索过滤、胶囊式 Open 菜单与启动器/检查更新/删除紧凑动作、悬停高亮和空态；Manifest 更新页（`WebAppManifestUpdateSheet`）改为状态摘要 + 变更/历史分区卡片布局，展示 Breaking 徽章、变更计数、before→after 字段行、警告、历史图标保存标记与固定底部说明/主操作，保留全部原功能、桥、快照夹具与 AX 标识。
+
 ### Fixed
 
 - **Web App 启动器图标不再共用 Desire 浏览器图标**：无站点图标/无 manifest 图标时，按应用名与 host 生成稳定且各自区分的圆角渐变字母兜底图标（有站点图标/manifest 图标仍优先；`WebAppStore` 在 manifest 图标落盘后重新读取，避免安装时快照取不到图标）；`WebAppLauncher` 徽标/色相纯逻辑进 harness，`webapp-launcher` E2E 新增无图标启动器图标互异断言。

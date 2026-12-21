@@ -1865,3 +1865,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - 用户反馈：Web App 安装的启动器都是同一个图标（读不到站点图标时回退 `NSApp.applicationIconImage` = Desire 浏览器图标，所有启动器无法区分）。
 - 修复：`WebAppLauncherInstaller.install` 在无图标时生成 `fallbackIcon(name:host:)`：按 `WebAppLauncher.fallbackMonogram`（名称前两词首字母 / 中文首字 / host 首字母，兜底 `W`）与 `fallbackHue`（FNV-1a 稳定色相）绘制圆角渐变字母图标，不再复用 Desire 图标；`WebAppStore.resolvedLauncherIcon` 等待 favicon 后重新读取最新 app，优先 manifest 图标，否则 favicon，最后才由 Installer 兜底；启动时 `refreshLaunchers` 会为既有启动器重写新图标。
 - 验证：`tests/main.swift` 新增兜底徽标/色相 harness 断言；`tests/webapp-launcher-e2e.py` 新增两个无站点图标（localhost）启动器图标字节互异断言（18/18 通过）；Debug 增量构建 0 error / 0 warning；`tests/run.sh` harness **10355/0**（本地化 10591 键、What's New 52 条、静态门全过）；`webapp-launcher` E2E **18/18**；已用离屏生成的两张兜底图标（紫 AL / 金 BL）目视确认可区分。
+
+## Web Apps 管理器与 Manifest 更新页界面重做（2026-12-21，未发版）
+
+- 用户反馈 Web App 弹窗列表与更新页面太粗糙。`WebAppsPanel` 改为卡片式列表（图标/名称/域名/共享登录或隔离徽章/最近访问、搜索过滤、胶囊 Open 菜单与启动器/检查更新/删除紧凑动作、悬停高亮、空态与无结果态、DV 列表截断）；`WebAppManifestUpdateSheet` 改为头部 + 可滚动内容 + 固定底栏，状态摘要卡（Breaking 徽章/变更计数）、Changes 卡片（field 胶囊、before→after 行、风险胶囊、警告）、History 卡片（保存数/无效忽略、图标保存标记、Restore 按钮、空态）与页脚安全说明/Apply；`WebAppManifestUpdateSheet` 固定 760×680，`WebAppManifestUpdatePreview` 自适应离屏快照 720×600。
+- 本地化新增 4 键（`Shared sign-in`/`Isolated`/`Changes`/`Breaking` 三语；本地化 10595 键）。验证：Debug 增量构建 0 error / 0 warning；`webapp-manifest-update` E2E 33/33、`webapp-launcher` E2E 18/18；离屏快照 `webappmanifestupdate` 与真实管理器 Sheet 截图目视确认布局/层级/滚动正常；`check-localization-coverage`/`check-localized-formats` 通过。

@@ -12455,15 +12455,16 @@ func testSettingsSearch() {
 testSettingsSearch()
 
 func testBallOpenModes() {
-    check("悬浮球：打开形式目录 5 种且默认经典触盘",
+    check("悬浮球：打开形式目录 6 种且默认经典触盘",
           BallOpenMode.allCases.map(\.rawValue)
-            == ["hub", "webApps", "tabs", "quickSearch", "commands"]
+            == ["hub", "webApps", "internalPages", "tabs", "quickSearch", "commands"]
             && BallOpenMode.defaultMode == .hub)
     check("悬浮球：打开形式解码缺省/未知回退经典",
           BallOpenMode.decode(nil) == .hub
             && BallOpenMode.decode("") == .hub
             && BallOpenMode.decode("no-such-mode") == .hub
-            && BallOpenMode.decode("quickSearch") == .quickSearch)
+            && BallOpenMode.decode("quickSearch") == .quickSearch
+            && BallOpenMode.decode("internalPages") == .internalPages)
     check("悬浮球：打开形式文案与图标齐全",
           BallOpenMode.allCases.allSatisfy {
               !$0.displayName.isEmpty && !$0.subtitle.isEmpty && !$0.icon.isEmpty

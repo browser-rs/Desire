@@ -7,6 +7,7 @@ import Foundation
 nonisolated enum BallOpenMode: String, CaseIterable, Identifiable, Equatable, Sendable {
     case hub
     case webApps
+    case internalPages
     case tabs
     case quickSearch
     case commands
@@ -25,6 +26,7 @@ nonisolated enum BallOpenMode: String, CaseIterable, Identifiable, Equatable, Se
         switch self {
         case .hub: String(localized: "Classic Hub")
         case .webApps: String(localized: "Web Apps")
+        case .internalPages: String(localized: "Built-in Pages")
         case .tabs: String(localized: "Quick Tabs")
         case .quickSearch: String(localized: "Quick Search")
         case .commands: String(localized: "Quick Commands")
@@ -37,6 +39,8 @@ nonisolated enum BallOpenMode: String, CaseIterable, Identifiable, Equatable, Se
             String(localized: "The 2×2 radial hub; long-press opens all actions.")
         case .webApps:
             String(localized: "Installed Web Apps, most recently used first.")
+        case .internalPages:
+            String(localized: "Built-in desire:// pages — tools, debugger, VideoPro, settings and more.")
         case .tabs:
             String(localized: "Tabs in this window — filter, switch or open a new one.")
         case .quickSearch:
@@ -50,6 +54,7 @@ nonisolated enum BallOpenMode: String, CaseIterable, Identifiable, Equatable, Se
         switch self {
         case .hub: "circle.circle"
         case .webApps: "square.grid.2x2"
+        case .internalPages: "square.stack.3d.up"
         case .tabs: "rectangle.stack"
         case .quickSearch: "magnifyingglass"
         case .commands: "command"

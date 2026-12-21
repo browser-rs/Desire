@@ -9,10 +9,12 @@
 - **`.desimage` 帧序列/逐帧延时往返（v0.9.46 I-17）**：工程 manifest 保存/恢复可选 `frameSequence/frameDelays`，恢复校验帧 ID/重复/层存在与延时范围，损坏降级不阻塞打开并提示；`/image/edit state` 增 `frameWarning`，压缩副本/草稿自动携带。
 - **CSV/TSV 方言（分隔符/编码/BOM/换行）保存保留（v0.9.46 O-21）**：查看器读取检测分隔符/UTF-8 BOM/GB18030/换行并在保存时按同一方言编码；不可编码内容拒绝保存且零写（不建 `.bak`/不改源文件）；`/spreadsheet` 返回 `textDialect`，保存响应带 dialect/保存结果。
 - **Runbook 自定义步骤/备注/手动完成记录（v0.9.46 P-19）**：Launch Runbook 支持新增/编辑/移动/删除自定义步骤与备注，手动完成记录 `doneAt`，发布步骤自动满足仍由已发帖派生，最多 40 步与完整校验错误码；`/promotion/runbook*` 端点、编辑 Sheet 与 `promotionrunbookedit` 快照。
+- **悬浮球新增「内置页面」打开形式**：`BallOpenMode` 新增 `internalPages`（Built-in Pages），抽屉式面板列出 `InternalPageKind.all` 的 `desire://` 内置页并支持标题/地址过滤；点击在当前窗口打开（标签内页复用新标签页或开新标签，面板页直接唤起）；`/agentball` 支持 `mode:"internalPages"` 与 `internalPage` 直达，设置检索同步收录。
 
 ### Fixed
 
 - 修复 VideoPro 在预览合成构建期间拖动播放头后，合成替换恢复旧播放位置的问题，提交预览时保留最新跳转目标。
+- **悬浮球 Web Apps / 内置页面抽屉悬停液态玻璃**：Web Apps 图标磁贴 hover 去掉强调色平涂背景，改为原生 `.glassEffect(.regular.interactive(), …)` 液态玻璃浮层 + 弹簧缩放淡入；内置页面列表行使用同款玻璃 hover。
 - API调试器修复HTTP取消/替换回调覆盖新请求、桥发送不可取消、SSE取消干扰HTTP和协议切换误关新连接的问题；WebSocket等待真实握手后才显示已连接。
 - **划词就地卡拖动卡顿**：拖动状态从 `SelectedTabContent` 整页视图隔离到独立 `SelectionInPlaceCardDragContainer`，手势改用与悬浮球相同的固定命名坐标空间并按帧关闭隐式动画，避免每帧重算整棵标签页视图与移动坐标空间互相抵消。
 

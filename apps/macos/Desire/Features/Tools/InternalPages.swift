@@ -237,10 +237,12 @@ enum InternalPages {
         }
     }
 
-    /// 外部/桥入口：标签内页开新标签，面板页直接唤起。
-    static func openAnywhere(_ destination: InternalDestination) {
+    /// 外部/桥/悬浮球入口：标签内页开新标签，面板页直接唤起。
+    /// 传入 `preferredManager` 时优先在该窗口内开标签（悬浮球属于发起窗口）。
+    static func openAnywhere(_ destination: InternalDestination,
+                             preferredManager: TabManager? = nil) {
         if destination.page.isRenderedInTab {
-            guard let manager = TabSessionCoordinator.shared.activeTabManager else { return }
+            guard let manager = preferredManager ?? TabSessionCoordinator.shared.activeTabManager else { return }
             if let selected = manager.selectedTab, selected.isOnNewTabPage {
                 open(destination, in: selected)
                 return

@@ -502,6 +502,7 @@ struct AgentBallOverlay: View {
         switch mode {
         case .hub: hubWidth
         case .webApps: 336
+        case .internalPages: 336
         case .tabs: 316
         case .quickSearch: 336
         case .commands: 320
@@ -512,6 +513,7 @@ struct AgentBallOverlay: View {
         switch state.openMode {
         case .hub: .greatestFiniteMagnitude
         case .webApps: 420
+        case .internalPages: 420
         case .tabs: 380
         case .quickSearch: 220
         case .commands: 360
@@ -522,6 +524,7 @@ struct AgentBallOverlay: View {
         switch mode {
         case .hub: hubHeight
         case .webApps: 280
+        case .internalPages: 360
         case .tabs: 260
         case .quickSearch: 160
         case .commands: 280
@@ -572,6 +575,8 @@ struct AgentBallOverlay: View {
             EmptyView()
         case .webApps:
             AgentBallWebAppsPanel(state: state)
+        case .internalPages:
+            AgentBallInternalPagesPanel(state: state)
         case .tabs:
             AgentBallTabsPanel(state: state)
         case .quickSearch:

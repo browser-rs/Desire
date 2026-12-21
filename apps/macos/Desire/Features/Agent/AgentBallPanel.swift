@@ -101,6 +101,8 @@ final class AgentBallPanel: ObservableObject {
     var onSelectBallTab: ((UUID) -> Void)?
     var onNewBallTab: (() -> Void)?
     var onOpenWebApp: ((UUID) -> Void)?
+    /// 内置页面：从「Built-in Pages」面板打开 desire:// 页面。
+    var onOpenInternalPage: ((InternalPageKind) -> Void)?
     /// 快捷搜索：搜索/打开输入（newTab = 新标签打开）与问智能体。
     var onQuickSearchNavigate: ((String, Bool) -> Void)?
     var onQuickSearchAskAgent: ((String) -> Void)?
@@ -361,6 +363,11 @@ extension AgentBallPanel {
     func openWebAppFromBall(_ id: UUID) {
         isExpanded = false
         onOpenWebApp?(id)
+    }
+
+    func openInternalPageFromBall(_ page: InternalPageKind) {
+        isExpanded = false
+        onOpenInternalPage?(page)
     }
 
     func selectBallTab(_ id: UUID) {

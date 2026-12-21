@@ -167,15 +167,18 @@ struct AgentBallWebAppsPanel: View {
             .frame(maxWidth: .infinity, alignment: .top)
             .padding(.horizontal, 4)
             .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(hoveredID == app.id ? appAccent.opacity(0.14) : Color.clear)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.clear)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+                    .opacity(hoveredID == app.id ? 1 : 0)
+                    .scaleEffect(hoveredID == app.id ? 1 : 0.92)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .scaleEffect(hoveredID == app.id ? 1.03 : 1.0)
-        .animation(.easeOut(duration: 0.14), value: hoveredID)
+        .scaleEffect(hoveredID == app.id ? 1.01 : 1.0)
+        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: hoveredID)
         .onHover { hovering in
             if hovering {
                 hoveredID = app.id

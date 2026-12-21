@@ -429,7 +429,7 @@ final class AutomationServer {
         ep("GET", "/contextmenu/entries", "Right-click menu entries for a target (same model as the real menu; v0.8.91)", params: ["imageUrl?:string", "linkUrl?:string", "selection?:string"], example: "…/contextmenu/entries?linkUrl=https%3A%2F%2Fexample.com")
         ep("GET", "/agentball/capabilities", "Floating ball capability catalog (v0.8.91 item 11): count = BallCapability.allCases.count; per item id / name / icon / cluster", example: "…/agentball/capabilities")
         ep("GET", "/agentball", "Floating ball state: visible / enabled / expanded / showsAll / openMode / quickSearch / slots (the user's order) / actionToast", example: "…/agentball")
-        ep("POST", "/agentball", "Drive the floating ball (its gestures are not AX actions): expand, toggle, open the full hub, switch openMode or trigger one capability by id", params: ["expanded?:bool", "enabled?:bool", "showsAll?:bool", "mode?:string (hub|webApps|tabs|quickSearch|commands)", "quickSearch?:string", "quickSearchAction?:search|newTab|ask", "perform?:string (capability id — same path as tapping it in the hub)", "pendingDrop?:string", "cancelDrop?:bool"], example: #"-d '{"perform":"pinClipboard"}'"#)
+        ep("POST", "/agentball", "Drive the floating ball (its gestures are not AX actions): expand, toggle, open the full hub, switch openMode, open a built-in page or trigger one capability by id", params: ["expanded?:bool", "enabled?:bool", "showsAll?:bool", "mode?:string (hub|webApps|internalPages|tabs|quickSearch|commands)", "internalPage?:string (InternalPageKind rawValue — same path as tapping Built-in Pages)", "quickSearch?:string", "quickSearchAction?:search|newTab|ask", "perform?:string (capability id — same path as tapping it in the hub)", "pendingDrop?:string", "cancelDrop?:bool"], example: #"-d '{"perform":"pinClipboard"}'"#)
         ep("GET", "/pins", "Images pinned on screen: count + per pin scale/opacity/rotation/frame/windowNumber/onscreen (v0.8.91)", example: "…/pins")
         ep("POST", "/pins", "Pinned images: create (path, else clipboard) / update / close / closeAll", params: ["action:create|update|close|closeAll|handoff (destination, same path as the pin menu)", "id?:uuid", "path?:string", "cx?/cy?:number (create center)", "scale?:number", "ax?/ay?:number (zoom anchor)", "opacity?:number", "rotation?:number (relative degrees)", "frame?:{x,y,w,h}", "collapsed?:bool"], example: #"-d '{"action":"create","path":"/tmp/a.png"}'"#)
         ep("POST", "/pins/ocr", "Recognize the text in a pinned image (Vision, on-device)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -3482,6 +3482,10 @@ case ("GET", "/state"):
                 }
                 if let expanded = body["expanded"] as? Bool {
                     AgentBallPanel.shared.isExpanded = expanded
+                }
+                if let rawPage = body["internalPage"] as? String,
+                   let page = InternalPageKind(rawValue: rawPage) {
+                    AgentBallPanel.shared.openInternalPageFromBall(page)
                 }
                 if let enabled = body["enabled"] as? Bool {
                     AgentBallPanel.shared.setEnabled(enabled)

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""悬浮球打开形式 E2E：经典触盘为默认 + Web Apps / 快捷标签页 / 快捷搜索 / 快捷命令。
+"""悬浮球打开形式 E2E：经典触盘为默认 + Web Apps / 内置页面 / 快捷标签页 / 快捷搜索 / 快捷命令。
 
-覆盖：/agentball 的 mode/expanded 切换与状态回读、未知模式忽略、长按兜底全能力盘
-（showsAll 临时覆盖，收起后回所选模式）、快捷搜索当前标签导航、新标签搜索、
-问智能体投递、非法输入守卫、隔离偏好持久化。封闭实例，本地 fixture，不联网、不占前台。
+覆盖：/agentball 的 mode/expanded 切换与状态回读、内置页面打开 desire:// 页、未知模式/
+未知页面忽略、长按兜底全能力盘（showsAll 临时覆盖，收起后回所选模式）、快捷搜索当前
+标签导航、新标签搜索、问智能体投递、非法输入守卫、隔离偏好持久化。封闭实例，本地
+fixture，不联网、不占前台。
 """
 import http.server
 import pathlib
@@ -96,7 +97,7 @@ def main():
     was_expanded = bool(initial.get("expanded"))
     try:
         call("POST", "/agentball", {"enabled": True, "expanded": False, "showsAll": False})
-        modes = ["webApps", "tabs", "quickSearch", "commands", "hub"]
+        modes = ["webApps", "internalPages", "tabs", "quickSearch", "commands", "hub"]
         for mode in modes:
             out = call("POST", "/agentball", {"mode": mode, "expanded": True})
             got = call("GET", "/agentball")
@@ -104,6 +105,31 @@ def main():
                out.get("ok") is True and out.get("openMode") == mode
                and got.get("openMode") == mode and got.get("effectiveMode") == mode
                and got.get("expanded") is True, (out, got))
+        # 内置页面：从悬浮球打开 desire:// 页面（标签内页），面板收起。
+        call("POST", "/agentball", {"mode": "internalPages", "expanded": True})
+        before_internal_tabs = {int(t.get("index")) for t in state().get("tabs") or []}
+        opened_internal = call("POST", "/agentball", {"internalPage": "apidebug"})
+        internal_tab = wait_for(lambda: next(
+            (t for t in state().get("tabs") or []
+             if t.get("url") == "desire://apidebug"), None), timeout=15)
+        MARKERS["internal"] = {
+            "reused": bool(internal_tab and int(internal_tab.get("index")) in before_internal_tabs),
+        }
+        ok("球内置页面：internalPage 打开 desire:// 页面并收起面板",
+           opened_internal.get("ok") is True
+           and internal_tab is not None
+           and call("GET", "/agentball").get("expanded") is False,
+           (opened_internal, internal_tab, state().get("tabs")))
+        call("POST", "/agentball", {"mode": "internalPages", "expanded": True})
+        before_bad = [t.get("url") for t in state().get("tabs") or []]
+        bad_page = call("POST", "/agentball", {"internalPage": "definitely-not-a-page"})
+        ok("球内置页面：未知 internalPage 被忽略",
+           bad_page.get("ok") is True
+           and [t.get("url") for t in state().get("tabs") or []] == before_bad
+           and call("GET", "/agentball").get("expanded") is True,
+           (bad_page, state().get("tabs")))
+        call("POST", "/agentball", {"expanded": False})
+
         # 未知模式不改变当前选择。
         call("POST", "/agentball", {"mode": "tabs", "expanded": True})
         ignored = call("POST", "/agentball", {"mode": "definitely-not-a-mode"})
@@ -200,6 +226,17 @@ def main():
     finally:
         try:
             close_fixture_tabs()
+        except Exception:
+            pass
+        try:
+            internal_cleanup = MARKERS.get("internal") or {}
+            if internal_cleanup.get("reused"):
+                call("POST", "/navigate", {"url": "desire://newtab"})
+            else:
+                for tab in sorted(state().get("tabs") or [],
+                                  key=lambda t: int(t.get("index", -1)), reverse=True):
+                    if tab.get("url") == "desire://apidebug":
+                        call("POST", "/close-tab", {"index": tab.get("index")})
         except Exception:
             pass
         try:

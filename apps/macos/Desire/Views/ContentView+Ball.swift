@@ -34,7 +34,7 @@ extension ContentView {
         ball.pageTabProvider = { [tabManager] in
             tabManager.selectedTab
         }
-        // 打开形式面板（Web Apps / 快捷标签页 / 快捷搜索 / 快捷命令）：
+        // 打开形式面板（Web Apps / 内置页面 / 快捷标签页 / 快捷搜索 / 快捷命令）：
         // 各自绑定本窗 TabManager / AI 会话 / openWindow / 命令分发。
         let openWindowAction = openWindow
         ball.onOpenWebApp = { id in
@@ -43,6 +43,10 @@ extension ContentView {
             } else {
                 openWindowAction(id: "webapp", value: id)
             }
+        }
+        ball.onOpenInternalPage = { [tabManager] page in
+            InternalPages.openAnywhere(InternalPages.destination(for: page),
+                                       preferredManager: tabManager)
         }
         ball.tabsProvider = { [tabManager] in
             let activeID = tabManager.selectedTab?.id

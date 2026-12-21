@@ -112,3 +112,16 @@ tag `v0.9.46` → `e9e97137` / 构建 687。v0.9.45 升级会被策略接受，�
 Manage Certificates 生成/导出新的 Apple Development 证书（含私钥 `.p12`）更新
 `apple-env.sh`，下一版按 `apple-team-transition` 切回 Apple 签名。不要把同一 Personal
 Team 在多台 Mac 上同时开自动签名任其各自续期，否则会互相吊销旧证书。
+
+2026-12-21 晚 **本机已换发新 Apple Development 证书**：用 Xcode 自动签名（`xcodebuild ... -allowProvisioningUpdates`）在本机生成
+`Apple Development: WenQiang Zhao (FXD98A98Q5)` 新证书，SHA-1
+`9243E9F928CEC9363DB7224355A66A0BC1E542BA`（Team `F8JZTX6J52`，serial
+`55C0DAB6F3AB1F63E3DD2D6649C8D38F`，有效期至 2027-12-21 12:27 UTC），并从 login keychain
+导出 p12 更新 `~/.config/desire-signing/apple-env.sh`（旧文件备份
+`apple-env.sh.revoked-5080.bak`，0600；`MACOS_SIGNING_IDENTITY` 用新 SHA-1 避开同名旧证书）。
+已验证：Debug app 副本用新证书重签 `codesign --verify` 通过、Gatekeeper/`desire-tools info`
+侧车握手通过、`security find-identity` 显示有效（旧 `2EF3A0E7…`/`5080CCBB…` 保持 revoked，不经新
+配置使用）。v0.9.46 已发布的资产仍是当时 `legacy-rollback` 旧自签包（tag/回执不变）；
+后续发版用新 Apple 证书签名（Team 相同，v0.9.45 / v0.9.46 legacy 包均可按
+same-team / apple-team-transition 规则升级）。不要在两台 Mac 上同时让 Xcode 自动续期同
+一 Personal Team，只在一台生成后导出 p12 共用。

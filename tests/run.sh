@@ -46,6 +46,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentArchiveCore.swift
   apps/macos/Desire/Features/Agent/WebhookSignatureCore.swift
   apps/macos/Desire/Features/Reader/ReaderThemeCore.swift
+  apps/macos/Desire/Features/Reader/ReaderTargetCore.swift
   apps/macos/Desire/Features/Agent/AgentBudget.swift
   apps/macos/Desire/Features/Settings/TabBehavior.swift
   apps/macos/Desire/Features/Settings/SiteSettings.swift
@@ -698,6 +699,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/ToolboxPipeline.swift
   apps/macos/Desire/Features/Tools/ToolboxPipelineCore.swift
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
+  apps/macos/Desire/Features/VideoPro/TimelineRangeCore.swift
   apps/macos/Desire/Features/VideoPro/LinkedClipCore.swift
   apps/macos/Desire/Features/VideoPro/ImageSequenceCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamCore.swift
@@ -812,6 +814,15 @@ SOURCES=(
   tests/v0945_dpp_studio_draft_harness.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorDraftCore.swift
   tests/v0945_image_layered_draft_harness.swift
+  tests/v0946_timeline_range_harness.swift
+  tests/v0946_reader_target_harness.swift
+  apps/macos/Desire/Features/Agent/ConversationForkCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPActionArgumentCore.swift
+  apps/macos/Desire/Features/Agent/TriggerDecisionLogCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageFrameRoundtripCore.swift
+  apps/macos/Desire/Features/Agent/SpreadsheetTextDialectCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionRunbookEditCore.swift
+  tests/v0946_remaining_harness.swift
   apps/macos/Desire/Features/Promotion/PromotionPostRevisionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginHistoryCore.swift
   apps/macos/Desire/Features/Agent/ApprovalHistoryAuditCore.swift

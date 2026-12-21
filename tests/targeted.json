@@ -4515,6 +4515,102 @@
           "timeout": 180
         }
       ]
+    },
+    "video-timeline-range": {
+      "what": "VideoPro 时间线 In/Out 范围导出（v0.9.46 V-18）：set/mark/clear 真值、非法零写、保存重开、导出/队列重试/显式覆盖、parity 范围、无效保存范围、videotimelinerange 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-timeline-range-e2e.py"
+          ],
+          "timeout": 360
+        }
+      ]
+    },
+    "reader-find-print": {
+      "what": "Reader 视图内查找与打印目标（v0.9.46 B-17）：共享 controller、readerReady/printTarget、/reader/find 命中正文非隐藏原页、计数/片段/next/上一处/大小写/整词/clear、退出后 not-reading、readerfindprint 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/reader-find-print-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
+    "conversation-fork-lineage": {
+      "what": "会话 fork 谱系与分支导航（v0.9.46 A-18）：forkOrigin 持久化、父/兄弟/路径/深度/子计数、删父 parentMissing、非法输入、源会话不变、conversationforklineage 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/conversation-fork-lineage-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
+    },
+    "dpp-action-preflight": {
+      "what": "DPP Action 参数契约审批前预检（v0.9.46 F-18）：/dpp/action/preflight provided/page、/protocol/inspect params、Studio actionPreflight、Agent 缺参拦截不弹审批/历史 blocked、合法执行、dppactionpreflight 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-action-preflight-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "trigger-decision-log": {
+      "what": "触发决策日志与 webhook runId（v0.9.46 W-18）：conditions-unmet/fired+runId/throttled/disabled/ignored、工作流 202 runId 对运行记录、过滤/limit、脱敏、clear/confirm、落盘、triggerdecisions 快照",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/trigger-decision-log-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-frame-roundtrip": {
+      "what": "ImagePro .desimage 帧序列/逐帧延时往返（v0.9.46 I-17）：APNG 导入→frames 改序/延时→保存 manifest→重开恢复→压缩副本保留→普通工程无帧键→坏帧/坏延时降级提示",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-frame-roundtrip-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "spreadsheet-dialect-preserve": {
+      "what": "CSV/TSV 方言保存保留（v0.9.46 O-21）：分号+CRLF、UTF-8 BOM+CRLF、GB18030 中文、不可编码拒绝零写、TSV tab+LF、逗号 LF、bak 原始字节、GET textDialect",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/spreadsheet-dialect-preserve-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
+    "promotion-runbook-edit": {
+      "what": "Runbook 自定义步骤/备注/手动完成（v0.9.46 P-19）：add/update/clear/remove/move/mark、doneAt、autoSatisfied、40 步上限与全错误码零改、快照 promotionrunbookedit",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/promotion-runbook-edit-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

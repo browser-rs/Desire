@@ -2,7 +2,7 @@
 
 > **性质**：跨版本**候补池与取项参考**，不是已批准的版本范围，不预占版本号，也不构成交付承诺。实际范围、优先级和是否发版仍由用户按 [VERSION-PLANNING.md](VERSION-PLANNING.md) 决定。
 > **基线**：**v0.9.41 已发版**（2026-12-19，tag `v0.9.41` → `b53e610b` / 构建 682；[ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `2d2b85ae`、harness 9068/0、本地化 9739 键、What's New 47 个版本记录最新 0.9.41、双架构 Release 各 0 警告）；v0.9.40 已发版（2026-12-19，tag `v0.9.40` → `310bcc46` / 构建 **681**；[ROADMAP-0.9.40-PLAN.md](ROADMAP-0.9.40-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `016121a2`、harness 8901/0、本地化 9545 键、八主题八项 + 用户反馈修复、双架构 Release 0 警告）；v0.9.39 已发版（tag `v0.9.39` → `8313cfb7` / 构建 680；§14/§15）；v0.9.38 已发版（tag `v0.9.38` → `ef6a0519` / 构建 679；§14/§15）。已按 [SIGNING.md](SIGNING.md) 用 Apple Development 签名（Team `F8JZTX6J52`）消除更新后钥匙串重复授权。**v0.9.41 已发版**（2026-12-19，tag `v0.9.41` → `b53e610b` / 构建 682；[ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15：八主题八项各自独立提交，定向 E2E 与相关回归全过，harness 9068/0、本地化 9739 键、双架构 Apple Development 签名上传）。 **v0.9.42 已发版**（2026-12-19，tag `v0.9.42` → `02cbab71` / 构建 683；[ROADMAP-0.9.42-PLAN.md](ROADMAP-0.9.42-PLAN.md) §14/§15，release 分支已合回 main；闸门回执 `74d17a5d`、harness 9197/0、本地化 9865 键、What's New 48 个版本记录最新 0.9.42、双架构 Release 各 0 警告）。 **v0.9.43 已发版**（2026-12-19，tag `v0.9.43` → `1764c0c5` / 构建 684；[ROADMAP-0.9.43-PLAN.md](ROADMAP-0.9.43-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `d4ff96af`、harness 9333/0、本地化 10071 键、What's New 49 个版本记录最新 0.9.43、双架构 Release 各 0 警告；八主题八项 + 先行悬浮球打开形式 + 追加 UI 反馈修复）。 **v0.9.44 已发版**（2026-12-20，tag `v0.9.44` → `29969aca` / 构建 685；[ROADMAP-0.9.44-PLAN.md](ROADMAP-0.9.44-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `f35214a7`、harness 9762/0、本地化 10338 键、What's New 50 个版本记录最新 0.9.44、双架构 Release 各 0 警告；八主题八项《补得全 · 验得实 · 回得稳》+ 先行 API 调试面板/VideoPro 独立全屏页）。候选事实来自此前源码抽查与规划稿复核，行号会漂移，进入版本前必须按类型/API/字符串重新查仓。 **v0.9.45 已发版**（2026-12-20，tag `v0.9.45` → `503b3702` / 构建 686；[ROADMAP-0.9.45-PLAN.md](ROADMAP-0.9.45-PLAN.md) §16/§17，release 分支已合回 main；闸门回执 `66b0702d`、harness 10164/0、本地化 10495 键、What's New 51 条最新 0.9.45、八主题八项《清得准 · 留得住 · 带得走》、双架构 Release 各 0 警告；arm64 81,697,149 B `5c88b981…`、x86_64 85,958,571 B `5c9f05c7…`）
-> **v0.9.46 规划（2026-12-21）**：规划中（基线 `main` / `d42bac84`，含未发版先行专项 VideoPro 专业化首批+第二批与 APIDebug 优化专项；八主题八项《找得着 · 保得真 · 接得上》：V-18 时间线 In/Out 点与范围导出 P0 旗舰 + B-17 Reader 视图内查找与打印一致 + A-18 会话 fork 谱系与分支导航 + F-18 DPP Action 参数契约审批前预检 + W-18 触发决策日志与 webhook runId 关联 + I-17 `.desimage` 帧序列/逐帧延时往返 + O-21 CSV/TSV 保存保留原始方言 + P-19 Runbook 自定义步骤/备注/手动完成记录；仅规划文档、未实施、未推送、未发版；详见 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md)）。
+> **v0.9.46 规划与实施（2026-12-21）**：已实现并验证、待发版（基线 `main` / `d42bac84`，含未发版先行专项 VideoPro 专业化首批+第二批与 APIDebug 优化专项；八主题八项《找得着 · 保得真 · 接得上》：V-18 时间线 In/Out 点与范围导出 P0 旗舰 + B-17 Reader 视图内查找与打印一致 + A-18 会话 fork 谱系与分支导航 + F-18 DPP Action 参数契约审批前预检 + W-18 触发决策日志与 webhook runId 关联 + I-17 `.desimage` 帧序列/逐帧延时往返 + O-21 CSV/TSV 保存保留原始方言 + P-19 Runbook 自定义步骤/备注/手动完成记录；分支 `feat/v0.9.46`、未推送、未发版；详见 [ROADMAP-0.9.46-PLAN.md](ROADMAP-0.9.46-PLAN.md) §16）。
 > **输入分析**：[2026-12-16 后续改进分析](IMPROVEMENT-ANALYSIS-2026-12-16.md)（R1–R10、F1–F9）与 [七大主题分析总览](ANALYSIS-THEMES-2026-12-16.md) 及七份独立报告；**2026-12-17 用户增补第八产品主题 ⑧ 运营能力，运营候选见 §2.8 及 [OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)**；**分析报告仅作取项辅助参考，合理候选保留在候补池按真实样本/证据逐步纳入后续迭代**；[v0.9.30 规划稿](ROADMAP-0.9.30-PLAN.md) 是第一份按本页规则完善设计的版本；[v0.9.31 规划稿](ROADMAP-0.9.31-PLAN.md) 已发版（A-01/F-02/W-02/B-02/O-02）；[v0.9.32 规划稿](ROADMAP-0.9.32-PLAN.md) 已发版（V-02/O-03/O-04/I-02/B-03；tag `v0.9.32` / 构建 673）；[v0.9.33 规划稿](ROADMAP-0.9.33-PLAN.md) 已发版（tag `v0.9.33` → `35672d0f` / 构建 674；七主题七项 B-01/A-02/F-03/W-03/V-04/I-05/W-06 全部交付；合理候选按阶段在后续迭代逐步完善；`ROADMAP-0.9.33-PLAN.md` §14/§14.1）；[v0.9.34 规划稿](ROADMAP-0.9.34-PLAN.md) 已发版（B-05/A-03+A-04/F-04/W-05/V-01/I-03/O-06；tag `v0.9.34` → `2bcf5c09` / 构建 675；§14/§14.1/§14.2）；合理未取候选全部保留于本页并按阶段逐步纳入。
 > **维护方式**：本页只维护候选索引、相对阶段、依赖与状态。每个候选首次进入某版规划时，在规划稿头部引用 ID 并在本页状态列标 `已纳入 vX.Y 规划`；实施/发版后在对应规划与 [AGENT-HISTORY.md](AGENT-HISTORY.md) 记录实际证据，本页追加链接与状态（不在此处改写各分析报告原始结论；报告末尾仅追加后续结论链接）。
 
@@ -226,22 +226,22 @@
 
 | 建议ID | 主题 | 候选 | 关键证据/方向 | 状态 |
 |---|---|---|---|---|
-| B-17 | ① | Reader 视图内查找与打印 | `FindBar`/打印仍作用于隐藏原页；`ReaderController` 无 find | 已纳入 v0.9.46 规划（§2） |
+| B-17 | ① | Reader 视图内查找与打印 | `FindBar`/打印仍作用于隐藏原页；`ReaderController` 无 find | 已实现（v0.9.46，待发版；§2） |
 | B-18 | ① | 书签健康重定向预览/批量更新/撤销 | `BookmarkLinkChecker` 已检出 redirect，Health Sheet 仅 manual | 候补 |
 | A-17 | ② | 月度用量/成本报告与本地导出核验 | `UsageStats`/`CostBudget` 已按月/模型派生，Stats 无月报导出 | 候补 |
-| A-18 | ② | 会话 fork 谱系/分支导航 | `forkConversation` 只复制消息/标题，`Conversation` 无 forkOrigin | 已纳入 v0.9.46 规划（§3） |
+| A-18 | ② | 会话 fork 谱系/分支导航 | `forkConversation` 只复制消息/标题，`Conversation` 无 forkOrigin | 已实现（v0.9.46，待发版；§3） |
 | F-17 | ③ | DPP 生效声明来源/优先级检查器 | Adapter 选择按名称 `.min`，merge 无来源/遮盖记录 | 候补 |
-| F-18 | ③ | DPP Action 参数契约审批前预检 | Approval 在 `pageAction` 参数校验前发生；Studio validate 无 params | 已纳入 v0.9.46 规划（§4） |
-| W-18 | ④ | 触发决策日志与 webhook 202 runId 关联 | `TaskTriggerCenter`/`WebhookTriggerServer` 仅最新原因；202 仅 workflowID | 已纳入 v0.9.46 规划（§5） |
-| V-18 | ⑤ | 时间线 In/Out 点与范围导出 | 导出引擎接受 range，但 Project 无范围/UI/retry 字段 | 已纳入 v0.9.46 规划（§1 P0 旗舰） |
+| F-18 | ③ | DPP Action 参数契约审批前预检 | Approval 在 `pageAction` 参数校验前发生；Studio validate 无 params | 已实现（v0.9.46，待发版；§4） |
+| W-18 | ④ | 触发决策日志与 webhook 202 runId 关联 | `TaskTriggerCenter`/`WebhookTriggerServer` 仅最新原因；202 仅 workflowID | 已实现（v0.9.46，待发版；§5） |
+| V-18 | ⑤ | 时间线 In/Out 点与范围导出 | 导出引擎接受 range，但 Project 无范围/UI/retry 字段 | 已实现（v0.9.46，待发版；§1 P0 旗舰） |
 | V-19 | ⑤ | 工程内自定义调色 Look 预设库 | `ColorPreset` 固定枚举，无 Project look 集合 | 候补 |
-| I-17 | ⑥ | `.desimage` 帧序列/逐帧延时往返 | 帧字段只在内存，重开项目清空并禁用帧编辑器 | 已纳入 v0.9.46 规划（§6） |
+| I-17 | ⑥ | `.desimage` 帧序列/逐帧延时往返 | 帧字段只在内存，重开项目清空并禁用帧编辑器 | 已实现（v0.9.46，待发版；§6） |
 | I-18 | ⑥ | ImagePro 单图导出水印与预览 | `ImageWatermarkRenderer` 仅 Agent 工具；导出 UI/桥无 watermark 参数 | 候补 |
 | O-19 | ⑦ | XLSX 工作表新增/复制/重命名/删除/重排 | Sheet tabs 只切换；reader/writer 假设 sheetN 序号；需关系解析前置 | 候补（结构项先评估） |
 | O-20 | ⑦ | PPTX 插入文字页 | 仅 Insert Image Slide；`PPTXSlideStructureCore.inserting` 可复用但需禁隐藏继承 | 候补 |
-| O-21 | ⑦ | CSV/TSV 保存保留分隔符/编码/BOM/换行 | 读取 sniff 但保存固定逗号/UTF-8 LF；S 级数据保持 | 已纳入 v0.9.46 规划（§7） |
+| O-21 | ⑦ | CSV/TSV 保存保留分隔符/编码/BOM/换行 | 读取 sniff 但保存固定逗号/UTF-8 LF；S 级数据保持 | 已实现（v0.9.46，待发版；§7） |
 | P-18 | ⑧ | 实验决策证据快照与本地决策历史 | `PromotionExperiment.Report` 即时重算；decision 只存最新值 | 候补 |
-| P-19 | ⑧ | Runbook 自定义步骤/备注/手动完成记录 | Step 已有 note/doneAt 但只固定模板生成/无编辑/桥 | 已纳入 v0.9.46 规划（§8） |
+| P-19 | ⑧ | Runbook 自定义步骤/备注/手动完成记录 | Step 已有 note/doneAt 但只固定模板生成/无编辑/桥 | 已实现（v0.9.46，待发版；§8） |
 
 ### 2.10 v0.9.46 规划取项与后续（2026-12-21）
 

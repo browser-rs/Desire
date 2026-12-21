@@ -2546,21 +2546,16 @@ class AgentSessionStore: ObservableObject {
     /// 会话不受影响（不切换——fork 后用户自己去会话列表找新分支）。
     @discardableResult
     func forkConversation(from messageID: UUID, in conversationID: UUID) -> UUID? {
-        guard let source = conversationStore.conversation(for: conversationID),
-              let index = source.messages.firstIndex(where: { $0.id == messageID }) else {
+        guard let source = conversationStore.conversation(for: conversationID) else {
             return nil
         }
-        var branch = Conversation(
-            id: UUID(),
-            title: String(localized: "Fork: \(source.title)"),
-            createdAt: Date(),
-            updatedAt: Date(),
-            messages: Array(source.messages[...index]))
-        branch.messages.append(AgentMessage(
-            role: .system,
-            content: String(localized: "Forked from conversation \(source.title) — history above is a copy; new turns continue here.")))
-        conversationStore.save(branch)
-        return branch.id
+        switch ConversationForkCore.makeBranch(source: source, messageID: messageID) {
+        case .success(let branch):
+            conversationStore.save(branch)
+            return branch.id
+        case .failure:
+            return nil
+        }
     }
 
     func loadConversation(_ id: UUID) {
@@ -4414,6 +4409,22 @@ class AgentSessionStore: ObservableObject {
 
                 let risk = effectiveRisk(for: tc)
 
+                // DPP 参数契约审批前预检（v0.9.46 F-18）：缺参/类型错误的动作在
+                // 进入 outbound/purchase/审批卡之前直接拦下，不弹审批、不执行。
+                if let blocked = pageActionPreflightError(for: tc) {
+                    ApprovalPolicyStore.shared.recordHistory(
+                        toolName: "pageAction",
+                        decision: "blocked (DPP action preflight)",
+                        source: "dpp preflight")
+                    messages.append(AgentMessage(
+                        role: .tool,
+                        content: "[pageAction blocked before approval: \(blocked)]",
+                        toolCallId: tc.id,
+                        toolName: tc.function.name))
+                    checkpointSave()
+                    continue
+                }
+
                 // 消费授权（v0.9.11 ③-1）：place-order 在审批前读一次页面声明的
                 // orderSummary，先过政策；超限/后台回合直接拒绝，不弹审批。
                 var purchaseIntent: PurchaseCore.Intent?
@@ -5067,6 +5078,18 @@ class AgentSessionStore: ObservableObject {
                 if isCancelled { return "[Cancelled]" }
                 await waitWhilePaused()
                 reportProgress(step: step, tool: tc.function.name)
+                if let blocked = pageActionPreflightError(for: tc) {
+                    ApprovalPolicyStore.shared.recordHistory(
+                        toolName: "pageAction",
+                        decision: "blocked (DPP action preflight)",
+                        source: "dpp preflight")
+                    subMessages.append(AgentMessage(
+                        role: .tool,
+                        content: "[pageAction blocked before approval: \(blocked)]",
+                        toolCallId: tc.id,
+                        toolName: tc.function.name))
+                    continue
+                }
                 let decision = await gate(toolCall: tc, risk: effectiveRisk(for: tc))
                 switch decision {
                 case .denied:
@@ -5862,6 +5885,28 @@ class AgentSessionStore: ObservableObject {
         toolArguments(toolCall)["name"] as? String
     }
 
+    /// DPP action 参数契约预检（v0.9.46 F-18）：只在当前页已完成协议解析
+    /// 且有 effectiveProtocol 时拦截；缺参/类型错误返回错误文案，其余 nil
+    /// 走既有审批/执行路径。只读协议缓存，不访问 DOM/页面/网络。
+    private func pageActionPreflightError(for toolCall: AgentToolCall) -> String? {
+        guard toolCall.function.name == "pageAction",
+              let tab = toolProvider.surface?.tabManager?.selectedTab,
+              tab.browser.pageProtocolChecked,
+              let proto = tab.browser.effectiveProtocol else { return nil }
+        let args = toolArguments(toolCall)
+        guard let actionName = args["name"] as? String, !actionName.isEmpty else { return nil }
+        let action = proto.actions.first(where: { $0.name == actionName })
+        let rawArgs = (args["args"] as? [String: Any]) ?? [:]
+        switch DPPActionArgumentCore.validate(
+            action: action, actionName: actionName, args: rawArgs,
+            availableActions: proto.actions.map(\.name)) {
+        case .success:
+            return nil
+        case .failure(let issue):
+            return issue.message
+        }
+    }
+
     private func toolArguments(_ toolCall: AgentToolCall) -> [String: Any] {
         (try? JSONSerialization.jsonObject(
             with: Data(toolCall.function.arguments.utf8)) as? [String: Any]) ?? [:]
@@ -6489,6 +6534,13 @@ class AgentSessionStore: ObservableObject {
         }
         let call = AgentToolCall(id: UUID().uuidString, type: "function",
                                  function: AgentToolFunction(name: name, arguments: argumentsJSON))
+        if let blocked = pageActionPreflightError(for: call) {
+            ApprovalPolicyStore.shared.recordHistory(
+                toolName: "pageAction",
+                decision: "blocked (DPP action preflight)",
+                source: "dpp preflight")
+            return "[pageAction blocked before approval: \(blocked)]"
+        }
         let decision = await gate(toolCall: call, risk: effectiveRisk(for: call))
         switch decision {
         case .denied:

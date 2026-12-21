@@ -84,3 +84,10 @@
 - 新增 Foundation-only `ImageEditorDraftCore`（进 harness）：结构化 `.draft` envelope（`version:1`、`sourceKey`、`savedAt`、`manifest`、`bitmaps/layers/<uuid>.png`、`masks/masks/<uuid>.png`、canonical `contentHash`），复用 `ImageEditorProjectManifest` 与 `LayerSourceCore` 上限（单资产 50MB/总 500MB、120 层）与严格资产一致性/路径安全校验；旧 `<hash>.png` 像素草稿键沿用 FNV-1a 64 位，作为回退/一次性迁移。
 - 草稿键 `fileURL?.path ?? projectURL?.path ?? untitled-<sessionID>`：两个未命名会话互不覆盖；保存/放弃/revert 同时清结构化与旧像素两代草稿及临时/备份残留；结构化损坏/超限时 `draft-fallback-pixel` 回退旧像素且不删坏结构化目录；源文件/工程目录只读。
 - `ImageEditorSession` 在 init/load/open 时优先恢复结构化草稿（经 `ImageEditorDocument.restoreProjectForDraft` 保留图层/文字/形状/调整/滤镜/蒙版/裁切并标脏），`ImageEditorView` 文档修订触发防抖保存；`POST /image/edit action:"draft"` 保留旧字段并追加 `structured/legacy/layers/kind/bytes/structuredPath/legacyPath/structuredExists`；`ImageDraftFixtureView` 快照 `imagelayereddraft`；定向检查 `image-layered-draft`。
+
+
+## 帧序列/逐帧延时 .desimage 往返（v0.9.46 I-17）
+
+- `.desimage` manifest 新增可选 `frameSequence: [UUID]` 与 `frameDelays: [Double]`（版本仍为 1；旧工程缺键解码 nil；显式 `encodeIfPresent`：无帧工程不写键）。保存工程/结构化草稿/压缩副本/备份均沿用同一 manifest 函数自动携带。
+- 恢复 `restoreProject` 用 `ImageFrameRoundtripCore.sanitize` 校验：序列须非空、≤120、无重复、全部层存在；延时须与序列等长、有限且 0.02…10 秒。无效序列整组丢弃并记 `frames-invalid`；仅延时无效保留序列、延时回落默认并记 `frame-delays-invalid`；打开工程/恢复草稿成功但不可阻塞图层/蒙版/文字恢复，提示 `Frame sequence ignored (invalid data)` / `Frame delays reset (invalid data)`；`suggestedFrameAnimationDuration` 由首个有效延时钳制或保持默认。
+- `POST /image/edit action:"state"` 追加 `frameWarning`（最近加载降级码；保存/新建/重置清除），既有 `frames` 命令/撤销/导出逻辑不变；旧工程/普通图片无帧键。

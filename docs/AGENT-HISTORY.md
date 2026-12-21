@@ -1836,3 +1836,13 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - HTTP UI/桥发送统一为Store持有的可取消Task，代次隔离旧结果和收尾；SSE取消不再错误清HTTP；协议切换从View延迟onChange移入Store同步处理。响应通过临时文件仅读取2MB预览（仍完整下载，非网络/磁盘硬限额），合法UTF8截断边界不误判Base64。JSON后台美化带取消/响应代次缓存，原生只读文本视图显示正文；原生VSplit可调整请求/响应高度。WS delegate握手后再Connected，单消息2MB上限。
 - Debug构建通过，核心定向35/35，新增可靠性E2E20/20、既有API E2E23/23；真实工作区快照已核对。Body误译及Headers/Auth/Response/Timeout三语补齐后资源构建与另一次封闭快照通过，本地化10505键。约定/路由/工具夹具/实例寻址/定向登记通过。
 - 测试只用本地夹具、后台封闭实例；应用检查前后正式版profile/mtime/SHA不变，桥与临时服务已退出，隔离偏好清理。未跑clean/Release/全量，不宣称性能基准或高吞吐SSE已解决。后续见 `APIDEBUG-IMPROVEMENTS.md`。
+
+
+## v0.9.46 增补（2026-12-21）
+
+**主题《找得着 · 保得真 · 接得上》**（八主题八项）：V-18 时间线 In/Out 点与范围导出（P0 旗舰）、B-17 Reader 视图内查找与打印一致、A-18 会话 fork 谱系与分支导航、F-18 DPP Action 参数契约审批前预检、W-18 触发决策日志与 webhook runId 关联、I-17 `.desimage` 帧序列/逐帧延时往返、O-21 CSV/TSV 方言保存保留、P-19 Runbook 自定义步骤/备注/手动完成记录。分支 `feat/v0.9.46`（基线 `main` `d42bac84`，规划提交 `e961e2a5`）；**未推送、未合 main、未发版**。
+
+- **实现**：八项 Core（均 Foundation-only，进 `tests/run.sh`）+ Store/Service/桥/UI/Snapshot Fixture（6 个：`conversationforklineage`、`dppactionpreflight`、`triggerdecisions`、`promotionrunbookedit` 及既有 `videotimelinerange`、`readerfindprint`）；新桥端点同步 `ep(...)`/`docs/BRIDGE.md`；无新 Agent 工具名（toolDefs 351）、无新同步域、无 Rust 改动。
+- **验证**：纯逻辑单测 **10351/0**；本地化 **10587** 键（三语齐全/无死键/格式 1321 键 0 问题）；What's New **52** 个版本记录最新 **0.9.46**（4 条三语）；八项新定向 E2E **190/190**（30/14/21/25/30/15/22/33）；相关回归定向 `task-triggers` 34/34、`webhook-trigger` 14/14、`task-conditions` 15/15、`workflow-webhook` 31/31、`dpp-studio-execution` 15/15、`dpp-studio-preview` 22/22、`image-project-save` 16/16、`spreadsheet-writeback` 27/27、`promotion-calendar-conflicts` 33/33、`find` 10/10、`dpp-forms` 19/19；Debug `xcodebuild build` 通过 0 error / 0 warning（非 clean；clean Release 闸门待发版按规范跑）；静态门（routes/targeted 385/conventions/capture/video-pro-actions/instance-targeting/ignored-sources）全过。
+- **实现期修复**：① 范围导出 `AVAssetWriter` 会话从范围起点 `CMTime` 建会话（否则从零起算输出时长不符/队列重试 `duration-mismatch`）；② `DPPActionArgumentCore.normalizedString` 先按 `CFGetTypeID == CFBooleanGetTypeID` 识别布尔（`JSONSerialization` 数字 0/1 经 `as? Bool` 会误桥接）；③ `wholeWordFindJS` 反斜杠层数修正（`\p{L}` 原被吞成 `p{L}` 导致整词匹配退化/替换串失转义）；④ CSV/TSV 换行/末尾检测改用 `unicodeScalars`（Swift `Character` 把 CRLF 合成单字素）；⑤ Runbook 桥 kind 大小写无关匹配（`followUp`）；另修复接线编译错误若干。
+- **边界**：源工程/图片/CSV/媒体只读，失败零写/原子写；未触碰 `/Applications/Desire.app`；所有 E2E 封闭实例/临时夹具，隔离偏好已按流程清理；不宣称 Release 双架构构建/190/agent-eval 已跑（发版阶段执行）。

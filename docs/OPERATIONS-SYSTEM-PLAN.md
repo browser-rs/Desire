@@ -211,3 +211,10 @@ V1不新增Rust代码；该段是后续路线，不计为已实现Connector。
 ## 19. 掘金、知乎、V2EX编辑器预演（2026-12-17）
 
 新增DPP显式CM5/正文模式与异步身份/目标回读，修复隐藏输入框假成功；三平台五种对象形态新定向40/40、Debug构建通过。五份现场模板独立于已验证画廊，真实登录、附件、服务器草稿与公开回执不升级。详情和官方资料核实见[三平台接入报告](OPERATIONS-OTHER-PLATFORMS.md)。
+
+
+## 20. v0.9.46 运营增补（2026-12-21）
+
+- **Runbook 自定义步骤/备注/手动完成（P-19）**：新增 Foundation-only `PromotionRunbookEditCore` 与 `PromotionStore.addRunbookStep/updateRunbookStep/removeRunbookStep/moveRunbookStep/markRunbookStepChecked`；步骤字段仅既有 `title/offsetDays/kind/platform/capability/note/isDone/doneAt`（不新增 schema），最多 40 步；标题 1–120、偏移 -30…365、平台 ≤40、能力标记 `^[A-Za-z][A-Za-z0-9_-]{0,31}$`、备注 ≤2000（去首尾空白/去 `\r`/允许换行）；每次成功操作写一次 `updatedAt` 并一次 `persistCampaigns()`，失败零修改。发布步骤 `autoSatisfied` 仍由已发帖（同战役+同平台+published）派生；手动 `doneAt` 只记在步骤上，不改帖子/发布记录。
+- **UI/桥**：`PromotionRunbookSheet` 头部 `Add Step…`、行内编辑/上移/下移/删除（确认弹窗）/备注单行悬停全文，新增 `PromotionRunbookStepEditorSheet`；`GET /promotion/runbook?campaignID=`、`POST /promotion/runbook/step/add|update|remove|move|mark`；错误码 `invalid-input/invalid-title/invalid-offset/invalid-kind/invalid-platform/invalid-capability/invalid-note/too-many-steps/duplicate-step/step-not-found/cannot-move/not-found`；快照 `promotionrunbookedit`。
+- **触发决策日志（W-18）**：`TriggerDecisionLogCore/Store` 记录任务/工作流的触发决策（最多 200 条，本地脱敏，只存目标名/固定 outcome/reasonCode/计数 detail/runID；不存请求体、token、签名或条件值）；`task webhook 200` 与 `workflow webhook 202` 返回 `runId` 且与运行记录 id 对齐；任务页 `Trigger Log…` 面板与 `/agent/tasks/triggers/decisions`。

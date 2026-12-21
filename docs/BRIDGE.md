@@ -913,3 +913,22 @@ curl -s -X POST "$B/webapps/manifest/restore" -d '{"id":"<uuid>","entryID":"<ent
 - `GET /api-debug/state`：新增派生 `formattedResponseReady`，表示当前响应的后台JSON美化缓存已就绪，不持久化。
 - `GET /api-debug/snapshot`：离屏渲染真实API工作区，1440×900逻辑点；返回PNG `path`、像素 `width/height`，输出走AutomationOutput。
 - `POST /api-debug/send` 与UI共享可取消任务；`POST /api-debug/stop` 能停止等待中的HTTP。取消/替换的旧请求返回失败且不覆盖新响应或写历史。
+
+
+## v0.9.46 新增面（速查）
+
+**会话 fork 谱系（A-18）**：`POST /conversations/fork {conversationID,messageID}` 复制到指定消息并追加系统说明，写入 `forkOrigin{parentConversationID,parentMessageID,forkedAt}`，不改 live 会话、不变更源会话；`GET /conversations/lineage?id=` 只读返回 `isFork/parent{id,title,available?}/parentMissing/rootID/depth/truncated/hasCycle/siblingIndex/siblingCount/siblings/childrenCount/path/forkOrigin`；`GET /conversations` 行追加 `forkParentID/forkOriginMessageID`；旧会话缺 `forkOrigin` 解码 nil；错误 `invalid-input/not-found/message-not-found`。
+
+**Reader 查找/打印路由（B-17）**：`GET /reader` 追加 `readerReady/printTarget(reader|page|none)/find{count,currentIndex,hasMatch,snippet}`；`POST /reader/find {query,action?:all|next|previous|clear,caseSensitive?,wholeWord?}` 只查 Reader 文档（未进阅读模式 `not-reading`、未就绪 `reader-not-ready`、空/超长 `invalid-query`），命中计数/当前索引/片段，不清隐藏原页；界面 FindBar 与打印都走 `ReaderTargetCore` 同一目标路由。
+
+**DPP Action 参数契约预检（F-18）**：`POST /dpp/action/preflight {protocol?|protocolText?,index?,action,args?}` 只读校验 action 存在/required/number/boolean 并返回 `{ok,valid,action,code?,message?,missing?,invalid?,normalizedArgCount,source:provided|page}`；无协议 `no-protocol`（`ok:true,valid:false`），非法参数类型 `invalid-input`；不写 Store/不弹审批/不执行页面。`GET /protocol/inspect` 的 actions 追加 `params:[{name,type?,required,description?}]`（仅声明，无值）。`POST /dpp/studio/validate` 可选 `action:string,args:object`，响应仅在提供 action 时追加 `actionPreflight{action,valid,code?,message?,missing,invalid,normalizedArgCount}`。Agent 回合/子代理/Inspector 在审批前用同一 `DPPActionArgumentCore` 预检：失败 tool 回执 `[pageAction blocked before approval: <message>]`、审批历史记 `blocked (DPP action preflight)`/`source=dpp preflight`，不弹审批、不执行；合法调用照常审批/执行。执行期复用同一 Core 规范化参数。
+
+**时间线范围导出（V-18）**：`POST /video/edit action:"range"` `op:status|set|mark|clear` 读写项目 `rangeStart/rangeEnd`（秒；`set` 校验 ≥0.05s 且在项目时长内；`mark` 用 `at`/`edge:in|out`，项目过短 `project-too-short`，非法 `invalid-range`）；`state`/`exportReport` 的 `range` 摘要含 `in/out/effective{start,end}/duration/exportDuration/lastRange/retryRange`；`export`/`exportqueue` 可选显式 `in`/`out` 覆盖并严格校验，响应/失败重试快照记 `range` 与 `exportDuration`；`parity` 默认按项目范围、显式 `in/out` 覆盖。范围导出/队列重试/parity 引用帧同步偏移，源工程与预览不变。
+
+**触发决策日志（W-18）**：`GET /agent/tasks/triggers/decisions?taskID?&workflowID?&surface?&limit?` 返回本机脱敏决策 `{entries:[{id,at,surface,targetID,targetName,source,outcome,reasonCode?,detail?,runID?}],count,total,loadWarning?}`（新→旧，最多 200 条，不存请求体/token/签名/条件值）；`POST /agent/tasks/triggers/decisions/clear {confirm:true,taskID?,workflowID?}` 仅清日志（需 confirm，缺 confirm `confirm-required`；不改任务/工作流/运行历史）。任务 webhook/深链/文件夹/feed 与工作流 webhook 各拒绝/触发分支记 outcome；任务 webhook 200 fired 响应追加 `runId`；工作流 202 响应追加 `runId` 且运行记录 `id == runId`；本地 `agent-trigger-decisions.json`。
+
+**Runbook 编辑（P-19）**：`GET /promotion/runbook?campaignID=` 返回步骤（含 `autoSatisfied/complete/dueAt/note/doneAt`）与 `progress{done,total}`；`POST /promotion/runbook/step/add|update|remove|move|mark` 对步骤增改删/移动/手动完成（`done=true` 写 `doneAt`，取消清空；发布步骤自动满足仍由已发帖派生）；每次成功一次持久化、不改帖子/发布记录；错误 `invalid-input/invalid-title/invalid-offset/invalid-kind/invalid-platform/invalid-capability/invalid-note/too-many-steps/duplicate-step/step-not-found/cannot-move/not-found`。
+
+**ImagePro 帧序列/延时工程往返（I-17）**：`.desimage` manifest 新增可选 `frameSequence:[uuid]`、`frameDelays:[number]`（旧工程缺键 nil，普通工程不写键）；恢复时校验帧 ID/重复/层存在/延时范围（0.02…10、等长），无效序列整组丢弃并提示 `frames-invalid`，仅延时无效保留序列回落默认并提示 `frame-delays-invalid`；`POST /image/edit action:"state"` 已有 `frameSequenceCount/frameDelayCount/uniform/frameDelays` 追加 `frameWarning`（最近加载降级码，新文档/保存后清 nil）；`frames` 命令不变。
+
+**CSV/TSV 方言保留（O-21）**：`GET /spreadsheet` 对 CSV/TSV 追加 `textDialect{encoding:utf8|gb18030,delimiter,delimiterLabel,hasUTF8BOM,newline:lf|crlf|cr,trailingNewline,summary}`；查看器读取检测分隔符/编码/BOM/换行，保存按同一方言写回（GB18030 不可表示内容拒绝且零写：不建 `.bak`、不改源文件）；`POST /spreadsheet/panes/action action:"save"` 响应追加 `saved:bool,code?` 与 `dialect`/`summary`；错误 `encoding-unsupported`。

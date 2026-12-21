@@ -756,3 +756,13 @@ SDK `expose()` 同一套协议格式），由第三方为热门站点编写。�
 > 推荐流程：写完声明 → `dpp-validate.py`（或 SDK validate）→ 浏览器里
 > `pageProtocol` 看运行时解析结果 → `pageExtract` 抽查数据 → `pageAction` 走一遍动作。
 > **产品页自身即按此流程接入**（L2 声明块，校验零警告）。
+
+
+## 动作参数契约与审批前预检（v0.9.46 F-18）
+
+动作声明的 `params` 是审批前与执行期共用的契约（不新增协议版本/字段）：
+
+- `required: true` 的参数必须存在且非 `null`（缺失键汇总排序返回）；`type: "number"` 必须可解析为有限数字；`type: "boolean"` 接受 JSON 布尔或 `true`/`false` 字符串（大小写不敏感）。未知额外参数保持既有语义（忽略但参与模板规范化），未声明类型的参数不校验。
+- 执行期 `pageAction` 与审批前预检、DPP Studio 校验、只读 `/dpp/action/preflight` 共用 `DPPActionArgumentCore`：成功返回规范化字符串（数字/布尔不带 `.0`、布尔统一 `true/false`）供 `{param}` 模板填充；失败文案与原执行期保持一致（`Action '<name>' missing required argument(s): …`、`… expects a number/boolean, got '<bounded>'`、`Unknown action …`）。
+- Agent 回合/子代理/Inspector 在进入审批闸门前对活动标签且已完成协议解析的页面做预检：缺参/类型错误直接回 `[pageAction blocked before approval: <message>]` 并记审批历史 `blocked (DPP action preflight)`，不弹审批、不创建 pendingApproval、不执行页面动作、不写副作用账本；合法调用仍走原有风险升级/审批/授权策略。
+- `/protocol/inspect` 的 actions 返回只读 `params` 声明摘要（name/type/required/description），不返回值。

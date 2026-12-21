@@ -1,6 +1,6 @@
 # v0.9.46 规划稿（2026-12-21）—— 找得着 · 保得真 · 接得上
 
-> **状态**：**规划中（2026-12-21，待用户过目）**。仅规划与文档提交，**未实施产品代码、未构建、未跑测试、未推送、未发版**；分支 `feat/v0.9.46`（基线 `main` / `d42bac84`）。
+> **状态**：**已实施并验证（2026-12-21）**。八项均完成实现、harness/定向 E2E/回归/静态门与 Debug 构建验证；**未推送、未合 main、未发版**直到用户明确说「发」；分支 `feat/v0.9.46`（基线 `main` / `d42bac84`，规划提交 `e961e2a5`）。详见 §16。
 > **基线**：`main` / `d42bac84201976aefd177d2bc82c7b3ed9632d47`。**v0.9.45 已发版**（2026-12-20，tag `v0.9.45` → `503b3702` / 构建 **686**；闸门回执 `66b0702d`，harness **10164/0**，本地化 **10495** 键，What's New **51** 条最新 **0.9.45**，八项 E2E 344/344，Debug clean build 0 警告，双架构 Release 各 0 警告；见 [ROADMAP-0.9.45-PLAN.md](ROADMAP-0.9.45-PLAN.md) §16/§17）。**当前 `main` 另含两组未发版先行专项**（2026-12-21）：VideoPro 专业化首批+第二批（`f90ac1b9`、`18a49bd2`、`ea86a29d`；文档 `9ebc6b36`）与 APIDebug 优化专项（`bbd98c13`；文档 `d42bac84`）；定向登记已 **377** 面、本地化 **10505** 键、`CHANGELOG.md [Unreleased]` 已有其条目、What's New 仍 **51** 条最新 0.9.45（未发版）；见 §9。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md) 候选池（§2.9 v0.9.45 审计发现）、[IMPROVEMENT-ANALYSIS-2026-12-16.md](IMPROVEMENT-ANALYSIS-2026-12-16.md)、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md) 及七份主题分析、[OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md](OPERATIONS-CAPABILITY-AUDIT-2026-12-16.md)、[VIDEOPRO-PROFESSIONAL-UPGRADE.md](VIDEOPRO-PROFESSIONAL-UPGRADE.md)、[APIDEBUG-IMPROVEMENTS.md](APIDEBUG-IMPROVEMENTS.md)。分析/候补文档只作取项辅助参考，不是事实结论或范围约束；2026-12-21 对 `main` `d42bac84` 重新逐主题 grep/读码复核，选出并引用候选 ID：**B-17、A-18、F-18、W-18、V-18、I-17、O-21、P-19**；未取的合理候选（B-18、A-17、F-17、V-19、I-18、O-19、O-20、P-18）与先行专项剩余路线留在 §14.3 与候补池后续迭代逐步完善。
 > **版本号规则**：0.9 段内按 patch 0.9.46 排；每个已验证条目独立 commit；不推送/不合 main/不发版直到用户明确说「发」。
@@ -968,3 +968,25 @@ ImagePro 重开 .desimage（含帧序列）：
 - 已按 `docs/VERSION-PLANNING.md` §3 核对：规划稿含状态头/基线/参考分析/版本号规则/主题分布/核实先于规划/不做；八主题各 ≥1 新项（① B-17、② A-18、③ F-18、④ W-18、⑤ V-18 P0 旗舰、⑥ I-17、⑦ O-21、⑧ P-19）；主题地图/范围守卫/已拍板默认 D1–D10/开放问题/可选轨道（⑪ 由 F-18 承担、⑫⑬ 本版无）/跨条目契约/UI 线框/状态机与真值表/错误码/性能安全预算/五维能力证据/统一验证矩阵/第 0 天 Go-No-Go/批次依赖/风险表/候补池/DoD 齐全；先行专项（VideoPro/APIDebug）单列 §9 不重复、不计配额。
 - 2026-12-21 重新读码复核基线：`main` `d42bac84`（v0.9.45 已发版，tag `v0.9.45` → `503b3702` / 构建 686；闸门回执 `66b0702d`；harness 10164/0、本地化 10495 键、What's New 51 条最新 0.9.45；当前 `main` 含未发版 VideoPro/APIDebug 先行专项，定向登记 377 面、本地化 10505 键；`CHANGELOG [Unreleased]` 已有先行条目）。新取候选 ID B-17/A-18/F-18/W-18/V-18/I-17/O-21/P-19 已核对未在既有版本占用；未取候选 B-18/A-17/F-17/V-19/I-18/O-19/O-20/P-18 与先行后续保留在 §14.3 与 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)。
 - 本稿只新增规划与索引/候补状态文档（未改产品代码、未构建、未跑测试、未推送、未发版）；后续进入实施前按本稿 §12.3 第 0 天 Go/No-Go 再做最小验证。
+
+
+## 16. 实施记录（2026-12-21）
+
+**状态**：八项已实现并完成定向验证；未推送、未发版；分支 `feat/v0.9.46`（基线 `main` `d42bac84`，规划提交 `e961e2a5`）。
+
+- **V-18 时间线 In/Out 与范围导出**：`TimelineRangeCore`（Foundation-only）+ `TimelineCore.Project` 可选 `rangeStart/rangeEnd`（手写 decodeIfPresent/encodeIfPresent）+ `VideoEditorStore` 范围状态/上次导出/重试上下文 + 导出/队列/parity 范围贯穿与严格显式 in/out 校验 + `POST /video/edit action:"range"`/state/exportReport/export/queue/parity 字段 + 时间线 In/Out/Clear 控件与可拖拽范围覆盖层；修复范围导出 writer 会话从前导零点起算导致的 `duration-mismatch`（由范围起点 `CMTime` 建会话）。定向 E2E **30/30**。
+- **B-17 Reader 查找/打印一致**：`ReaderTargetCore` + `ReaderController` 共享 `tab.browser.readerController`、find 结果/ready 状态、find 栏与打印目标路由；`/reader` 增 `readerReady/printTarget/find`，新增 `POST /reader/find`；修复既有 `wholeWordFindJS` 反斜杠少一层导致 `\p{L}` 被吞成 `p{L}`、整词匹配退化为子串匹配的缺陷（并修正转义替换串）。定向 E2E **14/14**。
+- **A-18 会话 fork 谱系与分支导航**：`Conversation` 可选 `forkOrigin`（旧文件缺键 nil）+ `ConversationForkCore` + `ConversationLineageBar`/列表分支徽标/父与兄弟导航/来源缺失提示 + `POST /conversations/fork`、`GET /conversations/lineage`、列表 `forkParentID/forkOriginMessageID` + `conversationforklineage` 快照。定向 E2E **21/21**。
+- **F-18 DPP Action 参数契约审批前预检**：`DPPActionArgumentCore`（与执行期/Studio/只读桥共用；修复 JSON 数字 0/1 被 `as? Bool` 误桥接为布尔的缺陷）+ 三条 Agent 执行路径审批前拦截（回 blocked 消息、历史 `blocked (DPP action preflight)`、不弹审批/不执行）+ `DPPStudioValidationCore` 可选 `actionPreflight` 与 Studio 契约摘要 + `POST /dpp/action/preflight`、`/protocol/inspect` params、`/dpp/studio/validate` action/args + `dppactionpreflight` 快照。定向 E2E **25/25**。
+- **W-18 触发决策日志与 runId**：`TriggerDecisionLogCore/Store`（本地脱敏 ≤200 条、损坏回退+loadWarning、DiskStore 落盘）+ 任务/工作流触发决策分支记录 + `AgentScheduler.triggerEvent -> UUID?`/`fireWithDecision` + 任务 webhook 200 `runId`/工作流 202 `runId` 对齐运行记录 id + `TriggerDecisionLogSheet`/AgentTasksView `Trigger Log…` + `GET/POST /agent/tasks/triggers/decisions(/clear)` + `triggerdecisions` 快照。定向 E2E **30/30**。
+- **I-17 帧序列/延时 .desimage 往返**：`ImageFrameRoundtripCore` + manifest 可选 `frameSequence/frameDelays`（无帧工程不写键）+ `restoreProject` 校验与降级 warning + Session 加载提示 + `/image/edit state` `frameWarning` + 压缩副本/草稿携带。定向 E2E **15/15**。
+- **O-21 CSV/TSV 方言保留**：`SpreadsheetTextDialectCore`（分隔符/编码/BOM/换行/末尾换行检测与编码；修复 CRLF 在 Swift `Character` 中合并导致的换行统计/末尾判断错误）+ `SpreadsheetReader.Sheet.textDialect` + Viewer 保存按原方言 Data 原子写回、不可编码（GB18030 无法表示时）拒绝且零写（不建 `.bak`/不改源）+ `/spreadsheet` `textDialect` 与保存响应 dialect/saved/code。定向 E2E **22/22**。
+- **P-19 Runbook 自定义步骤/备注/手动完成**：`PromotionRunbookEditCore` + `PromotionStore` 步骤增改删/移动/手动完成（保留旧 `markRunbookStep` 签名）+ `PromotionRunbookSheet` 头部 Add Step/行内编辑/上移下移/删除确认/备注 + `PromotionRunbookStepEditorSheet` + `GET/POST /promotion/runbook*` + `promotionrunbookedit` 快照。定向 E2E **33/33**。
+
+**验证汇总**：
+- 纯逻辑单测（`bash tests/run.sh`）：**10351/0**；本地化覆盖 **10587** 键、格式串检查 1321 键 0 问题；What's New **52** 个版本记录最新 **0.9.46**；静态门（routes/targeted 385 面/conventions/capture-actions/video-pro-actions/instance-targeting/ignored-sources）全过。
+- 八项新定向 E2E：**190/190**（V-18 30、B-17 14、A-18 21、F-18 25、W-18 30、I-17 15、O-21 22、P-19 33）。
+- 回归定向（本轮实测）：`task-triggers` 34/34、`webhook-trigger` 14/14、`task-conditions` 15/15、`workflow-webhook` 31/31、`dpp-studio-execution` 15/15、`dpp-studio-preview` 22/22、`image-project-save` 16/16、`spreadsheet-writeback` 27/27、`promotion-calendar-conflicts` 33/33、`find` 10/10、`dpp-forms` 19/19。
+- Debug 构建（`xcodebuild build`，非 clean）：通过，**0 error / 0 warning**（最后一次增量修改后重编通过）。clean Release 闸门/190/agent-eval/perf 发版时按 §12.2 执行，本轮未跑、不宣称。
+- 期间发现并修复的产品/实现问题：范围导出 writer 会话起点；DPP 数字 0/1 布尔桥接；Reader 整词 JS 正则反斜杠；CSV/TSV 方言 CRLF Swift `Character` 粒度；P-19 桥 kind 大小写匹配（`followUp`）；接线编译修复若干。
+- 边界与清理：未新增 Agent 工具名（toolDefs 351）/同步域/Rust 命令；源文件/工程/媒体只读；未触碰 `/Applications/Desire.app`；E2E 均封闭实例/本地夹具/临时目录清理，偏好按隔离域运行；未推送、未发版。

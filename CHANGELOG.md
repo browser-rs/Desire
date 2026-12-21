@@ -1,4 +1,15 @@
 ## [Unreleased]
+### Added
+
+- **时间线 In/Out 点与范围导出（v0.9.46 V-18，P0 旗舰）**：VideoPro 时间线支持 In/Out 标记与拖拽范围，保存工程保留范围；导出/队列/重试/parity 默认按有效范围并同步偏移参考帧/音频测量，支持显式 in/out 覆盖与严格校验；非法范围拒绝零写；`POST /video/edit action:"range"`、range overlay 与 `videotimelinerange` 快照。
+- **Reader 视图内查找与打印一致（v0.9.46 B-17）**：共享 `tab.browser.readerController`，FindBar 在阅读模式下查 Reader 文档而非隐藏原页，支持整词/大小写/下一个/上一个/清除，打印按 Reader 文档执行；`/reader` 增 `readerReady/printTarget/find`，新增 `/reader/find` 与 `readerfindprint` 快照。
+- **会话 fork 谱系与分支导航（v0.9.46 A-18）**：`Conversation` 新增可选 `forkOrigin`，fork 复制到指定消息并记录来源；会话列表/面板展示分支徽标、父会话/兄弟分支导航与缺失来源提示；`POST /conversations/fork`、`GET /conversations/lineage` 与 `conversationforklineage` 快照。
+- **DPP Action 参数契约审批前预检（v0.9.46 F-18）**：动作 required/number/boolean 规则抽为 `DPPActionArgumentCore`，审批前、执行期、Studio 校验与 `/dpp/action/preflight` 共用；缺参/类型错误在弹审批前拦截并记 `blocked (DPP action preflight)`；`/protocol/inspect` 返回只读 params 声明，Studio 展示 Action 契约摘要与 `dppactionpreflight` 快照。
+- **触发决策日志与 webhook runId 关联（v0.9.46 W-18）**：本地脱敏记录文件夹/feed/深链/任务与工作流 webhook 的触发/节流/条件未命中/验签失败等决策（≤200 条，不存 body/token/签名/条件值）；任务 200 fired 与工作流 202 响应返回 `runId` 并对应运行记录 id；任务页 Trigger Log 面板、`/agent/tasks/triggers/decisions` 与 `triggerdecisions` 快照。
+- **`.desimage` 帧序列/逐帧延时往返（v0.9.46 I-17）**：工程 manifest 保存/恢复可选 `frameSequence/frameDelays`，恢复校验帧 ID/重复/层存在与延时范围，损坏降级不阻塞打开并提示；`/image/edit state` 增 `frameWarning`，压缩副本/草稿自动携带。
+- **CSV/TSV 方言（分隔符/编码/BOM/换行）保存保留（v0.9.46 O-21）**：查看器读取检测分隔符/UTF-8 BOM/GB18030/换行并在保存时按同一方言编码；不可编码内容拒绝保存且零写（不建 `.bak`/不改源文件）；`/spreadsheet` 返回 `textDialect`，保存响应带 dialect/保存结果。
+- **Runbook 自定义步骤/备注/手动完成记录（v0.9.46 P-19）**：Launch Runbook 支持新增/编辑/移动/删除自定义步骤与备注，手动完成记录 `doneAt`，发布步骤自动满足仍由已发帖派生，最多 40 步与完整校验错误码；`/promotion/runbook*` 端点、编辑 Sheet 与 `promotionrunbookedit` 快照。
+
 ### Fixed
 
 - 修复 VideoPro 在预览合成构建期间拖动播放头后，合成替换恢复旧播放位置的问题，提交预览时保留最新跳转目标。

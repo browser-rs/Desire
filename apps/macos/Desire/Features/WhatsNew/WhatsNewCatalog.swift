@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.46", highlights: [
+            .init(icon: "film",
+                  title: String(localized: "Trim video exports to a timeline range"),
+                  detail: String(localized: "Set In and Out points on the VideoPro timeline or drag the range overlay; exports, queued jobs, retries and parity checks honor the range and keep timeline offsets aligned.")),
+            .init(icon: "magnifyingglass",
+                  title: String(localized: "Find and print right inside Reader"),
+                  detail: String(localized: "Reader now has its own find bar and print path, so search counts, highlights and printing stay on the readable article instead of the hidden page.")),
+            .init(icon: "arrow.triangle.branch",
+                  title: String(localized: "Trace conversation branches and trigger decisions"),
+                  detail: String(localized: "Forked conversations keep lineage with parent and sibling navigation; folder, feed, deep link and webhook triggers record a local redacted decision log with run IDs tied to workflow runs.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Keep frame timing, CSV dialects and Runbook steps"),
+                  detail: String(localized: "ImagePro projects round-trip frame sequences and per-frame delays; CSV/TSV saves keep the original delimiter, encoding, BOM and line endings; Launch Runbook supports custom steps, notes and manual completion.")),
+        ]),
         .init(version: "0.9.45", highlights: [
             .init(icon: "checkmark.seal",
                   title: String(localized: "Clear data by scope and preview memory imports"),

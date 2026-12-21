@@ -144,3 +144,10 @@ v0.9.30 起 XLSX 冻结窗格四区已在查看器实际显示（v0.9.24 起查�
 - 新增 `PDFCleanupCore/Service/Sheet`：`POST /documents/pdf/cleanup/preview` 只读计数（不返回值/正文/附件名/批注内容）；`POST /documents/pdf/cleanup/apply` 生成新 `.pdf`，按选项清除文档属性（Info/XMP）、非 Widget 批注/链接、可选表单 Widget（`removeFormFields`）、嵌入附件、可选大纲；源文件只读不变。
 - 拒绝加密/锁定/坏/非 PDF/符号链接/同路径输出/缺父目录；已有输出默认 `output-exists`，`overwrite:true` 备份替换失败恢复；扫描上限 300 页/5000 批注/200 字段，`scanLimited` 预览警告、apply 返回 `scan-limited`（不交无法完整验证的清理）；数字签名仅 warning `signature-invalidated`，不修签名。
 - 输出临时写→重开回读校验（页数/页框/旋转/文本保持、元数据/批注/附件/大纲目标为 0 或按选项保留、raw 哨兵检查）→原子移入；`PDFViewerView` 导出菜单 `Export Clean Copy…` 打开 Sheet；快照 `pdfcleanup`；定向检查 `pdf-cleanup`。不宣称清除页面内容里绘制的水印/印章/正文，不清理未解锁文档。
+
+
+## CSV/TSV 方言保存保留（v0.9.46 O-21）
+
+- 读取 CSV/TSV 时检测并保留方言：分隔符（首行引号外 `, ; \t` 最多者）、编码（UTF-8 BOM / UTF-8 / GB18030 回退）、UTF-8 BOM 标记、换行风格（CRLF/LF/CR 多数者）与末尾换行；`SpreadsheetTextDialectCore` 为 Foundation-only 公用实现（进 harness）。
+- 查看器保存时在创建 `.bak` **之前**按读取方言重新编码整表（同 RFC 4180 转义、原分隔符/编码/BOM/换行/末尾换行）；目标编码无法表示内容（如 GB18030 遇到不可编码码点）时拒绝保存、flash 本地化提示，且零写：不创建/替换 `.bak`、不改源文件。成功写入用 Data 原子替换并保留 `.bak` 原始字节。
+- `GET /spreadsheet` 对 CSV/TSV 返回 `textDialect` 摘要；`POST /spreadsheet/panes/action action:"save"` 返回 `saved`/`dialect`/`summary`，拒绝时 `{ok:false,code:"encoding-unsupported"}`；xlsx 写回/批处理/Agent 默认输出格式不变。

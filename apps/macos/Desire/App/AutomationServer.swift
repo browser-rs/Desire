@@ -471,7 +471,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|imageprojectcompact|officecleanup|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|promotionpostrevisions|pluginhistory|approvalhistoryaudit|dppstudiorepair|taskconfighistory|videoproxycleanup|imagetemplatelibrary|pdfcleanup|officefullcleanup|dppselectorcandidates|skilleffectreport|videoexportpresetpack|imagebatchexifretry|workflowconfighistory|promotionreplytemplates|filterlistcleanup|promotionbusinesspack|pdfpageinsert|videoclipreplace|browsingdataclear|videobatchdetail|memoryimportpreview|dppstudiodraft|imagelayereddraft|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|taskrunarchive|agentsitepolicy|notificationsactions|operationsaccounts|operationsidentityhistory|modelprofileimport|docxtextbox|inbox|workspaces|whiteboard|syncchecklist|syncfailures|skillpatch|skillcontracts|skillimportpreview|skillhistory|extensioncapabilities|extensionoptionalpermissions|dppstudio|dppstudiovalidation|dppstudiopreview|dppstudioexecution|dppstudioreceipts|dppstudioreceiptexport|dppadapterhistory|dppadapterhistorydiff|dppselectorhealth|mcptoolinventory|residentqueue|residentqueuepaused|residentqueuededupe|residentqueueorder|researchbriefevidence|promotioncadence|promotioncalendarconflicts|promotionreadiness|webappmanifestupdate|metricprovenance|promotionreportsnapshot|promotionreportverify|competitorhistory|campaignassets|promotionreply|dppstudiotrial|operationsloop|videochannelexport|videochannelverify|videoparity|videoprojectpack|videoprojectbackups|videoluthealth|videorelink|downloadhistory|downloadverify|downloadlibrary|downloadrelink|imageprojecthealth|imagesourcerelink|imageprojectsave|imageprojecthistory|imageprojecthistorymanage|imagepresetpack|imageobjectmatrix|officemetadata|officepreflight|officebackuphistory|imageprojectcompact|officecleanup|promotionpublicationaudit|filterlisthistory|modelprofilehealth|dppadaptercheckup|residentqueuesource|videomixpack|pdfpreflight|sitecontrols|promotionpostrevisions|pluginhistory|approvalhistoryaudit|dppstudiorepair|taskconfighistory|videoproxycleanup|imagetemplatelibrary|pdfcleanup|officefullcleanup|dppselectorcandidates|skilleffectreport|videoexportpresetpack|imagebatchexifretry|workflowconfighistory|promotionreplytemplates|filterlistcleanup|promotionbusinesspack|pdfpageinsert|videoclipreplace|browsingdataclear|videobatchdetail|memoryimportpreview|dppstudiodraft|imagelayereddraft|videotimelinerange|readerfindprint|conversationforklineage|dppactionpreflight|triggerdecisions|promotionrunbookedit|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -617,7 +617,7 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes; channelexport {directory, channels?, covers?, times?, preset?, overwrite?, height?, subtitles?:bool|{format?:srt|vtt|ass,tracks?:all|bilingual}, chapters?:bool} (sequential channel canvas + cover export pack with manifest, optional verified subtitle/chapter sidecars under sidecars/); parity (export-equivalent frame+loudness check) {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; mixsnapshot {op: list|save|apply|rename|remove, id?, name?} (project mix snapshots of audio/video track mute/solo/gain — apply matches by track UUID, reports appliedTrackIDs/missingTrackIDs/unchangedCount, one undo step); play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor; action=scene does shot-cut detection/split). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addimagesequence {folder, fps?} (append numbered image frames as equal-length still clips); addtext {text,at?,duration?}; scene {clip, op: detect|split, cuts?, minGap?, sensitivity?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; link {ids} (group clips so move/trim/split/delete follow each other); unlink {id}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; mask {id, op: set|clear|track|keyframe, path?:[{x,y}] normalized closed roto path (3-32 points), at?, smooth?, shape?: rectangle|ellipse, rect?: {x,y,width,height} normalized 0..1, feather? (0-200), invert?, opacity?, subject?}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff|exportlut|applylut,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path? (.cube LUT file: imported into the managed folder, exportlut also dimension? 2-64 default 17 + title?, applylut also ids? or allVideoClips?:true)}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; deflicker {id,strength} (analyze brightness flicker and write per-frame gains, 0 clears); audiofx {op: get|set|preset|clear, id, settings?: {eq?: [{kind: lowShelf|peak|highShelf, frequency, gainDB, q}], compressor?: {thresholdDB, ratio, attackMs, releaseMs, kneeDB, makeupDB}, limiterCeilingDB?, bypassed?}, preset?: vocal|podcast|music} (per-clip EQ/compressor/limiter rendered on export, preset expands a ready-made chain); audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; range {op:status|set|mark|clear,in?,out?,edge?:in|out,at?} (timeline In/Out export range — honored by export retry parity); ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?:h264|hevc|prores422|prores4444|audio,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportanimation {format?:gif|apng,path,start?,end?,fps?,maxWidth?,loop?}; exportframes; channelexport {directory, channels?, covers?, times?, preset?, overwrite?, height?, subtitles?:bool|{format?:srt|vtt|ass,tracks?:all|bilingual}, chapters?:bool} (sequential channel canvas + cover export pack with manifest, optional verified subtitle/chapter sidecars under sidecars/); parity (export-equivalent frame+loudness check) {directory,prefix?,start?,end?,fps?,format?:png|jpg,quality?,maxWidth?:source|320|480|640|960|1280|1920}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|solo|mute|gain|move|remove,...}; mixsnapshot {op: list|save|apply|rename|remove, id?, name?} (project mix snapshots of audio/video track mute/solo/gain — apply matches by track UUID, reports appliedTrackIDs/missingTrackIDs/unchangedCount, one undo step); play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background? (#RRGGBB|transparent)}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("POST", "/video/channel-export/verify", "Read-only verification of a ChannelExports pack (manifest status/schema, file existence, byte counts and optional streamed SHA-256); never modifies files", params: ["directory:string (directly contains manifest.json)", "deep?:bool (default true)"], example: #"-d '{"directory":"/tmp/ChannelExports/demo-20261218-100000","deep":true}'"#)
         ep("POST", "/video/project/pack", "Collect referenced media/LUT files of the targeted VideoPro project into a new self-contained .dtlpack directory (manifest.json/project.dtl/files, streamed copy+SHA, no overwrite, sources untouched)", params: ["output:string", "session?:uuid", "file?:string (project path)"], example: #"-d '{"output":"/tmp/demo.dtlpack"}'"#)
         ep("POST", "/video/project/pack/verify", "Read-only verification of a .dtlpack (manifest schema/files, project.dtl hash, packed file sizes and optional streamed SHA-256); never modifies files", params: ["directory:string", "deep?:bool (default true)"], example: #"-d '{"directory":"/tmp/demo.dtlpack","deep":true}'"#)
@@ -728,6 +728,14 @@ final class AutomationServer {
         ep("GET", "/promotion/reply-templates/history", "Local version history for one reply template (v0.9.44 P-16): newest first, up to 5 versions, diff metadata; no account keys", params: ["id:uuid"], example: "…/promotion/reply-templates/history?id=<uuid>")
         ep("POST", "/promotion/reply-templates/restore", "Restore a reply template version (v0.9.44 P-16; confirm=true): saves current as before-restore first, preserves id/createdAt; never sends", params: ["id:uuid", "versionID:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","versionID":"<uuid>","confirm":true}'"#)
         ep("POST", "/promotion/reply-templates/clear-history", "Clear local version history for one reply template (v0.9.44 P-16; confirm=true); template stays intact", params: ["id:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","confirm":true}'"#)
+        ep("GET", "/promotion/runbook", "Read a campaign's launch runbook steps with derived autoSatisfied/complete/dueAt and progress (v0.9.46 P-19); zero writes", params: ["campaignID:uuid"], example: "…/promotion/runbook?campaignID=<uuid>")
+        ep("POST", "/promotion/runbook/step/add", "Add a custom launch runbook step (v0.9.46 P-19): validated title/offset/kind/platform/capability/note; one persist; never publishes or notifies", params: ["campaignID:uuid", "title:string", "offsetDays?:int (-30..365 default 0)", "kind?:prepare|publish|followUp|metrics|review", "platform?:string", "capability?:string", "note?:string"], example: #"-d '{"campaignID":"<uuid>","title":"Confirm cover","offsetDays":0,"kind":"prepare","note":"Wait for design"}'"#)
+        ep("POST", "/promotion/runbook/step/update", "Update fields of an existing launch runbook step (v0.9.46 P-19): only provided fields change; empty string clears platform/capability/note; one persist; never publishes", params: ["campaignID:uuid", "stepID:uuid", "title?:string", "offsetDays?:int", "kind?:string", "platform?:string", "capability?:string", "note?:string"], example: #"-d '{"campaignID":"<uuid>","stepID":"<uuid>","note":"Updated"}'"#)
+        ep("POST", "/promotion/runbook/step/remove", "Remove a launch runbook step (v0.9.46 P-19); published posts and metrics are untouched", params: ["campaignID:uuid", "stepID:uuid"], example: #"-d '{"campaignID":"<uuid>","stepID":"<uuid>"}'"#)
+        ep("POST", "/promotion/runbook/step/move", "Move a launch runbook step up or down (v0.9.46 P-19); boundary returns cannot-move; one persist", params: ["campaignID:uuid", "stepID:uuid", "direction:up|down"], example: #"-d '{"campaignID":"<uuid>","stepID":"<uuid>","direction":"down"}'"#)
+        ep("POST", "/promotion/runbook/step/mark", "Mark a launch runbook step manually done/undone with doneAt (v0.9.46 P-19): isDone/doneAt only; publish steps remain auto-derived when a published post matches", params: ["campaignID:uuid", "stepID:uuid", "done:bool"], example: #"-d '{"campaignID":"<uuid>","stepID":"<uuid>","done":true}'"#)
+        ep("POST", "/conversations/fork", "Fork a conversation up to and including a message, recording forkOrigin lineage (v0.9.46 A-18); does not switch live sessions", params: ["conversationID:uuid", "messageID:uuid"], example: #"-d '{"conversationID":"<uuid>","messageID":"<uuid>"}'"#)
+        ep("GET", "/conversations/lineage", "Read-only conversation fork lineage summary: parent/siblings/path/root/depth/children/cycle guard (v0.9.46 A-18)", params: ["id:uuid"], example: "…/conversations/lineage?id=<uuid>")
         ep("POST", "/promotion/business/export", "Export local operations business ledger pack (v0.9.45 P-17) to a new `PromotionBusiness-<UTC>.json` under directory: nine ledger collections only; excludes device-local sessions/identity/cadence/revisions/templates/publication attempts/tombstones/secrets; atomic write+readback; never overwrites or networks", params: ["directory:string"], example: #"-d '{"directory":"/tmp/ops-export"}'"#)
         ep("POST", "/promotion/business/import/preview", "Read-only preview of an operations business ledger pack (v0.9.45 P-17): schema/forbidden-key/16MB/caps validation, per-collection new/existing/conflict counts, dangling references/asset warnings, planID + 10min planHash; zero ledger writes", params: ["path:string"], example: #"-d '{"path":"/tmp/ops-export/PromotionBusiness-20261220-101500.json"}'"#)
         ep("POST", "/promotion/business/import/apply", "Apply a previewed operations business ledger pack (v0.9.45 P-17; add-only, confirm=true, matching planHash; adds missing UUID records only, preserves existing, no sessions/keys/tombstones writes, accounts remain unbound; rollback on failure)", params: ["planID:uuid", "planHash:string", "confirm:true"], example: #"-d '{"planID":"<uuid>","planHash":"<sha256>","confirm":true}'"#)
@@ -1261,6 +1269,8 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/timezone", "Set a task's time zone (v0.9.21 ④-2): IANA identifier like Asia/Shanghai; empty = this Mac; unknown identifiers fall back to this Mac (valid=false)", params: ["name:string", "timeZone:string"], example: #"-d '{"name":"nightly","timeZone":"Asia/Shanghai"}'"#)
         ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
         ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink/feed/webhook) with armed state, last fire time, excludeKeywords/conditions/lastSkipReason and webhook listening state/URLs", example: "…/agent/tasks/triggers")
+        ep("GET", "/agent/tasks/triggers/decisions", "Local redacted trigger decision log (v0.9.46 W-18), newest first: outcome/reasonCode/detail/runId + task/workflow refs; never request bodies, tokens, signatures or condition values", params: ["taskID?:uuid", "workflowID?:uuid", "surface?:task|workflow", "limit?:int (default 50, max 200)"], example: "…/agent/tasks/triggers/decisions?limit=50")
+        ep("POST", "/agent/tasks/triggers/decisions/clear", "Clear local trigger decision log entries (v0.9.46 W-18; requires confirm=true); tasks, workflows and run history are not changed", params: ["confirm:true", "taskID?:uuid", "workflowID?:uuid"], example: #"-d '{"confirm":true}'"#)
         ep("POST", "/agent/tasks/conditions/test", "Test task trigger conditions without firing (v0.9.26 ④-1): payload object or JSON string for webhook, or feed object {title,summary,link,author,publishedAt}", params: ["name:string", "payload?:object|string", "feed?:object"], example: #"-d '{"name":"deploy hook","payload":{"event":"deploy","branch":"main"}}'"#)
         ep("POST", "/agent/tasks/conditions", "Replace a task trigger's conditions/excludeKeywords (validated; empty array clears)", params: ["name:string", "conditions?:[object]", "excludeKeywords?:[string]"], example: #"-d '{"name":"deploy hook","conditions":[{"path":"event","op":"equals","value":"deploy"}]}'"#)
         ep("POST", "/agent/tasks/webhook/rotate", "Rotate a webhook task's token (old URL stops working immediately; v0.9.24 ④-1)", params: ["name:string"], example: #"-d '{"name":"deploy hook"}'"#)
@@ -1283,7 +1293,8 @@ final class AutomationServer {
         ep("GET", "/auth/pending", "Pending HTTP Basic/Digest authentication prompt (host/realm; no secrets)", params: ["index?:int"], example: "…/auth/pending")
         ep("POST", "/auth/respond", "Answer the pending HTTP auth prompt (cancel=true cancels)", params: ["user?:string", "password?:string", "cancel?:bool", "index?:int"], example: #"-d '{"user":"ada","password":"secret"}'"#)
         ep("POST", "/beforeunload/resolve", "Resolve guard (leave=true navigates)", params: ["leave:bool", "index?:int"], example: "-d '{\"leave\":false}'")
-        ep("GET", "/reader", "Reader-mode extraction state (includes style summary: fontFamily/pageWidth/maxWidth/textAlign/fontSize/lineSpacing)", params: ["index?:int"], example: "…/reader")
+        ep("GET", "/reader", "Reader-mode extraction state (includes style summary and v0.9.46 readerReady/printTarget/find result)", params: ["index?:int"], example: "…/reader")
+        ep("POST", "/reader/find", "Search the active Reader document (v0.9.46 B-17): target is always the reader webview; returns count/currentIndex/hasMatch/snippet; zero DOM/store writes", params: ["query:string (non-empty, ≤200 chars)", "action?:all|next|previous|clear", "caseSensitive?:bool", "wholeWord?:bool"], example: #"-d '{"query":"example","action":"all"}'"#)
         ep("GET", "/reader/settings", "Reader typography settings: global, effective and site override (v0.9.27 ①-1 adds customColors background/text/accent/contrast)", params: ["host?:string"], example: "…/reader/settings?host=example.com")
         ep("POST", "/reader/settings", "Update reader typography (fontFamily:system|serif|sans|mono, pageWidth:narrow|normal|wide, textAlign:left|justify, fontSize:12-36, lineSpacing:1.0-3.0, theme:auto|light|sepia|dark|custom, customBackground/customText/customAccent:#RGB|#RRGGBB; forSite + host writes only keys differing from global)", params: ["host?:string", "forSite?:bool", "fontFamily?:string", "pageWidth?:string", "textAlign?:string", "fontSize?:int", "lineSpacing?:number", "theme?:string", "customBackground?:string", "customText?:string", "customAccent?:string"], example: ##"-d '{"theme":"custom","customBackground":"#FBF7EE","customText":"#2B2620","customAccent":"#2F6FEB"}'"##)
         ep("POST", "/reader/settings/clear-site", "Clear a site's reader typography override (falls back to global)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
@@ -1486,7 +1497,8 @@ final class AutomationServer {
         ep("POST", "/dpp/adapters/update", "Install the latest package from an adapter's recorded HTTPS source (same store as /dpp/adapters/install; enable state is preserved)", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
         ep("POST", "/dpp/adapters/import", "Import an adapter JSON file by absolute path (same-name = overwrite; optional sha256; content changes need confirmUpdate=true)", params: ["path:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"path":"/tmp/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/draft", "Validate and save a DPP adapter as a DISABLED draft (ops/1 safety contract enforced); enabled=true enables it immediately", params: ["name:string", "hosts:[string]", "pathPrefixes?:[string]", "notes?:string", "protocolBody:object", "enabled?:bool", "verifiedAt?:number (optional epoch; omit unless previewed)"], example: #"-d '{"name":"demo-ops","hosts":["example.com"],"protocolBody":{"profile":"ops","views":{}},"enabled":false}'"#)
-        ep("POST", "/dpp/studio/validate", "Read-only Studio validation: typed diagnostics (severity/code/path/message) and redacted action plans; never writes store/page", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "downloadRules?:object"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'"#)
+        ep("POST", "/dpp/studio/validate", "Read-only Studio validation: typed diagnostics (severity/code/path/message) and redacted action plans; optional action/args adds actionPreflight param contract result; never writes store/page", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "downloadRules?:object", "action?:string", "args?:object"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{}}}'"#)
+        ep("POST", "/dpp/action/preflight", "Read-only DPP action argument contract preflight (v0.9.46 F-18): validates required/type/action presence against provided protocol or the active page's effective protocol; zero writes, approvals or DOM access", params: ["protocol?:object|protocolText?:string", "index?:int", "action:string", "args?:object"], example: #"-d '{"action":"opsCompose","args":{"topic":"hello","count":1,"confirm":true}}'"#)
         ep("POST", "/dpp/studio/preview", "Read-only target preview on the active tab: host/path match + per-selector count/visibility/rect; no form values, no clicks, no writes by default (highlight=true adds transient outline)", params: ["protocol?:object|protocolText?:string", "name?:string", "hosts?:[string]", "pathPrefixes?:[string]", "selectors?:[string]", "highlight?:bool"], example: #"-d '{"name":"demo","hosts":["example.com"],"protocol":{"views":{"list":{"item":".card","fields":{}}}},"hosts":["example.com"]'"#)
         ep("POST", "/dpp/studio/selector-candidates", "Read-only stable selector recommendations for failing Studio targets (v0.9.44 F-15): scans active top-level document whitelist attrs (data-testid/id/name/aria-label/role/type), max 12 scored visible unique candidates, never reads values/text/HTML/query/cookie or writes page/store", params: ["role?:string (hint)", "hint?:missing|ambiguous|invalid|hidden"], example: #"-d '{"hint":"missing"}'"#)
         ep("POST", "/dpp/studio/action-plan", "Read-only Studio action plan: effects class/approval requirement/Studio trial eligibility/static fill step selectors/blockers/planHash; zero page/store writes", params: ["protocol?:object|protocolText?:string", "hosts?:[string]", "pathPrefixes?:[string]", "action:string", "host?:string", "pageURL?:string", "pageState?:ready|loading|unsupported", "targets?:{selector:visible|hidden|ambiguous|missing}"], example: #"-d '{"action":"opsCompose","hosts":["example.com"],"host":"example.com","pageURL":"https://example.com/compose","targets":{"title":"visible"},"protocol":{"actions":[]}}'"#)
@@ -2424,6 +2436,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.whatsNewState())
             case ("GET", "/reader"):
                 return try Self.json(Self.readerState(index: Self.index(query)))
+            case ("POST", "/reader/find"):
+                return try Self.json(await Self.readerFind(body: body))
             case ("GET", "/reader/settings"):
                 return try Self.json(Self.readerSettingsGet(query: query))
             case ("POST", "/reader/settings"):
@@ -3319,6 +3333,18 @@ case ("GET", "/state"):
                 return try Self.json(await Self.promotionInteractionReply(body))
             case ("POST", "/promotion/interaction/remove"):
                 return try Self.json(Self.promotionInteractionRemove(body))
+            case ("GET", "/promotion/runbook"):
+                return try Self.json(Self.promotionRunbookGet(query))
+            case ("POST", "/promotion/runbook/step/add"):
+                return try Self.json(Self.promotionRunbookAdd(body))
+            case ("POST", "/promotion/runbook/step/update"):
+                return try Self.json(Self.promotionRunbookUpdate(body))
+            case ("POST", "/promotion/runbook/step/remove"):
+                return try Self.json(Self.promotionRunbookRemove(body))
+            case ("POST", "/promotion/runbook/step/move"):
+                return try Self.json(Self.promotionRunbookMove(body))
+            case ("POST", "/promotion/runbook/step/mark"):
+                return try Self.json(Self.promotionRunbookMark(body))
 
             case ("GET", "/protocol/inspect"):
                 // index? 指定标签（多窗口下 deliveryTarget 的窗口未必是
@@ -3349,7 +3375,8 @@ case ("GET", "/state"):
                     "ignore": dpp.ignore, "views": views,
                     "signals": dpp.signals,
                     "actions": dpp.actions.map { ["name": $0.name, "description": $0.description ?? "",
-                                                  "effects": $0.effects ?? "local", "danger": $0.danger ?? false] },
+                                                  "effects": $0.effects ?? "local", "danger": $0.danger ?? false,
+                                                  "params": DPPActionArgumentCore.describeParams($0.params)] },
                     "events": dpp.events.mapValues { event -> [String: Any] in
                         // 自定义 struct 直接进 JSONSerialization 会静默产出空
                         // 响应——手动摊平成 plist 类型（同 views 的处理）。
@@ -3911,6 +3938,8 @@ case ("GET", "/state"):
                 return try Self.json(DPPAdapterTrustStore.shared.bridgeState())
             case ("POST", "/dpp/studio/validate"):
                 return try Self.json(Self.dppStudioValidate(body))
+            case ("POST", "/dpp/action/preflight"):
+                return try Self.json(Self.dppActionPreflight(body))
             case ("POST", "/dpp/studio/preview"):
                 return try Self.json(await Self.dppStudioPreview(body))
             case ("POST", "/dpp/studio/selector-candidates"):
@@ -8394,6 +8423,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.restoreConversations(body))
             case ("POST", "/conversations/purge"):
                 return try Self.json(Self.purgeConversations(body))
+            case ("POST", "/conversations/fork"):
+                return try Self.json(Self.conversationFork(body))
+            case ("GET", "/conversations/lineage"):
+                return try Self.json(Self.conversationLineage(query))
             case ("POST", "/agent/feedback"):
                 return try Self.json(Self.setAgentFeedback(
                     messageId: Self.string(body, "messageId") ?? "",
@@ -8573,6 +8606,10 @@ case ("GET", "/state"):
                 if let error = webhookServer.error { webhookState["error"] = error }
                 return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary,
                                       "webhook": webhookState])
+            case ("GET", "/agent/tasks/triggers/decisions"):
+                return try Self.json(Self.triggerDecisionsList(query))
+            case ("POST", "/agent/tasks/triggers/decisions/clear"):
+                return try Self.json(Self.triggerDecisionsClear(body))
             case ("POST", "/agent/tasks/webhook/signing"):
                 return try Self.json(Self.webhookSigningAction(body))
             case ("POST", "/agent/tasks/webhook/rotate"):
@@ -9585,10 +9622,29 @@ case ("GET", "/state"):
                 downloadErrors = DPPDownloadRulesEditing.validate(rules)
             }
         }
+        var preflightAction: String?
+        if let raw = body["action"], !(raw is NSNull) {
+            guard let text = raw as? String else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            preflightAction = trimmed
+        }
+        var preflightArgs: [String: Any]?
+        if let raw = body["args"], !(raw is NSNull) {
+            guard let dict = raw as? [String: Any] else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            preflightArgs = dict
+        }
         let report = DPPStudioValidationCore.validate(
             protocol: decoded.proto, rawJSONError: decoded.error,
             name: name, hosts: hosts, pathPrefixes: paths,
-            downloadErrors: downloadErrors, downloadWarnings: downloadWarnings)
+            downloadErrors: downloadErrors, downloadWarnings: downloadWarnings,
+            preflightAction: preflightAction, preflightArgs: preflightArgs)
         var payload = report.bridgeJSON
         payload["ok"] = true
         if let proto = decoded.proto {
@@ -12227,6 +12283,9 @@ case ("GET", "/state"):
                               popupBlocks: Int = 0,
                               pageEditCount: Int = 0) async throws -> [String: Any] {
         if name == "operationsaccounts" { return try await promotionAccountsSnapshot(width: width, height: height, accountID: tab) }
+        if let fixture = await Self.v0946FixtureSnapshot(name: name, width: width, height: height) {
+            return fixture
+        }
         if let fixture = await Self.v0945FixtureSnapshot(name: name, width: width, height: height) {
             return fixture
         }
@@ -16362,14 +16421,81 @@ case ("GET", "/state"):
         if style.theme != "custom" {
             styleJSON.removeValue(forKey: "customColors")
         }
+        let printTarget = ReaderTargetCore.printTarget(
+            isReadingMode: state.isReadingMode,
+            isLoading: state.isReaderLoading,
+            readerReady: state.readerController.isReady,
+            hasPage: !tab.isOnNewTabPage)
+        let lastFind = state.readerController.lastFind
         return [
             "isReadingMode": state.isReadingMode,
             "loading": state.isReaderLoading,
+            "readerReady": state.readerController.isReady,
+            "printTarget": printTarget.rawValue,
+            "find": [
+                "count": lastFind?.count ?? 0,
+                "currentIndex": lastFind?.currentIndex ?? -1,
+                "hasMatch": lastFind?.hasMatch ?? false,
+                "snippet": lastFind?.snippet ?? "",
+            ],
             "title": state.readerTitle,
             "contentChars": state.readerContent.count,
             "translationTarget": AppPrefs.defaults.string(
                 forKey: "reader.translation.target") ?? "",
             "style": styleJSON,
+        ]
+    }
+
+    /// 在活动 Reader 文档中查找（v0.9.46 B-17）：与 UI 查找栏共用 ReaderController
+    /// 的同一套逻辑；阅读模式未就绪返回错误，绝不触碰隐藏原页。
+    static func readerFind(body: [String: Any]) async -> [String: Any] {
+        func failure(_ code: String) -> [String: Any] {
+            ["ok": false, "code": code, "error": "Error: \(code)"]
+        }
+        guard let tab = Self.shared.resolveIndex(Self.index(body)) else {
+            return failure("not-reading")
+        }
+        let action = ((body["action"] as? String) ?? "all").lowercased()
+        guard ["all", "next", "previous", "clear"].contains(action) else {
+            return failure("invalid-input")
+        }
+        guard tab.browser.isReadingMode else { return failure("not-reading") }
+        if action == "clear" {
+            if tab.browser.readerController.isReady {
+                tab.browser.readerController.clearFind()
+            }
+            return ["ok": true, "target": "reader", "count": 0,
+                    "currentIndex": -1, "hasMatch": false, "snippet": ""]
+        }
+        guard let rawQuery = body["query"] as? String else {
+            return failure("invalid-query")
+        }
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, rawQuery.count <= 200 else {
+            return failure("invalid-query")
+        }
+        guard tab.browser.readerController.isReady else {
+            return failure("reader-not-ready")
+        }
+        let caseSensitive = (body["caseSensitive"] as? Bool) ?? false
+        let wholeWord = (body["wholeWord"] as? Bool) ?? false
+        let backwards = action == "previous"
+        let wraps = action != "all"
+        guard let outcome = await tab.browser.readerController.find(
+            query: rawQuery, caseSensitive: caseSensitive,
+            wholeWord: wholeWord, backwards: backwards, wraps: wraps,
+            startFresh: action == "all") else {
+            return failure("reader-not-ready")
+        }
+        return [
+            "ok": true,
+            "target": "reader",
+            "count": outcome.count,
+            "currentIndex": outcome.currentIndex,
+            "hasMatch": outcome.hasMatch,
+            "snippet": outcome.snippet,
+            "wholeWord": outcome.usedWholeWord,
+            "unsupportedWholeWord": outcome.unsupportedWholeWord,
         ]
     }
 
@@ -18182,10 +18308,12 @@ case ("GET", "/state"):
             }
             return ["ok": true, "action": action, "row": row, "col": col]
         case "save":
-            guard model.diagnoseSave() else {
+            guard let result = model.diagnoseSave() else {
                 return ["ok": false, "error": "viewer diagnostic handler unavailable"]
             }
-            return ["ok": true, "action": action]
+            var out = result
+            out["action"] = action
+            return out
         default:
             return ["ok": false, "error": "unknown action: \(action)"]
         }
@@ -18251,7 +18379,7 @@ case ("GET", "/state"):
         let formulaSummary = SpreadsheetFormulaCore.summarize(
             formulaCount: sheet.formulas.count, sharedCount: shared,
             arrayCount: array, calc: calc)
-        return ["ok": true, "name": sheet.name, "rows": sheet.rows,
+        var out: [String: Any] = ["ok": true, "name": sheet.name, "rows": sheet.rows,
                 "displayRows": sheet.displayRows ?? sheet.rows,
                 "hasDisplay": sheet.displayRows != nil,
                 "date1904": sheet.date1904,
@@ -18270,6 +18398,10 @@ case ("GET", "/state"):
                     "status": formulaSummary.status.rawValue,
                     "recalcOnOpen": formulaSummary.recalcOnOpen,
                 ]]
+        if ext != "xlsx", let dialect = sheet.textDialect {
+            out["textDialect"] = SpreadsheetTextDialectCore.bridgeJSON(dialect)
+        }
+        return out
     }
 
     // MARK: - DOCX 内嵌图片（v0.9.19 ⑦-2）

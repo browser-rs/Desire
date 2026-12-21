@@ -19,7 +19,9 @@
 > **更早发版**：v0.9.42（2026-12-19，构建 683，tag `v0.9.42` → `02cbab71`；闸门回执 `74d17a5d`、Release 构建零警告、冒烟 48/48）——《查得清 · 带得走 · 收得回》八主题八项；详见 [ROADMAP-0.9.42-PLAN.md](ROADMAP-0.9.42-PLAN.md) §14/§15。
 > **更早发版**：v0.9.41（2026-12-19，构建 682，tag `v0.9.41` → `b53e610b`；闸门回执 `2d2b85ae`、Release 构建零警告、冒烟 48/48）——《维护有据 · 恢复有路 · 发布有度》八主题八项；详见 [ROADMAP-0.9.41-PLAN.md](ROADMAP-0.9.41-PLAN.md) §14/§15。
 > **更早版本**：[v0.9.40 规划与发版记录](ROADMAP-0.9.40-PLAN.md)（已发版，2026-12-19，tag `v0.9.40` → `310bcc46` / 构建 681；闸门回执 `016121a2`）；[v0.9.39 规划与发版记录](ROADMAP-0.9.39-PLAN.md) 已发版（tag `v0.9.39` → `8313cfb7` / 构建 680；§14/§15）；[v0.9.38 规划稿](ROADMAP-0.9.38-PLAN.md) 已发版（§14/§15）；[v0.9.37 规划稿](ROADMAP-0.9.37-PLAN.md) 已发版（§15/§15.5）；[v0.9.36 规划稿](ROADMAP-0.9.36-PLAN.md) 已发版（§14/§14.1）；[v0.9.35 规划稿](ROADMAP-0.9.35-PLAN.md) 已发版（§15/§15.3）。
-> **后续版本**：候补池见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（持续参考；下一版本规划待定）。
+> **下一版（规划中）**：[v0.9.46 规划与设计记录](ROADMAP-0.9.46-PLAN.md)（2026-12-21；八主题八项《找得着 · 保得真 · 接得上》：V-18 时间线 In/Out 点与范围导出 P0 旗舰、B-17 Reader 视图内查找与打印一致、A-18 会话 fork 谱系与分支导航、F-18 DPP Action 参数契约审批前预检、W-18 触发决策日志与 webhook runId 关联、I-17 `.desimage` 帧序列/逐帧延时往返、O-21 CSV/TSV 保存保留原始方言、P-19 Runbook 自定义步骤/备注/手动完成记录；仅规划文档，未实施、未推送、未发版；详见 §0–§15）。
+> **当前 main 先行项（未发版）**：VideoPro 专业化首批+第二批（`f90ac1b9`/`18a49bd2`/`ea86a29d`；文档 `9ebc6b36`）与 APIDebug 优化专项（`bbd98c13`；文档 `d42bac84`）；定向登记 377 面、本地化 10505 键；详见 [VIDEOPRO-PROFESSIONAL-UPGRADE.md](VIDEOPRO-PROFESSIONAL-UPGRADE.md)、[APIDEBUG-IMPROVEMENTS.md](APIDEBUG-IMPROVEMENTS.md) 与 [v0.9.46 规划稿](ROADMAP-0.9.46-PLAN.md) §9。
+> **后续版本**：候补池见 [ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（持续参考；下一版本规划见上）。
 >
 > **后续版本参考**：[后续版本规划参考（0.9.38+ 候补池）](ROADMAP-BACKLOG.md)（按分析候选 ID 维护跨版本候补、建议主题与取项检查；非交付承诺，后续规划持续引用并先复核源码）。
 

@@ -28,70 +28,71 @@ struct DPPSelectorHealthSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "stethoscope").foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Selector Health")).font(.headline)
-                    Text(adapterName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "stethoscope",
+            title: String(localized: "Selector Health"),
+            subtitle: adapterName,
+            width: 700,
+            height: 580,
+            closeTitle: String(localized: "Close"),
+            scrollsContent: false,
+            actions: {
                 Text(String(format: String(localized: "%lld snapshot(s) · %lld stale"),
                             Int64(entries.count), Int64(staleCount)))
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.secondary)
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered).controlSize(.small)
-                    .keyboardShortcut(.cancelAction)
-            }
-            Text(String(localized: "Read-only selector health evidence from explicit previews. Never stores page text, form values, URLs or rects."))
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let warning = store.loadWarning {
-                Text(warning).font(.caption).foregroundStyle(.orange)
-                    .accessibilityIdentifier("dpp.selectorHealth.warning")
-            }
-            if entries.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "cross.case").font(.system(size: 20)).foregroundStyle(.secondary)
-                    Text(String(localized: "No selector health evidence yet.")).font(.system(size: 12, weight: .medium))
-                    Text(String(localized: "Preview the installed adapter in Studio to save a sanitized selector snapshot."))
-                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(entries) { entry in
-                            DPPSelectorHealthEntryCard(
-                                entry: entry,
-                                fresh: freshFingerprint == entry.fingerprint)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(String(localized: "Read-only selector health evidence from explicit previews. Never stores page text, form values, URLs or rects."))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let warning = store.loadWarning {
+                        Text(warning).font(.caption).foregroundStyle(.orange)
+                            .accessibilityIdentifier("dpp.selectorHealth.warning")
+                    }
+                    if entries.isEmpty {
+                        VStack(spacing: 6) {
+                            Image(systemName: "cross.case").font(.system(size: 20)).foregroundStyle(.secondary)
+                            Text(String(localized: "No selector health evidence yet.")).font(.system(size: 12, weight: .medium))
+                            Text(String(localized: "Preview the installed adapter in Studio to save a sanitized selector snapshot."))
+                                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         }
-                    }.padding(2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 8) {
+                                ForEach(entries) { entry in
+                                    DPPSelectorHealthEntryCard(
+                                        entry: entry,
+                                        fresh: freshFingerprint == entry.fingerprint)
+                                }
+                            }.padding(2)
+                        }
+                        .accessibilityIdentifier("dpp.selectorHealth.list")
+                    }
                 }
-                .accessibilityIdentifier("dpp.selectorHealth.list")
+            },
+            footer: {
+                HStack {
+                    Text(String(localized: "History is local metadata only and never authorizes actions."))
+                        .font(.caption2).foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(String(localized: "Adapter Checkup")) {
+                        showCheckup = true
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(adapters.adapters.first(where: { $0.name == adapterName }) == nil)
+                    .accessibilityIdentifier("dpp.selectorHealth.checkup")
+                    Button(String(localized: "Clear Evidence…"), role: .destructive) {
+                        confirmingClear = true
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(entries.isEmpty)
+                    .accessibilityIdentifier("dpp.selectorHealth.clear")
+                }
             }
-            HStack {
-                Text(String(localized: "History is local metadata only and never authorizes actions."))
-                    .font(.caption2).foregroundStyle(.tertiary)
-                Spacer()
-                Button(String(localized: "Adapter Checkup")) {
-                    showCheckup = true
-                }
-                .buttonStyle(.bordered).controlSize(.small)
-                .disabled(adapters.adapters.first(where: { $0.name == adapterName }) == nil)
-                .accessibilityIdentifier("dpp.selectorHealth.checkup")
-                Button(String(localized: "Clear Evidence…"), role: .destructive) {
-                    confirmingClear = true
-                }
-                .buttonStyle(.bordered).controlSize(.small)
-                .disabled(entries.isEmpty)
-                .accessibilityIdentifier("dpp.selectorHealth.clear")
-            }
-        }
-        .padding(16)
-        .frame(width: 700, height: 580)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("dpp.selectorHealth.sheet")
         .sheet(isPresented: $showCheckup) {
             DPPAdapterCheckupSheet(adapterName: adapterName)
@@ -106,6 +107,7 @@ struct DPPSelectorHealthSheet: View {
             Text(String(localized: "This removes saved selector health snapshots for this adapter only. The adapter and its history are untouched."))
         }
     }
+
 }
 
 struct DPPSelectorHealthEntryCard: View {

@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 struct ImageProjectCompactSheet: View {
     let path: String
     var onClose: () -> Void = {}
-    @Environment(\.appAccent) private var appAccent
     @State private var preview: ImageProjectCompactService.PreviewData?
     @State private var previewError: String?
     @State private var busy = false
@@ -22,114 +21,111 @@ struct ImageProjectCompactSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "archivebox")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Compact Copy"))
-                        .font(.headline)
-                    Text(String(localized: "Keep manifest and referenced layers/masks in a new .desimage package without changing the source"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "archivebox",
+            title: String(localized: "Compact Copy"),
+            subtitle: String(localized: "Keep manifest and referenced layers/masks in a new .desimage package without changing the source"),
+            width: 660,
+            height: 500,
+            actions: {
                 Button(String(localized: "Close")) { onClose() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityIdentifier("image.compact.close")
-            }
-            Text(path)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if busy {
-                ProgressView()
-                    .controlSize(.small)
-            }
-            if let preview {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: String(localized: "Layers: %lld · Kept files: %lld · %@"),
-                                preview.layerCount, preview.expectedCount,
-                                byteText(preview.totalBytes)))
-                        .font(.system(size: 11, design: .monospaced))
-                    Text(String(format: String(localized: "Orphans: %lld files · %@"),
-                                preview.orphanCount, byteText(preview.orphanBytes)))
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(preview.orphanCount > 0 ? .orange : .secondary)
-                    if preview.alreadyCompact {
-                        Text(String(localized: "Package is already compact (no orphan files)."))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(path)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if busy {
+                        ProgressView()
+                            .controlSize(.small)
                     }
-                    if preview.truncated {
-                        Text(String(format: String(localized: "Showing first %lld of %lld orphan files"),
-                                    preview.orphanFiles.count, preview.orphanCount))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.orange)
-                    }
-                    if !preview.orphanFiles.isEmpty {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 3) {
-                                ForEach(Array(preview.orphanFiles.enumerated()), id: \.offset) { _, orphan in
-                                    HStack(spacing: 8) {
-                                        Text(orphan.path)
-                                            .font(.system(size: 10, design: .monospaced))
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-                                        Spacer(minLength: 0)
-                                        Text(byteText(orphan.bytes))
-                                            .font(.system(size: 9.5, design: .monospaced))
-                                            .foregroundStyle(.secondary)
+                    if let preview {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(String(format: String(localized: "Layers: %lld · Kept files: %lld · %@"),
+                                        preview.layerCount, preview.expectedCount,
+                                        byteText(preview.totalBytes)))
+                                .font(.system(size: 11, design: .monospaced))
+                            Text(String(format: String(localized: "Orphans: %lld files · %@"),
+                                        preview.orphanCount, byteText(preview.orphanBytes)))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(preview.orphanCount > 0 ? .orange : .secondary)
+                            if preview.alreadyCompact {
+                                Text(String(localized: "Package is already compact (no orphan files)."))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            if preview.truncated {
+                                Text(String(format: String(localized: "Showing first %lld of %lld orphan files"),
+                                            preview.orphanFiles.count, preview.orphanCount))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.orange)
+                            }
+                            if !preview.orphanFiles.isEmpty {
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        ForEach(Array(preview.orphanFiles.enumerated()), id: \.offset) { _, orphan in
+                                            HStack(spacing: 8) {
+                                                Text(orphan.path)
+                                                    .font(.system(size: 10, design: .monospaced))
+                                                    .lineLimit(1)
+                                                    .truncationMode(.middle)
+                                                Spacer(minLength: 0)
+                                                Text(byteText(orphan.bytes))
+                                                    .font(.system(size: 9.5, design: .monospaced))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 3)
+                                            .background(RoundedRectangle(cornerRadius: 5)
+                                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+                                            .accessibilityIdentifier("image.compact.orphan.row")
+                                        }
                                     }
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 3)
-                                    .background(RoundedRectangle(cornerRadius: 5)
-                                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
-                                    .accessibilityIdentifier("image.compact.orphan.row")
                                 }
+                                .frame(maxHeight: 180)
+                                .accessibilityIdentifier("image.compact.orphan.list")
                             }
                         }
-                        .frame(maxHeight: 180)
-                        .accessibilityIdentifier("image.compact.orphan.list")
+                        .accessibilityIdentifier("image.compact.preview")
+                    } else if let previewError {
+                        Text(previewError)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("image.compact.previewError")
+                    }
+                    Text(String(localized: "Compact output will keep manifest + referenced layers/masks. Source files are never changed."))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    if let resultMessage {
+                        Text(resultMessage)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("image.compact.result")
+                    }
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("image.compact.error")
                     }
                 }
-                .accessibilityIdentifier("image.compact.preview")
-            } else if let previewError {
-                Text(previewError)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("image.compact.previewError")
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(String(localized: "Save Compact Copy")) { chooseOutput() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(busy || preview == nil)
+                        .accessibilityIdentifier("image.compact.save")
+                }
             }
-            Text(String(localized: "Compact output will keep manifest + referenced layers/masks. Source files are never changed."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            if let resultMessage {
-                Text(resultMessage)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("image.compact.result")
-            }
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("image.compact.error")
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                Spacer()
-                Button(String(localized: "Save Compact Copy")) { chooseOutput() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(busy || preview == nil)
-                    .accessibilityIdentifier("image.compact.save")
-            }
-        }
-        .padding(16)
-        .frame(width: 660, height: 500)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .task(id: path) { await loadPreview() }
         .alert(String(localized: "Replace existing output?"), isPresented: $showOverwriteConfirm) {
             Button(String(localized: "Replace"), role: .destructive) {

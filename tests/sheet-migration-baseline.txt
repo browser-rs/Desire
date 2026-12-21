@@ -4,10 +4,8 @@ Features/Agent/AgentArchiveSheet.swift
 Features/Agent/AgentSettingsSection.swift
 Features/Agent/AgentSkillsView.swift
 Features/Agent/AgentTraceView.swift
-Features/Agent/ApprovalHistoryAuditSheet.swift
 Features/Agent/ApprovalPolicyTransferSheet.swift
 Features/Agent/Memory/MemoryImportPreviewSheet.swift
-Features/Agent/PageProtocol/DPPSelectorHealthSheet.swift
 Features/Agent/PageProtocol/DPPStudioDraftReviewSheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
 Features/Agent/SpreadsheetReader.swift
@@ -19,15 +17,12 @@ Features/Excerpts/ExcerptsPanel.swift
 Features/ImagePro/ImageBatchEXIFSheet.swift
 Features/ImagePro/ImagePresetLibrarySheet.swift
 Features/ImagePro/ImageProjectAuditSheet.swift
-Features/ImagePro/ImageProjectCompactSheet.swift
 Features/ImagePro/ImageTemplateLibrarySheet.swift
 Features/MCP/MCPCatalogSheet.swift
-Features/Promotion/CompetitorHistorySheet.swift
 Features/Promotion/PromotionCalendarConflictsSheet.swift
 Features/Promotion/PromotionPostRevisionSheet.swift
 Features/Promotion/PromotionReplySheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
-Features/Promotion/PromotionRunbookStepEditorSheet.swift
 Features/Promotion/PromotionView.swift
 Features/Reader/ReaderView.swift
 Features/Settings/GeneralSettingsSection.swift

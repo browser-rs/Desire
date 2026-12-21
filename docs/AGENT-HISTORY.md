@@ -1995,3 +1995,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 4 个文件到 `DesireSheetScaffold`：`PromotionPublicationAuditSheet`（日期/账号筛选卡、摘要/校验结果卡与底栏导出/核验）、`DPPAdapterCheckupSheet`（适配器摘要/选择卡、变化行卡片）、`MCPToolInventorySheet`（基线卡/变化卡片/空态与底栏，保留 `mcp.inventory.*`）、`FilterListHistorySheet`（当前摘要/历史列表/选中详情卡片，保留确认对话框与 `filter.history.*`）。
 - 基线：移除 4 个文件（174 个 `*Sheet` / 132 Scaffold / 42 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `mcp-tool-inventory`、`promotion-publication-audit`、`filter-list-history`、`dpp-adapter-checkup` 27/27 全过（`--no-activate` 后台封闭实例）。
+
+
+## 弹窗/Sheet 视觉体系统一 · 第十七批（Promotion/Agent/ImagePro，2026-12-22，未发版）
+
+- 迁移 5 个文件到 `DesireSheetScaffold`：`PromotionRunbookStepEditorSheet`（字段表单/字数与错误提示、保留 `ops.runbook.step.*`）、`DPPSelectorHealthSheet`（只读历史列表/空态、保留清空确认与适配器体检 Sheet）、`CompetitorHistorySheet`（双栏历史列表/详情、保留 changesOnly 与行标识）、`ImageProjectCompactSheet`（预览/孤儿列表/底栏另存与覆盖确认）、`ApprovalHistoryAuditSheet`（筛选区/预览卡/导出核验结果与问题列表）。
+- 基线：移除 5 个文件（174 个 `*Sheet` / 137 Scaffold / 37 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `promotion-runbook-edit`、`dpp-selector-health`、`promotion-competitor-history`、`image-project-compact`、`approval-history-audit` 139/139 全过（`--no-activate` 后台封闭实例）。

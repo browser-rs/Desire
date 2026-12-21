@@ -12,87 +12,80 @@ struct CompetitorHistorySheet: View {
     var body: some View {
         let all = store.history(for: source.id)
         let entries = changesOnly ? all.filter { $0.kind == .changed } : all
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "binoculars.fill")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(source.name)
-                        .font(.headline)
-                    Text(source.url)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "binoculars.fill",
+            title: source.name,
+            subtitle: source.url,
+            width: 760,
+            height: 480,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
                 Toggle(String(localized: "Changes only"), isOn: $changesOnly)
                     .toggleStyle(.checkbox)
                     .font(.caption)
                     .accessibilityIdentifier("promotion.competitor.history.changesOnly")
-                Button(String(localized: "Close")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-            Divider()
-            if entries.isEmpty {
-                Text(changesOnly
-                     ? String(localized: "No changes recorded yet.")
-                     : String(localized: "No history recorded yet."))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HStack(alignment: .top, spacing: 10) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 5) {
-                            ForEach(entries) { entry in
-                                Button {
-                                    selectedID = entry.id
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 5) {
-                                            Text(Self.timestamp(entry.checkedAt))
-                                                .font(.system(size: 10, design: .monospaced))
-                                                .foregroundStyle(.secondary)
-                                            Text(Self.kindLabel(entry))
-                                                .font(.system(size: 9.5, weight: .semibold))
-                                                .foregroundStyle(Self.kindColor(entry))
-                                            if entry.kind == .changed {
-                                                Text("+\(entry.addedCount) / -\(entry.removedCount)")
-                                                    .font(.system(size: 9.5, design: .monospaced))
+            },
+            content: {
+                if entries.isEmpty {
+                    Text(changesOnly
+                         ? String(localized: "No changes recorded yet.")
+                         : String(localized: "No history recorded yet."))
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    HStack(alignment: .top, spacing: 10) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(entries) { entry in
+                                    Button {
+                                        selectedID = entry.id
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 5) {
+                                                Text(Self.timestamp(entry.checkedAt))
+                                                    .font(.system(size: 10, design: .monospaced))
                                                     .foregroundStyle(.secondary)
+                                                Text(Self.kindLabel(entry))
+                                                    .font(.system(size: 9.5, weight: .semibold))
+                                                    .foregroundStyle(Self.kindColor(entry))
+                                                if entry.kind == .changed {
+                                                    Text("+\(entry.addedCount) / -\(entry.removedCount)")
+                                                        .font(.system(size: 9.5, design: .monospaced))
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                                Spacer(minLength: 0)
                                             }
-                                            Spacer(minLength: 0)
+                                            if !entry.summary.isEmpty {
+                                                Text(entry.summary)
+                                                    .font(.system(size: 9.5))
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(2)
+                                            }
                                         }
-                                        if !entry.summary.isEmpty {
-                                            Text(entry.summary)
-                                                .font(.system(size: 9.5))
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(2)
-                                        }
+                                        .padding(6)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(RoundedRectangle(cornerRadius: 6)
+                                            .fill(selectedID == entry.id
+                                                  ? appAccent.opacity(0.14)
+                                                  : Color(nsColor: .controlBackgroundColor).opacity(0.4)))
                                     }
-                                    .padding(6)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(RoundedRectangle(cornerRadius: 6)
-                                        .fill(selectedID == entry.id
-                                              ? appAccent.opacity(0.14)
-                                              : Color(nsColor: .controlBackgroundColor).opacity(0.4)))
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("promotion.competitor.history.row.\(entry.id.uuidString)")
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("promotion.competitor.history.row.\(entry.id.uuidString)")
                             }
                         }
+                        .frame(width: 310)
+                        Divider()
+                        detail(entries.first { $0.id == selectedID } ?? entries.first)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
-                    .frame(width: 310)
-                    Divider()
-                    detail(entries.first { $0.id == selectedID } ?? entries.first)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-            }
-        }
-        .padding(16)
-        .frame(width: 760, height: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityIdentifier("promotion.competitor.history")
         .onAppear {
             if selectedID == nil { selectedID = entries.first?.id }

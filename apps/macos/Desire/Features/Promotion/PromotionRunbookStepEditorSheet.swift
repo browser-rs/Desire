@@ -3,7 +3,6 @@ import SwiftUI
 /// 新增/编辑 Runbook 步骤（v0.9.46 P-19）：校验走 `PromotionRunbookEditCore`
 /// （Store 内再次校验）；不触发发布/回复/通知。
 struct PromotionRunbookStepEditorSheet: View {
-    @Environment(\.appAccent) private var appAccent
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: PromotionStore
     let campaign: PromotionCampaign
@@ -47,132 +46,127 @@ struct PromotionRunbookStepEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "checklist")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(appAccent)
-                Text(editing == nil ? String(localized: "Add Step") : String(localized: "Edit Step"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "checklist",
+            title: editing == nil ? String(localized: "Add Step") : String(localized: "Edit Step"),
+            width: 520,
+            height: 520,
+            closeTitle: String(localized: "Cancel"),
+            scrollsContent: false,
+            actions: {
                 if let dueDateText {
                     Text(dueDateText)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 8) {
-                field(String(localized: "Title")) {
-                    TextField(String(localized: "Step title"), text: $title)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 11.5))
-                        .accessibilityIdentifier("ops.runbook.step.title")
-                    Text("\(title.count) / \(PromotionRunbookEditCore.titleMax)")
-                        .font(.system(size: 9))
-                        .foregroundStyle(title.count > PromotionRunbookEditCore.titleMax ? Color.red : Color.secondary)
-                }
-                HStack(alignment: .top, spacing: 10) {
-                    field(String(localized: "Kind")) {
-                        Picker(String(localized: "Kind"), selection: $kind) {
-                            ForEach(PromotionRunbookStep.Kind.allCases, id: \.self) { item in
-                                Label(item.label, systemImage: item.icon).tag(item)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(width: 150, alignment: .leading)
-                        .accessibilityIdentifier("ops.runbook.step.kind")
-                    }
-                    field(String(localized: "Offset days")) {
-                        HStack(spacing: 4) {
-                            TextField(String(localized: "0"), text: $offsetDaysText)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.system(size: 11, design: .monospaced))
-                                .frame(width: 56)
-                                .accessibilityIdentifier("ops.runbook.step.offsetDays")
-                            Stepper("", value: Binding(
-                                get: { parsedOffset ?? 0 },
-                                set: { offsetDaysText = String(min(365, max(-30, $0))) }
-                            ), in: -30...365)
-                            .labelsHidden()
-                            .controlSize(.small)
-                        }
-                    }
-                }
-                field(String(localized: "Platform")) {
-                    HStack(spacing: 6) {
-                        TextField(String(localized: "Cross-channel if empty"), text: $platform)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    field(String(localized: "Title")) {
+                        TextField(String(localized: "Step title"), text: $title)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 11.5))
-                            .accessibilityIdentifier("ops.runbook.step.platform")
-                        if !campaign.platforms.isEmpty {
-                            Menu {
-                                Button(String(localized: "Cross-channel")) { platform = "" }
-                                Divider()
-                                ForEach(campaign.platforms, id: \.self) { name in
-                                    Button(name) { platform = name }
+                            .accessibilityIdentifier("ops.runbook.step.title")
+                        Text("\(title.count) / \(PromotionRunbookEditCore.titleMax)")
+                            .font(.system(size: 9))
+                            .foregroundStyle(title.count > PromotionRunbookEditCore.titleMax ? Color.red : Color.secondary)
+                    }
+                    HStack(alignment: .top, spacing: 10) {
+                        field(String(localized: "Kind")) {
+                            Picker(String(localized: "Kind"), selection: $kind) {
+                                ForEach(PromotionRunbookStep.Kind.allCases, id: \.self) { item in
+                                    Label(item.label, systemImage: item.icon).tag(item)
                                 }
-                            } label: {
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 9))
                             }
-                            .menuStyle(.borderlessButton)
-                            .fixedSize()
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .frame(width: 150, alignment: .leading)
+                            .accessibilityIdentifier("ops.runbook.step.kind")
+                        }
+                        field(String(localized: "Offset days")) {
+                            HStack(spacing: 4) {
+                                TextField(String(localized: "0"), text: $offsetDaysText)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .frame(width: 56)
+                                    .accessibilityIdentifier("ops.runbook.step.offsetDays")
+                                Stepper("", value: Binding(
+                                    get: { parsedOffset ?? 0 },
+                                    set: { offsetDaysText = String(min(365, max(-30, $0))) }
+                                ), in: -30...365)
+                                .labelsHidden()
+                                .controlSize(.small)
+                            }
                         }
                     }
-                }
-                field(String(localized: "Capability")) {
-                    TextField(String(localized: "Optional (e.g. opsCompose)"), text: $capability)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .accessibilityIdentifier("ops.runbook.step.capability")
-                }
-                field(String(localized: "Note")) {
-                    ZStack(alignment: .topLeading) {
-                        TextEditor(text: $note)
-                            .font(.system(size: 11.5))
-                            .frame(height: 84)
-                            .overlay(RoundedRectangle(cornerRadius: 5)
-                                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.5)))
-                            .accessibilityIdentifier("ops.runbook.step.note")
-                        if note.isEmpty {
-                            Text(String(localized: "Optional note (max 2000 characters)"))
-                                .font(.system(size: 11))
-                                .foregroundStyle(.tertiary)
-                                .padding(.horizontal, 5).padding(.vertical, 6)
-                                .allowsHitTesting(false)
+                    field(String(localized: "Platform")) {
+                        HStack(spacing: 6) {
+                            TextField(String(localized: "Cross-channel if empty"), text: $platform)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11.5))
+                                .accessibilityIdentifier("ops.runbook.step.platform")
+                            if !campaign.platforms.isEmpty {
+                                Menu {
+                                    Button(String(localized: "Cross-channel")) { platform = "" }
+                                    Divider()
+                                    ForEach(campaign.platforms, id: \.self) { name in
+                                        Button(name) { platform = name }
+                                    }
+                                } label: {
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9))
+                                }
+                                .menuStyle(.borderlessButton)
+                                .fixedSize()
+                            }
                         }
                     }
-                    Text("\(note.count) / \(PromotionRunbookEditCore.noteMax)")
-                        .font(.system(size: 9))
-                        .foregroundStyle(note.count > PromotionRunbookEditCore.noteMax ? Color.red : Color.secondary)
+                    field(String(localized: "Capability")) {
+                        TextField(String(localized: "Optional (e.g. opsCompose)"), text: $capability)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .accessibilityIdentifier("ops.runbook.step.capability")
+                    }
+                    field(String(localized: "Note")) {
+                        ZStack(alignment: .topLeading) {
+                            TextEditor(text: $note)
+                                .font(.system(size: 11.5))
+                                .frame(height: 84)
+                                .overlay(RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.5)))
+                                .accessibilityIdentifier("ops.runbook.step.note")
+                            if note.isEmpty {
+                                Text(String(localized: "Optional note (max 2000 characters)"))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, 5).padding(.vertical, 6)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        Text("\(note.count) / \(PromotionRunbookEditCore.noteMax)")
+                            .font(.system(size: 9))
+                            .foregroundStyle(note.count > PromotionRunbookEditCore.noteMax ? Color.red : Color.secondary)
+                    }
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("ops.runbook.step.error")
+                    }
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Save")) { save() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("ops.runbook.step.save")
                 }
             }
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("ops.runbook.step.error")
-            }
-            Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button(String(localized: "Save")) { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("ops.runbook.step.save")
-            }
-        }
-        .padding(16)
-        .frame(width: 520, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
     }
 
     private func field<Content: View>(_ label: String,

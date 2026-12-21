@@ -48,51 +48,47 @@ struct ApprovalHistoryAuditSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            filters
-            previewSection
-            actionRow
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("agent.approval.audit.error")
-            }
-            if let resultText {
-                Text(resultText)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("agent.approval.audit.result")
-            }
-            if let verifyReport {
-                verifySection(verifyReport)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(18)
-        .frame(width: 760, height: 600)
+        DesireSheetScaffold(
+            icon: "doc.text.magnifyingglass",
+            title: String(localized: "Approval History Audit"),
+            subtitle: String(localized: "Exported packs keep only decision class, reason codes and policy context — never hook text, tool arguments or results."),
+            width: 760,
+            height: 600,
+            showsFooter: false,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("agent.approval.audit.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    filters
+                    previewSection
+                    actionRow
+                    if let errorText {
+                        Text(errorText)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("agent.approval.audit.error")
+                    }
+                    if let resultText {
+                        Text(resultText)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("agent.approval.audit.result")
+                    }
+                    if let verifyReport {
+                        verifySection(verifyReport)
+                    }
+                }
+            },
+            footer: { EmptyView() }
+        )
         .accessibilityIdentifier("agent.approval.audit.sheet")
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Approval History Audit"))
-                    .font(.headline)
-                Text(String(localized: "Exported packs keep only decision class, reason codes and policy context — never hook text, tool arguments or results."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("agent.approval.audit.close")
-        }
     }
 
     private var filters: some View {

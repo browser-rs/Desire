@@ -23,7 +23,7 @@ final class SpreadsheetPaneModel: ObservableObject {
     var onDiagnosticSort: ((Int?, Bool) -> Void)?
     var onDiagnosticFilter: ((String) -> Void)?
     var onDiagnosticCommitEdit: ((Int, Int, String) -> Void)?
-    var onDiagnosticSave: (() -> Void)?
+    var onDiagnosticSave: (() -> [String: Any])?
 
     func attach(path: String, sheetIndex: Int) {
         let changed = self.path != path || self.sheetIndex != sheetIndex
@@ -97,10 +97,8 @@ final class SpreadsheetPaneModel: ObservableObject {
     }
 
     @discardableResult
-    func diagnoseSave() -> Bool {
-        guard let handler = onDiagnosticSave else { return false }
-        handler()
-        return true
+    func diagnoseSave() -> [String: Any]? {
+        onDiagnosticSave?()
     }
 
     private func refresh() {

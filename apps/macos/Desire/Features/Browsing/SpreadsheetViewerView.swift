@@ -97,6 +97,8 @@ struct SpreadsheetViewerView: View {
     @StateObject private var paneModel = SpreadsheetPaneModel()
     @State private var paneRevision = 0
     @State private var paneHasBodyRows = true
+    /// CSV/TSV 读取方言（v0.9.46 O-21）：保存按原分隔符/编码/BOM/换行写回。
+    @State private var activeTextDialect: SpreadsheetTextDialectCore.SpreadsheetTextDialect?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -172,6 +174,7 @@ struct SpreadsheetViewerView: View {
             showFormulas = false
             rowCapHit = false
             columnCapHit = false
+            activeTextDialect = nil
             activeSheetIndex = 1
             hasUnsavedChanges = false
             sortColumn = nil
@@ -197,6 +200,7 @@ struct SpreadsheetViewerView: View {
         isXLSX = ext == "xlsx"
         if isXLSX {
             sheets = SpreadsheetReader.sheetList(of: fileURL)
+            activeTextDialect = nil
             if chartsLoadedFor != fileURL {
                 chartsLoadedFor = fileURL
                 let url = fileURL
@@ -216,6 +220,10 @@ struct SpreadsheetViewerView: View {
         // 本次会话里加载/编辑过的表直接用缓存——切工作表不丢未保存编辑。
         if let cached = sheetBuffers[activeSheetIndex] {
             buffer = cached
+            if !isXLSX, activeTextDialect == nil {
+                activeTextDialect = SpreadsheetTextDialectCore.defaultDialect(
+                    forExtension: ext)
+            }
             canUndo = !cached.undoStack.isEmpty
             canRedo = !cached.redoStack.isEmpty
             selectionAnchor = nil
@@ -243,6 +251,10 @@ struct SpreadsheetViewerView: View {
                 buffer = loaded
                 sheetBuffers[activeSheetIndex] = loaded
                 originalBuffers[activeSheetIndex] = loaded
+                if !isXLSX {
+                    activeTextDialect = sheet.textDialect
+                        ?? SpreadsheetTextDialectCore.defaultDialect(forExtension: ext)
+                }
                 sheetFormulas[activeSheetIndex] = sheet.formulas
                 sheetRowNumbers[activeSheetIndex] = sheet.rowNumbers
                 sheetStructures[activeSheetIndex] = sheet.structure
@@ -275,7 +287,16 @@ struct SpreadsheetViewerView: View {
     // MARK: - 保存（.bak 快照 + 原子写）
 
     private func save() {
-        guard let buffer else { return }
+        _ = saveWithResult()
+    }
+
+    /// 真实保存路径（v0.9.46 O-21）：CSV/TSV 先按读取方言编码（失败零写：
+    /// 不建 .bak、不改源文件），成功再用 Data 原子写回；xlsx 分支保持不变。
+    @discardableResult
+    private func saveWithResult() -> [String: Any] {
+        guard let buffer else {
+            return ["ok": false, "saved": false, "code": "no-buffer"]
+        }
         sheetBuffers[activeSheetIndex] = buffer
         let ext = fileURL.pathExtension.lowercased()
         // CSV/TSV 没有原始 XML 可做"只改编辑格"的补丁；超过查看上限时整表
@@ -285,9 +306,27 @@ struct SpreadsheetViewerView: View {
                                                 columnCapHit: columnCapHit) {
         case .blockedCSVOverflow, .blockedColumnOverflow:
             flash(String(localized: "This table is larger than the editable view; saving is blocked to avoid data loss."))
-            return
+            return ["ok": false, "saved": false, "code": "save-blocked"]
         case .allowed:
             break
+        }
+        // 新方言编码在创建 .bak / 写文件之前完成：不可表示内容拒绝保存且零写。
+        let dialect = activeTextDialect
+            ?? SpreadsheetTextDialectCore.defaultDialect(forExtension: ext)
+        var encodedData: Data?
+        if !isXLSX {
+            guard let data = SpreadsheetTextDialectCore.encode(
+                rows: buffer.rows, dialect: dialect) else {
+                let encodingName = dialect.encoding == .gb18030 ? "GB18030" : "UTF-8"
+                let message = String(format: String(
+                    localized: "Some cells cannot be saved in the source encoding (%@); file not saved"),
+                    encodingName)
+                flash(message)
+                return ["ok": false, "saved": false, "code": "encoding-unsupported",
+                        "error": "Error: encoding-unsupported",
+                        "message": message, "dialect": SpreadsheetTextDialectCore.bridgeJSON(dialect)]
+            }
+            encodedData = data
         }
         if isXLSX {
             // 共享/数组公式首版只读：先给出具体格号，别让按格补丁写坏整组语义。
@@ -301,7 +340,7 @@ struct SpreadsheetViewerView: View {
                     formulas[$0]?.shared == true || formulas[$0]?.array == true
                 }) {
                     flash(String(localized: "Shared/array formulas are read-only (\(locked)); edit that cell in Excel."))
-                    return
+                    return ["ok": false, "saved": false, "code": "formula-read-only"]
                 }
             }
         }
@@ -313,7 +352,8 @@ struct SpreadsheetViewerView: View {
                     switch OfficeBackupHistoryService.beginBackup(for: fileURL) {
                     case .failure(let error):
                         flash(String(format: String(localized: "Save failed: %@"), error.rawValue))
-                        return
+                        return ["ok": false, "saved": false, "code": "backup-failed",
+                                "error": error.rawValue]
                     case .success(let value):
                         receipt = value
                     }
@@ -336,32 +376,48 @@ struct SpreadsheetViewerView: View {
                 guard !edited.isEmpty else {
                     if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
                     flash(String(localized: "No changes to save"))
-                    return
+                    return ["ok": true, "saved": false, "code": "no-changes"]
                 }
                 guard SpreadsheetXLSXWriter.update(file: fileURL, sheets: edited) else {
                     if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
                     flash(String(localized: "Save failed: this workbook could not be updated in place. Use Export as xlsx (values only)."))
-                    return
+                    return ["ok": false, "saved": false, "code": "update-failed"]
                 }
                 if let receipt { OfficeBackupHistoryService.commitBackup(receipt) }
                 var calc = sheetCalcSettings[activeSheetIndex] ?? .init()
                 calc.hasCalcPr = true
                 calc.fullCalcOnLoad = true
                 sheetCalcSettings[activeSheetIndex] = calc
-            case "tsv":
-                try SpreadsheetBuffer.tsvText(rows: buffer.rows)
-                    .write(to: fileURL, atomically: true, encoding: .utf8)
             default:
-                try SpreadsheetBuffer.csvText(rows: buffer.rows)
-                    .write(to: fileURL, atomically: true, encoding: .utf8)
+                guard let encodedData else {
+                    return ["ok": false, "saved": false, "code": "encoding-unsupported"]
+                }
+                try encodedData.write(to: fileURL, options: .atomic)
             }
             hasUnsavedChanges = false
             dirtySheets.removeAll()
             originalBuffers = sheetBuffers
-            flash(String(localized: "Saved (backup: .\(ext).bak)"))
+            if isXLSX {
+                flash(String(localized: "Saved (backup: .\(ext).bak)"))
+                return ["ok": true, "saved": true]
+            }
+            activeTextDialect = dialect
+            let encodingName = dialect.encoding == .gb18030 ? "GB18030" : "UTF-8"
+            let bomText = dialect.hasUTF8BOM ? " BOM" : ""
+            let newlineName = dialect.newline.rawValue.uppercased()
+            let summary = "\(SpreadsheetTextDialectCore.delimiterLabel(dialect.delimiter)), \(encodingName)\(bomText), \(newlineName)"
+            flash(String(localized: "Saved (\(summary); backup: .\(ext).bak)"))
+            var out: [String: Any] = [
+                "ok": true, "saved": true,
+                "dialect": SpreadsheetTextDialectCore.bridgeJSON(dialect),
+            ]
+            out["summary"] = summary
+            return out
         } catch {
             if let receipt { OfficeBackupHistoryService.rollbackBackup(receipt) }
             flash(String(localized: "Save failed: \(error.localizedDescription)"))
+            return ["ok": false, "saved": false, "code": "write-failed",
+                    "error": "Error: write-failed"]
         }
     }
 
@@ -904,7 +960,7 @@ struct SpreadsheetViewerView: View {
             commitEditValue(row: row, col: col, value: value)
         }
         paneModel.onDiagnosticSave = {
-            save()
+            saveWithResult()
         }
     }
 

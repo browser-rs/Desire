@@ -31,6 +31,9 @@ nonisolated enum SpreadsheetReader {
         var conditional: [XlsxConditionalCore.Rule] = []
         /// workbook.xml calcPr（v0.9.31 O-02）：只读显示公式缓存/重算设置。
         var calcSettings: SpreadsheetFormulaCore.CalcSettings = .init()
+        /// CSV/TSV 读取方言（v0.9.46 O-21）：分隔符/编码/BOM/换行/末尾换行；
+        /// xlsx 与旧调用方为 nil（保存时回落默认）。
+        var textDialect: SpreadsheetTextDialectCore.SpreadsheetTextDialect? = nil
     }
 
     /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
@@ -46,18 +49,17 @@ nonisolated enum SpreadsheetReader {
     /// （中文表格导出常见）。
     nonisolated static func readCSV(from url: URL, maxRows: Int = 200, maxCols: Int = 40) -> Sheet? {
         guard let data = FileManager.default.contents(atPath: url.path) else { return nil }
-        // GB18030（中文表格导出常见）：CFStringEncodings.GB_18030_2000 的
-        // NSStringEncoding 原值（0x80000000 | 0x0632）——写原值保持本文件
-        // Foundation-only（harness 与 app 都能直接编译，不引 CoreFoundation）。
-        let gb18030 = String.Encoding(rawValue: 0x8000_0632)
-        let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: gb18030)
-        guard let text else { return nil }
-        let delimiter = sniffDelimiter(text)
+        // 方言检测复用 Core（v0.9.46 O-21）：UTF-8 BOM / UTF-8 / GB18030 回退、
+        // 首行引号外分隔符与换行风格（读取结果/单元格文本与旧路径一致）。
+        guard let detected = SpreadsheetTextDialectCore.detect(from: data) else { return nil }
+        let text = detected.text
+        let delimiter = detected.dialect.delimiter
         let all = parseDelimited(text, delimiter: delimiter)
         let rows = capped(all, maxRows: maxRows, maxCols: maxCols)
         return Sheet(name: url.lastPathComponent, rows: rows,
                      truncatedRows: all.count > maxRows ? 1 : 0,
-                     rowNumbers: rows.isEmpty ? [] : Array(1...rows.count))
+                     rowNumbers: rows.isEmpty ? [] : Array(1...rows.count),
+                     textDialect: detected.dialect)
     }
 
     /// .xlsx：`unzip -p` 取 sharedStrings / 工作表 XML，XMLParser 直接解析。

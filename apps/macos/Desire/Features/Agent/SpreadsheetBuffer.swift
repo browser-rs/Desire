@@ -101,14 +101,7 @@ nonisolated struct SpreadsheetBuffer: Equatable {
     /// 按分隔符序列化一行：含分隔符/引号/换行的字段加引号转义
     /// （RFC 4180 风格；TSV 用制表符作分隔符）。
     nonisolated static func delimitedLine(_ fields: [String], delimiter: Character) -> String {
-        fields.map { field in
-            guard field.contains(delimiter) || field.contains("\"")
-                    || field.contains("\n") || field.contains("\r") else {
-                return field
-            }
-            return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-        }
-        .joined(separator: String(delimiter))
+        SpreadsheetTextDialectCore.delimitedLine(fields, delimiter: delimiter)
     }
 
     /// CSV 行序列化（逗号）。

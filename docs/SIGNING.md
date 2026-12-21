@@ -121,7 +121,8 @@ Team 在多台 Mac 上同时开自动签名任其各自续期，否则会互相�
 `apple-env.sh.revoked-5080.bak`，0600；`MACOS_SIGNING_IDENTITY` 用新 SHA-1 避开同名旧证书）。
 已验证：Debug app 副本用新证书重签 `codesign --verify` 通过、Gatekeeper/`desire-tools info`
 侧车握手通过、`security find-identity` 显示有效（旧 `2EF3A0E7…`/`5080CCBB…` 保持 revoked，不经新
-配置使用）。v0.9.46 已发布的资产仍是当时 `legacy-rollback` 旧自签包（tag/回执不变）；
-后续发版用新 Apple 证书签名（Team 相同，v0.9.45 / v0.9.46 legacy 包均可按
-same-team / apple-team-transition 规则升级）。不要在两台 Mac 上同时让 Xcode 自动续期同
+配置使用）。随后用户确认，已用 `release-local.sh 0.9.46 --from package` 重签并覆盖上传 v0.9.46 双架构资产（tag
+`e9e97137` / 回执不变；新包均由新 Apple 证书签名，资产大小/SHA-256 见发版记录；v0.9.46 旧重签前为
+`legacy-rollback` 包，v0.9.45 → 新 Apple 包按 same-team 规则兼容，v0.9.46 legacy 旧副本按
+apple-team-transition 兼容）。后续发版继续用新 Apple 证书。不要在两台 Mac 上同时让 Xcode 自动续期同
 一 Personal Team，只在一台生成后导出 p12 共用。

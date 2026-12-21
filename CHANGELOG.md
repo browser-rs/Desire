@@ -6,6 +6,8 @@
 ### Fixed
 
 - **Web App 图标选择修正与旧缓存自动修复**：`WebAppManifestCore.bestIcon` 不再把 `sizes:"any"` 的 SVG favicon 当成超大图标排在显式 512 PNG 前面，优先选带显式像素尺寸的位图、SVG 仅作兜底；启动刷新会对所有 Web App（含未安装启动器的列表条目）检测过小/缺失的旧图标缓存，重新抓 manifest 并按新规则更新图标与启动器，避免 48×46 SVG 栅格被放大成糊图。
+- **最小化后点击 Dock 图标窗口不恢复**：`applicationShouldHandleReopen` 之前只返回 `!hasVisibleWindows`，而最小化窗口 `isVisible=false` 时 SwiftUI 的 value-based WindowGroup reopen 不会自动 deminiaturize；现在显式恢复并前置最小化的浏览窗口（无浏览窗时兜底恢复最小化的普通辅助窗），且继续返回 false 防止多建主窗；真正无窗口时仍交给 SwiftUI 新建主窗。
+
 
 
 ## [v0.9.47] - 2026-12-22

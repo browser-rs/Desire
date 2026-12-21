@@ -328,8 +328,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Dock 图标点击 / `open -a` 激活：**有可见窗口时返回 false**——否则
     /// SwiftUI 对 value-based WindowGroup（for: UUID.self）的 reopen 默认
     /// 行为是再 mint 一扇新主窗（实测每次 `open -a` 涨一扇 900x632）。
+    ///
+    /// 最小化时 `hasVisibleWindows` 为 false 但 SwiftUI 的默认 reopen 不会把
+    /// 既有窗口 deminiaturize（2026-12-22 用户反馈：最小化后点 Dock 无反应）。
+    /// 这里显式恢复最小化的用户窗口并返回 false，避免同时多建一扇窗。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        !flag
+        let userWindows: [NSWindow] = TabSessionCoordinator.shared.liveManagers().compactMap { manager in
+            guard let key = manager.sessionKey,
+                  !WindowRoleRegistry.shared.isAgentSession(key) else { return nil }
+            return WindowSurfaceRegistry.shared.window(for: key)
+        }
+        if let minimized = userWindows.first(where: { $0.isMiniaturized }) {
+            Log.app.info("reopen: deminiaturizing minimized browser window (flag=\(flag, privacy: .public))")
+            minimized.deminiaturize(nil)
+            minimized.makeKeyAndOrderFront(nil)
+            sender.activate(ignoringOtherApps: true)
+            return false
+        }
+        if !userWindows.isEmpty {
+            if !flag, let hidden = userWindows.first(where: { !$0.isVisible }) ?? userWindows.first {
+                hidden.makeKeyAndOrderFront(nil)
+                sender.activate(ignoringOtherApps: true)
+            }
+            return false
+        }
+        if let minimized = sender.windows.first(where: {
+            $0.isMiniaturized && $0.canBecomeMain && !($0 is NSPanel)
+        }) {
+            Log.app.info("reopen: deminiaturizing minimized auxiliary window")
+            minimized.deminiaturize(nil)
+            minimized.makeKeyAndOrderFront(nil)
+            sender.activate(ignoringOtherApps: true)
+            return false
+        }
+        return !flag
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

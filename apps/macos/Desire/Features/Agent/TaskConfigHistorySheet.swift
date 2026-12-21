@@ -56,8 +56,20 @@ struct TaskConfigHistorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(format: String(localized: "Task Config History · %@"),
+                          task?.name ?? taskID.uuidString),
+            subtitle: taskID.uuidString,
+            width: 760,
+            height: 580,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("task.config.history.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
             currentLine
             if !isInjected, store.loadWarning != nil {
                 Text(String(localized: "Configuration history file was unreadable; starting with an empty history."))
@@ -86,11 +98,9 @@ struct TaskConfigHistorySheet: View {
             if let pendingAction {
                 confirmationBox(pendingAction)
             }
-            footer
-        }
-        .padding(16)
-        .frame(width: 760, height: 580)
-        .background(Color(nsColor: .windowBackgroundColor))
+                }
+            },
+            footer: { footer })
         .accessibilityIdentifier("task.config.history.sheet")
         .onAppear {
             if selectedEntryID == nil {

@@ -35,19 +35,31 @@ struct PromotionRunbookSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            if steps.isEmpty || showTemplate {
-                generator
-            } else {
-                existingSteps
-            }
-            Spacer(minLength: 0)
-            footer
-        }
-        .padding(16)
-        .frame(width: 580, height: 620)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "checklist",
+            title: String(localized: "Launch Runbook"),
+            subtitle: campaign.title,
+            width: 580,
+            height: 620,
+            actions: {
+                if !steps.isEmpty && !showTemplate {
+                    Button(String(localized: "Add Step…")) { openEditor(nil) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("ops.runbook.add")
+                    Button(String(localized: "Regenerate…")) { showTemplate = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            },
+            content: {
+                if steps.isEmpty || showTemplate {
+                    generator
+                } else {
+                    existingSteps
+                }
+            },
+            footer: { footer })
         .sheet(isPresented: $showEditor) {
             PromotionRunbookStepEditorSheet(
                 store: store, campaign: liveCampaign ?? campaign,

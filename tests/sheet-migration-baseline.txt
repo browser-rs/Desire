@@ -34,10 +34,7 @@ Features/Agent/SkillGallerySheet.swift
 Features/Agent/SkillHistorySheet.swift
 Features/Agent/SkillImportPreviewSheet.swift
 Features/Agent/SpreadsheetReader.swift
-Features/Agent/TaskConfigHistorySheet.swift
-Features/Agent/TaskRunArchiveSheet.swift
 Features/Agent/ToolSitePolicySheet.swift
-Features/Agent/TriggerDecisionLogSheet.swift
 Features/Bookmarks/BookmarkDedupeSheet.swift
 Features/Bookmarks/BookmarkHealthSheet.swift
 Features/Bookmarks/BookmarkImportDedupeSheet.swift
@@ -69,7 +66,6 @@ Features/History/HistoryPanel.swift
 Features/ImagePro/FrameAnimationSheet.swift
 Features/ImagePro/ImageAlphaTrimSheet.swift
 Features/ImagePro/ImageBatchEXIFSheet.swift
-Features/ImagePro/ImageEditorView.swift
 Features/ImagePro/ImageExportReportSheet.swift
 Features/ImagePro/ImageFrameSequenceSheet.swift
 Features/ImagePro/ImagePresetLibrarySheet.swift
@@ -86,14 +82,10 @@ Features/MCP/MCPGuardsSheet.swift
 Features/MCP/MCPToolInventorySheet.swift
 Features/Notifications/NotificationActionSettingsSheet.swift
 Features/Notifications/NotificationHistorySheet.swift
-Features/Office/OfficeBackupHistorySheet.swift
-Features/Office/OfficeCleanupSheet.swift
 Features/Office/OfficeMetadataSheet.swift
-Features/Office/OfficePreflightSheet.swift
 Features/Office/OfficeSourceConflictSheet.swift
 Features/Office/PPTXCommentSheet.swift
 Features/Office/PPTXCropSheet.swift
-Features/Office/PresentationTextEditorSheet.swift
 Features/PageWatch/PageWatchCenterSheet.swift
 Features/Password/PasswordPanel.swift
 Features/PrivacyMode/PrivacyScopeSheet.swift
@@ -102,13 +94,11 @@ Features/Promotion/MentionSourceEditorSheet.swift
 Features/Promotion/PlaybookEditorSheet.swift
 Features/Promotion/PlaybookRunSheet.swift
 Features/Promotion/PromotionAccountSessionSheet.swift
-Features/Promotion/PromotionBusinessPackSheet.swift
 Features/Promotion/PromotionCadenceSheet.swift
 Features/Promotion/PromotionCalendarConflictsSheet.swift
 Features/Promotion/PromotionCampaignAssetsSheet.swift
 Features/Promotion/PromotionCampaignEditorSheet.swift
 Features/Promotion/PromotionCompetitorEditorSheet.swift
-Features/Promotion/PromotionExperimentEditorSheet.swift
 Features/Promotion/PromotionIdentityHistorySheet.swift
 Features/Promotion/PromotionMetricsImportSheet.swift
 Features/Promotion/PromotionPostRevisionSheet.swift
@@ -118,9 +108,7 @@ Features/Promotion/PromotionPublicationSheet.swift
 Features/Promotion/PromotionReadinessSheet.swift
 Features/Promotion/PromotionReplySheet.swift
 Features/Promotion/PromotionReplyTemplateSheet.swift
-Features/Promotion/PromotionReportArchiveSheet.swift
 Features/Promotion/PromotionReportPackVerifySheet.swift
-Features/Promotion/PromotionRunbookSheet.swift
 Features/Promotion/PromotionRunbookStepEditorSheet.swift
 Features/Promotion/PromotionShareSheet.swift
 Features/Promotion/PromotionView.swift
@@ -159,7 +147,6 @@ Features/VideoPro/VideoProjectBackupsSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift
 Features/WhatsNew/WhatsNewSheet.swift
 Features/Whiteboard/BoardGallerySheet.swift
-Features/Workflows/WorkflowConfigHistorySheet.swift
 Features/Workflows/WorkflowPanel.swift
 Features/Workflows/WorkflowStepEditorSheet.swift
 Features/Workflows/WorkflowWebhookSheet.swift

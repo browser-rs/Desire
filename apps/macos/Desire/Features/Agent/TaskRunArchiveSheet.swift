@@ -14,18 +14,19 @@ struct TaskRunExportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: "square.and.arrow.up")
-                    .foregroundStyle(.tint)
-                Text(String(localized: "Export Run History"))
-                    .font(.headline)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "square.and.arrow.up",
+            title: String(localized: "Export Run History"),
+            width: 500,
+            height: 300,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
             if let taskName {
                 Text(String(format: String(localized: "Only runs of task: %@"), taskName))
                     .font(.caption)
@@ -52,21 +53,20 @@ struct TaskRunExportSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("task.runs.export.message")
             }
-            Spacer()
-            HStack {
-                Text(String(localized: "JSON schema: desire-task-runs/1"))
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                Button(String(localized: "Export…")) { export() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .accessibilityIdentifier("task.runs.export.save")
-            }
-        }
-        .padding(16)
-        .frame(width: 500, height: 300)
-        .background(Color(nsColor: .windowBackgroundColor))
+                }
+            },
+            footer: {
+                HStack {
+                    Text(String(localized: "JSON schema: desire-task-runs/1"))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(String(localized: "Export…")) { export() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("task.runs.export.save")
+                }
+            })
         .accessibilityIdentifier("task.runs.export.sheet")
     }
 
@@ -129,18 +129,19 @@ struct TaskRunCleanupSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: "trash")
-                    .foregroundStyle(.orange)
-                Text(String(localized: "Clean Up Run History"))
-                    .font(.headline)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "trash",
+            title: String(localized: "Clean Up Run History"),
+            width: 640,
+            height: 520,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
             controls
             summaryRow
             if candidates.isEmpty {
@@ -166,30 +167,30 @@ struct TaskRunCleanupSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("task.runs.cleanup.message")
             }
-            HStack(spacing: 8) {
-                Text(String(localized: "Removes run history only. Task definitions, schedules, budgets and chains stay unchanged."))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button(String(localized: "Preview")) { preview() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(busy || injected != nil)
-                Button(String(format: String(localized: "Remove %lld Runs…"),
-                              Int64(removedCount))) {
-                    showConfirm = true
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .tint(.red)
-                .disabled(busy || injected != nil || removedCount == 0)
-                .accessibilityIdentifier("task.runs.cleanup.remove")
-            }
-        }
-        .padding(16)
-        .frame(width: 640, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Removes run history only. Task definitions, schedules, budgets and chains stay unchanged."))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(String(localized: "Preview")) { preview() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busy || injected != nil)
+                    Button(String(format: String(localized: "Remove %lld Runs…"),
+                                  Int64(removedCount))) {
+                        showConfirm = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(.red)
+                    .disabled(busy || injected != nil || removedCount == 0)
+                    .accessibilityIdentifier("task.runs.cleanup.remove")
+                }
+            })
         .accessibilityIdentifier("task.runs.cleanup.sheet")
         .task {
             if injected == nil { preview() }

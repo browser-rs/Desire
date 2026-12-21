@@ -19,27 +19,22 @@ struct OfficeCleanupSheet: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Clean Copy"))
-                        .font(.headline)
-                    Text(URL(fileURLWithPath: path).lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "sparkles",
+            title: String(localized: "Clean Copy"),
+            subtitle: URL(fileURLWithPath: path).lastPathComponent,
+            width: 700,
+            height: 560,
+            actions: {
                 if busy { ProgressView().controlSize(.small) }
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("office.cleanup.close")
-            }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
             Text(String(localized: "Create a new copy with chosen comments, tracked changes or macros removed. The source document is never modified."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -176,21 +171,21 @@ struct OfficeCleanupSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("office.cleanup.result")
             }
-            HStack {
-                Text(String(localized: "Output will be a new file. Source is never modified."))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                Button(String(localized: "Save Clean Copy")) { chooseOutput() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(busy || !canApplySelection(info?.preview))
-                    .accessibilityIdentifier("office.cleanup.save")
-            }
-        }
-        .padding(16)
-        .frame(width: 700, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+                }
+            },
+            footer: {
+                HStack {
+                    Text(String(localized: "Output will be a new file. Source is never modified."))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(String(localized: "Save Clean Copy")) { chooseOutput() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(busy || !canApplySelection(info?.preview))
+                        .accessibilityIdentifier("office.cleanup.save")
+                }
+            })
         .accessibilityIdentifier("office.cleanup.sheet")
         .task(id: path) { await inspect() }
     }

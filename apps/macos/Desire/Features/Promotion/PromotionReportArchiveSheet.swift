@@ -18,23 +18,20 @@ struct PromotionReportArchiveSheet: View {
     @State private var showPackVerify = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "doc.text.magnifyingglass")
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Weekly Reports"))
-                        .font(.headline)
-                    Text(String(localized: "Freeze a report snapshot so it stays reproducible and can be exported as a verified evidence pack."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "doc.text.magnifyingglass",
+            title: String(localized: "Weekly Reports"),
+            subtitle: String(localized: "Freeze a report snapshot so it stays reproducible and can be exported as a verified evidence pack."),
+            width: 860,
+            height: 560,
+            showsFooter: false,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-            }
-
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Stepper(String(localized: "Period: \(periodDays) days"),
                         value: $periodDays, in: 1...90)
@@ -171,10 +168,9 @@ struct PromotionReportArchiveSheet: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-        }
-        .padding(16)
-        .frame(width: 860, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+                }
+            },
+            footer: {})
         .accessibilityIdentifier("promotion.reports.sheet")
         .task { reload() }
         .sheet(isPresented: $showPackVerify) {

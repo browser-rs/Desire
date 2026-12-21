@@ -53,25 +53,21 @@ struct OfficeBackupHistorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(String(localized: "Backup History"))
-                        .font(.headline)
-                    Text(verbatim: fileName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Backup History"),
+            subtitle: fileName,
+            width: 640,
+            height: 480,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(busyID != nil)
                     .accessibilityIdentifier("office.backupHistory.close")
-            }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
             backupStateRow
             if loading {
                 HStack(spacing: 8) {
@@ -108,7 +104,10 @@ struct OfficeBackupHistorySheet: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("office.backupHistory.message")
             }
-            HStack(spacing: 10) {
+                }
+            },
+            footer: {
+                HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(String(localized: "Restoring keeps the current file as .bak and preserves the selected history version."))
                     Text(String(localized: "Export creates a new file; deleting affects only history entries."))
@@ -135,11 +134,8 @@ struct OfficeBackupHistorySheet: View {
                     .controlSize(.small)
                     .disabled(loading || busyID != nil)
                 }
-            }
-        }
-        .padding(16)
-        .frame(width: 640, height: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
+                }
+            })
         .accessibilityIdentifier("office.backupHistory.sheet")
         .task {
             if injected == nil { await refresh() }

@@ -27,15 +27,15 @@ struct PromotionExperimentEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "flask")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(appAccent)
-                Text(experiment == nil ? String(localized: "New Experiment") : String(localized: "Edit Experiment"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-            }
+        DesireSheetScaffold(
+            icon: "flask",
+            title: experiment == nil ? String(localized: "New Experiment") : String(localized: "Edit Experiment"),
+            subtitle: String(localized: "Record hypothesis, variants and planned samples before deciding."),
+            width: 560,
+            height: 430,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
             formRow(String(localized: "Title")) {
                 TextField("", text: $title)
                     .textFieldStyle(.roundedBorder)
@@ -84,25 +84,23 @@ struct PromotionExperimentEditorSheet: View {
             Text(String(localized: "Posts are matched by variant label and published status. A conclusion is only allowed when every variant reaches the planned sample size."))
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
-            if let error {
-                Text(error)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
-            }
-            Spacer()
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button(String(localized: "Save")) { save() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-            }
-        }
-        .padding(16)
-        .frame(width: 560, height: 430)
-        .background(Color(nsColor: .windowBackgroundColor))
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
+                    }
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Save")) { save() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+            })
+        .accessibilityIdentifier("promotion.experiment.editor.sheet")
     }
 
     private func formRow<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {

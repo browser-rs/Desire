@@ -21,9 +21,20 @@ struct PresentationTextEditorSheet: View {
     @State private var showConflict = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Divider()
+        DesireSheetScaffold(
+            icon: "textformat",
+            title: "Edit Slide Text",
+            subtitle: fileURL.lastPathComponent,
+            width: 760,
+            height: 620,
+            actions: {
+                Text("Only text changes; layout, theme, images and animations stay as-is.")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(2)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
             if loading {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -48,11 +59,10 @@ struct PresentationTextEditorSheet: View {
                 }
                 .frame(maxHeight: 440)
             }
-            Divider()
-            footer
-        }
-        .padding(16)
-        .frame(width: 760, height: 620)
+                }
+            },
+            footer: { footer })
+        .accessibilityIdentifier("ppt.texteditor.sheet")
         .task { await load() }
         .sheet(isPresented: $showConflict) {
             if let snapshot = sourceSnapshot {

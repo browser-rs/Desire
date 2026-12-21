@@ -59,8 +59,20 @@ struct WorkflowConfigHistorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
+        DesireSheetScaffold(
+            icon: "clock.arrow.2.circlepath",
+            title: String(format: String(localized: "Workflow Config History · %@"),
+                          workflow?.name ?? workflowID.uuidString),
+            subtitle: workflowID.uuidString,
+            width: 700,
+            height: 560,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("workflow.config.history.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
             currentLine
             if !isInjected, history.loadWarning != nil {
                 Text(String(localized: "Configuration history file was unreadable; starting with an empty history."))
@@ -89,11 +101,9 @@ struct WorkflowConfigHistorySheet: View {
             if let pendingAction {
                 confirmationBox(pendingAction)
             }
-            footer
-        }
-        .padding(16)
-        .frame(width: 700, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+                }
+            },
+            footer: { footer })
         .accessibilityIdentifier("workflow.config.history.sheet")
         .onAppear {
             if selectedEntryID == nil {

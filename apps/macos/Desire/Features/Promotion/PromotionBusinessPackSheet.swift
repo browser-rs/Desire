@@ -70,10 +70,22 @@ struct PromotionBusinessPackSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Divider()
-            ScrollView {
+        DesireSheetScaffold(
+            icon: "shippingbox",
+            title: mode == .export
+                ? String(localized: "Export Operations Data…")
+                : String(localized: "Import Operations Data…"),
+            subtitle: mode == .export
+                ? String(localized: "Includes goals, posts, accounts, lessons, interactions, campaigns, mention sources, experiments, and competitor sources.")
+                : String(localized: "Only adds new records; existing records are never overwritten or deleted."),
+            width: 720,
+            height: 580,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("ops.businessPack.close")
+            },
+            content: {
                 VStack(alignment: .leading, spacing: 10) {
                     if mode == .export {
                         exportBody
@@ -82,13 +94,8 @@ struct PromotionBusinessPackSheet: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Divider()
-            footer
-        }
-        .padding(16)
-        .frame(width: 720, height: 580)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { footer })
         .accessibilityIdentifier("ops.businessPack.sheet")
     }
 

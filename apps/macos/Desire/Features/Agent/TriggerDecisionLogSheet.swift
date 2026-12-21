@@ -31,23 +31,19 @@ struct TriggerDecisionLogSheet: View {
     private var total: Int { log.entries.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "list.bullet.clipboard")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(appAccent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "Trigger Decisions"))
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(String(localized: "Local, redacted, newest first · up to 200 entries"))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        DesireSheetScaffold(
+            icon: "list.bullet.clipboard",
+            title: String(localized: "Trigger Decisions"),
+            subtitle: String(localized: "Local, redacted, newest first · up to 200 entries"),
+            width: 640,
+            height: 480,
+            actions: {
                 Text(String(format: String(localized: "%lld / %lld"), Int64(total), Int64(TriggerDecisionLogCore.maxEntries)))
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
-            }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
             if let warning = log.loadWarning {
                 Text(String(format: String(localized: "Decision log load warning: %@"), warning))
                     .font(.system(size: 10))
@@ -95,17 +91,18 @@ struct TriggerDecisionLogSheet: View {
                 }
                 .accessibilityIdentifier("tasks.triggerLog.list")
             }
-            HStack {
-                Spacer()
-                Button(String(localized: "Done")) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-        }
-        .padding(16)
-        .frame(width: 640, height: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Done")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            })
+        .accessibilityIdentifier("tasks.triggerLog.sheet")
         .alert(String(localized: "Clear trigger decisions?"), isPresented: $showClearConfirm) {
             Button(String(localized: "Cancel"), role: .cancel) {}
             Button(String(localized: "Clear"), role: .destructive) {

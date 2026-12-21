@@ -27,28 +27,26 @@ struct WorkflowStepEditorSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider()
-            inputsSection
-            Divider()
-            stepList
-            Divider()
-            detailEditor
-            // 富余的高度给这里：不加 Spacer 的话 VStack 把多出来的空间居中摊给每个子块，
-            // 列表与详情之间会凭空多出半屏空白（离屏快照实踩）。
-            Spacer(minLength: 0)
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 4)
-            }
-            Divider()
-            footer
-        }
-        .frame(width: 640, height: 660)
+        DesireSheetScaffold(
+            icon: "list.bullet.rectangle",
+            title: workflow.name,
+            subtitle: "\(workflow.host) · \(String(localized: "\(steps.count) step(s)"))",
+            width: 720,
+            height: 720,
+            scrollsContent: false,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 0) {
+                    inputsSection
+                    Divider().opacity(0.5)
+                    stepList
+                    Divider().opacity(0.5)
+                    detailEditor
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: { footer })
         .accessibilityIdentifier("workflow.edit.sheet")
     }
 
@@ -72,35 +70,39 @@ struct WorkflowStepEditorSheet: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
-            Menu {
-                ForEach(Workflow.Step.Kind.allCases, id: \.rawValue) { kind in
-                    if [.navigate, .waitFor, .key, .assert, .ifCondition, .elseBranch,
-                        .endIf, .repeatBlock, .endRepeat, .openTab, .switchTab,
-                        .closeTab, .extract].contains(kind) {
-                        Button(kind.label) {
-                            insert(kind)
+        VStack(alignment: .leading, spacing: 8) {
+            if let errorMessage {
+                DesireSheetNotice(kind: .warning, message: errorMessage)
+            }
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(Workflow.Step.Kind.allCases, id: \.rawValue) { kind in
+                        if [.navigate, .waitFor, .key, .assert, .ifCondition, .elseBranch,
+                            .endIf, .repeatBlock, .endRepeat, .openTab, .switchTab,
+                            .closeTab, .extract].contains(kind) {
+                            Button(kind.label) {
+                                insert(kind)
+                            }
                         }
                     }
+                } label: {
+                    Label(String(localized: "Insert step"), systemImage: "plus")
                 }
-            } label: {
-                Label(String(localized: "Insert step"), systemImage: "plus")
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(String(localized: "Only navigate / wait / key / assert / extract / tab and control-flow marker steps can be added by hand — clicks and typing come from recording"))
+                Spacer()
+                Button(String(localized: "Cancel")) {
+                    onClose(nil)
+                }
+                .keyboardShortcut(.cancelAction)
+                Button(String(localized: "Save")) {
+                    save()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help(String(localized: "Only navigate / wait / key / assert / extract / tab and control-flow marker steps can be added by hand — clicks and typing come from recording"))
-            Spacer()
-            Button(String(localized: "Cancel")) {
-                onClose(nil)
-            }
-            .keyboardShortcut(.cancelAction)
-            Button(String(localized: "Save")) {
-                save()
-            }
-            .keyboardShortcut(.defaultAction)
-            .buttonStyle(.borderedProminent)
         }
-        .padding(12)
     }
 
     // MARK: - Inputs

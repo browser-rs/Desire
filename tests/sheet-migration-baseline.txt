@@ -81,7 +81,6 @@ Features/Office/OfficeSourceConflictSheet.swift
 Features/Office/PPTXCommentSheet.swift
 Features/Office/PPTXCropSheet.swift
 Features/PageWatch/PageWatchCenterSheet.swift
-Features/Password/PasswordPanel.swift
 Features/PrivacyMode/PrivacyScopeSheet.swift
 Features/Promotion/CompetitorHistorySheet.swift
 Features/Promotion/MentionSourceEditorSheet.swift
@@ -109,7 +108,6 @@ Features/Promotion/PromotionView.swift
 Features/Reader/ReaderColorsSheet.swift
 Features/Reader/ReaderHighlightsSheet.swift
 Features/Reader/ReaderView.swift
-Features/ReadingList/ReadingListPanel.swift
 Features/Settings/ArchiveRulesEditorSheet.swift
 Features/Settings/BackupImportSheet.swift
 Features/Settings/GeneralSettingsSection.swift
@@ -137,6 +135,3 @@ Features/VideoPro/VideoProjectBackupsSheet.swift
 Features/WebApps/WebAppManifestUpdateSheet.swift
 Features/WhatsNew/WhatsNewSheet.swift
 Features/Whiteboard/BoardGallerySheet.swift
-Features/Workflows/WorkflowPanel.swift
-Features/Workflows/WorkflowStepEditorSheet.swift
-Features/Workflows/WorkflowWebhookSheet.swift

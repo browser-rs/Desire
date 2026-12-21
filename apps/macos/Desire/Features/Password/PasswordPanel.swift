@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct PasswordPanel: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var passwordStore: PasswordStore
     @State private var searchText = ""
     @State private var showClearConfirmation = false
@@ -26,64 +27,118 @@ struct PasswordPanel: View {
     @State private var archiveResult: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            if let visibleHealthReport, !visibleHealthReport.isClean || healthNote != nil {
-                healthStrip(visibleHealthReport)
-                Divider().opacity(0.5)
-            }
-            // 内嵌搜索行（替代 .searchable）：sheet 场景下 searchable 会把搜索框
-            // 挂到窗体右上角，孤零零一个带粗焦点环的输入框，和内容脱节（用户实测
-            // "布局不合理"）。自绘搜索行与书签面板同一套语言。
-            if !passwordStore.entries.isEmpty {
-                searchField
-                Divider().opacity(0.5)
-            }
-
-            if filtered.isEmpty {
-                EmptyState(
-                    title: String(localized: searchText.isEmpty ? "No Saved Passwords" : "No Matching Passwords"),
-                    systemImage: "lock.keyhole",
-                    description: searchText.isEmpty
-                        ? String(localized: "Passwords saved while signing in to websites appear here.")
-                        : nil
-                )
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, entry in
-                            PasswordRow(
-                                entry: entry,
-                                issues: visibleHealthReport?.findings.first { $0.entryID == entry.id }?.issues ?? [],
-                                breachCount: breaches[entry.id],
-                                onDelete: { passwordStore.delete(entry) },
-                                onEdit: {
-                                    editingEntry = entry
-                                    showEditor = true
-                                },
-                                loadPassword: { passwordStore.password(for: entry) },
-                                onOpenSite: {
-                                    // 健康卡发现问题后的下一步：打开站点去改密。
-                                    if let url = URL(string: "https://\(entry.domain)") {
-                                        TabSessionCoordinator.shared.activeTabManager?
-                                            .addTab(url: url.absoluteString)
-                                    }
-                                },
-                                onMuteHealth: { days in
-                                    passwordStore.muteHealth(entryID: entry.id, days: days)
-                                },
-                                isHealthMuted: passwordStore.mutedHealthIDs().contains(entry.id)
-                            )
-                            if idx < filtered.count - 1 {
-                                Divider().opacity(0.5)
-                            }
-                        }
+        DesireSheetScaffold(
+            icon: "lock.keyhole.fill",
+            title: String(localized: "Passwords"),
+            subtitle: passwordStore.entries.isEmpty
+                ? String(localized: "Saved logins for this profile")
+                : String(format: String(localized: "%lld saved login(s) · this profile"),
+                         Int64(passwordStore.entries.count)),
+            width: 620,
+            height: 650,
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
+                HStack(spacing: 4) {
+                    HoverIcon(systemName: "plus",
+                              action: {
+                                  editingEntry = nil
+                                  showEditor = true
+                              },
+                              help: String(localized: "Add Password"))
+                        .foregroundStyle(.secondary)
+                    HoverIcon(systemName: isCheckingHealth ? "hourglass" : "shield.lefthalf.filled",
+                              action: {
+                                  guard !isCheckingHealth else { return }
+                                  checkHealth()
+                              },
+                              help: String(localized: "Check Health and Breaches"))
+                        .foregroundStyle(.secondary)
+                    HoverIcon(systemName: "wand.and.stars",
+                              action: { showGenerator = true },
+                              help: String(localized: "Generate"))
+                        .foregroundStyle(.secondary)
+                    HoverIcon(systemName: "square.and.arrow.down",
+                              action: { doImport() },
+                              help: String(localized: "Import Passwords"))
+                        .foregroundStyle(.secondary)
+                    HoverIcon(systemName: "square.and.arrow.up",
+                              action: { doExportEncrypted() },
+                              help: String(localized: "Export Encrypted Archive"))
+                        .foregroundStyle(.secondary)
+                    HoverMenu(systemName: "doc.plaintext",
+                              help: String(localized: "Export Plain CSV (not recommended)")) {
+                        Button(String(localized: "Export Plain CSV")) { doExport() }
                     }
-                    .padding(.vertical, 4)
+                    if !passwordStore.entries.isEmpty {
+                        Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
+                        HoverIcon(systemName: "trash",
+                                  action: { showClearConfirmation = true },
+                                  help: String(localized: "Clear All"))
+                            .foregroundStyle(.red.opacity(0.85))
+                    }
+                    Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
                 }
-            }
-        }
-        .frame(width: 420, height: 500)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let visibleHealthReport, !visibleHealthReport.isClean || healthNote != nil {
+                        healthStrip(visibleHealthReport)
+                    }
+                    if !passwordStore.entries.isEmpty {
+                        DesireSearchField(placeholder: String(localized: "Search Domains"),
+                                          text: $searchText)
+                            .accessibilityIdentifier("passwords.search")
+                    }
+                    if filtered.isEmpty {
+                        DesireSheetEmptyState(
+                            symbol: "lock.keyhole",
+                            title: searchText.isEmpty
+                                ? String(localized: "No Saved Passwords")
+                                : String(localized: "No Matching Passwords"),
+                            message: searchText.isEmpty
+                                ? String(localized: "Passwords saved while signing in to websites appear here.")
+                                : nil)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 4) {
+                                ForEach(Array(filtered.enumerated()), id: \.element.id) { _, entry in
+                                    PasswordRow(
+                                        entry: entry,
+                                        issues: visibleHealthReport?.findings.first { $0.entryID == entry.id }?.issues ?? [],
+                                        breachCount: breaches[entry.id],
+                                        onDelete: { passwordStore.delete(entry) },
+                                        onEdit: {
+                                            editingEntry = entry
+                                            showEditor = true
+                                        },
+                                        loadPassword: { passwordStore.password(for: entry) },
+                                        onOpenSite: {
+                                            if let url = URL(string: "https://\(entry.domain)") {
+                                                TabSessionCoordinator.shared.activeTabManager?
+                                                    .addTab(url: url.absoluteString)
+                                            }
+                                        },
+                                        onMuteHealth: { days in
+                                            passwordStore.muteHealth(entryID: entry.id, days: days)
+                                        },
+                                        isHealthMuted: passwordStore.mutedHealthIDs().contains(entry.id)
+                                    )
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: {})
         .sheet(isPresented: $showEditor) {
             PasswordEditorSheet(store: passwordStore, entry: editingEntry)
         }
@@ -284,8 +339,16 @@ struct PasswordPanel: View {
                     .truncationMode(.tail)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.42))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.5)
+        )
     }
 
     /// 显式动作（v0.8.80）：读全部密码 → 本地健康判定 → HIBP k-匿名泄露检查。
@@ -395,44 +458,45 @@ private struct PasswordArchiveSheet: View {
     @State private var busy = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(prompt.isExport
-                 ? String(localized: "Encrypt password export")
-                 : String(localized: "Import encrypted passwords"))
-                .font(.system(size: 14, weight: .semibold))
-            Text(prompt.isExport
-                 ? String(localized: "The archive is protected by this password. There is no recovery if you forget it.")
-                 : String(localized: "Existing entries with the same site and username are kept; only new entries are added."))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            SecureField(String(localized: "Archive password"), text: $password)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(String(localized: "Archive password"))
-            if prompt.isExport {
-                SecureField(String(localized: "Confirm password"), text: $confirmation)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel(String(localized: "Confirm password"))
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(prompt.isExport ? String(localized: "Export") : String(localized: "Import")) {
-                    run()
+        DesireSheetScaffold(
+            icon: "lock.doc",
+            title: prompt.isExport
+                ? String(localized: "Encrypt password export")
+                : String(localized: "Import encrypted passwords"),
+            subtitle: prompt.isExport
+                ? String(localized: "The archive is protected by this password. There is no recovery if you forget it.")
+                : String(localized: "Existing entries with the same site and username are kept; only new entries are added."),
+            width: 460,
+            height: 360,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    SecureField(String(localized: "Archive password"), text: $password)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel(String(localized: "Archive password"))
+                    if prompt.isExport {
+                        SecureField(String(localized: "Confirm password"), text: $confirmation)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel(String(localized: "Confirm password"))
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(busy || password.isEmpty)
-            }
-        }
-        .padding(18)
-        .frame(width: 380)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    if busy { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button(prompt.isExport ? String(localized: "Export") : String(localized: "Import")) {
+                        run()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy || password.isEmpty)
+                }
+            })
     }
 
     private func run() {
@@ -600,8 +664,16 @@ private struct PasswordRow: View {
                 Button(String(localized: "Snooze 90 days")) { onMuteHealth?(90) }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 10)
         .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.42))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.5)
+        )
         .animation(.hoverFast, value: showPassword)
     }
 

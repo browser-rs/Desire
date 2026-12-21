@@ -73,31 +73,38 @@ struct WorkflowWebhookSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            nameRow
-            listenerSection
-            Divider()
-            credentialSection
-            if let revealedSecret {
-                revealedSecretBox(revealedSecret)
-            }
-            Divider()
-            sampleSection
-            if let lastFailure {
-                lastFailureRow(lastFailure)
-            }
-            if let note {
-                Text(note)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("workflow.webhook.note")
-            }
-            footer
-        }
-        .padding(18)
-        .frame(width: 540)
+        DesireSheetScaffold(
+            icon: "link",
+            title: String(localized: "Workflow Webhook"),
+            subtitle: "\(current.name) · \(current.host)",
+            width: 620,
+            height: 760,
+            actions: {
+                Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    listenerSection
+                    Divider().opacity(0.4)
+                    credentialSection
+                    if let revealedSecret {
+                        revealedSecretBox(revealedSecret)
+                    }
+                    Divider().opacity(0.4)
+                    sampleSection
+                    if let lastFailure {
+                        lastFailureRow(lastFailure)
+                    }
+                    if let note {
+                        DesireSheetNotice(kind: .info, message: note)
+                            .accessibilityIdentifier("workflow.webhook.note")
+                    }
+                }
+            },
+            footer: { footer })
         .accessibilityIdentifier("workflow.webhook.sheet")
         .task {
             guard previewAuthStatus == nil else { return }

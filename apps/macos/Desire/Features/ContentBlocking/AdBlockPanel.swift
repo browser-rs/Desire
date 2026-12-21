@@ -6,24 +6,44 @@ struct AdBlockPanel: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var stats = AdBlockStatsStore.shared
+    @Environment(\.dismiss) private var dismiss
     @State private var showClearConfirmation = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .onAppear { stats.rollDay() }
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+        DesireSheetScaffold(
+            icon: "shield.lefthalf.filled",
+            title: String(localized: "Ad Blocking"),
+            subtitle: stats.total == 0
+                ? String(localized: "Requests blocked by built-in and subscribed rules")
+                : String(format: String(localized: "%lld blocked all time · %lld today"),
+                         Int64(stats.total), Int64(stats.todayCount)),
+            width: 540,
+            height: 640,
+            actions: {
+                HStack(spacing: 4) {
+                    HoverIcon(systemName: "trash",
+                              action: { showClearConfirmation = true },
+                              disabled: stats.total == 0,
+                              help: String(localized: "Clear Stats"))
+                        .foregroundStyle(.red.opacity(0.85))
+                    Button(String(localized: "Close")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                }
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 14) {
                     bigStats
-                    topSites
-                    recentList
+                    if !stats.perDomain.isEmpty {
+                        DesireSectionCard { topSites }
+                    }
+                    DesireSectionCard { recentList }
                     scopeNote
                 }
-                .padding(14)
-            }
-        }
-        .frame(width: 440, height: 520)
+            },
+            footer: {})
+        .onAppear { stats.rollDay() }
         .alert("Clear Stats", isPresented: $showClearConfirmation) {
             Button("Cancel", role: .cancel) {}
             Button("Clear", role: .destructive) { stats.clear() }

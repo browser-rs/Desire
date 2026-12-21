@@ -27,40 +27,77 @@ struct WorkflowPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            recordingBar
-            Divider()
-            if store.workflows.isEmpty {
-                empty
-            } else {
-                List {
-                    Section(String(localized: "Saved workflows")) {
-                        ForEach(store.workflows) { workflow in
-                            row(workflow)
-                        }
-                    }
-                    if !results.isEmpty {
-                        Section(String(localized: "Last run")) {
-                            ForEach(Array(results.enumerated()), id: \.offset) { _, result in
-                                HStack(spacing: 6) {
-                                    Image(systemName: result.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                        .foregroundStyle(result.ok ? Color.green : Color.red)
-                                    Text("#\(result.index + 1) \(result.kind.rawValue)")
-                                        .font(.system(size: 11, design: .monospaced))
-                                    Text(result.message)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+        DesireSheetScaffold(
+            icon: "rectangle.stack.badge.play",
+            title: String(localized: "Web Workflows"),
+            subtitle: store.isRecording
+                ? String(localized: "Recording clicks, typing and navigation on this page.")
+                : String(localized: "Record, replay and schedule repeatable page actions."),
+            width: 640,
+            height: 660,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close"), action: onClose)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    recordingBar
+                    if store.workflows.isEmpty {
+                        empty
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Text(String(localized: "Saved workflows"))
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                        Text("\(store.workflows.count)")
+                                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1.5)
+                                            .background(Capsule().fill(Color.primary.opacity(0.06)))
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 2)
+                                    ForEach(store.workflows) { workflow in
+                                        row(workflow)
+                                    }
+                                }
+                                if !results.isEmpty {
+                                    DesireSectionCard {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Text(String(localized: "Last run"))
+                                                .font(.system(size: 11.5, weight: .semibold))
+                                                .foregroundStyle(.secondary)
+                                            ForEach(Array(results.enumerated()), id: \.offset) { _, result in
+                                                HStack(spacing: 6) {
+                                                    Image(systemName: result.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                                        .foregroundStyle(result.ok ? Color.green : Color.red)
+                                                    Text("#\(result.index + 1) \(result.kind.rawValue)")
+                                                        .font(.system(size: 11, design: .monospaced))
+                                                    Text(result.message)
+                                                        .font(.system(size: 11))
+                                                        .foregroundStyle(.secondary)
+                                                        .lineLimit(1)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .listStyle(.inset)
-            }
-        }
-        .frame(width: 520, height: 520)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            },
+            footer: {})
         .sheet(item: $runTarget) { workflow in
             WorkflowRunSheet(workflow: workflow) { stepResults in
                 results = stepResults
@@ -151,8 +188,7 @@ struct WorkflowPanel: View {
                     .foregroundStyle(.orange)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 10)
+        .padding(.bottom, 2)
     }
 
     private func row(_ workflow: Workflow) -> some View {
@@ -253,24 +289,24 @@ struct WorkflowPanel: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.42))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.5)
+        )
     }
 
     private var empty: some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: "rectangle.stack.badge.play")
-                .font(.system(size: 24))
-                .foregroundStyle(.tertiary)
-            Text("No saved workflows")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.secondary)
-            Text("Start recording, perform the steps once, then save.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        DesireSheetEmptyState(
+            symbol: "rectangle.stack.badge.play",
+            title: String(localized: "No saved workflows"),
+            message: String(localized: "Start recording, perform the steps once, then save."))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func addTemplate(_ template: WorkflowTemplates.Template) {
@@ -380,68 +416,76 @@ private struct WorkflowRunSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(workflow.name)
-                .font(.headline)
-            Text("\(workflow.host) · \(workflow.steps.count) step(s)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            if let result {
-                resultView(result)
-            } else {
-                if !inputDefinitions.isEmpty {
-                    Text("Workflow inputs — used for this run only, never saved:")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    ForEach(inputDefinitions, id: \.name) { input in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(input.name)\(input.required ? " *" : "")")
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                            if let description = input.description, !description.isEmpty {
-                                Text(description)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+        DesireSheetScaffold(
+            icon: "play.circle.fill",
+            title: workflow.name,
+            subtitle: "\(workflow.host) · \(workflow.steps.count) step(s)",
+            width: 540,
+            height: 620,
+            actions: {},
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let result {
+                        resultView(result)
+                    } else {
+                        if !inputDefinitions.isEmpty {
+                            DesireSectionCard {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(String(localized: "Workflow inputs — used for this run only, never saved:"))
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    ForEach(inputDefinitions, id: \.name) { input in
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text("\(input.name)\(input.required ? " *" : "")")
+                                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                            if let description = input.description, !description.isEmpty {
+                                                Text(description)
+                                                    .font(.system(size: 10.5))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            inputControl(input)
+                                        }
+                                    }
+                                }
                             }
-                            inputControl(input)
+                        }
+                        if !sensitiveSteps.isEmpty {
+                            DesireSectionCard {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(String(localized: "This recording never stored these values — enter them for this run:"))
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    ForEach(sensitiveSteps) { step in
+                                        TextField(step.note ?? step.selectors.first ?? "Value",
+                                                  text: Binding(get: { values[step.id] ?? "" },
+                                                                set: { values[step.id] = $0 }))
+                                            .textFieldStyle(.roundedBorder)
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-                if !sensitiveSteps.isEmpty {
-                    Text("This recording never stored these values — enter them for this run:")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    ForEach(sensitiveSteps) { step in
-                        TextField(step.note ?? step.selectors.first ?? "Value",
-                                  text: Binding(get: { values[step.id] ?? "" },
-                                                set: { values[step.id] = $0 }))
-                            .textFieldStyle(.roundedBorder)
+                    if let error {
+                        DesireSheetNotice(kind: .error, message: error)
                     }
                 }
-            }
-
-            if let error {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-
-            HStack {
-                Spacer()
-                if result != nil {
-                    Button(String(localized: "Done")) { dismiss() }
-                        .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.borderedProminent)
-                } else {
-                    Button("Cancel") { dismiss() }
-                    Button(running ? "Running…" : "Run") { run() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(running)
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Spacer()
+                    if result != nil {
+                        Button(String(localized: "Done")) { dismiss() }
+                            .keyboardShortcut(.defaultAction)
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button(String(localized: "Cancel")) { dismiss() }
+                            .keyboardShortcut(.cancelAction)
+                        Button(running ? String(localized: "Running…") : String(localized: "Run")) { run() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(running)
+                    }
                 }
-            }
-        }
-        .padding(20)
-        .frame(width: 460)
+            })
         .accessibilityIdentifier("workflow.run.sheet")
     }
 
@@ -582,38 +626,41 @@ private struct WorkflowHistorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(String(localized: "Run history · \(workflow.name)"))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Run history · \(workflow.name)"),
+            subtitle: "\(runs.count) recent run(s) · \(workflow.host)",
+            width: 620,
+            height: 620,
+            actions: {
                 Button(String(localized: "Clear History")) {
                     store.clearRuns(for: workflow.id)
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(runs.isEmpty)
                 Button(String(localized: "Done")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            if runs.isEmpty {
-                Text(String(localized: "No runs yet."))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
+            },
+            content: {
+                if runs.isEmpty {
+                    DesireSheetEmptyState(symbol: "clock", title: String(localized: "No runs yet."))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(runs) { run in
                             runRow(run)
                         }
                     }
                 }
-            }
-        }
+            },
+            footer: {})
         .sheet(item: $tracePresentation) { presentation in
             RunTraceSheet(presentation: presentation)
         }
-        .padding(16)
-        .frame(width: 540, height: 480)
         .accessibilityIdentifier("workflow.history.sheet")
     }
 
@@ -673,9 +720,15 @@ private struct WorkflowHistorySheet: View {
                         .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
             }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 7)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
     }
 
     private static let formatter: DateFormatter = {

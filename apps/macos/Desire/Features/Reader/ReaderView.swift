@@ -796,88 +796,82 @@ private struct ReaderSummarySheet: View {
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var model: ReaderSummaryModel
     let articleText: String
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .foregroundStyle(appAccent)
-                Text("AI Summary")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            HStack(spacing: 8) {
-                ForEach(ReaderSummaryModel.Kind.allCases) { kind in
-                    Button(kind.buttonLabel) {
-                        model.run(articleText: articleText, kind: kind)
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(appAccent.opacity(0.12)))
-                    .foregroundStyle(appAccent)
-                    .disabled(model.isBusy)
-                }
-                Spacer()
-                if model.isBusy {
-                    ProgressView().scaleEffect(0.6).frame(height: 14)
-                }
-            }
-
-            Divider()
-
-            switch model.phase {
-            case .idle:
-                Text("Summarize this article or extract its key points with a side model call — it does not open an agent turn.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 20)
-            case .streaming, .done:
-                ScrollView {
-                    Text(model.text.isEmpty ? "…" : model.text)
-                        .font(.system(size: 12.5))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
-                }
-                if model.phase == .done, !model.text.isEmpty {
-                    HStack {
-                        Spacer()
-                        Button(String(localized: "Copy")) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(model.text, forType: .string)
+        DesireSheetScaffold(
+            icon: "sparkles",
+            title: "AI Summary",
+            width: 470,
+            height: 420,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        ForEach(ReaderSummaryModel.Kind.allCases) { kind in
+                            Button(kind.buttonLabel) {
+                                model.run(articleText: articleText, kind: kind)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12, weight: .medium))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(appAccent.opacity(0.12)))
+                            .foregroundStyle(appAccent)
+                            .disabled(model.isBusy)
                         }
-                        .font(.system(size: 11.5, weight: .medium))
-                        .buttonStyle(.plain)
-                        .foregroundStyle(appAccent)
+                        Spacer()
+                        if model.isBusy {
+                            ProgressView().scaleEffect(0.6).frame(height: 14)
+                        }
+                    }
+
+                    Divider()
+
+                    switch model.phase {
+                    case .idle:
+                        Text("Summarize this article or extract its key points with a side model call — it does not open an agent turn.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 20)
+                    case .streaming, .done:
+                        ScrollView {
+                            Text(model.text.isEmpty ? "…" : model.text)
+                                .font(.system(size: 12.5))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 4)
+                        }
+                        if model.phase == .done, !model.text.isEmpty {
+                            HStack {
+                                Spacer()
+                                Button(String(localized: "Copy")) {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(model.text, forType: .string)
+                                }
+                                .font(.system(size: 11.5, weight: .medium))
+                                .buttonStyle(.plain)
+                                .foregroundStyle(appAccent)
+                            }
+                        }
+                    case .failed(let message):
+                        VStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                            Text(message)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
                     }
                 }
-            case .failed(let message):
-                VStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                    Text(message)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-            }
-        }
-        .padding(16)
-        .frame(width: 460, height: 380)
+            },
+            footer: { EmptyView() }
+        )
         .onDisappear { model.reset() }
     }
 }

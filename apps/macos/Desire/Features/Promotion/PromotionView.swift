@@ -1803,43 +1803,52 @@ private struct PromotionGoalEditorSheet: View {
     @State private var due = Date().addingTimeInterval(7 * 86_400)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("New Goal")
-                .font(.system(size: 14, weight: .semibold))
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("", selection: $domain) {
-                    ForEach(OperationDomain.allCases, id: \.self) { d in
-                        Text(d.label).tag(d)
+        DesireSheetScaffold(
+            icon: "target",
+            title: "New Goal",
+            width: 380,
+            height: 420,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("", selection: $domain) {
+                        ForEach(OperationDomain.allCases, id: \.self) { d in
+                            Text(d.label).tag(d)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    TextField(String(localized: "Title"), text: $title)
+                        .textFieldStyle(.roundedBorder)
+                    TextField(String(localized: "Objective"), text: $objective)
+                        .textFieldStyle(.roundedBorder)
+                    TextField(String(localized: "Platforms"), text: $platforms)
+                        .textFieldStyle(.roundedBorder)
+                    Toggle(String(localized: "Target posts"), isOn: $hasTarget)
+                    if hasTarget {
+                        Stepper("\(target)", value: $target, in: 1...100)
+                    }
+                    Toggle(String(localized: "Due date"), isOn: $hasDue)
+                    if hasDue {
+                        DatePicker("", selection: $due, displayedComponents: .date)
+                            .labelsHidden()
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                TextField(String(localized: "Title"), text: $title)
-                    .textFieldStyle(.roundedBorder)
-                TextField(String(localized: "Objective"), text: $objective)
-                    .textFieldStyle(.roundedBorder)
-                TextField(String(localized: "Platforms"), text: $platforms)
-                    .textFieldStyle(.roundedBorder)
-                Toggle(String(localized: "Target posts"), isOn: $hasTarget)
-                if hasTarget {
-                    Stepper("\(target)", value: $target, in: 1...100)
-                }
-                Toggle(String(localized: "Due date"), isOn: $hasDue)
-                if hasDue {
-                    DatePicker("", selection: $due, displayedComponents: .date)
-                        .labelsHidden()
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Add")) { save() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(String(localized: "Add")) { save() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(16)
-        .frame(width: 360)
+        )
     }
 
     private func save() {
@@ -1866,28 +1875,35 @@ private struct PromotionPublishSheet: View {
     @State private var url = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Mark Published")
-                .font(.system(size: 14, weight: .semibold))
-            Text("[\(post.platform)] \(post.title)")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            TextField(String(localized: "Post URL"), text: $url)
-                .textFieldStyle(.roundedBorder)
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { dismiss() }
-                Button(String(localized: "Mark Published")) {
-                    PromotionStore.shared.markPublished(post.id, url: url)
-                    dismiss()
+        DesireSheetScaffold(
+            icon: "paperplane",
+            title: "Mark Published",
+            subtitle: "[\(post.platform)] \(post.title)",
+            width: 380,
+            height: 230,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                TextField(String(localized: "Post URL"), text: $url)
+                    .textFieldStyle(.roundedBorder)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Mark Published")) {
+                        PromotionStore.shared.markPublished(post.id, url: url)
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.borderedProminent)
             }
-        }
-        .padding(16)
-        .frame(width: 380)
+        )
     }
+
 }
 
 // MARK: - 帖子数据编辑（行内）

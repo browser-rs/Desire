@@ -1939,7 +1939,6 @@ private struct CustomEngineSection: View {
 
 private struct AddCustomEngineSheet: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
-    @Environment(\.appAccent) private var appAccent: Color
     @Binding var name: String
     @Binding var searchURL: String
     @Binding var suggestionURL: String
@@ -1948,80 +1947,57 @@ private struct AddCustomEngineSheet: View {
     let onAdd: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: "plus.magnifyingglass")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.tint)
-                Text("Add Search Engine")
-                    .font(.system(size: 14, weight: .semibold))
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Name")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                SettingsTextField(placeholder: "Wikipedia", text: $name)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Search URL")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                SettingsTextField(
-                    placeholder: "https://en.wikipedia.org/wiki/Special:Search?search=",
-                    text: $searchURL
-                )
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Suggestion URL (optional)")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                SettingsTextField(placeholder: "https://…/suggest?q=", text: $suggestionURL)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Address bar keyword (optional)")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                SettingsTextField(placeholder: "wiki", text: $keyword)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Address bar keyword (optional)")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                SettingsTextField(placeholder: "wiki", text: $keyword)
-            }
-
-            HStack {
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(Color.secondary.opacity(0.10)))
-                    .foregroundStyle(.primary)
-
-                Spacer()
-
-                Button("Add", action: onAdd)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule().fill(
-                            appAccent.opacity(canAdd ? 0.22 : 0.08)
+        DesireSheetScaffold(
+            icon: "plus.magnifyingglass",
+            title: "Add Search Engine",
+            width: 420,
+            height: 360,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Name")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        SettingsTextField(placeholder: "Wikipedia", text: $name)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Search URL")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        SettingsTextField(
+                            placeholder: "https://en.wikipedia.org/wiki/Special:Search?search=",
+                            text: $searchURL
                         )
-                    )
-                    .foregroundStyle(canAdd ? appAccent : .secondary)
-                    .disabled(!canAdd)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Suggestion URL (optional)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        SettingsTextField(placeholder: "https://…/suggest?q=", text: $suggestionURL)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Address bar keyword (optional)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        SettingsTextField(placeholder: "wiki", text: $keyword)
+                    }
+                }
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button("Cancel", action: onCancel)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Add", action: onAdd)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(!canAdd)
+                }
             }
-        }
-        .padding(20)
-        .frame(width: 420)
+        )
     }
 
     private var canAdd: Bool {

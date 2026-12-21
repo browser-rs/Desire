@@ -2985,54 +2985,66 @@ private struct MCPEditSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(server.isStdio ? "Edit stdio server" : "Edit HTTP server")
-                .font(.headline)
-            TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
-            if server.isStdio {
-                TextField(String(localized: "Command + args (e.g. python3 /path/server.py)"), text: $command)
-                    .textFieldStyle(.roundedBorder)
-                Text("Environment (KEY=VALUE per line)")
-                    .font(.caption).foregroundStyle(.secondary)
-                TextEditor(text: $envText)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(height: 80)
-                    .overlay(RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
-            } else {
-                TextField("Endpoint URL", text: $url)
-                    .textFieldStyle(.roundedBorder)
-            }
-            if let failure {
-                Text(failure).font(.caption).foregroundStyle(.red)
-            }
-            HStack {
-                Spacer()
-                Button(String(localized: "Cancel")) { onClose() }
-                    .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Save")) {
-                    var env: [String: String] = [:]
-                    for line in envText.split(separator: "\n") {
-                        let parts = line.split(separator: "=", maxSplits: 1)
-                        if parts.count == 2 {
-                            env[String(parts[0]).trimmingCharacters(in: .whitespaces)] =
-                                String(parts[1])
-                        }
-                    }
-                    if let error = store.updateServer(
-                        id: server.id, name: name, url: url,
-                        command: command, envPairs: env) {
-                        failure = error
+        DesireSheetScaffold(
+            icon: server.isStdio ? "terminal" : "globe",
+            title: server.isStdio ? "Edit stdio server" : "Edit HTTP server",
+            width: 460,
+            height: 340,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    TextField("Name", text: $name)
+                        .textFieldStyle(.roundedBorder)
+                    if server.isStdio {
+                        TextField(String(localized: "Command + args (e.g. python3 /path/server.py)"), text: $command)
+                            .textFieldStyle(.roundedBorder)
+                        Text("Environment (KEY=VALUE per line)")
+                            .font(.caption).foregroundStyle(.secondary)
+                        TextEditor(text: $envText)
+                            .font(.system(size: 11, design: .monospaced))
+                            .frame(height: 80)
+                            .overlay(RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
                     } else {
-                        onClose()
+                        TextField("Endpoint URL", text: $url)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    if let failure {
+                        Text(failure).font(.caption).foregroundStyle(.red)
                     }
                 }
-                .keyboardShortcut(.defaultAction)
+            },
+            footer: {
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { onClose() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Save")) {
+                        var env: [String: String] = [:]
+                        for line in envText.split(separator: "\n") {
+                            let parts = line.split(separator: "=", maxSplits: 1)
+                            if parts.count == 2 {
+                                env[String(parts[0]).trimmingCharacters(in: .whitespaces)] =
+                                    String(parts[1])
+                            }
+                        }
+                        if let error = store.updateServer(
+                            id: server.id, name: name, url: url,
+                            command: command, envPairs: env) {
+                            failure = error
+                        } else {
+                            onClose()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .keyboardShortcut(.defaultAction)
+                }
             }
-        }
-        .padding(18)
-        .frame(width: 460)
+        )
     }
 }
 
@@ -3042,27 +3054,29 @@ private struct MCPLogSheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(server.name).font(.headline)
-                Text(store.statuses[server.id] ?? "")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "doc.text.magnifyingglass",
+            title: server.name,
+            subtitle: store.statuses[server.id] ?? "",
+            width: 560,
+            height: 440,
+            showsFooter: false,
+            actions: {
                 Button(String(localized: "Cancel")) { onClose() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
-            }
-            ScrollView {
+            },
+            content: {
                 Text((store.serverLogs[server.id] ?? []).joined(separator: "\n"))
                     .font(.system(size: 10.5, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: 320)
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6)
-                .fill(Color(nsColor: .textBackgroundColor)))
-        }
-        .padding(18)
-        .frame(width: 560)
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(nsColor: .textBackgroundColor)))
+            },
+            footer: { EmptyView() }
+        )
     }
 }

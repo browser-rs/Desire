@@ -704,74 +704,62 @@ struct AgentSkillEditorSheet: View {
     @State private var seeded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "puzzlepiece.extension")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(editing == nil ? String(localized: "New Skill") : String(localized: "Edit"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
+        DesireSheetScaffold(
+            icon: "puzzlepiece.extension",
+            title: editing == nil ? String(localized: "New Skill") : String(localized: "Edit"),
+            width: 460,
+            height: 480,
+            closeTitle: String(localized: "Close"),
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Name")
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
+                    TextField(String(localized: "Name"), text: $name)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                        .disabled(editing != nil)
+
+                    Text("Description")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("", text: $description)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+
+                    Text("Instructions")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextEditor(text: $instructions)
+                        .font(.system(size: 12))
+                        .frame(minHeight: 160)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                        )
+
+                    if let failureText {
+                        Text(failureText)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.red)
+                    }
                 }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            Divider()
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Name")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                TextField(String(localized: "Name"), text: $name)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
-                    .disabled(editing != nil)
-
-                Text("Description")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                TextField("", text: $description)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
-
-                Text("Instructions")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $instructions)
-                    .font(.system(size: 12))
-                    .frame(minHeight: 160)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
-                    )
-
-                if let failureText {
-                    Text(failureText)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.red)
-                }
-
+            },
+            footer: {
                 HStack {
                     Spacer()
                     Button(String(localized: "Cancel")) { dismiss() }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     Button(String(localized: "Save")) { save() }
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                         .disabled(!canSave)
                 }
-                .font(.system(size: 12))
             }
-            .padding(14)
-        }
-        .frame(width: 460)
+        )
         .onAppear {
             // sheet 内容只播种一次（sheet 复用同一视图值时防重置）。
             guard !seeded else { return }
@@ -853,39 +841,24 @@ struct AgentSkillEditorSheet: View {
 /// 技能正文预览（原始 markdown，等宽字体）。
 private struct AgentSkillPreviewSheet: View {
     let skill: SkillStore.Skill
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: skill.directory != nil ? "folder" : "doc.text")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(skill.name)
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            Divider()
-            ScrollView {
+        DesireSheetScaffold(
+            icon: skill.directory != nil ? "folder" : "doc.text",
+            title: skill.name,
+            width: 640,
+            height: 480,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            actions: { EmptyView() },
+            content: {
                 Text(bodyText)
                     .font(.system(size: 11, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
                     .textSelection(.enabled)
-            }
-        }
-        .frame(minWidth: 520, idealWidth: 640, minHeight: 420)
+            },
+            footer: { EmptyView() }
+        )
     }
 
     private var bodyText: String {
@@ -899,74 +872,67 @@ private struct AgentSkillPreviewSheet: View {
 /// 分享一张技能：输入直链（GitHub raw / gist），出可扫的 QR 与可拷贝的
 /// 链接——对方「从 URL 安装」即得（installFromURL 语义：zip/md 均可）。
 private struct SkillShareSheet: View {
-    @Environment(\.appAccent) private var appAccent: Color
     let skill: SkillStore.Skill
     @State private var shareURL = ""
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: "qrcode")
-                    .foregroundStyle(appAccent)
-                Text(String(localized: "Share \"\(skill.name)\""))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(String(localized: "Direct link to the .skill zip or SKILL.md (GitHub raw works)"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    TextField("https://…", text: $shareURL)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 11, design: .monospaced))
-                    HStack {
-                        Button(String(localized: "Copy Link")) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(shareURL, forType: .string)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(shareURL.isEmpty)
-                        Spacer()
-                    }
-                    Text(String(localized: "The recipient installs it via Skills → Install from URL; the risk scan runs on import."))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if let qr = Self.makeQR(shareURL) {
-                    Image(nsImage: qr)
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: 140, height: 140)
-                        .background(Color.white)
-                        .cornerRadius(8)
-                } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.secondary.opacity(0.08))
-                        Text(String(localized: "Paste a link to render the QR"))
-                            .font(.system(size: 10))
+        DesireSheetScaffold(
+            icon: "qrcode",
+            title: String(localized: "Share \"\(skill.name)\""),
+            width: 480,
+            height: 300,
+            closeTitle: String(localized: "Close"),
+            showsFooter: false,
+            scrollsContent: false,
+            actions: { EmptyView() },
+            content: {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(String(localized: "Direct link to the .skill zip or SKILL.md (GitHub raw works)"))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(8)
+                        TextField("https://…", text: $shareURL)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
+                        HStack {
+                            Button(String(localized: "Copy Link")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(shareURL, forType: .string)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(shareURL.isEmpty)
+                            Spacer()
+                        }
+                        Text(String(localized: "The recipient installs it via Skills → Install from URL; the risk scan runs on import."))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
                     }
-                    .frame(width: 140, height: 140)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if let qr = Self.makeQR(shareURL) {
+                        Image(nsImage: qr)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 140, height: 140)
+                            .background(Color.white)
+                            .cornerRadius(8)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.secondary.opacity(0.08))
+                            Text(String(localized: "Paste a link to render the QR"))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(8)
+                        }
+                        .frame(width: 140, height: 140)
+                    }
                 }
-            }
-        }
-        .padding(16)
-        .frame(width: 480, height: 240)
+            },
+            footer: { EmptyView() }
+        )
     }
 
     static func makeQR(_ string: String) -> NSImage? {

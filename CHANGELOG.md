@@ -28,6 +28,8 @@
 - **记忆导入预览/图像预设库/模板库/帖子修订弹窗统一 Sheet 体系**：记忆知识库导入预览、ImagePro 预设迁移包库、自定义模板库与运营帖文案修订历史迁移到 `DesireSheetScaffold`，统一头部摘要、提示条与底栏操作，保留既有预览/导入/恢复/清空确认语义、AX 标识与快照夹具；同时修正 `check-sheet-scaffold.py` 将普通数据模型 `struct Sheet`（如 `SpreadsheetReader.Sheet`）误判为弹窗的巡检误报。
 - **PDF 对比/下载库修复/导出预设包/LUT 体检弹窗统一 Sheet 体系**：PDF 文本与视觉对比审阅、下载库批次重链与缺失清理、VideoPro 导出预设包导出/导入双内容与 LUT 健康检查迁移到 `DesireSheetScaffold`，统一头部摘要、提示条与固定底栏，保留既有对比/预览/校验/确认语义、AX 标识与快照夹具。
 - **动图导出/帧序列导出/回复模板管理/Trace 弹窗统一 Sheet 体系**：VideoPro GIF/APNG 与 PNG/JPEG 帧序列导出内容（含快照夹具复用的 Content 视图）、运营回复模板管理与历史版本、Agent Trace 的输出规则草稿与工作流保存弹窗迁移到 `DesireSheetScaffold`，统一头部摘要、提示条与底栏操作，保留既有校验/确认/恢复语义、AX 标识与快照夹具；`VideoAnimationSheetContent` 合并回 `VideoAnimationSheet.swift` 并保留原类型名供快照引用。
+- **内嵌 Sheet（MCP/技能/运营/阅读/设置/同步/多轨源监视器）统一体系**：Agent 设置 MCP 编辑与日志、技能编辑器/预览/分享、运营目标与标记发布、阅读器 AI 摘要、添加自定义搜索引擎、同步冲突审计与详情以及 VideoPro 源监视器迁移到 `DesireSheetScaffold`，统一头部摘要、提示条与底栏操作，保留既有校验/确认/状态处理语义与 AX 标识。
+
 
 
 

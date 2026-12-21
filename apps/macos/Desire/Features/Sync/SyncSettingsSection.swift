@@ -867,49 +867,55 @@ private struct ConflictAuditSheet: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(String(localized: "Resolution History"))
-                    .font(.headline)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "clock.arrow.circlepath",
+            title: String(localized: "Resolution History"),
+            width: 620,
+            height: 420,
+            closeTitle: String(localized: "Done"),
+            closeIsDefault: true,
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Clear")) {
                     store.clearConflictAudit()
                     onClose()
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                Button(String(localized: "Done")) { onClose() }
-                    .keyboardShortcut(.defaultAction)
-            }
-            Text("Every Use Local / Use Remote action, newest first. Entries record the item label only — never passwords or card numbers.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            List(store.conflictAudit) { entry in
-                HStack(spacing: 8) {
-                    Text(SyncDomain(rawValue: entry.domain)?.displayName ?? entry.domain)
-                        .font(.caption2)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Every Use Local / Use Remote action, newest first. Entries record the item label only — never passwords or card numbers.")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        .frame(width: 72, alignment: .leading)
-                    Text(entry.label)
-                        .font(.system(size: 12.5))
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(resolutionText(entry))
-                        .font(.caption2)
-                        .foregroundStyle(entry.result == "failed" ? .red : .secondary)
-                    Text(entry.deviceName)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    Text(Self.formatter.localizedString(for: entry.at, relativeTo: Date()))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    List(store.conflictAudit) { entry in
+                        HStack(spacing: 8) {
+                            Text(SyncDomain(rawValue: entry.domain)?.displayName ?? entry.domain)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 72, alignment: .leading)
+                            Text(entry.label)
+                                .font(.system(size: 12.5))
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(resolutionText(entry))
+                                .font(.caption2)
+                                .foregroundStyle(entry.result == "failed" ? .red : .secondary)
+                            Text(entry.deviceName)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                            Text(Self.formatter.localizedString(for: entry.at, relativeTo: Date()))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .listStyle(.inset)
                 }
-            }
-            .listStyle(.inset)
-        }
-        .padding(20)
-        .frame(width: 620, height: 420)
+            },
+            footer: { EmptyView() }
+        )
     }
 
     private func resolutionText(_ entry: SyncConflictAuditEntry) -> String {
@@ -935,62 +941,68 @@ private struct ConflictDetailsSheet: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(String(localized: "Conflict Details"))
-                    .font(.headline)
-                Spacer()
+        DesireSheetScaffold(
+            icon: "exclamationmark.triangle",
+            title: String(localized: "Conflict Details"),
+            width: 520,
+            height: 420,
+            closeTitle: String(localized: "Done"),
+            closeIsDefault: true,
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
                 Button(String(localized: "Clear")) {
                     store.clearConflictNotes()
                     onClose()
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                Button(String(localized: "Done")) { onClose() }
-                    .keyboardShortcut(.defaultAction)
-            }
-            Text("These local changes lost LWW against another device's newer copy. Use Local pushes this Mac's version again; Use Remote keeps the server version. Only reversible categories offer Use Local.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let error = store.lastConflictResolutionError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("sync.conflict.error")
-            }
-            List(store.recentConflicts) { note in
-                HStack(spacing: 8) {
-                    Text(domainName(note.domain))
-                        .font(.caption2)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("These local changes lost LWW against another device's newer copy. Use Local pushes this Mac's version again; Use Remote keeps the server version. Only reversible categories offer Use Local.")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        .frame(width: 72, alignment: .leading)
-                    Text(note.label)
-                        .font(.system(size: 12.5))
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(Self.formatter.localizedString(for: note.at, relativeTo: Date()))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    if store.canResolveLocally(note) {
-                        Button(String(localized: "Use Local")) {
-                            _ = store.resolveConflict(noteID: note.id, useLocal: true)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let error = store.lastConflictResolutionError {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("sync.conflict.error")
+                    }
+                    List(store.recentConflicts) { note in
+                        HStack(spacing: 8) {
+                            Text(domainName(note.domain))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 72, alignment: .leading)
+                            Text(note.label)
+                                .font(.system(size: 12.5))
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(Self.formatter.localizedString(for: note.at, relativeTo: Date()))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                            if store.canResolveLocally(note) {
+                                Button(String(localized: "Use Local")) {
+                                    _ = store.resolveConflict(noteID: note.id, useLocal: true)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                            }
+                            Button(String(localized: "Use Remote")) {
+                                _ = store.resolveConflict(noteID: note.id, useLocal: false)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
                     }
-                    Button(String(localized: "Use Remote")) {
-                        _ = store.resolveConflict(noteID: note.id, useLocal: false)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    .listStyle(.inset)
                 }
-            }
-            .listStyle(.inset)
-        }
-        .padding(20)
-        .frame(width: 520, height: 420)
+            },
+            footer: { EmptyView() }
+        )
     }
 
     private func domainName(_ raw: String) -> String {

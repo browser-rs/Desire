@@ -2834,50 +2834,50 @@ private struct SourceMonitorSheet: View {
     @State private var outText = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Text(source.name)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(MediaEditCore.formatClock(source.duration))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    onClose()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-            }
-            MediaPlayerPreview(url: source.url, player: $player)
-                .frame(height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            SourceWaveformStrip(url: source.url, accent: appAccent)
-                .frame(height: 34)
-            HStack(spacing: 14) {
-                MediaTimeField(label: String(localized: "In Point"), text: $inText)
-                MediaTimeField(label: String(localized: "Out Point"), text: $outText)
-                Button(String(localized: "Mark In")) {
-                    inText = MediaEditCore.formatTime(player?.currentTime().seconds ?? 0)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                Button(String(localized: "Mark Out")) {
-                    outText = MediaEditCore.formatTime(player?.currentTime().seconds ?? 0)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                Spacer()
-                Button(String(localized: "Insert at Playhead")) { insert() }
-                    .buttonStyle(.borderedProminent)
+        DesireSheetScaffold(
+            icon: "film",
+            title: source.name,
+            subtitle: MediaEditCore.formatClock(source.duration),
+            width: 760,
+            height: 430,
+            showsFooter: false,
+            scrollsContent: false,
+            actions: {
+                Button(String(localized: "Close")) { onClose() }
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(trimmedDuration <= 0)
-            }
-        }
+                    .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    MediaPlayerPreview(url: source.url, player: $player)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    SourceWaveformStrip(url: source.url, accent: appAccent)
+                        .frame(height: 34)
+                    HStack(spacing: 14) {
+                        MediaTimeField(label: String(localized: "In Point"), text: $inText)
+                        MediaTimeField(label: String(localized: "Out Point"), text: $outText)
+                        Button(String(localized: "Mark In")) {
+                            inText = MediaEditCore.formatTime(player?.currentTime().seconds ?? 0)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Button(String(localized: "Mark Out")) {
+                            outText = MediaEditCore.formatTime(player?.currentTime().seconds ?? 0)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Spacer()
+                        Button(String(localized: "Insert at Playhead")) { insert() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(trimmedDuration <= 0)
+                    }
+                }
+            },
+            footer: { EmptyView() }
+        )
         .onAppear {
             outText = MediaEditCore.formatTime(source.duration)
         }

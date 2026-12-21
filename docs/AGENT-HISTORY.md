@@ -2038,3 +2038,9 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 4 个文件到 `DesireSheetScaffold`：`VideoAnimationSheet`（内容视图使用 Scaffold，并把 `VideoAnimationSheetContent.swift` 合并进同文件避免基线条目误报，快照类型名不变）、`FrameSequenceSheet`（`FrameSequenceSheetContent`：格式/范围/帧率/宽度/前缀/目录与动态进度/底栏，保留 `video.frames.*` 与快照夹具）、`PromotionReplyTemplateSheet`（同时迁移 `ReplyTemplateHistoryView` 历史子面板：列表/详情双栏、底栏恢复清空与两处确认）、`AgentTraceView`（内嵌 `ruleDraftSheet` 与 `WorkflowSaveSheet` 迁移 Scaffold，保留 Trace 页面头与原有草稿保存语义）。
 - 基线：移除 4 个文件（173 个 `*Sheet` / 164 Scaffold / 9 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `video-animation-export`、`video-frame-export`、`promotion-reply-templates` 74/74 全过（`--no-activate` 后台封闭实例）；`AgentTraceView` 内嵌弹窗无独立 E2E，静态解析/编译与约定巡检通过。
+
+
+## 弹窗/Sheet 视觉体系统一 · 第二十四批（内嵌 Sheet 七文件，2026-12-22，未发版）
+
+- 迁移 7 个文件中的内嵌 Sheet 到 `DesireSheetScaffold`：`AgentSettingsSection`（`MCPEditSheet`/`MCPLogSheet`）、`AgentSkillsView`（`AgentSkillEditorSheet`/`AgentSkillPreviewSheet`/`SkillShareSheet`）、`PromotionView`（`PromotionGoalEditorSheet`/`PromotionPublishSheet`）、`ReaderView`（`ReaderSummarySheet`）、`GeneralSettingsSection`（`AddCustomEngineSheet`，顺手去掉重复的 keyword 输入块）、`SyncSettingsSection`（`ConflictAuditSheet`/`ConflictDetailsSheet`）、`MultiTrackEditorView`（`SourceMonitorSheet`）。
+- 基线：移除 7 个文件（173 个 `*Sheet` 文件 / 171 Scaffold / 2 旧 Sheet，剩 `DPPStudioSheet` 与 `WebAppManifestUpdateSheet`）；Debug 增量构建 0 error / 0 warning；定向 E2E `mcp-edit`、`reader-find-print`、`promotion-publication`、`skill-import-preflight` 77/77 全过（`sync-conflict` 因本地同步 API 未起按约定 SKIP；`--no-activate` 后台封闭实例）。

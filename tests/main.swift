@@ -12049,6 +12049,21 @@ func testWebAppModel() {
     check("PWA：图标选择跳过 monochrome",
           WebAppManifestCore.bestIcon(manifest?.icons ?? [])?.absoluteString
             == "https://example.com/icon-512.png")
+
+    // v0.9.47 后修复：sizes:"any" 的 SVG favicon 不能压过显式 512 PNG（Trove Portal 实测）
+    let portalJSON = #"{"name":"Trove Portal","start_url":"/","scope":"/","display":"standalone","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"/favicon.svg","sizes":"any","type":"image/svg+xml"}]}"#
+    let portalManifest = WebAppManifestCore.parse(
+        data: Data(portalJSON.utf8),
+        pageURL: URL(string: "https://portal.apps.mankong.icu/dashboard")!)
+    check("PWA：SVG any 不压过显式 512 PNG",
+          WebAppManifestCore.bestIcon(portalManifest?.icons ?? [])?.absoluteString
+            == "https://portal.apps.mankong.icu/icon-512.png")
+    let onlySVG = #"{"name":"Vector","start_url":"/","icons":[{"src":"/mark.svg","sizes":"any","type":"image/svg+xml"}]}"#
+    let vectorManifest = WebAppManifestCore.parse(
+        data: Data(onlySVG.utf8), pageURL: URL(string: "https://vector.example/")!)
+    check("PWA：仅 SVG 时仍可兜底",
+          WebAppManifestCore.bestIcon(vectorManifest?.icons ?? [])?.absoluteString
+            == "https://vector.example/mark.svg")
     let crossOrigin = #"{"name":"Evil","start_url":"https://evil.test/x"}"#
     check("PWA：跨源 start_url 拒绝",
           WebAppManifestCore.parse(data: Data(crossOrigin.utf8), pageURL: pageURL) == nil)

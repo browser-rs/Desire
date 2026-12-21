@@ -119,12 +119,36 @@ nonisolated enum WebAppManifestCore {
         return target == base || target.hasPrefix(normalized)
     }
 
-    /// 最好的图标：优先 512/192、PNG、purpose 不含 monochrome；失败返回 nil。
+    /// 最好的图标：优先带显式像素尺寸的位图（512/192、PNG 加权）、purpose 不含
+    /// monochrome；`sizes:"any"` 的 SVG 只在没有显式尺寸位图时兜底，避免把
+    /// 48×46 的站点 favicon 当成启动器图标放大成糊图。失败返回 nil。
     static func bestIcon(_ icons: [Icon]) -> URL? {
         let candidates = icons.filter { icon in
             !(icon.purpose?.contains("monochrome") == true)
         }
-        return candidates.max { score($0) < score($1) }?.url
+        guard !candidates.isEmpty else { return nil }
+        let raster = candidates.filter { icon in
+            explicitSize(icon) > 0 && !isVector(icon)
+        }
+        let pool = raster.isEmpty ? candidates : raster
+        return pool.max { score($0) < score($1) }?.url
+    }
+
+    private static func isVector(_ icon: Icon) -> Bool {
+        if icon.type == "image/svg+xml" { return true }
+        return icon.url.pathExtension.lowercased() == "svg"
+    }
+
+    private static func explicitSize(_ icon: Icon) -> Int {
+        var best = 0
+        for size in icon.sizes {
+            let lower = size.lowercased()
+            guard lower != "any" else { continue }
+            let parts = lower.split(separator: "x")
+            guard parts.count == 2, let w = Int(parts[0]), let h = Int(parts[1]) else { continue }
+            best = max(best, max(w, h))
+        }
+        return best
     }
 
     /// 校验并规范化颜色；非法返回 nil。支持 #RGB/#RGBA/#RRGGBB/#RRGGBBAA。
@@ -143,15 +167,16 @@ nonisolated enum WebAppManifestCore {
     // MARK: - 私有
 
     private static func score(_ icon: Icon) -> Int {
-        var best = 0
-        for size in icon.sizes {
-            if size.lowercased() == "any" { best = max(best, 2048); continue }
-            let parts = size.lowercased().split(separator: "x")
-            guard parts.count == 2, let w = Int(parts[0]), let h = Int(parts[1]) else { continue }
-            best = max(best, max(w, h))
+        var best = explicitSize(icon)
+        if isVector(icon) {
+            // 仅作兜底：同样显式尺寸下位图优先；无尺寸的 SVG 不虚报超大尺寸。
+            if best == 0 { best = 16 }
+        } else if best == 0 && icon.sizes.contains(where: { $0.lowercased() == "any" }) {
+            best = 32
         }
-        if best == 0, icon.type == "image/svg+xml" { best = 1024 }
-        if icon.type == "image/png" { best += 8 }
+        if icon.type == "image/png" || icon.url.pathExtension.lowercased() == "png" {
+            best += 8
+        }
         return best
     }
 

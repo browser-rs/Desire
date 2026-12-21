@@ -268,6 +268,8 @@ final class WebAppStore: ObservableObject {
     /// 用户自己删掉的启动器不重建（尊重"从启动台移除"）。
     func refreshLaunchers() async {
         for snapshot in apps {
+            // 图标缓存修复也覆盖没有安装启动器的 Web App（管理器列表同样用它）。
+            await repairLowResolutionManifestIconIfNeeded(for: snapshot)
             guard let path = snapshot.launcherPath else { continue }
             let old = URL(fileURLWithPath: path)
             guard FileManager.default.fileExists(atPath: path) else {
@@ -277,15 +279,64 @@ final class WebAppStore: ObservableObject {
                 }
                 continue
             }
-            let icon = await resolvedLauncherIcon(for: snapshot)
+            let latest = apps.first(where: { $0.id == snapshot.id }) ?? snapshot
+            let icon = await resolvedLauncherIcon(for: latest)
             let name = old.deletingPathExtension().lastPathComponent
             if let bundle = WebAppLauncherInstaller.install(
-                app: snapshot, name: name, root: launcherRoot, icon: icon, replacing: old) {
+                app: latest, name: name, root: launcherRoot, icon: icon, replacing: old) {
                 if bundle.path != path, let idx = apps.firstIndex(where: { $0.id == snapshot.id }) {
                     apps[idx].launcherPath = bundle.path
                     save()
                 }
             }
         }
+    }
+
+    /// 一次性的旧图标修复：旧版 `bestIcon` 会把 manifest 里 `sizes:"any"` 的 SVG
+    /// favicon 排在显式 512 PNG 前面，栅格化成 48×46 后当启动器图标放大成糊图。
+    /// 启动刷新时若已缓存图标过小/缺失，重新抓 manifest 并按新规则换图标。
+    private func repairLowResolutionManifestIconIfNeeded(for snapshot: WebApp) async {
+        guard let pageURL = URL(string: snapshot.startURL) else { return }
+        let sourceURL: URL?
+        if let rawSource = snapshot.manifestSourceURL, !rawSource.isEmpty {
+            guard let resolved = URL(string: rawSource, relativeTo: pageURL)?.absoluteURL,
+                  WebAppManifestCore.isSameOrigin(resolved, pageURL) else { return }
+            sourceURL = resolved
+        } else {
+            sourceURL = nil
+        }
+        let repairKey = "webapp.iconRepair.v2.\(snapshot.id.uuidString)"
+        guard !AppPrefs.defaults.bool(forKey: repairKey) else { return }
+        let needsRepair: Bool
+        if let image = self.icon(for: snapshot) {
+            needsRepair = Self.iconPixelSide(image) < 128
+        } else {
+            needsRepair = snapshot.iconPath == nil
+        }
+        guard needsRepair else {
+            AppPrefs.defaults.set(true, forKey: repairKey)
+            return
+        }
+        let manifest: WebAppManifestCore.Manifest?
+        if let sourceURL {
+            manifest = await WebAppManifestService.fetchManifest(
+                at: sourceURL, pageURL: pageURL)
+        } else {
+            manifest = await WebAppManifestService.fetch(pageURL: pageURL, webView: nil)
+        }
+        guard let manifest else { return }
+        AppPrefs.defaults.set(true, forKey: repairKey)
+        guard let best = WebAppManifestCore.bestIcon(manifest.icons),
+              best.pathExtension.lowercased() != "svg" else { return }
+        await installManifestIcon(for: snapshot.id, manifest: manifest)
+    }
+
+    private static func iconPixelSide(_ image: NSImage) -> Int {
+        let sides = image.representations.compactMap { rep -> Int? in
+            guard rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return nil }
+            return max(rep.pixelsWide, rep.pixelsHigh)
+        }
+        if let best = sides.max() { return best }
+        return Int(max(image.size.width, image.size.height))
     }
 }

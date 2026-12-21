@@ -395,7 +395,7 @@ class AgentSessionStore: ObservableObject {
     /// happens to end first.
     struct QueuedMessage: Identifiable {
         let id = UUID()
-        let text: String
+        var text: String
         let images: [String]?
         var onTurnFinish: ((TurnOutcome) -> Void)? = nil
         /// 排队的是定时/系统消息时，冲出来的那一回合仍按系统发起对待。
@@ -2023,6 +2023,24 @@ class AgentSessionStore: ObservableObject {
     /// Removes everything waiting in the send queue (queue strip ✕ button).
     func clearQueuedMessages() {
         queuedMessages.removeAll()
+        persistQueueIfNeeded()
+    }
+
+    /// 修改排队中的某一条消息文本（队列条就地编辑保存）。
+    /// 允许纯图片/附件消息清空文字；其余情况拒绝空文本。
+    func updateQueuedMessage(id: UUID, text: String) {
+        guard let idx = queuedMessages.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existing = queuedMessages[idx]
+        guard !trimmed.isEmpty || !(existing.images ?? []).isEmpty
+                || !existing.attachments.isEmpty else { return }
+        queuedMessages[idx].text = trimmed
+        persistQueueIfNeeded()
+    }
+
+    private func persistQueueIfNeeded() {
+        guard conversationId != nil else { return }
+        saveCurrentConversation()
     }
 
     /// 移除队列里的某一条（队列条每行右侧的 ✕）。此前只能整条清空。
@@ -2032,7 +2050,12 @@ class AgentSessionStore: ObservableObject {
         guard let idx = queuedMessages.firstIndex(where: { $0.id == id }) else { return }
         let item = queuedMessages.remove(at: idx)
         let wasProcessing = isProcessing
-        if wasProcessing { cancel() }
+        if wasProcessing {
+            let remaining = queuedMessages
+            cancel()
+            // 只取消当前回合，不连带丢弃其余排队消息（多条队列语义）。
+            queuedMessages = remaining
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             // 等当前回合的循环退出（cancel 后在 await 点解卷，isProcessing
@@ -2043,13 +2066,30 @@ class AgentSessionStore: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(20))
                 waited += 1
             }
-            sendMessage(item.text, images: item.images, recordHistory: false)
+            guard !isProcessing else {
+                // 仍忙（罕见）：原样放回队首，不丢消息。
+                queuedMessages.insert(item, at: 0)
+                return
+            }
+            if let handler = item.onTurnFinish {
+                turnFinishHandlers.append(handler)
+            }
+            sendMessage(item.text, images: item.images, attachments: item.attachments,
+                        recordHistory: false, origin: item.origin, quote: item.quote)
         }
     }
 
     func removeQueued(id: UUID) {
         queuedMessages.removeAll { $0.id == id }
+        persistQueueIfNeeded()
     }
+
+    #if DEBUG
+    /// E2E 专用：直接注入排队消息（不触发模型/回合），供界面检查。
+    func debugSeedQueuedMessages(_ texts: [String]) {
+        queuedMessages = texts.map { QueuedMessage(text: $0, images: nil) }
+    }
+    #endif
 
     func performQuickAction(_ action: AgentQuickAction) {
         switch action {

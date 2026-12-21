@@ -4417,13 +4417,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lldh %lldm"
+            "value": "%lld 小时 %lld 分"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lldh %lldm"
+            "value": "%lld 小時 %lld 分"
           }
         }
       }
@@ -4439,13 +4439,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lldm %llds"
+            "value": "%lld 分 %lld 秒"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lldm %llds"
+            "value": "%lld 分 %lld 秒"
           }
         }
       }
@@ -4527,13 +4527,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%llds"
+            "value": "%lld 秒"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%llds"
+            "value": "%lld 秒"
           }
         }
       }
@@ -224115,6 +224115,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "試試其他搜尋字詞、篩選條件或標籤。"
+          }
+        }
+      }
+    },
+    "No text response.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No text response."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有文字回复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有文字回覆"
+          }
+        }
+      }
+    },
+    "Edit queued message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit queued message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑排队消息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯佇列訊息"
+          }
+        }
+      }
+    },
+    "Worked for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worked for %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已工作 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已工作 %@"
+          }
+        }
+      }
+    },
+    "Jump to turn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump to turn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳到这一轮"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳到這一輪"
           }
         }
       }

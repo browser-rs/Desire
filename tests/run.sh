@@ -46,6 +46,7 @@ SOURCES=(
   apps/macos/Desire/Storage/HermeticLaunchGuard.swift
   apps/macos/Desire/Storage/AppPrefs.swift
   apps/macos/Desire/Features/Agent/AgentMessage.swift
+  apps/macos/Desire/Features/Agent/AgentConversationOutlineCore.swift
   apps/macos/Desire/Features/Agent/AgentArchiveCore.swift
   apps/macos/Desire/Features/Agent/WebhookSignatureCore.swift
   apps/macos/Desire/Features/Reader/ReaderThemeCore.swift

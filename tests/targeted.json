@@ -4722,6 +4722,18 @@
           "timeout": 300
         }
       ]
+    },
+    "agent-chat-outline": {
+      "what": "智能体聊天窗口 UI：多条排队消息可见/就地编辑保存/取消/删除（DEBUG 种队列）；多轮对话折叠条预览与展开；左侧消息条刻度/点选预览/展开折叠轮",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-chat-outline-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

@@ -45880,6 +45880,61 @@ check("timeline keeps crossing clip", TimelineViewportCore.intersects(start: 0, 
 check("timeline invalid geometry fallback", TimelineViewportCore.window(offset: .nan, width: 800) == 0...2048)
 check("timeline rejects invalid clip", !TimelineViewportCore.intersects(start: .nan, duration: 1, pixelsPerSecond: 60, window: viewport))
 
+
+func testAgentConversationOutlineCore() {
+    let u1 = AgentMessage(role: .user, content: "  First   prompt\nwith   spaces  ")
+    let call = AgentToolCall(id: "call-1", type: "function",
+                             function: AgentToolFunction(name: "readFile", arguments: "{}"))
+    let a1 = AgentMessage(role: .assistant, content: "中间步骤", toolCalls: [call])
+    let t1 = AgentMessage(role: .tool, content: "tool result", toolCallId: "call-1",
+                          toolName: "readFile")
+    let a2 = AgentMessage(role: .assistant, content: "Final   answer   line1\nline2")
+    let u2 = AgentMessage(role: .user, content: "Second prompt")
+    let a3 = AgentMessage(role: .assistant, content: String(repeating: "x", count: 400))
+    let sys = AgentMessage(role: .system, content: "hidden system")
+    let turns = AgentConversationOutlineCore.turns(from: [u1, sys, a1, t1, a2, u2, a3])
+    check("outline groups by user turn", turns.count == 2)
+    check("outline turn1 user/reply ids",
+          turns.first?.userMessageID == u1.id && turns.first?.messageIDs == [u1.id, a1.id, t1.id, a2.id]
+            && turns.first?.replyMessageID == a2.id)
+    check("outline turn1 previews",
+          turns.first?.userPreview == "First prompt with spaces"
+            && turns.first?.replyPreview == "Final answer line1 line2")
+    check("outline turn1 tool count", turns.first?.toolCallCount == 1)
+    check("outline turn2 preview truncation",
+          turns.last?.userPreview == "Second prompt" && (turns.last?.replyPreview.count ?? 0) == 241
+            && turns.last?.replyPreview.hasSuffix("…") == true)
+    check("outline turn lookup containing message",
+          AgentConversationOutlineCore.turnID(containing: a1.id, in: turns) == u1.id
+            && AgentConversationOutlineCore.turnID(containing: a3.id, in: turns) == u2.id
+            && AgentConversationOutlineCore.turnID(containing: UUID(), in: turns) == nil)
+    // Leading assistant without user starts its own group; later user starts a new one.
+    let lead = AgentMessage(role: .assistant, content: "Leading reply")
+    let leadTurns = AgentConversationOutlineCore.turns(from: [lead, u2, a3])
+    check("outline leading assistant turn", leadTurns.count == 2
+          && leadTurns.first?.userMessageID == nil
+          && leadTurns.first?.id == lead.id
+          && leadTurns.first?.replyPreview == "Leading reply")
+    check("outline empty", AgentConversationOutlineCore.turns(from: []).isEmpty)
+    let onlyUser = AgentConversationOutlineCore.turns(from: [u2])
+    check("outline only user no reply", onlyUser.count == 1 && onlyUser.first?.replyPreview == "")
+    // Consecutive user messages each get their own turn.
+    let consecutive = AgentConversationOutlineCore.turns(from: [u1, u2])
+    check("outline consecutive user turns", consecutive.count == 2
+          && consecutive[0].replyPreview.isEmpty && consecutive[1].replyPreview.isEmpty)
+    check("outline preview whitespace/limit",
+          AgentConversationOutlineCore.preview(" a \n\t b ") == "a b"
+            && AgentConversationOutlineCore.preview(nil) == ""
+            && AgentConversationOutlineCore.preview("abc", limit: 2) == "ab…")
+    check("outline duration text",
+          AgentConversationOutlineCore.durationText(0) == nil
+            && AgentConversationOutlineCore.durationText(0.9) == nil
+            && AgentConversationOutlineCore.durationText(5) == String(format: String(localized: "%llds"), Int64(5))
+            && AgentConversationOutlineCore.durationText(334) == String(format: String(localized: "%lldm %llds"), Int64(5), Int64(34))
+            && AgentConversationOutlineCore.durationText(3725) == String(format: String(localized: "%lldh %lldm"), Int64(1), Int64(2)))
+}
+testAgentConversationOutlineCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

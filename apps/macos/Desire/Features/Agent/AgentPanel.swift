@@ -141,6 +141,12 @@ struct AgentPanel: View {
     /// 改写：内容增长同样会触发 `onScrollGeometryChange`，把它当成"用户上滑了"
     /// 会在输出到一半时停掉跟随（见下面两处的注释）。
     @State private var isUserScrolling = false
+    /// 折叠的回合（按轮首消息 id）；默认展开，点折叠条收起/展开。
+    @State private var collapsedTurnIDs: Set<UUID> = []
+    /// 消息条当前点选的回合（短暂显示预览卡）。
+    @State private var outlineSelectedTurnID: UUID?
+    /// 消息区宽度（用于把消息条对齐到居中内容列的左侧）。
+    @State private var messageViewportWidth: CGFloat = 0
     @StateObject private var voiceManager = VoiceInputManager()
     @FocusState private var isInputFocused: Bool
 
@@ -175,6 +181,8 @@ struct AgentPanel: View {
         var chips: Set<String> = []
         /// toolCallId → 耗时（毫秒），工具卡片上直接显示。
         var durations: [String: Double] = [:]
+        /// 按轮分组的大纲（折叠条 / 消息条共用；随消息增删重建）。
+        var turns: [AgentConversationTurn] = []
     }
     @State private var derived = DerivedBox()
 
@@ -587,71 +595,15 @@ struct AgentPanel: View {
                     .frame(maxWidth: .infinity)
             }
 
-            // Input typed mid-turn, sent automatically when the running
-            // turn finishes.
+            // 排队中的消息逐条列出：支持多条、就地编辑、立即执行与删除。
             if !store.queuedMessages.isEmpty {
-                // 排队中的消息**逐条列出**（此前只显示第一条 +N，想退掉第二条只能全清）。
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "hourglass")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
-                        Text("\(store.queuedMessages.count) queued")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                        Button {
-                            store.clearQueuedMessages()
-                        } label: {
-                            Text("Clear all")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Clear queued messages")
-                    }
-                    ForEach(store.queuedMessages.prefix(4)) { item in
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.turn.down.right")
-                                .font(.system(size: 9))
-                                .foregroundStyle(.tertiary)
-                            Text(item.text)
-                                .font(.system(size: 11))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Spacer(minLength: 0)
-                            Button {
-                                store.runQueuedNow(id: item.id)
-                            } label: {
-                                Image(systemName: "play.circle")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.tint)
-                            }
-                            .buttonStyle(.plain)
-                            .help("立即执行（取消当前回合并优先运行这条）")
-                            .disabled(!store.isProcessing)
-                            Button {
-                                store.removeQueued(id: item.id)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Remove from queue")
-                        }
-                    }
-                    if store.queuedMessages.count > 4 {
-                        Text("+\(store.queuedMessages.count - 4) more")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.secondary.opacity(0.10))
+                AgentQueuedMessagesStrip(
+                    items: store.queuedMessages,
+                    isProcessing: store.isProcessing,
+                    onRunNow: { store.runQueuedNow(id: $0) },
+                    onRemove: { store.removeQueued(id: $0) },
+                    onUpdate: { id, text in store.updateQueuedMessage(id: id, text: text) },
+                    onClearAll: { store.clearQueuedMessages() }
                 )
                 .contentColumnWidth(contentMaxWidth)
                 .frame(maxWidth: .infinity)
@@ -1113,6 +1065,116 @@ struct AgentPanel: View {
         return nil
     }
 
+    /// 消息条与居中内容列左缘对齐（宽窗时不飘到窗口最左）。
+    private var railLeadingOffset: CGFloat {
+        guard messageViewportWidth > 0 else { return 2 }
+        let limit = contentMaxWidth ?? messageViewportWidth
+        let columnWidth = min(messageViewportWidth, limit)
+        return max(2, (messageViewportWidth - columnWidth) / 2 - 22)
+    }
+
+    /// 一轮对话：用户消息保持可见，助手/工具消息收进可折叠组。
+    @ViewBuilder
+    private func turnGroup(
+        _ turn: AgentConversationTurn,
+        isLastTurn: Bool,
+        messagesByID: [UUID: AgentMessage],
+        toolResults: [String: String],
+        chipToolIds: Set<String>,
+        toolDurations: [String: Double],
+        latestBoardCardID: UUID?
+    ) -> some View {
+        let userMessage = turn.userMessageID.flatMap { messagesByID[$0] }
+        let replyMessages: [AgentMessage] = turn.messageIDs.compactMap { id in
+            guard id != turn.userMessageID, let msg = messagesByID[id] else { return nil }
+            if msg.role == .system { return nil }
+            if msg.role == .tool, let callId = msg.toolCallId,
+               chipToolIds.contains(callId) { return nil }
+            return msg
+        }
+        let isCollapsed = collapsedTurnIDs.contains(turn.id)
+        let isStreaming = isLastTurn && store.isProcessing
+        VStack(alignment: .leading, spacing: 10) {
+            if let userMessage {
+                messageRow(
+                    userMessage,
+                    toolResults: toolResults,
+                    chipToolIds: chipToolIds,
+                    toolDurations: toolDurations,
+                    latestBoardCardID: latestBoardCardID
+                )
+            }
+            if !replyMessages.isEmpty {
+                AgentTurnSummaryBar(
+                    turn: turn,
+                    replyPreview: turnPreview(turn, isLastTurn: isLastTurn),
+                    isCollapsed: isCollapsed,
+                    isStreaming: isStreaming,
+                    onToggle: {
+                        withAnimation(.hoverFast) {
+                            if collapsedTurnIDs.contains(turn.id) {
+                                collapsedTurnIDs.remove(turn.id)
+                            } else {
+                                collapsedTurnIDs.insert(turn.id)
+                            }
+                        }
+                    }
+                )
+                if !isCollapsed {
+                    ForEach(replyMessages) { msg in
+                        messageRow(
+                            msg,
+                            toolResults: toolResults,
+                            chipToolIds: chipToolIds,
+                            toolDurations: toolDurations,
+                            latestBoardCardID: latestBoardCardID
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// 流式尾轮的预览直接取实时正文（缓存的 turns 不随每个 token 重建）。
+    private func turnPreview(_ turn: AgentConversationTurn, isLastTurn: Bool) -> String {
+        if isLastTurn {
+            for message in store.messages.reversed() where message.role == .assistant {
+                let preview = AgentConversationOutlineCore.preview(message.content)
+                if !preview.isEmpty { return preview }
+            }
+        }
+        return turn.replyPreview
+    }
+
+    /// 跳转/定位前展开目标消息所在的折叠轮；返回是否发生了展开。
+    @discardableResult
+    private func expandTurnContaining(_ messageID: UUID) -> Bool {
+        let turns = AgentConversationOutlineCore.turns(from: store.messages)
+        guard let turnID = AgentConversationOutlineCore.turnID(containing: messageID, in: turns),
+              collapsedTurnIDs.contains(turnID) else { return false }
+        collapsedTurnIDs.remove(turnID)
+        return true
+    }
+
+    /// 点击消息条刻度：展开目标轮（如已折叠）并滚动到该轮开头。
+    private func selectOutlineTurn(_ turn: AgentConversationTurn, proxy: ScrollViewProxy) {
+        let wasCollapsed = collapsedTurnIDs.contains(turn.id)
+        if wasCollapsed {
+            withAnimation(.hoverFast) { _ = collapsedTurnIDs.remove(turn.id) }
+        }
+        outlineSelectedTurnID = turn.id
+        isPinnedToBottom = false
+        let target = turn.id
+        Task { @MainActor in
+            if wasCollapsed { try? await Task.sleep(for: .milliseconds(40)) }
+            withAnimation(.hoverFast) { proxy.scrollTo(target, anchor: .top) }
+            try? await Task.sleep(for: .seconds(2.5))
+            if outlineSelectedTurnID == target {
+                withAnimation(.hoverFast) { outlineSelectedTurnID = nil }
+            }
+        }
+    }
+
     /// 单条消息行（拆出方法——原来内联在 ForEach 里的表达式加了 onLearnReason
     /// 闭包后 type-check 超时）。
     @ViewBuilder
@@ -1365,7 +1427,15 @@ struct AgentPanel: View {
 
     private func jumpToCurrentMatch() {
         guard findMatches.indices.contains(findIndex) else { return }
-        scrollProxy?.scrollTo(findMatches[findIndex], anchor: .center)
+        let target = findMatches[findIndex]
+        if expandTurnContaining(target) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(40))
+                scrollProxy?.scrollTo(target, anchor: .center)
+            }
+        } else {
+            scrollProxy?.scrollTo(target, anchor: .center)
+        }
     }
 
     private func isCurrentFindMatch(_ id: UUID) -> Bool {
@@ -1413,21 +1483,27 @@ struct AgentPanel: View {
 
     private var messageScrollView: some View {
         ScrollViewReader { proxy in
+            let derivedData = refreshDerivedCache()
+            let toolResults = derivedData.results
+            let chipToolIds = derivedData.chips
+            let toolDurations = derivedData.durations
+            let turns = derivedData.turns
+            let showOutline = turns.count >= 2
+            let messagesByID = Dictionary(store.messages.map { ($0.id, $0) },
+                                          uniquingKeysWith: { first, _ in first })
+            // 最新一张"可见"白板卡拿实时预览，其余折叠（见 WhiteboardToolCard）。
+            let latestBoardCardID = store.messages.last { msg in
+                guard msg.isWhiteboardToolResult else { return false }
+                if let id = msg.toolCallId { return !chipToolIds.contains(id) }
+                return true
+            }?.id
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    let derivedData = refreshDerivedCache()
-                    let toolResults = derivedData.results
-                    let chipToolIds = derivedData.chips
-                    let toolDurations = derivedData.durations
-                    // 最新一张"可见"白板卡拿实时预览，其余折叠（见 WhiteboardToolCard）。
-                    let latestBoardCardID = store.messages.last { msg in
-                        guard msg.isWhiteboardToolResult else { return false }
-                        if let id = msg.toolCallId { return !chipToolIds.contains(id) }
-                        return true
-                    }?.id
-                    ForEach(store.messages) { msg in
-                        messageRow(
-                            msg,
+                    ForEach(turns) { turn in
+                        turnGroup(
+                            turn,
+                            isLastTurn: turn.id == turns.last?.id,
+                            messagesByID: messagesByID,
                             toolResults: toolResults,
                             chipToolIds: chipToolIds,
                             toolDurations: toolDurations,
@@ -1443,9 +1519,15 @@ struct AgentPanel: View {
                         .onAppear { scrollProxy = proxy }
                 }
                 .padding(.vertical, 12)
+                .padding(.leading, showOutline ? 14 : 0)
                 // 可读性上限：面板能拖很宽，满行的文字不好扫读。
                 .contentColumnWidth(contentMaxWidth)
                 .frame(maxWidth: .infinity)
+            }
+            .onGeometryChange(for: CGFloat.self) { geo in
+                geo.size.width
+            } action: { width in
+                messageViewportWidth = width
             }
             // 锚点**固定为 .top**：内容增长本身绝不移动视口。
             //  - `.bottom`（最初写法）会在每次内容长高时把视口拽回底部——流式期间
@@ -1456,6 +1538,16 @@ struct AgentPanel: View {
             // 初始位置由 onAppear 的那次滚动兜底。
             .defaultScrollAnchor(.top)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .leading) {
+                if showOutline {
+                    AgentMessageOutlineRail(
+                        turns: turns,
+                        selectedTurnID: outlineSelectedTurnID,
+                        onSelect: { selectOutlineTurn($0, proxy: proxy) }
+                    )
+                    .padding(.leading, railLeadingOffset)
+                }
+            }
             .overlay(alignment: .bottom) {
                 // fork 完成提示（v0.8.20 会话分支）。
                 if let forkNote {
@@ -1547,6 +1639,8 @@ struct AgentPanel: View {
                     if store.messages.contains(where: { $0.id == target }) {
                         // 命中的就是当前会话：消息已在列表里，直接滚（onChange
                         // 只覆盖"切换会话后"的路径——同会话时它不触发）。
+                        _ = expandTurnContaining(target)
+                        isPinnedToBottom = false
                         try? await Task.sleep(nanoseconds: 120_000_000)
                         scrollProxy?.scrollTo(target, anchor: .center)
                     } else {
@@ -1558,6 +1652,8 @@ struct AgentPanel: View {
             // 载入新会话（集中搜索先 loadConversation 再发通知）后，滚动
             // 到跳转目标：消息列表此时已换血，须等本轮 body 完成布局。
             .onChange(of: store.conversationId) { _, _ in
+                collapsedTurnIDs.removeAll()
+                outlineSelectedTurnID = nil
                 guard let target = pendingJumpMessageID else { return }
                 pendingJumpMessageID = nil
                 Task { @MainActor in
@@ -1589,7 +1685,7 @@ struct AgentPanel: View {
 
     /// Memoized derived collections (see `DerivedBox`). Rebuilt only when
     /// the message count, tail id, or tail tool-call count changed.
-    private func refreshDerivedCache() -> (results: [String: String], chips: Set<String>, durations: [String: Double]) {
+    private func refreshDerivedCache() -> (results: [String: String], chips: Set<String>, durations: [String: Double], turns: [AgentConversationTurn]) {
         let tail = store.messages.last
         if derived.count != store.messages.count
             || derived.tailID != tail?.id
@@ -1616,11 +1712,12 @@ struct AgentPanel: View {
                     call.function.name == "whiteboard" ? nil : call.id
                 }
             })
+            derived.turns = AgentConversationOutlineCore.turns(from: store.messages)
             derived.count = store.messages.count
             derived.tailID = tail?.id
             derived.tailCalls = tail?.toolCalls?.count ?? -1
         }
-        return (derived.results, derived.chips, derived.durations)
+        return (derived.results, derived.chips, derived.durations, derived.turns)
     }
 
     /// 审批 UI（v0.8.11 互斥呈现）：手机在线 → 一行"已发送到手机"指引

@@ -1950,3 +1950,11 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 5 个 Sheet 到 `DesireSheetScaffold`：`SyncOnboardingSheet`（引导 checklist 增加可选 header 开关，快照夹具保持默认头）、`NotificationHistorySheet`、`PrivacyScopeSheet`、`DownloadVerificationSheet`、`BoardGallerySheet`。
 - 基线：移除 5 个文件（174 个 `*Sheet` / 91 Scaffold / 83 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `notification-history`、`privacy-scope` 18/18、`download-integrity` 14/14 全过（`--no-activate` 后台封闭实例）。
+
+## 智能体聊天窗口：排队多条编辑 / 回合折叠 / 消息条（2026-12-22，未发版）
+
+- 用户三项反馈：① 排队消息支持多条且可修改；② 一轮对话的消息支持折叠展开（对齐 ZCode/Codex）；③ 聊天加截图中的左侧消息条与悬停预览卡。
+- 排队：新增 `AgentQueuedMessagesStrip`（Props in / Callbacks out），逐条显示全部排队消息（滚动封顶），支持就地多行编辑保存/取消、删除、清空、立即执行，并显示引用/图片/附件角标；`AgentSessionStore` 的 `QueuedMessage.text` 改可变、新增 `updateQueuedMessage` 并持久化；修复 `runQueuedNow` 原先取消当前回合会清空其余排队项且丢失图片/附件/引用/来源/回调的问题。
+- 折叠：新增 Foundation-only `AgentConversationOutlineCore`（按用户消息分轮、预览归一化/截断、耗时文案、消息→轮定位；进 `tests/run.sh` SOURCES + harness 断言）与 `AgentTurnSummaryBar`（已工作耗时/工具数/Working…，折叠显示最终回复预览）；`AgentPanel` 按轮渲染，用户消息始终可见、回复组默认展开可手动折叠，流式尾轮实时预览；查找/搜索跳转前自动展开目标折叠轮。
+- 消息条：新增 `AgentMessageOutlineRail`（按轮刻度，悬停/点选预览卡显示提问+回复摘要+工具数/耗时+跳到这一轮；点击刻度展开折叠轮并滚动跳转，2.5 秒后收起选中卡；宽窗时对齐居中内容列左缘）。`DesireSheetScaffold` 先前新增的 `titleIdentifier` 继续保留。
+- 调试/测试：`POST /diag/agent-queue`（DEBUG-only，seed/state/clear，发 bridge ep 文档）供 UI E2E；新增 `tests/agent-chat-outline-e2e.py` 并登记 `tests/targeted.json` 的 `agent-chat-outline`（借用前台、自动跳过首启引导、归还前台，34/34）；本地化新增 4 键并补全 3 个时长键中文译文（共 **10760** 键）；Debug 构建 0 error / 0 warning（首次全模块后增量）；`tests/run.sh` 纯逻辑 **10490/0**；定向 `agent-find` 16/16；目视核对排队条、折叠摘要条与消息条预览卡布局。

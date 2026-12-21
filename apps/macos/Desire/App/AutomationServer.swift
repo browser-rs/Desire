@@ -888,6 +888,7 @@ final class AutomationServer {
         ep("GET", "/agent/archive", "Browse archived turns of the live/selected conversation (v0.9.27 ②-1): count/stats/messages (latest 200, previews truncated to 200 chars); q filters content/reasoning/tool name+args", params: ["window?:string", "q?:string"], example: "…/agent/archive?q=deploy")
         ep("GET", "/agent/context", "Live context/compaction/archive/cost state for the active conversation (metadata only; no message content)", params: ["window?:string"], example: "…/agent/context")
         ep("POST", "/diag/agent-context", "DEBUG-only: seed/clear live+archived context and usage for bridge checks (no model/network)", params: ["liveCount?:int", "liveChars?:int", "archivedCount?:int", "archivedChars?:int", "pricedModel?:string", "unknownModel?:string"], example: #"-d '{"liveCount":2,"liveChars":300,"archivedCount":4,"archivedChars":500}'"#)
+        ep("POST", "/diag/agent-queue", "DEBUG-only: seed/state/clear the live session's queued messages for UI checks (no model/network; never sends a turn)", params: ["action?:seed|state|clear", "texts?:[string] (seed)"], example: #"-d '{"action":"seed","texts":["one","two"]}'"#)
         ep("POST", "/agent/archive/restore", "Restore archived turns into the current conversation within the context budget by default (fit newest segment; optional ids/mode=all/allowOverBudget; backup written to .archive.json.bak first)", params: ["window?:string", "ids?:[uuid]", "mode?:fit|all", "allowOverBudget?:bool"], example: "-d '{}'")
         ep("POST", "/agent/archive/clear", "Clear the archived turns of the current conversation (keeps .archive.json.bak backup)", params: ["window?:string"], example: "-d '{}'")
         ep("POST", "/memory/checkup", "Run a memory checkup now: merge near-duplicates (0.9 threshold), retire stale facts, report pending conflicts. Removed originals archived", example: "-d '{}'")
@@ -5159,6 +5160,26 @@ case ("GET", "/state"):
                     unknownModel: Self.string(body, "unknownModel") ?? "noprice-model",
                     includeSummaryNote: body["includeSummaryNote"] as? Bool ?? true)
                 return try Self.json(["ok": true, "context": Self.agentContext()])
+                #else
+                return try Self.json(["ok": false, "error": "debug-only"])
+                #endif
+            case ("POST", "/diag/agent-queue"):
+                #if DEBUG
+                guard let session = AgentScheduler.shared.deliveryTarget else {
+                    return try Self.json(["ok": false, "code": "no-session"])
+                }
+                let action = (Self.string(body, "action") ?? "state").lowercased()
+                if action == "seed" {
+                    session.debugSeedQueuedMessages(body["texts"] as? [String] ?? [])
+                } else if action == "clear" {
+                    session.debugSeedQueuedMessages([])
+                }
+                let rows = session.queuedMessages.map { item -> [String: Any] in
+                    ["id": item.id.uuidString, "text": item.text,
+                     "imageCount": item.images?.count ?? 0,
+                     "attachmentCount": item.attachments.count]
+                }
+                return try Self.json(["ok": true, "queue": rows])
                 #else
                 return try Self.json(["ok": false, "error": "debug-only"])
                 #endif

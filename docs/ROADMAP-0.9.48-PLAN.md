@@ -1,6 +1,6 @@
 # v0.9.48 规划稿（2026-12-22）—— 找得回 · 理得清 · 带得走
 
-> **状态**：规划中（待用户过目）。基线：`main` / `409d8dac`（v0.9.47 已发版 `caa8dc4d` / 构建 688 之后，本地 main 已含未发版先行提交 `db23261a`…`409d8dac`；尚未创建 `feat/v0.9.48`、未实现、未推送、未发版）。
+> **状态**：**已实现（待发版）**（2026-12-22，在 `feat/v0.9.48`，基线 `main` / `409d8dac`；规划提交 `9656a592`、实施提交 `dbad8c78`（44 files，+7278/-117）；未推送、未合 main、未发版，等用户明确说「发」）。八主题八项全部落地：harness **10517/0**、本地化 **10876** 键（+115 三语）、新定向 `v0948-features` **26/26**、Sheet 巡检 **178/178 Scaffold / 0 旧 Sheet**、Debug 构建 **0 error / 0 warning**；各套件粒度与偏差见 §16 实施记录，Release 闸门/What's New/发版等「发」后再补。未实现的深链/重签等见 §16「边界与后续」。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（§2.9 未取候选 B-18/O-19 与 §2.11 v0.9.47 后续）、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md) 及七份主题分析、[OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析/候补只作取项辅助，不是事实结论或范围约束。2026-12-22 对 `main` `409d8dac` 重新逐项 grep/读码复核，纳入并引用候选 ID：**B-18（已有候补）、A-19（新增）、F-19（新增）、W-20（新增）、V-20（新增）、I-19（新增）、O-19（已有候补）、P-20（新增）**。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.48`；每项独立提交/独立构建；不推送、不合 main、不发版直到用户明确说「发」。
 > **主题**：八主题各 1 项（① B-18 / ② A-19 / ③ F-19 / ④ W-20 / ⑤ V-20 / ⑥ I-19 / ⑦ O-19 P0 旗舰 / ⑧ P-20）。本版不另立贯穿编号；贯穿 ⑨ 可靠性/质量与 ⑩ 可发现性按所有条目随交（含 v0.9.47 后已落地但未发版的 Sheet 统一视觉体系收尾成果）。可选轨道：⑪ 由 F-19 承担本轮 DPP 盘点；⑫ Website 无改版；⑬ desire-tools 本版无 Rust 改动。
@@ -1211,3 +1211,30 @@ END:VCALENDAR
 - 2026-12-22 对基线 `main` `409d8dac` 复核：v0.9.47 已发版（tag `v0.9.47` → `caa8dc4d` / 构建 688）；当前 `main` 另有未发版先行项 `db23261a`/`b0e16b42`/`03293c2e`/`c484beca`/`88a29b7d`/Sheet 批次 3–25 至 `409d8dac`（173/173 Scaffold、0 旧 Sheet；本地化 10761；最近全量 harness 10490/0；定向登记 396 面）。新增候选 ID A-19/F-19/W-20/V-20/I-19/P-20 已确认未在旧稿/候补池占用；B-18/O-19 来自 BACKLOG §2.9，旧证据经代码复核仍成立（行号已更新）。
 - 核实先于规划剔除/降级：确认 F-10/F-11/F-12/F-17（DPP 历史/差异/来源/健康）、W-18/W-19/WorkflowInputs（输入校验，缺定时配置）、I-18/ImageWatermarkRenderer（单图导出，缺批处理 manifest/预设）、I-15/ImageBatchEdit manifest（可复用模式）、V-19 Look（缺跨工程包）、O-20 PPTX 结构（已支持但 XLSX 未支持）、P-17/P-18/P-19（已实现）不重复作为本版新项，只复用其能力。
 - 本稿只新增规划与索引文档（未改产品代码、未建分支、未构建、未跑测试、未推送、未发版）；后续进入实施前按 §12.3 做第 0 天验证并记录。
+
+---
+
+## 16. 实施记录
+
+**2026-12-22 实施完成（未发版）**——用户说「开始」后从 `main`/`409d8dac` 建 `feat/v0.9.48`（带入规划提交 `9656a592`），八主题八项一次性实现，实施提交 **`dbad8c78`**（44 个文件，+7278/-117）；未推送、未合 main、未调用发版流程。
+
+| 项 | 落地内容 | 验证与偏差 |
+|---|---|---|
+| **B-18** | `BookmarkRedirectPlanCore`（目标校验/环/过期/重复冲突分类、稳定 planID、planHash、stale/选择/确认校验、一步 undo 冲突检测）；`BookmarkLinkChecker.RedirectNote.bookmarkID`；`BookmarkStore` 生成/应用/撤销；`BookmarkHealthSheet` 复选框/分类/提示/确认/Undo；桥 `POST /bookmarks/redirects/preview|apply|undo`。 | harness `BookmarkRedirectPlanCore` 分类/过期/冲突/undo 断言；`v0948-features` 覆盖 bridge plan/apply 校验/undo；stale/冲突细节由 harness 覆盖。 |
+| **A-19** | `Conversation` 手写 `decodeIfPresent` 新增 Optional `inputDraft`/`queuedDraftRecords`；`AgentSessionStore` 恢复/保存草稿与完整队列（含 images/attachments/quote/origin，旧 `queuedMessages` 回落 `.system`）；`AgentPanel` 450ms 防抖 + 切会话/提交前刷盘；DEBUG 桥 `/diag/agent-draft`。 | harness 往返/旧格式兼容/损坏宽容断言；`v0948-features` 只覆盖 debug set/state/clear 与队列字段，**未做真实跨进程重启 + UI 自动化恢复测试**。 |
+| **F-19** | `DPPAdapterUpdatePreviewCore`（10 分钟 TTL、签名/固定版本状态、风险/差异评估、planHash、expectedSHA）；`DPPAdapterUpdatePreviewService` 内存计划；`DPPAdapterStore.prepareRemoteUpdate`/`installPreparedRemoteUpdate` 拆成单次下载再安装；`DPPAdapterUpdatePreviewSheet` + `DPPSettingsSection`「Review Update…」；桥 `preview|apply`。 | harness 签名/固定版本/过期/哈希/风险断言；`v0948-features` 仅验证未知适配器错误路径，**没有 fake 签名远程包的实际安装 E2E**；旧直接安装入口保留。 |
+| **W-20** | `WorkflowScheduleInputCore`（只接受声明非敏感输入、拒绝敏感步骤/输入、签名、needs-review 预检）；`ScheduledTask` Optional `workflowInputs`/`workflowInputSignature`；`AgentScheduler` 定时执行前预检，未就绪记录失败原因，就绪传 inputs 给现有 runner；`WorkflowScheduleSheet`/`WorkflowPanel` 入口；桥 `/workflow/schedule` 与 `/workflow/schedules` 扩展；既有 `scheduleWorkflow` 工具增加 `inputs`。 | harness 解析/签名/拒绝/预检断言；`v0948-features` 仅查 schedules 可读/参数校验，**未做到期触发执行 E2E**；敏感值零持久化。 |
+| **V-20** | `VideoColorLookPackCore/Service/Sheet`：目录包 schema `desire-video-color-look/1`（manifest/looks/受管 LUT 内容寻址、限额、冲突策略 rename/skip/replace、packHash、保留 grade 字段）；`ColorLookSheet` Export Pack…/Import Pack… 与预览确认；应用一次 `store.commit` 可撤销。 | harness 清单/哈希/冲突计划/LUT 限额断言；`v0948-features` 未覆盖真实导出→导入流程，**无独立 V-20 E2E**；导入应用路径只经编译与服务层单测未做现场往返。 |
+| **I-19** | `ImageBatchWatermarkManifestCore`/`ImageBatchWatermarkStore`/`ImageBatchWatermarkSheet`：manifest schema、逐项状态/失败补跑/取消、本地参数预设（DiskStore）、输出重名避让与绝不覆盖源图；Agent `batchWatermarkImages` 与 `JobControl.cancel` 统一委托 Store；`ImageEditorView` 菜单入口。 | `v0948-features` 实测启动/2 图完成/输出文件/无失败补跑；**取消、坏图部分失败、失败补跑未做 live E2E**（core/store 路径有 harness 断言）；**`JobDetailView` 的 manifest 摘要/重试按钮未接线**（计划中的 UI 项省略，Agent/桥/Sheet 可用）。 |
+| **O-19** | `XLSXSheetStructureCore/Service`：解析 workbook/rels 与稳定 SheetRef、增/复制/改名/删除/移动、关系重写、备份/原子写/unzip -t/回读/失败回滚、公式引用与未支持部件拒绝、清 calcChain；`SpreadsheetReader`/`SpreadsheetXLSXWriter` 改为按关系解析真实 partPath；`SpreadsheetViewerView` 工作表菜单（增/复制/改名/删除/左右移，保存脏编辑后执行、清缓存重载）；桥 `GET /spreadsheet/sheets` + `POST /documents/spreadsheet/sheet-op`。 | harness 结构/关系/边界/序列化断言；`v0948-features` 覆盖 sheets/op/删除 confirm/回滚验证；回归 `spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9。**偏差**：Viewer/Panes 仍以当前 ordinal 重载全部缓存，未将全量缓存改为稳定 key 跨操作保留；不做公式跨表改写（检测后安全拒绝）。 |
+| **P-20** | `PromotionCalendarICSCore/Service`：汇总帖子计划/Runbook 为条目、RFC 5545 转义/75 octet 折行/CRLF/VALUE=DATE/UTC/确定性 UID、数量/大小上限；`PromotionCalendarICSExportSheet` + `PromotionCalendarSection` 入口；原子写/`.bak`/回读/SHA256；桥 `GET /promotion/calendar/ics/preview` + `POST /promotion/calendar/ics/export`。 | harness 填充 fixture 的事件统计/转义/折行/重复稳定断言；`v0948-features` 在空实例上只验证空预览/导出结构，**未用有帖子的 live 日历做导出 E2E，也未验证系统日历导入**。 |
+
+**验证汇总（本地，2026-12-22）**
+- `bash tests/run.sh`：**纯逻辑单测 10517 项，失败 0 项**（`HARNESS_STATUS:0`；新增 `testV0948Core` 覆盖 7 个新 Core）。
+- 新定向：`v0948-features`（`tests/v0948-features-e2e.py`）**26/26**（`--no-activate` 后台封闭实例）；`tests/targeted.json` 登记 397 面。
+- 相关回归：`spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`image-export-watermark` 11/11、`video-color-look` 23/23、`promotion-calendar-conflicts` 33/33。
+- 静态门：`check-localization-coverage.py` 本地化 **10876** 键（新增 115 条三语）；`check-localized-formats.py` 1357 键 0 问题；`check-conventions.py` 2051 文件零违规；`check-sheet-scaffold.py` 178/178 Scaffold、0 旧 Sheet；`check-capture-actions.py` 工具名 fixture 351 一致；`check-routes.py` 通过；`check-changelog.py verify` 结构正常。
+- 构建：Debug（`Desire-elhnfziqqlsxzwcftlhrbvynsprg`）增量构建 **BUILD SUCCEEDED，0 error / 0 warning**。
+- 未执行：`tests/run-190.sh`、`tests/agent-eval.py`、What's New 0.9.48、`scripts/release-gates.sh 0.9.48`、双架构 Release 上传均留给用户说「发」后的发版流程；没有推送/tag/Release。
+
+**边界与后续**：`AutomationServer+V0948.swift` 新增的 13 个扩展路由已写入 `docs/BRIDGE.md`，但本机 `GET /` 的 `endpointCatalog`（主 `AutomationServer.swift`）未补列（避免再动巨文件重编）；后续可把扩展路由清单并入自描述或直接在主文件补 `ep(...)`。V-20/F-19/W-20/A-19/P-20 的真实端到端（签名远程包安装、到期触发、填充日历、跨重启恢复）和 I-19 取消/部分失败补跑、`JobDetailView` manifest 入口列为发版前/后续候补；O-19 稳定 key 缓存与公式引用重写保留后续迭代。

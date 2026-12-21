@@ -2,6 +2,22 @@
 ### Added
 
 - **智能体聊天窗口按轮折叠与消息条导航**：以用户消息为边界分组，助手/工具消息可点摘要条折叠/展开（显示已工作耗时与工具调用数，流式中显示 Working…，折叠时给出最终回复摘要预览）；左侧消息条按轮绘制刻度，悬停/点选弹出「用户提问 + 回复摘要 + 工具数/耗时」预览卡并可跳转到该轮，折叠中的轮自动展开；查找/集中搜索命中折叠轮也会先展开。纯逻辑抽为 `AgentConversationOutlineCore` 进 harness。
+- **书签健康跨站重定向预览与批量安全更新（B-18）**：基于书签检查结果生成重定向更新计划（目标校验、环/过期/冲突分类、planHash 与 stale 防护），默认只勾选安全项，支持选中确认应用与一步撤销（冲突零写）；书签健康 Sheet 增加分类勾选、结果提示与撤销入口；桥新增 `POST /bookmarks/redirects/preview|apply|undo`。
+- **智能体会话输入草稿与排队消息完整跨重启恢复（A-19）**：`Conversation` 新增 Optional 草稿/排队完整记录字段（手写 `decodeIfPresent`，兼容旧会话与旧文本 `queuedMessages`），保存输入文本、图片、附件、引用与排队消息来源；输入草稿 450ms 防抖落盘、切会话/提交前刷新，重启恢复队列完整记录与草稿且不入导出/搜索/预算。
+- **DPP 适配器更新预检与安全安装（F-19）**：更新前一次性下载并校验签名/固定版本，生成带 planHash 的差异与风险预览（签名/固定版本状态、hosts/pathPrefixes/actions/views diff）；新增 `DPPAdapterUpdatePreviewSheet`「Review Update…」入口与桥 `POST /dpp/adapters/update/preview|apply`，确认后复用同一 payload 安装，计划过期/哈希变化/未确认失败关闭。
+- **定时工作流非敏感输入配置与运行前预检（W-20）**：`ScheduledTask` 新增 Optional `workflowInputs`/`workflowInputSignature`；`WorkflowScheduleSheet`、桥 `/workflow/schedule` 与既有 `scheduleWorkflow` 工具 `inputs` 参数统一校验并拒绝敏感输入/步骤；到期执行前预检输入签名，needs-review/签名不符阻断并记录失败原因，合法输入走统一运行路径。
+- **VideoPro 工程调色 Look 跨工程迁移包（V-20）**：新增 `desire-video-color-look/1` 目录包（manifest + looks.json + 受管 LUT 内容寻址），支持导出、只读预览、rename/skip/replace 冲突策略导入与一步 undo；`ColorLookSheet` 增加 Export Pack…/Import Pack… 与预览确认 Sheet，限制包大小/数量/哈希并拒绝路径逃逸。
+- **ImagePro 批量水印作业与参数预设（I-19）**：新增 `ImageBatchWatermarkStore`/manifest schema `image-batch-watermark/1` 与本地参数预设，支持逐项状态、失败补跑、取消与输出重名避让（绝不覆盖源图/旧有效输出）；新增 `ImageBatchWatermarkSheet` 与 `ImageEditorView` 菜单入口，Agent `batchWatermarkImages` 与 `JobControl` 取消统一走同一 Store。
+- **XLSX 工作表新增/复制/重命名/删除/重排（O-19）**：新增 `XLSXSheetStructureCore`/`Service`，解析 workbook/rels 定位真实 `sheetN.xml` 并维护稳定引用；支持工作表菜单增/复制/改名/删除/左右移动，保存前备份/失败回滚并清理 calcChain、拒绝公式引用/未支持关系等不安全边界；Reader/Writer 读取写入改为关系解析，桥新增 `GET /spreadsheet/sheets` 与 `POST /documents/spreadsheet/sheet-op`。
+- **运营日历 ICS 导出（P-20）**：新增 `PromotionCalendarICSCore`/`Service` 与导出 Sheet，将帖子计划与 Runbook 步骤导出为 RFC 5545 `.ics`（转义、75 octet 折行、全天/UTC 时间、确定性 UID），支持范围/状态选项预览、原子写、覆盖前 `.bak`、回读校验与 SHA-256；新增桥 `GET /promotion/calendar/ics/preview` 与 `POST /promotion/calendar/ics/export`。
+
+
+
+
+
+
+
+
 
 ### Changed
 

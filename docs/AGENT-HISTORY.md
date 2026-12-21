@@ -2050,3 +2050,18 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移最后 2 个文件到 `DesireSheetScaffold`：`DPPStudioSheet`（主编辑器改为可滚动内容区，保留草稿横幅/表单/JSON 编辑/校验/预览/试跑/捕获/下载规则各区块与底栏保存/关闭及全部嵌套 Sheet 和状态监听）、`WebAppManifestUpdatePreview`（接入 Scaffold 并扩展可选 `leading` 自定义头部图标以保留 App 图标/字母徽标，保留状态卡/差异卡/历史卡与确认对话框）。
 - 基线清零：173 个 `*Sheet` 文件 / 173 个已用 Scaffold / 0 旧 Sheet；Debug 增量构建 0 error / 0 warning；定向 E2E `dpp-studio-draft`、`dpp-studio-preview`、`dpp-studio-trial`、`dpp-studio-repair`、`webapp-manifest-update` 144/144 全过（`--no-activate` 后台封闭实例）。
+
+
+## v0.9.48 实施记录（八主题八项，2026-12-22，未发版）
+
+- 从 `main` `409d8dac` 带入规划提交 `9656a592` 建 `feat/v0.9.48`，实施提交 `dbad8c78`（44 文件，+7278/-117）。未推送/未合 main/未发版。
+- **O-19 XLSX 工作表结构管理**：新增 `XLSXSheetStructureCore/Service`，解析 workbook/rels 定位真实 `xl/worksheets/sheetN.xml`（稳定 SheetRef），支持 add/duplicate/rename/delete/move，备份/原子写/`unzip -t`/回读/回滚、清 calcChain、拒绝公式引用/未支持部件/非法重名；`SpreadsheetReader`/`SpreadsheetXLSXWriter` 改为关系解析，`SpreadsheetViewerView` 工作表菜单落地并清缓存重载；桥 `GET /spreadsheet/sheets` + `POST /documents/spreadsheet/sheet-op`。偏差：Viewer/Panes 仍按 ordinal 重载全部缓存，不做公式跨表重写。
+- **A-19 Agent 草稿/队列跨重启**：`Conversation` 手写 `decodeIfPresent` 新增 Optional `inputDraft`/`queuedDraftRecords`；`AgentSessionStore` 恢复/保存完整草稿与队列附件/引用/来源（兼容旧 `queuedMessages` 文本）；`AgentPanel` 450ms 防抖 + 切会话/提交前刷盘；DEBUG 桥 `/diag/agent-draft`。live E2E 只测 debug 读写，未做真实跨进程重启恢复。
+- **B-18 书签重定向安全更新**：`BookmarkRedirectPlanCore`（分类/planHash/stale/选择校验/undo 冲突）+ `BookmarkLinkChecker.bookmarkID` + `BookmarkStore` plan/apply/undo + `BookmarkHealthSheet` 勾选/结果/撤销 + 三桥端点。undo 冲突/过期细节由 harness 覆盖。
+- **F-19 DPP 更新预检**：`DPPAdapterUpdatePreviewCore/Service/Sheet` + `DPPAdapterStore.prepareRemoteUpdate`/`installPreparedRemoteUpdate` + `DPPSettingsSection`「Review Update…」+ 桥 `preview|apply`；单次下载、签名/固定版本、差异/风险、10 分钟计划、planHash/confirm/stale 校验；保留旧直接安装入口。未做 fake 签名远程包实际安装 E2E。
+- **W-20 定时工作流输入**：`WorkflowScheduleInputCore` + `ScheduledTask` Optional `workflowInputs/workflowInputSignature` + `AgentScheduler` 到期预检/阻断记录 + `WorkflowScheduleSheet`/`WorkflowPanel` + 桥与既有 `scheduleWorkflow` 工具 `inputs`。拒绝敏感输入/步骤；未做到期触发 live E2E。
+- **V-20 调色 Look 迁移包**：`VideoColorLookPackCore/Service/Sheet` + `ColorLookSheet` Export/Import 入口；目录包 schema `desire-video-color-look/1`、受管 LUT 内容寻址、限额、冲突策略 rename/skip/replace、packHash、一步 undo；无独立 live E2E。
+- **I-19 批量水印作业**：`ImageBatchWatermarkManifestCore/Store/Sheet` + 本地参数预设 + `ImageEditorView` 菜单；Agent `batchWatermarkImages` 与 `JobControl.cancel` 统一委托 Store；manifest/避免覆盖/失败补跑/取消核心就绪。live E2E 覆启动/2 图完成/输出/无失败补跑；取消/坏图/部分失败补跑与 `JobDetailView` manifest 入口未接线/未 live 覆盖。
+- **P-20 运营日历 ICS**：`PromotionCalendarICSCore/Service/Sheet` + `PromotionCalendarSection` 入口 + 预览/导出桥；RFC 5545 转义/75 octet 折行/CRLF/全天/UTC/确定性 UID、原子写/`.bak`/回读/SHA。live E2E 为空间历，填充日历/系统日历导入未验。
+- 验证：harness **10517/0**（新增 `testV0948Core`）；`v0948-features` **26/26**（`--no-activate` 封闭实例，登记 397 面）；回归 `spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`image-export-watermark` 11/11、`video-color-look` 23/23、`promotion-calendar-conflicts` 33/33；本地化 **10876** 键（新增 115 三语）、格式 1357 键 0 问题、conventions 2051 文件零违规、Sheet **178/178 Scaffold / 0 旧 Sheet**、工具名 351 一致、桥路由/定向/CHANGELOG 校验通过；Debug 构建 0 error / 0 warning。
+- 待「发」后处理：`run-190`、`agent-eval`、What's New 0.9.48、`release-gates.sh 0.9.48`、双架构 Release/上传；`docs/BRIDGE.md` 已补 v0.9.48 段，但 `GET /` endpointCatalog 未补扩展路由；V-20/F-19/W-20/A-19/P-20/I-19 的 live 端到端缺口与 O-19 稳定 key 后续见规划稿 §16。

@@ -40,17 +40,80 @@ struct DPPInspectorPanel: View {
     }
 
     private func content(_ dpp: DesireProtocol) -> some View {
-        List {
+        let provenance = DPPProvenanceService.report(for: tab)
+        return List {
             declarationSection(dpp)
+            provenanceSection(provenance)
             if !tab.browser.frameProtocols.isEmpty { framesSection }
-            if !dpp.views.isEmpty { viewsSection(dpp.views) }
-            if !dpp.actions.isEmpty { actionsSection(dpp.actions) }
+            if !dpp.views.isEmpty { viewsSection(dpp.views, provenance: provenance) }
+            if !dpp.actions.isEmpty { actionsSection(dpp.actions, provenance: provenance) }
             if !dpp.events.isEmpty { eventsSection(dpp.events) }
             firedEventsSection
             decisionsSection
             if !dpp.warnings.isEmpty { warningsSection(dpp.warnings) }
         }
         .listStyle(.inset)
+    }
+
+    // MARK: - Sources & priority (v0.9.47 F-17)
+
+    private func provenanceSection(_ report: DPPProvenanceCore.Report) -> some View {
+        Section("Sources & priority") {
+            let page = report.pageLayer.map { "L" + $0 } ?? "—"
+            let adapter = report.adapterApplied ?? "none"
+            let frameCount = report.frames.count
+            let site = report.fields["contentMain"] == "site:well-known"
+                || report.collections.values.contains { $0.values.contains("site:well-known") }
+            Text("Page \(page) · Adapter: \(adapter) · \(frameCount) frame(s) · Site \(site ? "well-known" : "none")")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("dpp.provenance.summary")
+            if !report.verified {
+                Text("Provenance could not be verified against the effective protocol.")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+            if !report.adapterCandidates.isEmpty {
+                DisclosureGroup("Adapter candidates (\(report.adapterCandidates.count))") {
+                    ForEach(Array(report.adapterCandidates.enumerated()), id: \.offset) { _, candidate in
+                        HStack(spacing: 6) {
+                            Text(candidate.name).font(.system(size: 11, design: .monospaced))
+                            if candidate.selected {
+                                tag("selected", appAccent)
+                            }
+                            if candidate.autoDisabled {
+                                tag("auto-disabled", .orange)
+                            } else if !candidate.enabled {
+                                tag("disabled", .secondary)
+                            }
+                            Spacer()
+                            if let version = candidate.version {
+                                Text("v\(version)").font(.caption2).foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("dpp.provenance.adapters")
+            }
+            if !report.shadowed.isEmpty {
+                DisclosureGroup("Shadowed declarations (\(report.shadowed.count)\(report.shadowedTruncated ? "+" : ""))") {
+                    ForEach(Array(report.shadowed.prefix(100).enumerated()), id: \.offset) { _, shadow in
+                        Text("\(shadow.collection).\(shadow.key) ← \(shadow.loser) (winner \(shadow.winner)\(shadow.sameValue ? ", same value" : ""))")
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                .accessibilityIdentifier("dpp.provenance.shadowed")
+            }
+        }
+    }
+
+    private func sourceTag(_ collection: String, _ key: String,
+                           _ report: DPPProvenanceCore.Report) -> String? {
+        guard let source = report.collections[collection]?[key],
+              source != "unknown" else { return nil }
+        return source
     }
 
     // MARK: - 声明段
@@ -132,7 +195,8 @@ struct DPPInspectorPanel: View {
 
     // MARK: - Views
 
-    private func viewsSection(_ views: [String: DesireProtocol.ProtocolView]) -> some View {
+    private func viewsSection(_ views: [String: DesireProtocol.ProtocolView],
+                              provenance: DPPProvenanceCore.Report) -> some View {
         // 显式中间数组：Dictionary.sorted 的元组 + 条件解包在 List 内会触发
         // ForEach 推断爆炸（Binding<C> 误选），先物化成具名元组数组。
         let rows: [(name: String, view: DesireProtocol.ProtocolView)] =
@@ -146,6 +210,9 @@ struct DPPInspectorPanel: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(row.name).font(.system(size: 12, weight: .medium))
+                        if let source = sourceTag("views", row.name, provenance) {
+                            tag(source, .secondary)
+                        }
                         if let host = frameTag(row.view.sourceFrame) {
                             tag("frame: \(host)", .red)
                         }
@@ -178,13 +245,17 @@ struct DPPInspectorPanel: View {
 
     // MARK: - Actions
 
-    private func actionsSection(_ actions: [DesireProtocol.ProtocolAction]) -> some View {
+    private func actionsSection(_ actions: [DesireProtocol.ProtocolAction],
+                                provenance: DPPProvenanceCore.Report) -> some View {
         Section("Actions (\(actions.count))") {
             ForEach(actions, id: \.name) { action in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(action.name)
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        if let source = sourceTag("actions", action.name, provenance) {
+                            tag(source, .secondary)
+                        }
                         if action.danger == true {
                             tag("danger", .red)
                         }

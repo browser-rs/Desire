@@ -359,7 +359,12 @@ return (function() {
         return out;
     }
 
-    var merged = readSDK() || readBlock() || readAttributes() || readJSONLD();
+    var declaredSource = null;
+    var merged = readSDK();
+    if (merged) { declaredSource = "L3"; }
+    else if ((merged = readBlock())) { declaredSource = "L2"; }
+    else if ((merged = readAttributes())) { declaredSource = "L1"; }
+    else if ((merged = readJSONLD())) { declaredSource = "L0"; }
     // 宿主注入的站点级 events（/.well-known/desire.json，经 callAsyncJavaScript
     // 参数传入）：补进页面声明没覆盖的键，与页面级**一起**装 observer——
     // 站点级 monitor 事件由此获得自动回合能力（此前 merge 只进了展示/命中
@@ -460,6 +465,7 @@ return (function() {
     if (merged) {
         merged.warnings = warnings;
         delete merged.revisedAt;
+        if (declaredSource) merged.__declaredSource = declaredSource;
     }
     return JSON.stringify(merged || null);
 })()

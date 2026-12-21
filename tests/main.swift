@@ -45493,6 +45493,55 @@ func testV0947MonthlyUsageReportCore() {
 }
 testV0947MonthlyUsageReportCore()
 
+func testV0947DPPProvenanceCore() {
+    let pageJSON = #"{"protocol":"desire/1","profile":"p","views":{"shared":{"item":"#p","fields":{"v":"#pv"}},"items":{"item":"#i","fields":{"t":"#t"}}},"actions":[{"name":"ping","run":[{"click":"#go"}],"effects":"local"}]}"#
+    let adapterJSON = #"{"protocolVersion":"desire/1","views":{"shared":{"item":"#a","fields":{"v":"#av"}},"adapterOnly":{"item":"#ao","fields":{"a":"#a"}}},"actions":[{"name":"ping","run":"[]","effects":"local"},{"name":"adapterAct","run":"[]","effects":"local"}],"signals":{"sig":"#s"}}"#
+    let page = try! JSONDecoder().decode(DesireProtocol.self, from: Data(pageJSON.utf8))
+    let adapter = try! JSONDecoder().decode(DesireProtocol.self, from: Data(adapterJSON.utf8))
+    let effective = DesireProtocol.merged(site: adapter, page: page)
+    let report = DPPProvenanceCore.report(
+        pageNative: page, pageLayer: "L2", adapterName: "a", adapterVersion: 1,
+        adapterProtocol: adapter,
+        adapterCandidates: [.init(name: "a", enabled: true, autoDisabled: false, selected: true, version: 1)],
+        adapterCurrent: "a", frames: [], siteProtocol: nil, pageMapProfile: nil, effective: effective)
+    check("F-17 verified", report.verified && report.pageLayer == "L2" && report.adapterApplied == "a")
+    check("F-17 fields", report.fields["profile"] == "page:L2")
+    check("F-17 views", report.collections["views"]?["shared"] == "page:L2"
+          && report.collections["views"]?["adapterOnly"] == "adapter:a")
+    check("F-17 actions", report.collections["actions"]?["ping"] == "page:L2"
+          && report.collections["actions"]?["adapterAct"] == "adapter:a")
+    check("F-17 shadowed", report.shadowed.contains { $0.collection == "views" && $0.key == "shared" && $0.winner == "page:L2" && $0.loser == "adapter:a" }
+          && report.shadowed.contains { $0.collection == "actions" && $0.key == "ping" })
+    check("F-17 adapter candidates", report.adapterCandidates.first?.selected == true)
+    let bridge = DPPProvenanceCore.bridgeJSON(report)
+    check("F-17 bridge json", (bridge["verified"] as? Bool) == true
+          && JSONSerialization.isValidJSONObject(bridge)
+          && ((bridge["collections"] as? [String: Any])?["views"] as? [String: String])?["shared"] == "page:L2")
+    let frameJSON = #"{"protocolVersion":"desire/1","views":{"shared":{"item":"#f","fields":{"v":"#fv"}},"frameOnly":{"item":"#fo","fields":{"x":"#x"}}}}"#
+    let frame = try! JSONDecoder().decode(DesireProtocol.self, from: Data(frameJSON.utf8))
+    let effective2 = DesireProtocol.merged(site: nil, page: page, frames: [("https://f.test/a?secret=1", frame)])
+    let report2 = DPPProvenanceCore.report(
+        pageNative: page, pageLayer: "L1", adapterName: nil, adapterVersion: nil,
+        adapterProtocol: nil, adapterCandidates: [], adapterCurrent: nil,
+        frames: [.init(url: "https://f.test/a?secret=1", layer: "L1", declaration: frame)],
+        siteProtocol: nil, pageMapProfile: nil, effective: effective2)
+    check("F-17 frame sources", report2.verified
+          && report2.collections["views"]?["frameOnly"] == "frame:f.test"
+          && report2.collections["views"]?["shared"] == "page:L1"
+          && report2.frames.first?.url == "https://f.test/a"
+          && report2.shadowed.contains { $0.collection == "views" && $0.key == "shared" && $0.loser == "frame:f.test" })
+    check("F-17 layer extract", DPPProvenanceCore.extractLayer(from: Data(#"{"__declaredSource":"l3"}"#.utf8)) == "L3"
+          && DPPProvenanceCore.extractLayer(from: Data(#"{"views":{}}"#.utf8)) == nil)
+    // mismatch must not claim verified
+    let other = DesireProtocol()
+    let bad = DPPProvenanceCore.report(
+        pageNative: page, pageLayer: "L2", adapterName: "a", adapterVersion: nil,
+        adapterProtocol: adapter, adapterCandidates: [], adapterCurrent: "a",
+        frames: [], siteProtocol: nil, pageMapProfile: nil, effective: other)
+    check("F-17 mismatch not verified", !bad.verified)
+}
+testV0947DPPProvenanceCore()
+
 let viewport = TimelineViewportCore.window(offset: 10000, width: 800)
 check("timeline overscan contains viewport", viewport.contains(10000) && viewport.contains(10800))
 check("timeline excludes distant clip", !TimelineViewportCore.intersects(start: 0, duration: 1, pixelsPerSecond: 60, window: viewport))

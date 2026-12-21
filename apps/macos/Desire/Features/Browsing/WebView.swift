@@ -180,6 +180,12 @@ class BrowserState: ObservableObject {
     /// coordinator 解析缓存）。nil = 页面无协议。pageExtract/pageProtocol
     /// 工具与 page_context 增强消费。
     var pageProtocol: DesireProtocol? = nil
+    /// F-17：页面原生声明（适配包合并前）与 JS 解析层（L3/L2/L1/L0）；
+    /// 仅运行时检查用途，不持久化、不进协议编码。
+    var pageNativeProtocol: DesireProtocol? = nil
+    var pageProtocolLayer: String? = nil
+    /// F-17：解析时实际应用的适配包快照（之后启停/改包不影响来源解释）。
+    var appliedAdapterSnapshot: DPPAdapter? = nil
     /// 最近一次成功 DPP 动作（v0.9.11 ⑧-1）：每 tab 一条，导航/刷新清空；
     /// pageUndo 只认这一条。
     var lastDPPAction: DPPActionUndoCore.Record? = nil
@@ -196,6 +202,7 @@ class BrowserState: ObservableObject {
         let url: URL
         let frameInfo: WKFrameInfo
         let declaration: DesireProtocol
+        var layer: String? = nil
     }
     var frameProtocols: [FrameProtocolEntry] = []
     /// 子框架登记（v0.9.20 ③-1）：**所有** iframe（含未声明 DPP 的跨源帧）
@@ -2382,6 +2389,9 @@ try {
             // 可能拿到上一页的动作声明在新区执行（导航竞态）。站点级同理
             //（旧 host 的站点声明不能漏到新 host 的页面上）。
             parent.state.pageProtocol = nil
+            parent.state.pageNativeProtocol = nil
+            parent.state.pageProtocolLayer = nil
+            parent.state.appliedAdapterSnapshot = nil
             parent.state.pageProtocolChecked = false
             parent.state.lastDPPAction = nil
             parent.state.siteProtocol = nil
@@ -2706,7 +2716,8 @@ try {
                       let parsed = try? JSONDecoder().decode(DesireProtocol.self, from: data),
                       !parsed.isEmpty else { continue }
                 parent.state.frameProtocols.append(
-                    .init(url: url, frameInfo: frameInfo, declaration: parsed))
+                    .init(url: url, frameInfo: frameInfo, declaration: parsed,
+                          layer: DPPProvenanceCore.extractLayer(from: data)))
                 Log.agent.info("DPP frame parse: \(url.absoluteString.prefix(90), privacy: .public) views=\(parsed.views.count, privacy: .public) actions=\(parsed.actions.count, privacy: .public)")
             }
         }
@@ -2747,6 +2758,9 @@ try {
             // pageProtocolChecked 必须置位——工具层的"等解析落地"轮询靠它跳出。
             guard DPPConfigStore.shared.enabled else {
                 parent.state.pageProtocol = nil
+                parent.state.pageNativeProtocol = nil
+                parent.state.pageProtocolLayer = nil
+                parent.state.appliedAdapterSnapshot = nil
                 parent.state.pageProtocolChecked = true
                 return
             }
@@ -2767,6 +2781,9 @@ try {
                 script, arguments: ["hostExtraEvents": hostExtraEvents], in: nil, contentWorld: .page) as? String
             guard let raw = rawResult, let data = raw.data(using: .utf8) else {
                 parent.state.pageProtocol = nil
+                parent.state.pageNativeProtocol = nil
+                parent.state.pageProtocolLayer = nil
+                parent.state.appliedAdapterSnapshot = nil
                 parent.state.pageProtocolChecked = true
                 Log.agent.info("DPP parse: JS result nil or not string")
                 return
@@ -2784,17 +2801,25 @@ try {
                     var adapted = adapter.protocolBody
                     adapted.revisedAt = Date()
                     parent.state.pageProtocol = adapted.isEmpty ? nil : adapted
+                    parent.state.pageNativeProtocol = nil
+                    parent.state.pageProtocolLayer = nil
+                    parent.state.appliedAdapterSnapshot = adapter
                     parent.state.pageProtocolChecked = true
                     Log.agent.info("DPP adapter applied: \(adapter.name, privacy: .public) views=\(adapted.views.count, privacy: .public) actions=\(adapted.actions.count, privacy: .public)")
                     return
                 }
                 parent.state.pageProtocol = nil
+                parent.state.pageNativeProtocol = nil
+                parent.state.pageProtocolLayer = nil
+                parent.state.appliedAdapterSnapshot = nil
                 parent.state.pageProtocolChecked = true
                 return
             }
             do {
                 let parsed = try JSONDecoder().decode(DesireProtocol.self, from: data)
                 var stored = parsed
+                let layer = DPPProvenanceCore.extractLayer(from: data)
+                var applied: DPPAdapter?
                 // **第三方适配包合并**（2026-10-11 语义修正）：页面原生声明
                 // 只是"最低限度的隐式 L0"（如掘金的 JSON-LD）时，硬性原生
                 // 优先会让精心校准的社区适配整包失效。改为 merged 语义——
@@ -2802,10 +2827,14 @@ try {
                 // （likes/comments/actions 进来）。适配器为空 = 原样。
                 if let pageURL = webView.url,
                    let adapter = DPPAdapterStore.shared.adapter(for: pageURL) {
+                    applied = adapter
                     Log.agent.info("DPP adapter merge: \(adapter.name, privacy: .public) views=\(adapter.protocolBody.views.keys.sorted().joined(separator: ","), privacy: .public)")
                     stored = DesireProtocol.merged(site: adapter.protocolBody, page: parsed) ?? parsed
                 }
                 stored.revisedAt = Date()
+                parent.state.pageNativeProtocol = parsed.isEmpty ? nil : parsed
+                parent.state.pageProtocolLayer = layer
+                parent.state.appliedAdapterSnapshot = applied
                 parent.state.pageProtocol = stored.isEmpty ? nil : stored
                 if !stored.warnings.isEmpty {
                     Log.agent.info("DPP parse warnings: \(stored.warnings.joined(separator: "; "), privacy: .public)")

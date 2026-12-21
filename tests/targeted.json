@@ -4638,5 +4638,18 @@
         }
       ]
     }
+,
+    "dpp-provenance": {
+      "what": "DPP 生效声明来源/优先级检查器（v0.9.47 F-17）：inspect provenance verified/pageLayer/adapter candidates/collections/shadowed、协议输出无内部键、既有字段不变、DevTools DPP 快照、适配器切换不改已解析协议",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-provenance-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    }
   }
 }

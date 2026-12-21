@@ -3408,6 +3408,7 @@ case ("GET", "/state"):
                     "warnings": dpp.warnings,
                     "eventMode": PageEventHub.shared.mode(for: dppHost),
                     "siteLevel": inspectedTab?.browser.siteProtocol != nil,
+                    "provenance": inspectedTab.map { DPPProvenanceService.bridgeReport(for: $0) } ?? [:],
                 ])
             case ("GET", "/dpp/modes"):
                 return try Self.json(["modes": PageEventHub.shared.siteModes])

@@ -74,64 +74,54 @@ struct VideoClipReplaceSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            Divider()
-            if let receipt {
-                successView(receipt)
-            } else if let plan {
-                reviewView(plan)
-            } else if busy {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(String(localized: "Checking media…"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        DesireSheetScaffold(
+            icon: "arrow.triangle.2.circlepath",
+            title: String(localized: "Replace Media…"),
+            subtitle: String(localized: "Keep the clip's timing and edits; only the source media changes."),
+            width: 600,
+            height: 480,
+            actions: {
+                Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("video.clip.replace.close")
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let receipt {
+                        successView(receipt)
+                    } else if let plan {
+                        reviewView(plan)
+                    } else if busy {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(String(localized: "Checking media…"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                    } else {
+                        Text(String(localized: "Choose a media file to replace the clip source."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("video.clip.replace.error")
+                    }
                 }
-                .frame(maxWidth: .infinity, minHeight: 180)
-            } else {
-                Text(String(localized: "Choose a media file to replace the clip source."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 180)
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("video.clip.replace.error")
-            }
-            Divider()
-            footer
-        }
-        .padding(18)
-        .frame(width: 580, height: 440)
-        .background(Color(nsColor: .windowBackgroundColor))
+            },
+            footer: { footer }
+        )
         .accessibilityIdentifier("video.clip.replace.sheet")
         .task(id: previewKey) { await loadPreview() }
         .alert(String(localized: "Error"), isPresented: $showErrorAlert) {
             Button(String(localized: "OK"), role: .cancel) {}
         } message: {
             Text(errorText ?? "")
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Replace Media…"))
-                    .font(.headline)
-                Text(String(localized: "Keep the clip's timing and edits; only the source media changes."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(String(localized: "Close")) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("video.clip.replace.close")
         }
     }
 
@@ -234,14 +224,20 @@ struct VideoClipReplaceSheet: View {
             if busy { ProgressView().controlSize(.small) }
             Spacer()
             Button(String(localized: "Cancel")) { dismiss() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .keyboardShortcut(.cancelAction)
             if receipt == nil {
                 Button(String(localized: "Replace")) { applyReplace() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
                     .disabled(busy || applying || plan == nil)
                     .accessibilityIdentifier("video.clip.replace.apply")
             } else {
                 Button(String(localized: "Close")) { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("video.clip.replace.done")
             }

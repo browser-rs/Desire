@@ -22,58 +22,46 @@ struct SkillEffectReportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            summaryChips(report.summary)
-            if report.entries.isEmpty {
-                emptyState
-            } else {
-                entryList
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("skills.effectReport.error")
-            }
-            if let resultText {
-                Text(resultText)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("skills.effectReport.result")
-            }
-            if let verifyReport {
-                verifySection(verifyReport)
-            }
-            Spacer(minLength: 0)
-            footer
-        }
-        .padding(16)
-        .frame(width: 760, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        DesireSheetScaffold(
+            icon: "chart.bar.doc.horizontal",
+            title: String(localized: "Skill Effect Report"),
+            subtitle: String(format: String(localized: "Local usage only · sample threshold %lld · generated %@"),
+                             Int64(report.sampleThreshold),
+                             Self.formatDate(report.generatedAt)),
+            width: 780,
+            height: 620,
+            actions: { EmptyView() },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    summaryChips(report.summary)
+                    if report.entries.isEmpty {
+                        emptyState
+                    } else {
+                        entryList
+                    }
+                    if let errorText {
+                        DesireSheetNotice(kind: .error, message: errorText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("skills.effectReport.error")
+                    }
+                    if let resultText {
+                        Text(resultText)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("skills.effectReport.result")
+                    }
+                    if let verifyReport {
+                        verifySection(verifyReport)
+                    }
+                }
+            },
+            footer: { footer }
+        )
         .onAppear { generatedAt = Date() }
         .accessibilityIdentifier("skills.effectReport.sheet")
     }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "chart.bar.doc.horizontal")
-                .foregroundStyle(appAccent)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Skill Effect Report"))
-                    .font(.headline)
-                Text(String(format: String(localized: "Local usage only · sample threshold %lld · generated %@"),
-                            Int64(report.sampleThreshold),
-                            Self.formatDate(report.generatedAt)))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-    }
-
     private func summaryChips(_ summary: SkillEffectReportCore.Summary) -> some View {
         HStack(spacing: 8) {
             chip(String(localized: "Healthy"), count: summary.healthy, color: .green)
@@ -95,15 +83,12 @@ struct SkillEffectReportSheet: View {
     }
 
     private var entryList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(report.entries.enumerated()), id: \.offset) { _, entry in
-                    entryRow(entry)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(report.entries.enumerated()), id: \.offset) { _, entry in
+                entryRow(entry)
             }
-            .padding(.vertical, 2)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("skills.effectReport.list")
     }
 
@@ -164,8 +149,10 @@ struct SkillEffectReportSheet: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
         .accessibilityIdentifier("skills.effectReport.row.\(entry.name)")
     }
 
@@ -188,12 +175,18 @@ struct SkillEffectReportSheet: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button(String(localized: "Export Report…")) { exportReport() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(report.entries.isEmpty)
                 .accessibilityIdentifier("skills.effectReport.export")
             Button(String(localized: "Verify Pack…")) { verifyPack() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .accessibilityIdentifier("skills.effectReport.verify")
             Spacer()
             Button(String(localized: "Close")) { dismiss() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("skills.effectReport.close")
         }
@@ -219,24 +212,23 @@ struct SkillEffectReportSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(report.issues.enumerated()), id: \.offset) { _, issue in
-                            Text("\(issue.severity.uppercased()) · \(issue.code) · \(issue.path) — \(issue.detail)")
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(issue.severity == "error" ? Color.red : Color.orange)
-                                .textSelection(.enabled)
-                        }
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(report.issues.enumerated()), id: \.offset) { _, issue in
+                        Text("\(issue.severity.uppercased()) · \(issue.code) · \(issue.path) — \(issue.detail)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(issue.severity == "error" ? Color.red : Color.orange)
+                            .textSelection(.enabled)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 110)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
         .accessibilityIdentifier("skills.effectReport.issues")
     }
 

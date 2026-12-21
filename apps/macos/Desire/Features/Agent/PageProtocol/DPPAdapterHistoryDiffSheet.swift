@@ -30,77 +30,64 @@ struct DPPAdapterHistoryDiffSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("dpp.adapter.history.diff.message")
-            }
-            if payload.isEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                riskSection
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        metadataSection
-                        namedSection(String(localized: "Hosts"), payload["hosts"])
-                        namedSection(String(localized: "Path Prefixes"), payload["pathPrefixes"])
-                        protocolSection
-                        downloadSection
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(2)
-                }
-                .accessibilityIdentifier("dpp.adapter.history.diff.content")
-            }
-            HStack {
-                Text(String(localized: "Read-only comparison. Restoring still uses the history list's Restore action with its confirmation and pin checks."))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                if injected == nil {
-                    Button(String(localized: "Refresh")) { refresh() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
+        DesireSheetScaffold(
+            icon: "arrow.left.arrow.right.square",
+            title: String(localized: "Adapter History Diff"),
+            subtitle: "\(adapterName) · \((payload["baseLabel"] as? String) ?? "current") → \((payload["targetLabel"] as? String) ?? targetID)",
+            width: 720,
+            height: 580,
+            actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .keyboardShortcut(.cancelAction)
+            },
+            content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let message {
+                        DesireSheetNotice(kind: .info, message: message)
+                            .accessibilityIdentifier("dpp.adapter.history.diff.message")
+                    }
+                    if payload.isEmpty {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, minHeight: 200)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            riskSection
+                            metadataSection
+                            namedSection(String(localized: "Hosts"), payload["hosts"])
+                            namedSection(String(localized: "Path Prefixes"), payload["pathPrefixes"])
+                            protocolSection
+                            downloadSection
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("dpp.adapter.history.diff.content")
+                    }
+                }
+            },
+            footer: {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Read-only comparison. Restoring still uses the history list's Restore action with its confirmation and pin checks."))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if payload["truncated"] as? Bool == true {
+                        Text(String(localized: "truncated"))
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    if injected == nil {
+                        Button(String(localized: "Refresh")) { refresh() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                }
             }
-        }
-        .padding(16)
-        .frame(width: 700, height: 570)
-        .background(Color(nsColor: .windowBackgroundColor))
+        )
         .accessibilityIdentifier("dpp.adapter.history.diff.sheet")
         .task { if injected == nil { refresh() } }
     }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.left.arrow.right.square")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(localized: "Adapter History Diff"))
-                    .font(.headline)
-                Text("\(adapterName) · \((payload["baseLabel"] as? String) ?? "current") → \((payload["targetLabel"] as? String) ?? targetID)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            if let truncated = payload["truncated"] as? Bool, truncated {
-                Text(String(localized: "truncated"))
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
-            }
-        }
-    }
-
     private var riskSection: some View {
         VStack(alignment: .leading, spacing: 4) {
             if riskFlags.isEmpty {

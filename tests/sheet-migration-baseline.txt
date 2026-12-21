@@ -8,12 +8,10 @@ Features/Agent/ApprovalHistoryAuditSheet.swift
 Features/Agent/ApprovalPolicyTransferSheet.swift
 Features/Agent/Memory/MemoryImportPreviewSheet.swift
 Features/Agent/PageProtocol/DPPAdapterCheckupSheet.swift
-Features/Agent/PageProtocol/DPPAdapterHistoryDiffSheet.swift
 Features/Agent/PageProtocol/DPPSelectorHealthSheet.swift
 Features/Agent/PageProtocol/DPPStudioDraftReviewSheet.swift
 Features/Agent/PageProtocol/DPPStudioReceiptHistorySheet.swift
 Features/Agent/PageProtocol/DPPStudioSheet.swift
-Features/Agent/SkillEffectReportSheet.swift
 Features/Agent/SkillImportPreviewSheet.swift
 Features/Agent/SpreadsheetReader.swift
 Features/BrowserImport/BrowserImportSheet.swift
@@ -47,7 +45,6 @@ Features/VideoPro/MultiTrackEditorView.swift
 Features/VideoPro/MulticamSheet.swift
 Features/VideoPro/VideoAnimationSheet.swift
 Features/VideoPro/VideoBulkRelinkSheet.swift
-Features/VideoPro/VideoClipReplaceSheet.swift
 Features/VideoPro/VideoExportPresetPackSheet.swift
 Features/VideoPro/VideoLUTHealthSheet.swift
 Features/VideoPro/VideoMixSnapshotsSheet.swift

@@ -1980,3 +1980,8 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 
 - 迁移 10 个文件到 `DesireSheetScaffold`：`ImageAlphaTrimSheet`、`ModelProfileHealthSheet`、`FormFillPreviewSheet`、`DPPAdapterHistorySheet`、`PageWatchCenterSheet`、`FilterManifestImportSheet`、`SpreadsheetStructureSheet`、`ImageFrameSequenceSheet`、`SkillHistorySheet`、`RunTraceSheet`；保留 `image.trim.*` / `agent.health.*` / `dpp.adapter.history.*` / `filter.manifest.import.*` / `image.frames.*` / `skill.history.*` / `run.trace.*` 等标识、HSplitView/双栏、确认框与快照夹具。
 - 基线：移除 10 个文件（174 个 `*Sheet` / 121 Scaffold / 53 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `pagewatch`、`xlsx-structure`、`skill-history`、`image-alpha-trim`、`run-trace`、`dpp-adapter-history`、`model-profile-health`、`filter-list-manifest` 24/24 全过；`form-fill-preview` 56/58 的 2 项失败为既有中文界面断言（工具回执/导航错误文案为 zh-Hans，测试仍按英文子串匹配），不涉及本次可视化改动。
+
+## 弹窗/Sheet 视觉体系统一 · 第十四批（VideoPro/Agent，2026-12-22，未发版）
+
+- 迁移 3 个文件到 `DesireSheetScaffold`：`VideoClipReplaceSheet`（保留确认/错误提示与 `video.clip.replace.*`）、`SkillEffectReportSheet`（条目/校验结果卡片化与 `skills.effectReport.*`）、`DPPAdapterHistoryDiffSheet`（差异分区与 `dpp.adapter.history.diff.*`）；快照夹具保持不变。
+- 基线：移除 3 个文件（174 个 `*Sheet` / 124 Scaffold / 50 旧 Sheet）；Debug 增量构建 0 error / 0 warning；定向 E2E `video-clip-replace`、`skill-effect-report`、`dpp-adapter-history-diff` 25/25 全过（`--no-activate` 后台封闭实例）。

@@ -46703,6 +46703,36 @@ func testV0950Core() {
     if case .failure(let f) = PageSnapshotContractCore.plan(args: ["scope": "subtree", "rootRef": "e1"]) {
         check("F-22 legacy rootRef stale", f.message.contains("stale-ref (legacy-ref)"))
     } else { check("F-22 legacy rootRef stale", false) }
+    // Extra O-23 rewrite matrix: quoted/3D/shared/table/CF/DV + invalid syntax.
+    check("O-23 quoted sheet with space", rw("'Data 2025'!B2", "Data 2025", "Q1") == "'Q1'!B2")
+    check("O-23 quoted 3D endpoints", rw("SUM('Sheet 1:Sheet 3'!A1)", "Sheet 3", "Q1") == "SUM('Sheet 1:Q1'!A1)")
+    let tableXML = "<table><calculatedColumnFormula>Sheet1!A1*2</calculatedColumnFormula></table>"
+    let cfXML = "<worksheet><conditionalFormatting><cfRule><formula>Sheet1!B1&gt;0</formula></cfRule></conditionalFormatting></worksheet>"
+    let wb2 = "<workbook><sheets><sheet name=\"Sheet1\"/></sheets></workbook>"
+    if let plan2 = try? XLSXFormulaRewriteCore.rewriteRename(
+        workbookXML: wb2, sheetParts: ["xl/worksheets/sheet1.xml": cfXML],
+        tableParts: ["xl/tables/table1.xml": tableXML], otherParts: [:],
+        oldName: "Sheet1", newName: "Sales") {
+        check("O-23 table/CF formula rewrite", plan2.rewrittenParts["xl/tables/table1.xml"]?.contains("'Sales'!A1*2") == true
+              && plan2.rewrittenParts["xl/worksheets/sheet1.xml"]?.contains("'Sales'!B1&gt;0") == true
+              && plan2.stats.tableFormulas == 1 && plan2.stats.conditionalFormulas == 1)
+    } else { check("O-23 table/CF formula rewrite", false) }
+    check("O-23 unterminated string rejected", (try? XLSXFormulaRewriteCore.rewriteFormula(
+        "SUM(\"Sheet1!A1)", oldName: "Sheet1", newName: "Sales", rewrittenCount: &rewritten)) == nil)
+    // F-22 invalid limits/shape
+    check("F-22 invalid limits rejected", v0950Failed(PageSnapshotContractCore.plan(args: ["maxChars": 10]))
+          && v0950Failed(PageSnapshotContractCore.plan(args: ["maxElements": 200]))
+          && v0950Failed(PageSnapshotContractCore.plan(args: ["scope": "bogus"])))
+    // A-21 plan preview Codable/limit/redaction
+    let preview = ActionPlanPreviewCore.preview(
+        toolName: "saveSkill", action: "save-skill", target: "Demo", summary: "Save",
+        changes: [.init(field: "File", before: nil, after: "demo.md", kind: "add", sensitive: false)],
+        warnings: [], basis: ["args"], argumentsJSON: "{\"b\":2,\"a\":1}", currentFingerprint: "fp")
+    if let data = try? JSONEncoder().encode(preview),
+       let decoded = try? JSONDecoder().decode(ActionPlanPreviewCore.Preview.self, from: data) {
+        check("A-21 preview Codable roundtrip", decoded.planHash == preview.planHash && decoded.changes.count == 1)
+    } else { check("A-21 preview Codable roundtrip", false) }
+
 }
 testV0950Core()
 

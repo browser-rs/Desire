@@ -98,6 +98,12 @@ final class ActionPlanPreviewService {
                 if let s = v as? String { inputs[k] = s }
                 else if let n = v as? NSNumber { inputs[k] = n.stringValue }
             }
+            switch WorkflowScheduleInputCore.normalizedOverrides(workflow, overrides: inputs) {
+            case .failure(let failure):
+                return .failure(.invalidArguments(failure.message))
+            case .success:
+                break
+            }
         }
         let existing = AgentScheduler.shared.workflowSchedule(for: workflow.id)
         var changes: [ActionPlanPreviewCore.Change] = []
@@ -168,7 +174,8 @@ final class ActionPlanPreviewService {
                   after: ActionPlanPreviewCore.redact(prompt, maxLength: 80),
                   kind: existing == nil ? "add" : "change", sensitive: false),
         ]
-        let warnings: [String] = existing == nil ? [] : ["A task with this name already exists and will be overwritten."]
+        let warnings: [String] = existing == nil ? []
+            : ["A task with this name already exists; a new task will be added with the same name."]
         let fingerprint = [
             name.lowercased(), prompt, schedule,
             existing?.id.uuidString ?? "none", existing?.recurrenceText ?? "",

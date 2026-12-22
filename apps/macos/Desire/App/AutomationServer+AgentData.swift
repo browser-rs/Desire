@@ -233,7 +233,8 @@ extension AutomationServer {
 
     static func agentTasks() throws -> [String: Any] {
         let tasks = AgentScheduler.shared.tasks.map { t -> [String: Any] in
-            var row: [String: Any] = ["name": t.name, "prompt": t.prompt, "enabled": t.isEnabled,
+            var row: [String: Any] = ["id": t.id.uuidString, "name": t.name, "prompt": t.prompt,
+                                      "enabled": t.isEnabled,
                                       "recurrence": t.recurrenceText,
                                       "lastResult": t.lastResult ?? ""]
             row["chainTo"] = t.chainTo ?? NSNull()

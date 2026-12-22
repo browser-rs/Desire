@@ -22,6 +22,8 @@ import urllib.error
 import urllib.request
 import uuid
 import zipfile
+import struct
+import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from e2e_guard import dev_bundle, guard_single_dev_instance, instance_data_dir  # noqa: E402
@@ -169,8 +171,9 @@ def area_schedule_timezone_batch():
         ok("W-22 create tasks", c1.get("ok") is True and c2.get("ok") is True, [c1, c2])
         tasks = (call("GET", "/agent/tasks").get("tasks") or [])
         t1 = next((t for t in tasks if t.get("name") == n1), None)
-        ok("W-22 created task readable", t1 is not None and t1.get("recurrence"), t1)
-        if t1 is None:
+        id1 = (t1 or {}).get("id")
+        ok("W-22 created task readable with id", bool(id1) and bool((t1 or {}).get("recurrence")), t1)
+        if not id1:
             return
         bad = call("POST", "/agent/schedules/timezone/preview", {
             "names": [n1], "setTimeZone": True, "timeZone": "Mars/Base"})
@@ -178,7 +181,7 @@ def area_schedule_timezone_batch():
         bad2 = call("POST", "/agent/schedules/timezone/preview", {"names": [n1], "shiftMinutes": 7})
         ok("W-22 invalid shift rejected", bad2.get("ok") is False and bad2.get("code") == "invalid-shift", bad2)
         prev = call("POST", "/agent/schedules/timezone/preview", {
-            "names": [n1], "setTimeZone": True, "timeZone": "Asia/Shanghai", "shiftMinutes": 30})
+            "taskIDs": [id1], "setTimeZone": True, "timeZone": "Asia/Shanghai", "shiftMinutes": 30})
         plan = prev.get("items") or []
         ok("W-22 preview plan", prev.get("ok") is True and prev.get("planHash") and len(plan) == 1
            and plan[0].get("action") == "update" and plan[0].get("newRecurrence")
@@ -242,6 +245,15 @@ def area_video_colorlook_library():
         call("POST", "/diag/video-colorlook-library/reset", {})
 
 
+def make_png1():
+    sig = b"\x89PNG\r\n\x1a\n"
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
+    raw = b"\x00\xff\x00\x00\xff"
+    return sig + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
 def area_image_preset_pack_v2():
     work = pathlib.Path(tempfile.mkdtemp(prefix="v0950-preset-v2-"))
     try:
@@ -262,31 +274,42 @@ def area_image_preset_pack_v2():
         ok("I-21 seed v1 export preset", imported.get("ok") is True, imported)
         call("POST", "/diag/image-batch-watermark/preset", {
             "action": "save", "name": "Text Mark", "params": {"kind": "text", "text": "wm"}})
+        png = work / "logo.png"
+        png.write_bytes(make_png1())
+        img_preset = call("POST", "/diag/image-batch-watermark/preset", {
+            "action": "save", "name": "Logo Mark",
+            "params": {"kind": "image", "imagePath": str(png)}})
+        ok("I-21 seed image watermark preset", img_preset.get("ok") is True, img_preset)
         exp = call("POST", "/image/presets/pack/v2/export", {"parent": str(work)})
         path = pathlib.Path(str(exp.get("path") or ""))
         ok("I-21 v2 export directory + counts", exp.get("ok") is True and path.is_dir()
            and (path / "manifest.json").is_file() and (path / "presets.json").is_file()
+           and (path / "images").is_dir() and exp.get("assetCount") == 1
            and (exp.get("counts") or {}).get("export") == 1
-           and (exp.get("counts") or {}).get("watermark") == 1, exp)
+           and (exp.get("counts") or {}).get("watermark") == 2, exp)
         manifest = json.loads((path / "manifest.json").read_text()) if path.is_dir() and (path / "manifest.json").is_file() else {}
-        ok("I-21 v2 schema manifest", manifest.get("schema") == "desire-image-presets/2"
-           and manifest.get("counts", {}).get("total") == 2, manifest)
+        asset_files = sorted((path / "images").glob("*")) if (path / "images").is_dir() else []
+        ok("I-21 v2 schema manifest + image asset", manifest.get("schema") == "desire-image-presets/2"
+           and manifest.get("counts", {}).get("total") == 3
+           and len(manifest.get("assets") or []) == 1 and len(asset_files) == 1, manifest)
         ver = call("POST", "/image/presets/pack/v2/verify", {"path": str(path)})
         ok("I-21 v2 verify", ver.get("ok") is True and ver.get("valid") is True
-           and ver.get("sourceSchema") == "desire-image-presets/2", ver)
+           and ver.get("assetCount") == 1 and ver.get("sourceSchema") == "desire-image-presets/2", ver)
         prev = call("POST", "/image/presets/pack/v2/preview", {"path": str(path), "policy": "rename"})
         items = prev.get("items") or []
         ok("I-21 v2 preview conflicts", prev.get("ok") is True and prev.get("planID")
-           and prev.get("assetCount") == 0 and len(items) == 2
+           and prev.get("assetCount") == 1 and len(items) == 3
            and any(i.get("section") == "watermark" and i.get("action") == "rename" for i in items), prev)
         ap = call("POST", "/image/presets/pack/v2/apply", {
             "planID": prev.get("planID"), "planHash": prev.get("planHash")})
         ok("I-21 v2 apply", ap.get("ok") is True and ap.get("undoAvailable") is True, ap)
+        prelist = call("POST", "/diag/image-batch-watermark/preset", {"action": "list"}).get("presets") or []
+        ok("I-21 v2 apply keeps image preset", any(p.get("name") == "Logo Mark (Imported)" for p in prelist), prelist)
         again = call("POST", "/image/presets/pack/v2/apply", {
             "planID": prev.get("planID"), "planHash": prev.get("planHash")})
         ok("I-21 v2 plan single-use/stale", again.get("ok") is False and again.get("code") in ("plan-not-found", "plan-stale"), again)
         undo = call("POST", "/image/presets/pack/v2/undo", {})
-        ok("I-21 v2 undo", undo.get("ok") is True and undo.get("restoredCount", 0) >= 2, undo)
+        ok("I-21 v2 undo", undo.get("ok") is True and undo.get("restoredCount", 0) >= 3, undo)
         undo2 = call("POST", "/image/presets/pack/v2/undo", {})
         ok("I-21 undo single-use", undo2.get("ok") is False and undo2.get("code") == "undo-missing", undo2)
     finally:

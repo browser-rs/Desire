@@ -232380,6 +232380,70 @@
           }
         }
       }
+    },
+    "Write preview expired after restart": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入预览在重启后已失效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "寫入預覽在重啟後已失效"
+          }
+        }
+      }
+    },
+    "Continue to ask the agent to propose this change again with a fresh preview.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续以让智能体重新发起此更改并生成新的预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續以讓智慧體重新發起此更改並產生新的預覽。"
+          }
+        }
+      }
+    },
+    "Continue and Re-preview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续并重新预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續並重新預覽"
+          }
+        }
+      }
+    },
+    "A task with this name already exists; a new task will be added with the same name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有同名任务；新任务将以相同名称追加。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有同名任務；新任務將以相同名稱追加。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

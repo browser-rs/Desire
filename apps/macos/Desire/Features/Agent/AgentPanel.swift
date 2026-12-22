@@ -1813,30 +1813,60 @@ struct AgentPanel: View {
                             .foregroundStyle(.orange)
                     }
                 }
+                if let plan = record.actionPlan {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "Write preview expired after restart"))
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(plan.preview.target + " · " + plan.preview.summary)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Text(String(localized: "Continue to ask the agent to propose this change again with a fresh preview."))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        Text(String(plan.preview.planHash.prefix(12)))
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .accessibilityIdentifier("approval.recovered.planExpired")
+                }
                 if let explanation = record.explanation {
                     ApprovalDecisionReasonsView(explanation: explanation)
-                } else {
+                } else if record.actionPlan == nil {
                     Text(String(localized: "This recovered approval did not save decision reasons."))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                         .accessibilityIdentifier("approval.decision.reasons.missing")
                 }
                 HStack(spacing: 8) {
-                    Button(String(localized: "Allow and Resume")) {
-                        store.resolveRecoveredApproval(allow: true)
+                    if record.actionPlan != nil {
+                        Button(String(localized: "Continue and Re-preview")) {
+                            store.resolveRecoveredApproval(allow: true)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        Button(String(localized: "Dismiss")) {
+                            store.discardRecoveredApproval()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else {
+                        Button(String(localized: "Allow and Resume")) {
+                            store.resolveRecoveredApproval(allow: true)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        Button(String(localized: "Deny and Resume")) {
+                            store.resolveRecoveredApproval(allow: false)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Button(String(localized: "Dismiss")) {
+                            store.discardRecoveredApproval()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    Button(String(localized: "Deny and Resume")) {
-                        store.resolveRecoveredApproval(allow: false)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    Button(String(localized: "Dismiss")) {
-                        store.discardRecoveredApproval()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                 }
             }
         }

@@ -198,6 +198,20 @@ nonisolated enum XLSXFormulaRewriteCore {
                 }
                 if first.next < chars.count, chars[first.next] == "!" {
                     let end = first.next + 1
+                    if first.name.contains(":") {
+                        let parts = first.name.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                        if parts.count == 2 {
+                            let a = String(parts[0]), b = String(parts[1])
+                            let ext = isExternal(a) || isExternal(b)
+                            let matchA = equalsSheet(a, oldName), matchB = equalsSheet(b, oldName)
+                            if !ext && (matchA || matchB) {
+                                out += quotedName((matchA ? newName : a) + ":" + (matchB ? newName : b)) + "!"
+                                rewrittenCount += (matchA ? 1 : 0) + (matchB ? 1 : 0)
+                                i = end
+                                continue
+                            }
+                        }
+                    }
                     if isExternal(first.name) || !equalsSheet(first.name, oldName) {
                         out.append(contentsOf: chars[i..<end])
                     } else {

@@ -232444,6 +232444,134 @@
           }
         }
       }
+    },
+    "Review agent changes and page references safely": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全审阅智能体改动与页面引用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全審閱智慧體改動與頁面參考"
+          }
+        }
+      }
+    },
+    "High-risk agent writes show a redacted before-and-after preview with a one-time approval ticket that rejects stale or reused approvals. Page snapshots add scopes, generation-bound refs and unique locators, rejecting stale refs after navigation or actions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高风险写操作在审批前展示脱敏的前后变更预览与一次性审批票据，拒绝过期或重复使用的批准。页面快照新增作用域、代际绑定引用与唯一稳定定位，导航或操作后拒绝陈旧引用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高風險寫操作在審批前展示脫敏的前後變更預覽與一次性審批票據，拒絕過期或重複使用的批准。頁面快照新增作用域、代際綁定參考與唯一穩定定位，導航或操作後拒絕陳舊參考。"
+          }
+        }
+      }
+    },
+    "Edit time zones, offsets and multi-slot reminders": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑时区、偏移与多时段提醒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯時區、偏移與多時段提醒"
+          }
+        }
+      }
+    },
+    "Scheduled tasks and workflows edit or batch-shift time zones with preview, atomic apply and undo. Operations reminders support up to four time slots on chosen weekdays while migrating existing single-time settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时任务与工作流支持时区编辑或批量偏移，并提供预览、原子应用与撤销。运营提醒支持最多四个时段和所选星期，并自动迁移原有单时间设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定時任務與工作流支援時區編輯或批次偏移，並提供預覽、原子套用與復原。營運提醒支援最多四個時段與所選星期，並自動遷移原有單一時間設定。"
+          }
+        }
+      }
+    },
+    "Reuse color Looks and unified preset packs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复用调色 Look 与统一预设包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重用調色 Look 與統一預設包"
+          }
+        }
+      }
+    },
+    "VideoPro stores a cross-project Color Look library with LUT health checks and one-step undo. ImagePro exports one v2 preset pack with adjust, export, text, brush, watermark presets and managed image assets while importing legacy packs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 新增跨工程全局调色 Look 库，带 LUT 健康检查与一步撤销。ImagePro 可导出一个 v2 统一预设包，包含调整、导出、文字、画笔、水印预设及受管图片资产，并兼容导入旧版包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 新增跨工程全域調色 Look 庫，帶 LUT 健康檢查與一步復原。ImagePro 可匯出一個 v2 統一預設包，包含調整、匯出、文字、筆刷、浮水印預設及受管圖片資產，並相容匯入舊版包。"
+          }
+        }
+      }
+    },
+    "Rename XLSX formulas safely and print CLI skills": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全重写 XLSX 公式并打印 CLI 指南"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全重寫 XLSX 公式並列印 CLI 指南"
+          }
+        }
+      }
+    },
+    "Renaming an XLSX worksheet safely rewrites cross-sheet formulas, defined names and table formulas while rejecting unsupported structures without writing. The bundled desire CLI adds skill and help --json for the installed version.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XLSX 工作表改名会安全重写跨表公式、定义名称和表公式，遇到不支持结构时拒绝且不写入。随包提供的 desire CLI 新增与当前安装版本匹配的 skill 与 help --json。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XLSX 工作表改名會安全重寫跨表公式、定義名稱與表公式，遇到不支援結構時拒絕且不寫入。隨包提供的 desire CLI 新增與目前安裝版本匹配的 skill 與 help --json。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

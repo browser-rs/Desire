@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.50", highlights: [
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Review agent changes and page references safely"),
+                  detail: String(localized: "High-risk agent writes show a redacted before-and-after preview with a one-time approval ticket that rejects stale or reused approvals. Page snapshots add scopes, generation-bound refs and unique locators, rejecting stale refs after navigation or actions.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "Edit time zones, offsets and multi-slot reminders"),
+                  detail: String(localized: "Scheduled tasks and workflows edit or batch-shift time zones with preview, atomic apply and undo. Operations reminders support up to four time slots on chosen weekdays while migrating existing single-time settings.")),
+            .init(icon: "paintpalette",
+                  title: String(localized: "Reuse color Looks and unified preset packs"),
+                  detail: String(localized: "VideoPro stores a cross-project Color Look library with LUT health checks and one-step undo. ImagePro exports one v2 preset pack with adjust, export, text, brush, watermark presets and managed image assets while importing legacy packs.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Rename XLSX formulas safely and print CLI skills"),
+                  detail: String(localized: "Renaming an XLSX worksheet safely rewrites cross-sheet formulas, defined names and table formulas while rejecting unsupported structures without writing. The bundled desire CLI adds skill and help --json for the installed version.")),
+        ]),
         .init(version: "0.9.49", highlights: [
             .init(icon: "calendar.badge.clock",
                   title: String(localized: "Schedule bookmark checks and find every draft"),

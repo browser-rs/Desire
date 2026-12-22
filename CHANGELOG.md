@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.49] - 2026-12-22
 ### Added
 
 - **书签健康巡检计划与报告导出（B-22）**：`BookmarkHealthScheduleCore`/`BookmarkHealthReportCore`、`BookmarkHealthMonitor` 与 `BookmarkHealthReportService`：支持每日/每周计划、限额、单次补跑与自校验 JSON 报告导出（仅异常条目/汇总、覆盖确认+`.bak`、回读校验、不修改书签）；书签健康 Sheet 增加 `Schedule…`/`Export Report…`，桥新增 `GET/POST /bookmarks/health/schedule`、`POST /bookmarks/health/report` 与 DEBUG `POST /diag/bookmark-health/run-scheduled`。

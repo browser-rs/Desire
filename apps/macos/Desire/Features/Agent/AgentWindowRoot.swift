@@ -61,6 +61,9 @@ struct AgentWindowRoot: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationSplitViewStyle(.balanced)
+        .onReceive(NotificationCenter.default.publisher(for: .openPromotionCalendar)) { _ in
+            switchDestination(.promotion)
+        }
         // 用户点系统列边/列宽变化不会改 visibility；只有显式开合才会，
         // 这里回写权威状态（持久化 + 宿主 minSize 回调）。
         .onChange(of: columnVisibility) { _, newValue in

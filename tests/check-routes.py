@@ -18,6 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "apps/macos/Desire/App/AutomationServer.swift"
 EXTENSION_SOURCES = [
     ROOT / "apps/macos/Desire/App/AutomationServer+V0948.swift",
+    ROOT / "apps/macos/Desire/App/AutomationServer+V0949.swift",
 ]
 METHODS = "GET|POST|PUT|DELETE|PATCH"
 

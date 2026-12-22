@@ -78,8 +78,18 @@ final class DPPAdapterUpdateMonitor: ObservableObject {
             "checking": checking,
             "lastCheck": lastCheck.map { formatter.string(from: $0) } ?? NSNull(),
             "reports": reports.values.sorted { $0.name < $1.name }.map { result in
-                ["name": result.name, "status": result.status.rawValue,
-                 "message": result.message]
+                var row: [String: Any] = ["name": result.name, "status": result.status.rawValue,
+                                          "message": result.message]
+                if let digest = result.remoteDigest {
+                    row["remoteDigestPrefix"] = String(digest.prefix(12))
+                    row["ignored"] = DPPAdapterUpdatePrefsCore.shouldIgnore(
+                        DPPAdapterUpdatePrefsStore.shared.prefs,
+                        name: result.name, remoteDigest: digest)
+                } else {
+                    row["ignored"] = false
+                }
+                if let version = result.remoteVersion { row["remoteVersion"] = version }
+                return row
             },
         ]
     }
@@ -102,6 +112,9 @@ final class DPPAdapterUpdateMonitor: ObservableObject {
             adapters.map { ($0.name, $0.sourceURL ?? "") })
         let day = DPPUpdateScheduleCore.dayKey()
         for result in results.values where result.status == .updateAvailable {
+            if DPPAdapterUpdatePrefsCore.shouldIgnore(DPPAdapterUpdatePrefsStore.shared.prefs,
+                                                       name: result.name,
+                                                       remoteDigest: result.remoteDigest) { continue }
             let key = DPPUpdateScheduleCore.notificationKey(
                 name: result.name, sourceURL: sources[result.name] ?? "")
             if !DPPUpdateScheduleCore.shouldNotify(notified: notifiedDays,

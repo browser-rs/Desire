@@ -4767,6 +4767,118 @@
           "timeout": 300
         }
       ]
+    },
+    "bookmark-health-report": {
+      "what": "v0.9.49 B-22 书签健康计划/报告导出：schedule GET/POST/非法校验、计划触发 checker、报告 JSON/schema/条目、overwrite+confirm/.bak、invalid-path、书签不变",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "bookmark-health-report"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "agent-draft-center": {
+      "what": "v0.9.49 A-20 会话草稿集中管理：seed 富草稿/队列/旧格式、GET 摘要计数且无 base64/附件正文、discard 确认/草稿/队列/旧格式清理、缺失会话拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "agent-draft-center"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "dpp-adapter-update-prefs": {
+      "what": "v0.9.49 F-20 DPP 更新忽略偏好：导入适配器、ignore 校验/持久化/读取、clear 幂等、缺失/非法 digest 拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "dpp-adapter-update-prefs"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "workflow-schedule-recurrence": {
+      "what": "v0.9.49 W-21 定时工作流完整周期：结构化 weekly/monthly/once 保存与回读、taskID/trigger 保留、过去一次性/非法值与间隔拒绝、legacy everyMinutes 兼容",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "workflow-schedule-recurrence"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "video-color-look-batch": {
+      "what": "v0.9.49 V-21 Look 批量套用：多选视频跳过文字、一次 undo、重复 changed=0、missing clip/空目标/无视觉目标拒绝与桥计数",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "video-color-look-batch"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "image-watermark-preset-pack": {
+      "what": "v0.9.49 I-20 批量水印预设包：文本+图片预设导出结构/无绝对路径、冲突策略预览、replace 确认/保持 id/undo、受管资产、篡改包拒绝、全清清理",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "image-watermark-preset-pack"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "xlsx-sheet-visibility": {
+      "what": "v0.9.49 O-22 XLSX 工作表可见性：读 visibility、hide/show、last-visible 保护、隐藏态删除/复制/改名保持、异常 state 拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "xlsx-sheet-visibility"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "promotion-calendar-reminders": {
+      "what": "v0.9.49 P-21 运营日历提醒：配置/非法时间、runNow 每日一次去重、通知历史 source、次日再评估、通知动作路由、禁用",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0949-e2e.py",
+            "--only",
+            "promotion-calendar-reminders"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

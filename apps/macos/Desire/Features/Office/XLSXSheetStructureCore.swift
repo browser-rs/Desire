@@ -8,12 +8,17 @@ nonisolated enum XLSXSheetStructureCore {
     static let maxSheets = 255
     static let forbiddenNameCharacters = CharacterSet(charactersIn: ":\\/?*[]")
 
+    enum Visibility: String, Codable, Equatable, Sendable {
+        case visible, hidden, veryHidden
+    }
+
     struct SheetRef: Equatable, Sendable {
         var relationshipID: String
         var sheetID: Int
         var name: String
         var partPath: String
         var ordinal: Int
+        var visibility: Visibility = .visible
     }
 
     struct WorkbookInfo: Equatable, Sendable {
@@ -27,6 +32,9 @@ nonisolated enum XLSXSheetStructureCore {
         case invalidName
         case duplicateName
         case lastSheet
+        case lastVisibleSheet
+        case sheetNotVisible
+        case sheetNotHidden
         case formulaReference
         case unsupportedContent
         case tooManySheets
@@ -40,6 +48,9 @@ nonisolated enum XLSXSheetStructureCore {
             case .invalidName: return "invalid-name"
             case .duplicateName: return "duplicate-name"
             case .lastSheet: return "last-sheet"
+            case .lastVisibleSheet: return "last-visible-sheet"
+            case .sheetNotVisible: return "sheet-not-visible"
+            case .sheetNotHidden: return "sheet-not-hidden"
             case .formulaReference: return "formula-reference"
             case .unsupportedContent: return "unsupported-content"
             case .tooManySheets: return "too-many-sheets"
@@ -151,8 +162,16 @@ nonisolated enum XLSXSheetStructureCore {
             }
             seenNames.insert(key)
             seenIDs.insert(sheetID)
+            let visibility: Visibility
+            switch attrs["state"] ?? "visible" {
+            case "visible": visibility = .visible
+            case "hidden": visibility = .hidden
+            case "veryHidden": visibility = .veryHidden
+            default: return .failure(.malformedWorkbook)
+            }
             sheets.append(SheetRef(relationshipID: relID, sheetID: sheetID,
-                                   name: name, partPath: path, ordinal: sheets.count + 1))
+                                   name: name, partPath: path, ordinal: sheets.count + 1,
+                                   visibility: visibility))
         }
         guard !sheets.isEmpty else { return .failure(.malformedWorkbook) }
         return .success(WorkbookInfo(sheets: sheets))
@@ -231,6 +250,61 @@ nonisolated enum XLSXSheetStructureCore {
             chunks.append(String(workbookXML[start.lowerBound..<end.upperBound]))
         }
         return chunks.joined(separator: "\n")
+    }
+
+    static func visibleCount(_ sheets: [SheetRef]) -> Int {
+        sheets.filter { $0.visibility == .visible }.count
+    }
+
+    private static func settingVisibility(inTag tag: String, to visibility: Visibility) -> String? {
+        guard tag.hasSuffix("/>") else { return nil }
+        var body = String(tag.dropLast(2))
+        body = body.replacingOccurrences(of: #"\s+state="[^"]*""#, with: "", options: .regularExpression)
+        if visibility != .visible {
+            body += " state=\"\(visibility.rawValue)\""
+        }
+        return body + "/>"
+    }
+
+    static func hide(workbookXML: String, relsXML: String, ordinal: Int) -> Result<String, Failure> {
+        let info: WorkbookInfo
+        switch parseWorkbook(workbookXML: workbookXML, relsXML: relsXML) {
+        case .success(let v): info = v
+        case .failure(let e): return .failure(e)
+        }
+        guard ordinal >= 1, ordinal <= info.sheets.count else { return .failure(.invalidIndex) }
+        let target = info.sheets[ordinal - 1]
+        guard target.visibility == .visible else { return .failure(.sheetNotVisible) }
+        guard visibleCount(info.sheets) > 1 else { return .failure(.lastVisibleSheet) }
+        guard let range = sheetsBodyRange(in: workbookXML) else { return .failure(.malformedWorkbook) }
+        var tags = sheetTags(in: String(workbookXML[range]))
+        guard tags.indices.contains(ordinal - 1),
+              let updated = settingVisibility(inTag: tags[ordinal - 1], to: .hidden) else {
+            return .failure(.malformedWorkbook)
+        }
+        tags[ordinal - 1] = updated
+        guard let xml = replacingSheetTags(in: workbookXML, tags: tags) else { return .failure(.malformedWorkbook) }
+        return .success(xml)
+    }
+
+    static func show(workbookXML: String, relsXML: String, ordinal: Int) -> Result<String, Failure> {
+        let info: WorkbookInfo
+        switch parseWorkbook(workbookXML: workbookXML, relsXML: relsXML) {
+        case .success(let v): info = v
+        case .failure(let e): return .failure(e)
+        }
+        guard ordinal >= 1, ordinal <= info.sheets.count else { return .failure(.invalidIndex) }
+        let target = info.sheets[ordinal - 1]
+        guard target.visibility != .visible else { return .failure(.sheetNotHidden) }
+        guard let range = sheetsBodyRange(in: workbookXML) else { return .failure(.malformedWorkbook) }
+        var tags = sheetTags(in: String(workbookXML[range]))
+        guard tags.indices.contains(ordinal - 1),
+              let updated = settingVisibility(inTag: tags[ordinal - 1], to: .visible) else {
+            return .failure(.malformedWorkbook)
+        }
+        tags[ordinal - 1] = updated
+        guard let xml = replacingSheetTags(in: workbookXML, tags: tags) else { return .failure(.malformedWorkbook) }
+        return .success(xml)
     }
 
     static func rename(workbookXML: String, relsXML: String,
@@ -368,8 +442,14 @@ nonisolated enum XLSXSheetStructureCore {
         }
         let newRels = addingRel(relsXML, id: relID, target: part)
         let newTypes = addingContentType(contentTypesXML, partPath: part)
+        let insertPos: Int
+        if let afterOrdinal, afterOrdinal >= 1, afterOrdinal <= info.sheets.count {
+            insertPos = afterOrdinal
+        } else {
+            insertPos = info.sheets.count
+        }
         let newRef = SheetRef(relationshipID: relID, sheetID: sheetID, name: candidate,
-                              partPath: part, ordinal: info.sheets.count + 1)
+                              partPath: part, ordinal: insertPos + 1)
         let map: [String: String]
         if case .success(let parsed) = parseRels(newRels) { map = parsed } else { map = [:] }
         return .success(AddPlan(workbookXML: newWorkbook, relsXML: newRels,
@@ -433,6 +513,9 @@ nonisolated enum XLSXSheetStructureCore {
         guard ordinal >= 1, ordinal <= info.sheets.count else { return .failure(.invalidIndex) }
         guard info.sheets.count > 1 else { return .failure(.lastSheet) }
         let target = info.sheets[ordinal - 1]
+        if target.visibility == .visible && visibleCount(info.sheets) <= 1 {
+            return .failure(.lastVisibleSheet)
+        }
         if sheetReferences(target.name, in: allFormulaText(workbookXML: workbookXML, sheetXMLs: sheetXMLs)) {
             return .failure(.formulaReference)
         }

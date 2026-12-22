@@ -585,7 +585,16 @@ final class AgentScheduler: ObservableObject {
             // 仅持久化显式传入的非敏感覆盖；默认值不复制进任务文件。
             normalized = values.filter { key, _ in (inputs?[key] ?? "").isEmpty == false }
         }
-        removeWorkflowSchedule(workflow.id)
+        // v0.9.49 W-21：已有计划原地更新，保 task id/trigger/上次结果/依赖；未传 trigger 不覆盖。
+        if let idx = tasks.firstIndex(where: { $0.builtin == "workflow:\(workflow.id.uuidString)" }) {
+            tasks[idx].name = workflow.name
+            tasks[idx].recurrence = recurrence
+            if let trigger { tasks[idx].trigger = trigger }
+            tasks[idx].workflowInputs = normalized.isEmpty ? nil : normalized
+            tasks[idx].workflowInputSignature = WorkflowScheduleInputCore.signature(for: workflow)
+            save()
+            return tasks[idx]
+        }
         guard let task = addBuiltin(name: workflow.name, recurrence: recurrence,
                                     kind: "workflow:\(workflow.id.uuidString)",
                                     trigger: trigger) else { return nil }

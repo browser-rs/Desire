@@ -1,12 +1,18 @@
 import SwiftUI
 
-/// 定时工作流配置 Sheet（v0.9.48 W-20）：周期 + 非敏感输入 + 预检/needs-review。
+/// 定时工作流配置 Sheet（v0.9.49 W-21）：五模式周期 + 非敏感输入 + 预检/needs-review。
 struct WorkflowScheduleSheet: View {
     let workflow: Workflow
     let onChanged: () -> Void
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var scheduler = AgentScheduler.shared
-    @State private var interval = "hourly"
+    @State private var mode = "everyMinutes"
+    @State private var everyMinutes = 60
+    @State private var hour = 9
+    @State private var minute = 0
+    @State private var weekday = 2
+    @State private var monthDay = 1
+    @State private var onceAt = Date().addingTimeInterval(3600)
     @State private var overrides: [String: String] = [:]
     @State private var errorText: String?
 
@@ -18,13 +24,33 @@ struct WorkflowScheduleSheet: View {
         (workflow.inputs ?? []).filter { !$0.sensitive }
     }
 
+    private var spec: WorkflowScheduleRecurrenceCore.Spec {
+        switch mode {
+        case "daily": return .daily(hour: hour, minute: minute)
+        case "weekly": return .weekly(weekday: weekday, hour: hour, minute: minute)
+        case "monthly": return .monthly(day: monthDay, hour: hour, minute: minute)
+        case "once": return .once(at: onceAt)
+        default: return .everyMinutes(everyMinutes)
+        }
+    }
+
+    private var recurrence: AgentScheduler.ScheduledTask.Recurrence {
+        switch spec {
+        case .everyMinutes(let n): return .everyMinutes(n)
+        case .daily(let h, let m): return .daily(hour: h, minute: m)
+        case .weekly(let w, let h, let m): return .weekly(weekday: w, hour: h, minute: m)
+        case .monthly(let d, let h, let m): return .monthly(day: d, hour: h, minute: m)
+        case .once(let at): return .once(at: at)
+        }
+    }
+
     var body: some View {
         DesireSheetScaffold(
             icon: "clock.badge.checkmark",
             title: String(format: String(localized: "Schedule “%@”"), workflow.name),
             subtitle: String(localized: "Runs off-screen without the model; only non-sensitive declared inputs can be set."),
-            width: 560,
-            height: 560,
+            width: 600,
+            height: 680,
             actions: {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.bordered)
@@ -40,17 +66,101 @@ struct WorkflowScheduleSheet: View {
                         DesireSheetNotice(kind: .warning, message: String(localized: "Workflow inputs changed since this schedule was saved — review and save again."))
                     }
                     DesireSectionCard {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Text(String(localized: "Repeat"))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.secondary)
-                            Picker("", selection: $interval) {
-                                Text(String(localized: "Every hour")).tag("hourly")
-                                Text(String(localized: "Daily at 09:00")).tag("daily09")
-                                Text(String(localized: "Daily at 18:00")).tag("daily18")
+                            Picker("", selection: $mode) {
+                                Text(String(localized: "Minutes")).tag("everyMinutes")
+                                Text(String(localized: "Daily")).tag("daily")
+                                Text(String(localized: "Weekly")).tag("weekly")
+                                Text(String(localized: "Monthly")).tag("monthly")
+                                Text(String(localized: "Once")).tag("once")
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            .accessibilityIdentifier("workflow.schedule.mode")
+                            if mode == "everyMinutes" {
+                                HStack(spacing: 6) {
+                                    Text(String(localized: "Every"))
+                                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                                    TextField("", value: $everyMinutes, format: .number)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 70)
+                                        .accessibilityIdentifier("workflow.schedule.interval")
+                                    Text(String(localized: "minutes (5–10080)"))
+                                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                                }
+                            } else {
+                                if mode == "weekly" {
+                                    HStack {
+                                        Text(String(localized: "Weekday"))
+                                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                                        Picker("", selection: $weekday) {
+                                            ForEach([(1, "Sunday"), (2, "Monday"), (3, "Tuesday"),
+                                                     (4, "Wednesday"), (5, "Thursday"), (6, "Friday"),
+                                                     (7, "Saturday")], id: \.0) { day, name in
+                                                Text(String(localized: String.LocalizationValue(name))).tag(day)
+                                            }
+                                        }
+                                        .labelsHidden()
+                                        .frame(width: 150)
+                                        Spacer()
+                                    }
+                                }
+                                if mode == "monthly" {
+                                    HStack {
+                                        Text(String(localized: "Day"))
+                                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                                        TextField("", value: $monthDay, format: .number)
+                                            .textFieldStyle(.roundedBorder)
+                                            .frame(width: 56)
+                                            .accessibilityIdentifier("workflow.schedule.day")
+                                        Text(String(localized: "of month (1–28)"))
+                                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                                        Spacer()
+                                    }
+                                }
+                                if mode == "once" {
+                                    DatePicker(String(localized: "Run at"), selection: $onceAt,
+                                               displayedComponents: [.date, .hourAndMinute])
+                                        .datePickerStyle(.compact)
+                                        .accessibilityIdentifier("workflow.schedule.once")
+                                } else {
+                                    HStack(spacing: 8) {
+                                        Text(String(localized: "Time"))
+                                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                                        Picker("", selection: $hour) {
+                                            ForEach(0..<24, id: \.self) { h in
+                                                Text(String(format: "%02d", h)).tag(h)
+                                            }
+                                        }
+                                        .labelsHidden().frame(width: 68)
+                                        Text(":")
+                                        Picker("", selection: $minute) {
+                                            ForEach(0..<60, id: \.self) { m in
+                                                Text(String(format: "%02d", m)).tag(m)
+                                            }
+                                        }
+                                        .labelsHidden().frame(width: 68)
+                                        Spacer()
+                                    }
+                                }
+                            }
+                            if let failure = WorkflowScheduleRecurrenceCore.validate(spec) {
+                                Text(failure.message)
+                                    .font(.system(size: 10.5)).foregroundStyle(.red)
+                            } else if let next = WorkflowScheduleRecurrenceCore.nextRun(after: Date(), spec: spec) {
+                                Text(String(format: String(localized: "Next run: %@ (local time)"), Self.dateText(next)))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("workflow.schedule.next")
+                            }
+                            if existingTask?.trigger != nil {
+                                Text(String(localized: "Existing event trigger will be kept when saving this schedule."))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     if !inputDefinitions.isEmpty {
@@ -107,29 +217,32 @@ struct WorkflowScheduleSheet: View {
         .accessibilityIdentifier("workflow.schedule.sheet")
         .onAppear {
             if let task = existingTask {
-                interval = recurrenceKey(task.recurrence)
+                load(task.recurrence)
                 if let saved = task.workflowInputs { overrides = saved }
             }
         }
     }
 
-    private func recurrenceKey(_ recurrence: AgentScheduler.ScheduledTask.Recurrence) -> String {
+    private func load(_ recurrence: AgentScheduler.ScheduledTask.Recurrence) {
         switch recurrence {
-        case .everyMinutes: return "hourly"
-        case .daily(let h, _): return h >= 12 ? "daily18" : "daily09"
-        default: return "hourly"
-        }
-    }
-
-    private var recurrence: AgentScheduler.ScheduledTask.Recurrence {
-        switch interval {
-        case "daily09": return .daily(hour: 9, minute: 0)
-        case "daily18": return .daily(hour: 18, minute: 0)
-        default: return .everyMinutes(60)
+        case .everyMinutes(let n):
+            mode = "everyMinutes"; everyMinutes = n
+        case .daily(let h, let m):
+            mode = "daily"; hour = h; minute = m
+        case .weekly(let w, let h, let m):
+            mode = "weekly"; weekday = w; hour = h; minute = m
+        case .monthly(let d, let h, let m):
+            mode = "monthly"; monthDay = d; hour = h; minute = m
+        case .once(let at):
+            mode = "once"; onceAt = at
         }
     }
 
     private func save() {
+        if let failure = WorkflowScheduleRecurrenceCore.validate(spec) {
+            errorText = failure.message
+            return
+        }
         let explicit = overrides.filter { !$0.value.isEmpty }
         switch WorkflowScheduleInputCore.normalizedOverrides(workflow, overrides: explicit) {
         case .failure(let failure):
@@ -142,5 +255,12 @@ struct WorkflowScheduleSheet: View {
             onChanged()
             dismiss()
         }
+    }
+
+    private static func dateText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f.string(from: date)
     }
 }

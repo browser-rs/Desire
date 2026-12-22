@@ -1,3 +1,16 @@
+## [Unreleased]
+### Added
+
+- **书签健康巡检计划与报告导出（B-22）**：`BookmarkHealthScheduleCore`/`BookmarkHealthReportCore`、`BookmarkHealthMonitor` 与 `BookmarkHealthReportService`：支持每日/每周计划、限额、单次补跑与自校验 JSON 报告导出（仅异常条目/汇总、覆盖确认+`.bak`、回读校验、不修改书签）；书签健康 Sheet 增加 `Schedule…`/`Export Report…`，桥新增 `GET/POST /bookmarks/health/schedule`、`POST /bookmarks/health/report` 与 DEBUG `POST /diag/bookmark-health/run-scheduled`。
+- **Agent 会话草稿与排队消息集中管理（A-20）**：新增跨会话草稿中心 `AgentConversationDraftCenterCore/Service` 与 `AgentConversationDraftsSheet`：历史页入口与行徽标、搜索/筛选、预览计数（不输出图片 base64 或附件正文）、打开与确认丢弃（活跃会话拒绝、`.bak` 落盘）；桥新增 `GET /agent/drafts`、`POST /agent/drafts/discard` 与 DEBUG 夹具。
+- **DPP 更新忽略偏好与发布者信任/版本钉住管理（F-20）**：新增 `DPPAdapterUpdatePrefsCore/Store`（按规范化摘要精确忽略更新、手动清除）与 `DPPPublisherTrustSheet`（信任/撤销公钥、钉住/解除最低版本、查看/清除忽略项）；更新检查返回远端摘要/版本并在 Monitor 跳过已忽略通知；设置页增加 `Trust & Pins…` 入口、适配器最低版本徽标与忽略更新操作；桥新增 `GET/POST /dpp/adapters/update-prefs`，不改签名/固定版本拒绝语义。
+- **定时工作流完整周期编辑与无损更新（W-21）**：新增 `WorkflowScheduleRecurrenceCore` 校验五模式周期；`WorkflowScheduleSheet` 改为分钟间隔/每日/每周/每月/一次性完整编辑并显示下一次运行；`AgentScheduler.scheduleWorkflow` 更新已有计划时原地保任务 id/触发器/上次结果/输入，不传触发器不清除；桥 `/workflow/schedule` 支持结构化 `schedule`（兼容 legacy `everyMinutes`/`dailyAt`），`GET /workflow/schedules` 返回 `taskID`/`schedule`/`hasTrigger`。
+- **VideoPro 颜色 Look 批量套用（V-21）**：新增 `ColorLookBatchCore` 与 `VideoEditorStore.applyColorLookBatch`：多选后一次套用多个视频片段（跳过文字/音频、分类未变化、缺失目标整批拒绝、一次 commit 一步 undo、无变化不增 undo）；检查器与 `ColorLookSheet` 支持多选批量入口与结果提示；桥新增 `POST /video/color-look/apply-batch`。
+- **ImagePro 批量水印预设目录包（I-20）**：新增 `ImageWatermarkPresetPackCore/Service/Sheet`：`desire-image-watermark-presets/1` 目录包（manifest/presets/受管图片资产内容寻址），导出不含绝对路径、导入预览/rename/skip/replace 冲突策略/容量门禁/确认替换/一步 undo；`ImageBatchWatermarkSheet` 增加导出/导入/撤销入口，桥新增 `presets/export|preview|apply|undo`。
+- **XLSX 工作表隐藏/取消隐藏与可见性保护（O-22）**：`XLSXSheetStructureCore` 解析 `visibility`（visible/hidden/veryHidden），支持 hide/show、至少保留一张可见表保护，并在改名/移动/复制/删除中保持或规范化可见性；`SpreadsheetViewerView` 仅显示可见 tab、隐藏/取消隐藏菜单与全隐藏异常提示；桥 `/spreadsheet/sheets` 与 `sheet-op` 增加可见性字段及 `hide`/`show`。
+- **运营日历到期提醒（P-21）**：新增 `PromotionReminderCore/Store/Sheet`：每日可配时间提醒、今日/逾期草稿与未完成 Runbook 汇总、每日一次去重、免打扰/预算/预览脱敏走既有通知闸、点击通知路由到运营工作台；`ProactiveNotificationStore`/`NotificationRouter`/`AgentWindowRoot` 接线；日历时区头部增加 `Reminder…` 入口，桥新增 `GET/POST /promotion/reminders` 与 DEBUG evaluate。
+
+
 ## [v0.9.48] - 2026-12-22
 ### Added
 

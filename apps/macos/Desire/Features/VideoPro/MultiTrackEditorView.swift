@@ -3538,6 +3538,7 @@ private struct TitlePositionPad: View {
 /// 调色检查器（v0.8.89）：预设菜单 + LUT + 9 个滑杆（自适应多列）。拖动中
 /// 实时预览（不发撤销栈），松手落一步撤销（回到拖拽前）。
 private struct ColorInspector: View {
+    @State private var colorLookNotice: String?
     @ObservedObject var store: VideoEditorStore
     let clip: TimelineCore.Clip
     @State private var baseline: TimelineCore.Project?
@@ -3636,7 +3637,22 @@ private struct ColorInspector: View {
                     if !looks.isEmpty {
                         Divider()
                         ForEach(looks) { look in
-                            Button(look.name) { _ = store.applyColorLook(look.id, on: clip.id) }
+                            let targetCount = store.effectiveSelection.count
+                            Button(targetCount > 1
+                                   ? String(format: String(localized: "Apply “%@” to %lld Clips"), look.name, Int64(targetCount))
+                                   : look.name) {
+                                switch store.applyColorLookBatch(look.id) {
+                                case .success(let outcome):
+                                    colorLookNotice = outcome.changed > 0
+                                        ? String(format: String(localized: "Applied to %lld clip(s) · %lld unchanged · %lld skipped"),
+                                                 Int64(outcome.changed), Int64(outcome.unchangedIDs.count),
+                                                 Int64(outcome.skippedNonVisualIDs.count))
+                                        : String(localized: "Selected clips already use this Look.")
+                                case .failure(let failure):
+                                    colorLookNotice = failure.code
+                                }
+                            }
+                            .accessibilityIdentifier("video.colorLook.batch.\(look.id.uuidString)")
                         }
                     }
                     Divider()
@@ -3652,6 +3668,12 @@ private struct ColorInspector: View {
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
                 .fixedSize()
+                if let colorLookNotice {
+                    Text(colorLookNotice)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 Button(String(localized: "Choose LUT…")) { chooseLUT() }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)

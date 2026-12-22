@@ -1559,6 +1559,7 @@ final class AutomationServer {
         ep("GET", "/proxy/mitm/ca", "Local HTTPS-inspection CA: present, trusted and the certificate PEM (the private key never leaves the Keychain)", example: "…/proxy/mitm/ca")
         ep("POST", "/proxy/mitm/ca", "Manage the local CA: action generate|install|remove|delete. install/remove touch the user trust settings and show a system authorization prompt", params: ["action:string"], example: #"-d '{"action":"generate"}'"#)
         eps.append(contentsOf: v0948EndpointCatalog())
+        eps.append(contentsOf: v0949EndpointCatalog())
         return eps
     }()
 
@@ -1641,6 +1642,10 @@ final class AutomationServer {
         }
 
         do {
+            if let handled = await Self.v0949Endpoint(method: method, path: path,
+                                                     query: query, body: body) {
+                return try Self.json(handled)
+            }
             if let handled = await Self.v0948Endpoint(method: method, path: path,
                                                      query: query, body: body) {
                 return try Self.json(handled)

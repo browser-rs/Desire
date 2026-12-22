@@ -11,6 +11,8 @@ enum DPPAdapterUpdateChecker {
         var name: String
         var status: Status
         var message: String
+        var remoteDigest: String? = nil
+        var remoteVersion: Int? = nil
     }
 
     static func check(_ adapter: DPPAdapter) async -> Result {
@@ -37,12 +39,15 @@ enum DPPAdapterUpdateChecker {
                               message: String(localized: "Remote package has no name"))
             }
             // SHA-256（规范化后排序 JSON）：远端没有版本号也能判断内容是否变化。
+            let remoteDigest = DPPAdapterUpdateCore.digest(remote)
             if DPPAdapterUpdateCore.hasUpdate(local: adapter, remote: remote) {
                 return Result(name: adapter.name, status: .updateAvailable,
-                              message: String(localized: "A newer package is available at the recorded source"))
+                              message: String(localized: "A newer package is available at the recorded source"),
+                              remoteDigest: remoteDigest, remoteVersion: remote.version)
             }
             return Result(name: adapter.name, status: .upToDate,
-                          message: String(localized: "Up to date"))
+                          message: String(localized: "Up to date"),
+                          remoteDigest: remoteDigest, remoteVersion: remote.version)
         } catch {
             return Result(name: adapter.name, status: .failed,
                           message: String(localized: "Update check failed: \(error.localizedDescription)"))

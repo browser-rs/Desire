@@ -854,6 +854,14 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/ColorLookCore.swift
   apps/macos/Desire/Features/Office/PPTXTextSlideCore.swift
   apps/macos/Desire/Features/ImagePro/ImageWatermarkCore.swift
+  apps/macos/Desire/Features/Bookmarks/BookmarkHealthScheduleCore.swift
+  apps/macos/Desire/Features/Bookmarks/BookmarkHealthReportCore.swift
+  apps/macos/Desire/Features/Agent/AgentConversationDraftCenterCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterUpdatePrefsCore.swift
+  apps/macos/Desire/Features/Workflows/WorkflowScheduleRecurrenceCore.swift
+  apps/macos/Desire/Features/VideoPro/ColorLookBatchCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageWatermarkPresetPackCore.swift
+  apps/macos/Desire/Features/Promotion/PromotionReminderCore.swift
   tests/api_debug_harness.swift
   tests/main.swift
 )

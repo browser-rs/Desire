@@ -960,6 +960,21 @@ final class VideoEditorStore: ObservableObject {
         }
     }
 
+    /// 批量套用 Look（v0.9.49 V-21）：一次 commit = 一步 undo；无变化不提交。
+    @discardableResult
+    func applyColorLookBatch(_ id: UUID, clipIDs: [UUID]? = nil) -> Result<ColorLookBatchCore.Outcome, ColorLookBatchCore.Failure> {
+        let targets = clipIDs ?? effectiveSelection
+        switch ColorLookBatchCore.apply(project: project, lookID: id, targetIDs: targets) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let outcome):
+            if outcome.changed > 0 {
+                commit(outcome.project)
+            }
+            return .success(outcome)
+        }
+    }
+
     @discardableResult
     func applyColorLook(_ id: UUID, on clipID: UUID) -> TimelineCore.ColorLookCore.Failure? {
         switch TimelineCore.ColorLookCore.apply(project: project, lookID: id, clipID: clipID) {

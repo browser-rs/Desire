@@ -11,6 +11,8 @@ struct ImageBatchWatermarkSheet: View {
     @State private var presetName = ""
     @State private var message: String?
     @State private var isError = false
+    @State private var packRequest: ImageWatermarkPresetPackRequest?
+    @State private var undoAvailable = ImageWatermarkPresetPackService.undoAvailable
 
     var body: some View {
         DesireSheetScaffold(
@@ -116,6 +118,21 @@ struct ImageBatchWatermarkSheet: View {
                                 }
                                 .controlSize(.small)
                             }
+                            HStack(spacing: 6) {
+                                Button(String(localized: "Export Presets…")) { exportPresetPack() }
+                                    .controlSize(.small)
+                                    .disabled(store.presets.isEmpty)
+                                    .accessibilityIdentifier("image.batchWatermark.presets.export")
+                                Button(String(localized: "Import Presets…")) { importPresetPack() }
+                                    .controlSize(.small)
+                                    .accessibilityIdentifier("image.batchWatermark.presets.import")
+                                if undoAvailable {
+                                    Button(String(localized: "Undo Import")) { undoPresetPack() }
+                                        .controlSize(.small)
+                                        .accessibilityIdentifier("image.batchWatermark.presets.undo")
+                                }
+                                Spacer()
+                            }
                         }
                     }
                     if let message {
@@ -135,6 +152,53 @@ struct ImageBatchWatermarkSheet: View {
             }
         )
         .accessibilityIdentifier("image.batchWatermark.sheet")
+        .sheet(item: $packRequest) { request in
+            ImageWatermarkPresetPackSheet(packURL: request.url) { summary in
+                message = summary
+                isError = false
+                undoAvailable = ImageWatermarkPresetPackService.undoAvailable
+            }
+        }
+    }
+
+    private func exportPresetPack() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Choose Destination Folder")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        switch ImageWatermarkPresetPackService.export(toParent: url.path) {
+        case .success(let receipt):
+            message = String(format: String(localized: "Exported %lld preset(s) to %@"),
+                             Int64(receipt.presetCount), receipt.url.lastPathComponent)
+            isError = false
+        case .failure(let failure):
+            message = failure.message
+            isError = true
+        }
+    }
+
+    private func importPresetPack() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Choose Watermark Preset Pack")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        packRequest = ImageWatermarkPresetPackRequest(url: url)
+    }
+
+    private func undoPresetPack() {
+        switch ImageWatermarkPresetPackService.undoLastApply() {
+        case .success(let receipt):
+            undoAvailable = ImageWatermarkPresetPackService.undoAvailable
+            message = String(format: String(localized: "Restored %lld preset(s)."), Int64(receipt.restoredCount))
+            isError = false
+        case .failure(let failure):
+            message = failure.message
+            isError = true
+        }
     }
 
     private func chooseFolder() {

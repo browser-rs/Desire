@@ -126,6 +126,13 @@ final class ImageBatchWatermarkStore: ObservableObject {
         DiskStore.save(presets, key: Self.presetsKey)
     }
 
+    /// 预设包导入应用（v0.9.49 I-20）：整批替换并留 `.bak`，由服务层负责容量/回读/撤销。
+    func replacePresetsForPackApply(_ next: [Preset]) {
+        ensurePresetsLoaded()
+        presets = next
+        DiskStore.saveWithBackup(presets, key: Self.presetsKey)
+    }
+
     // MARK: - Jobs
 
     static func manifestURL(outputDir: URL) -> URL {

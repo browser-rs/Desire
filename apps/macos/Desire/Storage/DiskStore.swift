@@ -53,6 +53,15 @@ enum DiskStore {
         }
     }
 
+    /// 已编码 Data 的保存（偏好类小文件；与 save 同一防抖写管线）。
+    nonisolated static func saveData(_ data: Data, key: String) {
+        _ = coordination.schedule { generation in
+            Task.detached {
+                await writer.stage(data: data, key: key, generation: generation)
+            }
+        }
+    }
+
     /// 带上一份备份的保存（会话快照用）：覆盖前把当前文件复制成 `.json.bak`。
     /// 崩溃/断电把主文件写坏（或半截）时，`loadWithBackup` 能回退到上一份
     /// 完整快照，而不是当"没有会话"处理（v0.8.49 批 1）。

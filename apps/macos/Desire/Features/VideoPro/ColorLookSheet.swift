@@ -54,13 +54,23 @@ struct ColorLookSheet: View {
                                                 .lineLimit(1)
                                         }
                                         Spacer()
-                                        Button(String(localized: "Apply")) {
-                                            if let error = store.applyColorLook(look.id, on: clipID) {
-                                                errorText = error.rawValue
-                                            } else {
+                                        let targetCount = store.effectiveSelection.count
+                                        Button(targetCount > 1
+                                               ? String(format: String(localized: "Apply to %lld Clips"), Int64(targetCount))
+                                               : String(localized: "Apply")) {
+                                            switch store.applyColorLookBatch(look.id) {
+                                            case .success(let outcome):
                                                 errorText = nil
+                                                packMessage = outcome.changed > 0
+                                                    ? String(format: String(localized: "Applied to %lld clip(s) · %lld unchanged · %lld skipped"),
+                                                             Int64(outcome.changed), Int64(outcome.unchangedIDs.count),
+                                                             Int64(outcome.skippedNonVisualIDs.count))
+                                                    : String(localized: "Selected clips already use this Look.")
+                                            case .failure(let failure):
+                                                errorText = failure.code
                                             }
                                         }
+                                        .accessibilityIdentifier("video.colorlook.apply.\(look.id.uuidString)")
                                         .buttonStyle(.bordered)
                                         .controlSize(.small)
                                         Button(String(localized: "Rename")) {

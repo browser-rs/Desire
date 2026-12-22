@@ -46184,6 +46184,297 @@ func testV0948Core() {
 }
 testV0948Core()
 
+
+func testV0949Core() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    cal.firstWeekday = 1
+    func date(_ y: Int, _ mo: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0) -> Date {
+        cal.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: mi))!
+    }
+
+    // B-22 bookmark health schedule/report
+    let b22 = BookmarkHealthScheduleCore.Schedule(enabled: true, frequency: .daily, hour: 9, minute: 0, limit: 100)
+    check("B-22 default valid", BookmarkHealthScheduleCore.normalized(b22) == b22)
+    check("B-22 invalid limit normalized nil", BookmarkHealthScheduleCore.normalized(.init(limit: 77)) == nil)
+    check("B-22 due first time", BookmarkHealthScheduleCore.isDue(b22, now: date(2026, 12, 22, 10), lastScheduledAt: nil, calendar: cal))
+    check("B-22 not before time", !BookmarkHealthScheduleCore.isDue(b22, now: date(2026, 12, 22, 8), lastScheduledAt: nil, calendar: cal))
+    check("B-22 daily not due twice", !BookmarkHealthScheduleCore.isDue(b22, now: date(2026, 12, 22, 12), lastScheduledAt: date(2026, 12, 22, 9), calendar: cal))
+    check("B-22 catch-up once", BookmarkHealthScheduleCore.isDue(b22, now: date(2026, 12, 24, 12), lastScheduledAt: date(2026, 12, 22, 9), calendar: cal))
+    check("B-22 next daily", BookmarkHealthScheduleCore.nextRun(after: date(2026, 12, 22, 10), schedule: b22, calendar: cal) == date(2026, 12, 23, 9))
+    var b22w = b22; b22w.frequency = .weekly; b22w.weekday = 3 // Tuesday
+    check("B-22 next weekly", BookmarkHealthScheduleCore.nextRun(after: date(2026, 12, 21, 10), schedule: b22w, calendar: cal) == date(2026, 12, 22, 9))
+    var b22off = b22; b22off.enabled = false
+    check("B-22 disabled never due/next", !BookmarkHealthScheduleCore.isDue(b22off, now: date(2026, 12, 22, 10), lastScheduledAt: nil, calendar: cal)
+          && BookmarkHealthScheduleCore.nextRun(after: date(2026, 12, 22, 10), schedule: b22off, calendar: cal) == nil)
+    let rep = BookmarkHealthReportCore.make(
+        checked: 3,
+        dead: [(UUID(), "Dead", "https://dead.example/a", "HTTP 404")],
+        redirected: [(UUID(), "Move", "https://old.example", "https://new.example/x")],
+        limit: 100, generatedAt: date(2026, 12, 22, 12))!
+    check("B-22 report counts/entries", rep.deadCount == 1 && rep.redirectedCount == 1 && rep.entries.count == 2
+          && rep.contentHash.count == 64 && BookmarkHealthReportCore.make(
+            checked: 1, dead: [], redirected: [], limit: 100, generatedAt: date(2026, 12, 22, 12))?.contentHash.count == 64)
+    if let data = BookmarkHealthReportCore.encode(rep) {
+        if case .success(let decoded) = BookmarkHealthReportCore.decode(data) {
+            check("B-22 report roundtrip", decoded.contentHash == rep.contentHash && decoded.entries == rep.entries)
+        } else { check("B-22 report roundtrip", false) }
+        if var obj = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any] {
+            obj["checked"] = 999
+            if let tampered = try? JSONSerialization.data(withJSONObject: obj),
+               case .failure(let failure) = BookmarkHealthReportCore.decode(tampered) {
+                check("B-22 report tamper rejected", failure == .hashMismatch, "\(failure)")
+            } else { check("B-22 report tamper rejected", false) }
+        } else { check("B-22 report tamper rejected", false) }
+    } else { check("B-22 report encode", false) }
+
+    // A-20 draft center
+    var a20 = Conversation(id: UUID(), title: "Draft conv", createdAt: date(2026, 12, 22, 8),
+                           updatedAt: date(2026, 12, 22, 9), messages: [])
+    let att = AttachmentCore.Attachment(id: UUID(), name: "note.txt", kind: .text, text: "SECRET_BODY", truncated: false)
+    a20.inputDraft = AgentInputDraft(text: "Half draft\nline", images: ["data:image/png;base64,AAAA"],
+                                     attachments: [att], updatedAt: date(2026, 12, 22, 9))
+    a20.queuedDraftRecords = [AgentQueuedDraft(text: "queued one", origin: "user", createdAt: date(2026, 12, 22, 9, 5)),
+                              AgentQueuedDraft(text: "queued two", origin: "system", createdAt: date(2026, 12, 22, 9, 6))]
+    if let s = AgentConversationDraftCenterCore.summary(for: a20) {
+        check("A-20 summary counts/preview", s.hasDraft && s.queuedCount == 2 && s.draftImageCount == 1
+              && s.draftAttachmentCount == 1 && (s.draftPreview ?? "").contains("Half draft")
+              && !(s.draftPreview ?? "").contains("SECRET_BODY") && s.queued.count == 2)
+        let filtered = AgentConversationDraftCenterCore.summaries(from: [a20], query: "half draft")
+        check("A-20 filter query", filtered.count == 1 && filtered[0].conversationID == a20.id)
+    } else { check("A-20 summary counts/preview", false) }
+    if case .success(let c1) = AgentConversationDraftCenterCore.clear(a20, mode: .draft) {
+        check("A-20 clear draft keeps queue", c1.draftCleared && c1.queuedCleared == 0
+              && c1.updated.inputDraft == nil && c1.updated.queuedDraftRecords?.count == 2
+              && c1.updated.messages.count == a20.messages.count)
+    } else { check("A-20 clear draft keeps queue", false) }
+    if case .success(let c2) = AgentConversationDraftCenterCore.clear(a20, mode: .queue) {
+        check("A-20 clear queue keeps draft", c2.queuedCleared == 2 && c2.updated.inputDraft != nil
+              && c2.updated.queuedDraftRecords == nil && c2.updated.queuedMessages == nil)
+    } else { check("A-20 clear queue keeps draft", false) }
+    var legacy = a20; legacy.inputDraft = nil; legacy.queuedDraftRecords = nil; legacy.queuedMessages = ["old one", "old two"]
+    if let s = AgentConversationDraftCenterCore.summary(for: legacy),
+       case .success(let c3) = AgentConversationDraftCenterCore.clear(legacy, mode: .queue) {
+        check("A-20 legacy queued fallback/clear", s.queuedCount == 2 && s.queued.first?.textPreview == "old one"
+              && c3.queuedCleared == 2 && c3.updated.queuedMessages == nil)
+    } else { check("A-20 legacy queued fallback/clear", false) }
+    var empty = Conversation(id: UUID(), title: "Empty", createdAt: date(2026, 12, 22), updatedAt: date(2026, 12, 22), messages: [])
+    if case .failure(.noDraft) = AgentConversationDraftCenterCore.clear(empty, mode: .all) {
+        check("A-20 empty clear rejected", AgentConversationDraftCenterCore.summary(for: empty) == nil)
+    } else { check("A-20 empty clear rejected", false) }
+    _ = empty; empty.inputDraft = nil
+
+    // F-20 DPP update prefs
+    let digestA = String(repeating: "a", count: 64)
+    let digestB = String(repeating: "b", count: 64)
+    var prefs = DPPAdapterUpdatePrefsCore.Prefs()
+    guard let p1 = try? DPPAdapterUpdatePrefsCore.setIgnored(prefs, name: "demo", digest: digestA, version: 2, now: date(2026, 12, 22, 12)).get() else {
+        check("F-20 ignore set", false); return
+    }
+    prefs = p1
+    check("F-20 ignore exact digest", DPPAdapterUpdatePrefsCore.shouldIgnore(prefs, name: "demo", remoteDigest: digestA)
+          && !DPPAdapterUpdatePrefsCore.shouldIgnore(prefs, name: "demo", remoteDigest: digestB)
+          && !DPPAdapterUpdatePrefsCore.shouldIgnore(prefs, name: "other", remoteDigest: digestA))
+    check("F-20 invalid digest rejected", {
+        if case .failure(.invalidDigest) = DPPAdapterUpdatePrefsCore.setIgnored(prefs, name: "demo2", digest: "xyz") { return true }
+        return false
+    }())
+    let prefCleared = DPPAdapterUpdatePrefsCore.clear(prefs, name: "demo")
+    check("F-20 clear ignore", prefCleared.ignored.isEmpty)
+    let encodedPrefs = DPPAdapterUpdatePrefsCore.encode(prefs)
+    check("F-20 prefs roundtrip", encodedPrefs.flatMap { DPPAdapterUpdatePrefsCore.decode($0) } == prefs)
+    check("F-20 corrupt pref dropped", DPPAdapterUpdatePrefsCore.decode(Data("{\"ignored\":{\"x\":{\"digest\":\"bad\"}}}".utf8))?.ignored["x"] == nil)
+
+    // W-21 workflow recurrence core
+    check("W-21 interval bounds", WorkflowScheduleRecurrenceCore.validate(.everyMinutes(5), now: date(2026, 12, 22)) == nil
+          && WorkflowScheduleRecurrenceCore.validate(.everyMinutes(4), now: date(2026, 12, 22)) == .intervalOutOfRange
+          && WorkflowScheduleRecurrenceCore.validate(.everyMinutes(10080), now: date(2026, 12, 22)) == nil)
+    check("W-21 invalid time/weekday/day", WorkflowScheduleRecurrenceCore.validate(.daily(hour: 24, minute: 0), now: date(2026, 12, 22)) == .invalidTime
+          && WorkflowScheduleRecurrenceCore.validate(.weekly(weekday: 0, hour: 9, minute: 0), now: date(2026, 12, 22)) == .invalidWeekday
+          && WorkflowScheduleRecurrenceCore.validate(.monthly(day: 29, hour: 9, minute: 0), now: date(2026, 12, 22)) == .invalidDay)
+    check("W-21 once future/past", WorkflowScheduleRecurrenceCore.validate(.once(at: date(2026, 12, 23)), now: date(2026, 12, 22)) == nil
+          && WorkflowScheduleRecurrenceCore.validate(.once(at: date(2026, 12, 21)), now: date(2026, 12, 22)) == .onceInPast)
+    check("W-21 next weekly", WorkflowScheduleRecurrenceCore.nextRun(after: date(2026, 12, 21, 10),
+          spec: .weekly(weekday: 3, hour: 9, minute: 30), calendar: cal) == date(2026, 12, 22, 9, 30))
+    check("W-21 next monthly clamps to 28", WorkflowScheduleRecurrenceCore.nextRun(after: date(2026, 1, 29, 10),
+          spec: .monthly(day: 5, hour: 9, minute: 0), calendar: cal) == date(2026, 2, 5, 9))
+    check("W-21 next once", WorkflowScheduleRecurrenceCore.nextRun(after: date(2026, 12, 22),
+          spec: .once(at: date(2026, 12, 25, 10)), calendar: cal) == date(2026, 12, 25, 10))
+
+    // V-21 Color Look batch
+    let vClip1 = TimelineCore.Clip(start: 0, duration: 1)
+    let vClip2 = TimelineCore.Clip(start: 1, duration: 1)
+    let vClip3 = TimelineCore.Clip(start: 2, duration: 1)
+    let tClip = TimelineCore.Clip(start: 0, duration: 1, text: "Title")
+    let vProject = TimelineCore.Project(title: "batch", tracks: [
+        TimelineCore.Track(kind: .video, name: "V", clips: [vClip1, vClip2, vClip3]),
+        TimelineCore.Track(kind: .text, name: "T", clips: [tClip]),
+    ])
+    var vGrade = TimelineCore.ColorGrade(); vGrade.exposure = 0.5; vGrade.warmth = 0.2
+    if case .success(let (savedProject, look)) = TimelineCore.ColorLookCore.save(project: vProject, name: "Batch Look", grade: vGrade) {
+        if case .success(let o) = ColorLookBatchCore.apply(project: savedProject, lookID: look.id,
+                                                           targetIDs: [vClip1.id, vClip2.id, tClip.id]) {
+            let p2 = TimelineCore.clip(o.project, withID: vClip2.id)?.1.colorGrade
+            let c3 = TimelineCore.clip(o.project, withID: vClip3.id)?.1.colorGrade
+            check("V-21 batch applies video/skips text", o.appliedIDs.count == 2 && o.skippedNonVisualIDs == [tClip.id]
+                  && o.changed == 2 && p2?.exposure == 0.5 && c3 == nil)
+        } else { check("V-21 batch applies video/skips text", false) }
+        if let one = try? ColorLookBatchCore.apply(project: savedProject, lookID: look.id, targetIDs: [tClip.id]).get() {
+            check("V-21 no visual targets", false, "\(one.changed)")
+        } else { check("V-21 no visual targets", true) }
+        let missingClipID = UUID()
+        if case .failure(.clipNotFound(missingClipID)) = ColorLookBatchCore.apply(
+            project: savedProject, lookID: look.id, targetIDs: [vClip1.id, missingClipID]) { check("V-21 missing target zero-write", true) }
+        else { check("V-21 missing target zero-write", false) }
+        if case .failure(.noTargets) = ColorLookBatchCore.apply(project: savedProject, lookID: look.id, targetIDs: []) {
+            check("V-21 empty targets", true)
+        } else { check("V-21 empty targets", false) }
+    } else { check("V-21 fixture look saved", false) }
+
+    // I-20 watermark preset pack
+    let textParams = ImageWatermarkParams(kind: .text, text: "© Desire")
+    var imageParams = ImageWatermarkParams(kind: .image, imagePath: "/tmp/ignored.png")
+    imageParams.opacity = 0.5
+    let packAsset = Data([1, 2, 3, 4, 5, 6, 7, 8])
+    let packSHA = SHA256.hash(data: packAsset).map { String(format: "%02x", $0) }.joined()
+    let packPresetText = ImageWatermarkPresetPackCore.PackPreset(name: "Text Mark", params: textParams, imageAsset: nil)
+    let packPresetImage = ImageWatermarkPresetPackCore.PackPreset(name: "Logo", params: imageParams,
+        imageAsset: .init(sha256: packSHA, ext: "png"))
+    let packPresets = [packPresetText, packPresetImage]
+    if let pdata = ImageWatermarkPresetPackCore.encodePresets(packPresets) {
+        let infos = [ImageWatermarkPresetPackCore.AssetInfo(sha256: packSHA, ext: "png", bytes: packAsset.count)]
+        let hash = ImageWatermarkPresetPackCore.contentHash(presetsData: pdata, assets: infos)
+        let manifest = ImageWatermarkPresetPackCore.Manifest(exportedAt: "2026-12-22T00:00:00Z", appVersion: "test",
+            presetCount: 2, imageAssets: infos, contentHash: hash)
+        check("I-20 pack validate ok", ImageWatermarkPresetPackCore.validate(
+            presets: packPresets, manifest: manifest, assets: [packSHA: packAsset]) == nil)
+        check("I-20 missing asset rejected", ImageWatermarkPresetPackCore.validate(
+            presets: packPresets, manifest: manifest, assets: [:]) == .imageAssetMissing)
+        check("I-20 tampered asset rejected", ImageWatermarkPresetPackCore.validate(
+            presets: packPresets, manifest: manifest, assets: [packSHA: Data([9, 9])]) == .imageAssetMismatch)
+        if case .success(let plan) = ImageWatermarkPresetPackCore.makePlan(
+            presets: [packPresetText, packPresetImage], existingNames: ["Text Mark"],
+            policy: .rename, contentHash: hash) {
+            check("I-20 conflict rename plan", plan.counts["rename"] == 1 && plan.items[0].finalName != "Text Mark"
+                  && plan.resultingCount == 3 && !plan.requiresConfirmReplace)
+        } else { check("I-20 conflict rename plan", false) }
+        if case .success(let plan) = ImageWatermarkPresetPackCore.makePlan(
+            presets: [packPresetText, packPresetImage], existingNames: ["Text Mark"],
+            policy: .replace, contentHash: hash) {
+            check("I-20 replace plan confirms", plan.requiresConfirmReplace && plan.counts["replace"] == 1)
+            let existing = [ImageWatermarkPresetPackCore.PresetValue(id: UUID(), name: "Text Mark",
+                params: textParams, updatedAt: date(2026, 12, 22))]
+            switch ImageWatermarkPresetPackCore.applyPlan(plan, existing: existing, incoming: packPresets,
+                assets: [packSHA: packAsset], managedPath: { sha, ext in URL(fileURLWithPath: "/tmp/\(sha).\(ext)") },
+                now: date(2026, 12, 22)) {
+            case .success(let next):
+                check("I-20 apply replace keeps id + adds logo", next.count == 2
+                      && next.first(where: { $0.name == "Text Mark" })?.id == existing[0].id
+                      && next.contains { $0.name == "Logo" }
+                      && next.contains { $0.params.imagePath.hasSuffix("\(packSHA).png") })
+            case .failure(let failure): check("I-20 apply replace keeps id + adds logo", false, "\(failure)")
+            }
+        } else { check("I-20 replace plan confirms", false) }
+    } else { check("I-20 presets encode", false) }
+    if case .failure(.presetLimit) = ImageWatermarkPresetPackCore.makePlan(
+        presets: packPresets, existingNames: (1...29).map { "P\($0)" },
+        policy: .rename, contentHash: packSHA) {
+        check("I-20 preset limit rejected", true)
+    } else { check("I-20 preset limit rejected", false) }
+
+    // O-22 XLSX visibility
+    let wbXML = "<workbook><sheets>"
+        + "<sheet name=\"A\" sheetId=\"1\" r:id=\"rId1\"/>"
+        + "<sheet name=\"B\" sheetId=\"2\" r:id=\"rId2\" state=\"hidden\"/>"
+        + "<sheet name=\"C\" sheetId=\"3\" r:id=\"rId3\" state=\"veryHidden\"/>"
+        + "<sheet name=\"D\" sheetId=\"4\" r:id=\"rId4\"/>"
+        + "</sheets></workbook>"
+    let relsXML = "<Relationships>"
+        + "<Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/>"
+        + "<Relationship Id=\"rId2\" Target=\"worksheets/sheet2.xml\"/>"
+        + "<Relationship Id=\"rId3\" Target=\"worksheets/sheet3.xml\"/>"
+        + "<Relationship Id=\"rId4\" Target=\"worksheets/sheet4.xml\"/>"
+        + "</Relationships>"
+    switch XLSXSheetStructureCore.parseWorkbook(workbookXML: wbXML, relsXML: relsXML) {
+    case .success(let info):
+        check("O-22 parse visibility", info.sheets.map(\.visibility) == [.visible, .hidden, .veryHidden, .visible]
+              && XLSXSheetStructureCore.visibleCount(info.sheets) == 2)
+    case .failure(let f): check("O-22 parse visibility", false, f.code)
+    }
+    if case .success(let h) = XLSXSheetStructureCore.hide(workbookXML: wbXML, relsXML: relsXML, ordinal: 1),
+       case .success(let hi) = XLSXSheetStructureCore.parseWorkbook(workbookXML: h, relsXML: relsXML) {
+        check("O-22 hide rewrites state", hi.sheets[0].visibility == .hidden)
+        if case .failure(.lastVisibleSheet) = XLSXSheetStructureCore.hide(workbookXML: h, relsXML: relsXML, ordinal: 4) {
+            check("O-22 last visible protected", true)
+        } else { check("O-22 last visible protected", false) }
+        if case .failure(.sheetNotVisible) = XLSXSheetStructureCore.hide(workbookXML: h, relsXML: relsXML, ordinal: 2) {
+            check("O-22 hide already hidden rejected", true)
+        } else { check("O-22 hide already hidden rejected", false) }
+        if case .success(let s) = XLSXSheetStructureCore.show(workbookXML: h, relsXML: relsXML, ordinal: 2),
+           case .success(let si) = XLSXSheetStructureCore.parseWorkbook(workbookXML: s, relsXML: relsXML) {
+            check("O-22 show makes visible", si.sheets[1].visibility == .visible)
+        } else { check("O-22 show makes visible", false) }
+        if case .failure(.sheetNotHidden) = XLSXSheetStructureCore.show(workbookXML: h, relsXML: relsXML, ordinal: 4) {
+            check("O-22 show visible rejected", true)
+        } else { check("O-22 show visible rejected", false) }
+        if case .failure(.lastVisibleSheet) = XLSXSheetStructureCore.delete(
+            workbookXML: h, relsXML: relsXML, contentTypesXML: "", ordinal: 4, sheetXMLs: []) {
+            check("O-22 delete last visible rejected", true)
+        } else { check("O-22 delete last visible rejected", false) }
+    } else { check("O-22 hide rewrites state", false) }
+    if case .success(let add) = XLSXSheetStructureCore.add(
+        workbookXML: wbXML, relsXML: relsXML, contentTypesXML: "", name: "New", afterOrdinal: 1,
+        usedPartPaths: ["xl/worksheets/sheet1.xml"]) {
+        check("O-22 add sheet defaults visible", add.newSheet.visibility == .visible
+              && (add.newSheet.ordinal == 2))
+    } else { check("O-22 add sheet defaults visible", false) }
+    if case .success(let dup) = XLSXSheetStructureCore.duplicate(
+        workbookXML: wbXML, relsXML: relsXML, contentTypesXML: "", ordinal: 2, name: nil,
+        usedPartPaths: ["xl/worksheets/sheet1.xml"], sourceXML: "<worksheet/>", sourceRelsXML: nil) {
+        check("O-22 duplicate hidden source is visible", dup.newSheet.visibility == .visible)
+    } else { check("O-22 duplicate hidden source is visible", false) }
+
+    // P-21 promotion reminder
+    let cfg = PromotionReminderCore.Config(enabled: true, hour: 9, minute: 0)
+    check("P-21 config validation", PromotionReminderCore.normalized(cfg) == cfg
+          && PromotionReminderCore.normalized(.init(enabled: true, hour: 24, minute: 0)) == nil)
+    let emptyEntries: [PromotionCalendar.Entry] = []
+    check("P-21 before time skip", PromotionReminderCore.decide(config: cfg, state: .init(), entries: emptyEntries,
+          now: date(2026, 12, 22, 8), calendar: cal) == .skipped("before-time"))
+    if case .empty = PromotionReminderCore.decide(config: cfg, state: .init(), entries: emptyEntries,
+          now: date(2026, 12, 22, 9), calendar: cal) {
+        check("P-21 empty day no notify", true)
+    } else { check("P-21 empty day no notify", false) }
+    let draftEntry = PromotionCalendar.Entry(id: "post-1", date: date(2026, 12, 22, 12), kind: .draft,
+                                             title: "Launch post", platform: "X", overdue: false, done: false)
+    let overdueStep = PromotionCalendar.Entry(id: "step-1", date: date(2026, 12, 20, 12), kind: .runbook,
+                                              title: "Check cover", platform: "X", overdue: true, done: false)
+    let doneStep = PromotionCalendar.Entry(id: "step-2", date: date(2026, 12, 22, 12), kind: .runbook,
+                                           title: "Done", platform: "X", overdue: false, done: true)
+    let futureDraft = PromotionCalendar.Entry(id: "post-2", date: date(2026, 12, 25, 12), kind: .draft,
+                                              title: "Future", platform: "X", overdue: false, done: false)
+    let entries = [draftEntry, overdueStep, doneStep, futureDraft]
+    if case .notify(let summary) = PromotionReminderCore.decide(config: cfg, state: .init(), entries: entries,
+          now: date(2026, 12, 22, 9), calendar: cal) {
+        check("P-21 notify summary today/overdue", summary.total == 2 && summary.overdue == 1
+              && summary.draftCount == 1 && summary.runbookCount == 1 && summary.dayKey == "2026-12-22"
+              && summary.previewTitles.count == 2)
+    } else { check("P-21 notify summary today/overdue", false) }
+    let evaluated = PromotionReminderCore.markedEvaluated(.init(), day: "2026-12-22", outcome: "notified", now: date(2026, 12, 22, 9))
+    check("P-21 once per day", PromotionReminderCore.decide(config: cfg, state: evaluated, entries: entries,
+          now: date(2026, 12, 22, 10), calendar: cal) == .skipped("already-evaluated"))
+    if case .notify = PromotionReminderCore.decide(config: cfg, state: evaluated, entries: entries,
+          now: date(2026, 12, 23, 9), calendar: cal) {
+        check("P-21 next day reminds", true)
+    } else { check("P-21 next day reminds", false) }
+    let disabledCfg = PromotionReminderCore.Config(enabled: false, hour: 9, minute: 0)
+    check("P-21 disabled skips", PromotionReminderCore.decide(config: disabledCfg, state: .init(), entries: entries,
+          now: date(2026, 12, 22, 10), calendar: cal) == .skipped("disabled"))
+    let stateData = PromotionReminderCore.encodeState(evaluated)
+    check("P-21 state roundtrip", PromotionReminderCore.decodeState(stateData) == evaluated)
+}
+testV0949Core()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

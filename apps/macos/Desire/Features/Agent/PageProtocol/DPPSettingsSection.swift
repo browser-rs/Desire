@@ -29,6 +29,8 @@ struct DPPSettingsSection: View {
     @State private var selectorHealthAdapter: String?
     /// 逐动作放行清单（v0.9.2 件 13）：设置页可查/可吊销。
     @State private var actionApprovalRules: [DPPActionApprovals.Rule] = []
+    @State private var showTrustSheet = false
+    @ObservedObject private var updatePrefs = DPPAdapterUpdatePrefsStore.shared
 
     var body: some View {
         SettingsSection(
@@ -123,6 +125,9 @@ struct DPPSettingsSection: View {
         } message: {
             Text(exportError ?? "")
         }
+        .sheet(isPresented: $showTrustSheet) {
+            DPPPublisherTrustSheet()
+        }
         .sheet(isPresented: $showStudio) {
             DPPStudioSheet(initialHost: TabSessionCoordinator.shared.activeTabManager?
                 .selectedTab?.browser.webView.url?.host)
@@ -215,6 +220,16 @@ struct DPPSettingsSection: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(String(localized: "Install an adapter package from an http(s) URL"))
+                Button {
+                    showTrustSheet = true
+                } label: {
+                    Text(String(localized: "Trust & Pins…"))
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(String(localized: "Manage trusted publisher fingerprints, minimum versions and ignored updates"))
+                .accessibilityIdentifier("dpp.trust.open")
             }
         }
         if !adapters.adapters.isEmpty || !adapters.loadErrors.isEmpty {
@@ -346,9 +361,10 @@ struct DPPSettingsSection: View {
     }
 
     private func adapterRow(_ adapter: DPPAdapter) -> some View {
-        SettingsRow(
+        let pinnedSuffix = DPPAdapterTrustStore.shared.pinnedVersion(adapter: adapter.name).map { " · min v\($0)" } ?? ""
+        return SettingsRow(
             adapter.name,
-            subtitle: "\(adapter.hosts.joined(separator: ", "))\(stalenessSuffix(adapter))\(adapterHealthSuffix(adapter))\(downloadSuffix(adapter))\(adapter.notes.isEmpty ? "" : " — \(adapter.notes)")",
+            subtitle: "\(adapter.hosts.joined(separator: ", "))\(pinnedSuffix)\(stalenessSuffix(adapter))\(adapterHealthSuffix(adapter))\(downloadSuffix(adapter))\(adapter.notes.isEmpty ? "" : " — \(adapter.notes)")",
             systemImage: "puzzlepiece.extension"
         ) {
             HStack(spacing: 8) {
@@ -516,6 +532,23 @@ struct DPPSettingsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if report.status == .updateAvailable, let source = adapter.sourceURL,
                    !source.isEmpty {
+                    let ignored = updatePrefs.isIgnored(name: adapter.name, remoteDigest: report.remoteDigest)
+                    if ignored {
+                        Text(String(localized: "Ignored until the package content changes."))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                        Button(String(localized: "Show Again")) {
+                            updatePrefs.clear(name: adapter.name)
+                        }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("dpp.ignore.clear")
+                    } else if let digest = report.remoteDigest {
+                        Button(String(localized: "Ignore This Update")) {
+                            _ = updatePrefs.ignore(name: adapter.name, digest: digest, version: report.remoteVersion)
+                        }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("dpp.ignore.set")
+                    }
                     Button(String(localized: "Review Update…")) {
                         Task { @MainActor in
                             updating = adapter.name

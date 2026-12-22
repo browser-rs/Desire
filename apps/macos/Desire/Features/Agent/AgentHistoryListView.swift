@@ -42,6 +42,7 @@ struct AgentHistoryListView: View {
     /// 档案过滤（v0.9.7 件 ②-1）：默认只看当前浏览器档案的会话；可切到全部。
     @State private var showAllProfiles = false
     @State private var showTrash = false
+    @State private var showDrafts = false
     /// 会话 JSON 导入失败原因（v0.9.23 ②-2）；非 nil 弹 alert。
     @State private var importError: String?
 
@@ -83,6 +84,12 @@ struct AgentHistoryListView: View {
         .sheet(isPresented: $showTrash) {
             ConversationTrashSheet(conversationStore: conversationStore)
         }
+        .sheet(isPresented: $showDrafts) {
+            AgentConversationDraftsSheet(conversationStore: conversationStore,
+                                         sessionStore: sessionStore) { id in
+                onSelect(id)
+            }
+        }
         .alert(String(localized: "Import failed"),
                isPresented: Binding(get: { importError != nil },
                                     set: { if !$0 { importError = nil } })) {
@@ -116,6 +123,20 @@ struct AgentHistoryListView: View {
             Text("History")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
+            Button { showDrafts = true } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 11, weight: .medium))
+                    if draftCount > 0 {
+                        Text("\(draftCount)")
+                            .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                    }
+                }
+                .foregroundStyle(draftCount > 0 ? appAccent : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Drafts & queued messages across conversations"))
+            .accessibilityIdentifier("agent.drafts.open")
             Button {
                 if isSelectionMode {
                     exitSelectionMode()
@@ -560,6 +581,12 @@ struct AgentHistoryListView: View {
 
     // MARK: - Grouping / filtering
 
+    private var draftCount: Int {
+        AgentConversationDraftCenterCore.summaries(
+            from: scopedConversations, profileID: sessionStore.profileID,
+            allProfiles: showAllProfiles).count
+    }
+
     private var filteredGrouped: [AgentHistoryGroup] {
         // 搜索词变化 → 重置缓存;会话列表变化(count 或最新 updatedAt)→ 失效。
         let scoped = scopedConversations
@@ -672,6 +699,23 @@ private struct ConversationRow: View {
                             .foregroundStyle(appAccent)
                             .help(String(localized: "Forked conversation"))
                             .accessibilityIdentifier("agent.conversation.forkBadge")
+                    }
+                    if let draftSummary = AgentConversationDraftCenterCore.summary(for: conversation) {
+                        if draftSummary.hasDraft {
+                            Text(String(localized: "Draft"))
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(appAccent)
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(appAccent.opacity(0.12)))
+                                .accessibilityIdentifier("agent.history.draftBadge.\(conversation.id.uuidString)")
+                        }
+                        if draftSummary.queuedCount > 0 {
+                            Text(String(format: String(localized: "%lld queued"), Int64(draftSummary.queuedCount)))
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(Color.orange.opacity(0.12)))
+                        }
                     }
                     if let live = liveBadge {
                         HStack(spacing: 3) {

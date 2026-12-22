@@ -55,6 +55,11 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         NSApp.activate(ignoringOtherApps: true)
         if identifier.hasPrefix("desire.update.") || category == "UPDATE_AVAILABLE" {
             UpdateChecker.handleTap(userInfo: ["url": (userInfo["url"] as? String) ?? ""])
+        } else if identifier.hasPrefix("desire.promotion.") || category == "PROMOTION_REMINDER" {
+            Self.ensureAgentPanel()
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .openPromotionCalendar, object: nil)
+            }
         } else if identifier.hasPrefix("desire.agent.") || category == "AGENT" {
             Self.ensureAgentPanel()
         } else if identifier.hasPrefix("desire.download.") || category == "DOWNLOAD_COMPLETE" {

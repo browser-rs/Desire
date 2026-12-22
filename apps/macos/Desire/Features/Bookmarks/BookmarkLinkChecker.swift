@@ -14,6 +14,7 @@ final class BookmarkLinkChecker: ObservableObject {
         let title: String
         let url: String
         let reason: String
+        var bookmarkID: UUID? = nil
     }
 
     struct RedirectNote: Equatable {
@@ -64,7 +65,8 @@ final class BookmarkLinkChecker: ObservableObject {
                     redirectList.append(RedirectNote(title: bookmark.title, url: url,
                                                      destination: destination, bookmarkID: bookmark.id))
                 case .dead(let reason):
-                    deadList.append(DeadLink(title: bookmark.title, url: url, reason: reason))
+                    deadList.append(DeadLink(title: bookmark.title, url: url,
+                                             reason: reason, bookmarkID: bookmark.id))
                 }
                 self.checked = index + 1
             }

@@ -71,6 +71,53 @@ final class ProactiveNotificationStore: ObservableObject {
         }
     }
 
+    /// 运营日历提醒（v0.9.49 P-21）：走同一 admit/免打扰/预算/脱敏闸与通知历史；
+    /// 固定 identifier 按天去重；点击路由到运营工作台日历。
+    @discardableResult
+    func deliverPromotionReminder(title: String, body: String, dayKey: String) -> String {
+        let safeBody = policy.previewsRedacted
+            ? String(localized: "Open Desire for details.") : body
+        if admit(title: title, body: safeBody, tier: .routine) {
+            deliverPromotionNow(title: title, body: safeBody, dayKey: dayKey)
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: NotificationTier.routine.rawValue,
+                outcome: "delivered", source: "promotion")
+            return "delivered"
+        } else {
+            hold(title: title, body: safeBody)
+            NotificationHistoryStore.shared.record(
+                title: title, body: safeBody, tier: NotificationTier.routine.rawValue,
+                outcome: "held", source: "promotion")
+            return "held"
+        }
+    }
+
+    private func deliverPromotionNow(title: String, body: String, dayKey: String) {
+        Self.registerCategoriesIfNeeded()
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional:
+                Self.postPromotion(title: title, body: body, dayKey: dayKey)
+            case .notDetermined:
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { granted, _ in
+                    guard granted else { return }
+                    Self.postPromotion(title: title, body: body, dayKey: dayKey)
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    private nonisolated static func postPromotion(title: String, body: String, dayKey: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.userInfo = ["deepLink": "promotion.calendar"]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: "desire.promotion.reminder.\(dayKey)", content: content, trigger: nil))
+    }
+
     /// 通知闸：锁屏 → 进摘要（解锁后摘要在下次 tick 或手动 flush 时补推，v0.8.80 批 6）；
     /// routine → 专注模式不弹、当日预算满了也进摘要（v0.8.24——用户在工作台里不该被
     /// "后台任务完成"打断）；urgent 直发。返回 true = 直推，false = 扣下。

@@ -9,6 +9,8 @@ enum XLSXSheetStructureService {
         case rename(Int, name: String)
         case delete(Int)
         case move(Int, to: Int)
+        case hide(Int)
+        case show(Int)
     }
 
     struct Outcome {
@@ -33,6 +35,9 @@ enum XLSXSheetStructureService {
             case .invalidName: text = String(localized: "Sheet names must be 1–31 characters and cannot contain : \\ / ? * [ ].")
             case .duplicateName: text = String(localized: "A worksheet with that name already exists.")
             case .lastSheet: text = String(localized: "A workbook must keep at least one worksheet.")
+            case .lastVisibleSheet: text = String(localized: "A workbook must keep at least one visible worksheet.")
+            case .sheetNotVisible: text = String(localized: "That worksheet is already hidden.")
+            case .sheetNotHidden: text = String(localized: "That worksheet is already visible.")
             case .formulaReference: text = String(localized: "Another sheet or formula references this name; formula rewriting is not supported.")
             case .unsupportedContent: text = String(localized: "This sheet contains drawings, tables, links or other content that cannot be duplicated safely.")
             case .tooManySheets: text = String(localized: "The workbook already has the maximum number of worksheets.")
@@ -249,6 +254,16 @@ enum XLSXSheetStructureService {
             workbook = newWorkbook
             clearCalcChainIfNeeded()
             applyRecalc()
+        case .hide(let ordinal):
+            switch XLSXSheetStructureCore.hide(workbookXML: workbook, relsXML: rels, ordinal: ordinal) {
+            case .success(let value): workbook = value
+            case .failure(let failure): throw Failure(core: failure)
+            }
+        case .show(let ordinal):
+            switch XLSXSheetStructureCore.show(workbookXML: workbook, relsXML: rels, ordinal: ordinal) {
+            case .success(let value): workbook = value
+            case .failure(let failure): throw Failure(core: failure)
+            }
         }
 
         try write(workbook, to: workbookURL)

@@ -241,7 +241,9 @@ extension AutomationServer {
         do {
             let sheets = try XLSXSheetStructureService.inspect(path: path)
             return ["ok": true, "sheets": sheets.enumerated().map { index, s in
-                ["key": s.partPath, "name": s.name, "sheetId": s.sheetID, "ordinal": index + 1]
+                ["key": s.partPath, "name": s.name, "sheetId": s.sheetID,
+                 "ordinal": index + 1, "visibility": s.visibility.rawValue,
+                 "visible": s.visibility == .visible] as [String: Any]
             }]
         } catch let failure as XLSXSheetStructureService.Failure {
             return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]
@@ -280,6 +282,12 @@ extension AutomationServer {
             let direction = Self.string(body, "direction") ?? "right"
             let to = (body["to"] as? Int) ?? (sheet + (direction == "left" ? -1 : 1))
             op = .move(sheet, to: to)
+        case "hide":
+            guard sheet >= 1 else { return ["ok": false, "code": "invalid-index", "error": "Error: invalid-index"] }
+            op = .hide(sheet)
+        case "show":
+            guard sheet >= 1 else { return ["ok": false, "code": "invalid-index", "error": "Error: invalid-index"] }
+            op = .show(sheet)
         default:
             return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
         }
@@ -288,7 +296,9 @@ extension AutomationServer {
                 path: path, op: op, output: Self.string(body, "outPath") ?? Self.string(body, "output"))
             return ["ok": true, "op": opName, "output": outcome.outputURL.path,
                     "sheets": outcome.sheets.enumerated().map { index, s in
-                        ["key": s.partPath, "name": s.name, "sheetId": s.sheetID, "ordinal": index + 1]
+                        ["key": s.partPath, "name": s.name, "sheetId": s.sheetID,
+                         "ordinal": index + 1, "visibility": s.visibility.rawValue,
+                         "visible": s.visibility == .visible] as [String: Any]
                     }]
         } catch let failure as XLSXSheetStructureService.Failure {
             return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]

@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 书签死链清理向导（v0.7.21）：把 `BookmarkLinkChecker` 的巡检结果变成
 /// **可勾选、可批量清理**的界面——死链默认全选，用户点头才删（走既有
@@ -18,6 +20,10 @@ struct BookmarkHealthSheet: View {
     @State private var showRedirectConfirm = false
     @State private var redirectNotice: String?
     @State private var redirectError: String?
+    @State private var showSchedule = false
+    @State private var reportNotice: String?
+    @State private var reportError: String?
+    @State private var pendingOverwritePath: String?
 
     private var deadRows: [BookmarkLinkChecker.DeadLink] {
         checker.dead.filter { !removedURLs.contains($0.url) }
@@ -43,10 +49,21 @@ struct BookmarkHealthSheet: View {
             width: 620,
             height: 620,
             actions: {
-                Button(String(localized: "Close")) { onClose() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .keyboardShortcut(.cancelAction)
+                HStack(spacing: 6) {
+                    Button(String(localized: "Schedule…")) { showSchedule = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("bookmark.health.schedule.open")
+                    Button(String(localized: "Export Report…")) { exportReport() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(checker.isRunning || checker.lastReportAt == nil)
+                        .accessibilityIdentifier("bookmark.health.report.export")
+                    Button(String(localized: "Close")) { onClose() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                }
             },
             content: {
                 VStack(alignment: .leading, spacing: 12) {
@@ -95,6 +112,8 @@ struct BookmarkHealthSheet: View {
                             redirectedSection
                         }
                     }
+                    if let reportError { DesireSheetNotice(kind: .error, message: reportError) }
+                    if let reportNotice { DesireSheetNotice(kind: .success, message: reportNotice) }
                 }
             },
             footer: {
@@ -117,6 +136,7 @@ struct BookmarkHealthSheet: View {
                     HStack { Spacer() }
                 }
             })
+        .sheet(isPresented: $showSchedule) { BookmarkHealthScheduleSheet() }
         .onChange(of: checker.lastReportAt) { _, _ in
             didSeedSelection = false
             seedSelectionIfNeeded()
@@ -363,4 +383,48 @@ struct BookmarkHealthSheet: View {
         removedURLs.formUnion(selectedURLs)
         selectedURLs.removeAll()
     }
+
+    // MARK: - Report export (v0.9.49 B-22)
+
+    private func exportReport() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "desire-bookmark-health-" + Self.stamp() + ".json"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        writeReport(to: url.path, overwrite: false, confirm: false)
+    }
+
+    private func writeReport(to path: String, overwrite: Bool, confirm: Bool) {
+        reportError = nil
+        switch BookmarkHealthReportService.export(to: path, overwrite: overwrite, confirm: confirm) {
+        case .success(let receipt):
+            reportNotice = String(format: String(localized: "Saved report: %@ (%lld dead, %lld redirected, sha256 %@)"),
+                                  URL(fileURLWithPath: receipt.path).lastPathComponent,
+                                  Int64(receipt.dead), Int64(receipt.redirected),
+                                  String(receipt.sha256.prefix(12)))
+            pendingOverwritePath = nil
+        case .failure(let failure):
+            if failure.code == "output-exists" {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Replace existing report?")
+                alert.informativeText = String(localized: "A report already exists at this path. Overwrite it and keep a .bak backup?")
+                alert.addButton(withTitle: String(localized: "Replace"))
+                alert.addButton(withTitle: String(localized: "Cancel"))
+                if alert.runModal() == .alertFirstButtonReturn {
+                    writeReport(to: path, overwrite: true, confirm: true)
+                }
+            } else {
+                reportError = failure.message
+            }
+        }
+    }
+
+    private static func stamp() -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMdd-HHmmss"
+        return f.string(from: Date())
+    }
+
 }

@@ -11,6 +11,7 @@ struct PromotionCalendarSection: View {
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: Date())
     @State private var showConflicts = false
     @State private var showICSExport = false
+    @State private var showReminder = false
 
     private var calendar: Calendar { Calendar.current }
     private var conflictWarnings: Int {
@@ -41,6 +42,9 @@ struct PromotionCalendarSection: View {
         .sheet(isPresented: $showICSExport) {
             PromotionCalendarICSExportSheet()
         }
+        .sheet(isPresented: $showReminder) {
+            PromotionReminderSheet()
+        }
     }
 
     private var header: some View {
@@ -69,6 +73,16 @@ struct PromotionCalendarSection: View {
             .buttonStyle(.plain)
             .help(String(localized: "Calendar Conflicts"))
             .accessibilityIdentifier("promotion.calendar.conflicts.button")
+            Button {
+                showReminder = true
+            } label: {
+                Label(String(localized: "Reminder…"), systemImage: "bell")
+                    .font(.system(size: 9.5, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "Configure daily calendar reminders"))
+            .accessibilityIdentifier("promotion.calendar.reminder.open")
             Button {
                 showICSExport = true
             } label: {

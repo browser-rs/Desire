@@ -49,6 +49,8 @@ struct SpreadsheetViewerView: View {
     @State private var selectedRow: Int?
     /// xlsx 多工作表（v0.8.13）：清单 + 当前选中 index（1-based）。
     @State private var sheets: [(index: Int, name: String)] = []
+    @State private var sheetRefs: [XLSXSheetStructureCore.SheetRef] = []
+    @State private var allSheetsHidden = false
     @State private var activeSheetIndex = 1
     /// 原生图表（v0.9.16 ⑦-1）：只读预览，不参与编辑/保存。
     @State private var chartCards: [XLSXChartReader.Card] = []
@@ -104,7 +106,20 @@ struct SpreadsheetViewerView: View {
         VStack(spacing: 0) {
             header
             toolbar
-            if sheets.count > 1 {
+            if allSheetsHidden {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(String(localized: "No visible worksheets in this workbook. Use the sheet menu to unhide one before editing."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(Color.orange.opacity(0.08))
+                .accessibilityIdentifier("spreadsheet.sheet.allHiddenBanner")
+            }
+            if sheetRefs.count > 1 || allSheetsHidden {
                 sheetTabs
             }
             if !chartCards.isEmpty {
@@ -199,7 +214,23 @@ struct SpreadsheetViewerView: View {
         let ext = fileURL.pathExtension.lowercased()
         isXLSX = ext == "xlsx"
         if isXLSX {
-            sheets = SpreadsheetReader.sheetList(of: fileURL)
+            let refs = SpreadsheetReader.sheetRefs(of: fileURL)
+            if refs.isEmpty {
+                let fallback = SpreadsheetReader.sheetList(of: fileURL)
+                sheetRefs = fallback.map { XLSXSheetStructureCore.SheetRef(
+                    relationshipID: "", sheetID: $0.index, name: $0.name,
+                    partPath: "xl/worksheets/sheet\($0.index).xml", ordinal: $0.index) }
+                sheets = fallback
+                allSheetsHidden = false
+            } else {
+                sheetRefs = refs
+                let visible = refs.filter { $0.visibility == .visible }
+                sheets = visible.map { (index: $0.ordinal, name: $0.name) }
+                allSheetsHidden = visible.isEmpty
+                if !visible.contains(where: { $0.ordinal == activeSheetIndex }) {
+                    activeSheetIndex = visible.first?.ordinal ?? refs.first?.ordinal ?? 1
+                }
+            }
             activeTextDialect = nil
             if chartsLoadedFor != fileURL {
                 chartsLoadedFor = fileURL
@@ -214,6 +245,8 @@ struct SpreadsheetViewerView: View {
             }
         } else {
             sheets = []
+            sheetRefs = []
+            allSheetsHidden = false
             chartCards = []
             chartsLoadedFor = nil
         }
@@ -431,7 +464,9 @@ struct SpreadsheetViewerView: View {
         panel.allowedContentTypes = [.init(filenameExtension: "xlsx") ?? .data]
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         // 导出全部工作表（已加载的用编辑缓冲，未加载的现读；值级、单次 5k 行上限）。
-        let list = sheets.isEmpty ? [(index: 1, name: "Sheet1")] : sheets
+        let list: [(index: Int, name: String)] = sheetRefs.isEmpty
+            ? (sheets.isEmpty ? [(index: 1, name: "Sheet1")] : sheets)
+            : sheetRefs.map { (index: $0.ordinal, name: $0.name) }
         var payload: [(name: String, rows: [[String]])] = []
         for sheet in list {
             if let cached = sheetBuffers[sheet.index] {
@@ -902,10 +937,33 @@ struct SpreadsheetViewerView: View {
         performSheetOp(.duplicate(activeSheetIndex, name: nil), activeAfter: activeSheetIndex + 1)
     }
 
+    private var activeSheetRef: XLSXSheetStructureCore.SheetRef? {
+        sheetRefs.first { $0.ordinal == activeSheetIndex }
+    }
+
+    private var hiddenSheetRefs: [XLSXSheetStructureCore.SheetRef] {
+        sheetRefs.filter { $0.visibility != .visible }
+    }
+
+    private var canHideActiveSheet: Bool {
+        guard let ref = activeSheetRef, ref.visibility == .visible else { return false }
+        return sheetRefs.filter { $0.visibility == .visible }.count > 1
+    }
+
     private func moveSheet(by delta: Int) {
         let to = activeSheetIndex + delta
-        guard to >= 1, to <= sheets.count else { return }
+        let total = max(sheetRefs.count, sheets.count)
+        guard to >= 1, to <= total else { return }
         performSheetOp(.move(activeSheetIndex, to: to), activeAfter: to)
+    }
+
+    private func hideActiveSheet() {
+        guard canHideActiveSheet else { return }
+        let visible = sheetRefs.filter { $0.visibility == .visible }.map(\.ordinal).sorted()
+        let next = visible.first(where: { $0 > activeSheetIndex })
+            ?? visible.last(where: { $0 < activeSheetIndex })
+            ?? activeSheetIndex
+        performSheetOp(.hide(activeSheetIndex), activeAfter: next)
     }
 
     private func renameSheetPrompt() {
@@ -929,7 +987,11 @@ struct SpreadsheetViewerView: View {
         alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let next = max(1, min(activeSheetIndex, sheets.count - 1))
+        let visible = sheetRefs.filter { $0.visibility == .visible }.map(\.ordinal).sorted()
+        let remaining = visible.filter { $0 != activeSheetIndex }
+        let next = remaining.first(where: { $0 > activeSheetIndex })
+            ?? remaining.last(where: { $0 < activeSheetIndex })
+            ?? activeSheetIndex
         performSheetOp(.delete(activeSheetIndex), activeAfter: next)
     }
 
@@ -940,12 +1002,21 @@ struct SpreadsheetViewerView: View {
         }
         do {
             let outcome = try XLSXSheetStructureService.perform(path: fileURL.path, op: op)
-            sheets = outcome.sheets.enumerated().map { (index: $0.offset + 1, name: $0.element.name) }
+            let refs = outcome.sheets
+            sheetRefs = refs
+            let visible = refs.filter { $0.visibility == .visible }
+            sheets = visible.map { (index: $0.ordinal, name: $0.name) }
+            allSheetsHidden = !refs.isEmpty && visible.isEmpty
             sheetBuffers.removeAll(); originalBuffers.removeAll(); sheetFormulas.removeAll()
             sheetRowNumbers.removeAll(); sheetDisplayRows.removeAll(); sheetStructures.removeAll()
             sheetCalcSettings.removeAll(); sheetConditional.removeAll(); sheetConditionalValues.removeAll()
             dirtySheets.removeAll(); hasUnsavedChanges = false
-            activeSheetIndex = max(1, min(sheets.count, activeAfter))
+            if !visible.contains(where: { $0.ordinal == activeAfter }) {
+                let nearest = visible.min { abs($0.ordinal - activeAfter) < abs($1.ordinal - activeAfter) }
+                activeSheetIndex = nearest?.ordinal ?? refs.first?.ordinal ?? activeAfter
+            } else {
+                activeSheetIndex = activeAfter
+            }
             load()
             flash(String(localized: "Worksheet updated"))
         } catch let failure as XLSXSheetStructureService.Failure {
@@ -996,11 +1067,29 @@ struct SpreadsheetViewerView: View {
                         .disabled(activeSheetIndex <= 1)
                         .accessibilityIdentifier("spreadsheet.sheet.moveLeft")
                     Button(String(localized: "Move Right")) { moveSheet(by: 1) }
-                        .disabled(activeSheetIndex >= sheets.count)
+                        .disabled(activeSheetIndex >= max(sheetRefs.count, sheets.count))
                         .accessibilityIdentifier("spreadsheet.sheet.moveRight")
                     Divider()
+                    Button(String(localized: "Hide Sheet")) { hideActiveSheet() }
+                        .disabled(!canHideActiveSheet)
+                        .accessibilityIdentifier("spreadsheet.sheet.hide")
+                    Menu(String(localized: "Unhide Sheet")) {
+                        if hiddenSheetRefs.isEmpty {
+                            Text(String(localized: "No hidden worksheets"))
+                        } else {
+                            ForEach(hiddenSheetRefs, id: \.ordinal) { ref in
+                                Button(ref.name + (ref.visibility == .veryHidden ? " (Very Hidden)" : " (Hidden)")) {
+                                    performSheetOp(.show(ref.ordinal), activeAfter: ref.ordinal)
+                                }
+                                .accessibilityIdentifier("spreadsheet.sheet.unhide.\(ref.ordinal)")
+                            }
+                        }
+                    }
+                    .disabled(hiddenSheetRefs.isEmpty)
+                    .accessibilityIdentifier("spreadsheet.sheet.unhide")
+                    Divider()
                     Button(String(localized: "Delete Sheet…"), role: .destructive) { deleteSheetPrompt() }
-                        .disabled(sheets.count <= 1)
+                        .disabled(max(sheetRefs.count, sheets.count) <= 1 || (allSheetsHidden == false && activeSheetRef?.visibility == .visible && sheetRefs.filter { $0.visibility == .visible }.count <= 1))
                         .accessibilityIdentifier("spreadsheet.sheet.delete")
                 } label: {
                     Image(systemName: "ellipsis.circle")

@@ -66,6 +66,16 @@ class ConversationStore: ObservableObject {
         conversations.sort { $0.updatedAt > $1.updatedAt }
     }
 
+    /// 草稿中心清除（v0.9.49 A-20）：覆盖前留 `.json.bak`，不重排列表。
+    func saveWithBackup(_ conversation: Conversation) {
+        DiskStore.saveWithBackup(conversation, key: "conversation-\(conversation.id.uuidString)")
+        if let idx = conversations.firstIndex(where: { $0.id == conversation.id }) {
+            conversations[idx] = conversation
+        } else {
+            conversations.append(conversation)
+        }
+    }
+
     /// 置顶 / 取消置顶（v0.8.96 件 7）：只改 pinnedAt，不推进 updatedAt
     /// （置顶不该把会话伪装成"刚聊过"）。
     @discardableResult

@@ -1236,8 +1236,11 @@ extension AutomationServer {
                   let workflowID = AgentScheduler.workflowID(in: builtin) else { return nil }
             var row: [String: Any] = [
                 "workflowID": workflowID.uuidString,
+                "taskID": task.id.uuidString,
                 "name": task.name,
                 "recurrence": task.recurrenceText,
+                "schedule": workflowScheduleSpecJSON(task.recurrence),
+                "hasTrigger": task.trigger != nil,
                 "enabled": task.isEnabled,
             ]
             if let last = task.lastFiredAt { row["lastFiredAt"] = formatter.string(from: last) }
@@ -1273,6 +1276,21 @@ extension AutomationServer {
         return ["ok": true, "workflow": workflowSummary(workflow)]
     }
 
+    static func workflowScheduleSpecJSON(_ recurrence: AgentScheduler.ScheduledTask.Recurrence) -> [String: Any] {
+        switch recurrence {
+        case .everyMinutes(let n):
+            return ["kind": "everyMinutes", "everyMinutes": n]
+        case .daily(let h, let m):
+            return ["kind": "daily", "hour": h, "minute": m]
+        case .weekly(let w, let h, let m):
+            return ["kind": "weekly", "weekday": w, "hour": h, "minute": m]
+        case .monthly(let d, let h, let m):
+            return ["kind": "monthly", "day": d, "hour": h, "minute": m]
+        case .once(let at):
+            return ["kind": "once", "at": ISO8601DateFormatter().string(from: at)]
+        }
+    }
+
     static func workflowSchedule(body: [String: Any]) -> [String: Any] {
         guard let workflow = resolveWorkflow(body) else {
             return ["error": "workflow not found"]
@@ -1300,7 +1318,34 @@ extension AutomationServer {
             }
         }
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
-        if let dailyAt = Self.string(body, "dailyAt") {
+        if let spec = body["schedule"] as? [String: Any] {
+            let kind = (spec["kind"] as? String) ?? ""
+            switch kind {
+            case "everyMinutes":
+                let n = (spec["everyMinutes"] as? Int) ?? Int(Self.string(spec, "everyMinutes") ?? "") ?? -1
+                recurrence = .everyMinutes(n)
+            case "daily":
+                recurrence = .daily(hour: (spec["hour"] as? Int) ?? -1,
+                                    minute: (spec["minute"] as? Int) ?? -1)
+            case "weekly":
+                recurrence = .weekly(weekday: (spec["weekday"] as? Int) ?? -1,
+                                     hour: (spec["hour"] as? Int) ?? -1,
+                                     minute: (spec["minute"] as? Int) ?? -1)
+            case "monthly":
+                recurrence = .monthly(day: (spec["day"] as? Int) ?? -1,
+                                      hour: (spec["hour"] as? Int) ?? -1,
+                                      minute: (spec["minute"] as? Int) ?? -1)
+            case "once":
+                let rawAt = spec["at"] as? String ?? ""
+                let fmt = ISO8601DateFormatter()
+                guard let at = fmt.date(from: rawAt) else {
+                    return ["ok": false, "code": "invalid-date", "error": "Error: invalid-date"]
+                }
+                recurrence = .once(at: at)
+            default:
+                return ["ok": false, "code": "invalid-schedule", "error": "Error: invalid-schedule"]
+            }
+        } else if let dailyAt = Self.string(body, "dailyAt") {
             let parts = dailyAt.split(separator: ":")
             guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
                   (0...23).contains(hour), (0...59).contains(minute) else {
@@ -1313,6 +1358,18 @@ extension AutomationServer {
             recurrence = .everyMinutes(max(5, minutes))
         } else {
             return ["error": "provide everyMinutes (>= 5) or dailyAt (HH:MM)"]
+        }
+        let specForValidation: WorkflowScheduleRecurrenceCore.Spec
+        switch recurrence {
+        case .everyMinutes(let n): specForValidation = .everyMinutes(n)
+        case .daily(let h, let m): specForValidation = .daily(hour: h, minute: m)
+        case .weekly(let w, let h, let m): specForValidation = .weekly(weekday: w, hour: h, minute: m)
+        case .monthly(let d, let h, let m): specForValidation = .monthly(day: d, hour: h, minute: m)
+        case .once(let at): specForValidation = .once(at: at)
+        }
+        if let failure = WorkflowScheduleRecurrenceCore.validate(specForValidation) {
+            return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)",
+                    "message": failure.message]
         }
         // 事件触发（v0.9.22 ③-2）：{kind: folder|deeplink|feed, value, debounceSeconds?, minIntervalSeconds?}
         var trigger: AgentScheduler.ScheduledTask.TaskTrigger? = nil
@@ -1341,7 +1398,9 @@ extension AutomationServer {
             return ["error": "could not schedule workflow"]
         }
         var result: [String: Any] = ["ok": true, "workflowID": workflow.id.uuidString,
-                                     "name": task.name, "recurrence": task.recurrenceText]
+                                     "taskID": task.id.uuidString,
+                                     "name": task.name, "recurrence": task.recurrenceText,
+                                     "schedule": workflowScheduleSpecJSON(task.recurrence)]
         if let trigger { result["trigger"] = ["kind": trigger.kind.rawValue, "value": trigger.value] }
         return result
     }

@@ -12637,6 +12637,23 @@ func testWebAppOrganizeCore() {
 }
 testWebAppOrganizeCore()
 
+func testDesireSchemePrefixHighlight() {
+    let plain = "desire://apidebug"
+    let spaced = "  DESIRE://settings/ball"
+    check("地址栏：desire:// 前缀范围保留原大小写",
+          URLBarSchemeCore.desireSchemePrefixRange(in: plain).map { String(plain[$0]) } == "desire://"
+            && URLBarSchemeCore.desireSchemePrefixRange(in: spaced).map { String(spaced[$0]) } == "DESIRE://",
+          "\(String(describing: URLBarSchemeCore.desireSchemePrefixRange(in: plain)))")
+    check("地址栏：普通协议/近似前缀/无前缀不高亮",
+          URLBarSchemeCore.desireSchemePrefixRange(in: "https://example.com") == nil
+            && URLBarSchemeCore.desireSchemePrefixRange(in: "http://desire://x") == nil
+            && URLBarSchemeCore.desireSchemePrefixRange(in: "desire:/apidebug") == nil
+            && URLBarSchemeCore.desireSchemePrefixRange(in: "desire:/ /apidebug") == nil
+            && URLBarSchemeCore.desireSchemePrefixRange(in: "desire://") != nil
+            && URLBarSchemeCore.desireSchemePrefixRange(in: "   ") == nil)
+}
+testDesireSchemePrefixHighlight()
+
 func testAgentActionRecord() {
     let id = UUID()
     var record = AgentActionRecord(

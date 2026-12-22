@@ -15,6 +15,8 @@ struct URLBarField: NSViewRepresentable {
     /// SwiftUI 的 FocusState 不认这种焦点，于是它**永远是 false**：
     /// 候补下拉不显示、聚焦高亮不亮、聚焦时播种 URL/失焦重置也都失效。
     @Binding var isFocused: Bool
+    /// App accent used to highlight the special `desire://` scheme prefix.
+    var accent: NSColor = .controlAccentColor
     var onSubmit: () -> Void
     var onPasteAndGo: () -> Void
     /// Consumes a suggestion-list arrow move. Return `true` when handled
@@ -69,6 +71,7 @@ struct URLBarField: NSViewRepresentable {
             nsView.stringValue = text
             context.coordinator.isSyncingFromSwiftUI = false
         }
+        context.coordinator.applyHighlight(to: nsView)
         // Focus only on the false→true transition — and **跳一帧再做**（见
         // `Coordinator.focusField()`）：`becomeFirstResponder()` 会同步进输入法 IPC 并同步
         // 发出 editing 通知，在更新事务里做这两件事正是那三条运行时警告的来源。
@@ -133,6 +136,7 @@ struct URLBarField: NSViewRepresentable {
         /// "Publishing changes from within view updates"（实测一次聚焦三条）。
         /// 用这个标志把"自己引发的变化"挡掉：它不需要重建候选。
         var isSyncingFromSwiftUI = false
+        var isApplyingHighlight = false
         var observer: NSObjectProtocol?
 
         required init(_ parent: URLBarField) {
@@ -164,6 +168,9 @@ struct URLBarField: NSViewRepresentable {
 
         func controlTextDidBeginEditing(_ obj: Notification) {
             (obj.object as? URLTextField)?.configureEditor()
+            if let field = obj.object as? NSTextField {
+                applyHighlight(to: field)
+            }
             // 这个通知是 `updateNSView` 里 `becomeFirstResponder()` **同步**发出来的，
             // 所以在 SwiftUI 更新事务里 → 跳一帧再改状态。
             Task { @MainActor in if !parent.isFocused { parent.isFocused = true } }
@@ -171,13 +178,19 @@ struct URLBarField: NSViewRepresentable {
 
         func controlTextDidEndEditing(_ obj: Notification) {
             (obj.object as? URLTextField)?.restoreEditorOptions()
-            Task { @MainActor in
+            if let field = obj.object as? NSTextField, field.currentEditor() == nil {
+                applyHighlight(to: field)
+            }
+            Task { @MainActor [weak self] in
                 // 跳一帧之后**再看一眼真实状态**：这个通知可能是瞬态（下拉出现、重新聚焦）
                 // 带来的余波，等到这一帧时用户往往已经在打字了 —— 那时误报"失焦"会把输入
                 // 重置回 URL（用户实测："输入马上被清空"）。还有 field editor 就说明
                 // 仍在编辑中，别报失焦。
-                let stillEditing = (obj.object as? NSTextField)?.currentEditor() != nil
-                if !stillEditing, parent.isFocused { parent.isFocused = false }
+                guard let self else { return }
+                let field = obj.object as? NSTextField
+                let stillEditing = field?.currentEditor() != nil
+                if !stillEditing, self.parent.isFocused { self.parent.isFocused = false }
+                if let field, !stillEditing { self.applyHighlight(to: field) }
             }
         }
 
@@ -217,7 +230,7 @@ struct URLBarField: NSViewRepresentable {
 
         func controlTextDidChange(_ obj: Notification) {
             // 自己同步 stringValue 引发的变化：忽略（见 isSyncingFromSwiftUI）
-            guard !isSyncingFromSwiftUI else { return }
+            guard !isSyncingFromSwiftUI, !isApplyingHighlight else { return }
             guard let field = obj.object as? NSTextField else { return }
             let newValue = field.stringValue
             parent.text = newValue
@@ -225,7 +238,61 @@ struct URLBarField: NSViewRepresentable {
             // marked pinyin fragments would churn the dropdown on every
             // keystroke. The committed text fires its own change event.
             guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+            applyHighlight(to: field)
             parent.onTextChange(newValue)
+        }
+
+        // MARK: - desire:// scheme highlight
+
+        private func baseAttributes() -> [NSAttributedString.Key: Any] {
+            [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]
+        }
+
+        private func attributedText(_ text: String) -> NSAttributedString {
+            let attributes = baseAttributes()
+            let result = NSMutableAttributedString(string: text, attributes: attributes)
+            if let range = URLBarSchemeCore.desireSchemePrefixRange(in: text) {
+                result.addAttributes([
+                    .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                    .foregroundColor: parent.accent,
+                ], range: NSRange(range, in: text))
+            }
+            return result
+        }
+
+        func applyHighlight(to field: NSTextField) {
+            guard let editor = field.currentEditor() as? NSTextView else {
+                if field.stringValue.isEmpty {
+                    field.stringValue = ""
+                } else {
+                    field.attributedStringValue = attributedText(field.stringValue)
+                }
+                return
+            }
+            applyHighlight(to: editor, text: editor.string)
+        }
+
+        private func applyHighlight(to editor: NSTextView, text: String) {
+            guard !editor.hasMarkedText(), let storage = editor.textStorage else { return }
+            let length = text.utf16.count
+            guard storage.length == length else { return }
+            let full = NSRange(location: 0, length: length)
+            let base = baseAttributes()
+            isApplyingHighlight = true
+            defer { isApplyingHighlight = false }
+            storage.beginEditing()
+            storage.addAttributes(base, range: full)
+            if let range = URLBarSchemeCore.desireSchemePrefixRange(in: text) {
+                let nsRange = NSRange(range, in: text)
+                if NSMaxRange(nsRange) <= length {
+                    storage.addAttributes([
+                        .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                        .foregroundColor: parent.accent,
+                    ], range: nsRange)
+                }
+            }
+            storage.endEditing()
+            editor.typingAttributes = base
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

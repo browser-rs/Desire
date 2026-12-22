@@ -589,6 +589,7 @@ struct Toolbar: View {
             URLBarField(
                 text: $editingURL,
                 isFocused: $isUrlFocused,
+                accent: NSColor(appAccent),
                 onSubmit: {
                     // Enter commits the keyboard-highlighted suggestion. Row
                     // 0 IS the typed-text action ("go to X" / "search for

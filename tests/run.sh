@@ -495,6 +495,7 @@ SOURCES=(
   apps/macos/Desire/Features/Translation/TranslationBatching.swift
   apps/macos/Desire/Features/Translation/TranslationCache.swift
   apps/macos/Desire/Features/AddressBar/SearchBangCore.swift
+  apps/macos/Desire/Features/AddressBar/URLBarSchemeCore.swift
   apps/macos/Desire/Features/Translation/TranslationLanguageCore.swift
   apps/macos/Desire/Features/Translation/TranslationTermProtection.swift
   apps/macos/Desire/Features/Translation/DocumentTranslationChunking.swift

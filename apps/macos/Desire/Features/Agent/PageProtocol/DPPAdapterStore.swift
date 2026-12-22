@@ -481,9 +481,16 @@ final class DPPAdapterStore: ObservableObject {
            expected != actualHash {
             throw ImportError.checksumMismatch(expected: expected, actual: actualHash)
         }
+        return try prepareUpdatePayload(data, sourceURL: urlString)
+    }
+
+    /// 预检与安装共用的同一份 payload（v0.9.48 F-19）：验证签名/信任/固定版本并生成
+    /// diff 输入；DEBUG 本地签名夹具也走这一函数，保证与远程下载同路径。
+    func prepareUpdatePayload(_ data: Data, sourceURL: String) throws -> PreparedRemoteUpdate {
         let payload = try Self.verifiedPayload(data, remote: true)
         let preview = try inspect(payload)
         try Self.enforcePin(preview)
+        let actualHash = DPPAdapterSupplyCore.rawDigest(data)
         var signatureState = "unsigned-local-only"
         var fingerprint: String? = nil
         if let envelope = DPPAdapterSigningCore.parseEnvelope(data) {
@@ -512,7 +519,7 @@ final class DPPAdapterStore: ObservableObject {
         return PreparedRemoteUpdate(preview: preview, rawSHA256: actualHash,
                                     signatureState: signatureState,
                                     signerFingerprint: fingerprint,
-                                    pinState: pinState, sourceURL: urlString)
+                                    pinState: pinState, sourceURL: sourceURL)
     }
 
     /// 使用预检时校验过的同一份 payload 安装（不二次下载；仍需用户 confirm）。

@@ -29,9 +29,33 @@ extension AutomationServer {
             return imageBatchWatermarkManifest(query: query)
         case ("POST", "/image/batch-watermark/retry"):
             return imageBatchWatermarkRetry(body: body)
+        case ("POST", "/video/color-look-pack/export"):
+            return videoColorLookPackExport(body)
+        case ("POST", "/video/color-look-pack/preview"):
+            return videoColorLookPackPreview(body)
+        case ("POST", "/video/color-look-pack/apply"):
+            return videoColorLookPackApply(body)
         case ("POST", "/diag/agent-draft"):
             #if DEBUG
             return agentDraftDebug(body: body)
+            #else
+            return nil
+            #endif
+        case ("POST", "/diag/image-batch-watermark/hold"):
+            #if DEBUG
+            return imageBatchWatermarkHold(body: body)
+            #else
+            return nil
+            #endif
+        case ("POST", "/diag/image-batch-watermark/preset"):
+            #if DEBUG
+            return imageBatchWatermarkPresetDebug(body)
+            #else
+            return nil
+            #endif
+        case ("POST", "/diag/dpp/update/preview-local"):
+            #if DEBUG
+            return dppLocalUpdatePreview(body: body)
             #else
             return nil
             #endif
@@ -161,11 +185,30 @@ extension AutomationServer {
         switch await DPPAdapterUpdatePreviewService.preview(name: name) {
         case .failure(let failure as DPPAdapterUpdatePreviewCore.Failure):
             return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]
+        case .failure(let error as DPPAdapterStore.ImportError):
+            return dppImportErrorResponse(error)
         case .failure(let error):
             return ["ok": false, "code": "preview-failed", "error": "Error: \(error.localizedDescription)"]
         case .success(let plan):
             return dppPlanJSON(plan)
         }
+    }
+
+    private static func dppImportErrorResponse(_ error: DPPAdapterStore.ImportError) -> [String: Any] {
+        let code: String
+        switch error {
+        case .invalid: code = "invalid-input"
+        case .notFound: code = "adapter-not-found"
+        case .checksumMismatch: code = "checksum-mismatch"
+        case .needsConfirmation: code = "confirm-required"
+        case .unsignedRemote: code = "unsigned-remote"
+        case .invalidSignature: code = "invalid-signature"
+        case .untrustedKey: code = "untrusted-key"
+        case .versionPinned: code = "version-pinned"
+        case .backupFailed: code = "backup-failed"
+        }
+        return ["ok": false, "code": code, "error": "Error: \(code)",
+                "message": error.localizedDescription]
     }
 
     private static func dppUpdateApply(_ body: [String: Any]) -> [String: Any] {
@@ -184,6 +227,8 @@ extension AutomationServer {
             return ["ok": true, "installed": installedRow]
         } catch let failure as DPPAdapterUpdatePreviewCore.Failure {
             return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]
+        } catch let error as DPPAdapterStore.ImportError {
+            return dppImportErrorResponse(error)
         } catch {
             return ["ok": false, "code": "install-failed", "error": "Error: \(error.localizedDescription)"]
         }
@@ -364,7 +409,174 @@ extension AutomationServer {
         }
     }
 
+    private static func videoColorLookPackExport(_ body: [String: Any]) -> [String: Any] {
+        guard let store = VideoEditorStore.resolve(body) else {
+            return ["ok": false, "code": "no-session", "error": "Error: no-session"]
+        }
+        guard let rawParent = Self.string(body, "parent"), !rawParent.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let parent = URL(fileURLWithPath: (rawParent as NSString).expandingTildeInPath)
+        do {
+            let url = try VideoColorLookPackService.export(store: store, toParent: parent)
+            let preview = try VideoColorLookPackService.preview(packURL: url)
+            return ["ok": true, "path": url.path,
+                    "packHash": preview.manifest.packHash,
+                    "lookCount": preview.looks.count,
+                    "lutCount": preview.manifest.luts.count]
+        } catch let failure as VideoColorLookPackService.Failure {
+            return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)",
+                    "message": failure.message]
+        } catch {
+            return ["ok": false, "code": "pack-failed", "error": "Error: pack-failed"]
+        }
+    }
+
+    private static func videoColorLookPackPreview(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = Self.string(body, "packURL") ?? Self.string(body, "path"), !raw.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        do {
+            let preview = try VideoColorLookPackService.preview(packURL: url)
+            return ["ok": true, "packURL": url.path,
+                    "packHash": preview.manifest.packHash,
+                    "schema": preview.manifest.schema,
+                    "lookCount": preview.looks.count,
+                    "lutCount": preview.manifest.luts.count,
+                    "looks": preview.looks.map { look -> [String: Any] in
+                        var row: [String: Any] = ["name": look.name]
+                        if let sha = look.lutSHA256 { row["lutSHA256"] = sha }
+                        if let name = look.lutFileName { row["lutFileName"] = name }
+                        if let bytes = look.lutBytes { row["lutBytes"] = bytes }
+                        return row
+                    },
+                    "luts": preview.manifest.luts.map { ["sha256": $0.sha256, "fileName": $0.fileName, "bytes": $0.bytes] }]
+        } catch let failure as VideoColorLookPackService.Failure {
+            return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)",
+                    "message": failure.message]
+        } catch {
+            return ["ok": false, "code": "invalid-package", "error": "Error: invalid-package"]
+        }
+    }
+
+    private static func videoColorLookPackApply(_ body: [String: Any]) -> [String: Any] {
+        guard let store = VideoEditorStore.resolve(body) else {
+            return ["ok": false, "code": "no-session", "error": "Error: no-session"]
+        }
+        guard let raw = Self.string(body, "packURL") ?? Self.string(body, "path"), !raw.isEmpty,
+              let expected = Self.string(body, "expectedPackHash"), !expected.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let policyRaw = (Self.string(body, "policy") ?? "rename").lowercased()
+        guard let policy = VideoColorLookPackCore.ConflictPolicy(rawValue: policyRaw) else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        let confirmReplace = body["confirmReplace"] as? Bool ?? false
+        do {
+            let preview = try VideoColorLookPackService.preview(packURL: url)
+            let applied = try VideoColorLookPackService.apply(
+                preview: preview, expectedPackHash: expected, policy: policy,
+                confirmReplace: confirmReplace, store: store)
+            return ["ok": true, "applied": applied,
+                    "lookCount": store.project.colorLooks?.count ?? 0]
+        } catch let failure as VideoColorLookPackService.Failure {
+            return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)",
+                    "message": failure.message]
+        } catch {
+            return ["ok": false, "code": "pack-failed", "error": "Error: pack-failed"]
+        }
+    }
+
     #if DEBUG
+    private static func imageBatchWatermarkHold(body: [String: Any]) -> [String: Any] {
+        if body["clear"] as? Bool == true {
+            ImageBatchWatermarkHold.shared.clear()
+            return ["ok": true, "cleared": true]
+        }
+        if body["next"] as? Bool == true {
+            ImageBatchWatermarkHold.shared.armNext()
+            return ["ok": true, "next": true]
+        }
+        guard let raw = Self.string(body, "jobID") ?? Self.string(body, "job"),
+              let job = UUID(uuidString: raw) else {
+            return ["ok": false, "code": "invalid-job", "error": "Error: invalid-job"]
+        }
+        if body["release"] as? Bool == true {
+            ImageBatchWatermarkHold.shared.release(job)
+        } else {
+            ImageBatchWatermarkHold.shared.hold(job)
+        }
+        return ["ok": true, "jobID": raw, "held": ImageBatchWatermarkHold.shared.isHeld(job)]
+    }
+
+    private static func imageBatchWatermarkPresetDebug(_ body: [String: Any]) -> [String: Any] {
+        let store = ImageBatchWatermarkStore.shared
+        let action = Self.string(body, "action") ?? "list"
+        func rows() -> [[String: Any]] {
+            store.presets.map { ["id": $0.id.uuidString, "name": $0.name,
+                                 "text": $0.params.text, "kind": $0.params.kind.rawValue] }
+        }
+        switch action {
+        case "save":
+            guard let name = Self.string(body, "name"), !name.isEmpty else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            let params = watermarkParams((body["params"] as? [String: Any]) ?? [:])
+            guard let saved = store.savePreset(name: name, params: params) else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            return ["ok": true, "preset": ["id": saved.id.uuidString, "name": saved.name],
+                    "presets": rows()]
+        case "remove":
+            guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+                return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+            }
+            store.removePreset(id: id)
+            return ["ok": true, "presets": rows()]
+        default:
+            return ["ok": true, "presets": rows()]
+        }
+    }
+
+    private static func dppLocalUpdatePreview(body: [String: Any]) -> [String: Any] {
+        guard let name = Self.string(body, "name"), !name.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        guard let rawPath = Self.string(body, "path"), !rawPath.isEmpty else {
+            return ["ok": false, "code": "invalid-input", "error": "Error: invalid-input"]
+        }
+        guard let current = DPPAdapterStore.shared.adapters.first(where: { $0.name == name }) else {
+            return ["ok": false, "code": "adapter-not-found", "error": "Error: adapter-not-found"]
+        }
+        _ = current
+        let path = (rawPath as NSString).expandingTildeInPath
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            return ["ok": false, "code": "io-failed", "error": "Error: io-failed"]
+        }
+        let source = Self.string(body, "sourceURL")
+            ?? "https://local.fixture.invalid/\(name).json"
+        guard DPPAdapterUpdatePreviewCore.validSourceURL(source) != nil else {
+            return ["ok": false, "code": "invalid-url", "error": "Error: invalid-url"]
+        }
+        do {
+            let prepared = try DPPAdapterStore.shared.prepareUpdatePayload(data, sourceURL: source)
+            switch DPPAdapterUpdatePreviewService.previewForTesting(name: name, prepared: prepared) {
+            case .success(let plan):
+                return dppPlanJSON(plan)
+            case .failure(let failure as DPPAdapterUpdatePreviewCore.Failure):
+                return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]
+            case .failure(let error):
+                return ["ok": false, "code": "preview-failed", "error": "Error: \(error.localizedDescription)"]
+            }
+        } catch let error as DPPAdapterStore.ImportError {
+            return dppImportErrorResponse(error)
+        } catch {
+            return ["ok": false, "code": "preview-failed", "error": "Error: \(error.localizedDescription)"]
+        }
+    }
+
     private static func agentDraftDebug(body: [String: Any]) -> [String: Any] {
         guard let store = AgentScheduler.shared.deliveryTarget else {
             return ["ok": false, "code": "no-session", "error": "Error: no-session"]
@@ -373,23 +585,96 @@ extension AutomationServer {
         switch action {
         case "set":
             let text = Self.string(body, "text") ?? ""
-            store.updateCurrentInputDraft(text: text, quoted: nil, images: [], attachments: [])
+            let rich = body["rich"] as? Bool == true
+            var quoted: QuotedMessage?
+            var images: [String] = []
+            var attachments: [AttachmentCore.Attachment] = []
+            if rich {
+                quoted = QuotedMessage(messageID: UUID(), role: "assistant",
+                                       excerpt: "quoted excerpt v0948")
+                images = ["data:image/png;base64,AA=="]
+                attachments = [AttachmentCore.Attachment(
+                    id: UUID(), name: "draft-note.txt", kind: .text,
+                    text: "draft attachment body v0948", truncated: false)]
+            }
+            store.updateCurrentInputDraft(text: text, quoted: quoted,
+                                          images: images, attachments: attachments)
             return ["ok": true, "draft": store.restoredInputDraft()?.text ?? ""]
+        case "seedQueue":
+            let quote = QuotedMessage(messageID: UUID(), role: "assistant",
+                                      excerpt: "queued quoted excerpt v0948")
+            let attachment = AttachmentCore.Attachment(
+                id: UUID(), name: "queued-note.txt", kind: .text,
+                text: "queued attachment body v0948", truncated: false)
+            let records = [
+                AgentQueuedDraft(text: "queued rich v0948", images: ["data:image/png;base64,AA=="],
+                                 attachments: [attachment], quote: quote,
+                                 origin: "user", createdAt: Date()),
+                AgentQueuedDraft(text: "queued system v0948", origin: "system", createdAt: Date()),
+            ]
+            store.debugSeedQueuedMessagesForE2E(records)
+            return agentDraftState(store)
         case "clear":
             store.clearCurrentInputDraft()
             return ["ok": true]
+        case "reset":
+            store.clearCurrentInputDraft()
+            store.debugClearQueuedMessagesForE2E()
+            return ["ok": true]
         default:
-            var out: [String: Any] = ["ok": true,
-                                      "conversationID": store.conversationId?.uuidString ?? NSNull(),
-                                      "draft": store.restoredInputDraft()?.text ?? ""]
-            out["queuedCount"] = store.queuedMessages.count
-            out["queued"] = store.queuedMessages.map { q in
-                ["text": q.text, "origin": q.origin == .system ? "system" : "user",
-                 "imageCount": q.images?.count ?? 0, "attachmentCount": q.attachments.count,
-                 "hasQuote": q.quote != nil] as [String: Any]
-            }
-            return out
+            return agentDraftState(store)
         }
     }
+
+    private static func agentDraftState(_ store: AgentSessionStore) -> [String: Any] {
+        let draft = store.restoredInputDraft()
+        var out: [String: Any] = ["ok": true,
+                                  "conversationID": store.conversationId?.uuidString ?? NSNull(),
+                                  "draft": draft?.text ?? ""]
+        out["draftImageCount"] = draft?.images?.count ?? 0
+        out["draftAttachmentCount"] = draft?.attachments?.count ?? 0
+        out["draftQuote"] = draft?.quoted?.excerpt ?? ""
+        out["queuedCount"] = store.queuedMessages.count
+        out["queued"] = store.queuedMessages.map { q in
+            ["id": q.id.uuidString,
+             "text": q.text, "origin": q.origin == .system ? "system" : "user",
+             "imageCount": q.images?.count ?? 0, "attachmentCount": q.attachments.count,
+             "attachmentNames": q.attachments.map(\.name),
+             "hasQuote": q.quote != nil,
+             "quote": q.quote?.excerpt ?? ""] as [String: Any]
+        }
+        return out
+    }
     #endif
+
+    /// v0.9.48 新端点自描述（并入 GET / 的 endpointCatalog；tests/check-routes.py 同步扫描）。
+    static func v0948EndpointCatalog() -> [[String: Any]] {
+        var eps: [[String: Any]] = []
+        func ep(_ method: String, _ path: String, _ description: String,
+                params: [String] = [], example: String) {
+            eps.append(["method": method, "path": path, "description": description,
+                        "params": params,
+                        "example": "curl -s \(method == "GET" ? "" : "-X \(method) ")\(Self.baseURL)\(path) → \(example)"])
+        }
+        ep("POST", "/bookmarks/redirects/preview", "Bookmark redirect plan preview (v0.9.48 B-18): validated/classified items + planID/counts/defaultSelectedIDs", params: ["entries?:[{id,title,oldURL,destination}]"], example: #"-d '{}'"#)
+        ep("POST", "/bookmarks/redirects/apply", "Apply selected safe bookmark redirect updates (v0.9.48 B-18; planHash/stale/ID checks; zero writes on conflicts)", params: ["entries:[{id,title,oldURL,destination}]", "bookmarkIDs?:[uuid]", "planHash?:string", "confirm:true"], example: #"-d '{"entries":[],"confirm":true}'"#)
+        ep("POST", "/bookmarks/redirects/undo", "Undo last bookmark redirect update once (v0.9.48 B-18; conflict returns ids, zero writes)", params: ["confirm:true"], example: #"-d '{"confirm":true}'"#)
+        ep("POST", "/dpp/adapters/update/preview", "DPP adapter remote update preview (v0.9.48 F-19): single download, signature/pin states, diff/risk flags, 10-min in-memory plan", params: ["name:string"], example: #"-d '{"name":"v2ex"}'"#)
+        ep("POST", "/dpp/adapters/update/apply", "Install a previewed DPP adapter update using the same payload (v0.9.48 F-19; confirm + expectedSHA256, no second download)", params: ["planID:uuid", "confirm:true", "expectedSHA256?:string"], example: #"-d '{"planID":"<uuid>","confirm":true}'"#)
+        ep("GET", "/spreadsheet/sheets", "List XLSX worksheets resolved via workbook rels (v0.9.48 O-19): partPath key/name/sheetId/ordinal", params: ["path:string"], example: "…/spreadsheet/sheets?path=/tmp/book.xlsx")
+        ep("POST", "/documents/spreadsheet/sheet-op", "XLSX worksheet add/duplicate/rename/delete/move (v0.9.48 O-19): rels-aware parts, backup/rollback, unsafe formula/relationship guards", params: ["path:string", "op:add|duplicate|rename|delete|move", "outPath?:string", "sheet?:int", "name?:string", "after?:int", "direction?:left|right", "to?:int", "confirm?:bool"], example: #"-d '{"path":"/tmp/book.xlsx","op":"rename","sheet":1,"name":"Report"}'"#)
+        ep("GET", "/promotion/calendar/ics/preview", "Promotion calendar .ics preview counts/date range (v0.9.48 P-20; read-only, filter booleans)", params: ["drafts?:1", "published?:1", "campaigns?:1", "runbook?:1", "runbookDone?:1"], example: "…/promotion/calendar/ics/preview?drafts=1&runbook=1")
+        ep("POST", "/promotion/calendar/ics/export", "Export promotion calendar RFC 5545 .ics (v0.9.48 P-20; atomic write, backup on overwrite, verification + SHA-256)", params: ["path:string (.ics)", "drafts?:bool", "published?:bool", "campaigns?:bool", "runbook?:bool", "runbookDone?:bool", "overwrite?:bool"], example: #"-d '{"path":"/tmp/calendar.ics"}'"#)
+        ep("POST", "/image/batch-watermark/start", "Start ImagePro batch watermark job (v0.9.48 I-19; manifest tracked, avoids overwriting sources/outputs)", params: ["folder:string", "watermark?:object", "kind?:text|image", "text?:string", "imagePath?:string"], example: #"-d '{"folder":"/tmp/photos","watermark":{"kind":"text","text":"©"}}'"#)
+        ep("GET", "/image/batch-watermark/manifest", "Read batch watermark manifest/summary (v0.9.48 I-19)", params: ["jobID:uuid"], example: "…/image/batch-watermark/manifest?jobID=<uuid>")
+        ep("POST", "/image/batch-watermark/retry", "Retry only failed items of a finished batch watermark job (v0.9.48 I-19; new job, done outputs kept)", params: ["jobID:uuid"], example: #"-d '{"jobID":"<uuid>"}'"#)
+        ep("POST", "/video/color-look-pack/export", "Export project color Looks as a portable directory pack with managed LUTs (v0.9.48 V-20)", params: ["parent:string", "session?:uuid", "file?:string"], example: #"-d '{"parent":"/tmp"}'"#)
+        ep("POST", "/video/color-look-pack/preview", "Read-only preview of a color Look pack (v0.9.48 V-20): schema/hash/looks/LUT refs, no project writes", params: ["packURL:string"], example: #"-d '{"packURL":"/tmp/DesireColorLookPack-…"}'"#)
+        ep("POST", "/video/color-look-pack/apply", "Apply a color Look pack with expectedPackHash + conflict policy (v0.9.48 V-20; replace needs confirmReplace, one undo step)", params: ["packURL:string", "expectedPackHash:string", "policy?:rename|skip|replace", "confirmReplace?:bool", "session?:uuid", "file?:string"], example: #"-d '{"packURL":"…","expectedPackHash":"…","policy":"rename"}'"#)
+        ep("POST", "/diag/agent-draft", "DEBUG-only: inspect/set/seed/reset live input draft and full queued message fixture (v0.9.48 A-19)", params: ["action?:state|set|seedQueue|reset", "text?:string", "rich?:bool"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/diag/image-batch-watermark/hold", "DEBUG-only: hold a batch watermark after one item (next/clear/release/jobID; 10s auto-release; E2E cancel)", params: ["next?:bool", "clear?:bool", "jobID?:uuid", "release?:bool"], example: #"-d '{"next":true}'"#)
+        ep("POST", "/diag/image-batch-watermark/preset", "DEBUG-only: list/save/remove local batch watermark presets (v0.9.48 I-19 E2E)", params: ["action?:list|save|remove", "name?:string", "params?:object", "id?:uuid"], example: #"-d '{"action":"list"}'"#)
+        ep("POST", "/diag/dpp/update/preview-local", "DEBUG-only: DPP update preview using a local signed package instead of HTTPS download (v0.9.48 F-19 E2E)", params: ["name:string", "path:string", "sourceURL?:https URL"], example: #"-d '{"name":"demo","path":"/tmp/signed.json"}'"#)
+        return eps
+    }
 }

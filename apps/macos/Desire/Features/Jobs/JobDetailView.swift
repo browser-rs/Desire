@@ -13,6 +13,8 @@ struct JobDetailView: View {
     @State private var tracePresentation: RunTraceSheet.Presentation?
     @State private var imageBatchView: ImageBatchEditStore.ManifestView?
     @State private var imageBatchMessage: String?
+    @State private var imageBatchWatermarkView: ImageBatchWatermarkStore.ManifestView?
+    @State private var imageBatchWatermarkMessage: String?
     @State private var officeBatchView: OfficeBatchStore.ManifestView?
     @State private var officeBatchMessage: String?
     @State private var videoBatchView: VideoBatchStore.ManifestView?
@@ -97,6 +99,22 @@ struct JobDetailView: View {
                         onRetry: retryImageBatch)
                     if let imageBatchMessage {
                         Text(imageBatchMessage)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                if job.source == "image-batch-watermark", let imageBatchWatermarkView {
+                    ImageBatchWatermarkSummaryView(
+                        summary: imageBatchWatermarkView.manifest.summary,
+                        outputDir: imageBatchWatermarkView.outputDir.path,
+                        manifestPath: ImageBatchWatermarkStore.manifestURL(
+                            outputDir: imageBatchWatermarkView.outputDir).path,
+                        failedItems: imageBatchWatermarkView.manifest.items.filter { $0.state == .failed },
+                        canRetry: !job.state.isActive && imageBatchWatermarkView.manifest.summary.failed > 0,
+                        onRetry: retryImageBatchWatermark)
+                    if let imageBatchWatermarkMessage {
+                        Text(imageBatchWatermarkMessage)
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -243,6 +261,7 @@ struct JobDetailView: View {
         // 终态后再补读一次——最后一秒内写入的行不能因为退出循环而漏掉。
         .task(id: job?.state) {
             reloadImageBatchManifest()
+            reloadImageBatchWatermarkManifest()
             reloadOfficeBatchManifest()
             reloadVideoBatchManifest()
         }
@@ -268,6 +287,28 @@ struct JobDetailView: View {
             officeBatchView = view
         case .failure:
             officeBatchView = nil
+        }
+    }
+
+    private func reloadImageBatchWatermarkManifest() {
+        guard let job, job.source == "image-batch-watermark" else {
+            imageBatchWatermarkView = nil
+            return
+        }
+        switch ImageBatchWatermarkStore.shared.manifestView(jobID: jobID) {
+        case .success(let view):
+            imageBatchWatermarkView = view
+        case .failure:
+            imageBatchWatermarkView = nil
+        }
+    }
+
+    private func retryImageBatchWatermark() {
+        switch ImageBatchWatermarkStore.shared.retryFailed(jobID: jobID) {
+        case .success(let outcome):
+            imageBatchWatermarkMessage = String(localized: "Retry started as job \(outcome.jobID.uuidString).")
+        case .failure(let error):
+            imageBatchWatermarkMessage = error.localizedDescription
         }
     }
 

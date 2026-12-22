@@ -19,6 +19,41 @@ enum DPPAdapterUpdatePreviewService {
 
     private static var plans: [UUID: Plan] = [:]
 
+    private static func makePlan(name: String, source: String,
+                                 prepared: DPPAdapterStore.PreparedRemoteUpdate) -> Result<Plan, Error> {
+        let store = DPPAdapterStore.shared
+        guard let current = store.adapters.first(where: { $0.name == name }) else {
+            return .failure(DPPAdapterUpdatePreviewCore.Failure.adapterNotFound)
+        }
+        switch DPPAdapterUpdatePreviewCore.validateRemoteName(
+            current: current.name, remote: prepared.preview.adapter.name) {
+        case .failure(let failure): return .failure(failure)
+        case .success: break
+        }
+        let now = Date()
+        plans = plans.filter { !DPPAdapterUpdatePreviewCore.planExpired(createdAt: $0.value.createdAt, now: now) }
+        let report: DPPAdapterHistoryDiffCore.Report
+        switch DPPAdapterUpdatePreviewCore.evaluate(
+            current: current, remote: prepared.preview.adapter,
+            signatureState: prepared.signatureState,
+            signerFingerprint: prepared.signerFingerprint,
+            pinState: prepared.pinState, now: now, createdAt: now) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let value): report = value
+        }
+        let installedHash = current.packageHash ?? ""
+        let planID = UUID()
+        let plan = Plan(planID: planID, name: name, sourceURL: source,
+                        rawSHA256: prepared.rawSHA256,
+                        installedPackageHash: installedHash,
+                        signatureState: prepared.signatureState,
+                        signerFingerprint: prepared.signerFingerprint,
+                        pinState: prepared.pinState, createdAt: now,
+                        report: report, prepared: prepared)
+        plans[planID] = plan
+        return .success(plan)
+    }
+
     static func preview(name: String) async -> Result<Plan, Error> {
         let store = DPPAdapterStore.shared
         guard let current = store.adapters.first(where: { $0.name == name }) else {
@@ -32,38 +67,18 @@ enum DPPAdapterUpdatePreviewService {
         }
         do {
             let prepared = try await store.prepareRemoteUpdate(source)
-            switch DPPAdapterUpdatePreviewCore.validateRemoteName(
-                current: current.name, remote: prepared.preview.adapter.name) {
-            case .failure(let failure): return .failure(failure)
-            case .success: break
-            }
-            let now = Date()
-            let report: DPPAdapterHistoryDiffCore.Report
-            switch DPPAdapterUpdatePreviewCore.evaluate(
-                current: current, remote: prepared.preview.adapter,
-                signatureState: prepared.signatureState,
-                signerFingerprint: prepared.signerFingerprint,
-                pinState: prepared.pinState, now: now, createdAt: now) {
-            case .failure(let failure): return .failure(failure)
-            case .success(let value): report = value
-            }
-            let installedHash = current.packageHash ?? DPPAdapterUpdatePreviewCore.planHash(
-                name: current.name, sourceURL: source, rawSHA256: "",
-                installedPackageHash: "", signatureState: "", signerFingerprint: nil, pinState: "")
-            let planID = UUID()
-            let plan = Plan(planID: planID, name: name, sourceURL: source,
-                            rawSHA256: prepared.rawSHA256,
-                            installedPackageHash: installedHash,
-                            signatureState: prepared.signatureState,
-                            signerFingerprint: prepared.signerFingerprint,
-                            pinState: prepared.pinState, createdAt: now,
-                            report: report, prepared: prepared)
-            plans[planID] = plan
-            return .success(plan)
+            return makePlan(name: name, source: source, prepared: prepared)
         } catch {
             return .failure(error)
         }
     }
+
+    #if DEBUG
+    /// E2E 夹具：下载由本地签名文件替代，其余签名/固定版本/差异/planHash/安装路径与线上一致。
+    static func previewForTesting(name: String, prepared: DPPAdapterStore.PreparedRemoteUpdate) -> Result<Plan, Error> {
+        makePlan(name: name, source: prepared.sourceURL, prepared: prepared)
+    }
+    #endif
 
     static func apply(planID: UUID, confirm: Bool, expectedSHA256: String? = nil) throws -> DPPAdapter {
         guard confirm else { throw DPPAdapterUpdatePreviewCore.Failure.confirmRequired }

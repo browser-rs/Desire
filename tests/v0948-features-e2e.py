@@ -204,6 +204,14 @@ def main():
         # W-20 schedules endpoint remains readable
         sched = call("GET", "/workflow/schedules")
         ok("W-20 schedules readable", "schedules" in sched, sched)
+
+        # v0.9.48 routes are self-described in GET / endpointCatalog.
+        index = call("GET", "/")
+        paths = {ep.get("path") for ep in index.get("endpoints", []) if isinstance(ep, dict)}
+        ok("v0.9.48 endpoint catalog includes new routes",
+           {"/bookmarks/redirects/preview", "/video/color-look-pack/export",
+            "/diag/image-batch-watermark/preset", "/diag/dpp/update/preview-local"} <= paths,
+           len(paths))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

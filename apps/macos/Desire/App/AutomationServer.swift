@@ -549,9 +549,9 @@ final class AutomationServer {
         ep("POST", "/workflows/config-history/clear", "Clear local configuration history for one workflow (v0.9.44 W-16; confirm=true); workflow and run records stay unchanged", params: ["id:uuid", "confirm:true"], example: #"-d '{"id":"<uuid>","confirm":true}'"#)
         ep("POST", "/workflow/runs/clear", "Clear workflow run history (and saved failure screenshots); pass id/name for one workflow, omit for all", params: ["id?/name?"], example: "-d '{}'")
         ep("POST", "/workflow/offer", "Toggle 'offer on visit' for a workflow (id or name)", params: ["id?:string", "name?:string", "offer:bool"], example: "-d '{\"name\":\"login flow\",\"offer\":true}'")
-        ep("GET", "/workflow/schedules", "Scheduled workflows (off-screen replay, no model)", example: "…/workflow/schedules")
+        ep("GET", "/workflow/schedules", "Scheduled workflows (off-screen replay, no model; includes inputs/ready/reason for v0.9.48 W-20 preflight)", example: "…/workflow/schedules")
         ep("POST", "/workflow/template", "Create a generic workflow from the template library (url defaults to the active tab)", params: ["template:dismiss-banners|load-more|expand-read-more", "url?:string"], example: #"-d '{"template":"load-more"}'"#)
-        ep("POST", "/workflow/schedule", "Schedule a workflow: everyMinutes (>=5) or dailyAt \"HH:MM\"", params: ["id?/name?", "everyMinutes?:string", "dailyAt?:string"], example: #"-d '{"name":"Load more","dailyAt":"09:00"}'"#)
+        ep("POST", "/workflow/schedule", "Schedule a workflow: everyMinutes (>=5) or dailyAt \"HH:MM\"; optional non-sensitive inputs object (v0.9.48 W-20)", params: ["id?/name?", "everyMinutes?:string", "dailyAt?:string", "inputs?:object"], example: #"-d '{"name":"Load more","dailyAt":"09:00","inputs":{"city":"Shanghai"}}'"#)
         ep("POST", "/workflow/unschedule", "Remove a workflow's schedule (id or name)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
         ep("POST", "/workflow/run-offscreen", "Replay a workflow now in an off-screen webview (no tab switch); uses declared input defaults only and validates typed defaults (explicit inputs rejected; sensitive inputs require a manual run)", params: ["id?/name?"], example: #"-d '{"name":"Load more"}'"#)
         ep("POST", "/workflow/suggestion/dismiss", "Dismiss the current page's workflow suggestion", example: "-d '{}'")
@@ -1558,6 +1558,7 @@ final class AutomationServer {
         ep("POST", "/proxy/breakpoints/resolve", "Decide a paused request: allow, block, mock or modify (rewrite request/response bodies)", params: ["id:int", "decision:allow|block|mock|modify", "status?:int", "body?:string", "requestBody?:string", "responseBody?:string"], example: #"-d '{"id":1,"decision":"mock","status":200,"body":"{}"}'"#)
         ep("GET", "/proxy/mitm/ca", "Local HTTPS-inspection CA: present, trusted and the certificate PEM (the private key never leaves the Keychain)", example: "…/proxy/mitm/ca")
         ep("POST", "/proxy/mitm/ca", "Manage the local CA: action generate|install|remove|delete. install/remove touch the user trust settings and show a system authorization prompt", params: ["action:string"], example: #"-d '{"action":"generate"}'"#)
+        eps.append(contentsOf: v0948EndpointCatalog())
         return eps
     }()
 
@@ -12870,6 +12871,44 @@ case ("GET", "/state"):
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
                     "done": summary.done, "total": summary.total,
                     "failed": summary.failed, "retryable": true]
+        }
+        if name == "imagebatchwatermarkdetail" {
+            let summary = ImageBatchWatermarkManifestCore.Summary()
+            var s = summary
+            s.total = 6; s.done = 4; s.failed = 1; s.cancelled = 1; s.pending = 0
+            let failed = ImageBatchWatermarkManifestCore.Item(
+                sourceRelativePath: "broken.png", state: .failed, attempts: 1,
+                errorCode: "load-failed")
+            let size = NSSize(width: max(420, width ?? 560), height: max(110, height ?? 150))
+            let host = NSHostingView(
+                rootView: AnyView(ImageBatchWatermarkSummaryView(
+                    summary: s, outputDir: "/tmp/photos/Watermarked",
+                    manifestPath: "/tmp/photos/Watermarked/manifest.json",
+                    failedItems: [failed], canRetry: true, onRetry: {})
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading))
+            )
+            host.frame = NSRect(origin: .zero, size: size)
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                host.needsLayout = true
+                host.layoutSubtreeIfNeeded()
+            }
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                return ["error": "bitmap alloc failed"]
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
+                return ["error": "encode failed"]
+            }
+            let path = AutomationOutput.path("desire_imagebatchwatermarkdetail_panel.png")
+            try png.write(to: URL(fileURLWithPath: path))
+            return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh,
+                    "done": s.done, "total": s.total, "failed": s.failed,
+                    "cancelled": s.cancelled, "retryable": true]
         }
         if name == "officebatchdetail" {
             let summary = OfficeBatchManifestCore.Summary(

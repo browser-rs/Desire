@@ -39,8 +39,17 @@ enum VideoColorLookPackService {
         }
     }
 
+    private static func isSymbolicLink(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+    }
+
     static func export(store: VideoEditorStore, toParent parent: URL) throws -> URL {
         let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: parent.path, isDirectory: &isDir), isDir.boolValue,
+              !isSymbolicLink(parent) else {
+            throw Failure("invalid-input", String(localized: "Choose an existing parent folder."))
+        }
         let looks = store.project.colorLooks ?? []
         guard !looks.isEmpty else { throw Failure("invalid-input", String(localized: "No Looks to export.")) }
         let fmt = DateFormatter()
@@ -113,6 +122,12 @@ enum VideoColorLookPackService {
     }
 
     static func preview(packURL: URL) throws -> Preview {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: packURL.path, isDirectory: &isDir), isDir.boolValue,
+              !isSymbolicLink(packURL) else {
+            throw Failure(core: .invalidPackage)
+        }
         guard let manifestData = try? Data(contentsOf: packURL.appendingPathComponent("manifest.json")),
               let manifest = VideoColorLookPackCore.decode(VideoColorLookPackCore.Manifest.self, from: manifestData),
               manifest.schema == VideoColorLookPackCore.schema else {

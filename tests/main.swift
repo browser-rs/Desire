@@ -45970,6 +45970,29 @@ func testV0948Core() {
     let encoded = try? JSONEncoder().encode(draft)
     let decoded = encoded.flatMap { try? JSONDecoder().decode(AgentInputDraft.self, from: $0) }
     check("A-19 draft clamp/roundtrip", (decoded?.text.count ?? 0) == AgentInputDraft.maxTextChars && decoded?.images?.count == 1)
+    let qid = UUID()
+    let qdraft = AgentQueuedDraft(
+        id: qid, text: "queued", images: ["data:image/png;base64,AA=="],
+        attachments: [AttachmentCore.Attachment(id: UUID(), name: "note.txt", kind: .text,
+                                                text: "body", truncated: false)],
+        quote: QuotedMessage(messageID: UUID(), role: "assistant", excerpt: "quoted"),
+        origin: "system")
+    let conv = Conversation(id: UUID(), title: "A19", createdAt: Date(), updatedAt: Date(),
+                            messages: [], inputDraft: draft, queuedDraftRecords: [qdraft])
+    let convData = try? JSONEncoder().encode(conv)
+    let convDecoded = convData.flatMap { try? JSONDecoder().decode(Conversation.self, from: $0) }
+    check("A-19 conversation rich draft/queue roundtrip",
+          convDecoded?.queuedDraftRecords?.first?.id == qid
+          && convDecoded?.queuedDraftRecords?.first?.origin == "system"
+          && convDecoded?.queuedDraftRecords?.first?.images?.count == 1
+          && convDecoded?.queuedDraftRecords?.first?.attachments?.first?.name == "note.txt"
+          && convDecoded?.queuedDraftRecords?.first?.quote?.excerpt == "quoted"
+          && convDecoded?.inputDraft?.images?.count == 1)
+    check("A-19 legacy queuedMessages fallback decodes", {
+        let json = "{\"id\":\"\(UUID().uuidString)\",\"title\":\"legacy\",\"createdAt\":0,\"updatedAt\":0,\"messages\":[],\"queuedMessages\":[\"one\",\"two\"]}"
+        guard let legacy = try? JSONDecoder().decode(Conversation.self, from: Data(json.utf8)) else { return false }
+        return legacy.queuedMessages == ["one", "two"] && legacy.queuedDraftRecords == nil
+    }())
 
     // O-19 workbook parse/rename/delete core
     let wb = "<?xml version=\"1.0\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Alpha\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Beta\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>"
@@ -46070,6 +46093,31 @@ func testV0948Core() {
     check("W-20 signature changes", sig1 != WorkflowScheduleInputCore.signature(for: wf2))
     let pre = WorkflowScheduleInputCore.preflight(workflow: wf, savedSignature: sig1, savedInputs: ["city": "Shanghai"])
     check("W-20 preflight ready", pre.ready && pre.inputs["city"] == "Shanghai")
+    let sensitiveInput = Workflow.Input(name: "token", required: true, sensitive: true, type: "string")
+    let wfSensitiveInput = Workflow(name: "WS", host: "example.com", startURL: "https://example.com",
+                                    steps: [Workflow.Step(kind: .input, selectors: ["#token"])],
+                                    inputs: [sensitiveInput])
+    check("W-20 sensitive input override rejected", {
+        if case .failure(.sensitiveInputForbidden("token")) = WorkflowScheduleInputCore.normalizedOverrides(
+            wfSensitiveInput, overrides: ["token": "secret"]) { return true }
+        return false
+    }())
+    let wfSensitiveStep = Workflow(name: "WSS", host: "example.com", startURL: "https://example.com",
+                                   steps: [Workflow.Step(kind: .input, selectors: ["#token"], sensitive: true)],
+                                   inputs: nil)
+    check("W-20 sensitive step rejected", {
+        if case .failure(.sensitiveSteps) = WorkflowScheduleInputCore.normalizedOverrides(
+            wfSensitiveStep, overrides: nil) { return true }
+        return false
+    }())
+    let preNeedsReview = WorkflowScheduleInputCore.preflight(
+        workflow: wf, savedSignature: "different", savedInputs: ["city": "Shanghai"])
+    check("W-20 signature change needs-review", !preNeedsReview.ready
+          && preNeedsReview.failure == .needsReview)
+    let preMissing = WorkflowScheduleInputCore.preflight(
+        workflow: wf, savedSignature: sig1, savedInputs: nil)
+    check("W-20 missing required input blocked", !preMissing.ready
+          && preMissing.failure == .missingRequired("city"))
 
     // F-19 DPP update preview
     check("F-19 https validation", DPPAdapterUpdatePreviewCore.validSourceURL("https://example.com/a.json") != nil
@@ -46081,6 +46129,58 @@ func testV0948Core() {
           == DPPAdapterUpdatePreviewCore.planHash(
         name: "a", sourceURL: "https://x", rawSHA256: "aa", installedPackageHash: "bb",
         signatureState: "signed-trusted", signerFingerprint: "sha256:cc", pinState: "upgrade"))
+    let f19Now = Date(timeIntervalSince1970: 2_000_000_000)
+    let f19Current = DPPAdapter(name: "demo", hosts: ["old.example"], version: 1)
+    var f19Remote = f19Current
+    f19Remote.hosts = ["new.example"]
+    f19Remote.pathPrefixes = ["/items/"]
+    f19Remote.notes = "updated"
+    f19Remote.version = 2
+    if case .success(let report) = DPPAdapterUpdatePreviewCore.evaluate(
+        current: f19Current, remote: f19Remote, signatureState: "signed-trusted",
+        signerFingerprint: "sha256:aa", pinState: "upgrade", now: f19Now, createdAt: f19Now) {
+        check("F-19 evaluate diff hosts", report.hosts.added.contains("new.example")
+              && report.hosts.removed.contains("old.example"))
+    } else { check("F-19 evaluate diff hosts", false) }
+    check("F-19 evaluate rejects untrusted/invalid/malformed", {
+        let cases: [(String, DPPAdapterUpdatePreviewCore.Failure)] = [
+            ("signed-untrusted", .untrustedKey),
+            ("invalid-signature", .invalidSignature),
+            ("malformed", .invalidSignature),
+        ]
+        for (state, expected) in cases {
+            guard case .failure(let failure) = DPPAdapterUpdatePreviewCore.evaluate(
+                current: f19Current, remote: f19Remote, signatureState: state,
+                signerFingerprint: nil, pinState: "none", now: f19Now, createdAt: f19Now),
+                  failure == expected else { return false }
+        }
+        return true
+    }())
+    check("F-19 evaluate rejects downgrade/name/expired", {
+        guard case .failure(.versionPinned) = DPPAdapterUpdatePreviewCore.evaluate(
+            current: f19Current, remote: f19Remote, signatureState: "signed-trusted",
+            signerFingerprint: nil, pinState: "downgrade", now: f19Now, createdAt: f19Now)
+        else { return false }
+        var wrong = f19Remote; wrong.name = "other"
+        guard case .failure(.nameMismatch) = DPPAdapterUpdatePreviewCore.evaluate(
+            current: f19Current, remote: wrong, signatureState: "signed-trusted",
+            signerFingerprint: nil, pinState: "none", now: f19Now, createdAt: f19Now)
+        else { return false }
+        guard case .failure(.planExpired) = DPPAdapterUpdatePreviewCore.evaluate(
+            current: f19Current, remote: f19Remote, signatureState: "signed-trusted",
+            signerFingerprint: nil, pinState: "none",
+            now: f19Now.addingTimeInterval(601), createdAt: f19Now)
+        else { return false }
+        var okName = false
+        if case .success = DPPAdapterUpdatePreviewCore.validateRemoteName(current: "demo", remote: "demo") {
+            okName = true
+        }
+        var badName = false
+        if case .failure(.nameMismatch) = DPPAdapterUpdatePreviewCore.validateRemoteName(current: "demo", remote: "x") {
+            badName = true
+        }
+        return okName && badName
+    }())
 }
 testV0948Core()
 

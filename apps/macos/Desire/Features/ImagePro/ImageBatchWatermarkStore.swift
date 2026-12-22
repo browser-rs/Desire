@@ -12,6 +12,24 @@ final class ImageBatchWatermarkStore: ObservableObject {
         var retried: Int
     }
 
+    struct ManifestView {
+        var manifest: ImageBatchWatermarkManifestCore.Manifest
+        var outputDir: URL
+    }
+
+    func manifestView(jobID: UUID) -> Result<ManifestView, Failure> {
+        guard let job = JobStore.shared.job(id: jobID),
+              job.source == "image-batch-watermark",
+              let artifact = job.artifactURL, !artifact.isEmpty else {
+            return .failure(.invalidJob)
+        }
+        let outDir = URL(fileURLWithPath: artifact)
+        switch Self.loadManifest(outputDir: outDir) {
+        case .failure(let error): return .failure(error)
+        case .success(let manifest): return .success(ManifestView(manifest: manifest, outputDir: outDir))
+        }
+    }
+
     enum Failure: LocalizedError, Equatable {
         case invalidFolder
         case invalidParams(String)
@@ -55,7 +73,9 @@ final class ImageBatchWatermarkStore: ObservableObject {
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var cancelledJobs = Set<UUID>()
 
-    private init() {}
+    private init() {
+        ensurePresetsLoaded()
+    }
 
     // MARK: - Presets
 
@@ -164,6 +184,8 @@ final class ImageBatchWatermarkStore: ObservableObject {
                                         conversationID: conversationID, traceID: traceID) else {
             return .failure(.invalidJob)
         }
+        // 运行中也能从任务详情/桥读取 manifest（否则要等 finish 才有 artifactURL）。
+        JobStore.shared.update(jobID, artifactURL: outDir.path)
         let manifest = ImageBatchWatermarkManifestCore.makeManifest(
             folder: resolved, outputDir: outDir,
             operation: params, jobID: jobID, sourceFiles: sourceFiles, folderRoot: resolved)
@@ -230,6 +252,7 @@ final class ImageBatchWatermarkStore: ObservableObject {
                 }
                 ImageBatchWatermarkManifestCore.updatedSummary(&current)
                 _ = Self.saveManifest(current, outputDir: outDir)
+                await waitIfHeld(jobID)
             }
             let wasCancelled = Task.isCancelled || cancelledJobs.contains(jobID)
             if wasCancelled {
@@ -275,7 +298,15 @@ final class ImageBatchWatermarkStore: ObservableObject {
     func cancel(jobID: UUID) -> Bool {
         guard tasks[jobID] != nil else { return false }
         cancelledJobs.insert(jobID)
+        ImageBatchWatermarkHold.shared.release(jobID)
         return true
+    }
+
+    private func waitIfHeld(_ jobID: UUID) async {
+        while ImageBatchWatermarkHold.shared.isHeld(jobID) {
+            if Task.isCancelled || cancelledJobs.contains(jobID) { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     @discardableResult
@@ -305,6 +336,7 @@ final class ImageBatchWatermarkStore: ObservableObject {
                                            traceID: job.traceID ?? jobID) else {
             return .failure(.invalidJob)
         }
+        JobStore.shared.update(newJobID, artifactURL: outDir.path)
         for idx in indices { next.items[idx].state = .pending }
         next.jobID = newJobID
         ImageBatchWatermarkManifestCore.updatedSummary(&next)
@@ -312,5 +344,57 @@ final class ImageBatchWatermarkStore: ObservableObject {
         launch(jobID: newJobID, manifest: next, indices: indices,
                conversationID: job.conversationID)
         return .success(RetryOutcome(jobID: newJobID, retried: indices.count))
+    }
+}
+
+/// DEBUG/E2E 批量水印暂停门闩（处理下一项前挂起；10s 自动放行，v0.9.48 I-19）。
+final class ImageBatchWatermarkHold: @unchecked Sendable {
+    static let shared = ImageBatchWatermarkHold()
+    private let lock = NSLock()
+    private var held: [UUID: Date] = [:]
+    private var nextJob = false
+    private static let timeout: TimeInterval = 10
+
+    private init() {}
+
+    func armNext() {
+        lock.lock()
+        nextJob = true
+        lock.unlock()
+    }
+
+    func clear() {
+        lock.lock()
+        held.removeAll()
+        nextJob = false
+        lock.unlock()
+    }
+
+    func hold(_ jobID: UUID) {
+        lock.lock()
+        held[jobID] = Date()
+        lock.unlock()
+    }
+
+    func release(_ jobID: UUID) {
+        lock.lock()
+        held.removeValue(forKey: jobID)
+        lock.unlock()
+    }
+
+    func isHeld(_ jobID: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if nextJob {
+            nextJob = false
+            held[jobID] = Date()
+            return true
+        }
+        guard let since = held[jobID] else { return false }
+        if Date().timeIntervalSince(since) >= Self.timeout {
+            held.removeValue(forKey: jobID)
+            return false
+        }
+        return true
     }
 }

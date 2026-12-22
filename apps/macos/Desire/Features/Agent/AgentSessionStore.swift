@@ -2102,6 +2102,24 @@ class AgentSessionStore: ObservableObject {
     /// 当前会话恢复出来的草稿（面板切换后读取）。
     func restoredInputDraft() -> AgentInputDraft? { currentInputDraft }
 
+    #if DEBUG
+    /// E2E：注入完整排队记录（含图片/附件/引用/来源）并立即保存。
+    func debugSeedQueuedMessagesForE2E(_ records: [AgentQueuedDraft]) {
+        queuedMessages = records.map { rec in
+            let origin: TurnOrigin = rec.origin == "system" ? .system : .user
+            return QueuedMessage(id: rec.id, text: rec.text, images: rec.images,
+                                 origin: origin, attachments: rec.attachments ?? [],
+                                 quote: rec.quote)
+        }
+        if conversationId != nil { saveCurrentConversation() }
+    }
+
+    func debugClearQueuedMessagesForE2E() {
+        queuedMessages.removeAll()
+        if conversationId != nil { saveCurrentConversation() }
+    }
+    #endif
+
     /// 发送/排队/清空后清理草稿内存态（若需要落盘由调用方 save）。
     func clearCurrentInputDraft() {
         guard currentInputDraft != nil else { return }

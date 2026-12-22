@@ -16,14 +16,24 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "apps/macos/Desire/App/AutomationServer.swift"
+EXTENSION_SOURCES = [
+    ROOT / "apps/macos/Desire/App/AutomationServer+V0948.swift",
+]
 METHODS = "GET|POST|PUT|DELETE|PATCH"
 
 
 def analyze(source: str):
-    docs = [(m, p.split("?", 1)[0])
-            for m, p in re.findall(r'\bep\("(' + METHODS + r')",\s*"([^"]+)"', source)]
-    cases = [(m, p) for m, p in re.findall(
-        r'\bcase\s*\("(' + METHODS + r')",\s*"([^"]+)"\)', source)]
+    texts = [source]
+    for path in EXTENSION_SOURCES:
+        if path.exists():
+            texts.append(path.read_text(encoding="utf-8"))
+    docs = []
+    cases = []
+    for text in texts:
+        docs += [(m, p.split("?", 1)[0])
+                 for m, p in re.findall(r'\bep\("(' + METHODS + r')",\s*"([^"]+)"', text)]
+        cases += [(m, p) for m, p in re.findall(
+            r'\bcase\s*\("(' + METHODS + r')",\s*"([^"]+)"\)', text)]
     doc_counts = collections.Counter(docs)
     case_counts = collections.Counter(cases)
     doc_dupes = sorted(k for k, n in doc_counts.items() if n > 1)

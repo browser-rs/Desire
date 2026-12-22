@@ -23,6 +23,7 @@ struct AgentTasksView: View {
     @State private var isCreating = false
     @State private var showAutomationPack = false
     @State private var showTriggerLog = false
+    @State private var showTimeZoneBatch = false
     /// 导入结果提示（v0.8.20）。
     @State private var importNote: String?
 
@@ -56,6 +57,9 @@ struct AgentTasksView: View {
         }
         .sheet(isPresented: $showAutomationPack) {
             AutomationPackSheet()
+        }
+        .sheet(isPresented: $showTimeZoneBatch) {
+            ScheduleTimeZoneBatchSheet()
         }
     }
 
@@ -497,6 +501,8 @@ struct AgentTasksView: View {
                     Button(String(localized: "Import Tasks…")) { importTasksJSON() }
                     Divider()
                     Button(String(localized: "Automation Pack…")) { showAutomationPack = true }
+                    Divider()
+                    Button(String(localized: "Time Zones & Offsets…")) { showTimeZoneBatch = true }
                 }
                 Divider().frame(height: 16).opacity(0.35).padding(.horizontal, 2)
                 Button {
@@ -1019,6 +1025,7 @@ private struct AgentTaskCard: View {
     var preference: AgentPreferenceStore? = nil
     @State private var showRuns = false
     @State private var showConfigHistory = false
+    @State private var showTimeZoneEdit = false
     @State private var isHovered = false
 
     /// 最近一次失败（v0.8.82 批 4）：类别 + 指引，替代只有一行 lastResult。
@@ -1280,15 +1287,21 @@ private struct AgentTaskCard: View {
                             .foregroundStyle(.orange)
                     }
                 }
-                if let zone = task.timeZone, !zone.isEmpty {
+                Button {
+                    showTimeZoneEdit = true
+                } label: {
+                    let zone = task.timeZone ?? ""
                     let resolved = TaskCalendar.resolvedTimeZone(zone)
-                    Label(resolved.valid ? resolved.identifier
-                              : String(localized: "Local time (unknown zone \(zone))"),
+                    Label(zone.isEmpty ? String(localized: "This Mac")
+                            : (resolved.valid ? resolved.identifier
+                              : String(localized: "Local time (unknown zone \(zone))")),
                           systemImage: "globe")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .help(String(localized: "Daily / weekly times are read in this time zone"))
                 }
+                .buttonStyle(.plain)
+                .help(String(localized: "Daily / weekly times are read in this time zone — click to edit"))
+                .accessibilityIdentifier("task.timezone.edit.\(task.id.uuidString)")
                 if let dropped = store.feedDropCounts[task.id], dropped > 0 {
                     Label(String(localized: "Filtered out \(dropped) article(s)"),
                           systemImage: "line.3.horizontal.decrease.circle")
@@ -1341,6 +1354,9 @@ private struct AgentTaskCard: View {
                 .strokeBorder(Color.primary.opacity(isHovered ? 0.11 : 0.06), lineWidth: 0.5)
         )
         .onHover { hovering in isHovered = hovering }
+        .sheet(isPresented: $showTimeZoneEdit) {
+            ScheduleTimeZoneEditSheet(task: task)
+        }
         .sheet(isPresented: $showConfigHistory) {
             TaskConfigHistorySheet(taskID: task.id)
         }

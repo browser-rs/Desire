@@ -14,6 +14,7 @@ struct WorkflowScheduleSheet: View {
     @State private var monthDay = 1
     @State private var onceAt = Date().addingTimeInterval(3600)
     @State private var overrides: [String: String] = [:]
+    @State private var timeZone = ""
     @State private var errorText: String?
 
     private var existingTask: AgentScheduler.ScheduledTask? {
@@ -150,8 +151,11 @@ struct WorkflowScheduleSheet: View {
                             if let failure = WorkflowScheduleRecurrenceCore.validate(spec) {
                                 Text(failure.message)
                                     .font(.system(size: 10.5)).foregroundStyle(.red)
-                            } else if let next = WorkflowScheduleRecurrenceCore.nextRun(after: Date(), spec: spec) {
-                                Text(String(format: String(localized: "Next run: %@ (local time)"), Self.dateText(next)))
+                            } else if let next = WorkflowScheduleRecurrenceCore.nextRun(
+                                after: Date(), spec: spec,
+                                calendar: TaskCalendar.calendar(forTimeZone: timeZone.isEmpty ? nil : timeZone)) {
+                                Text(String(format: String(localized: "Next run: %@ (%@)"),
+                                            Self.dateText(next), Self.zoneLabel(timeZone)))
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                                     .accessibilityIdentifier("workflow.schedule.next")
@@ -161,6 +165,33 @@ struct WorkflowScheduleSheet: View {
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                             }
+                        }
+                    }
+                    DesireSectionCard {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(String(localized: "Time zone"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                TextField(String(localized: "IANA time zone (empty = this Mac)"), text: $timeZone)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .accessibilityIdentifier("workflow.schedule.timezone")
+                                Menu(String(localized: "Common…")) {
+                                    Button(String(localized: "This Mac")) { timeZone = "" }
+                                    ForEach(ScheduleTimeZoneCore.commonZones, id: \.self) { zone in
+                                        Button(zone) { timeZone = zone }
+                                    }
+                                }
+                                .menuStyle(.borderlessButton)
+                                .controlSize(.small)
+                                .frame(width: 92)
+                            }
+                            Text(String(format: String(localized: "Daily/weekly times use this zone. Currently: %@"),
+                                        Self.zoneLabel(timeZone)))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("workflow.schedule.timezone.resolved")
                         }
                     }
                     if !inputDefinitions.isEmpty {
@@ -218,6 +249,7 @@ struct WorkflowScheduleSheet: View {
         .onAppear {
             if let task = existingTask {
                 load(task.recurrence)
+                timeZone = task.timeZone ?? ""
                 if let saved = task.workflowInputs { overrides = saved }
             }
         }
@@ -244,11 +276,21 @@ struct WorkflowScheduleSheet: View {
             return
         }
         let explicit = overrides.filter { !$0.value.isEmpty }
+        let normalizedZone: String?
+        switch ScheduleTimeZoneCore.validatedTimeZone(timeZone) {
+        case .failure(let failure):
+            errorText = failure.message
+            return
+        case .success(let zone):
+            normalizedZone = zone
+        }
         switch WorkflowScheduleInputCore.normalizedOverrides(workflow, overrides: explicit) {
         case .failure(let failure):
             errorText = failure.message
         case .success:
-            guard scheduler.scheduleWorkflow(workflow, recurrence: recurrence, inputs: explicit) != nil else {
+            guard scheduler.scheduleWorkflow(
+                workflow, recurrence: recurrence, inputs: explicit,
+                timeZoneUpdate: ScheduleTimeZoneUpdate(set: true, value: normalizedZone)) != nil else {
                 errorText = String(localized: "Could not schedule this workflow with those inputs.")
                 return
             }
@@ -262,5 +304,12 @@ struct WorkflowScheduleSheet: View {
         f.dateStyle = .medium
         f.timeStyle = .short
         return f.string(from: date)
+    }
+
+    private static func zoneLabel(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return String(localized: "This Mac") }
+        let resolved = TaskCalendar.resolvedTimeZone(trimmed)
+        return resolved.valid ? resolved.identifier : String(localized: "Unknown zone (falls back to this Mac)")
     }
 }

@@ -12,6 +12,11 @@ import os
 /// the firing is recorded as missed on the task and surfaced in Settings.
 /// Created and managed by the agent itself via the scheduleTask tools, and
 /// user-editable in Settings → Agent → Scheduled Tasks.
+nonisolated struct ScheduleTimeZoneUpdate: Equatable, Sendable {
+    var set: Bool
+    var value: String?
+}
+
 @MainActor
 final class AgentScheduler: ObservableObject {
     static let shared = AgentScheduler()
@@ -577,7 +582,8 @@ final class AgentScheduler: ObservableObject {
     func scheduleWorkflow(_ workflow: Workflow,
                           recurrence: ScheduledTask.Recurrence,
                           trigger: ScheduledTask.TaskTrigger? = nil,
-                          inputs: [String: String]? = nil) -> ScheduledTask? {
+                          inputs: [String: String]? = nil,
+                          timeZoneUpdate: ScheduleTimeZoneUpdate? = nil) -> ScheduledTask? {
         let normalized: [String: String]
         switch WorkflowScheduleInputCore.normalizedOverrides(workflow, overrides: inputs) {
         case .failure: return nil
@@ -585,11 +591,20 @@ final class AgentScheduler: ObservableObject {
             // 仅持久化显式传入的非敏感覆盖；默认值不复制进任务文件。
             normalized = values.filter { key, _ in (inputs?[key] ?? "").isEmpty == false }
         }
-        // v0.9.49 W-21：已有计划原地更新，保 task id/trigger/上次结果/依赖；未传 trigger 不覆盖。
+        var normalizedZone: String? = nil
+        if let timeZoneUpdate, timeZoneUpdate.set {
+            switch ScheduleTimeZoneCore.validatedTimeZone(timeZoneUpdate.value) {
+            case .failure: return nil
+            case .success(let zone): normalizedZone = zone
+            }
+        }
+        // v0.9.49 W-21 / v0.9.50 W-22：已有计划原地更新，保 task id/trigger/上次结果/依赖；
+        // 未传 trigger 不覆盖；未传 timeZoneUpdate 保留原时区。
         if let idx = tasks.firstIndex(where: { $0.builtin == "workflow:\(workflow.id.uuidString)" }) {
             tasks[idx].name = workflow.name
             tasks[idx].recurrence = recurrence
             if let trigger { tasks[idx].trigger = trigger }
+            if let timeZoneUpdate, timeZoneUpdate.set { tasks[idx].timeZone = normalizedZone }
             tasks[idx].workflowInputs = normalized.isEmpty ? nil : normalized
             tasks[idx].workflowInputSignature = WorkflowScheduleInputCore.signature(for: workflow)
             save()
@@ -599,6 +614,7 @@ final class AgentScheduler: ObservableObject {
                                     kind: "workflow:\(workflow.id.uuidString)",
                                     trigger: trigger) else { return nil }
         if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
+            if let timeZoneUpdate, timeZoneUpdate.set { tasks[idx].timeZone = normalizedZone }
             tasks[idx].workflowInputs = normalized.isEmpty ? nil : normalized
             tasks[idx].workflowInputSignature = WorkflowScheduleInputCore.signature(for: workflow)
             save()
@@ -1872,6 +1888,142 @@ final class AgentScheduler: ObservableObject {
         let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         tasks[index].timeZone = trimmed.isEmpty ? nil : trimmed
         save()
+    }
+
+    // MARK: - W-22 schedule time zone / batch offset
+
+    private struct StoredScheduleBatchPlan {
+        var plan: ScheduleTimeZoneCore.Plan
+        var storedAt: Date
+    }
+    private struct ScheduleBatchUndoState {
+        struct Entry {
+            var taskID: UUID
+            var oldRecurrence: ScheduledTask.Recurrence
+            var oldTimeZone: String?
+            var newRecurrence: ScheduledTask.Recurrence
+            var newTimeZone: String?
+        }
+        var token: UUID
+        var entries: [Entry]
+        var createdAt: Date
+    }
+    private var scheduleBatchPlans: [UUID: StoredScheduleBatchPlan] = [:]
+    private var scheduleBatchUndo: ScheduleBatchUndoState?
+    var lastScheduleBatchUndoToken: UUID? { scheduleBatchUndo?.token }
+
+    private static func coreRecurrence(_ recurrence: ScheduledTask.Recurrence) -> ScheduleTimeZoneCore.Recurrence {
+        switch recurrence {
+        case .everyMinutes(let m): return .init(kind: .everyMinutes, minutes: m)
+        case .daily(let h, let m): return .init(kind: .daily, hour: h, minute: m)
+        case .weekly(let w, let h, let m): return .init(kind: .weekly, weekday: w, hour: h, minute: m)
+        case .monthly(let d, let h, let m): return .init(kind: .monthly, day: d, hour: h, minute: m)
+        case .once(let at): return .init(kind: .once, at: at)
+        }
+    }
+
+    private static func schedulerRecurrence(_ recurrence: ScheduleTimeZoneCore.Recurrence) -> ScheduledTask.Recurrence? {
+        switch recurrence.kind {
+        case .everyMinutes:
+            guard let m = recurrence.minutes else { return nil }
+            return .everyMinutes(m)
+        case .daily:
+            guard let h = recurrence.hour, let m = recurrence.minute else { return nil }
+            return .daily(hour: h, minute: m)
+        case .weekly:
+            guard let w = recurrence.weekday, let h = recurrence.hour, let m = recurrence.minute else { return nil }
+            return .weekly(weekday: w, hour: h, minute: m)
+        case .monthly:
+            guard let d = recurrence.day, let h = recurrence.hour, let m = recurrence.minute else { return nil }
+            return .monthly(day: d, hour: h, minute: m)
+        case .once:
+            guard let at = recurrence.at else { return nil }
+            return .once(at: at)
+        }
+    }
+
+    private func scheduleTaskInputs() -> [ScheduleTimeZoneCore.TaskInput] {
+        tasks.map {
+            ScheduleTimeZoneCore.TaskInput(id: $0.id, name: $0.name,
+                                           recurrence: Self.coreRecurrence($0.recurrence),
+                                           timeZone: $0.timeZone, isEnabled: $0.isEnabled)
+        }
+    }
+
+    @discardableResult
+    func buildScheduleBatchPlan(request: ScheduleTimeZoneCore.Request,
+                                now: Date = Date()) -> Result<ScheduleTimeZoneCore.Plan, ScheduleTimeZoneCore.Failure> {
+        let cutoff = now.addingTimeInterval(-1200)
+        scheduleBatchPlans = scheduleBatchPlans.filter { $0.value.storedAt > cutoff }
+        switch ScheduleTimeZoneCore.buildPlan(tasks: scheduleTaskInputs(), request: request, now: now) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let plan):
+            scheduleBatchPlans[plan.planID] = StoredScheduleBatchPlan(plan: plan, storedAt: now)
+            return .success(plan)
+        }
+    }
+
+    @discardableResult
+    func applyScheduleBatchPlan(planID: UUID, planHash: String,
+                                selectedTaskIDs: [UUID]? = nil,
+                                now: Date = Date()) -> Result<(updated: Int, skipped: Int), ScheduleTimeZoneCore.Failure> {
+        guard let stored = scheduleBatchPlans[planID] else { return .failure(.planNotFound) }
+        guard stored.plan.planHash == planHash else { return .failure(.planStale) }
+        switch ScheduleTimeZoneCore.apply(plan: stored.plan, tasks: scheduleTaskInputs(),
+                                          selectedTaskIDs: selectedTaskIDs, now: now) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let edits):
+            var entries: [ScheduleBatchUndoState.Entry] = []
+            for edit in edits {
+                guard let idx = tasks.firstIndex(where: { $0.id == edit.taskID }),
+                      let item = stored.plan.items.first(where: { $0.taskID == edit.taskID }),
+                      let newRec = Self.schedulerRecurrence(edit.recurrence) else {
+                    return .failure(.invalidSelection)
+                }
+                entries.append(.init(taskID: edit.taskID,
+                                     oldRecurrence: tasks[idx].recurrence,
+                                     oldTimeZone: tasks[idx].timeZone,
+                                     newRecurrence: newRec,
+                                     newTimeZone: edit.setTimeZone ? edit.timeZone : tasks[idx].timeZone))
+                var snapshot = tasks[idx]
+                snapshot.recurrence = newRec
+                if edit.setTimeZone { snapshot.timeZone = edit.timeZone }
+                _ = item
+                tasks[idx] = snapshot
+            }
+            guard !entries.isEmpty else { return .failure(.noChanges) }
+            save()
+            scheduleBatchUndo = ScheduleBatchUndoState(token: UUID(), entries: entries, createdAt: now)
+            scheduleBatchPlans.removeValue(forKey: planID)
+            return .success((updated: entries.count,
+                             skipped: stored.plan.items.filter { $0.action == "skip" }.count))
+        }
+    }
+
+    @discardableResult
+    func undoLastScheduleBatch(token: UUID,
+                               now: Date = Date()) -> Result<Int, ScheduleTimeZoneCore.Failure> {
+        guard let undo = scheduleBatchUndo, undo.token == token else { return .failure(.undoMissing) }
+        for entry in undo.entries {
+            guard let idx = tasks.firstIndex(where: { $0.id == entry.taskID }) else {
+                return .failure(.undoStale)
+            }
+            guard tasks[idx].recurrence == entry.newRecurrence,
+                  tasks[idx].timeZone == entry.newTimeZone else {
+                return .failure(.undoStale)
+            }
+        }
+        for entry in undo.entries {
+            guard let idx = tasks.firstIndex(where: { $0.id == entry.taskID }) else { continue }
+            tasks[idx].recurrence = entry.oldRecurrence
+            tasks[idx].timeZone = entry.oldTimeZone
+        }
+        scheduleBatchUndo = nil
+        save()
+        _ = now
+        return .success(undo.entries.count)
     }
 
     nonisolated private static func scheduleRule(for recurrence: ScheduledTask.Recurrence) -> ScheduleDue.Rule {

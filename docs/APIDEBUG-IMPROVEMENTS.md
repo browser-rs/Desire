@@ -76,3 +76,14 @@
 - 多标签草稿为进程内会话状态（集合/历史/环境仍按既有 `apiDebug.*` 键持久化）；重启后打开集合或历史重新开标签。
 - 未引入 Postman/OpenAPI 导入、GraphQL/gRPC 或 mock；`copy URL/cURL`、环境管理器等既有入口保留兼容。
 - SSE/WS 收发仍沿用现有单连接流模型；只做展示与输入重做，不新增协议能力或同步域。
+
+## 2026-12-23 增补：工作区持久化 · Quick Open · 交互完善
+
+### 实现
+
+- **多标签草稿跨重启持久化**：新增 `APIDebugPersistedTab` / `APIDebugWorkspaceSnapshot`（缺键默认、未知 section 回退）与 Foundation-only `APIDebugWorkspaceCore`（`snapshot`/`restore`：去重、上限 12、活动标签回退、失效 `savedID` 清空、WebSocket/SSE 非法 body 分区修复、未来版本拒绝）；Store 在 `apiDebug.workspace` 去抖 250ms 持久化，启动恢复 tabs/active/草稿/断言/分区；不持久化响应与流。草稿失焦重开仍在，`isDirty` 基线保留。
+- **Quick Open（⇧⌘K / 顶栏搜索按钮）**：新增 `APIDebugPaletteCore`（纯条目构建/多词大小写检索/分组/上限 40，已进 `tests/run.sh`）与 `APIDebugPaletteView`：命令（新建/保存/代码片段/导入 cURL/复制 cURL/环境管理/AI/清历史）、打开的标签、集合、历史、环境；↑↓/↵/esc 键盘导航 + 自动滚动 + hover 选中；执行动作走 Store/回调，不改 Store 之外状态。
+- **顶栏与上下文菜单**：顶栏搜索按钮（`⇧⌘K`）、`⋯` 菜单（复制 cURL/导入 cURL/管理环境/清历史）；标签右键（复制标签/关闭标签/关闭其他标签，`duplicateTab` 重置 request.id、保留区段、未保存点）；环境快捷弹层变量右键删除；JSON 预览树节点可折叠/展开（`@State collapsed`）。
+- **桥/文档**：`GET /api-debug/state` 增加 `tabs` 摘要（id/title/method/protocol/url/dirty/isSending/isStreaming/requestSection/responseSection/savedID?/status?）与 `activeTabID`；`docs/BRIDGE.md` 记录 `apiDebug.workspace` 与 Quick Open。未新增端点/工具名/同步域/Rust。
+- **验证**：harness **10662/0**（+9 工作区/命令面板断言）；本地化 **11264** 键、格式 1411/0、conventions **2097 文件零违规**、Sheet 186/186、routes inventory ok；Debug arm64 **0 error / 0 warning**；定向 `api-debug` **26/26**（新增工作区 tabs 元数据断言）、`api-debug-reliability` **20/20**；封闭实例同 dataDir 重启实测：请求名称/URL/方法/标头/正文/断言与活动标签分区均恢复（`quit` 后重开 `/api-debug/state` 核对）。SwiftUI 弹层/折叠树未另跑 AX 点击自动化。
+- **仍保留边界**：未实现 JS 前置/后置脚本执行；未引入 Postman/OpenAPI 导入、GraphQL/gRPC/mock；SSE/WS 单连接流模型不变。

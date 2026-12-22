@@ -126,3 +126,19 @@ Team 在多台 Mac 上同时开自动签名任其各自续期，否则会互相�
 `legacy-rollback` 包，v0.9.45 → 新 Apple 包按 same-team 规则兼容，v0.9.46 legacy 旧副本按
 apple-team-transition 兼容）。后续发版继续用新 Apple 证书。不要在两台 Mac 上同时让 Xcode 自动续期同
 一 Personal Team，只在一台生成后导出 p12 共用。
+
+2026-12-22 **Apple Development 证书再次被吊销 — 固定回稳定自签**：发 v0.9.48 时新证书
+`9243E9F9…`（Team `F8JZTX6J52`，2026-12-21 晚生成）再次被 Apple 吊销
+（`SecStaticCode`/`spctl` 报 `CSSMERR_TP_CERT_REVOKED`），Gatekeeper 把签名后的
+app 移入废纸篓并使 arm64 sidecar 握手失败。根因确认：同一个 Apple ID 可以登录
+多台 Mac，但不能让多台 Mac 的 Xcode 自动签名各自管理同一 Personal Team 的开发
+证书——另一台 Mac 的自动签名会新建/替换并吊销旧证书。**从此固定使用
+`~/.config/desire-signing/env.sh` 的 `Desire Local Signing` 自签发版**（默认，
+不需要设置 `DESIRE_SIGNING_ENV`）；`apple-env.sh` 已改名为
+`apple-env.sh.revoked-9243.bak`（0600）封存，不再用于发版。`UpdateSigningPolicyCore`
+的 `legacy-rollback` 允许 v0.9.47（Apple Team）→ v0.9.48（旧自签）升级；代价是
+macOS 26 上每次更新后首次读取 `app-secrets-v1` 可能再要求一次登录密码
+（无 Team ID 的 partition=cdhash 限制）。如未来要恢复 Apple 证书免弹窗：必须只用
+一台 Mac 生成并导出 p12 **手动签名**（其他 Mac 退出该 Apple ID 的 Xcode 自动签名
+或关闭自动管理），或改用付费 Apple Developer Program 的 Developer ID Application
+证书并 notarize；不要再启用多机 Xcode 自动签名。

@@ -318,7 +318,7 @@ Desire/
   缺身份时脚本默认拒绝发布、禁止静默 ad-hoc（v0.9.27 首轮本地包因 ad-hoc 导致旧版更新报
   “updated app is not signed with a certificate”，删除重签后恢复）。无 Rosetta 时 x86_64
   sidecar 跳过执行握手（仍校验架构与签名）。CI（`ci.yml`）只在 PR/手动
-  触发，不再每次 push main 全量构建。
+  触发，不再每次 push main 全量构建。**2026-12-22 起固定用 `env.sh` 的稳定自签（`Desire Local Signing`）发版**：Personal Team Apple Development 证书在多台 Mac 的 Xcode 自动签名下会互相吊销（新证书 `9243E9F9…` 于 2026-12-22 再次 revoked，Gatekeeper 把签名 app 移入废纸篓）；不要把 `~/.config/desire-signing/apple-env.sh` 恢复启用（已封存为 `apple-env.sh.revoked-9243.bak`），默认不设 `DESIRE_SIGNING_ENV` 即走 `env.sh`。
 - 云端看进度用 `gh run view <id> --json status,conclusion` 轮询到 `completed`，再核四个作业全绿；
   **不要管道 `gh run watch`**（退出码会丢，一次 API 502 就误报失败）。`gh` 在
   `/opt/homebrew/bin`，先 `export PATH`。本地轨道脚本同步返回，不需要轮询。

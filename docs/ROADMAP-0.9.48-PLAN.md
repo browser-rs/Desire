@@ -1,6 +1,6 @@
 # v0.9.48 规划稿（2026-12-22）—— 找得回 · 理得清 · 带得走
 
-> **状态**：**已实现（待发版）**（2026-12-22，在 `feat/v0.9.48`，基线 `main` / `409d8dac`；规划提交 `9656a592`、首轮实施 `dbad8c78`、发版前深耕 `7fdddf96`；未推送、未合 main、未发版，等用户明确说「发」）。八主题八项全部落地：harness **10526/0**、本地化 **10879** 键（+118 三语）、新定向 `v0948-features` **27/27** 与 `v0948-deep` **87/87**、Sheet 巡检 **178/178 Scaffold / 0 旧 Sheet**、`GET /` 端点目录补齐 v0.9.48 路由、Debug 构建 **0 error / 0 warning**；首轮落地与偏差见 §16 表（首轮状态），发版前补齐/最终数字/剩余边界见 §16.1；Release 闸门/What's New/发版等「发」后再补。
+> **状态**：**已发版（2026-12-22，tag `v0.9.48` → `42cc1276` / 构建 689；闸门回执 `31aa9d4a`；`release/v0.9.48` 已合回 main 并推送）**。基线 `main` / `409d8dac`；规划 `9656a592` → 首轮实施 `dbad8c78` → 文档 `7de23cdf` → 发版前深耕 `7fdddf96` → 文档 `47b9a0c2` → What's New `6ecc0535` → 闸门回执 `31aa9d4a` → 冻结 `42cc1276`。八主题八项全部落地：harness **10526/0**、本地化 **10887** 键（含 0.9.48 What's New 三语）、What's New **54** 条最新 0.9.48、`v0948-features` **27/27**、`v0948-deep` **87/87**、Sheet **178/178 Scaffold / 0 旧 Sheet**、`GET /` endpointCatalog 补齐、双架构 Release 各 **0 警告**；发版细节、签名事件、资产与验证见 §17（发版前记录见 §16/§16.1）。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（§2.9 未取候选 B-18/O-19 与 §2.11 v0.9.47 后续）、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md) 及七份主题分析、[OPERATIONS-SYSTEM-PLAN.md](OPERATIONS-SYSTEM-PLAN.md)、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析/候补只作取项辅助，不是事实结论或范围约束。2026-12-22 对 `main` `409d8dac` 重新逐项 grep/读码复核，纳入并引用候选 ID：**B-18（已有候补）、A-19（新增）、F-19（新增）、W-20（新增）、V-20（新增）、I-19（新增）、O-19（已有候补）、P-20（新增）**。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.48`；每项独立提交/独立构建；不推送、不合 main、不发版直到用户明确说「发」。
 > **主题**：八主题各 1 项（① B-18 / ② A-19 / ③ F-19 / ④ W-20 / ⑤ V-20 / ⑥ I-19 / ⑦ O-19 P0 旗舰 / ⑧ P-20）。本版不另立贯穿编号；贯穿 ⑨ 可靠性/质量与 ⑩ 可发现性按所有条目随交（含 v0.9.47 后已落地但未发版的 Sheet 统一视觉体系收尾成果）。可选轨道：⑪ 由 F-19 承担本轮 DPP 盘点；⑫ Website 无改版；⑬ desire-tools 本版无 Rust 改动。
@@ -1256,3 +1256,18 @@ END:VCALENDAR
   - 静态门：本地化 **10879** 键、格式 **1359** 键 0 问题、conventions **2052** 文件零违规、Sheet **178/178** Scaffold、定向 **398** 面、工具名 351 一致、routes/CHANGELOG verify 通过。
   - Debug 增量构建 **BUILD SUCCEEDED，0 error / 0 warning**（`/tmp/desire-build-v0948-deep2.log`）。
 - **仍留待发版前/后续（如实记录）**：F-19 实测用 DEBUG 本地签名包替代 HTTPS 下载（下载/校验同函数路径，未做真实外网拉取）；A-19 重启后为空白面板，测试经 `/agent/open` 打开保存会话验证恢复（面板可见时的 `resumeLatestConversation` 由既有逻辑覆盖）；W-20/V-20/F-19 的 UI Sheet 未做 AX 驱动（桥/服务/工具路径已实测）；O-19 Viewer 仍按 ordinal 重载缓存、公式跨表引用只拒绝不重写；`run-190`、`agent-eval`、What's New 0.9.48、`release-gates.sh 0.9.48` 与双架构上传等用户说「发」后执行。
+
+---
+
+## 17. 发版记录（2026-12-22）
+
+- 用户说「发」。`feat/v0.9.48` 快进合入 `main`（`31aa9d4a` 为闸门回执提交，`release/v0.9.48` 创建于其后的冻结提交 `42cc1276`）；`scripts/release-gates.sh 0.9.48` 回执 `31aa9d4a`：**releaseBuild=passed（增量 Release 构建零警告）**、**smoke=passed（48/48）**，harness/190/agentEval/perf skipped。
+- `DESIRE_SIGNING_ENV=~/.config/desire-signing/apple-env.sh bash scripts/release.sh 0.9.48` 完成冻结并推送 `release/v0.9.48`：冻结提交 **`42cc1276f2e2f91164e9a5c76104dfb2e33ae0ad`**（版本 **0.9.48** / 构建 **689**；CHANGELOG 冻结、website zh/en/llms/sitemap 同步）；脚本内 `tests/run.sh` **10526/0**（本地化 **10887** 键、格式 1359 键 0 问题、What's New **54** 条最新 0.9.48）、`scripts/check-rust.sh`（fmt/clippy -D warnings/test）全过、闸门回执/版本断言通过。
+- **发版签名事件**：`apple-env.sh` 的新 Apple Development 证书 `9243E9F9…`（Team `F8JZTX6J52`）在发版时再次被 Apple 吊销（`SecStaticCode verification failed` / `CSSMERR_TP_CERT_REVOKED`），Gatekeeper 将 arm64 签名包移入废纸篓并导致 arm64 sidecar 握手失败（未建 tag/Release）。确认根因为同一 Apple Personal Team 在多台 Mac 的 Xcode 自动签名下互相替换/吊销 Apple Development 证书；**决定停止用 Personal Team Apple 证书做发版**，改为默认稳定自签 `~/.config/desire-signing/env.sh` 的 `Desire Local Signing`（`~/.config/desire-signing/apple-env.sh` 已改名封存为 `apple-env.sh.revoked-9243.bak`，0600）。`UpdateSigningPolicyCore` 的 `legacy-rollback` 允许 v0.9.47（Apple Team）升级到旧自签新包（首次读钥匙串可能多一次授权）。
+- 使用稳定自签续跑 `scripts/release-local.sh 0.9.48 --from package` 完成双架构签名/打包并创建 tag/Release（复用已构建 x86_64，重建 arm64；arm64/x86_64 Release 构建各 0 警告；首次 package 在创建 Release 后、上传前被取消），随后 `scripts/release-local.sh 0.9.48 --from publish` 完成资产上传与远端回验。资产（远端三方 digest 一致）：
+  - arm64 `Desire-v0.9.48-macos-arm64.zip` **83,386,580 B** SHA-256 `a441b6f781b174549de26eb3dfc400007f60cb6b5d687bbc01cfc09feeccc415`
+  - x86_64 `Desire-v0.9.48-macos-x86_64.zip` **87,663,331 B** SHA-256 `034f5ec41aff36bfcacb88e4e4985f5f302e5be91db6136cd5844513cad3ef79`
+  - `SHASUMS256.txt` **195 B** SHA-256 `74f27572d5a07ed9429aa98237aa2c25d32d536b6c10b5db8dd3cc9453300ce5`
+  - `rollout.json` **35 B** SHA-256 `4af3afc373f945bdb994b679f8f0500cb01d5b5e384ba871f9899d4eb66ace89`（`{"version":"v0.9.48","percent":100}`）
+- tag `v0.9.48` → `42cc1276f2e2f91164e9a5c76104dfb2e33ae0ad`；Release https://github.com/browser-rs/Desire/releases/tag/v0.9.48 ；`release/v0.9.48` 已快进合回 `main` 并推送；`main` 同步推送至 `42cc1276`。清理：`defaults delete me.siwi.Desire.automation`，无残留开发/假端点/构建进程与 8799 监听，未触碰 `/Applications/Desire.app`；`defaults read me.siwi.Desire aiActiveProfileID` 在当前域未找到（未主动删除用户域键）。
+- 未执行（按需项）：`tests/run-190.sh`、`tests/agent-eval.py`、perf（闸门回执 skipped；本版功能项由 harness + `v0948-features` 27/27 + `v0948-deep` 87/87 + 8 个回归面覆盖）。

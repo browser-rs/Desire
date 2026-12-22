@@ -67,7 +67,8 @@ USAGE
   desire navigate <url|path> [--tab <uuid>] [--window <session-key>] [--json]
   desire install-cli [--dir <dir>] [--force]
   desire version [--json]
-  desire help
+  desire skill [--json]
+  desire help [--json]
 
 GLOBAL
   --json              Print one JSON object (errors on stdout; human errors on stderr)
@@ -271,8 +272,36 @@ func parseOption(_ flag: String, in args: [String], requireValue: Bool = true) -
 let command = filtered.first?.lowercased()
 let commandArgs = command == nil ? [] : Array(filtered.dropFirst())
 
-if command == nil || command == "help" || command == "--help" || command == "-h" {
+if command == nil {
     printHuman(usageText)
+    exit(0)
+}
+if command == "help" || command == "--help" || command == "-h" {
+    if !commandArgs.isEmpty {
+        fail(.usage("help takes no arguments except --json"), json: jsonOutput)
+    }
+    if jsonOutput {
+        let app = resolveAppInfo()
+        var payload: [String: Any] = [
+            "ok": true,
+            "schemaVersion": CLIContractCore.capabilitySchemaVersion,
+            "commands": CLIContractCore.capabilities.map { item -> [String: Any] in
+                [
+                    "name": item.name,
+                    "usage": item.usage,
+                    "summary": item.summary,
+                    "requiresControl": item.requiresControl,
+                    "launchesApp": item.launchesApp,
+                ]
+            },
+        ]
+        if let app {
+            payload["app"] = ["version": app.version, "build": app.build, "bundleID": app.bundleID]
+        }
+        printJSON(payload)
+    } else {
+        printHuman(usageText)
+    }
     exit(0)
 }
 
@@ -448,6 +477,28 @@ case "navigate":
     } catch {
         fail(.io(error.localizedDescription), json: jsonOutput)
     }
+
+case "skill":
+    guard commandArgs.isEmpty else { fail(.usage("skill takes no arguments except --json"), json: jsonOutput) }
+    guard let guideData = CLIContractCore.readGuide(forAppBundle: app.bundleURL) else {
+        fail(.guideMissing, json: jsonOutput)
+    }
+    if jsonOutput {
+        let guide = String(decoding: guideData, as: UTF8.self)
+        printJSON([
+            "ok": true,
+            "schemaVersion": CLIContractCore.capabilitySchemaVersion,
+            "appVersion": app.version,
+            "build": app.build,
+            "bundleID": app.bundleID,
+            "guidePath": CLIContractCore.guideResourcePath,
+            "guideSHA256": CLIContractCore.sha256Hex(guideData),
+            "guide": guide,
+        ])
+    } else {
+        FileHandle.standardOutput.write(guideData)
+    }
+    exit(0)
 
 default:
     fail(.usage("unknown command '\(command ?? "")'"), json: jsonOutput)

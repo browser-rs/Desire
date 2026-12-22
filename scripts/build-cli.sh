@@ -55,6 +55,10 @@ mkdir -p "$TARGET_DIR"
 cp "$DEST" "$TARGET_DIR/desire"
 chmod 755 "$TARGET_DIR/desire"
 
+GUIDE_DIR="$BUILT_PRODUCTS_DIR/$WRAPPER_NAME/Contents/Resources/CLI"
+mkdir -p "$GUIDE_DIR"
+cp "$ROOT/apps/macos/DesireCLI/desire-skill.md" "$GUIDE_DIR/desire-skill.md"
+
 if [ "${CODE_SIGNING_ALLOWED:-NO}" != "NO" ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp=none \
     --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$TARGET_DIR/desire"

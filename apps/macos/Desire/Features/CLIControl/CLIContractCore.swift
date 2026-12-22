@@ -7,6 +7,8 @@ import Security
 /// Foundation-only：同时编进 app target（经同步组）与 CLI helper（脚本编译）。
 nonisolated enum CLIContractCore {
     static let schemaVersion = 1
+    static let capabilitySchemaVersion = 2
+    static let guideResourcePath = "Contents/Resources/CLI/desire-skill.md"
     static let preferenceKey = "cli.control.enabled"
     static let maxRequestBytes = 16 * 1024
     static let maxResponseBytes = 256 * 1024
@@ -19,6 +21,48 @@ nonisolated enum CLIContractCore {
         "history", "bookmarks", "downloads", "passwords", "plugins", "agent",
         "whiteboard", "whatsnew", "search", "sync", "research", "artifacts",
         "performance", "capabilities",
+    ]
+
+    struct Capability: Equatable, Sendable {
+        let name: String
+        let usage: String
+        let summary: String
+        let requiresControl: Bool
+        let launchesApp: Bool
+    }
+
+    /// 只读命令/能力 schema（v0.9.50 B-23）：不读 socket/token/页面，供 help --json 使用。
+    static let capabilities: [Capability] = [
+        Capability(name: "open", usage: "desire open <url|path>",
+                   summary: "Open a URL or existing local file in Desire.",
+                   requiresControl: false, launchesApp: true),
+        Capability(name: "search", usage: "desire search <query...>",
+                   summary: "Open Desire search with the given query.",
+                   requiresControl: false, launchesApp: true),
+        Capability(name: "internal", usage: "desire internal <page>",
+                   summary: "Open an allowlisted built-in desire:// page.",
+                   requiresControl: false, launchesApp: true),
+        Capability(name: "status", usage: "desire status [--json]",
+                   summary: "Report app and optional local-control status.",
+                   requiresControl: false, launchesApp: false),
+        Capability(name: "tabs", usage: "desire tabs [--json]",
+                   summary: "List windows and tabs through opt-in local control.",
+                   requiresControl: true, launchesApp: false),
+        Capability(name: "navigate", usage: "desire navigate <url|path> [--tab <uuid>] [--window <session-key>] [--json]",
+                   summary: "Navigate a tab through opt-in local control.",
+                   requiresControl: true, launchesApp: false),
+        Capability(name: "install-cli", usage: "desire install-cli [--dir <dir>] [--force] [--json]",
+                   summary: "Create or repair the desire symlink without changing PATH.",
+                   requiresControl: false, launchesApp: false),
+        Capability(name: "version", usage: "desire version [--json]",
+                   summary: "Print CLI/app version and build metadata.",
+                   requiresControl: false, launchesApp: false),
+        Capability(name: "skill", usage: "desire skill [--json]",
+                   summary: "Print the bundled version-matched CLI guide or JSON metadata.",
+                   requiresControl: false, launchesApp: false),
+        Capability(name: "help", usage: "desire help [--json]",
+                   summary: "Print human usage or this read-only capability schema.",
+                   requiresControl: false, launchesApp: false),
     ]
 
     struct ControlPaths: Equatable {
@@ -58,13 +102,14 @@ nonisolated enum CLIContractCore {
         case noActiveWindow
         case navigateFailed(String)
         case installConflict(String)
+        case guideMissing
         case io(String)
     }
 
     static func exitCode(for failure: Failure) -> Int32 {
         switch failure {
         case .usage: return 2
-        case .appNotFound, .invalidURL, .invalidQuery, .navigateFailed, .io: return 1
+        case .appNotFound, .invalidURL, .invalidQuery, .navigateFailed, .guideMissing, .io: return 1
         case .controlUnreachable: return 3
         case .controlDisabled, .unauthorized: return 4
         case .tabNotFound, .noActiveWindow, .installConflict: return 5
@@ -84,6 +129,7 @@ nonisolated enum CLIContractCore {
         case .noActiveWindow: return "no-active-window"
         case .navigateFailed: return "navigate-failed"
         case .installConflict: return "install-conflict"
+        case .guideMissing: return "guide-missing"
         case .io: return "io-error"
         }
     }
@@ -101,6 +147,7 @@ nonisolated enum CLIContractCore {
         case .noActiveWindow: return "no active Desire window/tab"
         case .navigateFailed(let detail): return detail.isEmpty ? "navigation failed" : detail
         case .installConflict(let path): return "\(path) already exists and is not a desire symlink; pass --force to replace it"
+        case .guideMissing: return "the bundled CLI guide is missing — reinstall Desire or update the helper"
         case .io(let detail): return detail.isEmpty ? "I/O failed" : detail
         }
     }
@@ -151,6 +198,19 @@ nonisolated enum CLIContractCore {
               let raw = String(data: data, encoding: .utf8) else { return nil }
         let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return token.isEmpty ? nil : token
+    }
+
+    // MARK: - Bundled guide (v0.9.50 B-23)
+
+    static func guideURL(forAppBundle appBundleURL: URL) -> URL {
+        appBundleURL.appendingPathComponent(guideResourcePath, isDirectory: false)
+    }
+
+    static func readGuide(forAppBundle appBundleURL: URL) -> Data? {
+        let url = guideURL(forAppBundle: appBundleURL)
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
+        return try? Data(contentsOf: url)
     }
 
     // MARK: - Input validation / deep links

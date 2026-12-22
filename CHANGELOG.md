@@ -10,6 +10,8 @@
 - **ImagePro 批量水印作业与参数预设（I-19）**：新增 `ImageBatchWatermarkStore`/manifest schema `image-batch-watermark/1` 与本地参数预设，支持逐项状态、失败补跑、取消与输出重名避让（绝不覆盖源图/旧有效输出）；新增 `ImageBatchWatermarkSheet` 与 `ImageEditorView` 菜单入口，Agent `batchWatermarkImages` 与 `JobControl` 取消统一走同一 Store。
 - **XLSX 工作表新增/复制/重命名/删除/重排（O-19）**：新增 `XLSXSheetStructureCore`/`Service`，解析 workbook/rels 定位真实 `sheetN.xml` 并维护稳定引用；支持工作表菜单增/复制/改名/删除/左右移动，保存前备份/失败回滚并清理 calcChain、拒绝公式引用/未支持关系等不安全边界；Reader/Writer 读取写入改为关系解析，桥新增 `GET /spreadsheet/sheets` 与 `POST /documents/spreadsheet/sheet-op`。
 - **运营日历 ICS 导出（P-20）**：新增 `PromotionCalendarICSCore`/`Service` 与导出 Sheet，将帖子计划与 Runbook 步骤导出为 RFC 5545 `.ics`（转义、75 octet 折行、全天/UTC 时间、确定性 UID），支持范围/状态选项预览、原子写、覆盖前 `.bak`、回读校验与 SHA-256；新增桥 `GET /promotion/calendar/ics/preview` 与 `POST /promotion/calendar/ics/export`。
+- **工程调色 Look 迁移包桥接接口（V-20）**：新增 `POST /video/color-look-pack/export|preview|apply`（只读预览与按 `expectedPackHash`/冲突策略应用，`replace` 需 `confirmReplace`），导出前校验父目录存在且非符号链接、导入拒绝符号链接包；`GET /` 端点目录同步收录 v0.9.48 新路由。
+
 
 
 
@@ -76,6 +78,8 @@
 - **Web App 图标选择修正与旧缓存自动修复**：`WebAppManifestCore.bestIcon` 不再把 `sizes:"any"` 的 SVG favicon 当成超大图标排在显式 512 PNG 前面，优先选带显式像素尺寸的位图、SVG 仅作兜底；启动刷新会对所有 Web App（含未安装启动器的列表条目）检测过小/缺失的旧图标缓存，重新抓 manifest 并按新规则更新图标与启动器，避免 48×46 SVG 栅格被放大成糊图。
 - **最小化后点击 Dock 图标窗口不恢复**：`applicationShouldHandleReopen` 之前只返回 `!hasVisibleWindows`，而最小化窗口 `isVisible=false` 时 SwiftUI 的 value-based WindowGroup reopen 不会自动 deminiaturize；现在显式恢复并前置最小化的浏览窗口（无浏览窗时兜底恢复最小化的普通辅助窗），且继续返回 false 防止多建主窗；真正无窗口时仍交给 SwiftUI 新建主窗。
 - **Boss 直聘等反调试站点打开后反复刷新/闪烁**：`console-intercept` 日志钩子之前会同步对 `console.log` 的对象/函数参数做字符串化和属性预览，触发站点反调试陷阱对象的 getter/`toString`（Boss 直聘累计访问后主动重载页面，表现为约每秒整屏闪白）；现在日志路径只用 `typeof`/`Array.isArray` 分类，不读取对象属性、不调用 getter/`toString`/`valueOf`（仍记录对象句柄，DevTools 中按需展开时只读 data descriptor / `getAttribute`，不触发探测 getter），console 包装保持 name/length/toString 的 native 外观。新增 `console-trap-safety` 陷阱页面 E2E。
+- **批量水印任务详情与预设加载（I-19）**：任务启动即写入产物目录，运行中可从任务详情/桥读取 manifest；`JobDetailView` 展示水印 manifest 摘要、失败项与补跑/输出入口；本地水印预设改为 Store 初始化即从 DiskStore 加载，重启后保留并可见；支持确定性挂起取消测试。
+
 
 
 

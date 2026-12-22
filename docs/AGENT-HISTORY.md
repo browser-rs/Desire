@@ -2065,3 +2065,17 @@ image-animated-import agent-find sidecar`（+ 旧 `image-stack`/`image-animation
 - **P-20 运营日历 ICS**：`PromotionCalendarICSCore/Service/Sheet` + `PromotionCalendarSection` 入口 + 预览/导出桥；RFC 5545 转义/75 octet 折行/CRLF/全天/UTC/确定性 UID、原子写/`.bak`/回读/SHA。live E2E 为空间历，填充日历/系统日历导入未验。
 - 验证：harness **10517/0**（新增 `testV0948Core`）；`v0948-features` **26/26**（`--no-activate` 封闭实例，登记 397 面）；回归 `spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`image-export-watermark` 11/11、`video-color-look` 23/23、`promotion-calendar-conflicts` 33/33；本地化 **10876** 键（新增 115 三语）、格式 1357 键 0 问题、conventions 2051 文件零违规、Sheet **178/178 Scaffold / 0 旧 Sheet**、工具名 351 一致、桥路由/定向/CHANGELOG 校验通过；Debug 构建 0 error / 0 warning。
 - 待「发」后处理：`run-190`、`agent-eval`、What's New 0.9.48、`release-gates.sh 0.9.48`、双架构 Release/上传；`docs/BRIDGE.md` 已补 v0.9.48 段，但 `GET /` endpointCatalog 未补扩展路由；V-20/F-19/W-20/A-19/P-20/I-19 的 live 端到端缺口与 O-19 稳定 key 后续见规划稿 §16。
+
+
+## v0.9.48 发版前深耕补齐（2026-12-22，提交 `7fdddf96`，未发版）
+
+- **I-19**：`JobDetailView` 接入 `ImageBatchWatermarkSummaryView`（摘要/失败项/重试/Show Output）；任务启动/重试即写 `artifactURL`（运行中可读 manifest）；修复本地水印预设启动未加载（Store 初始化即 `ensurePresetsLoaded`）；新增 DEBUG 挂起门闩与预设辅助桥，`imagebatchwatermarkdetail` 快照；实测坏图部分失败→修复仅补失败项→无失败拒绝→3 图挂起 `/jobs/cancel`（1 done/2 cancelled/源不变）→预设跨重启保留。
+- **V-20**：新增桥 `POST /video/color-look-pack/export|preview|apply`（父目录/包拒绝符号链接，`replace` 需 `confirmReplace`，`expectedPackHash` 防陈旧）；实测含受管 `.cube` 导出→预览哈希→rename 导入为 `Pack Warm (2)` 复用同字节 LUT→一步 undo→replace 未确认拒绝/确认替换→hash 过期与缺包拒绝。
+- **F-19**：`DPPAdapterStore.prepareUpdatePayload` 统一签名/信任/固定版本/pin 状态；`ImportError` 映射错误码与过期计划清理；DEBUG `/diag/dpp/update/preview-local` 用本地签名包走同一预检/差异/安装路径；实测 v1→v2 安装、历史备份、钉住拒绝降级、篡改签名与撤销信任拒绝；harness 补全 untrusted/invalid/malformed/downgrade/nameMismatch/expired/name 校验。
+- **W-20**：实测排程带 `inputs`→`/agent/tasks/evaluate` 模拟到期执行 3 步成功且历史无输入值→修改声明后 `needs-review` 阻断并写失败记录且不产生 workflow run→恢复声明成功→`scheduleWorkflow` 工具带 inputs 更新排程；harness 补敏感输入/步骤、needs-review、缺必填断言。
+- **A-19**：DEBUG `/diag/agent-draft` 支持富草稿（引用/图片/附件）与 `seedQueue`/`reset`；实测导入 live 会话→富草稿+两条完整队列→草稿/队列不进会话 JSON 导出→同一封闭 dataDir 重启→打开保存会话后全字段恢复；harness 补 Conversation 富字段往返/旧文本兼容。
+- **P-20**：实测真实草稿数据导出 ICS（CRLF/事件数/转义逗号分号/`SUMMARY`/每行 ≤75 UTF-8 字节/VALUE=DATE/确定性 UID）、已有文件拒绝、覆盖留同字节 `.bak`、非 `.ics` 拒绝。
+- **O-19 / B-18**：实测公式引用重命名 `formula-reference` 源不变、最后工作表删除 `last-sheet` 源不变；B-18 未确认 apply 零写、undo 冲突 `undo-conflict`+ids 且保留人工改动。
+- **端点目录/测试**：`GET /` 的 `endpointCatalog` 合并 `v0948EndpointCatalog()` 全部 19 路由（实测命中）；`check-routes.py` 同步扫描 `AutomationServer+V0948.swift`；新增 `tests/v0948-deep-e2e.py`（87 项，结尾重启封闭实例），登记 `v0948-deep` 398 面。
+- **最终验证**：`tests/run.sh` **10526/0**；`v0948-features` **27/27**、`v0948-deep` **87/87**；回归 `workflow-params` 21/21、`dpp-adapter-signing` 9/9、`video-color-look` 23/23、`spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`image-export-watermark` 11/11、`promotion-calendar-conflicts` 33/33、`image-batch-retry` 20/20；本地化 **10879** 键、格式 1359/0、conventions 2052 零违规、Sheet 178/178、定向 398、工具名 351 一致、routes/CHANGELOG verify 通过；Debug 增量构建 **0 error / 0 warning**。
+- 仍留：F-19 真 HTTPS 外网拉取（本地签名夹具代替下载步骤）、A-19 空白面板重启后需打开会话（自动 `resumeLatestConversation` 属面板出现路径）、W-20/V-20/F-19 Sheet AX 驱动、O-19 稳定 key 缓存/公式引用重写；`run-190`/`agent-eval`/What's New/Release 闸门与双架构上传等说「发」后执行。

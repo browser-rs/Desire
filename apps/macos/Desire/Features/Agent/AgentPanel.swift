@@ -215,7 +215,8 @@ struct AgentPanel: View {
                 AgentTraceView(conversationStore: conversationStore, preference: store.preference,
                                onBack: { showTrace = false })
             } else if showCapabilities {
-                AgentCapabilitiesView(onBack: { showCapabilities = false })
+                AgentCapabilitiesView(conversationStore: conversationStore,
+                                     onBack: { showCapabilities = false })
             } else {
                 mainContent
             }

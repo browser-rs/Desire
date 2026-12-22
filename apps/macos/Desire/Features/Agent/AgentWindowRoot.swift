@@ -124,7 +124,8 @@ struct AgentWindowRoot: View {
             AgentTraceView(conversationStore: conversationStore, preference: store.preference,
                            onBack: { switchDestination(.chat) })
         case .capabilities:
-            AgentCapabilitiesView(onBack: { switchDestination(.chat) })
+            AgentCapabilitiesView(conversationStore: conversationStore,
+                                 onBack: { switchDestination(.chat) })
         case .doctor:
             AgentDoctorView(onBack: { switchDestination(.chat) })
         case .excerpts:

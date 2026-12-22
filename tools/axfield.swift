@@ -13,6 +13,7 @@
 //       axfield <pid> texts <任意占位>                全部静态文本（断言失败时看界面写了什么）
 //       axfield <pid> focus <id>                       把键盘焦点移到元素上
 //                                                   （多半是调用方没有「辅助功能」权限）
+//       axfield <pid> reveal <id>                      元素不在树里（LazyVStack）时滚到可见（不聚焦/不抢前台）
 //       找不到标识元素：get / sel / enabled / tree / press / menu 都是 exit 1，可当"存在与否"用。
 //
 // 为什么存在：界面尾巴的验收要驱动 SwiftUI 的输入框、下拉菜单与右键菜单，而按"按钮名"
@@ -85,6 +86,24 @@ func find(identifier: String) -> AXUIElement? {
     return hit
 }
 
+/// 收集可写的 AXScrollBar（懒加载列表滚动到目标行用；只改 AXValue 不聚焦窗口）。
+func scrollBars() -> [AXUIElement] {
+    var bars: [AXUIElement] = []
+    func collect(_ el: AXUIElement, _ depth: Int) {
+        guard depth < 40 else { return }
+        if str(el, kAXRoleAttribute as String).contains("ScrollBar") {
+            var settable = DarwinBoolean(false)
+            if AXUIElementIsAttributeSettable(el, kAXValueAttribute as CFString, &settable) == .success,
+               settable.boolValue {
+                bars.append(el)
+            }
+        }
+        for kid in children(el) { collect(kid, depth + 1) }
+    }
+    for root in roots { collect(root, 0) }
+    return bars
+}
+
 func setAttr(_ el: AXUIElement, _ key: String, _ value: Any) -> AXError {
     AXUIElementSetAttributeValue(el, key as CFString, value as CFTypeRef)
 }
@@ -100,6 +119,30 @@ case "ping":
     let count = (attr(app, kAXWindowsAttribute as String) as? [AXUIElement])?.count ?? -1
     print("windows=\(count)")
     exit(count >= 1 ? 0 : 3)
+
+case "reveal":
+    if find(identifier: identifier) != nil {
+        print("visible")
+        exit(0)
+    }
+    let bars = scrollBars()
+    guard !bars.isEmpty else {
+        print("not found: \(identifier) (no scrollbars)")
+        exit(1)
+    }
+    for step in 1...20 {
+        let value = Double(step) / 20.0
+        for bar in bars {
+            AXUIElementSetAttributeValue(bar, kAXValueAttribute as CFString, value as CFTypeRef)
+        }
+        usleep(120_000)
+        if find(identifier: identifier) != nil {
+            print("revealed at \(value)")
+            exit(0)
+        }
+    }
+    print("not found: \(identifier) (after scrolling)")
+    exit(1)
 
 case "tree":
     guard let el = find(identifier: identifier) else {

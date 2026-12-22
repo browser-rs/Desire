@@ -7,7 +7,7 @@ import Foundation
 /// 带 `toolDurationMs` 的工具消息才有（老会话可能缺，均值按有耗时的样本算）。
 nonisolated enum ToolUsageStats {
 
-    struct ToolStat: Identifiable, Equatable {
+    struct ToolStat: Identifiable, Equatable, Sendable {
         let name: String
         let calls: Int
         let failures: Int
@@ -55,7 +55,7 @@ nonisolated enum ToolUsageStats {
 
     /// 汇总输入：逐条工具结果（调用方从会话消息里折出，避免这里依赖
     /// AgentMessage 类型——harness 里用轻量结构测）。
-    struct Sample: Equatable {
+    struct Sample: Equatable, Sendable {
         let name: String
         /// 工具结果文本（nil = 没有结果消息，仍计一次调用）。
         let resultText: String?

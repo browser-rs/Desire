@@ -673,7 +673,7 @@ struct SelectedTabContent: View {
                     tab.browser.ebookViewerInitialQuery = query
                 })
             } else if tab.browser.internalPage == .capabilities {
-                AgentCapabilitiesView(onBack: {
+                AgentCapabilitiesView(conversationStore: content.conversationStore, onBack: {
                     tab.browser.closeAllViewers()
                     tab.browser.internalPage = nil
                     tab.isOnToolsPage = false

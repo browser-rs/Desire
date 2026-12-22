@@ -38,6 +38,9 @@ class AgentFloatingPanel {
             defer: false
         )
         panel.title = "Agent"
+        // 悬浮面板内容已有 AgentHeaderView：隐藏 NSPanel 标题文字的绘制，
+        // 避免同一列顶部再出现一条灰色「Agent」标题（2026-12-23 用户截图）。
+        panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isFloatingPanel = true
         panel.level = .floating

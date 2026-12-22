@@ -12,7 +12,33 @@ import UniformTypeIdentifiers
 struct AgentCapabilitiesView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
+    /// 复用宿主已加载的会话库：旧实现每次进入能力页都 `ConversationStore()`
+    /// 同步重读/解码磁盘上全部会话，切页主线程卡数秒（2026-12-23 实测 400 会话 4.6s）。
+    let conversationStore: ConversationStore
     var onBack: () -> Void
+
+    private struct CatalogEntry: Identifiable {
+        let tool: AgentToolDef
+        let group: AgentToolGroup
+        let risk: ToolRisk
+        var id: String { tool.function.name }
+    }
+
+    /// 工具目录在 init 一次算完（分组/风险），body 重算时不再逐行重分类。
+    private let catalog: [CatalogEntry]
+
+    /// 扁平化后的工具列表行：作为 LazyVStack 的直接子视图，滚动到哪才构建哪。
+    private enum ToolListRow: Identifiable {
+        case header(group: AgentToolGroup, count: Int)
+        case tool(entry: CatalogEntry, isFirst: Bool, isLast: Bool)
+
+        var id: String {
+            switch self {
+            case .header(let group, _): return "header-\(group.rawValue)"
+            case .tool(let entry, _, _): return "tool-\(entry.id)"
+            }
+        }
+    }
 
     @State private var searchText = ""
     /// 审批沉淀规则（v0.8.18）。
@@ -33,49 +59,69 @@ struct AgentCapabilitiesView: View {
     @State private var policyTransferNote: String?
     @State private var policyTransferError: String?
 
-    /// 工具使用徽标（v0.8.6）：30 天窗口的调用次数/失败率。init 即读盘
-    /// （离屏快照可拍——.task 在离屏宿主不触发）。
-    @State private var usage: [ToolUsageStats.ToolStat]
+    /// 工具名 → 30 天统计（O(1) 查表）。由 `.task` 在后台线程算完回填；
+    /// 首帧不再同步扫全部会话消息。
+    @State private var usageByName: [String: ToolUsageStats.ToolStat] = [:]
 
-    init(onBack: @escaping () -> Void) {
+    init(conversationStore: ConversationStore, onBack: @escaping () -> Void) {
+        self.conversationStore = conversationStore
         self.onBack = onBack
-        let store = ConversationStore()
-        _usage = State(initialValue: ToolUsageStats.derive(
-            from: ToolUsageStats.samples(from: store.conversations),
-            since: Date().addingTimeInterval(-30 * 86_400)))
-    }
-
-    private var allTools: [AgentToolDef] {
-        BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs
-    }
-
-    /// 被用户关掉的工具：全局 deny 规则点名的（站点级规则是"这个站点上问不问"，不算）。
-    private var disabledTools: Set<String> {
-        ToolGateCore.disabledNames(rules: approvalStore.rules)
-    }
-
-    /// 工具名 → 30 天统计（O(1) 查表）。
-    private var usageByName: [String: ToolUsageStats.ToolStat] {
-        Dictionary(uniqueKeysWithValues: usage.map { ($0.name, $0) })
+        let tools = BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs
+        let mcpNames = Set(MCPStore.shared.toolDefs.map { $0.function.name })
+        catalog = tools.map { tool in
+            CatalogEntry(
+                tool: tool,
+                group: AgentToolCatalog.classify(name: tool.function.name,
+                                                 isMCP: mcpNames.contains(tool.function.name)),
+                risk: ToolRisk.classify(tool.function.name))
+        }
     }
 
     var body: some View {
+        let rules = approvalStore.rules
+        let disabled = ToolGateCore.disabledNames(rules: rules)
+        let modes = globalToolModes(rules)
+        let siteCounts = siteOverrideCounts(rules)
+        let groups = filteredGroups(disabled: disabled)
+        let rows = toolListRows(groups)
         VStack(spacing: 0) {
-            header
+            header(disabledCount: disabled.count)
             searchField
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    // LazyVStack：350 个工具只构建视口附近的行，切页/改三态时
+                    // 不再同步布局整页 Picker（2026-12-23 卡顿修复）。
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         // 「已禁用」筛选下只留工具表：常驻能力与规则区都不是工具，留着只是把
                         // 要看的那几行挤到视口外。
                         if !showDisabledOnly {
                             abilitiesSection
+                                .padding(.bottom, 16)
                         }
-                        toolsSection
+                        Text("Browser tools")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 4)
+                        if groups.isEmpty {
+                            Text("No matching tools")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 24)
+                        }
+                        // 每行都是 LazyVStack 的直接子视图：350 个工具只构建视口附近的行，
+                        // 切页/改三态时不再一次性创建整页 Picker（2026-12-23 卡顿修复）。
+                        ForEach(rows) { row in
+                            toolListRow(row, disabled: disabled, modes: modes,
+                                        siteCounts: siteCounts)
+                        }
                         if !showDisabledOnly {
-                            approvalTransferSection
-                            approvalRulesSection
-                            approvalHistorySection
+                            VStack(alignment: .leading, spacing: 16) {
+                                approvalTransferSection
+                                approvalRulesSection
+                                approvalHistorySection
+                            }
+                            .padding(.top, 16)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -88,19 +134,69 @@ struct AgentCapabilitiesView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .task { await loadUsage() }
         .sheet(isPresented: $showSitePolicy) {
             ToolSitePolicySheet(toolName: sitePolicyToolName)
         }
         .sheet(isPresented: $showApprovalAudit) {
             ApprovalHistoryAuditSheet()
         }
+        // 关掉 askUser / useTools 会断沟通或断工具加载——先问一句（v0.9.21 ②-1）。
+        .confirmationDialog(
+            String(localized: "Turn off \(pendingDisable ?? "")?"),
+            isPresented: $showDisableConfirm, titleVisibility: .visible
+        ) {
+            Button(String(localized: "Turn Off"), role: .destructive) {
+                if let name = pendingDisable { approvalStore.setToolMode(name, .deny) }
+                pendingDisable = nil
+            }
+            Button(String(localized: "Cancel"), role: .cancel) { pendingDisable = nil }
+        } message: {
+            Text(disableWarning(pendingDisable ?? ""))
+        }
+    }
+
+    /// 会话数组按值快照后送后台算统计（Conversation 全是值类型；COW 保证
+    /// 主线程后续修改不会踩到后台只读快照）。
+    private struct ConversationSnapshot: @unchecked Sendable {
+        let conversations: [Conversation]
+    }
+
+    private func loadUsage() async {
+        let snapshot = ConversationSnapshot(conversations: conversationStore.conversations)
+        let cutoff = Date().addingTimeInterval(-30 * 86_400)
+        let stats = await Task.detached(priority: .userInitiated) {
+            ToolUsageStats.derive(from: ToolUsageStats.samples(from: snapshot.conversations),
+                                  since: cutoff)
+        }.value
+        guard !Task.isCancelled else { return }
+        usageByName = Dictionary(uniqueKeysWithValues: stats.map { ($0.name, $0) })
+    }
+
+    /// 全局三态一次扫表（同名最后一条生效）——避免每个工具行重复扫全部规则。
+    private func globalToolModes(_ rules: [ApprovalPolicy]) -> [String: ToolGateCore.Mode] {
+        var modes: [String: ToolGateCore.Mode] = [:]
+        for rule in rules where rule.host == nil {
+            modes[rule.toolName] = rule.decision == .allow ? .allow : .deny
+        }
+        return modes
+    }
+
+    /// 每个工具的站点覆盖数量一次算完（旧实现每个工具行都重新遍历规则）。
+    private func siteOverrideCounts(_ rules: [ApprovalPolicy]) -> [String: Int] {
+        var hosts: [String: Set<String>] = [:]
+        for rule in rules {
+            guard let raw = rule.host, let site = ToolGateCore.normalizedSiteHost(raw) else { continue }
+            hosts[rule.toolName, default: []].insert(site)
+        }
+        return hosts.mapValues(\.count)
     }
 
     private static let topAnchor = "agent.capabilities.top"
 
     // MARK: - Header
 
-    private var header: some View {
+    private func header(disabledCount: Int) -> some View {
         HStack(spacing: 6) {
             HoverIcon(systemName: "chevron.left", action: onBack, help: "Back")
             Image(systemName: "sparkles.rectangle.stack")
@@ -109,11 +205,11 @@ struct AgentCapabilitiesView: View {
             Text("Agent Capabilities")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
-            if !disabledTools.isEmpty {
+            if disabledCount > 0 {
                 Button {
                     showDisabledOnly.toggle()
                 } label: {
-                    Text(String(localized: "Disabled \(disabledTools.count)"))
+                    Text(String(localized: "Disabled \(disabledCount)"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(showDisabledOnly ? Color.red : Color.secondary)
                         .padding(.horizontal, 6)
@@ -125,7 +221,7 @@ struct AgentCapabilitiesView: View {
                 .help(String(localized: "Show only disabled tools"))
                 .accessibilityIdentifier("agent.tools.disabledChip")
             }
-            Text("\(allTools.count) tools")
+            Text("\(catalog.count) tools")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
@@ -147,6 +243,7 @@ struct AgentCapabilitiesView: View {
             TextField("Search tools", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+                .accessibilityIdentifier("agent.tools.search")
             if !searchText.isEmpty {
                 Button {
                     searchText = ""
@@ -217,66 +314,71 @@ struct AgentCapabilitiesView: View {
 
     // MARK: - Tool registry
 
-    @ViewBuilder
-    private var toolsSection: some View {
-        let filtered = filteredGroups
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Browser tools")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
-            if filtered.isEmpty {
-                Text("No matching tools")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 24)
-            }
-            ForEach(filtered, id: \.group) { group in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
-                        Image(systemName: group.group.symbol)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                        Text("\(group.group.localizedName) · \(group.tools.count)")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.leading, 4)
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(group.tools.enumerated()), id: \.element.function.name) { index, tool in
-                            toolRow(tool)
-                            if index < group.tools.count - 1 {
-                                SettingsRowDivider()
-                            }
-                        }
-                    }
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
-                    )
-                }
+    /// 分组 → 扁平行（组标题 + 工具行）。行是 LazyVStack 的直接子视图，才真正懒加载。
+    private func toolListRows(_ groups: [ToolGroup]) -> [ToolListRow] {
+        var rows: [ToolListRow] = []
+        rows.reserveCapacity(groups.reduce(0) { $0 + $1.tools.count + 1 })
+        for group in groups {
+            rows.append(.header(group: group.group, count: group.tools.count))
+            for (index, entry) in group.tools.enumerated() {
+                rows.append(.tool(entry: entry,
+                                  isFirst: index == 0,
+                                  isLast: index == group.tools.count - 1))
             }
         }
-        // 关掉 askUser / useTools 会断沟通或断工具加载——先问一句（v0.9.21 ②-1）。
-        .confirmationDialog(
-            String(localized: "Turn off \(pendingDisable ?? "")?"),
-            isPresented: $showDisableConfirm, titleVisibility: .visible
-        ) {
-            Button(String(localized: "Turn Off"), role: .destructive) {
-                if let name = pendingDisable { approvalStore.setToolMode(name, .deny) }
-                pendingDisable = nil
+        return rows
+    }
+
+    @ViewBuilder
+    private func toolListRow(_ row: ToolListRow,
+                             disabled: Set<String>,
+                             modes: [String: ToolGateCore.Mode],
+                             siteCounts: [String: Int]) -> some View {
+        switch row {
+        case .header(let group, let count):
+            HStack(spacing: 5) {
+                Image(systemName: group.symbol)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Text("\(group.localizedName) · \(count)")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
-            Button(String(localized: "Cancel"), role: .cancel) { pendingDisable = nil }
-        } message: {
-            Text(disableWarning(pendingDisable ?? ""))
+            .padding(.leading, 4)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+        case .tool(let entry, let isFirst, let isLast):
+            let name = entry.tool.function.name
+            toolRow(entry,
+                    disabled: disabled,
+                    mode: modes[name] ?? .ask,
+                    usage: usageByName[name],
+                    siteCount: siteCounts[name] ?? 0)
+                .background(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: isFirst ? 10 : 0,
+                        bottomLeadingRadius: isLast ? 10 : 0,
+                        bottomTrailingRadius: isLast ? 10 : 0,
+                        topTrailingRadius: isFirst ? 10 : 0,
+                        style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+                )
+                .overlay(alignment: .bottom) {
+                    if !isLast {
+                        SettingsRowDivider()
+                    }
+                }
         }
     }
 
-    private func toolRow(_ tool: AgentToolDef) -> some View {
-        let risk = ToolRisk.classify(tool.function.name)
-        let turnedOff = disabledTools.contains(tool.function.name)
+    private func toolRow(_ entry: CatalogEntry,
+                         disabled: Set<String>,
+                         mode: ToolGateCore.Mode,
+                         usage: ToolUsageStats.ToolStat?,
+                         siteCount: Int) -> some View {
+        let tool = entry.tool
+        let risk = entry.risk
+        let turnedOff = disabled.contains(tool.function.name)
         return HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 // 置灰只淡名称与说明；后果那一行要读得清，不能再叠一层透明度。
@@ -299,7 +401,7 @@ struct AgentCapabilitiesView: View {
             // （无障碍树的 AXHelp 也是整行那份）。
             .help(tool.function.description)
             Spacer(minLength: 4)
-            if let stat = usageByName[tool.function.name], stat.calls > 0 {
+            if let stat = usage, stat.calls > 0 {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("×\(stat.calls)")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -317,11 +419,9 @@ struct AgentCapabilitiesView: View {
                 .padding(.top, 1)
             // 工具权限三态（v0.9.22 ②-1）：总是允许 / 询问 / 禁用。
             // 只动全局规则；站点级规则在站点弹层里单独管。
-            toolModePicker(tool.function.name)
+            toolModePicker(tool.function.name, mode: mode)
                 .padding(.top, 2)
             // 站点 × 工具三态（v0.9.29 ②-1）：按 host 覆盖全局模式。
-            let siteCount = approvalStore.siteOverrides(
-                for: tool.function.name).count
             Button {
                 sitePolicyToolName = tool.function.name
                 showSitePolicy = true
@@ -348,12 +448,12 @@ struct AgentCapabilitiesView: View {
         .padding(.vertical, 8)
     }
 
-    /// 三态选择器（v0.9.22 ②-1）：选中值直接来自全局规则（同名多条取最后一条）。
+    /// 三态选择器（v0.9.22 ②-1）：选中值由外层一次解析传入（同名多条取最后一条）。
     @ViewBuilder
-    private func toolModePicker(_ name: String) -> some View {
-        let mode = ToolGateCore.mode(of: name, rules: approvalStore.rules)
+    private func toolModePicker(_ name: String, mode: ToolGateCore.Mode) -> some View {
+        let help = modeHelp(mode)
         Picker("", selection: Binding(
-            get: { ToolGateCore.mode(of: name, rules: approvalStore.rules) },
+            get: { mode },
             set: { setToolMode(name, $0) })) {
             Text(String(localized: "Always Allow")).tag(ToolGateCore.Mode.allow)
             Text(String(localized: "Ask")).tag(ToolGateCore.Mode.ask)
@@ -364,10 +464,10 @@ struct AgentCapabilitiesView: View {
         .labelsHidden()
         .frame(width: 108, alignment: .trailing)
         .accessibilityLabel(name)
-        .accessibilityValue(modeHelp(mode))
-        .accessibilityHint(modeHelp(mode))
+        .accessibilityValue(help)
+        .accessibilityHint(help)
         .accessibilityIdentifier("agent.tool.mode.\(name)")
-        .help(modeHelp(mode))
+        .help(help)
     }
 
     private func modeHelp(_ mode: ToolGateCore.Mode) -> String {
@@ -404,22 +504,20 @@ struct AgentCapabilitiesView: View {
 
     private struct ToolGroup {
         let group: AgentToolGroup
-        let tools: [AgentToolDef]
+        let tools: [CatalogEntry]
     }
 
-    private var filteredGroups: [ToolGroup] {
+    private func filteredGroups(disabled: Set<String>) -> [ToolGroup] {
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        let mcpNames = Set(MCPStore.shared.toolDefs.map { $0.function.name })
-        var byGroup: [AgentToolGroup: [AgentToolDef]] = [:]
-        for tool in allTools {
-            if showDisabledOnly, !disabledTools.contains(tool.function.name) { continue }
+        var byGroup: [AgentToolGroup: [CatalogEntry]] = [:]
+        for entry in catalog {
+            let name = entry.tool.function.name
+            if showDisabledOnly, !disabled.contains(name) { continue }
             if !query.isEmpty {
-                let haystack = (tool.function.name + " " + tool.function.description).lowercased()
+                let haystack = (name + " " + entry.tool.function.description).lowercased()
                 guard haystack.contains(query) else { continue }
             }
-            let name = tool.function.name
-            let group = AgentToolCatalog.classify(name: name, isMCP: mcpNames.contains(name))
-            byGroup[group, default: []].append(tool)
+            byGroup[entry.group, default: []].append(entry)
         }
         // 空组不出现；组序固定，搜索时组不会跳来跳去。
         return AgentToolGroup.allCases.compactMap { group in

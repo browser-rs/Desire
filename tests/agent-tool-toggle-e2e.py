@@ -327,6 +327,8 @@ def main() -> int:
                 skip(label, why)
         else:
             call("POST", "/navigate", {"url": "desire://capabilities"})
+            # 能力页工具行是 LazyVStack（350 行只建视口附近）：先把目标行滚进树。
+            ax(pid, "reveal", f"agent.tool.mode.{TOOL}")
             ok("能力页有这个工具的权限选择器", wait_for(pid, f"agent.tool.mode.{TOOL}"))
             # 规则 → 界面：桥改三态，选择器显示对应档。
             set_rule(True, TOOL, decision="deny")
@@ -365,11 +367,13 @@ def main() -> int:
             ok("筛选时收起常驻能力段", not abilities_shown, abilities_shown)
             ax(pid, "press", "agent.tools.disabledChip")
             time.sleep(0.8)
-            ok("取消筛选后整页回来", text_shown(pid, "Always-on abilities")
-               and has(pid, f"agent.tool.mode.{SITE_TOOL}"))
+            top_back = text_shown(pid, "Always-on abilities")
+            ax(pid, "reveal", f"agent.tool.mode.{SITE_TOOL}")
+            ok("取消筛选后整页回来", top_back and has(pid, f"agent.tool.mode.{SITE_TOOL}"))
 
             # 关键工具（askUser）切禁用：先确认；取消不写规则，确认才写。
             set_rule(False, TOOL)
+            ax(pid, "reveal", "agent.tool.mode.askUser")
             picked = pick_mode_via_menu(pid, "askUser", "Disabled")
             if picked is None:
                 skip("禁用 askUser 先出确认：取消不写规则", MENU_UNAVAILABLE_REASON)

@@ -429,19 +429,19 @@ nonisolated struct APIDebugAssertionResult: Identifiable, Equatable, Sendable {
     }
 }
 
-nonisolated enum APIDebugBodyViewMode: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum APIDebugBodyViewMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case pretty, raw, preview
 
     var id: String { rawValue }
 }
 
-nonisolated enum APIDebugRequestSection: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum APIDebugRequestSection: String, Codable, CaseIterable, Identifiable, Sendable {
     case params, headers, body, auth, tests
 
     var id: String { rawValue }
 }
 
-nonisolated enum APIDebugResponseSection: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum APIDebugResponseSection: String, Codable, CaseIterable, Identifiable, Sendable {
     case body, headers, cookies, timeline, tests
 
     var id: String { rawValue }
@@ -510,5 +510,73 @@ nonisolated struct APIDebugJSONNode: Identifiable, Equatable, Sendable {
         case .object(let items), .array(let items): return items
         default: return nil
         }
+    }
+}
+
+
+nonisolated struct APIDebugPersistedTab: Codable, Equatable, Sendable {
+    var id: UUID
+    var request: APIDebugRequest
+    var savedID: UUID?
+    var baselineRequest: APIDebugRequest?
+    var requestSection: APIDebugRequestSection
+    var responseSection: APIDebugResponseSection
+    var bodyViewMode: APIDebugBodyViewMode
+    var createdAt: Date
+
+    init(id: UUID = UUID(), request: APIDebugRequest, savedID: UUID? = nil,
+         baselineRequest: APIDebugRequest? = nil,
+         requestSection: APIDebugRequestSection = .params,
+         responseSection: APIDebugResponseSection = .body,
+         bodyViewMode: APIDebugBodyViewMode = .pretty,
+         createdAt: Date = Date()) {
+        self.id = id
+        self.request = request
+        self.savedID = savedID
+        self.baselineRequest = baselineRequest
+        self.requestSection = requestSection
+        self.responseSection = responseSection
+        self.bodyViewMode = bodyViewMode
+        self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, request, savedID, baselineRequest, requestSection, responseSection, bodyViewMode, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        request = try c.decodeIfPresent(APIDebugRequest.self, forKey: .request) ?? APIDebugRequest()
+        savedID = try c.decodeIfPresent(UUID.self, forKey: .savedID)
+        baselineRequest = try c.decodeIfPresent(APIDebugRequest.self, forKey: .baselineRequest)
+        let requestRaw = try c.decodeIfPresent(String.self, forKey: .requestSection)
+        requestSection = requestRaw.flatMap(APIDebugRequestSection.init(rawValue:)) ?? .params
+        let responseRaw = try c.decodeIfPresent(String.self, forKey: .responseSection)
+        responseSection = responseRaw.flatMap(APIDebugResponseSection.init(rawValue:)) ?? .body
+        let viewRaw = try c.decodeIfPresent(String.self, forKey: .bodyViewMode)
+        bodyViewMode = viewRaw.flatMap(APIDebugBodyViewMode.init(rawValue:)) ?? .pretty
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date(timeIntervalSince1970: 0)
+    }
+}
+
+nonisolated struct APIDebugWorkspaceSnapshot: Codable, Equatable, Sendable {
+    var version: Int
+    var activeTabID: UUID?
+    var tabs: [APIDebugPersistedTab]
+
+    init(version: Int = 1, activeTabID: UUID? = nil, tabs: [APIDebugPersistedTab] = []) {
+        self.version = version
+        self.activeTabID = activeTabID
+        self.tabs = tabs
+    }
+
+    private enum CodingKeys: String, CodingKey { case version, activeTabID, tabs }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        activeTabID = try c.decodeIfPresent(UUID.self, forKey: .activeTabID)
+        tabs = try c.decodeIfPresent([APIDebugPersistedTab].self, forKey: .tabs) ?? []
     }
 }

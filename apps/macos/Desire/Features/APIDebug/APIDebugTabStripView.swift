@@ -123,6 +123,26 @@ struct APIDebugTabStripView: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(active ? APIDebugDesign.border : Color.clear, lineWidth: 0.5)
         )
+        .contextMenu {
+            Button {
+                store.duplicateTab(tab.id)
+            } label: {
+                Label(String(localized: "Duplicate Tab"), systemImage: "plus.square.on.square")
+            }
+            Divider()
+            Button(role: .destructive) {
+                store.closeTab(tab.id)
+            } label: {
+                Label(String(localized: "Close Tab"), systemImage: "xmark")
+            }
+            .disabled(store.tabs.count <= 1)
+            Button(role: .destructive) {
+                store.closeOtherTabs(keeping: tab.id)
+            } label: {
+                Label(String(localized: "Close Other Tabs"), systemImage: "xmark.circle")
+            }
+            .disabled(store.tabs.count <= 1)
+        }
     }
 
     private func title(for tab: APIDebugWorkspaceTab) -> String {

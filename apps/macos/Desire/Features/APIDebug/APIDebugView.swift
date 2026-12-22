@@ -14,22 +14,45 @@ struct APIDebugView: View {
     @State private var showCurlSheet = false
     @State private var showSaveSheet = false
     @State private var showCodeSheet = false
+    @State private var showPalette = false
 
     var body: some View {
         GeometryReader { geo in
             let compact = geo.size.width < 980
             let aiVisible = aiManual ?? !compact
-            VStack(spacing: 0) {
-                topBar(compact: compact, aiVisible: aiVisible)
-                Divider().opacity(0.5)
-                APIDebugSplitView(
-                    store: store,
-                    showAI: aiVisible,
-                    onNew: { store.newRequest() },
-                    onImportCurl: { showCurlSheet = true },
-                    onManageEnvironments: { scheduleEnvironmentSheet() })
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack {
+                VStack(spacing: 0) {
+                    topBar(compact: compact, aiVisible: aiVisible)
+                    Divider().opacity(0.5)
+                    APIDebugSplitView(
+                        store: store,
+                        showAI: aiVisible,
+                        onNew: { store.newRequest() },
+                        onImportCurl: { showCurlSheet = true },
+                        onManageEnvironments: { scheduleEnvironmentSheet() })
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if showPalette {
+                    Color.black.opacity(0.32)
+                        .ignoresSafeArea()
+                        .onTapGesture { showPalette = false }
+                    APIDebugPaletteView(
+                        store: store,
+                        onClose: { showPalette = false },
+                        onSaveRequest: { openAfterPalette { showSaveSheet = true } },
+                        onImportCurl: { openAfterPalette { showCurlSheet = true } },
+                        onOpenCode: { openAfterPalette { showCodeSheet = true } },
+                        onManageEnvironments: { openAfterPalette { scheduleEnvironmentSheet() } },
+                        onToggleAI: {
+                            showPalette = false
+                            withAnimation(.easeInOut(duration: 0.15)) { aiManual = !aiVisible }
+                        })
+                        .padding(.top, min(92, max(42, geo.size.height * 0.11)))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
+                }
             }
+            .animation(.easeOut(duration: 0.12), value: showPalette)
         }
         .background(APIDebugDesign.panelBackground)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,6 +102,17 @@ struct APIDebugView: View {
             saveStatePill
             Spacer(minLength: 8)
 
+            topBarButton(action: { showPalette = true }, help: String(localized: "Quick Open")) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                if !compact {
+                    Text(String(localized: "Quick Open"))
+                        .font(.system(size: 11, weight: .medium))
+                }
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+            .accessibilityIdentifier("apiDebug.palette.open")
+
             environmentButton(compact: compact)
 
             topBarButton(action: { showSaveSheet = true },
@@ -125,6 +159,8 @@ struct APIDebugView: View {
             .buttonStyle(.plain)
             .help(String(localized: "Toggle AI assistant"))
             .accessibilityIdentifier("apiDebug.ai.toggle")
+
+            moreMenu
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -200,6 +236,62 @@ struct APIDebugView: View {
                 showEnvironmentQuick = false
                 scheduleEnvironmentSheet()
             }
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                copyCURL()
+            } label: {
+                Label(String(localized: "Copy cURL"), systemImage: "doc.on.doc")
+            }
+            Button {
+                showCurlSheet = true
+            } label: {
+                Label(String(localized: "Import cURL"), systemImage: "square.and.arrow.down.on.square")
+            }
+            Divider()
+            Button {
+                scheduleEnvironmentSheet()
+            } label: {
+                Label(String(localized: "Manage Environments"), systemImage: "slider.horizontal.3")
+            }
+            if !store.history.isEmpty {
+                Divider()
+                Button(role: .destructive) {
+                    store.clearHistory()
+                } label: {
+                    Label(String(localized: "Clear History"), systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(APIDebugDesign.subtleFill)
+                )
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(String(localized: "More"))
+        .accessibilityIdentifier("apiDebug.more")
+    }
+
+    private func copyCURL() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(APIDebugCore.buildCurl(store.request), forType: .string)
+    }
+
+    private func openAfterPalette(_ action: @escaping () -> Void) {
+        showPalette = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            action()
         }
     }
 

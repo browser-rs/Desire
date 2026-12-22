@@ -492,4 +492,150 @@ func testAPIDebugCore() {
     check("API 模型：响应耗时细分可选字段",
           timedResponse.timing?.totalMs == 14 && timedResponse.timing?.ttfbMs == 6
             && response.timing == nil, "\(String(describing: timedResponse.timing))")
+
+    // Workspace snapshot persistence / repair.
+    var wsReqA = APIDebugRequest()
+    wsReqA.name = "Create payment"
+    wsReqA.method = .post
+    wsReqA.url = "https://api.example.com/v1/payments"
+    wsReqA.bodyMode = .json
+    wsReqA.bodyText = "{\"amount\":1}"
+    var wsTabA = APIDebugWorkspaceTab(request: wsReqA, savedID: UUID(),
+                                      baselineRequest: wsReqA)
+    wsTabA.requestSection = .body
+    wsTabA.responseSection = .tests
+    wsTabA.bodyViewMode = .preview
+    var wsTabB = APIDebugWorkspaceTab(request: req)
+    wsTabB.requestSection = .params
+    let snap = APIDebugWorkspaceCore.snapshot(tabs: [wsTabA, wsTabB, wsTabB],
+                                              activeTabID: wsTabB.id)
+    check("API 工作区：快照去重/保留活动标签与分区/编解码往返",
+          snap.tabs.count == 2 && snap.activeTabID == wsTabB.id
+            && snap.tabs[0].request.name == "Create payment"
+            && snap.tabs[0].requestSection == .body
+            && snap.tabs[0].responseSection == .tests
+            && snap.tabs[0].bodyViewMode == .preview
+            && snap.tabs[0].savedID == wsTabA.savedID,
+          "\(snap.tabs.count) \(String(describing: snap.activeTabID))")
+    if let snapData = try? JSONEncoder().encode(snap),
+       let snapDecoded = try? JSONDecoder().decode(APIDebugWorkspaceSnapshot.self, from: snapData),
+       let restored = APIDebugWorkspaceCore.restore(snapDecoded, validSavedIDs: [wsTabA.savedID!]) {
+        check("API 工作区：恢复保留草稿/区段/基线并修复协议分区",
+              restored.tabs.count == 2 && restored.activeTabID == wsTabB.id
+                && restored.tabs[0].request.bodyText == "{\"amount\":1}"
+                && restored.tabs[0].requestSection == .body
+                && restored.tabs[0].savedID == wsTabA.savedID
+                && restored.tabs[0].baselineRequest == wsReqA,
+              "\(restored.tabs.count) \(restored.tabs[0].requestSection)")
+    } else {
+        check("API 工作区：恢复保留草稿/区段/基线并修复协议分区", false)
+    }
+    let staleSaved = UUID()
+    var staleStored = APIDebugPersistedTab(request: wsReqA, savedID: staleSaved,
+                                            baselineRequest: wsReqA)
+    staleStored.requestSection = .body
+    var wsProto = wsReqA
+    wsProto.protocolKind = .websocket
+    var wsStoredProto = APIDebugPersistedTab(request: wsProto)
+    wsStoredProto.requestSection = .body
+    let staleSnap = APIDebugWorkspaceSnapshot(activeTabID: UUID(), tabs: [staleStored, wsStoredProto])
+    if let staleRestored = APIDebugWorkspaceCore.restore(staleSnap, validSavedIDs: []) {
+        check("API 工作区：失效 savedID 清空/WebSocket body 分区修复/活动回退",
+              staleRestored.tabs[0].savedID == nil && staleRestored.tabs[0].baselineRequest == nil
+                && staleRestored.tabs[1].requestSection == .headers
+                && staleRestored.activeTabID == staleRestored.tabs[0].id,
+              "\(staleRestored.tabs[0].requestSection) \(staleRestored.activeTabID)")
+    } else {
+        check("API 工作区：失效 savedID 清空/WebSocket body 分区修复/活动回退", false)
+    }
+    let manyTabs = (0..<14).map { index -> APIDebugWorkspaceTab in
+        var r = APIDebugRequest()
+        r.name = "Request \(index)"
+        return APIDebugWorkspaceTab(request: r)
+    }
+    let cappedSnap = APIDebugWorkspaceCore.snapshot(tabs: manyTabs,
+                                                    activeTabID: manyTabs[13].id)
+    if let cappedRestore = APIDebugWorkspaceCore.restore(cappedSnap) {
+        check("API 工作区：标签上限 12 且活动回退到首个保留标签",
+              cappedSnap.tabs.count == 12 && cappedRestore.tabs.count == 12
+                && cappedSnap.activeTabID == manyTabs[0].id
+                && cappedRestore.activeTabID == manyTabs[0].id,
+              "\(cappedSnap.tabs.count) \(String(describing: cappedSnap.activeTabID))")
+    } else {
+        check("API 工作区：标签上限 12 且活动回退到首个保留标签", false)
+    }
+    let legacySnap = #"{"tabs":[{"request":{"url":"https://legacy.test"}}]}"#
+    if let legacyData = legacySnap.data(using: .utf8),
+       let decodedSnap = try? JSONDecoder().decode(APIDebugWorkspaceSnapshot.self, from: legacyData),
+       let legacyRestored = APIDebugWorkspaceCore.restore(decodedSnap) {
+        check("API 工作区：旧/缺键快照默认值兼容",
+              decodedSnap.version == 1 && legacyRestored.tabs.count == 1
+                && legacyRestored.tabs[0].request.url == "https://legacy.test"
+                && legacyRestored.tabs[0].requestSection == .params
+                && legacyRestored.tabs[0].responseSection == .body
+                && legacyRestored.tabs[0].bodyViewMode == .pretty
+                && legacyRestored.activeTabID == legacyRestored.tabs[0].id,
+              "\(decodedSnap.version) \(legacyRestored.tabs[0].request.url)")
+    } else {
+        check("API 工作区：旧/缺键快照默认值兼容", false)
+    }
+    let futureSnap = APIDebugWorkspaceSnapshot(version: 99, tabs: [staleStored])
+    check("API 工作区：未来版本快照拒绝",
+          APIDebugWorkspaceCore.restore(futureSnap) == nil)
+
+    // Command palette item building and search.
+    var palReq = APIDebugRequest()
+    palReq.name = "Create payment"
+    palReq.method = .post
+    palReq.url = "https://api.example.com/v1/payments"
+    var palReq2 = APIDebugRequest()
+    palReq2.name = "List customers"
+    palReq2.method = .get
+    palReq2.url = "https://api.example.com/v1/customers"
+    let palTab1 = APIDebugWorkspaceTab(request: palReq)
+    let palTab2 = APIDebugWorkspaceTab(request: palReq2)
+    var palSavedReq = APIDebugRequest()
+    palSavedReq.name = "Saved health"
+    palSavedReq.method = .get
+    palSavedReq.url = "https://api.example.com/health"
+    let palSaved = APIDebugSavedRequest(name: "List payments", request: palSavedReq, folder: "Payments")
+    let palHistory = APIDebugHistoryEntry(request: palReq2, statusCode: 200, durationMs: 12)
+    let palEnv = APIDebugEnvironment(name: "Staging", variables: [
+        APIDebugKeyValue(name: "baseUrl", value: "https://api.example.com"),
+        APIDebugKeyValue(name: "token", value: "x"),
+    ])
+    let palItems = APIDebugPaletteCore.buildItems(
+        tabs: [palTab1, palTab2], activeTabID: palTab1.id, saved: [palSaved],
+        history: [palHistory], environments: [palEnv])
+    check("API 命令面板：条目分组/动作/id 唯一",
+          palItems.count == 13
+            && palItems.filter { $0.group == .command }.count == 8
+            && palItems.filter { $0.group == .openTabs }.count == 2
+            && palItems.filter { $0.group == .collections }.count == 1
+            && palItems.filter { $0.group == .history }.count == 1
+            && palItems.filter { $0.group == .environments }.count == 1
+            && Set(palItems.map(\.id)).count == palItems.count
+            && palItems.contains { $0.action == .selectTab(palTab2.id) }
+            && palItems.contains { $0.action == .openSaved(palSaved.id) }
+            && palItems.contains { $0.action == .loadHistory(palHistory.id) }
+            && palItems.contains { $0.action == .selectEnvironment(palEnv.id) }
+            && palItems.contains { $0.action == .copyCurl },
+          "\(Dictionary(grouping: palItems, by: \.group).mapValues(\.count))")
+    let searchPayments = APIDebugPaletteCore.search("PAYMENTS", items: palItems)
+    let searchStaging = APIDebugPaletteCore.search("staging", items: palItems)
+    let searchNewReq = APIDebugPaletteCore.search("new req", items: palItems)
+    let searchNone = APIDebugPaletteCore.search("zzzz-not-found", items: palItems)
+    check("API 命令面板：大小写/多词/动作/无结果检索",
+          searchPayments.contains { $0.action == .openSaved(palSaved.id) }
+            && searchStaging.contains { $0.action == .selectEnvironment(palEnv.id) }
+            && searchNewReq.first?.action == .newRequest
+            && searchNone.isEmpty,
+          "\(searchPayments.map(\.title)) \(searchStaging.map(\.title)) \(searchNewReq.map(\.title))")
+    let grouped = APIDebugPaletteCore.grouped(palItems)
+    let emptyQuery = APIDebugPaletteCore.search("   ", items: palItems)
+    check("API 命令面板：分组顺序与空查询",
+          grouped.map(\.group) == [.command, .openTabs, .collections, .history, .environments]
+            && grouped.map(\.items.count) == [8, 2, 1, 1, 1]
+            && emptyQuery.count == palItems.count,
+          "\(grouped.map(\.group))")
 }

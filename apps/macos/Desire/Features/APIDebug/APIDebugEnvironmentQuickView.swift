@@ -157,6 +157,13 @@ struct APIDebugEnvironmentQuickView: View {
                 )
                 .accessibilityIdentifier("apiDebug.env.quick.value.\(variable.id.uuidString)")
         }
+        .contextMenu {
+            Button(role: .destructive) {
+                store.removeEnvironmentVariable(environmentID: envID, variableID: variable.id)
+            } label: {
+                Label(String(localized: "Delete"), systemImage: "trash")
+            }
+        }
     }
 
     private func valueBinding(envID: UUID, variableID: UUID) -> Binding<String> {

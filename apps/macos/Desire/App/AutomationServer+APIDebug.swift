@@ -176,6 +176,24 @@ extension AutomationServer {
             },
             "activeEnvironmentID": store.activeEnvironmentID?.uuidString ?? NSNull(),
             "selectedSavedID": store.selectedSavedID?.uuidString ?? NSNull(),
+            "activeTabID": store.activeTabID.uuidString,
+            "tabs": store.tabs.map { tab -> [String: Any] in
+                var row: [String: Any] = [
+                    "id": tab.id.uuidString,
+                    "title": tab.request.name,
+                    "method": tab.request.method.rawValue,
+                    "protocol": tab.request.protocolKind.rawValue,
+                    "url": tab.request.url,
+                    "dirty": store.isDirty(tab.id),
+                    "isSending": tab.isSending,
+                    "isStreaming": tab.isStreaming,
+                    "requestSection": tab.requestSection.rawValue,
+                    "responseSection": tab.responseSection.rawValue,
+                ]
+                if let savedID = tab.savedID { row["savedID"] = savedID.uuidString }
+                if let response = tab.response { row["status"] = response.statusCode }
+                return row
+            },
             "aiBusy": store.aiBusy,
             "aiError": store.aiError ?? NSNull(),
             "aiOutput": store.aiOutput,

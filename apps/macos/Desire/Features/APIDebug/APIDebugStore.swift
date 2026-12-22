@@ -13,6 +13,7 @@ final class APIDebugStore: ObservableObject {
     static let historyKey = "apiDebug.history"
     static let environmentsKey = "apiDebug.environments"
     static let activeEnvironmentKey = "apiDebug.activeEnvironmentID"
+    static let workspaceKey = "apiDebug.workspace"
     static let maxSaved = 200
     static let maxHistory = 100
     static let maxEnvironments = 30
@@ -37,6 +38,7 @@ final class APIDebugStore: ObservableObject {
     private var wsClients: [UUID: APIDebugWebSocketClient] = [:]
     private var responseFormatTasks: [UUID: Task<Void, Never>] = [:]
     private var responseFormatGenerations: [UUID: UUID] = [:]
+    private var workspacePersistTask: Task<Void, Never>?
     private var aiTask: Task<Void, Never>?
 
     private init() {
@@ -85,6 +87,7 @@ final class APIDebugStore: ObservableObject {
         var copy = tabs
         body(&copy[index])
         tabs = copy
+        scheduleWorkspacePersist()
     }
 
     private func mutateActiveTab(_ body: (inout APIDebugWorkspaceTab) -> Void) {
@@ -118,9 +121,34 @@ final class APIDebugStore: ObservableObject {
            let id = UUID(uuidString: raw), environments.contains(where: { $0.id == id }) {
             activeEnvironmentID = id
         }
+        if let data = AppPrefs.defaults.data(forKey: Self.workspaceKey),
+           let snapshot = try? decoder.decode(APIDebugWorkspaceSnapshot.self, from: data),
+           let restored = APIDebugWorkspaceCore.restore(
+               snapshot, validSavedIDs: Set(savedRequests.map(\.id)), maxTabs: Self.maxTabs) {
+            tabs = restored.tabs
+            activeTabID = restored.activeTabID
+            return
+        }
         let initial = APIDebugWorkspaceTab()
         tabs = [initial]
         activeTabID = initial.id
+    }
+
+    private func scheduleWorkspacePersist() {
+        workspacePersistTask?.cancel()
+        workspacePersistTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let self else { return }
+            self.workspacePersistTask = nil
+            self.persistWorkspaceNow()
+        }
+    }
+
+    private func persistWorkspaceNow() {
+        let snapshot = APIDebugWorkspaceCore.snapshot(tabs: tabs, activeTabID: activeTabID,
+                                                      maxTabs: Self.maxTabs)
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        AppPrefs.defaults.set(data, forKey: Self.workspaceKey)
     }
 
     private func persistSaved() {
@@ -202,11 +230,45 @@ final class APIDebugStore: ObservableObject {
         let tab = APIDebugWorkspaceTab()
         tabs.append(tab)
         activeTabID = tab.id
+        scheduleWorkspacePersist()
     }
 
     func selectTab(_ id: UUID) {
         guard tabs.contains(where: { $0.id == id }) else { return }
         activeTabID = id
+        scheduleWorkspacePersist()
+    }
+
+    func duplicateTab(_ id: UUID) {
+        guard let source = tabs.first(where: { $0.id == id }) else { return }
+        if tabs.count >= Self.maxTabs {
+            guard let index = tabs.firstIndex(where: {
+                $0.id != activeTabID && $0.id != id && $0.savedID == nil
+                    && !$0.isSending && !$0.isStreaming
+            }) else { return }
+            stopTransport(for: tabs[index].id, appendClosed: false)
+            tabs.remove(at: index)
+        }
+        var duplicatedRequest = source.request
+        duplicatedRequest.id = UUID()
+        var copy = APIDebugWorkspaceTab(request: duplicatedRequest, savedID: nil,
+                                        baselineRequest: nil, createdAt: Date())
+        copy.requestSection = source.requestSection
+        copy.responseSection = source.responseSection
+        copy.bodyViewMode = source.bodyViewMode
+        tabs.append(copy)
+        activeTabID = copy.id
+        scheduleWorkspacePersist()
+    }
+
+    func closeOtherTabs(keeping id: UUID) {
+        guard let keep = tabs.first(where: { $0.id == id }) else { return }
+        for tab in tabs where tab.id != id {
+            stopTransport(for: tab.id, appendClosed: false)
+        }
+        tabs = [keep]
+        activeTabID = id
+        scheduleWorkspacePersist()
     }
 
     func closeTab(_ id: UUID) {
@@ -216,6 +278,7 @@ final class APIDebugStore: ObservableObject {
         if activeTabID == id {
             activeTabID = tabs[min(index, tabs.count - 1)].id
         }
+        scheduleWorkspacePersist()
     }
 
     func replaceRequest(_ new: APIDebugRequest, clearSaved: Bool = true) {
@@ -328,6 +391,7 @@ final class APIDebugStore: ObservableObject {
                 }
             }
             activeTabID = existing.id
+            scheduleWorkspacePersist()
             return
         }
         let destinationID: UUID
@@ -357,6 +421,7 @@ final class APIDebugStore: ObservableObject {
             tab.requestSection = self.defaultSection(for: entry.request)
         }
         activeTabID = destinationID
+        scheduleWorkspacePersist()
     }
 
     func deleteSaved(_ id: UUID) {
@@ -368,6 +433,7 @@ final class APIDebugStore: ObservableObject {
         }
         tabs = copy
         persistSaved()
+        scheduleWorkspacePersist()
     }
 
     func importCurl(_ raw: String) -> Bool {
@@ -764,6 +830,7 @@ final class APIDebugStore: ObservableObject {
             tab.requestSection = self.defaultSection(for: entry.request)
         }
         activeTabID = destinationID
+        scheduleWorkspacePersist()
     }
 
     func clearHistory() {

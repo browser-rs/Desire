@@ -4,6 +4,7 @@ import SwiftUI
 struct APIDebugJSONTreeView: View {
     let root: APIDebugJSONNode
     @Environment(\.appAccent) private var appAccent: Color
+    @State private var collapsed: Set<String> = []
 
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
@@ -22,22 +23,34 @@ struct APIDebugJSONTreeView: View {
     private func row(_ node: APIDebugJSONNode, depth: Int) -> AnyView {
         switch node.kind {
         case .object(let children):
+            let isCollapsed = collapsed.contains(node.id)
             return AnyView(VStack(alignment: .leading, spacing: 0) {
                 containerHeader(node: node, depth: depth, open: "{",
-                                countText: String(format: String(localized: "%lld keys"), children.count))
-                ForEach(children) { child in
-                    row(child, depth: depth + 1)
+                                countText: String(format: String(localized: "%lld keys"), children.count),
+                                isCollapsed: isCollapsed, hasChildren: !children.isEmpty) {
+                    toggle(node.id)
                 }
-                closingRow(depth: depth, close: "}")
+                if !isCollapsed {
+                    ForEach(children) { child in
+                        row(child, depth: depth + 1)
+                    }
+                    closingRow(depth: depth, close: "}")
+                }
             })
         case .array(let children):
+            let isCollapsed = collapsed.contains(node.id)
             return AnyView(VStack(alignment: .leading, spacing: 0) {
                 containerHeader(node: node, depth: depth, open: "[",
-                                countText: String(format: String(localized: "%lld items"), children.count))
-                ForEach(children) { child in
-                    row(child, depth: depth + 1)
+                                countText: String(format: String(localized: "%lld items"), children.count),
+                                isCollapsed: isCollapsed, hasChildren: !children.isEmpty) {
+                    toggle(node.id)
                 }
-                closingRow(depth: depth, close: "]")
+                if !isCollapsed {
+                    ForEach(children) { child in
+                        row(child, depth: depth + 1)
+                    }
+                    closingRow(depth: depth, close: "]")
+                }
             })
         case .string(let value):
             return AnyView(scalarRow(node: node, depth: depth,
@@ -53,29 +66,47 @@ struct APIDebugJSONTreeView: View {
     }
 
     private func containerHeader(node: APIDebugJSONNode, depth: Int, open: String,
-                                 countText: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(.tertiary)
-                .frame(width: 11)
-            if depth > 0 {
-                Text(verbatim: "\"\(node.key)\"")
-                    .foregroundStyle(appAccent)
-                Text(verbatim: ":")
+                                 countText: String, isCollapsed: Bool,
+                                 hasChildren: Bool, toggle: @escaping () -> Void) -> some View {
+        Button(action: toggle) {
+            HStack(spacing: 4) {
+                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 11)
+                if depth > 0 {
+                    Text(verbatim: "\"\(node.key)\"")
+                        .foregroundStyle(appAccent)
+                    Text(verbatim: ":")
+                        .foregroundStyle(.secondary)
+                }
+                Text(verbatim: open)
                     .foregroundStyle(.secondary)
+                Text(verbatim: countText)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+                    .padding(.leading, 3)
+                if isCollapsed {
+                    Text(verbatim: "…")
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 0)
             }
-            Text(verbatim: open)
-                .foregroundStyle(.secondary)
-            Text(verbatim: countText)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
-                .padding(.leading, 3)
-            Spacer(minLength: 0)
+            .font(APIDebugDesign.smallCodeFont)
+            .padding(.leading, CGFloat(depth) * 16)
+            .frame(height: 22)
+            .contentShape(Rectangle())
         }
-        .font(APIDebugDesign.smallCodeFont)
-        .padding(.leading, CGFloat(depth) * 16)
-        .frame(height: 22)
+        .buttonStyle(.plain)
+        .disabled(!hasChildren)
+    }
+
+    private func toggle(_ id: String) {
+        if collapsed.contains(id) {
+            collapsed.remove(id)
+        } else {
+            collapsed.insert(id)
+        }
     }
 
     private func closingRow(depth: Int, close: String) -> some View {

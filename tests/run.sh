@@ -839,6 +839,8 @@ SOURCES=(
   apps/macos/Desire/Features/APIDebug/APIDebugModels.swift
   apps/macos/Desire/Features/APIDebug/APIDebugCore.swift
   apps/macos/Desire/Features/APIDebug/APIDebugInspectCore.swift
+  apps/macos/Desire/Features/APIDebug/APIDebugWorkspaceCore.swift
+  apps/macos/Desire/Features/APIDebug/APIDebugPaletteCore.swift
   apps/macos/Desire/Features/APIDebug/APIDebugAICore.swift
   apps/macos/Desire/Features/Bookmarks/BookmarkRedirectPlanCore.swift
   apps/macos/Desire/Features/Office/XLSXSheetStructureCore.swift

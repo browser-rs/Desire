@@ -241,6 +241,14 @@ def main():
            st.get("request", {}).get("protocol") == "http"
            and st.get("request", {}).get("url") == "{{baseUrl}}/echo?x=1"
            and "authToken" not in json.dumps(st.get("request") or {}), st.get("request"))
+        workspace_tabs = st.get("tabs") or []
+        ok("工作区：state 回显标签列表/活动标签/请求分区",
+           len(workspace_tabs) >= 1
+           and any(t.get("id") == st.get("activeTabID")
+                   and t.get("requestSection") == "params"
+                   and t.get("url") == "{{baseUrl}}/echo?x=1"
+                   for t in workspace_tabs)
+           and bool(st.get("activeTabID")), (st.get("activeTabID"), workspace_tabs))
         res = call("POST", "/api-debug/send", {})
         payload = {}
         try:

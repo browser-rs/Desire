@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.48", highlights: [
+            .init(icon: "arrow.triangle.2.circlepath",
+                  title: String(localized: "Batch bookmark redirects and restore unfinished agent drafts"),
+                  detail: String(localized: "Bookmark health can preview cross-site redirects, select safe updates and undo them in one step. Agent drafts and full queued messages now survive restarts without entering exports or search.")),
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Review adapter updates and schedule workflow inputs safely"),
+                  detail: String(localized: "DPP adapter updates download once, verify signatures and version pins, show diffs and risks, then install only after confirmation. Scheduled workflows accept non-sensitive inputs with signature preflight and needs-review blocking.")),
+            .init(icon: "paintpalette",
+                  title: String(localized: "Move color looks and batch-watermark images with recovery"),
+                  detail: String(localized: "VideoPro exports project Color Looks with managed LUTs into portable packs with conflict previews and one-step undo. ImagePro batch watermarking adds saved presets, per-item manifests, retry failed items and cancellation from Jobs.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Manage XLSX worksheets and export operations calendars"),
+                  detail: String(localized: "XLSX viewers add, duplicate, rename, delete and reorder worksheets through workbook relationships with backups and formula guards. Operations calendars export drafts and Runbook steps as verified .ics files.")),
+        ]),
         .init(version: "0.9.47", highlights: [
             .init(icon: "terminal",
                   title: String(localized: "Run `desire` from the terminal"),

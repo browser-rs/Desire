@@ -226824,6 +226824,182 @@
           }
         }
       }
+    },
+    "Batch bookmark redirects and restore unfinished agent drafts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batch bookmark redirects and restore unfinished agent drafts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批量更新书签重定向，恢复未完成的 Agent 草稿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次更新書籤重新導向，恢復未完成的 Agent 草稿"
+          }
+        }
+      }
+    },
+    "Bookmark health can preview cross-site redirects, select safe updates and undo them in one step. Agent drafts and full queued messages now survive restarts without entering exports or search.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark health can preview cross-site redirects, select safe updates and undo them in one step. Agent drafts and full queued messages now survive restarts without entering exports or search."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签健康检查可预览跨站重定向、勾选安全更新并一步撤销。Agent 输入草稿与完整排队消息现在可跨重启恢复，且不会进入导出或搜索。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤健康檢查可預覽跨站重新導向、勾選安全更新並一步復原。Agent 輸入草稿與完整排隊訊息現在可跨重啟恢復，且不會進入匯出或搜尋。"
+          }
+        }
+      }
+    },
+    "Review adapter updates and schedule workflow inputs safely": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review adapter updates and schedule workflow inputs safely"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预检适配器更新，安全配置定时工作流输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預檢適配器更新，安全設定排程工作流程輸入"
+          }
+        }
+      }
+    },
+    "DPP adapter updates download once, verify signatures and version pins, show diffs and risks, then install only after confirmation. Scheduled workflows accept non-sensitive inputs with signature preflight and needs-review blocking.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP adapter updates download once, verify signatures and version pins, show diffs and risks, then install only after confirmation. Scheduled workflows accept non-sensitive inputs with signature preflight and needs-review blocking."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP 适配器更新单次下载并校验签名与版本钉住，先看差异和风险，确认后才安装。定时工作流支持非敏感输入，并以签名预检与待复核阻断保护无人值守执行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPP 適配器更新單次下載並校驗簽章與版本釘住，先看差異和風險，確認後才安裝。排程工作流程支援非敏感輸入，並以簽章預檢與待複核阻斷保護無人值守執行。"
+          }
+        }
+      }
+    },
+    "Move color looks and batch-watermark images with recovery": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move color looks and batch-watermark images with recovery"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨工程迁移调色 Look，批量加水印可恢复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨工程遷移調色 Look，批次浮水印可恢復"
+          }
+        }
+      }
+    },
+    "VideoPro exports project Color Looks with managed LUTs into portable packs with conflict previews and one-step undo. ImagePro batch watermarking adds saved presets, per-item manifests, retry failed items and cancellation from Jobs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro exports project Color Looks with managed LUTs into portable packs with conflict previews and one-step undo. ImagePro batch watermarking adds saved presets, per-item manifests, retry failed items and cancellation from Jobs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 可将工程调色 Look 连同受管 LUT 导出为迁移包，导入前预览冲突并支持一步撤销。ImagePro 批量水印新增参数预设、逐项 manifest、失败补跑与任务中心取消。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 可將工程調色 Look 連同受管 LUT 匯出為遷移包，匯入前預覽衝突並支援一步復原。ImagePro 批次浮水印新增參數預設、逐項 manifest、失敗補跑與任務中心取消。"
+          }
+        }
+      }
+    },
+    "Manage XLSX worksheets and export operations calendars": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage XLSX worksheets and export operations calendars"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 XLSX 工作表，导出运营日历"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 XLSX 工作表，匯出營運日曆"
+          }
+        }
+      }
+    },
+    "XLSX viewers add, duplicate, rename, delete and reorder worksheets through workbook relationships with backups and formula guards. Operations calendars export drafts and Runbook steps as verified .ics files.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XLSX viewers add, duplicate, rename, delete and reorder worksheets through workbook relationships with backups and formula guards. Operations calendars export drafts and Runbook steps as verified .ics files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XLSX 查看器支持新增、复制、重命名、删除与重排工作表，按工作簿关系写回并保留备份与公式保护。运营日历可将草稿与 Runbook 步骤导出为校验过的 .ics 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XLSX 檢視器支援新增、複製、重新命名、刪除與重排工作表，依工作簿關係寫回並保留備份與公式保護。營運日曆可將草稿與 Runbook 步驟匯出為校驗過的 .ics 檔案。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

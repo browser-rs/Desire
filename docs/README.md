@@ -8,6 +8,8 @@
 > **版本规划/验收/发版/文档维护规范** → [`VERSION-PLANNING.md`](VERSION-PLANNING.md)
 > **主题框架摘要与版本索引** → [`ROADMAP.md`](ROADMAP.md)
 
+当前规划：[v0.9.49 规划稿](ROADMAP-0.9.49-PLAN.md)（规划中，2026-12-22，基线 main `a781c8ab`；八主题八项《管得严 · 改得顺 · 记得住》：B-22 书签健康巡检计划与报告导出、A-20 会话草稿与排队消息集中管理、F-20 DPP 更新偏好与发布者信任/版本钉住管理 P0 旗舰 + 兼 ⑪ DPP 盘点、W-21 定时工作流完整周期编辑与无损更新、V-21 颜色 Look 批量套用与一步撤销、I-20 批量水印预设包导出/导入、O-22 XLSX 工作表隐藏/取消隐藏、P-21 运营日历到期提醒；⑫ Website 无改版、⑬ desire-tools 无 Rust 改动；仅规划中未实施/未发版）。
+
 当前发版：[v0.9.48 规划、实施与发版记录](ROADMAP-0.9.48-PLAN.md)（已发版，2026-12-22，tag `v0.9.48` → `42cc1276` / 构建 689；八主题八项《找得回 · 理得清 · 带得走》：B-18 书签健康重定向安全更新/撤销、A-19 Agent 输入草稿与排队消息跨重启恢复、F-19 DPP 适配器更新预检与安全安装、W-20 定时工作流非敏感输入配置与预检、V-20 调色 Look 跨工程迁移包、I-19 批量水印作业与预设、O-19 XLSX 工作表管理 P0 旗舰、P-20 运营日历 ICS 导出；闸门回执 `31aa9d4a`（Release 增量构建零警告 + 冒烟 48/48）、harness 10526/0、本地化 10887 键、What's New 54 条最新 0.9.48、`v0948-features` 27/27 + `v0948-deep` 87/87、Rust 全过；发版时 Apple Development 证书再次被吊销，使用稳定自签 `Desire Local Signing`（legacy-rollback）双架构上传回验：arm64 83,386,580 B `a441b6f7…`、x86_64 87,663,331 B `034f5ec4…`、`SHASUMS256.txt` 195 B `74f27572…`、`rollout.json` 35 B `4af3afc3…`；§17 发版记录）。
 
 上一版：[v0.9.47 规划、实施与发版记录](ROADMAP-0.9.47-PLAN.md)（已发版，2026-12-22，tag `v0.9.47` → `caa8dc4d` / 构建 688；八主题八项《用得顺 · 查得清 · 补得全》：B-21 `desire` 命令行工具 P0 旗舰 + A-17 月度用量/成本报告与本地导出核验 + F-17 DPP 生效声明来源/优先级检查器 + W-19 任务/工作流配置迁移包 + V-19 工程内自定义调色 Look 预设库 + I-18 单图导出水印与预览 + O-20 PPTX 插入文字页 + P-18 实验决策证据快照与本地决策历史；贯穿 ⑩ U-01 Sheet 统一视觉体系二批迁移与防回归；闸门回执 `eb63ffae`（Release 增量构建零警告 + 冒烟 48/48）、harness 10476/0、本地化 10704 键、What's New 53 个版本记录最新 0.9.47、新功能/Sheet E2E 与迁移回归全过；Apple Development 新证书双架构上传：arm64 83,067,343 B `5e94f064…`、x86_64 87,335,375 B `6145db4b…`、`SHASUMS256.txt` 195 B `f11295ec…`、`rollout.json` 35 B `65f74b5f…`；§17 实施与 §18 发版记录）。
@@ -93,8 +95,8 @@
 新稿从 [`VERSION-PLANNING.md`](VERSION-PLANNING.md) §7 的骨架复制；历史稿只回填
 状态段，不改写结论。
 
-- 当前规划：[ROADMAP-0.9.30-PLAN.md](ROADMAP-0.9.30-PLAN.md)（v0.9.30，规划中，设计完善版）
-- 最新已发版：[ROADMAP-0.9.29-PLAN.md](ROADMAP-0.9.29-PLAN.md)（v0.9.29，2026-12-16 已发版，tag `v0.9.29` / 构建 670）
+- 当前规划：[ROADMAP-0.9.49-PLAN.md](ROADMAP-0.9.49-PLAN.md)（v0.9.49，规划中）
+- 最新已发版：[ROADMAP-0.9.48-PLAN.md](ROADMAP-0.9.48-PLAN.md)（v0.9.48，2026-12-22 已发版，tag `v0.9.48` / 构建 689）
 - 更早：[ROADMAP-0.9.24-PLAN.md](ROADMAP-0.9.24-PLAN.md)（v0.9.24，已发版 2026-12-15）
 - 更早：[ROADMAP-0.9.23-PLAN.md](ROADMAP-0.9.23-PLAN.md)（v0.9.23，已发版 2026-12-15）
 - 更早：[ROADMAP-0.9.22-PLAN.md](ROADMAP-0.9.22-PLAN.md)（v0.9.22，已发版 2026-12-14）

@@ -309,7 +309,8 @@ nonisolated enum XLSXSheetStructureCore {
 
     static func rename(workbookXML: String, relsXML: String,
                        ordinal: Int, newName raw: String,
-                       allSheetXMLs: [String]) -> Result<String, Failure> {
+                       allSheetXMLs: [String],
+                       rewriteFormulaReferences: Bool = false) -> Result<String, Failure> {
         let info: WorkbookInfo
         switch parseWorkbook(workbookXML: workbookXML, relsXML: relsXML) {
         case .success(let v): info = v
@@ -321,7 +322,8 @@ nonisolated enum XLSXSheetStructureCore {
         if info.sheets.contains(where: { $0.ordinal != ordinal && $0.name.lowercased() == valid.lowercased() }) {
             return .failure(.duplicateName)
         }
-        if old.name != valid, sheetReferences(old.name, in: allFormulaText(workbookXML: workbookXML, sheetXMLs: allSheetXMLs)) {
+        if old.name != valid, !rewriteFormulaReferences,
+           sheetReferences(old.name, in: allFormulaText(workbookXML: workbookXML, sheetXMLs: allSheetXMLs)) {
             return .failure(.formulaReference)
         }
         guard let range = sheetsBodyRange(in: workbookXML) else { return .failure(.malformedWorkbook) }

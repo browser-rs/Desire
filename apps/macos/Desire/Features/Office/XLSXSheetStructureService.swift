@@ -16,6 +16,7 @@ enum XLSXSheetStructureService {
     struct Outcome {
         var outputURL: URL
         var sheets: [XLSXSheetStructureCore.SheetRef]
+        var formulaRewrite: XLSXFormulaRewriteCore.Stats? = nil
     }
 
     struct Failure: LocalizedError {
@@ -112,6 +113,7 @@ enum XLSXSheetStructureService {
         var workbook = try readText(workbookURL)
         var rels = try readText(relsURL)
         var types = try readText(typesURL)
+        var formulaRewriteStats: XLSXFormulaRewriteCore.Stats? = nil
 
         let info: XLSXSheetStructureCore.WorkbookInfo
         switch XLSXSheetStructureCore.parseWorkbook(workbookXML: workbook, relsXML: rels) {
@@ -138,6 +140,50 @@ enum XLSXSheetStructureService {
                 if let text = try? String(contentsOf: p, encoding: .utf8) { out.append(text) }
             }
             return out
+        }
+
+        func allSheetXMLMaps() throws -> [String: String] {
+            var out: [String: String] = [:]
+            for ref in info.sheets {
+                let p = dir.appendingPathComponent(ref.partPath)
+                guard let text = try? String(contentsOf: p, encoding: .utf8) else {
+                    throw Failure(core: .malformedWorkbook)
+                }
+                out[ref.partPath] = text
+            }
+            return out
+        }
+
+        func xmlPartMaps() -> (tables: [String: String], others: [String: String]) {
+            var tables: [String: String] = [:]
+            var others: [String: String] = [:]
+            let dirCanonical = dir.resolvingSymlinksInPath()
+            let xlDir = dirCanonical.appendingPathComponent("xl")
+            guard let enumerator = fm.enumerator(at: xlDir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else {
+                return (tables, others)
+            }
+            for case let url as URL in enumerator {
+                guard url.pathExtension.lowercased() == "xml",
+                      let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                      values.isRegularFile == true else { continue }
+                let canonicalURL = url.resolvingSymlinksInPath()
+                let rel = String(canonicalURL.path.dropFirst(dirCanonical.path.count + 1))
+                if rel == "xl/workbook.xml" || rel == "xl/_rels/workbook.xml.rels"
+                    || rel.hasPrefix("xl/worksheets/") || rel == "xl/sharedStrings.xml"
+                    || rel == "xl/styles.xml" || rel == "xl/theme/theme1.xml" { continue }
+                if rel.hasPrefix("xl/tables/") && url.lastPathComponent.hasSuffix(".xml") {
+                    if let text = try? String(contentsOf: url, encoding: .utf8) {
+                        if (values.fileSize ?? 0) > 32 * 1024 * 1024 { continue }
+                        tables[rel] = text
+                    }
+                } else {
+                    if (values.fileSize ?? 0) > 32 * 1024 * 1024 { continue }
+                    if let text = try? String(contentsOf: url, encoding: .utf8) {
+                        others[rel] = text
+                    }
+                }
+            }
+            return (tables, others)
         }
 
         func sheetRelsText(for partPath: String) -> String? {
@@ -217,14 +263,48 @@ enum XLSXSheetStructureService {
             applyRecalc()
 
         case .rename(let ordinal, let name):
+            guard ordinal >= 1, ordinal <= info.sheets.count else {
+                throw Failure(core: .invalidIndex)
+            }
+            let oldName = info.sheets[ordinal - 1].name
             let newWorkbook: String
             switch XLSXSheetStructureCore.rename(
                 workbookXML: workbook, relsXML: rels, ordinal: ordinal,
-                newName: name, allSheetXMLs: try allSheetXMLs()) {
+                newName: name, allSheetXMLs: try allSheetXMLs(),
+                rewriteFormulaReferences: true) {
             case .success(let value): newWorkbook = value
             case .failure(let failure): throw Failure(core: failure)
             }
-            workbook = newWorkbook
+            let validNewName = XLSXSheetStructureCore.validName(name) ?? name
+            let sheetMap = try allSheetXMLMaps()
+            let maps = xmlPartMaps()
+            let plan: XLSXFormulaRewriteCore.Plan
+            do {
+                plan = try XLSXFormulaRewriteCore.rewriteRename(
+                    workbookXML: newWorkbook, sheetParts: sheetMap,
+                    tableParts: maps.tables, otherParts: maps.others,
+                    oldName: oldName, newName: validNewName)
+            } catch let failure as XLSXFormulaRewriteCore.Failure {
+                switch failure {
+                case .formulaUnsupported(let detail):
+                    throw Failure("formula-unsupported",
+                                  String(localized: "Unsupported formula structure: ") + detail
+                                  + String(localized: " — no changes were made."))
+                case .formulaSyntax(let detail):
+                    throw Failure("formula-syntax",
+                                  String(localized: "Formula syntax could not be safely parsed: ") + detail
+                                  + String(localized: " — no changes were made."))
+                case .formulaRewriteLimit:
+                    throw Failure("formula-rewrite-limit",
+                                  String(localized: "The workbook exceeds the safe formula rewrite limit — no changes were made."))
+                }
+            }
+            for (part, text) in plan.rewrittenParts {
+                try write(text, to: dir.appendingPathComponent(part))
+            }
+            workbook = plan.workbookXML
+            formulaRewriteStats = plan.stats
+            clearCalcChainIfNeeded()
             applyRecalc()
 
         case .delete(let ordinal):
@@ -329,7 +409,8 @@ enum XLSXSheetStructureService {
                 throw Failure("io-failed", String(localized: "Could not write the output workbook."))
             }
         }
-        return Outcome(outputURL: destination, sheets: finalInfo.sheets)
+        return Outcome(outputURL: destination, sheets: finalInfo.sheets,
+                       formulaRewrite: formulaRewriteStats)
     }
 
     private static func readText(_ url: URL) throws -> String {

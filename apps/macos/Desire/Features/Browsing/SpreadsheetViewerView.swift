@@ -1018,7 +1018,12 @@ struct SpreadsheetViewerView: View {
                 activeSheetIndex = activeAfter
             }
             load()
-            flash(String(localized: "Worksheet updated"))
+            if let stats = outcome.formulaRewrite, stats.rewrittenReferences > 0 {
+                flash(String(format: String(localized: "Worksheet updated · %lld formula reference(s) rewritten"),
+                             Int64(stats.rewrittenReferences)))
+            } else {
+                flash(String(localized: "Worksheet updated"))
+            }
         } catch let failure as XLSXSheetStructureService.Failure {
             flash(failure.message)
         } catch {

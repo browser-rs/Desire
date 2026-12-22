@@ -294,12 +294,26 @@ extension AutomationServer {
         do {
             let outcome = try XLSXSheetStructureService.perform(
                 path: path, op: op, output: Self.string(body, "outPath") ?? Self.string(body, "output"))
-            return ["ok": true, "op": opName, "output": outcome.outputURL.path,
-                    "sheets": outcome.sheets.enumerated().map { index, s in
-                        ["key": s.partPath, "name": s.name, "sheetId": s.sheetID,
-                         "ordinal": index + 1, "visibility": s.visibility.rawValue,
-                         "visible": s.visibility == .visible] as [String: Any]
-                    }]
+            var payload: [String: Any] = [
+                "ok": true, "op": opName, "output": outcome.outputURL.path,
+                "sheets": outcome.sheets.enumerated().map { index, s in
+                    ["key": s.partPath, "name": s.name, "sheetId": s.sheetID,
+                     "ordinal": index + 1, "visibility": s.visibility.rawValue,
+                     "visible": s.visibility == .visible] as [String: Any]
+                },
+            ]
+            if let stats = outcome.formulaRewrite {
+                payload["formulaRewrite"] = [
+                    "rewrittenReferences": stats.rewrittenReferences,
+                    "formulaElements": stats.formulaElements,
+                    "definedNames": stats.definedNames,
+                    "tableFormulas": stats.tableFormulas,
+                    "conditionalFormulas": stats.conditionalFormulas,
+                    "validationFormulas": stats.validationFormulas,
+                    "changedParts": stats.changedParts,
+                ]
+            }
+            return payload
         } catch let failure as XLSXSheetStructureService.Failure {
             return ["ok": false, "code": failure.code, "error": "Error: \(failure.code)"]
         } catch {

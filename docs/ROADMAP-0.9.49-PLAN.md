@@ -1,6 +1,6 @@
 # v0.9.49 规划稿（2026-12-22）—— 管得严 · 改得顺 · 记得住
 
-> **状态**：规划中（仅规划稿与索引登记，待用户过目；未改产品代码、未建分支、未构建、未跑测试、未推送、未发版）。基线 `main` / `a781c8ab`（v0.9.48 已发版：tag `v0.9.48` → `42cc1276` / 构建 689 / 闸门回执 `31aa9d4a` / 文档回填 `a781c8ab`；v0.9.47 → `caa8dc4d` / 构建 688）。
+> **状态**：**实施完成（未发版，2026-12-22）**。`feat/v0.9.49` 自基线 `a781c8ab` + 规划提交 `efbdb482` 实施八主题八项（实施提交 `6223773d`）；harness **10583/0**、8 个新定向 E2E 合计 **92/92**、回归 `v0948-features`/`video-color-look`/`dpp-adapter-signing`/`spreadsheet-writeback`/`spreadsheet-format`/`sheet-design` 全过；Debug 构建 0 error / 0 warning；未推送/未合 main/未发版，详见 §15。基线 `main` / `a781c8ab`（v0.9.48 已发版：tag `v0.9.48` → `42cc1276` / 构建 689 / 闸门回执 `31aa9d4a` / 文档回填 `a781c8ab`；v0.9.47 → `caa8dc4d` / 构建 688）。
 > **参考分析**：[ROADMAP-BACKLOG.md](ROADMAP-BACKLOG.md)（§3 后续方向、§2.12 v0.9.48 规划取项与后续）、[ROADMAP-0.9.48-PLAN.md](ROADMAP-0.9.48-PLAN.md) §14.2 候补池、[ANALYSIS-THEMES-2026-12-16.md](ANALYSIS-THEMES-2026-12-16.md) 及七份主题分析报告、[VERSION-PLANNING.md](VERSION-PLANNING.md)。分析与候补只作取项辅助，不是事实结论或范围约束；本稿 2026-12-22 对基线 `main` `a781c8ab` 逐项 grep/读码复核并给 `file:line`，确认无重复机制后才立项。
 > **版本号规则**：0.9 段内按 patch 排 `0.9.49`；规划提交只在文档/索引，不预占实现；用户说「开始」后从规划提交后的 `main` 建 `feat/v0.9.49`，每项独立提交/独立构建；不推送、不合 main、不发版直到用户明确说「发」。
 > **主题**：八主题各 1 项（① B-22 书签健康巡检计划与报告导出 / ② A-20 会话草稿与排队消息集中管理 / ③ F-20 DPP 更新偏好与发布者信任/版本钉住管理（P0 旗舰，兼 ⑪ DPP 盘点）/ ④ W-21 定时工作流完整周期编辑与无损更新 / ⑤ V-21 颜色 Look 批量套用与一步撤销 / ⑥ I-20 批量水印预设包导出/导入与冲突预览 / ⑦ O-22 XLSX 工作表隐藏/取消隐藏与可见性保护 / ⑧ P-21 运营日历到期提醒、免打扰与去重）。贯穿 ⑨ 可靠性/质量与 ⑩ 可发现性随所有条目交付；⑪ 由 F-20 承担本轮 DPP 盘点；⑫ Website 本版无改版（发版时只做站点版本/下载/SHASUMS/What's New 同步）；⑬ desire-tools 本版无 Rust 改动、不新增提取器/工具。
@@ -1285,3 +1285,11 @@ Calendar Reminders (Scaffold)
 - 2026-12-22 复核基线：`main` `a781c8ab` 干净（`git status` clean，`main` 与 origin/main 同步），v0.9.48 已发版（tag `v0.9.48` → `42cc1276` / 构建 689 / 闸门回执 `31aa9d4a`）；v0.9.49 未见既有实现/旧规划稿占用；新候选 ID B-22/A-20/F-20/W-21/V-21/I-20/O-22/P-21 经 `rg` 全仓确认未占用（旧 `B-19/B-20` 等未用亦不借用；本版显式新增）。
 - 核实先于规划剔除的已存在能力：B-18 redirect apply/undo、书签手动检查/清理（B-22 只做计划+报告）；A-19 draft/queue 持久化与会话内队列编辑（A-20 只做跨会话草稿中心，不重做恢复）；F-19 更新预检/差异/风险/签名/pin 校验与 TrustStore 桥（F-20 只做 ignore 偏好与 trust/pin 管理 UI，不改校验）；W-20 工作流非敏感输入/签名/needs-review 与 Recurrence 模型五模式（W-21 只修 Sheet 降级与无损更新）；V-19/V-20 Look 与迁移包、多选基础（V-21 只做批量应用/undo）；I-19 水印预设/作业、I-11 通用预设包（I-20 只做水印预设 pack 含图片资产管理）；O-19 工作表结构管理/Reader/Writer（O-22 只做工作表隐藏/取消隐藏与 visibility 保持，不做公式重写/隐藏行列）；P-20 ICS 导出/冲突与通知基础设施（P-21 只做日历提醒，不重做 ICS/发布）。
 - 本稿只新增/更新规划与索引文档，未改产品代码/测试/CHANGELOG/website/配置，未建分支、未构建、未跑测试、未推送、未发版；后续实施前按 §11.3 做 0-day 并记录。
+
+
+## 15. 实施记录（2026-12-22，未发版）
+
+- `feat/v0.9.49` 从 `efbdb482` 创建，实施提交 `6223773d`；八项一次实施完成（实现范围与 §1–§8 契约一致）：B-22/B-22 计划与报告、A-20 草稿中心、F-20 更新忽略+信任/钉住管理、W-21 五模式周期编辑与原地更新、V-21 Look 批量/一步 undo、I-20 水印预设目录包、O-22 XLSX visibility、P-21 运营提醒。
+- 新增 Core 文件均进 `tests/run.sh` SOURCES 与 `testV0949Core`；桥端点集中在 `AutomationServer+V0949.swift`（`v0949EndpointCatalog` 并入 `GET /`，`tests/check-routes.py` 扫描扩展）；本地化新增 150 个三语键（10887 → 11037）；定向登记新增 8 面（398 → 406）。
+- 验收实测：harness **10583/0**；`v0949-e2e.py`：B-22 **14/14**、A-20 **11/11**、F-20 **7/7**、W-21 **11/11**、V-21 **12/12**、I-20 **13/13**、O-22 **12/12**、P-21 **12/12**（合计 92/92）；回归 `v0948-features` 27/27、`video-color-look` 23/23、`dpp-adapter-signing` 9/9、`spreadsheet-writeback` 27/27、`spreadsheet-format` 9/9、`sheet-design` 23/23；`v0948-deep` 82/87（5 个 W-20 检查因本机锁屏守卫返回「已挂起（锁屏）」，需解锁后复跑确认，非代码回归）；Debug 构建 0 error / 0 warning；静态门 conventions/sheet-scaffold/targeted/localization/format/routes 通过。
+- 偏差/后续：新 UI Sheet 已接 `DesireSheetScaffold` 并通过编译/静态巡检，但未逐项的 AX 点击/离屏快照 E2E；`run-190`/`agent-eval`/What's New 0.9.49/发版闸门与上传等待用户说「发」；不改同步域/工具名/Rust。

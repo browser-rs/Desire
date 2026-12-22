@@ -49,10 +49,12 @@ final class SurfaceLock: ObservableObject {
 
     func lock(tab: Tab, reason: String) {
         lockedTabs[ObjectIdentifier(tab)] = reason
+        PageObservationCache.shared.invalidate(webView: tab.browser.webView, cause: "takeover")
     }
 
     func unlock(tab: Tab) {
         lockedTabs[ObjectIdentifier(tab)] = nil
+        PageObservationCache.shared.invalidate(webView: tab.browser.webView, cause: "takeover")
     }
 
     func reason(for tab: Tab) -> String? {

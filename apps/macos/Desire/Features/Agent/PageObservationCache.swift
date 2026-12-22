@@ -15,6 +15,8 @@ final class PageObservationCache {
         let maxChars: Int
         let maxElements: Int
         let ignoreSels: String
+        let scope: String
+        let rootRef: String
     }
 
     /// 每个 webview 最多留 4 组参数（getPageSnapshot / readTab / DPP 变体）。
@@ -25,9 +27,11 @@ final class PageObservationCache {
 
     /// 命中：返回文本与年龄（年龄用于给模型的复用提示）。
     func reusable(webView: WKWebView, maxChars: Int, maxElements: Int,
-                  ignoreSels: String, now: Date = Date()) -> (text: String, age: TimeInterval)? {
+                  ignoreSels: String, scope: String = "document", rootRef: String = "",
+                  now: Date = Date()) -> (text: String, age: TimeInterval)? {
         let id = ObjectIdentifier(webView)
-        let key = Key(maxChars: maxChars, maxElements: maxElements, ignoreSels: ignoreSels)
+        let key = Key(maxChars: maxChars, maxElements: maxElements, ignoreSels: ignoreSels,
+                      scope: scope, rootRef: rootRef)
         guard let entry = entries[id]?[key] else { return nil }
         guard let text = PageObservationCore.reusable(
             entry, url: webView.url?.absoluteString ?? "",
@@ -42,12 +46,14 @@ final class PageObservationCache {
     }
 
     func store(webView: WKWebView, maxChars: Int, maxElements: Int,
-               ignoreSels: String, text: String, now: Date = Date()) {
+               ignoreSels: String, text: String, scope: String = "document",
+               rootRef: String = "", now: Date = Date()) {
         // 只缓存结构化快照（错误/空结果不缓存，下一次要重试）。
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("{") else { return }
         let id = ObjectIdentifier(webView)
-        let key = Key(maxChars: maxChars, maxElements: maxElements, ignoreSels: ignoreSels)
+        let key = Key(maxChars: maxChars, maxElements: maxElements, ignoreSels: ignoreSels,
+                      scope: scope, rootRef: rootRef)
         var bucket = entries[id] ?? [:]
         if bucket.count >= Self.perTabLimit, bucket[key] == nil {
             // 简单淘汰：丢掉最早写入的一组。
@@ -64,10 +70,17 @@ final class PageObservationCache {
     /// 副作用动作后失效（点击/输入/导航都可能重排 DOM）。
     func invalidate(webView: WKWebView) {
         entries[ObjectIdentifier(webView)] = nil
+        PageSnapshotLedger.shared.invalidate(webView: webView, cause: "side-effect")
     }
 
     func invalidateAll() {
         entries.removeAll()
+    }
+
+    /// 外部接管/导航等显式失效（同时清 JS 代际）。
+    func invalidate(webView: WKWebView, cause: String) {
+        entries[ObjectIdentifier(webView)] = nil
+        PageSnapshotLedger.shared.invalidate(webView: webView, cause: cause)
     }
 
     /// 诊断用：当前缓存条目数（桥/日志）。

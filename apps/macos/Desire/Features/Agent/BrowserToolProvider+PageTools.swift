@@ -12,21 +12,44 @@ extension BrowserToolProvider {
     /// 观测缓存入口（v0.8.25 observe-once-act-many）：同页同参数短窗口内复用
     /// 上一份快照；`refresh` 强制重读。命中时附一句提示（含强制刷新参数名）。
     private func cachedPageSnapshot(_ webView: WKWebView, maxChars: Int, maxElements: Int,
-                                    ignoreSels: String, refresh: Bool) async -> String {
+                                    ignoreSels: String, scope: String = "document",
+                                    rootRef: String = "", frameKey: String = "main",
+                                    refresh: Bool) async -> String {
         if !refresh,
            let hit = PageObservationCache.shared.reusable(webView: webView, maxChars: maxChars,
                                                           maxElements: maxElements,
-                                                          ignoreSels: ignoreSels) {
+                                                          ignoreSels: ignoreSels,
+                                                          scope: scope, rootRef: rootRef) {
             Log.agent.debug("observation reused (\(Int(hit.age))s, \(maxChars)c/\(maxElements)e)")
             return hit.text + PageObservationCore.note(age: hit.age)
         }
+        let generation = PageSnapshotLedger.shared.nextGeneration(for: webView)
         let snapshot = await callAsync(webView, function: "__desireSnapshot",
                                        args: ["maxChars": maxChars, "maxElements": maxElements,
-                                              "ignoreSels": ignoreSels])
+                                              "ignoreSels": ignoreSels, "scope": scope,
+                                              "rootRef": rootRef, "generation": generation,
+                                              "frameLabel": frameKey])
+        if let error = Self.snapshotError(snapshot) { return error }
         PageObservationCache.shared.store(webView: webView, maxChars: maxChars,
                                           maxElements: maxElements, ignoreSels: ignoreSels,
-                                          text: snapshot)
+                                          text: snapshot, scope: scope, rootRef: rootRef)
         return snapshot
+    }
+
+    /// 把 JS 快照错误对象转成统一 `Error: ` 文本。
+    static func snapshotError(_ raw: String) -> String? {
+        guard raw.hasPrefix("{"), let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let error = obj["error"] as? String else { return nil }
+        let reason = obj["reason"] as? String ?? "unknown"
+        switch error {
+        case "stale-ref":
+            return "Error: stale-ref (\(reason)) — call getPageSnapshot again"
+        case "invalid-scope":
+            return "Error: invalid-scope (\(reason))"
+        default:
+            return "Error: \(error) (\(reason))"
+        }
     }
 
     func executePageTools(_ call: AgentToolCall, args: [String: Any], surface: any BrowserToolSurface, in webView: WKWebView) async -> String? {
@@ -47,26 +70,36 @@ extension BrowserToolProvider {
             }
             return FrameRegistryCore.describe(entries)
         case "getPageSnapshot":
-            // v0.9.20 ③-1：frame 指定时直接在该框架里跑快照（不进主框架缓存）。
+            let plan: PageSnapshotContractCore.Plan
+            switch PageSnapshotContractCore.plan(args: args) {
+            case .failure(let failure): return Self.fail(failure.message)
+            case .success(let value): plan = value
+            }
+            // v0.9.20 ③-1 / v0.9.50 F-22：frame 指定时直接在该框架里跑快照（不进主框架缓存）。
             let snapshotFrame = resolveFrameArgument(webView: webView, args: args)
             if let error = snapshotFrame.1 { return error }
             if let target = snapshotFrame.0 {
-                let maxChars = args["maxChars"] as? Int ?? 12000
-                let maxElements = args["maxElements"] as? Int ?? 60
+                let generation = PageSnapshotLedger.shared.nextGeneration(for: webView)
                 let snapshot = await callAsync(webView, function: "__desireSnapshot",
-                                               args: ["maxChars": maxChars,
-                                                      "maxElements": maxElements,
-                                                      "ignoreSels": "[]"],
+                                               args: ["maxChars": plan.maxChars,
+                                                      "maxElements": plan.maxElements,
+                                                      "ignoreSels": "[]",
+                                                      "scope": plan.scope.rawValue,
+                                                      "rootRef": plan.rootRef ?? "",
+                                                      "generation": generation,
+                                                      "frameLabel": target.url.absoluteString],
                                                frame: target.frame)
+                if let error = Self.snapshotError(snapshot) { return error }
                 return Self.frameNote(target) + "\n" + snapshot
             }
-            let maxChars = args["maxChars"] as? Int ?? 12000
-            let maxElements = args["maxElements"] as? Int ?? 60
+            let maxChars = plan.maxChars
+            let maxElements = plan.maxElements
             let ignoreSelsJSON = (try? String(data: JSONEncoder().encode(
                 surface.tabManager?.selectedTab?.browser.effectiveProtocol?.ignore ?? []), encoding: .utf8)) ?? "[]"
             let snapshot = await cachedPageSnapshot(
                 webView, maxChars: maxChars, maxElements: maxElements,
-                ignoreSels: ignoreSelsJSON, refresh: args["refresh"] as? Bool ?? false)
+                ignoreSels: ignoreSelsJSON, scope: plan.scope.rawValue,
+                rootRef: plan.rootRef ?? "", refresh: args["refresh"] as? Bool ?? false)
             // DPP 声明页：低效工具的返回里也提示结构化通道（实测模型在翻译/
             // 总结类任务上会跳过 pageProtocol——让提示跟到最常用的工具上）。
             // 先等解析落地（didFinish 异步任务，普通页面 <300ms；与 navigate

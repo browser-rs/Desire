@@ -89,13 +89,20 @@ function __desireFindByText(text) {
 
 async function __desireResolveEl(selector, ref, text) {
     var el = null;
-    if (ref && /^e\d+$/.test(String(ref))) {
-        // 快路径先查主文档；快照已深穿透，shadow 里的 ref 走深查询兜底。
-        el = document.querySelector('[data-desire-ref="' + ref + '"]');
+    if (ref) {
+        var refStr = String(ref);
+        var rm = refStr.match(/^([ef]\d+)@(g\d+)$/);
+        if (!rm) throw new Error('stale-ref (legacy-ref) — call getPageSnapshot again');
+        if (!window.__desireRefGeneration || window.__desireRefGeneration !== rm[2]) {
+            throw new Error('stale-ref (' + (window.__desireRefInvalidReason || 'generation-replaced') + ') — call getPageSnapshot again');
+        }
+        var safeRef = refStr.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        el = document.querySelector('[data-desire-ref="' + safeRef + '"]');
         if (!el) {
-            var refHits = __desireDeepQSA('[data-desire-ref="' + ref + '"]');
+            var refHits = __desireDeepQSA('[data-desire-ref="' + safeRef + '"]');
             el = refHits.length ? refHits[0] : null;
         }
+        if (!el) throw new Error('stale-ref (missing-ref) — call getPageSnapshot again');
     } else if (text) {
         el = __desireFindByText(text);
     } else if (selector) {
@@ -114,6 +121,56 @@ async function __desireResolveEl(selector, ref, text) {
     }
     if (!el) return null;
     return __desireClickableAncestor(el);
+}
+
+// v0.9.50 F-22: generation-bound refs. Invalidate all snapshot refs in this world.
+function __desireInvalidateRefs(cause) {
+    window.__desireRefGeneration = null;
+    window.__desireRefInvalidReason = cause || 'invalidated';
+    var stale = __desireDeepQSA("[data-desire-ref]");
+    for (var s = 0; s < stale.length; s++) {
+        try { stale[s].removeAttribute("data-desire-ref"); } catch (err0) {}
+    }
+    return true;
+}
+
+function __desireInsideRoot(root, el) {
+    var n = el;
+    while (n) {
+        if (n === root) return true;
+        if (n.parentNode) n = n.parentNode;
+        else if (n.host) n = n.host;
+        else break;
+    }
+    return false;
+}
+
+function __desireStableLocator(el) {
+    try {
+        if (!el || !el.getRootNode || el.getRootNode() !== document) return '';
+        function esc(v) {
+            return (window.CSS && CSS.escape) ? CSS.escape(String(v))
+                : String(v).replace(/["\\]/g, '\\$&');
+        }
+        var tag = el.tagName ? el.tagName.toLowerCase() : '';
+        var cands = [];
+        if (el.id) cands.push('#' + esc(el.id));
+        var dt = el.getAttribute('data-testid');
+        if (dt) cands.push('[data-testid="' + esc(dt) + '"]');
+        var dt2 = el.getAttribute('data-test-id');
+        if (dt2) cands.push('[data-test-id="' + esc(dt2) + '"]');
+        var name = el.getAttribute('name');
+        if (name && tag) cands.push(tag + '[name="' + esc(name) + '"]');
+        var aria = el.getAttribute('aria-label');
+        if (aria && tag) cands.push(tag + '[aria-label="' + esc(aria) + '"]');
+        for (var i = 0; i < cands.length; i++) {
+            if (cands[i].length > 120) continue;
+            try {
+                if (document.querySelectorAll(cands[i]).length === 1) return cands[i];
+            } catch (err) {}
+        }
+    } catch (err) {}
+    return '';
 }
 
 // --- DOM mutation (side-effect tier) ---
@@ -322,14 +379,13 @@ async function __desireWaitForElement({selector, timeout}) {
 // a `data-desire-ref` attribute so the agent can act on it afterwards with
 // click {ref: "e12"} — no selector crafting needed.
 // Returns a JSON string (consumed by BrowserToolProvider.getPageSnapshot).
-async function __desireSnapshot({maxChars, maxElements, ignoreSels}) {
+async function __desireSnapshot({maxChars, maxElements, ignoreSels, scope, rootRef, generation, frameLabel}) {
     maxChars = maxChars || 12000;
     maxElements = maxElements || 60;
-    // DPP ignore 声明：落在噪音子树内的交互元素不进清单（文本不扣减——
-    // innerText 没有子树扣除语义，正文噪音走 content.main）。
+    scope = scope || 'document';
+    generation = generation || 'g0';
+    frameLabel = frameLabel || 'main';
     var ignoredEls = [];
-    // ignoreSels 是 JSON 字符串（callAsyncJavaScript 的 arguments 桥接不认
-    // Swift 数组——实测到 JS 变成非数组）
     try { (JSON.parse(ignoreSels || "[]") || []).forEach(function(sel) {
         __desireQueryAll(sel).forEach(function(el) { ignoredEls.push(el); });
     }); } catch (e) {}
@@ -338,75 +394,125 @@ async function __desireSnapshot({maxChars, maxElements, ignoreSels}) {
         return false;
     }
 
-    // --- main content text (scored containers, same idea as reader mode) ---
-    var root = null, bestScore = -Infinity;
-    var candidates = document.querySelectorAll(
-        "article, [role=main], main, .post, .article, .content, #content, #article");
-    for (var c = 0; c < candidates.length; c++) {
-        var el = candidates[c];
-        var t = el.innerText || "";
-        var score = t.length - el.querySelectorAll("a").length * 20;
-        if (score > bestScore && t.trim().length > 80) { bestScore = score; root = el; }
+    var rootEl = null;
+    if (scope === 'subtree') {
+        if (!rootRef) return JSON.stringify({error: "invalid-scope", reason: "subtree requires rootRef"});
+        var rm = String(rootRef).match(/^([ef]\d+)@(g\d+)$/);
+        if (!rm) return JSON.stringify({error: "stale-ref", reason: "legacy-ref"});
+        if (!window.__desireRefGeneration || window.__desireRefGeneration !== rm[2]) {
+            return JSON.stringify({error: "stale-ref", reason: window.__desireRefInvalidReason || "generation-replaced"});
+        }
+        var safeRoot = String(rootRef).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        var rootHits = __desireDeepQSA('[data-desire-ref="' + safeRoot + '"]');
+        if (!rootHits.length) return JSON.stringify({error: "stale-ref", reason: "root-missing"});
+        rootEl = rootHits[0];
     }
-    if (!root) root = document.body;
-    // ignore 声明：克隆剔除噪音子树后再取文本（分离节点 innerText 回退
-    // textContent，手动补块级换行；无噪音声明时走 innerText 快路径）。
-    var textRoot = root;
-    var text = "";
-    if (ignoredEls.length) {
+
+    function normalizeText(raw) {
+        return (raw || "").replace(/[ \t]+/g, " ")
+            .replace(/\n{3,}/g, "\n\n").trim();
+    }
+    function textWithIgnores(root) {
+        if (!root) return "";
+        if (!ignoredEls.length) return normalizeText(root.innerText || "");
         var c = root.cloneNode(true);
         (JSON.parse(ignoreSels || "[]") || []).forEach(function(sel){
             try { c.querySelectorAll(sel).forEach(function(e){ e.remove(); }); } catch (e) {}
         });
-        textRoot = c;
-    }
-    text = ignoredEls.length
-        ? (function(node){
-            node.querySelectorAll('br').forEach(function(e){ e.replaceWith('\n'); });
-            ['p','div','li','tr','section','article','h1','h2','h3','h4','h5','h6','pre','blockquote'].forEach(function(t){
-              node.querySelectorAll(t).forEach(function(e){
+        c.querySelectorAll('br').forEach(function(e){ e.replaceWith('\n'); });
+        ['p','div','li','tr','section','article','h1','h2','h3','h4','h5','h6','pre','blockquote'].forEach(function(t){
+            c.querySelectorAll(t).forEach(function(e){
                 e.insertBefore(document.createTextNode('\n'), e.firstChild);
                 e.appendChild(document.createTextNode('\n'));
-              });
             });
-            return (node.textContent || '');
-          })(textRoot)
-        : (textRoot.innerText || "");
-    text = (text || "")
-        .replace(/[ \t]+/g, " ")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-    if (text.length > maxChars) text = text.substring(0, maxChars) + "…[truncated]";
+        });
+        return normalizeText(c.textContent || "");
+    }
+    function viewportText() {
+        var chunks = [];
+        var H = window.innerHeight, W = window.innerWidth;
+        var body = (scope === 'subtree' && rootEl) ? rootEl : document.body;
+        if (!body) return "";
+        var walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, null);
+        var node;
+        while ((node = walker.nextNode())) {
+            var p = node.parentElement;
+            if (!p || isIgnored(p)) continue;
+            var tag = p.tagName ? p.tagName.toLowerCase() : "";
+            if (tag === 'script' || tag === 'style' || tag === 'noscript') continue;
+            var val = (node.nodeValue || "").trim();
+            if (!val) continue;
+            var st = window.getComputedStyle(p);
+            if (st && (st.visibility === 'hidden' || st.display === 'none')) continue;
+            var r = p.getBoundingClientRect();
+            if (r.bottom <= 0 || r.right <= 0 || r.top >= H || r.left >= W) continue;
+            chunks.push(val);
+        }
+        return normalizeText(chunks.join(" "));
+    }
 
-    // --- visible interactive elements ---
-    // Drop refs from the previous snapshot first — elements move around in
-    // SPAs, and a stale ref silently targeting the wrong node is worse than
-    // no ref.
+    var text = "";
+    var textTruncated = false;
+    if (scope === 'viewport') {
+        text = viewportText();
+    } else {
+        var root = null;
+        if (scope === 'subtree') {
+            root = rootEl;
+        } else if (scope === 'full_page') {
+            root = document.body;
+        } else {
+            var bestScore = -Infinity;
+            var candidates = document.querySelectorAll(
+                "article, [role=main], main, .post, .article, .content, #content, #article");
+            for (var c = 0; c < candidates.length; c++) {
+                var el = candidates[c];
+                var t = el.innerText || "";
+                var score = t.length - el.querySelectorAll("a").length * 20;
+                if (score > bestScore && t.trim().length > 80) { bestScore = score; root = el; }
+            }
+            if (!root) root = document.body;
+        }
+        text = textWithIgnores(root || document.body);
+    }
+    if (text.length > maxChars) {
+        text = text.substring(0, maxChars) + "…[truncated]";
+        textTruncated = true;
+    }
+
+    // New snapshot invalidates previous refs in this document and establishes a new generation.
     var stale = __desireDeepQSA("[data-desire-ref]");
     for (var s = 0; s < stale.length; s++) {
         try { stale[s].removeAttribute("data-desire-ref"); } catch (err0) {}
     }
+    window.__desireRefGeneration = generation;
+    window.__desireRefInvalidReason = null;
 
     var selector = "a[href], button, input, select, textarea, summary, " +
                    "[role=button], [onclick], [contenteditable=true]";
     var all = __desireDeepQSA(selector);
     var elements = [];
-    for (var i = 0; i < all.length && elements.length < maxElements; i++) {
+    var considered = 0;
+    var elementsTruncated = false;
+    var H = window.innerHeight, W = window.innerWidth;
+    for (var i = 0; i < all.length; i++) {
         var e = all[i];
         if (isIgnored(e)) continue;
+        if (scope === 'subtree' && rootEl && !__desireInsideRoot(rootEl, e)) continue;
         var rect = e.getBoundingClientRect();
         if (rect.width < 2 || rect.height < 2) continue;
         var style = window.getComputedStyle(e);
         if (style.visibility === "hidden" || style.display === "none") continue;
-        var refId = "e" + (elements.length + 1);
+        if (scope === 'viewport' && !(rect.bottom > 0 && rect.right > 0 && rect.top < H && rect.left < W)) continue;
+        considered++;
+        if (elements.length >= maxElements) { elementsTruncated = true; continue; }
+        var refId = "e" + (elements.length + 1) + "@" + generation;
         try { e.setAttribute("data-desire-ref", refId); } catch (err) {}
         var label = (e.getAttribute("aria-label") || e.innerText || e.value ||
                      e.placeholder || e.getAttribute("title") || "")
                     .trim().replace(/\s+/g, " ").substring(0, 80);
         var tag = e.tagName.toLowerCase();
         if (tag === "input") tag = "input[" + (e.type || "text") + "]";
-        // checkbox/radio 常包在 <label> 里、自身无文案——回退到 label 文本，
-        // 模型才知道这框是干什么的（closest 在同根内工作，shadow 也适用）。
         if (!label && (e.type === "checkbox" || e.type === "radio")) {
             var wrap = e.closest("label");
             if (wrap) {
@@ -415,29 +521,32 @@ async function __desireSnapshot({maxChars, maxElements, ignoreSels}) {
         }
         var entry = { ref: refId, tag: tag, text: label };
         var inView = rect.top >= 0 && rect.left >= 0 &&
-                     rect.bottom <= window.innerHeight && rect.right <= window.innerWidth;
-        entry.view = inView ? 1 : 0;   // 0 = below/above the fold
+                     rect.bottom <= H && rect.right <= W;
+        entry.view = inView ? 1 : 0;
         var pressed = e.getAttribute("aria-pressed");
         if (pressed !== null) entry.pressed = pressed;
-        // 勾选态对 checkbox/radio/switch 可见——模型据此决定 setChecked，
-        // 不再盲点未知状态的选择框。
         if (e.type === "checkbox" || e.type === "radio") entry.checked = !!e.checked;
         var ariaChecked = e.getAttribute("aria-checked");
         if (ariaChecked !== null) entry.checked = ariaChecked === "true";
+        var loc = __desireStableLocator(e);
+        if (loc) entry.locator = loc;
         elements.push(entry);
     }
 
     return JSON.stringify({
+        schema: "desire-page-snapshot/2",
+        generation: generation,
+        scope: { kind: scope, root: rootRef || null, frame: frameLabel },
         title: document.title || "",
         url: location.href,
-        // Viewport geometry in CSS pixels — lets a vision model map
-        // screenshot pixels to clickAt(x, y) coordinates.
         viewport: {
             width: window.innerWidth,
             height: window.innerHeight,
             scrollX: window.scrollX,
             scrollY: window.scrollY
         },
+        truncation: { text: textTruncated, elements: elementsTruncated },
+        counts: { elementsConsidered: considered, elementsReturned: elements.length },
         text: text,
         elements: elements
     });
@@ -929,11 +1038,14 @@ async function __desireReadStorage({what, key, maxItems}) {
 // Extract every visible form field with its identity (name/id/placeholder/
 // label) and — for <select> — the first options. Fields get data-desire-ref
 // ids so fill {ref} targets them directly. Use before fillForm-style work.
-async function __desireGetFormFields() {
+async function __desireGetFormFields({generation}) {
+    generation = generation || 'g0';
     var stale = __desireDeepQSA("[data-desire-ref]");
     for (var s = 0; s < stale.length; s++) {
         try { stale[s].removeAttribute("data-desire-ref"); } catch (err0) {}
     }
+    window.__desireRefGeneration = generation;
+    window.__desireRefInvalidReason = null;
     var all = document.querySelectorAll("input:not([type=hidden]), textarea, select");
     var fields = [];
     for (var i = 0; i < all.length && fields.length < 40; i++) {
@@ -942,7 +1054,7 @@ async function __desireGetFormFields() {
         if (rect.width < 4 || rect.height < 4) continue;
         var style = window.getComputedStyle(el);
         if (style.visibility === "hidden" || style.display === "none") continue;
-        var refId = "f" + (fields.length + 1);
+        var refId = "f" + (fields.length + 1) + "@" + generation;
         try { el.setAttribute("data-desire-ref", refId); } catch (err) {}
         var type = el.tagName.toLowerCase();
         if (type === "input") type = "input[" + (el.type || "text") + "]";
